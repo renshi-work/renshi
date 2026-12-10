@@ -26,3 +26,4 @@ export {
 } from './identities/settings'
 export { checkBookmarkUrl, moveBookmark, removeBookmark, setBookmark } from './identities/bookmarks'
 export type { BrowserProjectSettings, BrowserSettings } from './identities/types'
+export { agentOverlayCommand } from './agent-overlay'

@@ -39,6 +39,7 @@ import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
 import { SessionManager } from './sessions/manager'
+import { demoGit, installDemoHooks } from './demo'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
@@ -241,6 +242,7 @@ async function createWindow() {
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
   manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
   await manager.start()
+  installDemoHooks(manager)
   win.on('closed', () => {
     manager?.shutdown()
     manager = null
@@ -615,7 +617,7 @@ function registerIpc() {
         const { meta } = sessions().session(id)
         return { cwd: meta.cwd, base: meta.worktree?.base }
       },
-      git: nodeGit,
+      git: demoGit(nodeGit),
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
     })
