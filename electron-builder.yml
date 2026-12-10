@@ -67,7 +67,10 @@ mac:
     - target: zip
       arch: [arm64, x64]
   # The zip's name; the dmg sets its own below.
-  artifactName: Renshi-${version}-${arch}-mac.${ext}
+  # No version in any file name, here or below: the website links to
+  # https://github.com/renshi-work/renshi/releases/latest/download/<name>, which only lasts if the name
+  # does. Updates still find the old blockmap: electron-updater swaps the version in the URL's tag.
+  artifactName: Renshi-${arch}-mac.${ext}
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
@@ -75,7 +78,7 @@ mac:
     NSMicrophoneUsageDescription: Pages you test in the built-in browser may ask for the microphone.
     NSCameraUsageDescription: Pages you test in the built-in browser may ask for the camera.
 dmg:
-  artifactName: Renshi-${version}-${arch}.${ext}
+  artifactName: Renshi-${arch}.${ext}
 
 # Windows: a per-user NSIS installer per arch (no admin prompt, installs under
 # %LOCALAPPDATA%\Programs\Renshi). latest.yml lists both and electron-updater picks the one whose
@@ -91,7 +94,7 @@ nsis:
   oneClick: true
   perMachine: false
   buildUniversalInstaller: false
-  artifactName: Renshi-${version}-${arch}-setup.${ext}
+  artifactName: Renshi-${arch}-setup.${ext}
   shortcutName: Renshi
   uninstallDisplayName: Renshi
 
@@ -116,7 +119,7 @@ linux:
     entry:
       Name: Renshi
       Keywords: qa;testing;browser;agent;playwright;
-  artifactName: Renshi-${version}-${arch}.${ext}
+  artifactName: Renshi-${arch}.${ext}
 
 # Where electron-updater looks for new versions: the releases of this public repository (an
 # updater cannot read a private one).
