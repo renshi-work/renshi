@@ -113,7 +113,7 @@ export function AttachmentPill({
       }}
     >
       <span className="flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-muted-foreground">{icon}</span>
-      <span className="truncate">
+      <span className="truncate leading-4">
         {comments > 0 && <span className="text-muted-foreground">{comments} · </span>}
         {artifact && Label ? (
           <Label attachable={artifact} />
