@@ -1,0 +1,127 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import { NO_TOOLS } from '../../../shared/profiles'
+import { settingsLink } from '../../../shared/core/settings-links'
+import { allSkills } from '../../../features/skills/shared'
+import type { Settings } from '../../../shared/app-settings'
+import { agentSettingsLines } from '../../../features/agents/main'
+import { text } from '../registrar'
+import { openInApps } from '../../../features/open-in/main'
+import { getSettings, isPreferenceKey, PREFERENCES, showPreference, type PreferenceKey } from '../../settings'
+import { SETTINGS_ACCESS, type AgentAccess } from './access'
+import type { SettingsToolsContext } from './context'
+import { settingsToolRegistrar, settingsWriter } from './write'
+
+/** Where the user-only settings are, for their links (Advanced otherwise). */
+const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
+  userName: 'general',
+  defaultPermissionMode: 'models',
+  executables: 'agents',
+  profiles: 'profiles',
+  defaultProfile: 'profiles'
+}
+
+/** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
+const PAGES: Array<{ id: string; label: string }> = [
+  { id: 'general', label: 'General' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'models', label: 'Default models' },
+  { id: 'git', label: 'Git' },
+  { id: 'browser', label: 'Browser' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'environment', label: 'Variables' },
+  { id: 'profiles', label: 'Profiles' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'advanced', label: 'Advanced' }
+]
+
+/**
+ * Renshi's own settings, for every project: the simple ones (change_setting, driven by
+ * src/main/settings/preferences.ts); the default models and how each agent signs in are the agents
+ * feature's tools (registerAgentTools). Every change is a settings action the user approves, even in
+ * full-access chats: it reaches every project.
+ */
+export function registerAppTools(server: McpServer, ctx: SettingsToolsContext) {
+  const tool = settingsToolRegistrar(server)
+  const write = settingsWriter(ctx)
+
+  tool(
+    'get_settings',
+    "Read Renshi's app-wide settings, page by page as in Settings: each value, what it accepts, and its link (renshi://settings/…). Some are marked USER ONLY: you cannot change those; give the user the link. When the user wants to see or change an agent's API key, the Agents page gives the link to that exact screen (you never see the secret itself). The session's project has its own: get_project_settings. Skills: list_skills.",
+    { page: z.string().optional().describe(`Only one page: ${PAGES.map((p) => p.id).join(', ')}`) },
+    async ({ page }) => text(await settingsMarkdown(page))
+  )
+
+  const keys = Object.keys(PREFERENCES) as PreferenceKey[]
+  tool(
+    'change_setting',
+    `Change one of Renshi's simple settings (they apply to every project). The user approves it first. Settings and their values:\n${keys
+      .map((k) => `- ${k}: ${PREFERENCES[k].label}. ${PREFERENCES[k].values}`)
+      .join('\n')}`,
+    {
+      setting: z.enum(keys as [PreferenceKey, ...PreferenceKey[]]),
+      value: z.unknown().describe('The new value, as listed for the setting (an object setting takes only the fields to change)')
+    },
+    async ({ setting, value }) => {
+      if (!isPreferenceKey(setting)) throw new Error(`Unknown setting "${setting}".`)
+      // Some clients send "true" or a JSON object as a string.
+      const parsed = typeof value === 'string' && /^(true|false|-?\d+(\.\d+)?|\{.*\}|\[.*\])$/s.test(value.trim()) ? JSON.parse(value) : value
+      if (setting === 'openInApp' && typeof parsed === 'string' && parsed) {
+        const apps = await openInApps()
+        if (!apps.some((a) => a.id === parsed)) throw new Error(`"${parsed}" is not an installed app. Installed: ${apps.map((a) => `${a.id} (${a.name})`).join(', ')}.`)
+      }
+      const p = PREFERENCES[setting]
+      const before = getSettings()[setting]
+      const change = `${p.label}: ${showPreference(setting, parsed)}`
+      await write({ tool: 'change_setting', scope: 'app', change, action: { type: 'preference', key: setting, value: parsed } })
+      const link = p.page ? ` Settings: ${settingsLink({ kind: 'page', page: p.page, row: p.row })}` : ''
+      return text(`${change}. It was: ${showPreference(setting, before)}.${link}`)
+    }
+  )
+}
+
+/** A user-only setting's value for get_settings: profiles by name and tools (their instructions are long), the rest as JSON. */
+function userOnlyValue(settings: Settings, key: keyof Settings): string {
+  if (key !== 'profiles') return JSON.stringify(settings[key])
+  const list = settings.profiles.map((p) => {
+    const on = (Object.keys(NO_TOOLS) as Array<keyof typeof NO_TOOLS>).filter((t) => p.tools[t])
+    return `${p.name} (id ${p.id}; tools: ${on.join(', ') || 'none'})`
+  })
+  return list.join('; ') || '(none)'
+}
+
+/** get_settings: every app-wide setting, grouped like the Settings sidebar. */
+async function settingsMarkdown(only?: string): Promise<string> {
+  const settings = getSettings()
+  const sections = new Map<string, string[]>(PAGES.map((p) => [p.id, []]))
+  const add = (page: string, line: string) => sections.get(page)?.push(line)
+
+  for (const key of Object.keys(PREFERENCES) as PreferenceKey[]) {
+    const p = PREFERENCES[key]
+    let value = showPreference(key, settings[key])
+    if (key === 'openInApp') value += `; installed: ${(await openInApps()).map((a) => `${a.id} (${a.name})`).join(', ')}`
+    add(p.page ?? 'general', `- ${key} = ${value} (${p.label}; accepts ${p.values})${p.page ? ` ${settingsLink({ kind: 'page', page: p.page, row: p.row })}` : ''}`)
+  }
+
+  const agents = agentSettingsLines(settings)
+  agents.models.forEach((line) => add('models', line))
+  agents.agents.forEach((line) => add('agents', line))
+
+  add('environment', `Variables for every project: see get_project_settings (scope global); declare_variable with scope "global" adds one. ${settingsLink({ kind: 'page', page: 'environment', row: 'env' })}`)
+  const skills = allSkills(settings)
+  add('skills', `${skills.length} skills (${skills.filter((s) => (settings.disabledSkills ?? []).includes(s.id)).length} off): list_skills. ${settingsLink({ kind: 'page', page: 'skills', row: 'skills' })}`)
+
+  add('advanced', `- Reset all settings: USER ONLY. ${settingsLink({ kind: 'page', page: 'advanced', row: 'reset' })}`)
+  // Straight from access.ts, so a setting marked user-only shows here without more code.
+  for (const [key, access] of Object.entries(SETTINGS_ACCESS) as Array<[keyof Settings, AgentAccess]>) {
+    if (typeof access !== 'object' || !('userOnly' in access)) continue
+    const page = USER_ONLY_PAGES[key] ?? 'advanced'
+    add(page, `- ${key} = ${userOnlyValue(settings, key)}: USER ONLY, ${access.userOnly} ${settingsLink({ kind: 'page', page })}`)
+  }
+
+  const pages = PAGES.filter((p) => !only || p.id === only)
+  if (!pages.length) throw new Error(`No page "${only}". Pages: ${PAGES.map((p) => p.id).join(', ')}.`)
+  const lines = ['# Renshi settings (every project)', 'Simple settings change with change_setting(setting, value); the others name their tool. USER ONLY ones: give the link.']
+  for (const page of pages) lines.push('', `## ${page.label}`, ...(sections.get(page.id) ?? []))
+  return lines.join('\n')
+}

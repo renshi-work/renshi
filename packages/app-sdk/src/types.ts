@@ -1,0 +1,175 @@
+/**
+ * The data an app and Renshi hand each other. Renshi's own code reads these from here (shared/core/app-items.ts, the
+ * notifications feature): the shapes installed apps were built against must not drift with Renshi's internals.
+ */
+
+/**
+ * One of an app's items as it hands it to a chat (`draggable`, "Attach to chat", `startSession`) or a notification
+ * carries it: the same shape for an issue, a comment or anything else. It becomes an attachment pill that goes out with
+ * one message; the agent gets `text`, the content as the app had it at that moment.
+ */
+export interface AppItemData {
+  title: string
+  /** The app's own id of it, for `onSession` of its server.ts: one that never changes, as a key may. */
+  id?: string
+  /** The item's own id when it has one ("ACM-142"): shown in mono before the title, and a chat's name. */
+  key?: string
+  /** What it is: "Issue", "Comment". */
+  kind?: string
+  /** One line about it: "In Review · High · Mara Keller". */
+  meta?: string
+  /** What the agent gets: everything the app knows about it (for an issue: status, priority, assignee, description, comments, link). */
+  text: string
+  /** Its page on the web. */
+  url?: string
+  /** Its page in the app (a route of its router): a click on the pill opens it there. */
+  path?: string
+}
+
+/** A Renshi session on an item (`useLinkedSessions`). */
+export interface LinkedSession {
+  id: string
+  title: string
+  /** running: an agent works; waiting: it waits on the user; error; idle. */
+  status: 'running' | 'waiting' | 'error' | 'idle'
+  unread: boolean
+}
+
+/** A session as a page sees it (`useSessions`). */
+export interface ViewSession extends LinkedSession {
+  project: string
+  createdAt: number
+}
+
+/** A Renshi project (`useProjects`, `projects()` of `@renshi/server`). */
+export interface ProjectInfo {
+  /** Absolute path of the main checkout: the project's id. */
+  path: string
+  name: string
+  git: boolean
+  /** "owner/repo" when the origin remote is on GitHub. */
+  github?: string
+}
+
+/** Where a view shows: a row of Renshi's sidebar, or a tab of sessions' workspaces. */
+export type AppViewPlace = 'sidebar' | 'sessions'
+
+/** A saved page of the installation shown in one place (`useAppViews`). */
+export interface AppViewInfo {
+  id: string
+  name: string
+  place: AppViewPlace
+  /** `sessions` only: the project whose sessions show it; unset = every session. */
+  project?: string
+  /** The app's router path with its query: `/issues?tab=assigned`. */
+  path: string
+}
+
+/** What `addAppView` fills Renshi's Add view dialog with. */
+export interface ViewDraft {
+  name: string
+  path: string
+  place?: AppViewPlace
+}
+
+export interface StartSessionOptions {
+  /** The words after the item's pill. */
+  prompt?: string
+  /** The project's path; else the user picks. */
+  project?: string
+  /** Send the first message at once instead of leaving it in the composer. */
+  send?: boolean
+}
+
+/** SDK 1.1: what makes a `useQuery` answer the installation's, kept while Renshi runs (an older Renshi ignores it). */
+export interface QueryOptions {
+  /**
+   * Names the query. With the `deps` (JSON values) it says which answer is kept: every page of the installation (in the
+   * sidebar, in a session) asking the same shows it at once, and the answer is asked again quietly. Reload asks again.
+   */
+  key?: string
+  /** For how many ms a kept answer is shown without asking again (default 0: ask each time a page wants it). */
+  fresh?: number
+}
+
+/** What a query gives a page: `useQuery`, `useData`, `useSql`. */
+export interface QueryState<T> {
+  data?: T
+  error?: string
+  loading: boolean
+  reload: () => void
+}
+
+/** Positional (`?`) as an array, named (`:name`) as an object. */
+export type SqlParams = unknown[] | Record<string, unknown>
+
+export interface RunResult {
+  changes: number
+  lastInsertRowid: number
+}
+
+/** A session as `sessions()` of `@renshi/server` gives it. */
+export interface ServerSession {
+  id: string
+  title: string
+  project: string
+}
+
+/** A notification as server.ts hands it over, and gets it back in `onNotification` and the actions. */
+export interface SentNotification {
+  /** The app's own id, the same for later news about the same thing (an issue's): one row, the latest shown. */
+  id: string
+  kind: string
+  title: string
+  text: string
+  key?: string
+  page?: string
+  url?: string
+  item?: AppItemData
+  /** When it happened: a date, an ISO string or milliseconds. Now without. */
+  at?: Date | string | number
+  read?: boolean
+  /** Anything the app wants back in its handlers. JSON. */
+  data?: unknown
+}
+
+/** `notifications` of `@renshi/server`. */
+export interface ServerNotifications {
+  /** The current list: what is new arrives, what changed follows, what is gone leaves. */
+  sync(list: SentNotification[]): void
+  /** One on its own, for something that happens and has no list to be read from again. */
+  send(one: SentNotification): void
+}
+
+/** What a key check of server.ts (`checkKey`, `checkKeys`) answers. */
+export interface AppKeyCheck {
+  ok: boolean
+  /** The organization or site the key opens. */
+  account?: string
+  /** Whose key it is. */
+  user?: string
+  /** `checkKeys`: the field at fault. */
+  key?: string
+  /** Refused: what to say under the field instead of "‹service› did not accept this key." ("This Odoo plan has no API."). */
+  line?: string
+}
+
+/**
+ * What server.ts's optional `describeKeys(values)` answers about the key fields, once a `format: "site"` key holds an
+ * address (until then the site keys alone show). It gets the plain values typed so far (the site as its origin), never
+ * a secret (a `{{SECRET}}` fails), and its `fetch` reaches only the typed site's origin.
+ */
+export interface KeysDescription {
+  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved (hide only `optional` ones). */
+  show?: string[]
+  /** Values for fields the user has not typed in (a database name). */
+  fill?: Record<string, string>
+  /** A plain field's choices: shown as a select when there are several. */
+  choices?: Record<string, string[]>
+  /** A quiet word after a field's label: `{ ODOO_LOGIN: 'Odoo 18 and earlier' }`. */
+  hints?: Record<string, string>
+  /** One quiet line under the fields: "Odoo 19". */
+  line?: string
+  /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
+  problem?: { key: string; line: string }
+}

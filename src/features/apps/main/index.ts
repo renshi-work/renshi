@@ -1,0 +1,26 @@
+/** The apps feature in main: what the rest of main may use (see ../CLAUDE.md). */
+export { configureApps, type AppsHost, type AppSecrets } from './host'
+export { captureWindow, guardAppFrames } from './electron'
+export { APP_FRAME_PRIVILEGES, APP_FRAME_SCHEME } from './frame-protocol'
+export { serveAppFrames } from './frames'
+export { appsHandlers, type AppsHandlersHost } from './handlers'
+export { appSettingsPatch } from './settings'
+export { appItemKind } from './kind'
+export { SessionAppItems, type SessionAppItemsHost } from './session-items'
+export { registerAppTools, type AppArtifacts, type AppToolsContext } from './tools'
+export { ChatApps, type ChatAppsHost } from './connector/chat-apps'
+export { chatConnectors, noteClaudeServers, type ChatConnector } from './connector/agent-connectors'
+export { connectorRefusal, connectorServer, refreshConnectors } from './connector/connector'
+export { connectorBriefing } from './briefing'
+export { checkInstalledKeys } from './keys/keys'
+export { keyInUse as appKeyInUse } from './keys/holders'
+export { recoverApps } from './sharing/folders'
+export { startUpdateChecks } from './marketplace/marketplace'
+export {
+  appNotificationSources,
+  onPreviewSourcesChange,
+  previewAlertSettings,
+  previewNotificationSources,
+  setPreviewNotificationCheck
+} from './notification-sources'
+export { setServerNotifications } from './server/server'

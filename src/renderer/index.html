@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: renshi-artifact: vqa-artifact:; media-src 'self' renshi-artifact: vqa-artifact:; frame-src renshi-artifact: renshi-app:; connect-src 'self' ws:"
+    />
+    <title>Renshi</title>
+    <!-- First paint, before the stylesheet arrives: the theme's background (--background of packages/design/src/styles/theme.css). -->
+    <style>
+      html {
+        background: #ffffff;
+      }
+      html.dark {
+        background: #09090b;
+        color-scheme: dark;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

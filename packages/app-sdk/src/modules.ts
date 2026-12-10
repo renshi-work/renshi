@@ -1,0 +1,139 @@
+import type { ComponentType, DragEvent, ReactNode } from 'react'
+import type {
+  AppItemData,
+  AppViewInfo,
+  LinkedSession,
+  ProjectInfo,
+  QueryOptions,
+  QueryState,
+  RunResult,
+  SqlParams,
+  StartSessionOptions,
+  ViewDraft,
+  ViewSession
+} from './types'
+
+/**
+ * The modules Renshi gives an installed app's pages, as interfaces (`@renshi/server`, Node only, is in server.ts): Renshi builds
+ * each `satisfies` its interface, and host-modules.d.ts declares `@renshi/ui`, `@renshi/app` (and its old name `@renshi/inbox`)
+ * for apps from them. Their names are frozen per major in api/v<major>.json.
+ */
+
+/** cn() of shadcn: class names joined, Tailwind conflicts resolved. */
+export type ClassValue = string | number | bigint | null | boolean | undefined | ClassValue[] | { [name: string]: unknown }
+
+type ToastMessage = ReactNode | (() => ReactNode)
+type ToastId = string | number
+/** sonner's toast(), as @renshi/ui gives it. */
+export interface Toast {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- sonner's options, many and optional
+  (message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  success(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  error(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  info(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  warning(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  message(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  loading(message: ToastMessage, options?: any): ToastId
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  promise<T>(promise: Promise<T> | (() => Promise<T>), options?: any): unknown
+  dismiss(id?: ToastId): ToastId
+}
+
+/**
+ * `@renshi/ui`: Renshi's shadcn/ui components with its theme, and a few of its own (MarkdownContent, StatusDot, ViewLayout,
+ * AppToolbar). The names are api/v1.json's `@renshi/ui`; host-modules.d.ts types each one.
+ */
+export interface UiModule {
+  cn(...inputs: ClassValue[]): string
+  toast: Toast
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- sonner's props
+  Toaster: ComponentType<any>
+  readonly [name: string]: unknown
+}
+
+/** `@renshi/app`'s `db`: the installation's own SQLite database (table `vqa_kv` holds `useStored`). */
+export interface AppDatabase {
+  query<T = Record<string, unknown>>(sql: string, params?: SqlParams): Promise<T[]>
+  run(sql: string, params?: SqlParams): Promise<RunResult>
+  exec(sql: string): Promise<void>
+}
+
+/** Props that make an element draggable onto a chat's message box. */
+export interface DraggableProps {
+  draggable: boolean
+  onDragStart(event: DragEvent): void
+  onDragEnd(): void
+}
+
+/** `server.name(...args)`: a function exported by the app's server.ts, run in Renshi's main process; JSON in and out. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- whatever server.ts returns
+export type AppServerCalls = { readonly [name: string]: (...args: any[]) => Promise<any> }
+
+/** `@renshi/app` (also `@renshi/inbox`): what an app's pages get from Renshi besides components. */
+export interface AppModule {
+  /** The browser's fetch, made by Renshi's main process with the installation's keys filled in (`{{NAME}}`); no CORS. */
+  fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
+  /** A picture only the app's keys open, as a `data:` URL for an `<img>`. */
+  fetchDataUrl(url: string, init?: Pick<RequestInit, 'headers'>): Promise<string>
+  /**
+   * Runs `load` now, again when `deps` change, on reload() and on Reload in Renshi's row. With `options.key` (SDK 1.1) the
+   * answer is kept for the installation's pages: shown at once, asked again quietly.
+   */
+  useQuery<T>(load: () => Promise<T>, deps?: unknown[], options?: QueryOptions): QueryState<T>
+  /** Like useState, kept for this view across launches. */
+  useViewState<T>(name: string, initial: T): [T, (value: T) => void]
+  /** A number that changes on Reload in Renshi's row. */
+  useRefresh(): number
+  /** A new session, its first message the item's pill then `prompt`; resolves to its id (undefined when none started). */
+  startSession(item: AppItemData | null, options?: StartSessionOptions): Promise<string | undefined>
+  openSession(id: string): void
+  /** `<div {...draggable(issue)}>`. */
+  draggable(item: AppItemData): DraggableProps
+  /** Into the chat on screen, or the one given. */
+  attachToChat(item: AppItemData, chat?: string): void
+  /** "Attach to chat" for a DropdownMenu. */
+  AttachToChatMenuItem: ComponentType<{ object: AppItemData }>
+  /** Whether a chat is on screen: where `attachToChat` goes. */
+  useChatOnScreen(): boolean
+  /** The sessions already on an item. */
+  useLinkedSessions(): (item: { key: string }) => LinkedSession[]
+  /** The installation's views (none in a preview). */
+  useAppViews(): AppViewInfo[]
+  /** Opens Renshi's Add view dialog, filled in. */
+  addAppView(view: ViewDraft): void
+  renameAppView(id: string, name: string): Promise<void>
+  removeAppView(id: string): Promise<void>
+  /** The installation's page in Settings, where its key is changed. */
+  openAppSettings(): void
+  /** In the computer's browser. */
+  openUrl(url: string): void
+  /** Whether the page shows inside Renshi's Notifications screen. */
+  useEmbedded(): boolean
+  /** The count on a sidebar view's logo (the sidebar's footer bar and its ⋯ menu); undefined hides it. */
+  setCount(count: number | undefined): void
+  /** The page's title: the name a view of this page starts with. */
+  setTitle(title: string | undefined): void
+  useProjects(): ProjectInfo[]
+  /** The project the app is being built in (its preview), else undefined. */
+  readonly currentProject: string | undefined
+  useSessions(): ViewSession[]
+  readonly db: AppDatabase
+  /** useQuery for the app's own data: `load` runs again whenever its database changes. */
+  useData<T>(load: () => Promise<T>, deps?: unknown[]): QueryState<T>
+  /** Rows of a query, read again whenever the database changes. */
+  useSql<T = Record<string, unknown>>(sql: string, params?: SqlParams, deps?: unknown[]): QueryState<T[]>
+  /** Like useState, kept in the app's database and shared by its pages: [value, set, loaded]. */
+  useStored<T>(name: string, initial: T): [T, (value: T) => void, boolean]
+  readonly server: AppServerCalls
+  /**
+   * Renshi's own screens' calls (projects, sessions, git, settings…), untyped here.
+   * @deprecated Use the members above; `api` is not part of SDK 2.
+   */
+  readonly api: object
+}

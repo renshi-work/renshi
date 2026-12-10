@@ -1,0 +1,644 @@
+import type { Editor } from '@tiptap/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { activeChat, sessionStatus } from '../../../shared/chats'
+import type { BrowserId } from '../../../shared/core/ids'
+import type { SessionMeta } from '../../../shared/core/sessions'
+import type { Project } from '../../../shared/core/projects'
+import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
+import { Spinner } from '@renshi/design/components/spinner'
+import type { AddProjectKind } from '@/lib/add-project'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
+import { RENSHI_TOASTER } from '@/lib/toasts'
+import { AppSidebar } from '@/sidebar/AppSidebar'
+import { CommandPalette } from '@/palette/CommandPalette'
+import { dispatch, type CommandPorts } from '@/commands/dispatch'
+import { sessionChannel } from '@/commands/session-channel'
+import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
+import type { SessionAction } from '@/sidebar/SessionMenuItems'
+import { SettingsSidebar } from '@/settings/SettingsSidebar'
+import { Splash } from '@/screens/Splash'
+import { UpdateToast } from '../../../features/updates/renderer'
+import { RenshiWelcome, useFirstLaunchPhase } from '../../../features/vqa-import/renderer'
+import { findingsClient } from '../../../features/findings/renderer'
+import { openInClient } from '../../../features/open-in/renderer'
+import { useOverlayOpen } from '@/hooks/use-overlay-open'
+import { useProjects } from '@/hooks/use-projects'
+import { refreshProviders, useProviders } from '../../../features/agents/renderer'
+import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { useTheme } from '@/hooks/use-theme'
+import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions/hooks'
+import { Onboarding, SetupChecksDialog, setupComplete, useSetupGate, useSystemChecks } from '../../../features/onboarding/renderer'
+import { findHost, forwardToFind } from '../../../features/find/renderer'
+import { drafts, moveDraft } from '@/chat/chats'
+import { createSessionStarter, type StarterPorts } from '@/sessions/start'
+import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
+import { errorMessage } from '@/lib/errors'
+import { PREFS, readPref, writePref } from '@/lib/prefs'
+import { skillCommand } from '../../../features/skills/renderer'
+import { Toaster } from '@renshi/design/components/sonner'
+import { AppViewScreens } from '@/screens/AppViewScreen'
+import { AppScreen } from '@/screens/AppScreen'
+import { orderedSessions, recentProjects } from '@/lib/sessions'
+import { cardChat } from '@/lib/session-card'
+import { focusSessionSearch } from '@/sidebar/search-focus'
+import { SettingsLinkContext } from '@/settings/settings-link-context'
+import { appPage, projectPage, type SettingsPageId } from '@/settings/page-ids'
+import { cn } from '@/lib/utils'
+import { reportScreen } from '../../../features/dev-feedback/renderer'
+import { NewSession } from './NewSession'
+import { Notifications, openNotifications } from '../../../features/notifications/renderer'
+import { AppDialogs, useAppDialogs } from './AppDialogs'
+import { useAppScreen } from './use-app-screen'
+import { useBoot } from './use-boot'
+import { SessionView } from './SessionView'
+import { Settings } from './Settings'
+import { systemClient, chatsClient, projectsClient, sessionsClient, settingsClient } from '@/lib/clients'
+import { browsersClient } from '../../../features/browsers/renderer'
+import { report } from '@/lib/report'
+
+export function App() {
+  const sessions = useSessionList()
+  const providers = useProviders()
+  // Every way a session starts (sessions/start.ts): made once, connected to each render's ports below.
+  const [starter] = useState(() => createSessionStarter())
+  const {
+    screen,
+    setScreen,
+    activeId,
+    active,
+    open,
+    leaveSession,
+    showHome,
+    showNotifications,
+    showAppView,
+    showApp,
+    showSettings,
+    closeSettings,
+    remove,
+    forget
+  } = useAppScreen({ sessions, cancel: starter.cancel })
+  // The session on screen: its meta and artifacts only, so a streamed item does not re-render the app.
+  const openMeta = useOpenMeta()
+  const openArtifacts = useAgentArtifacts()
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const dialogs = useAppDialogs()
+  const projects = useProjects()
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    readPref(PREFS.sidebarOpen, (raw) => raw !== 'false', true),
+  )
+  const settings = useSettings()
+  // The project the sidebar's chip shows (null: All projects); one removed since counts as All.
+  const [chosenProject, setChosenProject] = useState(() => readPref(PREFS.sidebarProject, (raw) => raw, null))
+  const chipProject = chosenProject && projects.some((p) => p.path === chosenProject) ? chosenProject : null
+  const chooseProject = (path: string | null) => {
+    setChosenProject(path)
+    writePref(PREFS.sidebarProject, path)
+  }
+  // The session whose title is a field in the sidebar, and those whose folder is being removed.
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set())
+  const overlayOpen = useOverlayOpen()
+  const lastToggle = useRef(0)
+  const boot = useBoot(setScreen)
+  // The first launch after the rename covers the window before anything else (features/vqa-import).
+  const welcome = useFirstLaunchPhase()
+  // Git and a connected agent are required: a dialog blocks the main screen (not Settings, not the splash) until they are there.
+  const setup = useSetupGate(
+    boot.phase === 'done' &&
+      welcome === 'closed' &&
+      screen.kind !== 'settings' &&
+      screen.kind !== 'onboarding',
+  )
+  const systemChecks = useSystemChecks()
+  const dark = useTheme(settings.theme)
+
+  // ⌘B reaches both the sidebar's own key handler and the menu accelerator
+  // (src/main/shell/menu.ts), depending on which view has focus; act on the first only.
+  const setSidebar = (value: boolean) => {
+    const now = performance.now()
+    if (now - lastToggle.current < 150) return
+    lastToggle.current = now
+    setSidebarOpen(value)
+    writePref(PREFS.sidebarOpen, String(value))
+  }
+
+  // Most recently used first.
+  const orderedProjects = recentProjects(sessions, projects).flatMap((path) =>
+    projects.filter((p) => p.path === path),
+  )
+
+  /**
+   * A project was added: set it up with the agent (or skip). While git or an agent is missing,
+   * the onboarding's "Your computer" step comes first.
+   */
+  const projectAdded = (project: Project) => {
+    // A "Start session" waiting for a project goes on there.
+    if (starter.projectAdded(project)) return
+    if (systemChecks.checks && !setupComplete(systemChecks.checks))
+      leaveSession({
+        kind: 'onboarding',
+        initial: { step: 'computer', project },
+      })
+    else dialogs.setUp(project)
+  }
+
+  /** Adds a project, then offers to set it up with the agent. */
+  const addProject = async (kind: AddProjectKind) => {
+    if (kind === 'clone') return dialogs.clone()
+    const dir = await systemClient.pickFolder()
+    if (!dir) return starter.noProjectAdded()
+    try {
+      dialogs.addError('')
+      projectAdded(await projectsClient.add(dir))
+    } catch (err) {
+      starter.noProjectAdded()
+      dialogs.addError(errorMessage(err))
+    }
+  }
+
+  const startPicker = useStartSessionPicker()
+  // Apps reach Renshi through these (features/apps, its runtime).
+  const appSessions = useMemo(
+    () =>
+      sessions.map((s) => ({
+        id: s.id,
+        title: s.title,
+        project: s.project,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        appItems: s.appItems,
+        ...sessionStatus(s),
+      })),
+    [sessions],
+  )
+  useEffect(() => setViewSessions(appSessions), [appSessions])
+  useEffect(() => setViewProjects(projects), [projects])
+  // Apps' pages in their own frame open on a spare booted at idle (features/apps renderer/host/spare-frames.ts).
+  useSpareAppFrames()
+
+  // What the session starter reads and does (sessions/start.ts), from the latest render.
+  const startPorts: StarterPorts = {
+    settings: () => settings,
+    providers: () => providers,
+    projects: () => projects,
+    orderedProjects: () => orderedProjects,
+    sessions: () => sessions,
+    openMeta: () => openMeta ?? undefined,
+    activeId: active,
+    onSessionScreen: () => screen.kind === 'session',
+    open,
+    leaveFor: (state) => leaveSession({ kind: 'new', ...state }),
+    setNewScreen: (state) => setScreen({ kind: 'new', ...state }),
+    showHome,
+    showAgentSettings: () => showSettings('agents'),
+    placeError: dialogs.placeError,
+    askProject: (objects, current) =>
+      startPicker.ask(likelyFirst(orderedProjects, objects, sessions, current)),
+    rememberProject: rememberStartProject,
+    addProject: (kind) => void addProject(kind),
+    drafts: {
+      get: (chat) => drafts.get(chat),
+      has: (chat) => drafts.has(chat),
+      set: (chat, doc) => void drafts.set(chat, doc),
+      move: moveDraft,
+      text: textDoc,
+      parts: partsToDoc,
+    },
+    buildAppPrompt: (provider) =>
+      `${skillCommand(provider, BUILD_APP_SKILL)} `,
+    post: (sessionId, request) => sessionChannel.post(sessionId, request),
+    toastError: (title, description) =>
+      toast.error(title, { toasterId: RENSHI_TOASTER, description }),
+    clients: {
+      sessions: sessionsClient,
+      projects: projectsClient,
+      apps: appsClient,
+      chats: chatsClient,
+    },
+  }
+  useEffect(() => starter.connect(startPorts))
+
+  // "Attach to chat" in an app goes to the chat on screen when there is one.
+  const chatOnScreenId =
+    screen.kind === 'session' ? (openMeta?.activeChat ?? null) : null
+  useEffect(() => setChatOnScreen(chatOnScreenId), [chatOnScreenId])
+  // Apps reach Renshi through these (features/apps, its runtime).
+  useEffect(() => {
+    setViewActions({
+      start: starter.startFromApp,
+      open: (id) => void open(id),
+      attach: (object, target) => void starter.attachObject(object, target),
+    })
+  })
+
+  // A view's ⋯ (in any place) reaches App through this (features/apps, views/app-views.ts).
+  useEffect(() => {
+    setAppViewActions({
+      edit: (installation, prompt) => void starter.editApp(installation, prompt),
+      build: starter.buildApp,
+      open: showApp,
+      settings: (id, target) => showSettings(appPage(id), target),
+      openView: (installation, view) => {
+        if (view.place === 'sidebar') return showAppView(installation, view.id)
+        showApp(installation, view.path, appPage(installation))
+      },
+    })
+  })
+
+  const finishOnboarding = () => {
+    if (!settings.onboarded) saveSettings({ type: 'onboarded' })
+  }
+
+  const runProjectAction = (action: ProjectAction, path: string) => {
+    switch (action) {
+      case 'new-session':
+        return starter.newSessionIn(path)
+      case 'reveal':
+        return report(projectsClient.reveal(path), 'Could not show the project folder')
+      case 'settings':
+        return showSettings(projectPage(path))
+      case 'remove':
+        return dialogs.removeProject(path)
+    }
+  }
+
+  const removeProject = async (path: string) => {
+    if (sessions.some((s) => s.project === path && s.id === active()))
+      showHome()
+    if (screen.kind === 'settings' && screen.page === projectPage(path))
+      showSettings('general')
+    await projectsClient.remove(path)
+  }
+
+  // Main reveals the saved report in the file manager.
+  const exportReport = (id: string) => report(findingsClient.exportReport(id), 'Could not export the report')
+
+  /** Settles a session; the toast's Undo brings it back. */
+  const settle = async (session: SessionMeta) => {
+    await sessionsClient.setSettled(session.id, true)
+    toast('Session settled', {
+      toasterId: RENSHI_TOASTER,
+      description: session.title,
+      action: { label: 'Undo', onClick: () => report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back') }
+    })
+  }
+
+  /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
+  const deleteSession = (id: string) => {
+    setDeleting((now) => new Set(now).add(id))
+    const done = () =>
+      setDeleting((now) => {
+        const next = new Set(now)
+        next.delete(id)
+        return next
+      })
+    report(remove(id).finally(done), 'Could not delete the session')
+  }
+
+  const runSessionAction = (action: SessionAction, session: SessionMeta) => {
+    switch (action) {
+      // In place, in the sidebar (shown for it; Settings has its own sidebar, so it closes first).
+      case 'rename':
+        if (screen.kind === 'settings') closeSettings()
+        setSidebar(true)
+        return setRenaming(session.id)
+      case 'settle':
+        return report(settle(session), 'Could not settle the session')
+      case 'unsettle':
+        return report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back')
+      case 'toggle-unread':
+        return report(sessionsClient.setUnread(session.id, !sessionStatus(session).unread), 'Could not mark the session')
+      case 'reveal':
+        return report(sessionsClient.reveal(session.id), 'Could not show the session folder')
+      case 'export':
+        return exportReport(session.id)
+      case 'delete':
+        return dialogs.delete(session)
+    }
+  }
+
+  const step = (delta: number) => {
+    const list = orderedSessions(sessions, chipProject)
+    if (!list.length) return
+    const index = list.findIndex((s) => s.id === activeId)
+    const next =
+      index === -1
+        ? delta > 0
+          ? 0
+          : list.length - 1
+        : (index + delta + list.length) % list.length
+    void open(list[next].id)
+  }
+
+  // The chat the toolbar, composer and agent commands act on.
+  const chat = openMeta ? activeChat(openMeta) : null
+
+  // What the menu's and the palette's commands read and do (commands/dispatch.ts), rebuilt each render; menu commands
+  // arrive through the long-lived subscription below, so it reads the latest through this ref.
+  const ports: CommandPorts = {
+    activeId,
+    onSessionScreen: screen.kind === 'session',
+    chat: chat && { id: chat.id, status: chat.status },
+    gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
+    sidebarOpen,
+    dark,
+    bookmarksBar: !!settings.bookmarksBar,
+    focusedBrowser: () =>
+      (
+        document.activeElement?.closest(
+          '[data-browser-id]',
+        ) as HTMLElement | null
+      )?.dataset.browserId as BrowserId | undefined,
+    focusedEditor: () => {
+      const editor = (
+        document.activeElement?.closest('.ProseMirror') as
+          (HTMLElement & { editor?: Editor }) | null
+      )?.editor
+      return (
+        editor && {
+          isDestroyed: editor.isDestroyed,
+          isEditable: editor.isEditable,
+          undo: () => void editor.commands.undo(),
+          redo: () => void editor.commands.redo(),
+        }
+      )
+    },
+    // With a project chosen in the sidebar's chip, a new session starts there.
+    newSessionIn: (project) => starter.newSessionIn(project ?? chipProject ?? undefined),
+    open: (id, chatId) => void open(id, chatId),
+    step,
+    goToSession: (index) => {
+      const target = orderedSessions(sessions, chipProject)[index]
+      if (target) void open(target.id)
+    },
+    showSettings: (page) => showSettings(page as SettingsPageId | undefined),
+    showNotifications: (id) => {
+      openNotifications(id)
+      showNotifications()
+    },
+    showApp: (installation) => showApp(installation),
+    togglePalette: () => setPaletteOpen((o) => !o),
+    setSidebar,
+    searchSessions: () => {
+      setSidebar(true)
+      // Settings has its own sidebar: back to where it was opened from, where the field is.
+      if (screen.kind === 'settings') closeSettings()
+      focusSessionSearch()
+    },
+    addProject: () => void addProject('folder'),
+    cloneRepo: dialogs.clone,
+    sessionAction: runSessionAction,
+    exportReport,
+    setTheme: (theme) => saveSettings({ type: 'preference', key: 'theme', value: theme }),
+    refreshAgents: () => void refreshProviders(),
+    find: {
+      command: (command) => findHost()?.command(command),
+      forward: forwardToFind,
+    },
+    post: (request) => {
+      if (activeId) sessionChannel.post(activeId, request)
+    },
+    clients: {
+      chats: chatsClient,
+      openIn: openInClient,
+      browsers: browsersClient,
+      system: systemClient,
+      settings: settingsClient,
+    },
+  }
+  const portsRef = useRef(ports)
+  useEffect(() => {
+    portsRef.current = ports
+  })
+
+  // Main's events: the sessions' state is the session store's (store/sessions); here the menu's commands, and a session
+  // deleted under the user.
+  useEffect(() => {
+    const offCommands = systemClient.on('command', ({ command }) =>
+      dispatch(command, 'menu', portsRef.current),
+    )
+    const offDeleted = sessionsClient.on('deleted', ({ sessionId }) => {
+      // Deleted under the user (a blank session the launch cleaned up): nothing is left to show.
+      if (forget(sessionId) && !starter.isReplacing(sessionId)) showHome()
+    })
+    return () => {
+      offCommands()
+      offDeleted()
+    }
+  }, [showHome, starter, forget])
+
+  // What is on screen, for the notes of the dev feedback widget (dropped from production builds).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const meta = openMeta?.id === activeId ? openMeta : undefined
+    reportScreen({
+      screen: screen.kind,
+      settingsPage: screen.kind === 'settings' ? screen.page : undefined,
+      newSession: screen.kind === 'new' ? screen.state : undefined,
+      session:
+        screen.kind === 'session' && activeId
+          ? {
+              id: activeId,
+              title: meta?.title,
+              project: meta?.project,
+              branch:
+                meta?.worktree?.branch ?? (meta ? 'project folder' : undefined),
+            }
+          : undefined,
+      sidebarOpen,
+    })
+  })
+
+  // Esc leaves settings, back to the session it was opened from.
+  useEffect(() => {
+    if (screen.kind !== 'settings' || overlayOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) closeSettings()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [screen.kind, overlayOpen, closeSettings])
+
+  return (
+    <SidebarProvider
+      open={sidebarOpen}
+      onOpenChange={setSidebar}
+      className="h-full min-h-0"
+    >
+      {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (
+        <SettingsSidebar
+          page={screen.page}
+          projects={orderedProjects}
+          backLabel={screen.fromSession ? 'Back to session' : 'Back'}
+          onNavigate={(page, target) =>
+            showSettings(page, target, screen.fromSession)
+          }
+          onBack={closeSettings}
+        />
+      ) : (
+        <AppSidebar
+          className={cn(boot.phase !== 'loading' && 'animate-boot-in')}
+          sessions={sessions}
+          projects={projects}
+          providers={providers}
+          activeId={activeId}
+          notifications={screen.kind === 'notifications'}
+          onNotifications={() => {
+            openNotifications()
+            showNotifications()
+          }}
+          appView={screen.kind === 'app-view' ? screen.view : undefined}
+          onAppView={showAppView}
+          project={chipProject}
+          onProject={chooseProject}
+          renaming={renaming}
+          onRenameDone={(id, title) => {
+            setRenaming(null)
+            if (title) report(sessionsClient.rename(id, title), 'Could not rename the session')
+          }}
+          deleting={deleting}
+          // On the chat that needs the user (`cardChat`), not the one looked at last.
+          onOpen={(session) => void open(session.id, cardChat(session).id)}
+          onNew={starter.newSessionIn}
+          onSettings={showSettings}
+          onAction={runSessionAction}
+          onAddProject={(kind) => void addProject(kind)}
+          onProjectAction={runProjectAction}
+        />
+      )}
+      <SidebarInset
+        className={cn(
+          'min-w-0 flex-row overflow-hidden',
+          boot.phase !== 'loading' && 'animate-boot-in delay-100',
+        )}
+      >
+        {/* Sidebar views stay mounted (hidden) a while after another screen replaces them. */}
+        <AppViewScreens
+          shown={
+            screen.kind === 'app-view'
+              ? { installation: screen.installation, view: screen.view }
+              : null
+          }
+          onGone={showHome}
+        />
+        {screen.kind === 'onboarding' ? (
+          <Onboarding
+            initial={screen.initial}
+            onStart={(request) => {
+              finishOnboarding()
+              void starter.startSession(request)
+            }}
+            onSkip={(project) => {
+              finishOnboarding()
+              starter.enterProject(project)
+            }}
+            onNamed={showHome}
+            onGitSettings={() => showSettings('git', 'git-executable')}
+          />
+        ) : screen.kind === 'new' ? (
+          <NewSession
+            status={screen}
+            projects={orderedProjects}
+            onNew={starter.newSessionIn}
+            onRetry={(project, retry) => void starter.retry(project, retry)}
+            onAddProject={(kind) => void addProject(kind)}
+            onSettings={() =>
+              showSettings(
+                screen.state === 'idle'
+                  ? 'general'
+                  : projectPage(screen.project.path),
+              )
+            }
+          />
+        ) : screen.kind === 'app' ? (
+          <AppScreen
+            key={`${screen.installation}:${screen.path ?? ''}`}
+            installation={screen.installation}
+            path={screen.path}
+            from={screen.from}
+            onBack={(to) =>
+              to === 'notification-center'
+                ? showNotifications()
+                : showSettings(to)
+            }
+            onGone={showHome}
+          />
+        ) : screen.kind === 'notifications' ? (
+          <Notifications onSettings={() => showSettings('notifications')} />
+        ) : screen.kind === 'app-view' ? null : screen.kind === 'settings' ? (
+          <Settings
+            page={screen.page}
+            target={screen.target}
+            providers={providers}
+            onRefreshProviders={refreshProviders}
+            onRemoveProject={dialogs.removeProject}
+            onNavigate={showSettings}
+          />
+        ) : openMeta ? (
+          <SettingsLinkContext.Provider
+            value={{
+              project: openMeta.project,
+              openSettings: (page, target) => showSettings(page, target, true),
+            }}
+          >
+            <SessionView
+              key={openMeta.id}
+              onSettings={(page, target) => showSettings(page, target, true)}
+              onReconfigure={(change) => starter.reconfigure(openMeta, change)}
+            />
+          </SettingsLinkContext.Provider>
+        ) : (
+          <div className="m-auto">
+            <Spinner />
+          </div>
+        )}
+      </SidebarInset>
+
+      {/* Sized to the sidebar's foot: clear of the embedded browser (a native view over the renderer) while the sidebar is open. */}
+      {/* An update that is ready waits until the first-launch screen is gone. */}
+      {welcome === 'closed' && <UpdateToast />}
+      {/* Renshi's own toasts (toasterId RENSHI_TOASTER); an app's go to the Toaster its host mounts. */}
+      <Toaster id={RENSHI_TOASTER} theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} />
+      <SetupChecksDialog
+        open={setup.blocked}
+        checks={setup.checks}
+        checking={setup.checking}
+        onOpenSettings={showSettings}
+      />
+      <RenshiWelcome
+        onSettings={({ page, target }) => showSettings(page, target)}
+        onKeysChanged={refreshProviders}
+      />
+      {boot.phase !== 'done' && (
+        <Splash
+          leaving={boot.phase === 'leaving'}
+          onIntroEnd={boot.introEnded}
+          onGone={boot.gone}
+        />
+      )}
+
+      {startPicker.picker}
+      <CommandPalette
+        open={paletteOpen && welcome === 'closed'}
+        onOpenChange={setPaletteOpen}
+        sessions={sessions}
+        project={chipProject}
+        projects={orderedProjects}
+        active={openMeta ?? null}
+        artifacts={openArtifacts}
+        onOpenSession={(id) => void open(id)}
+        onCommand={(command) => dispatch(command, 'palette', ports)}
+      />
+      <AppDialogs
+        dialogs={dialogs}
+        sessions={sessions}
+        projects={projects}
+        starter={starter}
+        onDeleteSession={deleteSession}
+        onRemoveProject={(path) => void removeProject(path)}
+        onProjectAdded={projectAdded}
+      />
+    </SidebarProvider>
+  )
+}

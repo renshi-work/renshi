@@ -1,0 +1,381 @@
+import { z } from 'zod'
+import type { InitialEntry } from 'react-router'
+import type { Project } from '../../../shared/core/projects'
+import type { SettingsWithVariables } from './settings-for-apps'
+import type { AppView, SessionAppItem } from './types'
+
+/**
+ * What an app's page, running in its own frame (`renshi-app://<holder>.apps.renshi/`, docs/adr/0007), may ask of Renshi: one
+ * closed table of operations over the frame's `MessagePort`. The parent (Renshi's window) parses every message with
+ * `parseFrameOp` and binds it to the app that owns the frame: nothing a page sends names whose keys, database,
+ * server.ts or items it acts on.
+ *
+ * A message is `{ op, id?, ...payload }` (`id` is the envelope's: no payload names it). An op that wants an answer
+ * carries `id`; the parent replies with a `FrameReply` of the same id.
+ */
+
+const text = (max: number) => z.string().max(max)
+const json = z.unknown()
+const rect = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+const point = { x: z.number(), y: z.number() }
+
+/** An item as the page hands it over (`AppItemData` of @renshi/app-sdk): never with a `source`, the parent adds its own. */
+const item = z.object({
+  title: text(2_000),
+  id: text(500).optional(),
+  key: text(200).optional(),
+  kind: text(200).optional(),
+  meta: text(2_000).optional(),
+  text: text(1_000_000),
+  url: text(8_000).optional(),
+  path: text(8_000).optional()
+})
+
+const request = z.object({
+  url: text(64_000),
+  method: text(20).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  body: z.string().optional()
+})
+
+const sqlRequest = z.object({
+  op: z.enum(['query', 'run', 'exec']),
+  sql: z.string(),
+  params: z.union([z.array(json), z.record(z.string(), json)]).optional()
+})
+
+const report = z.object({
+  at: z.number(),
+  settled: z.boolean(),
+  errors: z.array(z.string()).max(30),
+  requests: z
+    .array(z.object({ method: z.string(), url: z.string(), status: z.number().optional(), error: z.string().optional(), ms: z.number().optional() }))
+    .max(60),
+  /** The page box, in the frame's coordinates: the parent turns it into the window's. */
+  rect: rect.optional()
+})
+
+const viewPlace = z.enum(['sidebar', 'sessions'])
+const keyEvent = {
+  key: text(64),
+  code: text(64),
+  altKey: z.boolean(),
+  ctrlKey: z.boolean(),
+  metaKey: z.boolean(),
+  shiftKey: z.boolean(),
+  repeat: z.boolean(),
+  /** Pressed in a text field of the page: Renshi's handlers leave it alone, as they do a key typed in one of Renshi's. */
+  field: z.boolean().optional()
+}
+
+/** What a drag carries that Renshi's fields and editors, and pages, read: a selection's text and HTML, a link's address. */
+const dragData = z.object({ text: text(1_000_000).optional(), html: text(2_000_000).optional(), uri: text(64_000).optional() })
+const dropEffect = z.enum(['none', 'copy', 'move', 'link'])
+const effectAllowed = z.enum(['none', 'copy', 'copyLink', 'copyMove', 'link', 'linkMove', 'move', 'all', 'uninitialized'])
+
+/** The drag data the relay carries, by its type on a `DataTransfer`. */
+export const DRAG_DATA_TYPES = { text: 'text/plain', html: 'text/html', uri: 'text/uri-list' } as const
+export type DragData = z.infer<typeof dragData>
+export type DropEffect = z.infer<typeof dropEffect>
+export type EffectAllowed = z.infer<typeof effectAllowed>
+
+/** Each op and its payload. Asking ops (`id` required) are in `ASKING_OPS`. */
+export const FRAME_OPS = {
+  // ---- @renshi/app, through main with the frame's own app
+  fetch: z.object({ request }),
+  fetchDataUrl: z.object({ url: text(64_000), headers: z.record(z.string(), z.string()).optional() }),
+  sql: z.object({ request: sqlRequest }),
+  call: z.object({ name: text(200), args: z.array(json) }),
+  /** One of `@renshi/app`'s deprecated `api` reads (legacy-api.ts decides which answer). */
+  legacyApi: z.object({ name: text(100), args: z.array(json) }),
+  /** The page listens to `api.onEvent` (`on`), or no longer does: Renshi sends its events (`legacyEvent`) meanwhile. */
+  legacyEvents: z.object({ on: z.boolean() }),
+  report: z.object({ report }),
+  startSession: z.object({
+    item: item.nullable(),
+    options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
+  }),
+  openSession: z.object({ session: text(200) }),
+  attach: z.object({ item, chat: text(200).optional() }),
+  addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
+  renameView: z.object({ view: text(200), name: text(200) }),
+  removeView: z.object({ view: text(200) }),
+  openAppSettings: z.object({}),
+  openUrl: z.object({ url: text(64_000) }),
+  setCount: z.object({ count: z.number().optional() }),
+  setTitle: z.object({ title: text(500).optional() }),
+  // ---- state shared with the app's other pages
+  /** A `useStored` write, for the app's other running pages. */
+  stored: z.object({ name: text(500), value: json }),
+  /** A `useViewState` write, kept in Renshi's storage. */
+  viewState: z.object({ name: text(500), value: json }),
+  /**
+   * SDK 1.1's query cache: a key's lease (one question at a time across the app's pages, `force` for a reload()), then
+   * its answer for the others: `data` only when it survives a structured clone unchanged (`shared`), else only that
+   * the lease is free.
+   */
+  query: z.discriminatedUnion('step', [
+    z.object({ step: z.literal('lease'), key: text(10_000), force: z.boolean().optional() }),
+    z.object({
+      step: z.literal('answer'),
+      key: text(10_000),
+      lease: z.number().int().nonnegative(),
+      shared: z.boolean(),
+      data: json.optional(),
+      error: z.string().optional()
+    })
+  ]),
+  // ---- what the kit's own components ask (a web link in MarkdownContent)
+  /** The icon of a link's site, as Renshi shows one for a link the agent wrote. */
+  favicon: z.object({ url: text(8_000) }),
+  /** The installed web browsers, for a link's "Open in ▸". */
+  browsers: z.object({}),
+  defaultBrowser: z.object({}),
+  openIn: z.object({ url: text(64_000), app: text(500) }),
+  /**
+   * A `renshi://settings/…` or `renshi://preview/…` link the page shows (`watch`) or no longer does: Renshi sends how its chip
+   * looks (`FrameDown` `link`), or nothing outside a session, where it stays text.
+   */
+  link: z.object({ href: text(8_000), watch: z.boolean() }),
+  /** Its chip was pressed: Renshi opens what it names (a variable's value field at `rect`, in the frame's coordinates). */
+  openLink: z.object({ href: text(8_000), rect }),
+  // ---- the frame on screen
+  /** Its overlays (dialogs, menus, popovers, toasts) in the frame's coordinates, or none open. `popup`: one is not a toast. */
+  overlay: z.object({ overlay: z.object({ rects: z.array(rect).max(50), modal: z.boolean(), popup: z.boolean() }).nullable() }),
+  /** The page's content height, when it shows inside a Renshi scroller. */
+  height: z.object({ height: z.number().nonnegative() }),
+  /** A programmatic focus(): granted only while Renshi's own focus is free. */
+  focus: z.object({}),
+  /** A key the page left unprevented, for Renshi's window handlers. */
+  key: z.object(keyEvent),
+  /** Pointer or keyboard, for Renshi's focus rings. */
+  modality: z.object({ pointer: z.boolean() }),
+  /** The page's first render (or why it does not run) is on screen: Renshi shows its row and drops its placeholder. */
+  rendered: z.object({}),
+  /** The page's router moved. */
+  location: z.object({ key: text(200), type: z.enum(['PUSH', 'REPLACE', 'POP']), path: text(8_000), title: text(500).optional() }),
+  /** An embedded page links elsewhere in the app: Renshi opens it full window. */
+  leave: z.object({ path: text(8_000) }),
+  // ---- drags (the relay, ADR 0007): Chromium delivers none between the frame and Renshi's document
+  /**
+   * A drag starts in the page: its item (`draggable` of @renshi/app; Renshi adds the app), what it carries that Renshi's fields
+   * and editors read, and the effects it allows. Renshi lifts the frame over the window until `dragEnd`.
+   */
+  dragStart: z.object({ item: item.optional(), data: dragData, allowed: effectAllowed }),
+  /** The drag is over Renshi (outside the page) at this point: Renshi answers with `dragAnswer`. */
+  dragOver: z.object(point),
+  /** Back over the page. */
+  dragLeave: z.object({}),
+  drop: z.object(point),
+  dragEnd: z.object({}),
+  /** A drag from Renshi (`dragIn`) over the page: what its element at the point allows ('none': it refuses it). */
+  dragInEffect: z.object({ effect: dropEffect })
+} as const
+
+export type FrameOpName = keyof typeof FRAME_OPS
+export type FrameOps = { [K in FrameOpName]: z.infer<(typeof FRAME_OPS)[K]> }
+/** One message of the page: an op, its payload, and the id its answer comes back with. */
+export type FrameOp = { [K in FrameOpName]: { op: K; id?: number } & FrameOps[K] }[FrameOpName]
+
+/** The ops that answer: the frame awaits a `FrameReply` with the same id. */
+export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
+  'fetch',
+  'fetchDataUrl',
+  'sql',
+  'call',
+  'legacyApi',
+  'startSession',
+  'renameView',
+  'removeView',
+  'focus',
+  'query',
+  'favicon',
+  'browsers',
+  'defaultBrowser'
+])
+
+/** The parent's answer to an asking op. */
+export type FrameReply = { id: number; ok: true; value?: unknown } | { id: number; ok: false; error: string }
+
+/** The parent's first message, on `window.postMessage` with the port: the only one the frame takes from outside it. */
+export interface FrameConnect {
+  type: 'renshi:connect'
+}
+
+export const FRAME_CONNECT: FrameConnect['type'] = 'renshi:connect'
+
+/** A query's answer as the app's pages share it (query-cache.ts's `QueryState`). */
+export interface SharedQueryState {
+  data?: unknown
+  error?: string
+  loading: boolean
+}
+
+/** A session as a page reads it (`RenshiSession` of the runtime): its app items only the page's own app's. */
+export interface FrameSession {
+  id: string
+  title: string
+  project: string
+  createdAt: number
+  updatedAt: number
+  appItems?: SessionAppItem[]
+  status: 'idle' | 'running' | 'error'
+  waiting: boolean
+  unread: boolean
+}
+
+/** What Renshi shows a page and may change while it runs. */
+export interface FrameState {
+  sessions: FrameSession[]
+  projects: Project[]
+  /** The installation's views (none for a preview). */
+  views: AppView[]
+  /** The open chats `AttachToChatMenuItem` lists. */
+  chats: { id: string; name: string }[]
+  chatOnScreen: boolean
+  /** The project of the session a preview is built in. */
+  currentProject?: string
+  theme: 'dark' | 'light'
+  /** The text metrics the page's place inherits in Renshi (a pane's or Settings' smaller text), for the page box. */
+  text?: FrameText
+  /** An <Activity> hides the page (a sidebar view kept while another shows). */
+  hidden: boolean
+}
+
+/** The inherited text metrics a page's place has in Renshi, as computed there (colors follow the theme by themselves). */
+export interface FrameText {
+  fontSize: string
+  lineHeight: string
+  fontWeight: string
+  letterSpacing: string
+}
+
+/** The page's code: main serves it as `app.js?build=<build>`. */
+export interface FrameBuild {
+  build: string
+  /** The host modules loaded only for an app that imports them (recharts, date-fns). */
+  uses: string[]
+  /** Where the router starts: the view's history. */
+  history: { initialEntries: InitialEntry[]; initialIndex: number }
+}
+
+/** The events `api.onEvent` of `@renshi/app` (SDK 1, frame/runtime/legacy-api.ts) still gives, in their 0.6.0 shapes. */
+export type LegacyApiEvent =
+  | { type: 'settings'; settings: SettingsWithVariables }
+  | { type: 'projects'; projects: Project[] }
+  | { type: 'meta'; meta: unknown }
+  | { type: 'deleted'; sessionId: string }
+  | { type: 'apps' }
+  | { type: 'app-data'; key: string }
+
+/** The parent's `start`, once, after `connect`: everything the page reads before its first render. */
+export interface FrameStart extends FrameBuild {
+  /** The app (`appKey`): the page's own items in sessions are those `from` it. */
+  appKey: string
+  state: FrameState
+  /** Embedded in a Renshi screen at this path: no AppToolbar, a link elsewhere is a `leave`. */
+  embedded: boolean
+  /** The app's `useViewState` values. */
+  viewState: Record<string, unknown>
+  /** The answers of the app's keyed queries, with when each was asked (SDK 1.1). */
+  queries: [key: string, state: SharedQueryState, at: number][]
+  /** Where the page box goes first. */
+  geometry: FrameGeometry
+  /** Renshi's input modality at the start. */
+  pointer: boolean
+  /** `api.homeDir` (SDK 1). */
+  homeDir: string
+}
+
+/**
+ * Where the page box (B) sits in the frame (docs/adr/0007, geometry G1): insets from the viewport's edges, so that B
+ * lands on the place Renshi keeps for it. `bottom` null: as tall as its content (inside a Renshi scroller). `size`: the
+ * viewport they are for (the frame applies them once its viewport has it). `clip`: lifted over the window, the part of B
+ * Renshi shows (insets of B); the rest is hidden, as Renshi's own scroller hid it.
+ */
+export interface FrameGeometry {
+  page: [top: number, right: number, bottom: number | null, left: number]
+  size: [width: number, height: number]
+  clip: [top: number, right: number, bottom: number, left: number] | null
+}
+
+/** A key Renshi sends a page (pressed in Renshi outside a text field), dispatched on the page's body. */
+export interface FrameKey {
+  key: string
+  code: string
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  repeat: boolean
+  /** A handler in Renshi took it already. */
+  prevented: boolean
+}
+
+/** How a `renshi://` link's chip looks in a page, as Renshi works it out (null: plain text). */
+export type FrameLinkState =
+  | { kind: 'settings'; label?: string; variable?: { key: string; set: boolean } }
+  | { kind: 'preview'; count?: number }
+
+/** What the parent sends down the port: answers, then pushes. Trusted by the frame (only its parent holds the port). */
+export type FrameDown =
+  | ({ type: 'reply' } & FrameReply)
+  /**
+   * A spare frame, before Renshi shows it (renderer/host/spare-frames.ts): the build its page will run, to load ahead (the
+   * app's code and CSS, the host modules it imports), so that `start` only renders.
+   */
+  | { type: 'prepare'; build: string; uses: string[] }
+  | ({ type: 'start' } & FrameStart)
+  | ({ type: 'build' } & FrameBuild)
+  | { type: 'state'; state: Partial<FrameState> }
+  /** Renshi's row: a path, or a step back (-1) / forward (1); `replace` for an embedded page following its place. */
+  | { type: 'navigate'; to: string | number; replace?: boolean }
+  /** Reload in Renshi's row, or check_app showing the preview again: the page remounts and asks again. */
+  | { type: 'reload' }
+  /** Another page of the app wrote a `useStored` / `useViewState` value. */
+  | { type: 'stored'; name: string; value: unknown }
+  | { type: 'viewState'; name: string; value: unknown }
+  /** Another page's answer to a keyed query; `stale`: a Reload elsewhere in the app. */
+  | { type: 'query'; key: string; state: SharedQueryState; at: number }
+  | { type: 'stale' }
+  /** The app's database changed. */
+  | { type: 'data' }
+  /** An `api.onEvent` event, while the page listens (`legacyEvents`): settings come with their secret values blanked. */
+  | { type: 'legacyEvent'; event: LegacyApiEvent }
+  /** Where the page box goes (each pane resize, scroll, overlay). */
+  | { type: 'geometry'; geometry: FrameGeometry }
+  /** Renshi lifted the frame for its overlays: they may show. */
+  | { type: 'overlayAck' }
+  /** A press on Renshi outside the page's open popover or menu: it dismisses as a press outside it did in Renshi's frame. */
+  | { type: 'outsidePress' }
+  | ({ type: 'key' } & FrameKey)
+  /** Renshi's last input was a pointer (no focus rings) or the keyboard. */
+  | { type: 'modality'; pointer: boolean }
+  | { type: 'link'; href: string; state: FrameLinkState | null }
+  /** The page's drag over Renshi: what Renshi's element at the point allows (the frame sets it as the drag's dropEffect). */
+  | { type: 'dragAnswer'; effect: DropEffect }
+  /**
+   * A drag from Renshi (or from another app's page) over this page, which Renshi relays: its types while it moves (its data
+   * is unread until the drop, as in a drag), its data at the drop. Points are in the frame's coordinates.
+   */
+  | { type: 'dragIn'; phase: 'over'; x: number; y: number; types: string[]; allowed: EffectAllowed }
+  | { type: 'dragIn'; phase: 'leave' }
+  | { type: 'dragIn'; phase: 'drop'; x: number; y: number; data: DragData; allowed: EffectAllowed }
+
+const envelope = z.object({ op: z.string(), id: z.number().int().nonnegative().optional() })
+
+/**
+ * A page's message as an op, or why it is refused: an unknown op, a payload that does not match, an asking op without
+ * an id. Fields the op does not name are dropped, so a payload never carries anything the parent did not ask for.
+ */
+export function parseFrameOp(message: unknown): { ok: true; op: FrameOp } | { ok: false; error: string } {
+  const head = envelope.safeParse(message)
+  if (!head.success) return { ok: false, error: 'Not an op.' }
+  const { op, id } = head.data
+  if (!Object.hasOwn(FRAME_OPS, op)) return { ok: false, error: `Unknown op "${op.slice(0, 40)}".` }
+  const name = op as FrameOpName
+  if (ASKING_OPS.has(name) && id === undefined) return { ok: false, error: `"${name}" needs an id.` }
+  const payload = FRAME_OPS[name].safeParse(message)
+  if (!payload.success) return { ok: false, error: `"${name}": ${payload.error.issues.map((i) => `${i.path.join('.') || 'payload'} ${i.message}`).join('; ')}` }
+  return { ok: true, op: { ...(payload.data as object), op: name, ...(id !== undefined && { id }) } as FrameOp }
+}

@@ -1,0 +1,513 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Renshi's theme: the design tokens, the variants and the shared utilities. The shadcn primitives
+ * (src/components) and the installed apps (src/features/apps/main/build/compile.ts reads this file's @custom-variant,
+ * @theme and @utility rules) are built on it. It imports Tailwind itself, so it is a whole Tailwind entry:
+ * the renderer's globals.css imports it first, and ESLint checks the primitives' classes against it.
+ *
+ * The greys are shadcn/ui's stock "zinc" theme, unchanged (a cool grey, near-black in dark mode, close to
+ * T3 Code's), except the dark sidebar, which takes the background's value so the two read as one surface.
+ * Plus app tokens: success and warning for test-result colors, info (open pull request) and merged (merged
+ * pull request).
+ *
+ * Every color in the UI must come from these variables (enforced by
+ * eslint-plugin-better-tailwindcss, see eslint.config.js). To add a color: add a
+ * variable in :root and .dark, then expose it in @theme inline as
+ * --color-<name> so Tailwind generates bg-<name>, text-<name>, border-<name>.
+ *
+ * The app renders dark by default (`class="dark"` on <html> in src/renderer/index.html).
+ * The main process paints the window in the same color before the renderer
+ * loads (src/main/index.ts, `backgroundColor`): keep both in sync.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/* Focus rings are for the keyboard: after a click (`data-pointer`, lib/input-modality.ts) only text fields keep theirs. */
+@custom-variant focus-visible (&:focus-visible:where(input, textarea, select, [contenteditable], :not([data-pointer] *)));
+
+@theme inline {
+  /* The OS's own UI font: macOS, then Windows 11 / 10, then Linux desktops (system-ui first, so a user's choice wins). */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, Ubuntu,
+    Cantarell, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-mono:
+    "SF Mono", ui-monospace, "JetBrains Mono", Menlo, "Cascadia Code", "Cascadia Mono", Consolas, "DejaVu Sans Mono",
+    "Liberation Mono", "Ubuntu Mono", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-merged: var(--merged);
+  --color-merged-foreground: var(--merged-foreground);
+  --color-agent: var(--agent);
+  --color-agent-foreground: var(--agent-foreground);
+  --color-find: var(--find);
+  --color-find-foreground: var(--find-foreground);
+  --color-scrim: var(--scrim);
+  --color-mark-red: var(--mark-red);
+  --color-mark-yellow: var(--mark-yellow);
+  --color-mark-blue: var(--mark-blue);
+  --color-mark-green: var(--mark-green);
+  --color-mark-halo: var(--mark-halo);
+  --color-mark-ink: var(--mark-ink);
+  --color-chat-1: var(--chat-1);
+  --color-chat-2: var(--chat-2);
+  --color-chat-3: var(--chat-3);
+  --color-chat-4: var(--chat-4);
+  --color-chat-5: var(--chat-5);
+  --color-chat-6: var(--chat-6);
+  --color-chat-foreground: var(--chat-foreground);
+  --color-project-1: var(--project-1);
+  --color-project-1-foreground: var(--project-1-foreground);
+  --color-project-2: var(--project-2);
+  --color-project-2-foreground: var(--project-2-foreground);
+  --color-project-3: var(--project-3);
+  --color-project-3-foreground: var(--project-3-foreground);
+  --color-project-4: var(--project-4);
+  --color-project-4-foreground: var(--project-4-foreground);
+  --color-project-5: var(--project-5);
+  --color-project-5-foreground: var(--project-5-foreground);
+  --color-project-6: var(--project-6);
+  --color-project-6-foreground: var(--project-6-foreground);
+  --color-project-7: var(--project-7);
+  --color-project-7-foreground: var(--project-7-foreground);
+  --color-project-8: var(--project-8);
+  --color-project-8-foreground: var(--project-8-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  /* Two letters in a 16 px / 20 px project avatar (ProjectAvatar); nothing else is set this small. */
+  --text-3xs: 0.5rem;
+  --text-3xs--line-height: 1;
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 1;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.6 0.17 149);
+  --success-foreground: oklch(0.985 0 0);
+  --warning: oklch(0.72 0.17 70);
+  --warning-foreground: oklch(0.21 0.006 285.885);
+  --info: oklch(0.546 0.2 262);
+  --info-foreground: oklch(0.985 0 0);
+  --merged: oklch(0.558 0.24 302);
+  --merged-foreground: oklch(0.985 0 0);
+  /* The agent in the browser (frame, in-page glow and cursor). Same in both themes: agent-overlay.ts carries it as a hex. */
+  --agent: oklch(0.7 0.19 44);
+  --agent-foreground: oklch(0.21 0.006 285.885);
+  /* Find matches (the find row, features/find): every match washed with it, the current one solid. Hue 235, free in a page. */
+  --find: oklch(0.72 0.14 235);
+  --find-foreground: oklch(0.21 0.006 285.885);
+  /* Dims the page around the area a screenshot keeps. Same in both themes. */
+  --scrim: oklch(0 0 0 / 55%);
+  /* What the user draws on a screenshot: drawn into the picture, so the same in both themes (features/captures/renderer/screenshot.ts reads them). */
+  --mark-red: oklch(0.64 0.22 25);
+  --mark-yellow: oklch(0.86 0.17 92);
+  --mark-blue: oklch(0.62 0.19 259);
+  --mark-green: oklch(0.72 0.19 150);
+  --mark-halo: oklch(1 0 0);
+  --mark-ink: oklch(0.24 0.01 260);
+  /* The header row of markdown tables (chat-prose, note-prose). Follows --foreground, so one value for both themes. */
+  --table-header: color-mix(in oklch, var(--foreground) 4%, transparent);
+  /* Chat badges: six hues off the status colours (success, warning, destructive, info, merged, agent), light enough for dark text. */
+  --chat-1: oklch(0.82 0.1 185);
+  --chat-2: oklch(0.82 0.1 282);
+  --chat-3: oklch(0.84 0.11 112);
+  --chat-4: oklch(0.82 0.1 355);
+  --chat-5: oklch(0.82 0.1 222);
+  --chat-6: oklch(0.82 0.1 330);
+  --chat-foreground: oklch(0.21 0.006 285.885);
+  /* Project avatars: eight hues 45° apart, a pale tint under letters of the same hue (dark ones on light, light ones on dark),
+     so they never read as the chat badges' solid fills. Picked per project from its path (lib/project-avatar.ts). */
+  --project-1: oklch(0.91 0.055 300);
+  --project-1-foreground: oklch(0.42 0.16 300);
+  --project-2: oklch(0.91 0.055 210);
+  --project-2-foreground: oklch(0.42 0.16 210);
+  --project-3: oklch(0.91 0.055 30);
+  --project-3-foreground: oklch(0.42 0.16 30);
+  --project-4: oklch(0.91 0.055 120);
+  --project-4-foreground: oklch(0.42 0.16 120);
+  --project-5: oklch(0.91 0.055 255);
+  --project-5-foreground: oklch(0.42 0.16 255);
+  --project-6: oklch(0.91 0.055 345);
+  --project-6-foreground: oklch(0.42 0.16 345);
+  --project-7: oklch(0.91 0.055 75);
+  --project-7-foreground: oklch(0.42 0.16 75);
+  --project-8: oklch(0.91 0.055 165);
+  --project-8-foreground: oklch(0.42 0.16 165);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.705 0.015 286.067);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-primary: oklch(0.21 0.006 285.885);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.92 0.004 286.32);
+  --primary-foreground: oklch(0.21 0.006 285.885);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.74 0.19 150);
+  --success-foreground: oklch(0.21 0.006 285.885);
+  --warning: oklch(0.8 0.17 80);
+  --warning-foreground: oklch(0.21 0.006 285.885);
+  --info: oklch(0.72 0.15 255);
+  --info-foreground: oklch(0.21 0.006 285.885);
+  --merged: oklch(0.73 0.18 305);
+  --merged-foreground: oklch(0.21 0.006 285.885);
+  --agent: oklch(0.7 0.19 44);
+  --agent-foreground: oklch(0.21 0.006 285.885);
+  --find: oklch(0.8 0.12 228);
+  --find-foreground: oklch(0.21 0.006 285.885);
+  /* Dims the page around the area a screenshot keeps. Same in both themes. */
+  --scrim: oklch(0 0 0 / 55%);
+  /* What the user draws on a screenshot: drawn into the picture, so the same in both themes (features/captures/renderer/screenshot.ts reads them). */
+  --mark-red: oklch(0.64 0.22 25);
+  --mark-yellow: oklch(0.86 0.17 92);
+  --mark-blue: oklch(0.62 0.19 259);
+  --mark-green: oklch(0.72 0.19 150);
+  --mark-halo: oklch(1 0 0);
+  --mark-ink: oklch(0.24 0.01 260);
+  --chat-1: oklch(0.78 0.1 185);
+  --chat-2: oklch(0.78 0.1 282);
+  --chat-3: oklch(0.8 0.11 112);
+  --chat-4: oklch(0.78 0.1 355);
+  --chat-5: oklch(0.78 0.1 222);
+  --chat-6: oklch(0.78 0.1 330);
+  --chat-foreground: oklch(0.21 0.006 285.885);
+  /* Project avatars: the same eight hues, a deep tint under light letters. */
+  --project-1: oklch(0.36 0.075 300);
+  --project-1-foreground: oklch(0.88 0.09 300);
+  --project-2: oklch(0.36 0.075 210);
+  --project-2-foreground: oklch(0.88 0.09 210);
+  --project-3: oklch(0.36 0.075 30);
+  --project-3-foreground: oklch(0.88 0.09 30);
+  --project-4: oklch(0.36 0.075 120);
+  --project-4-foreground: oklch(0.88 0.09 120);
+  --project-5: oklch(0.36 0.075 255);
+  --project-5-foreground: oklch(0.88 0.09 255);
+  --project-6: oklch(0.36 0.075 345);
+  --project-6-foreground: oklch(0.88 0.09 345);
+  --project-7: oklch(0.36 0.075 75);
+  --project-7-foreground: oklch(0.88 0.09 75);
+  --project-8: oklch(0.36 0.075 165);
+  --project-8-foreground: oklch(0.88 0.09 165);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.552 0.016 285.938);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.141 0.005 285.823);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.552 0.016 285.938);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  [data-pointer] :focus-visible:not(input, textarea, select, [contenteditable]) {
+    outline: none;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground overflow-hidden antialiased;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01", "calt";
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+
+  /* Thin, quiet scrollbars everywhere (Chromium only, which is all Electron needs). */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 18%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 30%, transparent);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* A row that scrolls sideways without a scrollbar eating its height (the Artifacts strip, the workspace's fixed tabs). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Electron: let the frameless title-bar area drag the window. */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/*
+ * Chat markdown: the assistant's answers (MarkdownContent). One scale for every
+ * element (lists, tables, quotes, code), colors from the tokens above. Fenced
+ * code is rendered by the CodeBlock component, not styled here.
+ */
+@utility chat-prose {
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  & > :first-child {
+    margin-top: 0;
+  }
+  & > :last-child {
+    margin-bottom: 0;
+  }
+  & p,
+  & ul,
+  & ol,
+  & blockquote,
+  & table,
+  & pre {
+    margin-top: calc(var(--spacing) * 2.5);
+    margin-bottom: calc(var(--spacing) * 2.5);
+  }
+  & ul {
+    list-style: disc;
+    padding-left: calc(var(--spacing) * 5);
+  }
+  & ol {
+    list-style: decimal;
+    padding-left: calc(var(--spacing) * 5);
+  }
+  & ul ul,
+  & ol ul {
+    list-style: circle;
+  }
+  & li {
+    margin-top: calc(var(--spacing) * 0.75);
+    margin-bottom: calc(var(--spacing) * 0.75);
+    padding-left: calc(var(--spacing) * 0.5);
+  }
+  & li::marker {
+    color: var(--muted-foreground);
+  }
+  & ul.contains-task-list {
+    list-style: none;
+    padding-left: calc(var(--spacing) * 1);
+  }
+  & li > p {
+    margin-top: calc(var(--spacing) * 1);
+    margin-bottom: calc(var(--spacing) * 1);
+  }
+  & h1,
+  & h2,
+  & h3,
+  & h4 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    margin-top: calc(var(--spacing) * 5);
+    margin-bottom: calc(var(--spacing) * 2);
+  }
+  & h1 {
+    font-size: var(--text-lg);
+  }
+  & h2 {
+    font-size: var(--text-base);
+  }
+  & h3,
+  & h4 {
+    font-size: var(--text-sm);
+  }
+  /* Links read as in the message box: the link colour, the site's icon in front (ChatLink), underlined on hover. */
+  & a {
+    color: var(--info);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: transparent;
+    transition: text-decoration-color 150ms;
+  }
+  & a:hover {
+    text-decoration-color: currentColor;
+  }
+  & strong {
+    font-weight: 600;
+  }
+  & :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    font-weight: 500;
+    padding: 0.1em 0.35em;
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+    border: 1px solid color-mix(in oklch, var(--foreground) 6%, transparent);
+    overflow-wrap: anywhere;
+  }
+  & :not(pre) > code::before,
+  & :not(pre) > code::after {
+    content: none;
+  }
+  & blockquote {
+    font-style: normal;
+    font-weight: 400;
+    color: var(--muted-foreground);
+    border-left: 2px solid var(--border);
+    padding-left: calc(var(--spacing) * 3.5);
+  }
+  & blockquote p::before,
+  & blockquote p::after {
+    content: none;
+  }
+  & hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin-top: calc(var(--spacing) * 5);
+    margin-bottom: calc(var(--spacing) * 5);
+  }
+  & pre {
+    font-family: var(--font-mono);
+  }
+  & table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  & th,
+  & td {
+    padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  & th {
+    font-weight: 600;
+    text-align: start;
+    color: var(--muted-foreground);
+    background: var(--table-header);
+  }
+  & tr:last-child td {
+    border-bottom: none;
+  }
+  & thead th:first-child {
+    border-top-left-radius: var(--radius-md);
+  }
+  & thead th:last-child {
+    border-top-right-radius: var(--radius-md);
+  }
+  & img {
+    border-radius: var(--radius-md);
+  }
+  & input[type="checkbox"] {
+    margin-right: calc(var(--spacing) * 1.5);
+    vertical-align: -0.1em;
+  }
+}

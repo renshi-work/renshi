@@ -1,0 +1,9 @@
+{
+  "theme": "system",
+  "starterProfiles": ["builtin:qa", "builtin:general", "starter:functional-analyst"],
+  "defaultProfile": "builtin:qa",
+  "profiles": [
+    { "id": "builtin:qa", "name": "QA", "description": "Tests the app", "instructions": "Test.", "tools": { "browser": true, "results": true, "artifacts": true } }
+  ],
+  "futureField": { "from": "a newer Renshi" }
+}

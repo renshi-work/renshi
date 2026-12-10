@@ -1,0 +1,759 @@
+// First: moves the pre-rename data folder before anything opens userData.
+import { launchBlocked, quitIfLegacyAppOpen } from './shell/app-identity'
+import { existsSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, sep } from 'node:path'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { profileTelemetry, resolveProfile } from '../shared/profiles'
+import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
+import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
+import { computerChecks, createSystemChecks } from '../features/onboarding/main'
+import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
+import { adoptUserPath, fileManagerName, findOnPath, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
+import { contractServer, emitter, type EventSender } from './ipc/contract'
+import { chatsHandlers } from './ipc/chats'
+import { projectsHandlers } from './ipc/projects'
+import { sessionsHandlers } from './ipc/sessions'
+import { settingsHandlers } from './ipc/settings'
+import { systemHandlers } from './ipc/system'
+import { attachablesHandlers } from './ipc/attachables'
+import { attachableMainFile } from './attachables'
+import { CONTRACTS } from '../shared/contracts'
+import { downloadsHandlers } from '../features/downloads/main'
+import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
+import { testsHandlers } from '../features/tests/main'
+import { findingsHandlers } from '../features/findings/main'
+import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
+import { capturesHandlers } from '../features/captures/main'
+import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
+import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { installMenu } from './shell/menu'
+import { favicon, linksHandlers } from '../features/links/main'
+import { notesFiles, notesHandlers } from '../features/notes/main'
+import { readFileContent } from '../features/files/main'
+import { projectFilesHandlers } from '../features/project-files/main'
+import { quotesHandlers } from '../features/quotes/main'
+import { changesHandlers, nodeGit } from '../features/changes/main'
+import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
+import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
+import { SessionManager } from './sessions/manager'
+import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
+import { scrubSwitches } from './shell/launch-switches'
+import { playSound } from './shell/sound'
+import {
+  APP_FRAME_PRIVILEGES,
+  APP_FRAME_SCHEME,
+  appNotificationSources,
+  appsHandlers,
+  appKeyInUse,
+  captureWindow,
+  checkInstalledKeys,
+  configureApps,
+  guardAppFrames,
+  noteClaudeServers,
+  onPreviewSourcesChange,
+  previewAlertSettings,
+  previewNotificationSources,
+  recoverApps,
+  refreshConnectors,
+  serveAppFrames,
+  setPreviewNotificationCheck,
+  setServerNotifications,
+  startUpdateChecks
+} from '../features/apps/main'
+import { appKey } from '../features/apps/shared'
+import { secretStore } from './shell/secrets'
+import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
+import { AGENT_NAMES } from '../features/agents/shared'
+import type { ProviderId } from '../shared/core/agents'
+import { flushTelemetry, initTelemetry, reportError, reportUnreadableFile, track } from './telemetry'
+import { telemetryScope } from './telemetry/scope'
+import appIcon from '../../build/icon.png?asset'
+import { errorMessage } from '../shared/core/errors'
+
+// The earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
+if (!launchBlocked()) initTelemetry()
+
+/** What a data file is, in the launch dialog and the crash reports (never its path: a chat's file is named by its id). */
+function dataFileKind(file: string): string {
+  const name = basename(file)
+  if (file.includes(`${sep}sessions${sep}`) && file.includes(`${sep}chats${sep}`)) return "a chat's conversation"
+  if (basename(dirname(file)) === 'sessions') return 'a session'
+  const known: Record<string, string> = {
+    'settings.json': 'settings',
+    'projects.json': 'projects',
+    'agent-secrets.json': "agents' keys",
+    'app-secrets.json': "apps' keys",
+    'notifications.json': 'notifications'
+  }
+  return known[name] ?? name
+}
+
+/**
+ * Data files found unreadable at launch (settings, projects, sessions, conversations, notifications), each kept aside
+ * by platform/json-file.ts: listed in one dialog once the window is up. Files read later are only logged and reported.
+ */
+let unreadAtLaunch: CorruptFile[] | null = []
+setCorruptListener((problem) => {
+  reportUnreadableFile(dataFileKind(problem.file), problem.error)
+  unreadAtLaunch?.push(problem)
+})
+
+function tellUnreadableFiles(win: BrowserWindow | undefined) {
+  const problems = unreadAtLaunch ?? []
+  unreadAtLaunch = null
+  if (!win || !problems.length) return
+  const lines = problems.map((p) => `• ${dataFileKind(p.file)}: ${p.aside ? `kept as ${basename(p.aside)}` : 'no copy could be kept'}`)
+  const shown = problems.find((p) => p.aside)?.aside
+  void dialog
+    .showMessageBox(win, {
+      type: 'warning',
+      message: 'Renshi could not read some saved data',
+      detail: `It started without it. Nothing was lost: the file is kept as it was.\n\n${lines.join('\n')}`,
+      buttons: shown ? [`Show in ${fileManagerName()}`, 'OK'] : ['OK'],
+      defaultId: shown ? 1 : 0,
+      cancelId: shown ? 1 : 0
+    })
+    .then(({ response }) => {
+      if (shown && response === 0) shell.showItemInFolder(shown)
+    })
+}
+
+// The platform folder never reads the settings: it asks here where the user pointed git and the agents' CLIs.
+setToolOverrides((id) => getSettings().executables[id])
+
+// The keychain stores of the agents' and the apps' keys (features/agents, features/apps, features/vqa-import).
+const agentSecrets = secretStore('agent-secrets.json')
+const appSecrets = secretStore('app-secrets.json')
+
+// The agents (features/agents): their runners, statuses and connections read the settings and keychain through this.
+configureAgents({
+  appVersion: app.getVersion(),
+  settings: getSettings,
+  onSettingsChange,
+  agentEnv,
+  secrets: agentSecrets,
+  keysFolder: join(app.getPath('userData'), 'agent-keys'),
+  track,
+  noteClaudeServers
+})
+
+// No debugging port: Playwright drives the session browsers through the CDP bridge
+// (features/browsers/main/cdp-bridge.ts), and a packaged Renshi relaunched with one opens none, nor with switches that
+// weaken its pages and requests (the sandbox's kept on Linux, where the AppImage needs --no-sandbox: launch-switches.ts).
+for (const name of scrubSwitches(app.isPackaged, (switchName) => app.commandLine.hasSwitch(switchName), isLinux)) {
+  app.commandLine.removeSwitch(name)
+}
+
+// Artifact videos and images load from renshi-artifact:// (see serveArtifactFile), apps' pages from renshi-app://
+// (features/apps, docs/adr/0007); only the app window's (default) session handles them, not the embedded browsers'
+// partitions. Electron takes one call.
+protocol.registerSchemesAsPrivileged([
+  { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
+  { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: APP_FRAME_SCHEME, privileges: APP_FRAME_PRIVILEGES }
+])
+
+let manager: SessionManager | null = null
+
+// The `--background` token of each theme (packages/design/src/styles/theme.css), so the
+// window never flashes a different color before the renderer paints.
+const WINDOW_BACKGROUND = { dark: '#09090b', light: '#ffffff' }
+// Its `--foreground`, for the window controls Windows and Linux draw over the page.
+const WINDOW_FOREGROUND = { dark: '#fafafa', light: '#09090b' }
+
+function darkTheme() {
+  const theme = getSettings().theme
+  return theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
+}
+
+function windowBackground() {
+  return darkTheme() ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light
+}
+
+/**
+ * Windows and Linux: no native title bar; the OS draws its minimize / maximize / close
+ * buttons over the top-right corner of the page (Window Controls Overlay), as tall as the
+ * app's header row (h-11) and transparent so the header under them shows through. The
+ * renderer keeps that corner free (TitleBarSpacer).
+ */
+function titleBarOverlay() {
+  return { color: '#00000000', symbolColor: darkTheme() ? WINDOW_FOREGROUND.dark : WINDOW_FOREGROUND.light, height: 44 }
+}
+
+async function createWindow() {
+  const win = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 1000,
+    minHeight: 640,
+    title: 'Renshi',
+    ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarOverlay() }),
+    backgroundColor: windowBackground(),
+    // Shown on ready-to-show (below), once the renderer has painted its first frame.
+    show: false,
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      // Chromium's PDF viewer, for downloaded PDFs in the Downloads tab.
+      plugins: true,
+      // Read by the preload as `api.homeDir` (a sandboxed preload has no `os`).
+      additionalArguments: [`--renshi-home=${homedir()}`],
+      // A sandboxed frame (an app's page, docs/adr/0007) takes focus only after a click or key in it. Unsandboxed
+      // frames (artifacts) are not concerned.
+      enableBlinkFeatures: 'BlockingFocusWithoutUserActivation'
+    }
+  })
+
+  // The app UI never navigates away or opens windows; external links go to the OS browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
+  guardAppFrames(win.webContents)
+
+  win.once('ready-to-show', () => win.show())
+
+  if (!isMac) {
+    // The application menu stays set (its accelerators are the app's shortcuts) but its bar is
+    // never drawn, not even on Alt: the sidebar header is the title bar.
+    win.setMenuBarVisibility(false)
+    const restyle = () => {
+      if (!win.isDestroyed()) win.setTitleBarOverlay(titleBarOverlay())
+    }
+    const offSettings = onSettingsChange(restyle)
+    nativeTheme.on('updated', restyle)
+    win.on('closed', () => {
+      offSettings()
+      nativeTheme.off('updated', restyle)
+    })
+  }
+
+  // Keys a service stopped accepting show on their installation's page.
+  setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
+  // The apps' connectors listed again: tools their vendor added, a connector that went down.
+  setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
+  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
+  await manager.start()
+  win.on('closed', () => {
+    manager?.shutdown()
+    manager = null
+  })
+
+  if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+}
+
+/** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
+const telemetryProfile = (id: string | undefined) => profileTelemetry(resolveProfile(getSettings(), id ?? getSettings().defaultProfile))
+
+/** The notification whose banner was clicked while the window was closed (macOS): the new window asks for it. */
+let notificationToOpen: string | null = null
+
+function openNotification(id: string) {
+  const [win] = BrowserWindow.getAllWindows()
+  if (!win || !manager) {
+    notificationToOpen = id
+    if (!win) void createWindow()
+    return
+  }
+  win.show()
+  win.focus()
+  events.system.command({ command: { type: 'open-notification', id } })
+}
+
+/** The app window's renderer: the only sender contract calls are answered for. */
+function appContents() {
+  const [win] = BrowserWindow.getAllWindows()
+  return win && !win.isDestroyed() ? win.webContents : null
+}
+
+/** The app window, for the dialogs main opens over it. */
+function appWindow() {
+  const contents = appContents()
+  return contents ? BrowserWindow.fromWebContents(contents) : null
+}
+
+/** An open dialog over the app window (the paths picked, none when cancelled), or a save one (the path, or null). */
+async function askPath(kind: 'open', options: OpenDialogOptions): Promise<string[]>
+async function askPath(kind: 'save', options: SaveDialogOptions): Promise<string | null>
+async function askPath(kind: 'open' | 'save', options: OpenDialogOptions | SaveDialogOptions): Promise<string[] | string | null> {
+  const win = appWindow()
+  if (kind === 'save') {
+    const save = options as SaveDialogOptions
+    const { canceled, filePath } = win ? await dialog.showSaveDialog(win, save) : await dialog.showSaveDialog(save)
+    return canceled || !filePath ? null : filePath
+  }
+  const open = options as OpenDialogOptions
+  const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, open) : await dialog.showOpenDialog(open)
+  return canceled ? [] : filePaths
+}
+
+/** Main's side of the contracts in CONTRACTS (shared/contracts.ts). */
+const contracts = contractServer(appContents)
+
+/** The contracts' events, on `app:event` through the session manager like every other event (ADR 0003). */
+const sendEvent: EventSender = (event) => manager?.emit(event)
+const events = {
+  system: emitter(CONTRACTS.system, sendEvent),
+  settings: emitter(CONTRACTS.settings, sendEvent),
+  projects: emitter(CONTRACTS.projects, sendEvent),
+  updates: emitter(CONTRACTS.updates, sendEvent),
+  terminal: emitter(CONTRACTS.terminal, sendEvent),
+  notifications: emitter(CONTRACTS.notifications, sendEvent),
+  apps: emitter(CONTRACTS.apps, sendEvent),
+  vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
+}
+
+/** The window's session manager, for the features configured before it exists. */
+const sessions = () => {
+  if (!manager) throw new Error('The window is closed.')
+  return manager
+}
+
+// The apps (features/apps): their settings, keychain, the sessions' artifacts and the window through this.
+configureApps({
+  settings: getSettings,
+  apply: (action) => applySettingsAction(action),
+  secretVariables: () => {
+    const settings = getSettings()
+    return [...settings.env, ...Object.values(settings.projects).flatMap((p) => [...(p.env ?? []), ...(p.environments ?? []).flatMap((e) => e.env ?? [])])]
+      .filter((v) => v.secret !== false)
+      .map(({ key, value }) => ({ key, value }))
+  },
+  secrets: appSecrets,
+  projects: () => listProjects(),
+  sessions: () => (manager?.list() ?? []).map(({ id, title, project }) => ({ id, title, project })),
+  artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
+  importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
+  contextFolder: (sessionId) => sessions().contextFolder(sessionId),
+  dataChanged: (key) => events.apps.data({ key }),
+  changed: () => events.apps.changed({}),
+  ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
+  capture: (rect) => captureWindow(appWindow(), rect)
+})
+
+/** The Terminal drawer's shells (features/terminal), all closed at quit. */
+const terminals = new TerminalManager(nodePty, events.terminal)
+
+/** The first launch after the rename (features/vqa-import): the keys vQA saved, its keychain item, the old app. */
+const vqaImport = createVqaImport(
+  vqaImportHost({
+    stores: { agents: agentSecrets, apps: appSecrets },
+    inUse: { agents: secretInUse, apps: appKeyInUse },
+    onInUseChange: (listener) => void onSettingsChange(listener),
+    agentName: (id) => (Object.hasOwn(AGENT_NAMES, id) ? AGENT_NAMES[id as ProviderId] : undefined),
+    holderName: (id) => getSettings().apps.find((a) => a.id === id)?.name ?? 'An app',
+    changed: (keys) => events.vqaImport.changed({ keys }),
+    track
+  })
+)
+
+/** The app's own updates (features/updates): started once the app is ready. */
+const updater = createUpdater({
+  version: app.getVersion(),
+  availability: updateAvailability({ packaged: app.isPackaged, linux: isLinux, appImage: Boolean(process.env.APPIMAGE) }),
+  source: electronUpdateSource,
+  changed: (update) => events.updates.changed({ update }),
+  track,
+  flush: () => flushTelemetry(),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  setInterval: (fn, ms) => setInterval(fn, ms)
+})
+
+/** What the installed apps report (features/notifications): started once the window is up. */
+const notifications = createNotificationCenter({
+  file: () => join(app.getPath('userData'), 'notifications.json'),
+  sources: appNotificationSources,
+  settings: getSettings,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  focused: () => !!BrowserWindow.getFocusedWindow(),
+  playSound,
+  changed: (state) => events.notifications.changed({ state }),
+  open: openNotification,
+  ...electronNotifications
+})
+/**
+ * What the apps being built report, for their Notifications tab: lists in memory, never on the Notifications screen,
+ * no banner but Show as banner (its click opens the tab), each preview's own Alerts switches.
+ */
+const previewNotifications = createNotificationCenter({
+  preview: true,
+  sources: previewNotificationSources,
+  settings: () => ({ notifications: { apps: previewAlertSettings(), views: [] }, notificationSound: getSettings().notificationSound }),
+  onSettingsChange: (listener) => {
+    onSettingsChange(listener)
+    onPreviewSourcesChange(listener)
+  },
+  focused: () => !!BrowserWindow.getFocusedWindow(),
+  playSound,
+  changed: (state) => events.notifications.previewChanged({ state }),
+  open: (id) => {
+    const [win] = BrowserWindow.getAllWindows()
+    win?.show()
+    win?.focus()
+    events.notifications.previewOpened({ id })
+  },
+  ...electronNotifications
+})
+setPreviewNotificationCheck((id) => previewNotifications.tryCheck(id))
+// An app's server.ts gets its installation's `notifications`, a preview's the previews' center's.
+setServerNotifications((from) =>
+  from?.kind === 'artifact' ? previewNotifications.serverNotifications(appKey(from)) : notifications.serverNotifications(from?.installationId)
+)
+
+/** Every contract implemented exactly once: a development build stops, a packaged one logs it. */
+function checkContracts() {
+  const problems = contracts.problems(CONTRACTS)
+  if (problems.length === 0) return
+  if (!app.isPackaged) throw new Error(`IPC contracts:\n${problems.join('\n')}`)
+  console.error('IPC contracts:', problems.join(' '))
+}
+
+function registerIpc() {
+  contracts.implement(
+    CONTRACTS.attachables,
+    attachablesHandlers({
+      ledgerOf: (id) => sessions().session(id).attachables,
+      ledgerOfChat: (chatId) => sessions().chatSession(chatId).attachables,
+      releaseClipboards: () => sessions().releaseClipboards(),
+      reveal: (attachable) => shell.showItemInFolder(attachableMainFile(attachable))
+    })
+  )
+  contracts.implement(
+    CONTRACTS.system,
+    systemHandlers({
+      providers: () => providerStatuses(true),
+      checks: createSystemChecks(computerChecks(providerStatuses)),
+      async pick(kind) {
+        const options: OpenDialogOptions =
+          kind === 'file'
+            ? { properties: ['openFile'], defaultPath: '/usr/local/bin' }
+            : { properties: ['openDirectory', 'createDirectory'] }
+        return (await askPath('open', options))[0] ?? null
+      },
+      isImage: (png) => !nativeImage.createFromBuffer(Buffer.from(png)).isEmpty(),
+      writeImage: (png) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([Buffer.from(png)], { type: 'image/png' }) })]),
+      readClipboardText: () => clipboard.readText(),
+      openExternal: (url) => shell.openExternal(url),
+      appPage: appContents,
+      setFindAvailable: (available) => manager?.setFindAvailable(available),
+      track,
+      telemetry: telemetryScope
+    })
+  )
+  contracts.implement(
+    CONTRACTS.sessions,
+    sessionsHandlers({
+      manager: sessions,
+      openPath: (path) => shell.openPath(path),
+      defaultProvider: () => getSettings().defaultProvider,
+      telemetryProfile,
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.chats,
+    chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
+  )
+  contracts.implement(
+    CONTRACTS.projects,
+    projectsHandlers({
+      list: () => sessions().projects(),
+      add: addProject,
+      clone: cloneProject,
+      remove: (path) => sessions().removeProject(path),
+      project: getProject,
+      openPath: (path) => shell.openPath(path),
+      git: { defaultBase, checkedOut, hasCommits, branches: listBranches },
+      githubRepos,
+      githubUser: () => githubUser(true),
+      signInGithub: async () => runInTerminal(shellInvocation((await findOnPath('gh')) ?? 'gh', ['auth', 'login'])),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.settings,
+    settingsHandlers({
+      get: getSettings,
+      apply: applySettingsAction,
+      reset: resetSettings,
+      playSound,
+      paths: () => ({
+        data: app.getPath('userData'),
+        settings: settingsFile(),
+        workspaces: workspacesDir(),
+        repos: reposDir(),
+        downloads: app.getPath('downloads')
+      }),
+      home: homedir(),
+      copilotHome: () => agentEnv('', undefined, undefined).COPILOT_HOME ?? '',
+      ensureSettingsFile,
+      exists: existsSync,
+      openPath: (path) => shell.openPath(path),
+      signInAgent: signIn,
+      installAgent,
+      setSecret: setConnectionSecret,
+      invalidateProviderStatus,
+      installCommand: (tool) => (tool === 'git' ? installCommand('git') : ghInstallHint()),
+      runInTerminal,
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.downloads,
+    downloadsHandlers({
+      downloads: (id) => sessions().session(id).downloads,
+      openPath: (path) => shell.openPath(path),
+      readText: readFileContent,
+      fileManager: fileManagerName()
+    })
+  )
+  contracts.implement(CONTRACTS.updates, updatesHandlers(updater))
+  contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
+  contracts.implement(
+    CONTRACTS.notifications,
+    notificationsHandlers(notifications, previewNotifications, () => {
+      const id = notificationToOpen
+      notificationToOpen = null
+      return id
+    })
+  )
+  contracts.implement(
+    CONTRACTS.uploads,
+    uploadsHandlers({
+      uploads: (id) => sessions().session(id).uploads,
+      chatUploads: (chatId) => sessions().chatSession(chatId).uploads,
+      clipboardPaths: clipboardFilePaths,
+      pick: () => askPath('open', { title: 'Attach files', buttonLabel: 'Attach', properties: ['openFile', 'openDirectory', 'multiSelections'] }),
+      async screenshot(chatId) {
+        const chat = sessions().chat(chatId)
+        if (!chat.hasBrowser) throw new Error("This chat's profile has no browser.")
+        // The page the user sees, else the chat's current one; never a browser opened for it (it would be blank).
+        const page = sessions().browsers.shownIn(chat.session.id)?.tabsIfOpen?.active ?? chat.browsers.currentPage()
+        if (!page) throw new Error('No page to take: show a browser first.')
+        return Buffer.from(await page.screenshot(90), 'base64')
+      },
+      saveAs: (name) => askPath('save', { defaultPath: join(app.getPath('downloads'), name) }),
+      openPath: (path) => shell.openPath(path),
+      showInFolder: (path) => shell.showItemInFolder(path),
+      readText: readFileContent,
+      fileManager: fileManagerName(),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.apps,
+    appsHandlers({
+      pendingKeys: (requestId) => sessions().pendingAppKeys(requestId),
+      sessionApps: (chatId) => sessions().chatSession(chatId).apps
+    })
+  )
+  contracts.implement(
+    CONTRACTS.tests,
+    testsHandlers({
+      tests: (id) => sessions().session(id).tests,
+      chatTests: (chatId) => sessions().chatSession(chatId).tests,
+      detect: detectProjectTests,
+      showInFolder: (path) => shell.showItemInFolder(path),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.findings,
+    findingsHandlers({
+      session(id) {
+        const session = sessions().session(id)
+        return { findings: session.findings, project: session.meta.project }
+      },
+      saveAs: (name) => askPath('save', { title: 'Export test report', defaultPath: name, filters: [{ name: 'Markdown', extensions: ['md'] }] }),
+      writeFile: (path, content) => writeFileSync(path, content),
+      showInFolder: (path) => shell.showItemInFolder(path),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.openIn,
+    openInHandlers({
+      apps: openInApps,
+      open: openIn,
+      cwd: (id) => sessions().session(id).meta.cwd,
+      preferred: () => getSettings().openInApp,
+      remember: (appId) => applySettingsAction({ type: 'preference', key: 'openInApp', value: appId })
+    })
+  )
+  contracts.implement(
+    CONTRACTS.links,
+    linksHandlers({ browsers: webBrowsers, defaultBrowser: defaultBrowserName, openUrlIn, favicon })
+  )
+  contracts.implement(CONTRACTS.notes, notesHandlers({ store: notesFiles, target: (id) => sessions().notesTarget(id) }))
+  contracts.implement(
+    CONTRACTS.projectFiles,
+    projectFilesHandlers({
+      files: (id) => sessions().session(id).projectFiles,
+      chatFiles: (chatId) => sessions().chatSession(chatId).projectFiles,
+      openPath: (path) => shell.openPath(path)
+    })
+  )
+  contracts.implement(
+    CONTRACTS.quotes,
+    quotesHandlers({
+      chatQuotes: (chatId) => sessions().chatSession(chatId).quotes,
+      added: (source) => track('quote_added', { source })
+    })
+  )
+  contracts.implement(
+    CONTRACTS.changes,
+    changesHandlers({
+      folder(id) {
+        const { meta } = sessions().session(id)
+        return { cwd: meta.cwd, base: meta.worktree?.base }
+      },
+      git: nodeGit,
+      pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
+      pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
+    })
+  )
+  contracts.implement(
+    CONTRACTS.terminal,
+    terminalHandlers({
+      terminals,
+      place(id) {
+        const meta = manager?.list().find((s) => s.id === id)
+        if (!meta) throw new Error('This session no longer exists.')
+        return { cwd: meta.cwd, env: agentEnv(meta.project, meta.environment?.id, meta.cwd) }
+      }
+    })
+  )
+  app.on('will-quit', () => terminals.closeAll())
+  contracts.implement(
+    CONTRACTS.browsers,
+    browsersHandlers({
+      sessionBrowsers: (sessionId) => sessions().session(sessionId).browsers,
+      find: (id) => {
+        const session = manager?.browserSession(id)
+        const browser = session?.browsers.get(id)
+        return session && browser ? { browser, session: session.browsers } : undefined
+      },
+      show: (id) => manager?.browsers.show(id),
+      setBounds: (rect) => manager?.browsers.views.setBounds(rect),
+      setDevtoolsBounds: (rect) => manager?.browsers.views.setDevtoolsBounds(rect),
+      setHidden: (hidden) => manager?.browsers.views.setHidden(hidden),
+      snapshot: async (browser, target) => (manager ? manager.browsers.views.snapshot(browser?.tabsIfOpen, target) : null),
+      clearIdentity: (id) => sessions().browsers.clearIdentity(id),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.captures,
+    capturesHandlers({
+      browserCaptures: (id) => manager?.browserSession(id)?.captures,
+      chatCaptures: (chatId) => sessions().chatSession(chatId).captures,
+      focusWindow: () => appContents()?.focus(),
+      captureTarget: (chatId) => sessions().captureTarget(chatId),
+      track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.agentArtifacts,
+    agentArtifactsHandlers({
+      artifacts: (id) => sessions().session(id).agentArtifacts,
+      chatArtifacts: (chatId) => sessions().chatSession(chatId).agentArtifacts,
+      showInFolder: (path) => shell.showItemInFolder(path),
+      captureTarget: (chatId) => sessions().captureTarget(chatId),
+      track
+    })
+  )
+}
+
+// Windows and Linux start a second process on a second launch (macOS reuses the running app):
+// keep one, and bring its window forward instead.
+if (!isMac && !app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+})
+// Must match the installer shortcut's id (electron-builder appId) for notifications and taskbar grouping.
+if (isWindows) app.setAppUserModelId('work.renshi.app')
+
+app.whenReady().then(async () => {
+  if (quitIfLegacyAppOpen()) return
+  setHistoryRoot(join(app.getPath('userData'), 'browser-history'))
+  void adoptUserPath()
+  // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.
+  if (!app.isPackaged) app.dock?.setIcon(appIcon)
+  registerIpc()
+  checkContracts()
+  try {
+    recoverApps()
+  } catch (err) {
+    console.warn('Apps:', err)
+  }
+  startUpdateChecks()
+  track('app_opened')
+  updater.start()
+  // Off the launch path: walks each project's folders.
+  setTimeout(detectAllProjectTests, 2000)
+  // Off the launch path; the first link card then lists the browsers at once.
+  setTimeout(warmUpBrowsers, 5000)
+  // Every change (a screen, the agent's tools, main itself) reaches the renderer.
+  onSettingsChange((settings) => events.settings.changed({ settings }))
+  onProjectsChange((projects) => events.projects.changed({ projects }))
+  onHistoryChange(() => manager?.events.browsers.history({}))
+  // The development-only UI feedback widget (screenshots, saved batches). The constant
+  // condition drops the module from production builds.
+  if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc()
+  const serveArtifact = (request: Request) => serveArtifactFile(request, (id, artifactId, host) =>
+    host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().session(id).attachables.require(artifactId)
+  )
+  protocol.handle(ARTIFACT_SCHEME, serveArtifact)
+  protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
+  serveAppFrames()
+  installMenu(
+    (command) => {
+      // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.
+      // (Only when it is elsewhere: focusing the window again puts the caret back where it was, after the field asked for.)
+      const ours = BrowserWindow.getAllWindows()[0]?.webContents
+      if ((command.type === 'find' || command.type === 'find-step') && ours && !ours.isFocused()) ours.focus()
+      events.system.command({ command })
+    },
+    (direction) => {
+      if (!manager?.browsers.zoomFocused(direction)) events.system.command({ command: { type: 'zoom', direction } })
+    },
+    (action) => {
+      // A page, its DevTools or the app's own DevTools: their undo, as the role did. The app window asks the
+      // renderer first, which hands it to the find row, an editor, or back here (edit:history).
+      const focused = webContents.getFocusedWebContents()
+      const ours = BrowserWindow.getAllWindows()[0]?.webContents
+      if (focused && focused !== ours) return void (action === 'undo' ? focused.undo() : focused.redo())
+      events.system.command({ command: { type: 'edit-history', action } })
+    }
+  )
+  await createWindow()
+  // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.
+  notifications.start()
+  previewNotifications.start()
+  tellUnreadableFiles(BrowserWindow.getAllWindows()[0])
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow()
+  })
+}).catch((err: unknown) => {
+  console.error('Renshi could not start:', err)
+  reportError(err)
+  // A later step failed (the window works): quitting would be worse than the error.
+  if (BrowserWindow.getAllWindows().length) return
+  dialog.showErrorBox('Renshi could not start', errorMessage(err))
+  app.quit()
+})
+
+app.on('window-all-closed', () => {
+  if (!isMac) app.quit()
+})

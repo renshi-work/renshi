@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from 'vitest'
+import { NavigationType } from 'react-router'
+import type { AppInstallation, AppView } from '../../shared'
+import { ViewHistory, movedViewOrder, placedViews } from './app-views'
+
+const view = (id: string, place: AppView['place'], project?: string): AppView => ({ id, name: id, place, project, path: '/' })
+const installation = (id: string, views: AppView[]): AppInstallation => ({ id, app: 'vqa/linear', name: id, createdAt: 0, views })
+
+describe('ViewHistory', () => {
+  it('follows the router: pushes cut the forward pages, a pop moves within them', () => {
+    const history = new ViewHistory('/issues')
+    history.visit('default', NavigationType.Pop, '/issues')
+    history.visit('a', NavigationType.Push, '/issues/ENG-1')
+    history.visit('b', NavigationType.Push, '/issues/ENG-2')
+    expect(history.snapshot()).toEqual({ path: '/issues/ENG-2', back: true, forward: false })
+    history.visit('a', NavigationType.Pop, '/issues/ENG-1')
+    expect(history.snapshot()).toEqual({ path: '/issues/ENG-1', back: true, forward: true })
+    history.visit('c', NavigationType.Push, '/settings')
+    expect(history.snapshot()).toEqual({ path: '/settings', back: true, forward: false })
+    // The next router of the view starts on the same entries.
+    expect(history.initial()).toEqual({
+      initialEntries: [
+        { pathname: '/issues', search: '', key: 'default' },
+        { pathname: '/issues/ENG-1', search: '', key: 'a' },
+        { pathname: '/settings', search: '', key: 'c' }
+      ],
+      initialIndex: 2
+    })
+  })
+
+  it('takes a replace right as a page opens for a redirect, so Home knows it is there; a later one is the app’s own', () => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const history = new ViewHistory('/')
+    history.visit('default', NavigationType.Pop, '/')
+    now = 100
+    history.visit('r1', NavigationType.Replace, '/issues') // a replace gets a new key in the router
+    expect(history.shows('/')).toBe(true)
+    now = 2000
+    history.visit('r2', NavigationType.Replace, '/issues?tab=assigned')
+    expect(history.shows('/')).toBe(false)
+    expect(history.shows('/issues?tab=assigned')).toBe(true)
+    vi.restoreAllMocks()
+  })
+
+  it('goes to a path on the live router, or starts over there without one', () => {
+    const history = new ViewHistory('/a')
+    const navigate = vi.fn()
+    const detach = history.attach(navigate)
+    history.goTo('/b')
+    expect(navigate).toHaveBeenCalledWith('/b')
+    detach()
+    history.goTo('/c')
+    expect(history.snapshot()).toEqual({ path: '/c', back: false, forward: false })
+  })
+})
+
+describe('view order and places', () => {
+  const settings = {
+    apps: [installation('Linear', [view('l1', 'sidebar'), view('l2', 'sessions', '/shop')]), installation('Jira', [view('j1', 'sidebar'), view('j2', 'sessions')])],
+    viewOrder: ['j1']
+  }
+
+  it('lists a place’s views in the user’s order, then by installation; sessions get their project’s and every session’s', () => {
+    expect(placedViews(settings, 'sidebar').map((v) => v.view.id)).toEqual(['j1', 'l1'])
+    expect(placedViews(settings, 'sessions', '/shop').map((v) => v.view.id)).toEqual(['l2', 'j2'])
+    expect(placedViews(settings, 'sessions', '/blog').map((v) => v.view.id)).toEqual(['j2'])
+  })
+
+  it('moves a dragged view before or after another', () => {
+    expect(movedViewOrder(settings, 'l1', 'j1', 'before')).toEqual(['l1', 'j1', 'l2', 'j2'])
+    expect(movedViewOrder(settings, 'j1', 'l2', 'after')).toEqual(['l1', 'l2', 'j1', 'j2'])
+    expect(movedViewOrder(settings, 'j1', 'gone', 'after')).toEqual(['l1', 'l2', 'j2'])
+  })
+})

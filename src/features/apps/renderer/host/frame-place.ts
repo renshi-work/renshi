@@ -1,0 +1,315 @@
+import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGeometry, liftedStyle, OVERLAY_PAD, type Rect } from '../../frame/geometry'
+import type { DropEffect, FrameGeometry, FrameOps } from '../../shared/frame'
+import { isTextField } from '@/chat/composer/ask-keys'
+import { overlayOpen } from '@/hooks/use-overlay-open'
+import { PageDragOut, relayRenshiDrags, type DragPlace } from './drag-relay'
+import type { AppFrameHost, FrameDrag } from './frame-host'
+import { UserActs, RenshiInput, type FrameFacts } from './user-acts'
+
+/** A pane resize settles this long before the frame's viewport is put back on the window. */
+const SETTLE_MS = 150
+
+type Overlay = FrameOps['overlay']['overlay']
+
+const rectOf = (r: DOMRect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height })
+const windowSize = () => ({ width: window.innerWidth, height: window.innerHeight })
+
+/** The part of an element Renshi shows: its box inside every scroller or clip around it, and the window. */
+export function shownRect(element: HTMLElement): Rect {
+  const clips: Rect[] = [{ x: 0, y: 0, ...windowSize() }]
+  for (let el = element.parentElement; el; el = el.parentElement) {
+    const style = getComputedStyle(el)
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible') clips.push(rectOf(el.getBoundingClientRect()))
+  }
+  return intersect(rectOf(element.getBoundingClientRect()), clips)
+}
+
+/** The frames on screen, for the window-wide relays below. */
+const mounted = new Set<FramePlace>()
+/** Keys a page sent to Renshi: never sent back to a page. */
+const fromPages = new WeakSet<Event>()
+/** The user's presses and keys on Renshi itself (`user-acts.ts`). */
+const renshiInput = new RenshiInput()
+
+/**
+ * An app page's iframe in its place `P` (docs/adr/0007): G1 geometry and its re-sync, overlay mode (lifted over the
+ * window, clipped to the page and its overlays), keys from the page, focus requests, drags both ways (`drag-relay.ts`).
+ * `AppFrame` makes one per page; `host` is the frame's `AppFrameHost` once connected.
+ */
+export class FramePlace implements DragPlace {
+  host: AppFrameHost | null = null
+  inEffect: DropEffect = 'none'
+  /** The page's drag out to Renshi, while it lasts: the frame is lifted over the whole window. */
+  private dragOut: PageDragOut | null = null
+  private dragging = false
+  private parity: 0 | 1 = 0
+  private overlay: Overlay = null
+  /** How the open overlays lift the frame: as the page says only when the user opened them (`UserActs.lift`). */
+  private lift: Overlay = null
+  /** Whether the user, not the page, acted in the frame. */
+  private acts = new UserActs(renshiInput)
+  /** Renshi is giving the page the focus it asked for (`grantFocus`): not the user's. */
+  private asking = false
+  private height: number | undefined
+  private settle: ReturnType<typeof setTimeout> | undefined
+  private frameRequest = 0
+  private shown = true
+  /** A dialog, menu, popover or list of the page is open (Renshi counts it as one of its own overlays). */
+  private popup = false
+  /** What the last placement was made from: the same again changes nothing. */
+  private placed = ''
+  private sizes = new ResizeObserver(() => this.resync())
+  /** Keys typed in a field of the page reach Renshi from a field (hidden): Renshi's handlers leave them alone, as today. */
+  private field = document.createElement('input')
+
+  constructor(
+    readonly place: HTMLElement,
+    readonly frame: HTMLIFrameElement,
+    private tall: boolean,
+    private onPopup: (open: boolean) => void
+  ) {
+    this.field.hidden = true
+    this.field.tabIndex = -1
+    this.field.setAttribute('aria-hidden', 'true')
+    place.prepend(this.field)
+    this.sizes.observe(place)
+    listen()
+    mounted.add(this)
+  }
+
+  get lifted() {
+    return !!this.overlay || this.dragging
+  }
+
+  /** Places the iframe now; the page box's geometry goes to the frame (and is returned, for `start`). */
+  sync(force = false): FrameGeometry | undefined {
+    clearTimeout(this.settle)
+    if (!this.shown || !this.place.isConnected) return
+    const place = rectOf(this.place.getBoundingClientRect())
+    if (!place.width) return
+    const win = windowSize()
+    // A drag out of the page lifts it over the whole window, as a modal overlay: the drag stays over its own document.
+    const lift = this.dragging ? { modal: true, rects: [] } : this.lift
+    const placed = JSON.stringify([place, win, lift, this.height, lift && shownRect(this.place)])
+    if (placed === this.placed && !force) return
+    this.placed = placed
+    this.parity = this.parity ? 0 : 1
+    let geometry: FrameGeometry
+    if (lift) {
+      const shown = shownRect(this.place)
+      geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
+      Object.assign(this.frame.style, liftedStyle(win, this.parity, lift.modal ? 'none' : clipPath([shown, ...lift.rects], OVERLAY_PAD)))
+    } else {
+      const edges = edgesOf(place, win)
+      const tall = this.tall ? (this.height ?? 0) : undefined
+      geometry = attachedGeometry(edges, win, this.parity, tall)
+      Object.assign(this.frame.style, attachedStyle(edges, this.parity, tall))
+    }
+    this.host?.post({ type: 'geometry', geometry })
+    return geometry
+  }
+
+  /** P moved or resized: lifted, follow at once; else once it settles (the page follows P natively meanwhile). */
+  resync() {
+    clearTimeout(this.settle)
+    if (this.lifted) this.frameRequest ||= requestAnimationFrame(() => ((this.frameRequest = 0), this.sync()))
+    else this.settle = setTimeout(() => this.sync(), SETTLE_MS)
+  }
+
+  /**
+   * The page's overlays (null: none open): lifted while any is, acknowledged once placed so they show. Over the whole
+   * window (modal) or beyond the page's box only when the user opened them (`UserActs.lift`).
+   */
+  setOverlay(overlay: Overlay) {
+    const was = !!this.overlay
+    this.overlay = overlay
+    this.lift = this.acts.lift(overlay, windowSize(), this.facts())
+    if (this.popup !== !!overlay?.popup) {
+      this.popup = !!overlay?.popup
+      this.onPopup(this.popup)
+    }
+    this.sync()
+    if (overlay && !was) requestAnimationFrame(() => requestAnimationFrame(() => this.host?.post({ type: 'overlayAck' })))
+  }
+
+  /**
+   * The page's drag. It starts only on the user's press in this frame, on screen (`UserActs.acted`): a page cannot make
+   * up a drag of its own accord, nor after a press on Renshi. Its item is already this app's (`AppFrameHost`).
+   */
+  drag(drag: FrameDrag) {
+    if (drag.op === 'dragStart') {
+      this.dragOut?.end()
+      this.dragOut = this.userActed() ? new PageDragOut(this, drag, () => mounted) : null
+      return
+    }
+    const out = this.dragOut
+    if (!out) return
+    if (drag.op === 'dragOver') this.host?.post({ type: 'dragAnswer', effect: out.over(drag.x, drag.y) })
+    else if (drag.op === 'dragLeave') out.leave()
+    else if (drag.op === 'drop') out.drop(drag.x, drag.y)
+    else {
+      out.end()
+      this.dragOut = null
+    }
+  }
+
+  setDragging(on: boolean) {
+    if (this.dragging === on) return
+    this.dragging = on
+    this.sync()
+  }
+
+  takesDrags() {
+    return this.shown && !!this.host && this.place.isConnected
+  }
+
+  /** Inside a Renshi scroller, the page's content height: P and the frame take it. */
+  setHeight(height: number) {
+    if (!this.tall || height === this.height) return
+    this.height = height
+    this.place.style.height = `${height}px`
+    this.sync()
+  }
+
+  /** An <Activity> showed it again: placed at once (the pane may have changed while hidden). */
+  show() {
+    this.shown = true
+    this.sync(true)
+  }
+
+  hide() {
+    this.shown = false
+  }
+
+  /** The page box (in the frame's coordinates) in the window's. */
+  windowRect(rect: Rect): Rect {
+    const at = this.frame.getBoundingClientRect()
+    return { ...rect, x: rect.x + at.x, y: rect.y + at.y }
+  }
+
+  /** A page's programmatic focus(): only while Renshi's own focus is free (on its body, or already this frame). */
+  grantFocus(): boolean {
+    const focused = document.activeElement
+    if (focused && focused !== document.body && focused !== this.frame) return false
+    // The window's blur comes in the call: the page's focus, not the user's.
+    this.asking = true
+    try {
+      this.frame.focus()
+    } finally {
+      this.asking = false
+    }
+    return true
+  }
+
+  /** What the window shows of this frame now, for `UserActs`. */
+  private facts(): FrameFacts {
+    return {
+      shown: this.shown && !!this.host && this.place.isConnected && this.frame.checkVisibility(),
+      focused: document.activeElement === this.frame,
+      active: navigator.userActivation.isActive,
+      now: performance.now()
+    }
+  }
+
+  /** The user just pressed or typed in this frame, on screen: not the page on its own, nor a press on Renshi. */
+  userActed(): boolean {
+    return this.acts.acted(this.facts())
+  }
+
+  /**
+   * A key the page left unprevented, for Renshi's window handlers: on the iframe (or the hidden field), never on body.
+   * Only from the frame on screen the user put the focus in (`UserActs.typed`): never a hidden page's, nor a page's
+   * that took the focus itself.
+   */
+  key({ field, ...init }: FrameOps['key']) {
+    if (!this.acts.typed(this.facts())) return
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+    fromPages.add(event)
+    ;(field ? this.field : this.frame).dispatchEvent(event)
+  }
+
+  /** Visible to the user, and not where the keyboard already is. */
+  private hearsRenshiKeys() {
+    return this.shown && !!this.host && document.activeElement !== this.frame && this.frame.checkVisibility()
+  }
+
+  dispose() {
+    mounted.delete(this)
+    this.dragOut?.end()
+    this.dragOut = null
+    clearTimeout(this.settle)
+    cancelAnimationFrame(this.frameRequest)
+    this.sizes.disconnect()
+    if (this.popup) this.onPopup(false)
+    this.host?.dispose()
+    this.host = null
+    this.frame.remove()
+    this.field.remove()
+  }
+
+  // ---- the relays every frame shares (one listener each on Renshi's window) ----
+
+  static forwardKey(e: KeyboardEvent) {
+    if (fromPages.has(e) || e.isComposing || !(e.target instanceof Element) || isTextField(e.target)) return
+    // After Renshi's own handlers: whether one took the key goes with it.
+    setTimeout(() => {
+      // Renshi's overlays, not the pages' own (each holds one while open).
+      if (overlayOpen([...mounted].filter((place) => place.popup).length)) return
+      const { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat } = e
+      for (const place of mounted) {
+        if (!place.hearsRenshiKeys()) continue
+        place.acts.keyed(performance.now())
+        place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented })
+      }
+    })
+  }
+
+  static pressOutside(e: PointerEvent) {
+    for (const place of mounted) if (place.lift && !place.lift.modal && e.target !== place.frame) place.host?.post({ type: 'outsidePress' })
+  }
+
+  /** The window resized, or a scroller scrolled: the frames it moved. */
+  static moved(e: Event) {
+    for (const place of mounted) if (!(e.target instanceof Node) || e.target === document || e.target.contains(place.place)) place.resync()
+  }
+
+  /** The user pressed or typed on Renshi itself (a press or key in a frame never reaches its document). */
+  static renshiInput(e: Event) {
+    if (e.isTrusted) renshiInput.at(performance.now())
+  }
+
+  /** Renshi's focus went into a frame: the user's (a press, Tab), or the page's own that `grantFocus` is giving. */
+  static focusIn() {
+    for (const place of mounted) if (document.activeElement === place.frame) place.acts.focused(performance.now(), place.asking)
+  }
+
+  static modality(pointer: boolean) {
+    for (const place of mounted) place.host?.post({ type: 'modality', pointer })
+  }
+}
+
+let listening = false
+function listen() {
+  if (listening) return
+  listening = true
+  window.addEventListener('pointerdown', FramePlace.renshiInput, true)
+  window.addEventListener('keydown', FramePlace.renshiInput, true)
+  // Focus going into a frame blurs Renshi's window, in the same task as the focus() that moved it.
+  window.addEventListener('blur', FramePlace.focusIn)
+  window.addEventListener('keydown', FramePlace.forwardKey)
+  document.addEventListener('pointerdown', FramePlace.pressOutside, true)
+  window.addEventListener('resize', FramePlace.moved)
+  window.addEventListener('scroll', FramePlace.moved, true)
+  relayRenshiDrags(() => mounted)
+  // Renshi's focus rings (`<html data-pointer>`, lib/input-modality.ts) and the page's follow each other.
+  const root = document.documentElement
+  let pointer = root.hasAttribute('data-pointer')
+  new MutationObserver(() => {
+    if (root.hasAttribute('data-pointer') === pointer) return
+    pointer = !pointer
+    FramePlace.modality(pointer)
+  }).observe(root, { attributes: true, attributeFilter: ['data-pointer'] })
+}
+
+/** The page's own input modality: Renshi's follows. */
+export const pageModality = (pointer: boolean) => document.documentElement.toggleAttribute('data-pointer', pointer)

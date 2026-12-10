@@ -1,0 +1,20 @@
+# Commands
+
+A menu item, its shortcut, a notification's click (`AppCommand`, `shared/core/commands.ts`, main's `command` event) and a
+palette entry (`PaletteCommand` = `AppCommand` | `PaletteOnly`) all run through `dispatch(command, origin, ports)` in
+`commands/dispatch.ts` (ADR 0005): one switch, each menu / palette difference written on `origin` in its case and
+listed as a row of `dispatch.test.ts` (the origin table; add a row with any new difference). `CommandPorts` is what
+dispatch reads and does; App builds it each render and gives the menu's subscription the latest through a ref.
+
+App is the only subscriber to main's `command` event. The setup gate holds the menu's commands but Settings, zoom and
+Edit › Undo / Redo; the palette is not gated. What a command asks of the session's screen is a **Session request**
+(`SessionRequest` in `lib/workspace.ts`), posted to the active session: `commands/session-channel.ts`
+`post(sessionId, request)` / `subscribe(sessionId, target, handler)`, target `workspace` (WorkspacePanel) or
+`chat-pane` (SessionView, `requestTarget`); synchronous to a mounted subscriber, else held per session and target and
+delivered once when it subscribes, dropped when App leaves the session (`leave`, in `open` / `leaveSession`).
+
+The menu's session commands (`CHAT_COMMANDS`, `WORKSPACE_COMMANDS`) are posted as they are, ungated (`{ kind: 'chat' }`,
+`{ kind: 'command' }`), and run there as they always did (the `forwardToFind` checks of ⌥⌘W and ⌥⌘L included);
+SessionView posts its own (Commit…, a ⌘-clicked link, a clicked attachment), and "Edit with the agent" posts its
+artifact after opening the session. Counters stay only inside a screen (Chat's `compose`, the workspace's
+`commitFocus` / `focusAddress` / `toggleRequest`). A new `AppCommand` fails typecheck until dispatch has its case.

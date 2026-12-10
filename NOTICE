@@ -1,0 +1,17 @@
+Renshi
+Copyright 2026 Neocap SRL
+
+This product includes software developed by Neocap SRL.
+
+The Renshi name, logo and app icons are not covered by the Apache License: see TRADEMARK.md.
+
+The pr skill (.agents/skills/pr/) includes material adapted from HumanLayer's show-me skill
+(https://github.com/humanlayer/humanlayer), licensed under the Apache License 2.0, whose NOTICE reads:
+
+  HumanLayer
+  Copyright 2025-2026 QueryTale, Inc. d/b/a HumanLayer
+
+Some files in this repository come from other projects and keep their own licenses, given next to them:
+- .claude/skills/ and .agents/skills/: skills from shadcn-ui/ui, mattpocock/skills and humanlayer/humanlayer (NOTICE.md there)
+- src/features/agents/renderer/marks-LICENSE.md: the agents' marks, from lobehub/lobe-icons
+- src/renderer/src/assets/file-types/LICENSE: the file-type icons, from vscode-icons

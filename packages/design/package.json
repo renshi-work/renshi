@@ -1,0 +1,28 @@
+{
+  "name": "@renshi/design",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Neocap SRL",
+    "email": "hello@renshi.work",
+    "url": "https://renshi.work"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/renshi-work/renshi.git",
+    "directory": "packages/design"
+  },
+  "description": "Renshi's design system: the shadcn/ui primitives (owned by the shadcn CLI), cn, use-mobile and the theme (tokens, @theme, @custom-variant, the shared @utility rules).",
+  "type": "module",
+  "exports": {
+    "./components/*": "./src/components/*.tsx",
+    "./lib/*": "./src/lib/*.ts",
+    "./hooks/*": "./src/hooks/*.ts",
+    "./theme.css": "./src/styles/theme.css"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  }
+}

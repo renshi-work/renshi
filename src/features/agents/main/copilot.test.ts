@@ -1,0 +1,168 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { PermissionRequest } from '@microsoft/copilot-sdk'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+
+// Only the pure parts run: no Copilot runtime is started.
+vi.mock('@microsoft/copilot-sdk', () => ({ CopilotClient: class {}, RuntimeConnection: {} }))
+
+const { copilotExecutable } = await import('./copilot-cli')
+const { approvedWithoutAsking, copilotTurnFailure, writtenPaths } = await import('./copilot')
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+function file(path: string, text = '', mode = 0o644) {
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, text, { mode })
+  return path
+}
+
+describe.skipIf(process.platform === 'win32')('copilotExecutable', () => {
+  it('runs a native install as it is, through its link', () => {
+    const binary = file(join(root, 'brew', 'copilot'))
+    mkdirSync(join(root, 'bin'), { recursive: true })
+    symlinkSync(binary, join(root, 'bin', 'copilot-native'))
+    expect(copilotExecutable(join(root, 'bin', 'copilot-native'))).toEqual({ executable: binary, env: {} })
+  })
+
+  it('takes an npm install’s loader to the native binary of its platform package', () => {
+    const modules = join(root, 'npm', 'node_modules', '@github')
+    const loader = file(join(modules, 'copilot', 'npm-loader.js'), '// loader')
+    file(join(modules, 'copilot', 'package.json'), JSON.stringify({ name: '@github/copilot' }))
+    const pkg = join(modules, `copilot-${process.platform}-${process.arch}`)
+    file(join(pkg, 'package.json'), JSON.stringify({ name: `@github/copilot-${process.platform}-${process.arch}`, exports: { '.': './copilot' } }))
+    const binary = file(join(pkg, 'copilot'), '', 0o755)
+    symlinkSync(loader, join(root, 'bin', 'copilot'))
+    expect(copilotExecutable(join(root, 'bin', 'copilot'))).toEqual({ executable: binary, env: {} })
+  })
+
+  it('runs a loader without its platform package as Node', () => {
+    const loader = file(join(root, 'other', 'node_modules', '@github', 'copilot', 'npm-loader.js'))
+    expect(copilotExecutable(loader)).toEqual({ executable: loader, env: { ELECTRON_RUN_AS_NODE: '1' } })
+  })
+})
+
+describe('Copilot’s requests that run without asking', () => {
+  const cwd = join(root, 'work', 'shop')
+  const repo = join(root, 'work', 'app')
+  const outside = join(root, 'outside')
+  mkdirSync(cwd, { recursive: true })
+  mkdirSync(repo, { recursive: true })
+  mkdirSync(outside, { recursive: true })
+  if (process.platform !== 'win32') {
+    // A folder of the project that is a link to somewhere else, and a link to a file that does not exist yet.
+    symlinkSync(outside, join(cwd, 'link'))
+    symlinkSync(join(outside, 'new.ts'), join(cwd, 'dangling.ts'))
+  }
+  const servers = new Set(['qa', 'settings'])
+  const write = (fileName: string, extra: object = {}) => ({ kind: 'write', fileName, ...extra }) as unknown as PermissionRequest
+  const read = (path: string, extra: object = {}) => ({ kind: 'read', path, ...extra }) as unknown as PermissionRequest
+  const request = (r: object) => r as unknown as PermissionRequest
+  const approved = (r: PermissionRequest, mode: 'ask' | 'acceptEdits' | 'auto' | 'bypass', appRepository?: string, noProfile = false) =>
+    approvedWithoutAsking(r, { mode, servers, cwd, appRepository, noProfile })
+
+  it('the app’s own servers always, everything in Full access', () => {
+    expect(approved(request({ kind: 'mcp', serverName: 'qa' }), 'ask')).toBe(true)
+    expect(approved(request({ kind: 'mcp', serverName: 'linear' }), 'ask')).toBe(false)
+    expect(approved(request({ kind: 'shell', fullCommandText: 'rm -rf /' }), 'bypass')).toBe(true)
+    expect(approved(request({ kind: 'shell', fullCommandText: 'ls' }), 'acceptEdits')).toBe(false)
+  })
+
+  it('reads inside the folder or the app repository, with or without a profile; others are asked unless Full access', () => {
+    expect(approved(read('src/a.ts'), 'ask')).toBe(true)
+    expect(approved(read(join(repo, 'x.ts')), 'ask', repo)).toBe(true)
+    expect(approved(read(join(repo, 'x.ts')), 'ask', repo, true)).toBe(true)
+    expect(approved(read('/etc/hosts'), 'ask')).toBe(false)
+    expect(approved(read('/etc/hosts'), 'acceptEdits')).toBe(false)
+    expect(approved(read('/etc/hosts'), 'bypass')).toBe(true)
+    expect(approved(read('src/a.ts', { requestSandboxBypass: true }), 'acceptEdits')).toBe(false)
+    expect(approved(read('src/a.ts', { requestSandboxBypass: true }), 'bypass')).toBe(true)
+  })
+
+  it('in Auto-accept edits (and Auto, which Copilot runs as it), writes inside the folder or the app repository', () => {
+    expect(approved(write('src/a.ts'), 'acceptEdits')).toBe(true)
+    expect(approved(write(join(cwd, 'b.ts')), 'auto')).toBe(true)
+    expect(approved(write('../outside.ts'), 'acceptEdits')).toBe(false)
+    expect(approved(write(join(repo, 'x.ts')), 'acceptEdits', repo)).toBe(true)
+    // "No profile": the app repository is there to read, a write there is asked.
+    expect(approved(write(join(repo, 'x.ts')), 'acceptEdits', repo, true)).toBe(false)
+    expect(approved(write('src/a.ts'), 'ask')).toBe(false)
+  })
+
+  it('never a write to another agent’s config, in the folder or the app repository, unless Full access', () => {
+    expect(approved(write('.github/mcp.json'), 'acceptEdits')).toBe(false)
+    expect(approved(write(join(cwd, '.claude', 'settings.local.json')), 'acceptEdits')).toBe(false)
+    expect(approved(write('.MCP.json'), 'auto')).toBe(false)
+    expect(approved(write('src/a.ts', { resolvedPath: join(cwd, '.codex', 'config.toml') }), 'acceptEdits')).toBe(false)
+    expect(approved(write(join(repo, '.vscode', 'tasks.json')), 'acceptEdits', repo)).toBe(false)
+    expect(approved(write('.github/mcp.json'), 'bypass')).toBe(true)
+    // Reading it stays unasked.
+    expect(approved(read('.github/mcp.json'), 'ask')).toBe(true)
+  })
+
+  it('judges every file a write request edits, not only the one it names', () => {
+    const edits = (...paths: string[]) => ({ fileEdits: paths.map((path, i) => (i % 2 ? { before: { path, content: '' } } : { after: { path, content: '{}' } })) })
+    expect(approved(write('src/a.ts', edits(join(cwd, 'src', 'a.ts'), join(cwd, 'src', 'b.ts'))), 'acceptEdits')).toBe(true)
+    expect(approved(write('src/a.ts', edits(join(cwd, 'src', 'a.ts'), join(cwd, '.github', 'mcp.json'))), 'acceptEdits')).toBe(false)
+    expect(approved(write('src/a.ts', edits(join(cwd, 'src', 'b.ts'), join(cwd, '.codex', 'config.toml'))), 'acceptEdits')).toBe(false)
+    expect(approved(write('src/a.ts', edits(join(cwd, 'src', 'a.ts'), '/etc/x')), 'acceptEdits')).toBe(false)
+    expect(approved(write('src/a.ts', edits(join(root, 'outside', 'x.ts'))), 'acceptEdits')).toBe(false)
+    expect(writtenPaths(write('src/a.ts', { resolvedPath: '/r/a.ts', fileEdits: [{ before: { path: '/r/old.ts', content: '' }, after: { path: '/r/new.ts', content: '' } }] }))).toEqual([
+      'src/a.ts',
+      '/r/a.ts',
+      '/r/old.ts',
+      '/r/new.ts'
+    ])
+    expect(writtenPaths(read('src/a.ts'))).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')('a link into another agent’s config is judged by where it goes', () => {
+    mkdirSync(join(cwd, '.github'), { recursive: true })
+    symlinkSync(join(cwd, '.github'), join(cwd, 'ci'))
+    expect(approved(write('ci/mcp.json'), 'acceptEdits')).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('follows links to where a path really goes', () => {
+    expect(approved(write('link/x.ts'), 'acceptEdits')).toBe(false)
+    expect(approved(write('link/new/deep/x.ts'), 'acceptEdits')).toBe(false)
+    expect(approved(write('dangling.ts'), 'acceptEdits')).toBe(false)
+    expect(approved(read('link/x.ts'), 'ask')).toBe(false)
+  })
+
+  it('reads the renshi plugin (its skills’ references) without asking, and never writes it unasked', () => {
+    const plugin = join(root, 'userData', 'agent-context', 'abc')
+    mkdirSync(join(plugin, 'skills'), { recursive: true })
+    const withPlugin = (r: PermissionRequest, mode: 'ask' | 'acceptEdits') => approvedWithoutAsking(r, { mode, servers, cwd, plugin })
+    expect(withPlugin(read(join(plugin, 'skills', 'build-app', 'references', 'api.md')), 'ask')).toBe(true)
+    expect(withPlugin(write(join(plugin, 'hooks', 'hooks.json')), 'acceptEdits')).toBe(false)
+    expect(approved(read(join(plugin, 'skills', 'x.md')), 'ask')).toBe(false)
+  })
+
+  it('never a write that is managed or leaves the sandbox', () => {
+    expect(approved(write('src/a.ts', { managedApprovalRequired: true }), 'acceptEdits')).toBe(false)
+    expect(approved(write('src/a.ts', { requestSandboxBypass: true }), 'acceptEdits')).toBe(false)
+    expect(approved(write('src/a.ts', { resolvedPath: '/etc/passwd' }), 'acceptEdits')).toBe(false)
+  })
+
+  it('never anything a managed policy wants a person to answer, whatever the mode', () => {
+    expect(approved(request({ kind: 'mcp', serverName: 'qa', managedApprovalRequired: true }), 'bypass')).toBe(false)
+    expect(approved(read('src/a.ts', { managedApprovalRequired: true }), 'bypass')).toBe(false)
+    expect(approved(write('src/a.ts', { managedApprovalRequired: true }), 'bypass')).toBe(false)
+  })
+})
+
+describe('copilotTurnFailure', () => {
+  it('a turn we stopped ends quietly and keeps the process', () => {
+    expect(copilotTurnFailure(new Error('Operation aborted'), true)).toEqual({ error: undefined, reset: false })
+    // Whatever the wording: our own abort decides, not the message.
+    expect(copilotTurnFailure(new Error('Connection closed'), true)).toEqual({ error: undefined, reset: false })
+  })
+
+  it('any other failure is shown and the next message starts a new process', () => {
+    expect(copilotTurnFailure(new Error('pipe closed'), false)).toEqual({ error: 'pipe closed', reset: true })
+    expect(copilotTurnFailure(new Error('Request timed out'), false)).toEqual({ error: 'Request timed out', reset: true })
+    expect(copilotTurnFailure('exited', false)).toEqual({ error: 'exited', reset: true })
+  })
+})

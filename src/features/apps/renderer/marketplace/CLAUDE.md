@@ -1,0 +1,17 @@
+# The Marketplace and an app's page
+
+Settings → Apps: the Marketplace (page id `apps`), then one page per installation with its logo (`app:<installation
+id>`). Also from ⌘K ("Marketplace", each installation by name).
+
+- The Marketplace: search, "Create app" (a blank session whose draft calls the `build-app` skill), "Add from link", ⋯ =
+  look for updates, stop following a repository. One flat list of cards: apps with an update first, then the installed
+  ones, whatever their source. A card opens the app's page; its one button is the next thing to do: Install / Update /
+  Copy details after an update that failed.
+- `AppPage` is the same before and after install: the name (renames in place), the key's state, Update, Edit with the
+  agent, Open, ⋯ (Change key, Share…, Make my own copy, Add another, Uninstall…), then the tabs it has: About (its
+  README, author, version, what it needs) · Views · Settings (the app's `/settings` without Renshi's row, when the
+  manifest says `settings: true`; `setup: true` makes an installation open there first) · Connector · Version history.
+- The tab is kept per app (`renshi:app-tab:<id>`, targets `tab:<id>`); from a card it opens on About
+  (`FROM_MARKETPLACE`).
+- Settings sidebar: a warning dot on an installation missing a key its app asks for, or whose key the service no
+  longer accepts.

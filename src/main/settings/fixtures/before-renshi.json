@@ -1,0 +1,30 @@
+{
+  "starterProfiles": ["builtin:qa"],
+  "defaultProfile": "own-1",
+  "profiles": [
+    {
+      "id": "own-1",
+      "name": "Checkout tester",
+      "description": "",
+      "instructions": "Start with /vqa:draft-test-cases, then open $VQA_APP_URL.",
+      "tools": { "browser": true, "results": true, "artifacts": true }
+    }
+  ],
+  "projects": {
+    "/work/shop": {
+      "environments": [{ "id": "default", "name": "Default", "url": "https://shop.test" }],
+      "setupScript": "cd \"$VQA_ROOT_PATH\" && pnpm install",
+      "runScript": "pnpm dev --cwd $VQA_WORKSPACE_PATH",
+      "instructions": "Run /vqa:smoke on $VQA_ENVIRONMENT. Clones live in ~/vqa/repos."
+    }
+  },
+  "skills": [
+    {
+      "id": "sk-1",
+      "name": "smoke",
+      "description": "After /vqa:draft-test-cases",
+      "body": "Open $VQA_APP_URL and keep $VQA_TOKEN as it is.",
+      "projects": []
+    }
+  ]
+}

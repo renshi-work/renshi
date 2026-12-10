@@ -1,0 +1,764 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Attachable } from '../../shared/attachables'
+import type { Settings } from '../../shared/app-settings'
+import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import type { TranscriptItem } from '../../shared/core/transcript'
+import { DEFAULT_SETTINGS } from '../../shared/settings'
+import type { ChatId } from '../../shared/core/ids'
+import { FolderWrites } from './folder-writes'
+import { fakeChatHost, type FakeChatHostOptions } from './test-host'
+
+/**
+ * The chat on its own: a fake host (session, ledger, app, events) and fake runners, so the queue, Stop, approvals and
+ * restarts are driven turn by turn. Timers are fake (item events are throttled). Electron and telemetry come in
+ * through feature entries the chat builds (browsers, apps), not through the chat: mocked like mcp.test. A new
+ * transitive Electron import fails here loudly and needs a line below.
+ */
+
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
+vi.mock('../telemetry', () => ({ track: () => {} }))
+let settings: Settings = structuredClone(DEFAULT_SETTINGS)
+vi.mock('../settings/store', () => ({ getSettings: () => settings }))
+// The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The
+// connectors come from the host; the briefing asks the projects for the project (a git one).
+vi.mock('../../features/notifications/main', () => ({}))
+vi.mock('../projects/projects', () => ({ getProject: () => ({ path: '/work/shop', name: 'shop', addedAt: 0, git: true }) }))
+
+const { Chat } = await import('./chat')
+
+/** Lets the chat's promises run (a queued message goes out from a turn's end without being awaited). */
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+}
+
+function open(options: FakeChatHostOptions = {}) {
+  const fake = fakeChatHost(options)
+  const chat = new Chat(fake.meta, fake.data, fake.host)
+  /** The words each runner was sent, runner by runner. */
+  const sent = () => fake.runners.map((r) => r.sent.map((m) => m.text))
+  const runner = () => fake.runners.at(-1)!
+  const items = <K extends TranscriptItem['kind']>(kind: K) => chat.items.filter((i): i is Extract<TranscriptItem, { kind: K }> => i.kind === kind)
+  return { ...fake, chat, sent, runner, items }
+}
+
+const unsentUpload = (id: string): Attachable => ({ ...FIXTURES.find((f) => f.id === 'up-text')!, id, dir: `/nowhere/uploads/${id}` }) as Attachable
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  settings = structuredClone(DEFAULT_SETTINGS)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('the queue', () => {
+  it('keeps a message sent while the agent works and sends it at the turn end', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    expect(t.meta.status).toBe('running')
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Second' }]])
+    expect(t.sent()).toEqual([['First']])
+    // The queue event goes before the attachables' (the tray, then the pills).
+    const order = t.calls.map(([n]) => n).filter((n) => n === 'emit.queue' || n === 'ledger.changed')
+    expect(order).toEqual(['emit.queue', 'ledger.changed'])
+
+    t.runner().finish()
+    await flush()
+    expect(t.sent()).toEqual([['First', 'Second']])
+    expect(t.chat.queue).toEqual([])
+    expect(t.meta.status).toBe('running')
+    // The queue carried on: no "finished" banner between the two turns.
+    expect(t.callsOf('app.notify')).toEqual([])
+  })
+
+  it('Send now stops the turn, sends that message first, and the queue carries on', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'Later' }])
+    await t.chat.send([{ text: 'Urgent' }])
+    const urgent = t.chat.queue[1]
+    await t.chat.sendQueuedNow(urgent.id)
+    await flush()
+    expect(t.runner().interrupts).toBe(1)
+    expect(t.items('turn-end').at(-1)).toMatchObject({ stopped: true })
+    expect(t.sent()).toEqual([['First', 'Urgent']])
+    expect(t.data.queuePaused).toBeUndefined()
+
+    t.runner().finish()
+    await flush()
+    expect(t.sent()).toEqual([['First', 'Urgent', 'Later']])
+  })
+
+  it('Stop pauses the queue and Resume sends it', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'Next' }])
+    await t.chat.interrupt()
+    await flush()
+    expect(t.meta.status).toBe('idle')
+    expect(t.data.queuePaused).toBe(true)
+    expect(t.callsOf('emit.queue').at(-1)).toMatchObject({ paused: true })
+    expect(t.sent()).toEqual([['First']])
+
+    t.chat.resumeQueue()
+    await flush()
+    expect(t.sent()).toEqual([['First', 'Next']])
+    expect(t.data.queuePaused).toBeUndefined()
+  })
+
+  it('an error pauses the queue too, and the banner says so', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'Next' }])
+    t.runner().finish('The model is overloaded')
+    await flush()
+    expect(t.meta.status).toBe('error')
+    expect(t.data.queuePaused).toBe(true)
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'The model is overloaded' })
+    expect(t.callsOf('app.notify')).toEqual([{ kind: 'finish', text: 'Stopped with an error: The model is overloaded' }])
+    expect(t.sent()).toEqual([['First']])
+  })
+
+  it('a queued message that fails before it goes out is kept first in the queue, which pauses', async () => {
+    let fail = false
+    const t = open({
+      beforeSend: () => {
+        if (fail) {
+          fail = false
+          throw new Error('Disk full')
+        }
+      }
+    })
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Third' }])
+    fail = true
+    t.runner().finish()
+    await flush()
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Second' }], [{ text: 'Third' }]])
+    expect(t.data.queuePaused).toBe(true)
+    expect(t.meta.status).toBe('error')
+    expect(t.items('notice')).toEqual([expect.objectContaining({ level: 'error', text: 'Disk full' })])
+    expect(t.items('user').map((i) => i.text)).toEqual(['First'])
+    expect(t.sent()).toEqual([['First']])
+
+    t.chat.resumeQueue()
+    await flush()
+    expect(t.sent()).toEqual([['First', 'Second']])
+  })
+
+  it('a message sent directly that fails before it goes out keeps its attachments and rejects', async () => {
+    const t = open({
+      attachables: [unsentUpload('u1')],
+      beforeSend: () => {
+        throw new Error('Disk full')
+      }
+    })
+    t.chat.attached = ['u1']
+    await expect(t.chat.send([{ text: 'Look' }])).rejects.toThrow('Disk full')
+    expect(t.chat.attached).toEqual(['u1'])
+    expect(t.meta.status).toBe('idle')
+    expect(t.items('user')).toEqual([])
+    expect(t.items('turn-end')).toEqual([])
+  })
+
+  it('a deleted attachable leaves the queued messages', async () => {
+    const t = open({ attachables: [unsentUpload('u1')] })
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'See ' }, { artifactId: 'u1' }])
+    const before = t.callsOf('emit.queue').length
+    t.chat.forgetArtifact('u1')
+    expect(t.chat.queue[0].parts).toEqual([{ text: 'See ' }])
+    expect(t.callsOf('emit.queue')).toHaveLength(before + 1)
+    // Nothing of its own: no event.
+    t.chat.forgetArtifact('u1')
+    expect(t.callsOf('emit.queue')).toHaveLength(before + 1)
+  })
+})
+
+describe('a message going out', () => {
+  it('keeps its side effects in order, and a sent upload survives the sweep while a detached one goes', async () => {
+    const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
+    t.chat.attached = ['u1']
+    await t.chat.send([{ text: 'Here is the log' }])
+
+    const effects = [
+      'session.beforeSend',
+      'emit.item',
+      'ledger.markSent',
+      'ledger.changed',
+      'ledger.sweepDetached',
+      'session.adoptTitle',
+      'session.beforeFirstSend',
+      'agent.createRunner'
+    ]
+    const seen = t.calls.map(([n]) => n).filter((n) => effects.includes(n))
+    expect([...new Set(seen)]).toEqual(effects)
+    expect(t.callsOf('session.beforeSend')).toEqual([['u1']])
+    expect(t.items('user')[0]).toMatchObject({ text: 'Here is the log', artifacts: [{ id: 'u1' }] })
+    expect(t.ledger.list.map((a) => a.id)).toEqual(['u1'])
+    expect(t.ledger.find('u1')).toMatchObject({ sent: true })
+    expect(t.chat.attached).toEqual([])
+    expect(t.runner().sent[0].text).toContain('# Attachment 1 · ')
+  })
+
+  it('Stop while the setup script runs ends the turn without sending', async () => {
+    let setupDone!: () => void
+    const t = open({ beforeFirstSend: () => new Promise<void>((resolve) => (setupDone = resolve)) })
+    const sending = t.chat.send([{ text: 'Start' }])
+    await flush()
+    await t.chat.interrupt()
+    setupDone()
+    await sending
+    expect(t.runners).toEqual([])
+    expect(t.items('user')).toHaveLength(1)
+    expect(t.items('turn-end')).toEqual([expect.objectContaining({ stopped: true })])
+    expect(t.meta.status).toBe('idle')
+  })
+})
+
+describe('a turn ending', () => {
+  it('marks the tool calls still running as stopped after Stop', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: { command: 'sleep 60' }, status: 'running', ts: 0 })
+    await t.chat.interrupt()
+    expect(t.items('tool')).toEqual([expect.objectContaining({ id: 't1', status: 'error', output: 'Did not finish.', stopped: true })])
+    expect(t.items('turn-end')).toEqual([expect.objectContaining({ stopped: true })])
+  })
+
+  it('a running call ends as a failure, not stopped, when the turn ends by itself', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: {}, status: 'running', ts: 0 })
+    t.runner().finish()
+    expect(t.items('tool')[0]).toMatchObject({ status: 'error', output: 'Did not finish.' })
+    expect(t.items('tool')[0]).not.toHaveProperty('stopped')
+  })
+
+  it('is unread when the chat is not on screen, and tells the user it finished', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.runner().finish()
+    expect(t.meta.unread).toBe(true)
+    expect(t.meta.status).toBe('idle')
+    expect(t.callsOf('app.notify')).toEqual([{ kind: 'finish', text: 'Finished.' }])
+    expect(t.callsOf('session.turnEnded')).toHaveLength(1)
+  })
+
+  it('stays read on screen', async () => {
+    const t = open({ onScreen: true })
+    await t.chat.send([{ text: 'Go' }])
+    t.runner().finish()
+    expect(t.meta.unread).toBeUndefined()
+  })
+
+  it('throttles streamed items to one event per 60 ms, then sends the latest', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    const before = t.callsOf('emit.item').length
+    t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Hel', ts: 0, streaming: true }, { throttle: true })
+    t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Hello', ts: 0, streaming: true }, { throttle: true })
+    expect(t.callsOf('emit.item')).toHaveLength(before)
+    vi.advanceTimersByTime(60)
+    expect(t.callsOf('emit.item').slice(before)).toEqual([expect.objectContaining({ item: expect.objectContaining({ text: 'Hello' }) })])
+  })
+})
+
+describe('tool results', () => {
+  // How a runner ends a call or says it went on in the background (RunnerHost).
+  const end = (t: ReturnType<typeof open>, id: string, status: 'done' | 'error', output?: string, parent?: string) =>
+    t.chat.toolEnded(id, { status, ...(output !== undefined && { output }), ...(parent && { parent }) })
+  const inBackground = (t: ReturnType<typeof open>, id: string) => t.chat.toolInBackground(id)
+  const bash = { id: 't1', kind: 'tool' as const, name: 'Bash', input: { command: 'ls' }, status: 'running' as const, ts: 1 }
+
+  it('a result keeps the row’s name, input and time, and goes out as one item event', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert(bash)
+    const mark = t.calls.length
+    end(t, 't1', 'done', 'a\nb')
+    const row = { ...bash, status: 'done', output: 'a\nb' }
+    expect(t.items('tool')).toEqual([row])
+    expect(t.calls.slice(mark)).toEqual([['session.saveChat'], ['emit.item', { sessionId: 's1', chatId: 's1-c1', item: row }]])
+  })
+
+  it('a result without output keeps the output the row had', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, output: 'partial' })
+    end(t, 't1', 'error')
+    expect(t.items('tool')).toEqual([{ ...bash, status: 'error', output: 'partial' }])
+  })
+
+  it('a call in the background only gets the flag', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, output: 'started' })
+    const mark = t.calls.length
+    inBackground(t, 't1')
+    const row = { ...bash, output: 'started', background: true }
+    expect(t.items('tool')).toEqual([row])
+    expect(t.calls.slice(mark)).toEqual([['session.saveChat'], ['emit.item', { sessionId: 's1', chatId: 's1-c1', item: row }]])
+  })
+
+  it('a call the chat never saw is a nameless row', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    end(t, 'x1', 'done', 'late', 'task9')
+    inBackground(t, 'x2')
+    expect(t.items('tool')).toEqual([
+      { id: 'x1', kind: 'tool', name: '', input: undefined, status: 'done', output: 'late', ts: expect.any(Number), parent: 'task9' },
+      { id: 'x2', kind: 'tool', name: '', input: undefined, status: 'running', ts: expect.any(Number), background: true }
+    ])
+  })
+
+  it('a call cut off by Stop reads as stopped, one that finished does not', async () => {
+    const t = open({ runner: { endOnInterrupt: false } })
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert(bash)
+    t.chat.upsert({ ...bash, id: 't2' })
+    await t.chat.interrupt()
+    end(t, 't1', 'error', 'Interrupted')
+    end(t, 't2', 'done', 'ok')
+    expect(t.items('tool')).toEqual([
+      { ...bash, status: 'error', output: 'Interrupted', stopped: true },
+      { ...bash, id: 't2', status: 'done', output: 'ok' }
+    ])
+  })
+
+  it('a subagent the user stopped reads as stopped, not failed', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, id: 'task1', name: 'Agent' })
+    await t.chat.stopSubagent('task1')
+    end(t, 'task1', 'error', 'stopped by the user')
+    expect(t.items('tool')[0]).toMatchObject({ status: 'error', stopped: true })
+  })
+})
+
+describe('approvals', () => {
+  it('shows a request, then resolves it before the chat stops waiting', async () => {
+    const t = open()
+    const answer = t.chat.requestPermission('Bash', { command: 'rm -rf build' }, true, new AbortController().signal)
+    const [request] = t.callsOf('emit.permission') as Array<{ request: { id: string; toolName: string } }>
+    expect(request.request.toolName).toBe('Bash')
+    expect(t.meta.waiting).toBe(true)
+    expect(t.callsOf('app.notify')).toEqual([{ kind: 'approval', text: 'Needs your approval to use Bash.' }])
+    expect(t.chat.state().permissions).toHaveLength(1)
+
+    const mark = t.calls.length
+    t.chat.permissions.get(request.request.id)!.resolve('always')
+    expect(await answer).toBe('always')
+    expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch'])
+    expect(t.meta.waiting).toBe(false)
+  })
+
+  it('an aborted request is a denial', async () => {
+    const t = open()
+    const abort = new AbortController()
+    const answer = t.chat.requestPermission('Edit', {}, false, abort.signal)
+    abort.abort()
+    expect(await answer).toBe('deny')
+    expect(t.chat.permissions.size).toBe(0)
+  })
+
+  it('a turn ending denies every request still open', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    const signal = new AbortController().signal
+    const answers = [t.chat.requestPermission('Bash', {}, true, signal), t.chat.requestPermission('Edit', {}, true, signal)]
+    t.runner().finish()
+    expect(await Promise.all(answers)).toEqual(['deny', 'deny'])
+    expect(t.meta.waiting).toBe(false)
+  })
+})
+
+describe("running the project's code (Renshi's test and setup tools)", () => {
+  const RUN = 'mcp__qa__run_tests'
+  const ask = (t: ReturnType<typeof open>) => t.chat.approveProjectCode(RUN, { change: 'Run 2 test cases' }, new AbortController().signal)
+  /** An edit, shell or read call of the agent that ended. */
+  const called = (t: ReturnType<typeof open>, name: string) => {
+    const id = `${name}-${t.chat.items.length}`
+    t.chat.upsert({ id, kind: 'tool', name, input: {}, status: 'running', ts: 1 })
+    t.chat.toolEnded(id, { status: 'done' })
+  }
+  /** The questions asked so far, and an answer to the last one. */
+  const asked = (t: ReturnType<typeof open>) => t.callsOf('emit.permission') as Array<{ request: { id: string; toolName: string; canAlwaysAllow: boolean } }>
+  const answer = async (t: ReturnType<typeof open>, response: 'allow' | 'always' | 'deny') => {
+    await flush()
+    t.chat.permissions.get(asked(t).at(-1)!.request.id)!.resolve(response)
+  }
+
+  it.each(['ask', 'acceptEdits'] as const)('in %s, asks once after the agent changed files, with Allow for this chat', async (permissionMode) => {
+    const t = open({ chat: { permissionMode } })
+    expect(await ask(t)).toBe(true)
+    called(t, 'Read')
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+
+    called(t, 'Edit')
+    const first = ask(t)
+    await answer(t, 'allow')
+    expect(await first).toBe(true)
+    expect(asked(t)).toEqual([{ sessionId: 's1', chatId: 's1-c1', request: expect.objectContaining({ toolName: RUN, canAlwaysAllow: true }) }])
+    // Nothing changed since the Allow: the next run does not ask.
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(1)
+
+    called(t, 'Bash')
+    const second = ask(t)
+    await answer(t, 'always')
+    expect(await second).toBe(true)
+    called(t, 'Write')
+    called(t, 'Shell')
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(2)
+  })
+
+  it('a denial runs nothing and asks again next time', async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    called(t, 'Edit files')
+    const first = ask(t)
+    await answer(t, 'deny')
+    expect(await first).toBe(false)
+    const second = ask(t)
+    await answer(t, 'allow')
+    expect(await second).toBe(true)
+    expect(asked(t)).toHaveLength(2)
+  })
+
+  it('a file the agent saved with its browser tools counts as a change', async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    await t.chat.browsers.createServer().catch(() => {})
+    const [target] = t.callsOf('agent.browserServer') as Array<{ wrote(): void }>
+    target.wrote()
+    const run = ask(t)
+    await answer(t, 'allow')
+    expect(await run).toBe(true)
+    expect(asked(t)).toHaveLength(1)
+  })
+
+  it.each(['auto', 'bypass'] as const)('never asks in %s', async (permissionMode) => {
+    const t = open({ chat: { permissionMode } })
+    called(t, 'Edit')
+    called(t, 'Bash')
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+  })
+
+  /** Two chats working in one folder (two sessions in the project folder, or two chats of one session). */
+  const twoChats = (a: 'ask' | 'acceptEdits' | 'bypass', b: 'ask' | 'acceptEdits' | 'bypass') => {
+    const writes = new FolderWrites()
+    return [
+      open({ writes, chat: { permissionMode: a } }),
+      open({ writes, chat: { id: 's2-c1' as ChatId, sessionId: 's2', permissionMode: b }, session: { id: 's2' } })
+    ]
+  }
+
+  it("another chat's change in the folder makes the next run ask, whatever that chat's mode", async () => {
+    const [a, b] = twoChats('bypass', 'acceptEdits')
+    called(a, 'Write')
+    const run = ask(b)
+    await answer(b, 'allow')
+    expect(await run).toBe(true)
+    expect(asked(b)).toHaveLength(1)
+    // The Allow covered the folder's changes so far, in every chat.
+    const [c, d] = twoChats('ask', 'ask')
+    called(c, 'Edit')
+    const first = ask(d)
+    await answer(d, 'allow')
+    await first
+    expect(await ask(c)).toBe(true)
+    expect(asked(c)).toHaveLength(0)
+  })
+
+  it("Allow for this chat covers its own agent's changes, not another chat's", async () => {
+    const [a, b] = twoChats('ask', 'ask')
+    called(a, 'Edit')
+    const first = ask(a)
+    await answer(a, 'always')
+    await first
+    called(a, 'Bash')
+    expect(await ask(a)).toBe(true)
+    expect(asked(a)).toHaveLength(1)
+
+    called(b, 'Write')
+    const second = ask(a)
+    await answer(a, 'allow')
+    expect(await second).toBe(true)
+    expect(asked(a)).toHaveLength(2)
+    expect(asked(b)).toHaveLength(0)
+  })
+
+  it('a change made while the user is asked is not covered by that answer', async () => {
+    const [a, b] = twoChats('ask', 'ask')
+    called(a, 'Edit')
+    const run = ask(a)
+    await flush()
+    called(b, 'Bash')
+    await answer(a, 'allow')
+    await run
+    const again = ask(a)
+    await answer(a, 'allow')
+    expect(await again).toBe(true)
+    expect(asked(a)).toHaveLength(2)
+  })
+})
+
+describe('what the sidebar reads off the chat', () => {
+  it('says what the agent waits for: an approval, or an answer to its questions', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    const signal = new AbortController().signal
+    const question = t.chat.askQuestions([{ question: 'Which browser?', options: [] }], signal)
+    expect(t.meta).toMatchObject({ waiting: true, waitingFor: 'question' })
+    const approval = t.chat.requestPermission('Bash', {}, true, signal)
+    // The first request is the composer's card.
+    expect(t.meta.waitingFor).toBe('question')
+    const [ask] = t.chat.permissions.keys()
+    t.chat.permissions.get(ask)!.resolve({ answers: [['Chrome']] })
+    await question
+    expect(t.meta).toMatchObject({ waiting: true, waitingFor: 'approval' })
+    t.chat.permissions.values().next().value!.resolve('allow')
+    await approval
+    expect(t.meta.waiting).toBe(false)
+    expect(t.meta.waitingFor).toBeUndefined()
+  })
+
+  it('times the turn: set when it starts, kept while it runs, cleared when it stops', async () => {
+    const t = open()
+    vi.setSystemTime(1_000)
+    await t.chat.send([{ text: 'Go' }])
+    expect(t.meta.turnStartedAt).toBe(1_000)
+    vi.setSystemTime(5_000)
+    t.chat.turnStarted()
+    expect(t.meta.turnStartedAt).toBe(1_000)
+    t.runner().finish()
+    expect(t.meta.turnStartedAt).toBeUndefined()
+  })
+
+  it('copies the queue into the meta, and shows it without bumping the session', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.meta).toMatchObject({ queued: 1 })
+    expect(t.callsOf('session.metaChanged')).toHaveLength(1)
+    await t.chat.interrupt()
+    expect(t.meta).toMatchObject({ queued: 1, queuePaused: true })
+    t.chat.removeQueued(t.chat.queue[0].id)
+    expect(t.meta.queued).toBeUndefined()
+    expect(t.meta.queuePaused).toBeUndefined()
+  })
+
+  it("moves the session's activity when a message is sent, the agent asks or stops, not while it streams", async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    expect(t.callsOf('session.activity')).toEqual(['sent'])
+    t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Working on it', ts: 0, streaming: true }, { throttle: true })
+    t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: {}, status: 'running', ts: 0 })
+    expect(t.callsOf('session.activity')).toEqual(['sent'])
+    const signal = new AbortController().signal
+    void t.chat.requestPermission('Bash', {}, true, signal)
+    void t.chat.requestPermission('Edit', {}, true, signal)
+    // A second request while one waits is not a new ask.
+    expect(t.callsOf('session.activity')).toEqual(['sent', 'asked'])
+    await t.chat.send([{ text: 'Then this' }])
+    t.runner().finish('Rate limited')
+    expect(t.callsOf('session.activity')).toEqual(['sent', 'asked', 'sent', 'stopped'])
+  })
+
+  it('a failure between turns moves the activity too', () => {
+    const t = open()
+    t.chat.turnEnded('The agent process exited.')
+    expect(t.meta.status).toBe('error')
+    expect(t.callsOf('session.activity')).toEqual(['stopped'])
+  })
+
+  it('a message that never went out moves nothing', async () => {
+    const t = open({ beforeSend: () => { throw new Error('That file is gone.') } })
+    await expect(t.chat.send([{ text: 'Go' }])).rejects.toThrow('That file is gone.')
+    expect(t.callsOf('session.activity')).toEqual([])
+  })
+})
+
+describe('a new agent process', () => {
+  it('a model change mid-turn the agent cannot take live starts a new process at the next message', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ effort: 'high' })
+    await flush()
+    expect(t.runners).toHaveLength(1)
+    expect(t.runner().disposed).toBe(false)
+    t.runner().finish()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runners[0].disposed).toBe(true)
+    expect(t.sent()).toEqual([['First'], ['Second']])
+  })
+
+  it('a model change the agent takes live keeps the process', async () => {
+    const t = open({ runner: { live: true } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ model: 'claude-sonnet-5' })
+    await flush()
+    t.runner().finish()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+  })
+
+  it('a stale briefing that changed restarts Claude Code', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
+    t.chat.markBriefingStale()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runners[0].disposed).toBe(true)
+    // The new process reports the briefing delivered when it starts (a real runner; the fake does not).
+    expect(t.meta.briefingStale).toBe(true)
+  })
+
+  it('a stale mark that changed nothing is cleared, with no new process', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    t.chat.markBriefingStale()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+    expect(t.meta.briefingStale).toBe(false)
+  })
+
+  it('Codex keeps its process for a stale briefing (its runner sends an update note)', async () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6.1-sol' } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
+    t.chat.markBriefingStale()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+    // The chat leaves the stale mark for Codex's runner to read.
+    expect(t.meta.briefingStale).toBe(true)
+  })
+
+  it('Codex: the chat never compares the briefing itself, so a mark that changed nothing stays for its runner', async () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6.1-sol' } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    t.chat.markBriefingStale()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+    expect(t.meta.briefingStale).toBe(true)
+  })
+
+  it('variables set since the agent started: a new process, and the message says which', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    settings.env = [{ key: 'API_TOKEN', value: 'secret-value' }]
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runner().sent[0].text).toContain('Set since your last message: API_TOKEN')
+    expect(t.runner().sent[0].text).not.toContain('secret-value')
+  })
+
+  it('another connection or key in Settings → Agents since the agent started: a new process', async () => {
+    let connection = 'account'
+    const t = open({ connection: () => connection })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    connection = 'api-key'
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runners[0].disposed).toBe(true)
+  })
+})
+
+describe('what the host gives the chat', () => {
+  const linear = { installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
+
+  it("the session's connectors reach the runner and the briefing's Other tools", () => {
+    const t = open({ connectors: [linear] })
+    expect(t.chat.connectors().servers).toEqual([linear])
+    const otherTools = t.chat.briefing().split('# Other tools')[1]
+    expect(otherTools).toContain('The "linear_acme" server is the connector of Linear · Acme')
+  })
+
+  it('a project folder whose branch changed between two messages: the second says so', async () => {
+    let branch = 'main'
+    const t = open({ session: { worktree: undefined, cwd: '/work/shop' }, folder: () => ({ branch, peers: [] }) })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    branch = 'feature/cart'
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the folder is now on "feature\/cart"\./)
+  })
+})
+
+describe('retry', () => {
+  it('sends a message of the transcript again as a new turn, with its attachments in place', async () => {
+    const t = open({ attachables: [unsentUpload('u1')] })
+    await t.chat.send([{ text: 'Check ' }, { artifactId: 'u1' }, { text: ' again' }])
+    await t.chat.interrupt()
+    await flush()
+    const [first] = t.items('user')
+    await t.chat.retry(first.id)
+    expect(t.items('user')).toHaveLength(2)
+    expect(t.items('user')[1]).toMatchObject({ text: first.text, parts: first.parts, artifacts: [{ id: 'u1' }] })
+    expect(t.meta.status).toBe('running')
+  })
+
+  it('leaves the draft’s attachments in the draft', async () => {
+    const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish('Overloaded')
+    await flush()
+    t.chat.attached = ['u2']
+    await t.chat.retry(t.items('user')[0].id)
+    expect(t.items('user')[1]).toMatchObject({ text: 'First' })
+    expect(t.items('user')[1].artifacts).toBeUndefined()
+    expect(t.chat.attached).toEqual(['u2'])
+  })
+
+  it('queues it while the agent works', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    await t.chat.retry(t.items('user')[0].id)
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'First' }]])
+  })
+
+  it('refuses an item that is not a message of the chat', async () => {
+    const t = open()
+    await expect(t.chat.retry('nope')).rejects.toThrow('no longer in this chat')
+  })
+})
+
+describe('branches', () => {
+  it('a turn’s end keeps where the agent’s conversation was (Claude Code), for a branch to copy up to', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.conversationAt('uuid-1')
+    t.chat.conversationAt('uuid-2')
+    t.runner().finish()
+    await flush()
+    expect(t.items('turn-end')[0]).toMatchObject({ agentRef: 'uuid-2' })
+  })
+
+  it('a branched chat’s first message says where it comes from, once', async () => {
+    const t = open()
+    t.meta.branch = { from: 'c0' as never, fromName: 'Login checks', items: 4, note: { kind: 'handover', file: 'chat-2-earlier.md' } }
+    await t.chat.send([{ text: 'Go on' }])
+    expect(t.runner().sent[0].text).toMatch(/^This chat was branched from the chat "Login checks", which you do not remember\. Read .*chat-2-earlier\.md first/)
+    expect(t.meta.branch).toEqual({ from: 'c0', fromName: 'Login checks', items: 4 })
+    t.runner().finish()
+    await flush()
+    await t.chat.send([{ text: 'And then' }])
+    expect(t.runner().sent.at(-1)?.text).toBe('And then')
+  })
+})

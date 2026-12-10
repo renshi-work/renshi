@@ -1,0 +1,13 @@
+/** The Agents feature in main: what the rest of main may use (see ../CLAUDE.md). */
+export { configureAgents, type AgentSecrets, type AgentsHost } from './host'
+export { createRunner } from './create-runner'
+export { forkConversation, type ForkRequest } from './fork'
+export { ASK_TOOLS } from '../shared/tool-kinds'
+export { type ReportedCommand, type Runner, type RunnerChat, type RunnerConnectors, type RunnerHost, type RunnerItem, type RunnerSession, type ToolResult } from './runner'
+export { plusUsage } from './usage'
+export { installAgent, invalidateProviderStatus, providerStatuses, signIn } from './status'
+export { connectionFingerprint, secretInUse, setConnectionSecret } from './connections'
+export { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, fastModePatch, loadoutPatch } from './settings'
+export { AGENT_TOOLS, agentSettingsLines, registerAgentTools, type AgentChange, type AgentToolName, type AgentToolsHost } from './tools'
+export { deepseekHome } from './deepseek'
+export { titleFromMessage } from './title'

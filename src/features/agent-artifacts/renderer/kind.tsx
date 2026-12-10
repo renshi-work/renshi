@@ -1,0 +1,47 @@
+import { FileTextIcon, FolderIcon } from 'lucide-react'
+import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetails'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
+import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
+import type { ArtifactRef } from '../shared'
+import { ArtifactRefComments } from './ArtifactRefComments'
+
+/** A file or folder by its name's type. */
+function PartIcon({ file, dir, className }: { file: string; dir: boolean; className?: string }) {
+  return dir ? <FolderIcon className={className} /> : <FileTypeIcon file={file} className={className} />
+}
+
+export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
+  label: 'Artifact',
+  icon: FileTextIcon,
+  tabLabel: () => 'Artifacts',
+  summary: (a) => {
+    if (a.file) return `${a.fileType === 'dir' ? 'Folder in' : 'In'} ${a.folder ?? 'a folder artifact'}`
+    return a.comments.length ? `${a.comments.length} comment${a.comments.length === 1 ? '' : 's'}` : a.type === 'folder' ? 'Folder' : 'Document'
+  },
+  reveal: (a) => ({ tab: 'artifacts', item: { id: a.artifactId, file: a.file || undefined } }),
+  // A ref to the whole artifact (not one of a folder artifact's files) stands for that artifact: the paperclip ticks it.
+  refersTo: (a) => (a.file ? undefined : a.artifactId),
+  pill: {
+    Icon: function ArtifactRefIcon({ attachable: a, className }) {
+      if (a.file) return <PartIcon file={a.file} dir={a.fileType === 'dir'} className={className} />
+      return a.type === 'folder' ? <FolderIcon className={className} /> : <FileTextIcon className={className} />
+    },
+    count: (a, pending) => a.comments.length || pending,
+    // A file or sub-folder of a folder artifact reads like a part of an uploaded folder: its path, then its folder.
+    Details: function ArtifactRefDetails(props: PillDetailsProps<ArtifactRef>) {
+      const { attachable: a, pendingComments, unsent } = props
+      if (a.file) return <CaptureAttachmentDetails {...props} heading={`${a.fileType === 'dir' ? 'Folder' : 'File'} · ${a.file}`} />
+      const comments = a.comments.length || pendingComments || 0
+      const summary = comments
+        ? `${comments} comment${comments === 1 ? '' : 's'}${unsent ? ' going out with this message' : ''}`
+        : a.type === 'folder'
+          ? 'The folder’s files and their contents'
+          : 'The whole document'
+      return <CaptureAttachmentDetails {...props} heading={a.type === 'folder' ? 'Folder' : 'Document'} summary={summary} />
+    },
+    // The comments that went out with it, under the sent message.
+    AfterMessage: function ArtifactRefAfterMessage({ attachable, onOpen }) {
+      return <ArtifactRefComments artifact={attachable} onOpen={onOpen} />
+    }
+  }
+}

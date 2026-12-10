@@ -1,0 +1,116 @@
+import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import type { Attachable } from '../../shared/attachables'
+import type { McpUrls } from '../../shared/core/app-servers'
+import type { ProviderId } from '../../shared/core/agents'
+import type { AgentProfile } from '../../shared/core/profiles'
+import type { SessionMeta } from '../../shared/core/sessions'
+import type { QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import type { ChatsEvents } from '../../shared/contracts/chats'
+import type { Emitter } from '../../shared/ipc-contract'
+import type { Runner, RunnerConnectors, RunnerHost } from '../../features/agents/main'
+import type { ChatConnector } from '../../features/apps/main'
+import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
+import type { Attachables } from '../sessions/attachables'
+import type { FolderFacts } from '../sessions/briefing'
+import type { FolderWrites } from './folder-writes'
+
+/** A chat's transcript and what goes out with its next message: its own file (`sessions/<id>/chats/<chatId>.json`, the session store). */
+export interface StoredChat {
+  items: TranscriptItem[]
+  /** Ids of the artifacts that go out with the next message. */
+  attached: string[]
+  /** Messages sent while the agent worked, waiting for its turn to end (Chat.queue). */
+  queue?: QueuedMessage[]
+  /** The queue no longer goes out on its own (Stop, an error, a closed chat, a quit) until Resume. */
+  queuePaused?: true
+}
+
+/** What a chat reads and changes of its session. */
+export interface ChatSessionHost {
+  /** The session's meta (the chat's own is in it, `meta.chats`). */
+  readonly meta: SessionMeta
+  /** Saves the session's file (its meta and the chats' meta) without telling the renderer. */
+  save(): void
+  /** The session (or the chat's meta in it) changed: saved, bumped and shown. */
+  touch(): void
+  /** Shows the session's meta again without bumping it (the context ring). */
+  metaChanged(): void
+  /** Saves the chat's own file (debounced). */
+  saveChat(data: StoredChat): void
+  /** A session still called "New session" is named after its first message. */
+  adoptTitle(words: string): void
+  /** What the first message waits for: the branch named after the session, the setup script. */
+  beforeFirstSend(): Promise<void>
+  /** A message is about to go out with these attachables: the session's slices fill and check them. */
+  beforeSend(attachables: Attachable[]): void
+  /** The chat's turn ended: the session's slices react (the artifacts folder is scanned again). */
+  turnEnded(): void
+  /**
+   * The session's activity moves (`SessionMeta.activityAt`, the sidebar's order and time): a message was sent (which also
+   * brings a settled session back), the agent stopped (done, stopped or failed) or asked the user something. Saved
+   * with the chat's next touch, which the caller makes.
+   */
+  activity(what: 'sent' | 'stopped' | 'asked'): void
+  /** Something every open chat's briefing may show changed: `others` leaves this chat's alone. */
+  briefingsChanged(scope: 'all' | 'others'): void
+  /**
+   * The project folder now, for a session working there (not in a separate copy: nothing then): what is checked out
+   * and the other sessions with an agent working there, as the briefing names them.
+   */
+  folder(): FolderFacts
+  /** The agents' changes to the session's working folder, shared by every chat working there (`folder-writes.ts`). */
+  writes(): FolderWrites
+}
+
+/** The session's Attachables ledger, as a chat uses it (the ledger itself). */
+export type ChatLedger = Pick<Attachables, 'find' | 'markSent' | 'changed' | 'sweepDetached'>
+
+/** The installed apps' connectors a chat's agent gets, and its own servers left out for them. */
+export interface ChatConnectors extends RunnerConnectors {
+  servers: ChatConnector[]
+}
+
+/** What a chat tells the app around it. */
+export interface ChatAppHost {
+  /** A sound and a banner when the user is not looking at the chat. */
+  notify(kind: 'finish' | 'approval', text: string): void
+  /** The user is looking at this chat: its session is on screen and it is that session's active chat. */
+  onScreen(): boolean
+  /** An agent started or stopped working (the keep-awake follows). */
+  activityChanged(): void
+}
+
+/** How a chat's agent runs and reaches the app's tools. */
+export interface ChatAgentHost {
+  /** A new agent process for the chat (`createRunner` of the agents feature; tests give a fake). */
+  createRunner(provider: ProviderId, host: RunnerHost): Runner
+  /** A digest of the agent's connection now (method, fields, keys): a process started on another one is restarted. */
+  connection(provider: ProviderId): string
+  /** The app's MCP endpoints for this chat. */
+  mcpUrls(): McpUrls
+  /** Drops this chat's connections to the app's tool servers. */
+  closeTools(): void
+  /**
+   * The installed apps' connectors this agent gets (at their address on the app's ToolServer), and its own servers to
+   * leave out for them (`chatConnectors` of the apps feature). The runner and the briefing both read them.
+   */
+  connectors(provider: ProviderId, profile: AgentProfile): ChatConnectors
+  /** The session's browsers. */
+  browsers(): SessionBrowsers
+  /** A Playwright MCP server acting on `target`, with the session's secret variables (typed by name, redacted). */
+  browserServer(target: BrowserTarget, secrets: Record<string, string>): Promise<Server>
+}
+
+/**
+ * Everything a `Chat` reaches outside itself, grouped by kind of dependency. The session builds the real one
+ * (`sessions/chat-host.ts`); `test-host.ts` gives a fake. Settings, telemetry and tracing, the briefing and context builders and `getProject` are module reads on purpose (chats/CLAUDE.md).
+ * A new member goes in one of the groups.
+ */
+export interface ChatHost {
+  readonly session: ChatSessionHost
+  readonly ledger: ChatLedger
+  readonly app: ChatAppHost
+  readonly agent: ChatAgentHost
+  /** The `chats` contract's events. */
+  readonly emit: Emitter<ChatsEvents>
+}

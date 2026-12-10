@@ -1,0 +1,25 @@
+{
+  "env": [{ "key": "HTTP_USERNAME", "value": "global-user" }],
+  "projects": {
+    "/work/shop": {
+      "startUrl": " https://shop.test ",
+      "baseBranch": "develop",
+      "setupScript": "cd $OC_ROOT_PATH && pnpm install",
+      "runScript": "pnpm dev --cwd $OC_WORKSPACE_PATH",
+      "instructions": "The app runs at $OC_APP_URL."
+    },
+    "/work/admin": {
+      "environments": [
+        {
+          "id": "staging",
+          "name": "Staging",
+          "url": "https://staging.admin.test",
+          "httpSignIns": [
+            { "id": "s1", "address": "https://staging.admin.test", "username": { "value": "basic-user" }, "password": { "value": "basic-pass" } },
+            { "id": "s2", "address": "https://api.admin.test", "username": { "variable": "API_USER" }, "password": "API_PASS" }
+          ]
+        }
+      ]
+    }
+  }
+}

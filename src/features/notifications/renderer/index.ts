@@ -1,0 +1,11 @@
+/** The Notifications feature in the renderer: what the rest of the renderer may use (see ../CLAUDE.md). */
+export { Notifications } from './Notifications'
+export { NotificationsBarButton } from './NotificationsBarButton'
+export { NotificationsPane } from './NotificationsPane'
+export { AppAlerts } from './AppAlerts'
+export { AlertsCard, APP_ALERT_COLUMNS } from './AlertsCard'
+export { openNotifications } from './list'
+export { notificationsSettingRows, notificationsSettingsPage } from './settings'
+export { configureNotificationsApps, type NotificationsAppsHost } from './apps'
+export { notificationsClient } from './client'
+export { usePreviewNotifications } from './use-notifications'

@@ -1,0 +1,108 @@
+import type { ChatId } from '../../../shared/core/ids'
+import type { Handlers } from '../../../shared/ipc-contract'
+import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
+import { appSql, buildApp, callAppServer, createInstallation, setAppReport, uninstallApp } from './apps'
+import { readManifest } from './build/compile'
+import { agentConnectors } from './connector/agent-connectors'
+import { refreshConnector } from './connector/connector'
+import { applySettingsAction } from './host'
+import { appFolder, fetchScope } from './keys/holders'
+import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
+import {
+  addRepository,
+  appInstallStatus,
+  checkUpdates,
+  copyApp,
+  downloadApp,
+  editAppInSession,
+  findAppsAt,
+  includePublished,
+  installAppFiles,
+  listApps,
+  listRepositories,
+  manifestOf,
+  publishApp,
+  publishDraft,
+  removeRepository,
+  shareApp,
+  shareOwners,
+  updateApp
+} from './marketplace/marketplace'
+import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
+import { pageFetchScope } from './server/server'
+import type { SessionAppItems } from './session-items'
+import { appDir, discardDownload } from './sharing/folders'
+import { watchPreviewNotifications } from './notification-sources'
+import { appFrameUrl, rememberBuild } from './frames'
+
+/** What main's side of the apps contract needs from the sessions. */
+export interface AppsHandlersHost {
+  /** The check_app card waiting on these keys (`PermissionRequest.appKey`), in any chat; undefined when none waits any more. */
+  pendingKeys(requestId: string): { request: AppKeyRequest; resolve(saved: boolean): void } | undefined
+  /** The app items of the session the chat belongs to. */
+  sessionApps(chatId: ChatId): SessionAppItems
+}
+
+/** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */
+const keyed = <T>(asked: Promise<T>): Promise<T | AppNoKey> =>
+  asked.catch((err: unknown) => {
+    if (err instanceof NoKeyError) return { noKey: err.message }
+    throw err
+  })
+
+/** Main's side of `window.api.apps`. */
+export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
+  return {
+    build: async (source) => rememberBuild(source, await buildApp(source)),
+    frameUrl: async (source, theme) => appFrameUrl(source, theme),
+    fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
+    fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
+    sql: (source, request) => appSql(source, request),
+    call: (source, name, args) => callAppServer(source, name, args),
+    report: (key, report) => setAppReport(key, report),
+    install: (sessionId, artifactId) => installAppFiles(sessionId, artifactId),
+    status: (sessionId, artifactId) => appInstallStatus(sessionId, artifactId),
+    createInstallation: (appId, options) => createInstallation(appId, options),
+    edit: (installationId, sessionId) => editAppInSession(installationId, sessionId),
+    copy: (appId) => copyApp(appId),
+    uninstall: (installationId) => uninstallApp(installationId),
+    manifest: (appId) => manifestOf(appId),
+    sourceManifest: (source) => readManifest(appFolder(source)),
+    list: () => listApps(),
+    repositories: () => listRepositories(),
+    checkUpdates: () => checkUpdates(),
+    findAt: (link) => findAppsAt(link),
+    addRepository: (link) => addRepository(link),
+    removeRepository: (id) => removeRepository(id),
+    download: (appId) => downloadApp(appId),
+    discardDownload: async (staged) => discardDownload(staged),
+    update: (appId, keys) => updateApp(appId, keys),
+    shareOwners: (project) => shareOwners(project),
+    share: (appId, target, name) => shareApp(appId, target, name),
+    publishDraft: (sessionId, artifactId) => publishDraft(sessionId, artifactId),
+    publish: (sessionId, artifactId, news) => publishApp(sessionId, artifactId, news),
+    includePublished: (sessionId, artifactId) => includePublished(sessionId, artifactId),
+    checkKeys: (appId, typed, previewId, staged) => checkAppKeys(appId, typed, previewId, staged),
+    describeKeys: (app, typed) => (typeof app === 'string' ? describeAppKeys(appDir(app), typed) : describeAppKeys(appFolder(app), typed, app)),
+    changeKeys: (app, holderId, typed) => changeAppKeys(app, holderId, typed),
+    answerKeys: (requestId, typed) => answerKeys(host, requestId, typed),
+    removeView: async (installation, view) => applySettingsAction({ type: 'app.view.remove', installation, view }),
+    refreshConnector: (holderId) => refreshConnector(holderId),
+    agentConnectors: (holderId) => agentConnectors(holderId),
+    watchPreviewNotifications: (holderId, version, showing) => watchPreviewNotifications(holderId, version, showing),
+    attachItem: async (chatId, object, started) => host.sessionApps(chatId).attach(chatId, object, started)
+  }
+}
+
+/**
+ * The card's Save (or Skip, null) for the keys check_app waits on: refused by the app's own check, they leave the card
+ * up; accepted, they are saved to their holder and the agent goes on.
+ */
+async function answerKeys(host: AppsHandlersHost, requestId: string, typed: Record<string, string> | null): Promise<AppKeysResult> {
+  const pending = host.pendingKeys(requestId)
+  if (!pending) throw new Error('check_app is no longer waiting for this key.')
+  // Kept as the card showed them: a manifest changed while the user typed changes nothing.
+  const result: AppKeysResult = typed ? await changeAppKeys(pending.request.source, pending.request.holder, typed, pending.request.defs) : { ok: true }
+  if (result.ok) pending.resolve(!!typed)
+  return result
+}

@@ -1,0 +1,65 @@
+# Agent artifacts
+
+The Artifacts tab (⌘⇧A): what the session's agents write for the user to read, edit and comment, in
+`<session files folder>/artifacts/` (`sessionArtifactsDir`; the `draft-test-cases` skill points at the folder its
+briefing names, since skills are shared by the sessions of a folder). A top-level `.md` is a **document**, a top-level
+folder a **folder artifact** (any files, any depth); other top-level files are ignored. The tab's UI (layouts, the
+document editor, comment threads): `renderer/CLAUDE.md`.
+
+## Behaviour
+
+- The store watches the folder (`fs.watch` recursive + a rescan at each turn end) from when the session is first shown
+  or a message goes out, a turn ends or the agent creates one (`SessionManager.activate`, `beforeSend`, `turnEnded`,
+  `create_artifact`; never at launch), skipping `node_modules` and `.git`,
+  which never count or get versions; a watch event rescans only the entries it names (`changedEntries`). It keeps
+  `AgentArtifact` records and `ArtifactComment`s in the session file. It marks an artifact `writing` until 2 s without agent writes (documents
+  are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
+  was missing at the start (kept until it is back). Rename only sets the display title (`customTitle`).
+- Markdown files are versioned in `artifact-history/<id>/` of the files folder: each settled agent write and user save;
+  the user's saves within 5 min merge; 50 kept. A start prunes the versions of files gone from a folder artifact. `writeText` takes the mtime the editor read: if the agent wrote since,
+  the user's text becomes a "Your unsaved edits" version and `conflict` is returned (no merge UI).
+- Comments are anchored to a passage (quote + prefix/suffix, re-found by the renderer's `resolveTextAnchor`, which
+  reports `outdated`), a line of a text file, or a whole file. A short quote only counts where at least 8 characters of
+  its old surroundings still match, so a comment whose text was deleted is detached, never moved to the same words
+  elsewhere; from 24 characters a quote is found anywhere.
+- A comment goes `open` (not sent) → `sent` → `resolved`, by the user only: the agent replies (there is no resolve
+  tool), the user reviews and resolves. Replies form a thread; a user reply reopens it.
+- Saving a comment attaches an `ArtifactRef` (kind `artifact-ref`, one per artifact and message, swept if taken off
+  unsent) to the next message of the chat on screen, or of the one picked in the draft's Comment menu, or a new chat's;
+  that chat is then shown, the caret in its composer. The comment belongs to the artifact, not to that chat: on send
+  the slice's `beforeSend` puts the open comments in the ref and marks them sent, and `artifactRefPrompt` lists them
+  with their ids. A chip from `addComment` only goes to a chat of the same session.
+- A file or sub-folder of a folder artifact attaches on its own (`ArtifactRef.file`, dragged as
+  `AGENT_ARTIFACT_PART_DRAG_TYPE` `{ id, file }`), like an `UploadRef`: it keeps the file's name and takes no comments.
+
+## Seams
+
+- `shared/`: the types, the kind `artifactRefSharedKind` / `isArtifactRef`, and the IPC contract
+  `agentArtifactsContract` (`window.api.agentArtifacts`). Its events: `changed` (reduced by the renderer's session
+  store) and `show` (check_app showing an app being built; SessionView, `AppPreview` and `AppHost` listen).
+- `main/SessionAgentArtifacts`: one per `Session` (`session.agentArtifacts`), a session slice whose hooks run first
+  (`beforeSend` fills the chips going out, `turnEnded` rescans and settles, `dispose`). The session provides
+  `AgentArtifactsHost`: the session file's own `{ agentArtifacts, comments }` object (the store replaces those arrays on
+  a deletion), its folders, the core ledger seen through `artifact-ref`, the contract's emitter, `save` and telemetry.
+  `store` is the `AgentArtifactStore` (its own host, no Electron).
+- Core reaches the slice for apps: `store.folderOf` (the `renshi-artifact://agent/…` protocol), `importFolder` (Edit with
+  the agent), `show`, and `store.rescan` / `byPath` (check_app and the other app tools, still in `mcp.ts`).
+- `main/registerCreateArtifactTool` (`create_artifact`) and `registerAgentArtifactTools` (`set_artifact_title`,
+  `list_artifact_comments`, `reply_to_comment`) on the `qa` server, for chats whose profile has the artifact tools:
+  two rows of the gating table in `mcp.ts`, around the core app tools, so the tool order stays create_artifact,
+  check_app, edit_app, app_sql, call_app_api, then this feature's three.
+- `main/agentArtifactsHandlers`: main's side of the contract, registered by `main/index.ts`. `main/` agent text:
+  `agentArtifactsSection` (the briefing's "# Artifacts you write", placed by `sessions/briefing.ts` when the profile has
+  the artifact tools) and `artifactRefPrompt`.
+- `renderer/`: `artifactsTab` (the tab's `WorkspaceTabEntry`, with `ArtifactsTabContext`), `artifactRefRendererKind`,
+  `isPending`, `agentArtifactsClient`. The list-tab shell it shares with Uploads is core: `@/workspace/list-tab`.
+
+## Still outside this folder
+
+- `DRAFT_TEST_CASES_SKILL`, `canDraftTestCases` and `skillCommand` (the skills feature's renderer, also used by the
+  palette and "Create app"); the tab's id, label and slot (`shared/core/workspace-tabs.ts`) and
+  `SHORTCUTS.showArtifacts`; the drag types (`lib/artifacts.ts`) and the composer's wiring (`Chat.tsx`,
+  `ArtifactPicker`, @ mentions); the app tools (`check_app`, `edit_app`, `app_sql`, `call_app_api`) until apps moves.
+- Feature and apps import nothing of each other through src/shared: `ArtifactsPanel` names `AppListing` through
+  `ShareAppDialog`'s props, and the workspace computes `draftCommand` and `artifactsDir` (shared/profiles,
+  shared/skills and shared/core/session-files reach features/apps).

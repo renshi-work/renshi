@@ -1,0 +1,294 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatId } from '../../../shared/core/ids'
+import { AgentArtifactStore, changedEntries, MAX_VERSIONS, SETTLE_MS, USER_VERSION_WINDOW, type AgentArtifactData } from './store'
+
+const CHAT = 'chat-1' as ChatId
+const MINUTE = 60_000
+
+describe('AgentArtifactStore', () => {
+  let cwd: string
+  let files: string
+  let data: AgentArtifactData
+  let host: { changed: () => void; created: (kind: 'document' | 'folder') => void }
+  let store: AgentArtifactStore
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    cwd = mkdtempSync(join(tmpdir(), 'renshi-agent-artifacts-'))
+    files = join(cwd, '.renshi', 'sessions', 's1')
+    data = { agentArtifacts: [], comments: [] }
+    host = { changed: vi.fn(), created: vi.fn() }
+    store = new AgentArtifactStore({
+      cwd: () => cwd,
+      filesDir: () => files,
+      ensureFilesDir: () => mkdirSync(files, { recursive: true }),
+      data,
+      changed: host.changed,
+      created: host.created
+    })
+  })
+  /** Folders a test made unreadable or read-only, given back their rights before the cleanup. */
+  const locked: string[] = []
+  const lock = (dir: string, mode: number) => {
+    locked.push(dir)
+    chmodSync(dir, mode)
+  }
+  afterEach(() => {
+    store.dispose()
+    vi.useRealTimers()
+    for (const dir of locked.splice(0)) chmodSync(dir, 0o755)
+    rmSync(cwd, { recursive: true, force: true })
+  })
+
+  const artifactsDir = () => join(files, 'artifacts')
+  const write = (rel: string, text: string) => {
+    const path = join(artifactsDir(), rel)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, text)
+    return path
+  }
+  /** The agent writes a document and the turn's end has seen it, settled. */
+  function agentDocument(name = 'plan.md', text = '# Plan\n') {
+    store.start()
+    write(name, text)
+    store.turnEnded()
+    return data.agentArtifacts.find((a) => a.path === name)!
+  }
+
+  it('lists a top-level markdown file as a document and a top-level folder as a folder, and nothing else', () => {
+    write('plan.md', '# The plan\n')
+    write('suite/a.spec.ts', 'test()')
+    write('suite/data/users.csv', 'a,b')
+    write('notes.txt', 'ignored')
+    write('.hidden.md', 'ignored')
+    store.start()
+    const byPath = Object.fromEntries(data.agentArtifacts.map((a) => [a.path, a]))
+    expect(Object.keys(byPath).sort()).toEqual(['plan.md', 'suite'])
+    expect(byPath['plan.md']).toMatchObject({ type: 'document', title: 'The plan' })
+    expect(byPath.suite).toMatchObject({ type: 'folder', files: 2 })
+    // Found at launch: nothing counts as being written, nothing was "created" by the agent now.
+    expect(data.agentArtifacts.every((a) => !a.writing)).toBe(true)
+    expect(host.created).not.toHaveBeenCalled()
+  })
+
+  it("marks the agent's new artifact as being written until it stops writing for 2 s, then versions it", () => {
+    store.start()
+    write('report.md', '# Report\n')
+    store.rescan()
+    const report = data.agentArtifacts[0]
+    expect(report).toMatchObject({ path: 'report.md', writing: true, updatedBy: 'agent' })
+    expect(host.created).toHaveBeenCalledWith('document')
+    vi.advanceTimersByTime(SETTLE_MS - 1)
+    expect(report.writing).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(report.writing).toBe(false)
+    expect(store.versions(report.id, '').map((v) => v.author)).toEqual(['agent'])
+  })
+
+  it("merges the user's saves within 5 minutes into one version, and keeps 50", () => {
+    const doc = agentDocument()
+    const save = (text: string) => store.writeText(doc.id, '', text, store.readText(doc.id, '').mtime)
+    save('# Plan\nA\n')
+    vi.advanceTimersByTime(USER_VERSION_WINDOW - MINUTE)
+    save('# Plan\nAB\n')
+    let versions = store.versions(doc.id, '')
+    expect(versions.map((v) => v.author)).toEqual(['agent', 'user'])
+    expect(store.readVersion(doc.id, '', versions[1].id)).toBe('# Plan\nAB\n')
+    vi.advanceTimersByTime(USER_VERSION_WINDOW + MINUTE)
+    save('# Plan\nABC\n')
+    expect(store.versions(doc.id, '')).toHaveLength(3)
+
+    for (let i = 0; i < 60; i++) {
+      vi.advanceTimersByTime(USER_VERSION_WINDOW + MINUTE)
+      save(`# Plan\n${i}\n`)
+    }
+    versions = store.versions(doc.id, '')
+    expect(versions).toHaveLength(MAX_VERSIONS)
+    expect(versions.at(-1)!.number).toBe(63)
+    expect(versions[0].number).toBe(63 - MAX_VERSIONS + 1)
+    expect(doc.versions).toBe(MAX_VERSIONS)
+  })
+
+  it('keeps a broken versions.json aside, and the versions it listed are never written over', () => {
+    const doc = agentDocument()
+    const historyDir = join(files, 'artifact-history', doc.id)
+    const [hashDir] = readdirSync(historyDir)
+    const dir = join(historyDir, hashDir!)
+    writeFileSync(join(dir, 'versions.json'), '{"file": "", "versions": [')
+    vi.advanceTimersByTime(USER_VERSION_WINDOW + MINUTE)
+    store.writeText(doc.id, '', '# Plan\nMine\n', store.readText(doc.id, '').mtime)
+    expect(readFileSync(join(dir, '1.md'), 'utf8')).toBe('# Plan\n')
+    expect(readdirSync(dir).filter((f) => f.startsWith('versions.json.corrupt-'))).toHaveLength(1)
+    const [version] = store.versions(doc.id, '')
+    expect(version!.number).toBe(2)
+    expect(store.readVersion(doc.id, '', version!.id)).toBe('# Plan\nMine\n')
+  })
+
+  it('keeps the file as the agent wrote it when it changed since the editor read it, the user’s text as a version', () => {
+    const doc = agentDocument()
+    const { mtime } = store.readText(doc.id, '')
+    const path = write('plan.md', '# Plan by the agent, again\n')
+    utimesSync(path, new Date(mtime + 5000), new Date(mtime + 5000))
+    const result = store.writeText(doc.id, '', '# My edit\n', mtime)
+    expect(result.conflict).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('# Plan by the agent, again\n')
+    const last = store.versions(doc.id, '').at(-1)!
+    expect(last).toMatchObject({ author: 'user', label: 'Your unsaved edits' })
+    expect(store.readVersion(doc.id, '', last.id)).toBe('# My edit\n')
+    // The same text as on disk is no conflict: nothing to keep.
+    expect(store.writeText(doc.id, '', '# Plan by the agent, again\n', mtime).conflict).toBeUndefined()
+  })
+
+  it('takes a comment from open to sent to resolved; only the user resolves, and a reply of theirs reopens it', () => {
+    const doc = agentDocument()
+    const comment = store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: '  Add the refund case  ' })
+    expect(comment).toMatchObject({ status: 'open', body: 'Add the refund case', replies: [] })
+    expect(() => store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: ' ' })).toThrow('The comment is empty.')
+
+    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([comment])
+    expect(comment).toMatchObject({ status: 'sent', sentIn: CHAT })
+    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([])
+
+    store.reply(comment.id, 'Added TC-007.', 'agent')
+    expect(comment.status).toBe('sent')
+    store.updateComment(comment.id, { status: 'resolved' })
+    expect(comment).toMatchObject({ status: 'resolved', resolvedBy: 'user' })
+
+    store.reply(comment.id, 'Also the partial refund', 'user')
+    expect(comment).toMatchObject({ status: 'open', resolvedBy: undefined, resolvedAt: undefined })
+    expect(comment.replies.map((r) => r.author)).toEqual(['agent', 'user'])
+  })
+
+  it('forgets an artifact deleted on disk, with its comments', () => {
+    const doc = agentDocument()
+    store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: 'x' })
+    rmSync(join(artifactsDir(), 'plan.md'))
+    store.rescan()
+    expect(data.agentArtifacts).toEqual([])
+    expect(data.comments).toEqual([])
+  })
+
+  it('keeps records and comments when its folder has to be created (an old files folder left in place)', () => {
+    const doc = agentDocument()
+    store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: 'x' })
+    store.dispose()
+    // The next launch: the files sit in the old `.vqa` folder, the session reads a new one that does not exist yet.
+    files = join(cwd, '.renshi-new', 'sessions', 's1')
+    store = new AgentArtifactStore({ cwd: () => cwd, filesDir: () => files, ensureFilesDir: () => mkdirSync(files, { recursive: true }), data, changed: host.changed, created: host.created })
+    store.start()
+    store.rescan()
+    store.turnEnded()
+    expect(data.agentArtifacts.map((a) => a.id)).toEqual([doc.id])
+    expect(data.comments).toHaveLength(1)
+  })
+
+  it("never counts or versions a folder artifact's node_modules or .git", () => {
+    write('app/package.json', '{}')
+    write('app/README.md', '# App\n')
+    write('app/node_modules/x/index.js', 'x')
+    write('app/src/node_modules/y.md', 'y')
+    write('app/.git/HEAD', 'ref')
+    store.start()
+    const app = data.agentArtifacts.find((a) => a.path === 'app')!
+    expect(app).toMatchObject({ files: 2 })
+    write('app/node_modules/x/README.md', '# Not a version\n')
+    store.turnEnded()
+    expect(store.versions(app.id, 'node_modules/x/README.md')).toEqual([])
+    // Only README.md has versions.
+    expect(readdirSync(join(files, 'artifact-history', app.id))).toHaveLength(1)
+  })
+
+  it('names the top-level entries a set of watch events touched, or all of them when one is unnamed', () => {
+    expect(changedEntries(['plan.md', join('suite', 'a.spec.ts'), 'suite', 'suite\\data\\b.csv'])).toEqual(new Set(['plan.md', 'suite']))
+    expect(changedEntries(['plan.md', null])).toBe('all')
+    expect(changedEntries([])).toEqual(new Set())
+  })
+
+  it('walks only the folder artifacts a change names, and still finds new and deleted entries', () => {
+    write('a/one.md', '1')
+    write('b/one.md', '1')
+    store.start()
+    write('a/two.md', '2')
+    write('b/two.md', '2')
+    write('c/one.md', '1')
+    store.rescan(['a'])
+    const byPath = () => Object.fromEntries(data.agentArtifacts.map((x) => [x.path, x.files]))
+    expect(byPath()).toEqual({ a: 2, b: 1, c: 1 })
+    store.rescan()
+    expect(byPath()).toEqual({ a: 2, b: 2, c: 1 })
+  })
+
+  it('prunes, at the next start, the versions of a file gone from its folder artifact', () => {
+    store.start()
+    write('suite/kept.md', '# Kept\n')
+    write('suite/gone.md', '# Gone\n')
+    store.turnEnded()
+    const suite = data.agentArtifacts.find((a) => a.path === 'suite')!
+    expect(store.versions(suite.id, 'gone.md')).toHaveLength(1)
+    rmSync(join(artifactsDir(), 'suite', 'gone.md'))
+    store.dispose()
+    const next = new AgentArtifactStore({
+      cwd: () => cwd,
+      filesDir: () => files,
+      ensureFilesDir: () => mkdirSync(files, { recursive: true }),
+      data,
+      changed: host.changed,
+      created: host.created
+    })
+    next.start()
+    expect(readdirSync(join(files, 'artifact-history', suite.id))).toHaveLength(1)
+    expect(next.versions(suite.id, 'kept.md')).toHaveLength(1)
+    expect(next.versions(suite.id, 'gone.md')).toEqual([])
+    next.dispose()
+  })
+
+  describe('a folder it cannot read or write', () => {
+    // Root reads anything: the rights below mean nothing to it.
+    const asRoot = process.getuid?.() === 0
+    const posix = process.platform !== 'win32' && !asRoot
+
+    it.skipIf(!posix)('keeps a folder artifact, its comments and versions when a folder inside it cannot be read', () => {
+      store.start()
+      write('suite/README.md', '# Suite\n')
+      write('suite/private/secret.md', 'x')
+      store.turnEnded()
+      const suite = data.agentArtifacts.find((a) => a.path === 'suite')!
+      store.addComment(suite.id, { file: 'README.md', anchor: { type: 'file' }, body: 'Check this' })
+      const versions = store.versions(suite.id, 'README.md')
+      expect(versions).toHaveLength(1)
+
+      lock(join(artifactsDir(), 'suite', 'private'), 0o000)
+      write('suite/README.md', '# Suite, again\n')
+      expect(() => store.rescan()).not.toThrow()
+      expect(() => vi.advanceTimersByTime(SETTLE_MS + 500)).not.toThrow()
+      expect(data.agentArtifacts.map((a) => a.id)).toEqual([suite.id])
+      expect(data.comments).toHaveLength(1)
+      expect(store.versions(suite.id, 'README.md').length).toBeGreaterThanOrEqual(1)
+    })
+
+    it.skipIf(!posix)('does not throw when the session folder is read-only, and starts once it can write', () => {
+      lock(cwd, 0o555)
+      expect(() => store.start()).not.toThrow()
+      expect(() => store.rescan()).not.toThrow()
+      expect(existsSync(artifactsDir())).toBe(false)
+
+      chmodSync(cwd, 0o755)
+      store.rescan()
+      expect(existsSync(artifactsDir())).toBe(true)
+      write('plan.md', '# Plan\n')
+      store.rescan()
+      expect(data.agentArtifacts.map((a) => a.path)).toEqual(['plan.md'])
+    })
+
+    it.skipIf(!posix)('does not throw when the artifacts folder goes away between two scans, and forgets nothing', () => {
+      const doc = agentDocument()
+      rmSync(artifactsDir(), { recursive: true, force: true })
+      expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
+      expect(() => store.turnEnded()).not.toThrow()
+      expect(data.agentArtifacts.map((a) => a.id)).toEqual([doc.id])
+    })
+  })
+})

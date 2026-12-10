@@ -1,0 +1,111 @@
+# Renshi
+
+Renshi is a desktop app where a person works with a coding agent (Claude Code, Codex, Copilot or DeepSeek) on a project, with browsers, tests and files around the conversation.
+
+## Language
+
+### Sessions
+
+**Session**:
+One piece of work on a project: its folder, its **Chats**, its browsers and everything kept from them.
+
+**Chat**:
+One conversation with one agent inside a **Session**.
+
+**Turn**:
+One exchange in a **Chat**, from a message the agent gets to the moment it stops working.
+_Avoid_: run
+
+**Queued message**:
+A message the user sent while the agent worked; it goes out when the **Turn** ends, unless the queue is paused.
+
+**Outgoing message**:
+What the agent receives for one user message: **Catch-up notes**, the user's words with each **Attachment** marked in place, then each **Attachment**'s section.
+
+**Catch-up note**:
+A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
+
+**Settled**:
+A **Session** taken out of the sidebar's list into its Settled group, by hand, when a pull request it saw open is merged or closed, or once it has been quiet for 14 days; nothing of it is removed, and a message brings it back.
+_Avoid_: archived, done (Done is a **Chat** whose **Turn** ended while the user looked elsewhere)
+
+**Settle**:
+To make a **Session** **Settled**; never while one of its agents works, it needs the user (an approval, an answer, an error) or a queue holds messages. Its opposite is Unsettle.
+_Avoid_: archive, delete (Delete removes the folder and the files)
+
+**Session request**:
+Something the app asks one **Session**'s screen to do (show a tab or a browser, put words in the message box); it waits for that screen and is dropped when the user leaves the **Session**.
+_Avoid_: command (a command comes from the menu, a shortcut or the palette; it may become a **Session request**)
+
+### What a session keeps
+
+**Attachable**:
+Anything a **Session** keeps that can go into a message to the agent: a **Download**, an upload, a capture, a test batch, a reference to a file or an **Agent artifact**.
+_Avoid_: Artifact (the code says `Attachable`; only persisted and wire names keep the old word: the session file's `artifacts` / `attached`, `artifactId`, `renshi-artifact://`, `artifacts:*` channels), attachment (that is an **Attachable** once it is in a message)
+
+**Download**:
+An **Attachable** that one of the **Session**'s browsers saved, by the user or by the agent.
+_Avoid_: downloaded file, file download
+
+**Attachment**:
+An **Attachable** placed in a message to the agent.
+_Avoid_: pill (that is only how it looks)
+
+**Withheld attachment**:
+An **Attachment** that does not reach the agent (a file too large or unreadable to copy); the message says so.
+
+**Upload**:
+An **Attachable** the user gives from their computer: a copy of a file, a folder or a long pasted text.
+
+**Upload part**:
+One file or folder inside an uploaded folder, attached on its own.
+
+**Capture**:
+An **Attachable** the user takes in one of the **Session**'s browsers: a **Screenshot**, an **Element comment** or a **Recording**.
+_Avoid_: comment (on its own)
+
+**Element comment**:
+A **Capture** pointing at one element of a page, with the user's words about it.
+
+**Reference**:
+An **Attachable** that points at something kept elsewhere (an **Agent artifact** or a part of one, an **Upload part**, a **Project file**, a test case selection, an app's item). It lives for one message and is discarded if taken off unsent.
+
+**Project file**:
+A file or folder of the **Session**'s folder, attached by its path, never copied.
+
+**Agent artifact**:
+A document or folder the agent writes for the user to read, edit and comment on.
+_Avoid_: Artifact (on its own)
+
+**Artifact comment**:
+The user's remark on a passage, line or file of an **Agent artifact**, answered by the agent and resolved by the user.
+_Avoid_: comment (on its own), **Element comment** (that is a **Capture**)
+
+**Finding**:
+A check or a bug the agent recorded, for the session's report.
+
+### Browsers
+
+**Session browser**:
+A browser of a **Session**, either **Private** or opened on a **Browser identity**.
+_Avoid_: tab (say browser tab; a workspace tab is something else)
+
+**Private browser**:
+A **Session browser** that forgets everything when it closes.
+
+**Browser identity**:
+A named set of sign-ins kept on this computer, shared by every project that uses it.
+
+**Driver**:
+The one **Chat** whose agent may act in a **Session browser**; a browser without one is the user's own.
+
+### Tests
+
+**Test case**:
+One test of the project's Playwright suite.
+
+**Test batch**:
+One execution of a selection of **Test cases**; itself an **Attachable**.
+
+**Test run**:
+One **Test case**'s verdict inside a **Test batch**.

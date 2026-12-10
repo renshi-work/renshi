@@ -1,0 +1,90 @@
+import '../test-window-api'
+import { describe, expect, it } from 'vitest'
+import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, VideoIcon } from 'lucide-react'
+import {
+  attachableKindIcon,
+  attachableKindLabel,
+  attachableSummary,
+  attachableTabLabel,
+  attachableThumbnail,
+  attachableWithheld,
+  hasInlineText,
+  KINDS,
+  mentionGroup,
+  openAction,
+  paperclipGroup,
+  paperclipGroups,
+  refersTo,
+  wholeRefs,
+  withholds
+} from '.'
+import { FIXTURE_KINDS, FIXTURES } from '../../../shared/attachables/test-fixtures'
+import { SHARED_KINDS, type Attachable, type AttachableKind } from '../../../shared/attachables'
+
+/** The snapshots were taken from the per-kind switches and tables this registry replaced (lib/artifacts.ts, Chat.tsx). */
+const each = <T>(f: (a: Attachable) => T) => Object.fromEntries(FIXTURES.map((a) => [a.id, f(a)]))
+describe('renderer Attachable kinds', () => {
+  it('has an entry for every kind', () => {
+    expect(Object.keys(KINDS).sort()).toEqual(Object.keys(SHARED_KINDS).sort())
+    expect([...FIXTURE_KINDS].sort()).toEqual(Object.keys(KINDS).sort())
+  })
+  it('labels', () => expect(each((a) => attachableKindLabel(a.kind))).toMatchSnapshot())
+  it('tab labels', () => expect(each(attachableTabLabel)).toMatchSnapshot())
+  it('summaries', () => expect(each(attachableSummary)).toMatchSnapshot())
+  it('thumbnails', () => expect(each((a) => attachableThumbnail(a) ?? null)).toMatchSnapshot())
+  it('mention groups', () => expect(each(mentionGroup)).toMatchSnapshot())
+  it('icons', () => {
+    const icons: Record<AttachableKind, unknown> = {
+      recording: VideoIcon,
+      annotation: MessageSquareTextIcon,
+      screenshot: ImageIcon,
+      'test-batch': FlaskConicalIcon,
+      'test-cases': ListChecksIcon,
+      download: DownloadIcon,
+      'artifact-ref': FileTextIcon,
+      upload: FileUpIcon,
+      'upload-ref': FileUpIcon,
+      'file-ref': FileCodeIcon,
+      'app-item': AppWindowIcon,
+      quote: TextQuoteIcon
+    }
+    for (const kind of FIXTURE_KINDS) expect(attachableKindIcon(kind)).toBe(icons[kind])
+  })
+})
+
+// ---- the questions Chat, the paperclip, the message box and the transcript used to ask with `kind ===` ----
+// The snapshots were taken from those branches (Chat.tsx, ArtifactPicker, MessageEditor, TranscriptItems) before the
+// kinds answered them.
+const ALL: Attachable[] = [
+  ...FIXTURES,
+  // A sent folder upload whose copy is there: its pill opens the Uploads tab.
+  { ...(FIXTURES.find((a) => a.id === 'up-big') as Attachable), id: 'up-dir', sent: true, file: 'logs', problem: undefined } as Attachable
+]
+const eachAll = <T>(f: (a: Attachable) => T) => Object.fromEntries(ALL.map((a) => [a.id, f(a)]))
+const opened = (a: Attachable, sent: boolean) => {
+  const action = openAction(a, { sent, openExternal: () => {} })
+  return typeof action === 'function' ? 'thunk' : action
+}
+
+describe('renderer kind questions (K1)', () => {
+  it('paperclip', () => expect(eachAll((a) => ({ detached: paperclipGroup(a, []), attached: paperclipGroup(a, [a.id]) }))).toMatchSnapshot())
+  it('paperclip groups', () => {
+    const groups = paperclipGroups(ALL, ['cases'])
+    expect({ Uploads: groups.Uploads.map((a) => a.id), Captures: groups.Captures.map((a) => a.id) }).toMatchSnapshot()
+  })
+  it('open', () => expect(eachAll((a) => ({ unsent: opened(a, false), sent: opened(a, true) }))).toMatchSnapshot())
+  it('open: an app item without an installation opens its page on the web', () => {
+    const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>
+    const urls: string[] = []
+    const action = openAction({ ...issue, installation: undefined }, { sent: false, openExternal: (url) => urls.push(url) })
+    if (typeof action === 'function') action()
+    expect(urls).toEqual(['https://linear.app/acme/issue/ACM-142'])
+  })
+  it('inline text', () => expect(eachAll(hasInlineText)).toMatchSnapshot())
+  it('refers to', () => expect(eachAll((a) => refersTo(a) ?? null)).toMatchSnapshot())
+  it('whole refs', () => expect([...wholeRefs(ALL)]).toMatchSnapshot())
+  it('withheld (the struck-through pill)', () => {
+    expect(ALL.filter(withholds).map((a) => a.kind)).toEqual(['upload', 'upload', 'upload', 'upload'])
+    expect(eachAll((a) => attachableWithheld(a) ?? null)['up-big']).toBe('too large')
+  })
+})

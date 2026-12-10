@@ -1,0 +1,87 @@
+import { BotIcon, ChevronDownIcon, Settings2Icon } from 'lucide-react'
+import { NO_PROFILE, allProfiles, resolveProfile } from '../../../../shared/profiles'
+import type { AgentProfile } from '../../../../shared/core/profiles'
+import { Button } from '@renshi/design/components/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@renshi/design/components/dropdown-menu'
+import { useSettings } from '@/hooks/use-settings'
+
+/**
+ * Which profile (instructions and app tools) the chat's agent runs with, next to the model picker. "No profile"
+ * (last) runs Claude Code, Codex, Copilot or DeepSeek with only what the user set up in Renshi (the project's settings, the
+ * chat's tickets). A started chat keeps its profile (`freezeChatProfile`): a static label then, in the same place. The
+ * name hides in a narrow composer (`@container`).
+ */
+export function ProfilePicker({
+  value,
+  disabled,
+  fixed,
+  onChange,
+  onManage
+}: {
+  /** An AgentProfile id; one that no longer exists shows the profile standing in for it. */
+  value: string | undefined
+  disabled?: boolean
+  /** The profile the started chat keeps (`ChatMeta.profileSnapshot`): its name, not a menu. */
+  fixed?: AgentProfile
+  onChange: (id: string) => void
+  /** Opens Settings → Profiles. */
+  onManage?: () => void
+}) {
+  const settings = useSettings()
+  const profiles = allProfiles(settings)
+  const current = fixed ?? resolveProfile(settings, value)
+  const name = <span className="hidden max-w-32 truncate @lg:block">{current.name}</span>
+  if (fixed) {
+    return (
+      <span role="img" aria-label={`Profile: ${current.name}`} className="flex h-6 min-w-0 items-center gap-1 pr-2 pl-1.5 text-xs text-muted-foreground">
+        <BotIcon className="size-3 shrink-0" />
+        {name}
+      </span>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="quiet" size="xs" disabled={disabled} aria-label={`Profile: ${current.name}`}>
+          <BotIcon data-icon="inline-start" />
+          {name}
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="w-72">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Profile</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={current.id} onValueChange={onChange}>
+            {[...profiles, NO_PROFILE].map((p) => (
+              <DropdownMenuRadioItem key={p.id} value={p.id} className="flex-col items-start gap-0.5">
+                {p.name}
+                {p.description && <span className="text-xs text-muted-foreground">{p.description}</span>}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        {onManage && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={onManage}>
+                <Settings2Icon />
+                Manage profiles…
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

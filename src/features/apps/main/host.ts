@@ -1,0 +1,71 @@
+import type { ServerSession } from '@renshi/app-sdk'
+import type { Project } from '../../../shared/core/projects'
+import { appKey, type AppAction, type AppsSettingsPart } from '../shared'
+import { setOwnPorts } from './server/fetch'
+import { setServerAllowed, setServerLists } from './server/server'
+
+/**
+ * What the apps feature needs from the app, app-wide: given once at startup by core (`configureApps` in
+ * src/main/index.ts). What a chat gives its apps' tools and connectors is `ChatAppsHost` (./connector/chat-apps.ts).
+ */
+export interface AppsHost {
+  /** The settings now (the apps read their part). */
+  settings(): AppsSettingsPart
+  /** Changes them through core's `applySettingsAction` (the rules are ./settings.ts). */
+  apply(action: AppAction): void
+  /** The user's secret variables (global, projects, environments): none of their values may leave inside an app's files. */
+  secretVariables(): { key: string; value: string }[]
+  /** The keychain store of the apps' keys (`app-secrets.json`), keyed `<holder id>:<name>`. */
+  secrets: AppSecrets
+  /** Renshi's projects, for an app's server.ts. */
+  projects(): Project[]
+  /** Renshi's sessions, for an app's server.ts. */
+  sessions(): ServerSession[]
+  /** A session's folder artifact, by ids. */
+  artifactFolder(sessionId: string, artifactId: string): string
+  /** A folder copied into a session's artifacts; the new artifact's id. */
+  importArtifact(sessionId: string, from: string, name: string, title: string): string
+  /** A session's context folder, which its agents read. */
+  contextFolder(sessionId: string): string
+  /** An app's database changed: its pages on screen read it again (the contract's `data` event). */
+  dataChanged(key: string): void
+  /** The Marketplace changed (the contract's `changed` event). */
+  changed(): void
+  /** Renshi's own loopback ports now (its MCP tool server, the agent's browser bridge): no app code may reach them. */
+  ownPorts(): number[]
+  /** A picture of part of the app window (CSS px), for check_app; undefined when there is no window. */
+  capture(rect: { x: number; y: number; width: number; height: number }): Promise<Buffer | undefined>
+}
+
+export interface AppSecrets {
+  get(id: string): string | undefined
+  set(id: string, secret: string | null): void
+  ids(): string[]
+  /** Keeps only the ids `keep` says yes to. */
+  prune(keep: (id: string) => boolean): void
+}
+
+let host: AppsHost | null = null
+
+/** Gives the feature its host (once, before any app runs). */
+export function configureApps(next: AppsHost) {
+  host = next
+  setServerLists(() => next.sessions(), () => next.projects())
+  setOwnPorts(() => next.ownPorts())
+  // A preview's Allow (check_app's question), an installation's carried from it: their server.ts runs with all of Node.
+  setServerAllowed((source) => {
+    const settings = next.settings()
+    if (source.kind === 'artifact') return settings.appPreviews?.[appKey(source)]?.allowed === true
+    return settings.apps.find((a) => a.id === source.installationId)?.system === true
+  })
+}
+
+export function appsHost(): AppsHost {
+  if (!host) throw new Error('The apps feature has no host yet: call configureApps first.')
+  return host
+}
+
+/** The apps' settings now. */
+export const getSettings = () => appsHost().settings()
+/** One `app.*` settings action, through core's rules. */
+export const applySettingsAction = (action: AppAction) => appsHost().apply(action)

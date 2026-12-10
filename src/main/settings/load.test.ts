@@ -1,0 +1,133 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { STARTER_PROFILES } from '../../shared/profiles'
+import { settingsFromFile } from './load'
+
+const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf8')) as Record<string, unknown>
+const FIXTURES = ['early-file', 'legacy-projects', 'current', 'before-renshi']
+const starterIds = STARTER_PROFILES.map((p) => p.id)
+
+describe('settingsFromFile', () => {
+  it('gives the defaults for an empty file', () => {
+    expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it.each(FIXTURES)('leaves an already loaded file as it is (%s): the migrations run at every launch', (name) => {
+    const once = settingsFromFile(fixture(name))
+    expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>)).toEqual(once)
+  })
+
+  it('keeps fields it does not know (a newer Renshi wrote them)', () => {
+    expect(settingsFromFile(fixture('current'))).toMatchObject({ theme: 'system', futureField: { from: 'a newer Renshi' } })
+  })
+
+  describe('an early file', () => {
+    const settings = settingsFromFile(fixture('early-file')) as ReturnType<typeof settingsFromFile> & Record<string, unknown>
+
+    it('drops the Downloads copy folder', () => {
+      expect(settings).not.toHaveProperty('downloads')
+    })
+
+    it('turns the finished-session sound into its two settings', () => {
+      expect(settings).toMatchObject({ soundOnFinish: true, notificationSound: 'Ping' })
+    })
+
+    it('turns the yes-or-no notifications into the app notification settings', () => {
+      expect(settings.notifications).toEqual({ apps: {}, views: [] })
+    })
+
+    it('puts the built-in profiles first when the default was one of them, then the user’s own', () => {
+      expect(settings.profiles.map((p) => p.id)).toEqual([...starterIds, 'own-1'])
+      expect(settings.defaultProfile).toBe('builtin:general')
+      expect(settings.starterProfiles).toEqual(starterIds)
+    })
+
+    it('renames the old tool and variable names in skill bodies', () => {
+      expect(settings.skills[0]!.body).toBe('Call set_project_instructions, then read $RENSHI_APP_URL.')
+    })
+
+    it('moves views from the Inbox to the sidebar, after the ones already there', () => {
+      expect(settings.apps[0]!.views.map((v) => [v.id, v.place])).toEqual([
+        ['view-side', 'sidebar'],
+        ['view-inbox', 'sidebar']
+      ])
+      expect(settings.viewOrder).toEqual(['view-side', 'view-inbox'])
+    })
+
+    it('keeps the Inbox’s own fields for older versions', () => {
+      expect(settings.inboxLayout).toBe('split')
+    })
+  })
+
+  describe('projects saved before environments and variables', () => {
+    const { projects } = settingsFromFile(fixture('legacy-projects'))
+
+    it('turns an App URL and base branch into a Default environment', () => {
+      const shop = projects['/work/shop']!
+      expect(shop.environments).toEqual([{ id: 'default', name: 'Default', url: 'https://shop.test', branch: 'develop' }])
+      expect(shop).not.toHaveProperty('startUrl')
+      expect(shop).not.toHaveProperty('baseBranch')
+    })
+
+    it('renames OC_* in scripts and instructions', () => {
+      expect(projects['/work/shop']).toMatchObject({
+        setupScript: 'cd $RENSHI_ROOT_PATH && pnpm install',
+        runScript: 'pnpm dev --cwd $RENSHI_WORKSPACE_PATH',
+        instructions: 'The app runs at $RENSHI_APP_URL.'
+      })
+    })
+
+    it('turns typed sign-in credentials into environment variables, around the names already taken', () => {
+      const [staging] = projects['/work/admin']!.environments!
+      expect(staging!.httpSignIns).toEqual([
+        { id: 's1', address: 'https://staging.admin.test', username: 'HTTP_USERNAME_2', password: 'HTTP_PASSWORD' },
+        { id: 's2', address: 'https://api.admin.test', username: 'API_USER', password: 'API_PASS' }
+      ])
+      expect(staging!.env).toEqual([
+        { key: 'HTTP_USERNAME_2', value: 'basic-user', description: 'HTTP sign-in username for https://staging.admin.test', secret: false },
+        { key: 'HTTP_PASSWORD', value: 'basic-pass', description: 'HTTP sign-in password for https://staging.admin.test' }
+      ])
+    })
+  })
+
+  describe('a file saved before the rename to Renshi', () => {
+    const settings = settingsFromFile(fixture('before-renshi'))
+
+    it('renames the app’s variables and skills’ commands in scripts and instructions', () => {
+      expect(settings.projects['/work/shop']).toMatchObject({
+        setupScript: 'cd "$RENSHI_ROOT_PATH" && pnpm install',
+        runScript: 'pnpm dev --cwd $RENSHI_WORKSPACE_PATH',
+        instructions: 'Run /renshi:smoke on $RENSHI_ENVIRONMENT. Clones live in ~/vqa/repos.'
+      })
+    })
+
+    it('renames them in the user’s skills and profiles, and leaves the user’s own variables alone', () => {
+      expect(settings.skills[0]).toMatchObject({ description: 'After /renshi:draft-test-cases', body: 'Open $RENSHI_APP_URL and keep $VQA_TOKEN as it is.' })
+      expect(settings.profiles.find((p) => p.id === 'own-1')!.instructions).toBe('Start with /renshi:draft-test-cases, then open $RENSHI_APP_URL.')
+    })
+  })
+
+  describe('profiles', () => {
+    it('starts a file without profiles with the starter profiles', () => {
+      expect(settingsFromFile({ theme: 'dark' }).profiles).toEqual(STARTER_PROFILES)
+    })
+
+    it('keeps a deleted starter profile deleted', () => {
+      const settings = settingsFromFile(fixture('current'))
+      expect(settings.profiles.map((p) => p.id)).toEqual(['builtin:qa'])
+      expect(settingsFromFile(JSON.parse(JSON.stringify(settings)) as Record<string, unknown>).profiles.map((p) => p.id)).toEqual(['builtin:qa'])
+    })
+
+    it('adds a starter profile the file was never given, once, after the user’s own', () => {
+      const file = { starterProfiles: ['builtin:qa', 'builtin:general'], defaultProfile: 'own-1', profiles: [{ id: 'own-1', name: 'Mine', description: '', instructions: '', tools: { browser: true, results: true, artifacts: true } }] }
+      const ids = settingsFromFile(file).profiles.map((p) => p.id)
+      expect(ids).toEqual(['own-1', ...starterIds.filter((id) => !['builtin:qa', 'builtin:general'].includes(id))])
+    })
+
+    it('falls back to the default profile when none is saved', () => {
+      expect(settingsFromFile({ defaultProfile: '' }).defaultProfile).toBe(DEFAULT_SETTINGS.defaultProfile)
+    })
+  })
+})

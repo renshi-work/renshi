@@ -1,0 +1,93 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatId } from '../../../shared/core/ids'
+import type { FileRef } from '../shared'
+import { projectFilesHandlers } from './handlers'
+import { SessionProjectFiles } from './slice'
+
+const chat = 'c1' as ChatId
+const other = 'c2' as ChatId
+
+describe('a session\'s project files', () => {
+  let root: string
+  let cwd: string
+  let refs: FileRef[]
+  let drafts: Record<string, string[]>
+  let changed: ReturnType<typeof vi.fn<() => void>>
+  let files: SessionProjectFiles
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'renshi-file-refs-'))
+    cwd = join(root, 'shop')
+    mkdirSync(join(cwd, 'src'), { recursive: true })
+    writeFileSync(join(cwd, 'src', 'pay.ts'), 'export {}\n')
+    writeFileSync(join(cwd, '.gitignore'), 'dist\n')
+    refs = []
+    drafts = { [chat]: [], [other]: [] }
+    changed = vi.fn<() => void>()
+    files = new SessionProjectFiles({
+      attachables: {
+        list: () => refs,
+        add: (ref, chatId) => {
+          refs.push(ref)
+          if (chatId) drafts[chatId].push(ref.id)
+        },
+        changed,
+        attachedTo: (chatId) => drafts[chatId].flatMap((id) => refs.filter((r) => r.id === id)),
+        folder: (_kind, id) => {
+          const dir = join(cwd, '.renshi', 'file-refs', id)
+          mkdirSync(dir, { recursive: true })
+          return dir
+        }
+      },
+      cwd: () => cwd,
+      appRepository: () => undefined
+    })
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  it('attaches a file as a reference (its path, ref.json beside it), once per chat\'s next message', () => {
+    const path = join(cwd, 'src', 'pay.ts')
+    const id = files.attach(chat, path)
+    expect(refs).toEqual([expect.objectContaining({ kind: 'file-ref', id, path, file: 'src/pay.ts', type: 'file', size: 10, capturedIn: chat })])
+    expect(JSON.parse(readFileSync(join(refs[0].dir, 'ref.json'), 'utf8'))).toMatchObject({ path, file: 'src/pay.ts' })
+    expect(changed).toHaveBeenCalledOnce()
+    expect(files.attach(chat, path)).toBe(id)
+    // Another chat's message gets its own.
+    expect(files.attach(other, path)).not.toBe(id)
+    expect(files.attach(chat, join(cwd, 'src'))).not.toBe(id)
+    expect(refs.at(-1)).toMatchObject({ file: 'src', type: 'dir', size: 0 })
+  })
+
+  it('refuses a path outside the project or one that is gone', () => {
+    expect(() => files.attach(chat, join(root, 'elsewhere.txt'))).toThrow('That file is not in the project.')
+    expect(() => files.attach(chat, join(cwd, 'src', 'gone.ts'))).toThrow('That file is not in the project.')
+    expect(refs).toEqual([])
+  })
+
+  it('lists a folder level (folders first) and reads a file, never outside the session\'s folder', async () => {
+    mkdirSync(join(cwd, 'dist'))
+    const top = await files.list('')
+    expect(top.map((e) => [e.name, e.dir])).toEqual([
+      ['dist', true],
+      ['src', true],
+      ['.gitignore', false]
+    ])
+    expect(await files.list('src')).toEqual([{ name: 'pay.ts', path: 'src/pay.ts', dir: false }])
+    expect(await files.read('src/pay.ts')).toEqual({ kind: 'text', text: 'export {}\n', size: 10 })
+    await expect(files.read('../elsewhere.txt')).rejects.toThrow('outside the session folder')
+    expect(() => files.path('../..')).toThrow('outside the session folder')
+  })
+
+  it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
+    const openPath = vi.fn(async (path: string) => (path.endsWith('gone') ? 'No application knows how to open it.' : ''))
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath })
+    expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
+    const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
+    expect(drafts[chat]).toEqual([id])
+    await handlers.open('s1', 'src/pay.ts')
+    expect(openPath).toHaveBeenCalledWith(join(cwd, 'src', 'pay.ts'))
+    await expect(handlers.open('s1', 'gone')).rejects.toThrow('No application knows how to open it.')
+  })
+})

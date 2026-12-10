@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeftIcon } from 'lucide-react'
+import type { BrowserIdentity } from '../shared'
+import { LANGUAGES, languageLabel, timeZoneLabel, timeZones } from '../shared'
+import { BrowserKindMark } from './BrowserKindMark'
+import { ClearIdentityDialog } from './ClearIdentityDialog'
+import { DeleteIdentityDialog } from './DeleteIdentityDialog'
+import { identityLastUsed } from './identities'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@renshi/design/components/alert-dialog'
+import { Button } from '@renshi/design/components/button'
+import { Input } from '@renshi/design/components/input'
+import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
+import { SearchSelect } from '@/settings/SearchSelect'
+import { BookmarksEditor } from './BookmarksEditor'
+import { SettingRow } from '@/settings/SettingRow'
+import { SettingsPage } from '@/settings/SettingsPage'
+import { applySettings } from '@/hooks/use-settings'
+import { errorMessage } from '@/lib/errors'
+import { browsersClient } from './client'
+import { report } from '@/lib/report'
+
+/** A settings change, as `applySettings` takes it. */
+type SettingsAction = Parameters<typeof applySettings>[0]
+
+/** The computer's own language and time zone, for "This computer's (…)". */
+const COMPUTER_LANGUAGE = languageLabel(navigator.language)
+const COMPUTER_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/**
+ * Settings → Browser → an identity: its name (click to rename), the projects using it, then what its pages get in every
+ * project and session (language, time zone, light or dark; the computer's by default), its sign-ins and Delete.
+ */
+export function IdentitySettings({ identity, projects, onBack }: { identity: BrowserIdentity; projects: string[]; onBack: () => void }) {
+  const [renaming, setRenaming] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [clearingHistory, setClearingHistory] = useState(false)
+  const [pages, setPages] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    const read = () => void browsersClient.historyCount(identity.id).then((n) => !cancelled && setPages(n), () => {})
+    read()
+    const off = browsersClient.on('history', read)
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [identity.id])
+  const apply = (action: SettingsAction) => {
+    setError('')
+    return applySettings(action).catch((err) => {
+      setError(errorMessage(err))
+      throw err
+    })
+  }
+  const configure = (settings: Extract<SettingsAction, { type: 'identity.configure' }>['settings']) =>
+    void apply({ type: 'identity.configure', id: identity.id, settings }).catch(() => {})
+  const languages = useMemo(() => LANGUAGES.map((tag) => ({ value: tag, label: languageLabel(tag) })).sort((a, b) => a.label.localeCompare(b.label)), [])
+  const zones = useMemo(() => timeZones().map((zone) => ({ value: zone, label: timeZoneLabel(zone) })), [])
+
+  return (
+    <>
+      <SettingsPage
+        title={
+          <span className="flex items-center gap-2">
+            <Button variant="ghost" size="icon-sm" aria-label="Back to Browser" onClick={onBack}>
+              <ArrowLeftIcon />
+            </Button>
+            <BrowserKindMark kind="identity" className="size-4" />
+            {renaming ? (
+              <RenameInput
+                name={identity.name}
+                onCommit={(name) => {
+                  setRenaming(false)
+                  if (name && name !== identity.name) void apply({ type: 'identity.rename', id: identity.id, name }).catch(() => {})
+                }}
+              />
+            ) : (
+              <button type="button" aria-label={`Rename ${identity.name}`} className="min-w-0 truncate rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => setRenaming(true)}>
+                {identity.name}
+              </button>
+            )}
+          </span>
+        }
+        description={[projects.length ? projects.join(', ') : 'No project', identityLastUsed(identity)].join(' · ')}
+      >
+        <SettingRow id="identity-language" label="Language">
+          <SearchSelect
+            label="Language"
+            value={identity.language ?? ''}
+            options={languages}
+            computer={COMPUTER_LANGUAGE}
+            placeholder="Search languages"
+            onChange={(language) => configure({ language })}
+          />
+        </SettingRow>
+        <SettingRow id="identity-time-zone" label="Time zone">
+          <SearchSelect
+            label="Time zone"
+            value={identity.timeZone ?? ''}
+            options={zones}
+            computer={COMPUTER_TIME_ZONE.replace(/_/g, ' ')}
+            placeholder="Search time zones"
+            onChange={(timeZone) => configure({ timeZone })}
+          />
+        </SettingRow>
+        <SettingRow id="identity-appearance" label="Appearance">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={identity.colorScheme ?? 'computer'}
+            onValueChange={(v) => v && configure({ colorScheme: v === 'computer' ? '' : (v as 'light' | 'dark') })}
+          >
+            <ToggleGroupItem value="computer">This computer's</ToggleGroupItem>
+            <ToggleGroupItem value="light">Light</ToggleGroupItem>
+            <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+          </ToggleGroup>
+        </SettingRow>
+        <SettingRow id="identity-bookmarks" stacked label="Bookmarks">
+          <BookmarksEditor owner={identity.id} />
+        </SettingRow>
+        <SettingRow id="identity-history" label="History" description={pages === null ? undefined : pages === 1 ? '1 page' : `${pages} pages`}>
+          <Button variant="outline" size="sm" disabled={!pages} onClick={() => setClearingHistory(true)}>
+            Clear history
+          </Button>
+        </SettingRow>
+        <SettingRow id="identity-sign-ins" label="Sign-ins">
+          <Button variant="outline" size="sm" onClick={() => setClearing(true)}>
+            Clear sign-ins
+          </Button>
+        </SettingRow>
+        <div className="flex flex-col items-start gap-2 pt-4">
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <Button variant="ghost" size="sm" className="-ml-2.5 text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
+            Delete identity
+          </Button>
+        </div>
+      </SettingsPage>
+      <ClearIdentityDialog identity={clearing ? identity : null} onClose={() => setClearing(false)} />
+      <AlertDialog open={clearingHistory} onOpenChange={setClearingHistory}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear {identity.name}&apos;s history in every project?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setClearingHistory(false)
+                report(browsersClient.clearHistory(identity.id), 'Could not clear the history')
+              }}
+            >
+              Clear
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <DeleteIdentityDialog
+        identity={deleting ? { id: identity.id, name: identity.name, projects } : null}
+        onDelete={(id) => {
+          setDeleting(false)
+          void apply({ type: 'identity.delete', id })
+            .then(onBack)
+            .catch(() => {})
+        }}
+        onClose={() => setDeleting(false)}
+      />
+    </>
+  )
+}
+
+/** The name, edited in place: Enter or leaving the field saves, Esc gives up (`onCommit` with nothing). */
+export function RenameInput({ name, label = 'Identity name', className, onCommit }: { name: string; label?: string; className?: string; onCommit: (name?: string) => void }) {
+  const [draft, setDraft] = useState(name)
+  return (
+    <Input
+      autoFocus
+      aria-label={label}
+      className={className ?? 'h-9 max-w-80 text-2xl font-semibold tracking-tight md:text-2xl'}
+      spellCheck={false}
+      maxLength={40}
+      value={draft}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => onCommit(draft.trim())}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape') onCommit()
+      }}
+    />
+  )
+}

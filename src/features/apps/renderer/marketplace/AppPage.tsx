@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeftIcon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
+import { Alert, AlertAction, AlertTitle } from '@renshi/design/components/alert'
+import { Button } from '@renshi/design/components/button'
+import { Card } from '@renshi/design/components/card'
+import { Spinner } from '@renshi/design/components/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
+import { AppHost } from '../host/AppHost'
+import { AppLogo } from '../AppLogo'
+import { CopyDetailsButton } from '@/components/CopyDetailsButton'
+import { InstallAppDialog } from '../install/InstallAppDialog'
+import { AppAboutTab } from './AppAboutTab'
+import { AppConnectorTab } from '../connector/AppConnectorTab'
+import { AppHistoryTab } from './AppHistoryTab'
+import { AppInstallationName } from './AppInstallationName'
+import { AppPageMenu } from './AppPageMenu'
+import { AppViewsTab } from './AppViewsTab'
+import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
+import { useAppUpdate } from '../sharing/use-app-update'
+import { useApps } from '../use-apps'
+import { useSettings } from '@/hooks/use-settings'
+import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
+import { appViewActions } from '../views/app-views'
+import { appKeyState, keyConnectedLine, keyRefusedLine } from '../apps'
+import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-ids'
+import { cn } from '@/lib/utils'
+import { BringOverFromVqa, useEnterAgain } from '../../../vqa-import/renderer'
+
+const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', connector: 'Connector', history: 'Version history' }
+type AppTab = keyof typeof TAB_LABELS
+/** The tab each installation's page showed last. */
+const TAB_KEY = (id: string) => `renshi:app-tab:${id}`
+
+/** The tab a target opens: a Marketplace card's is About; `tab:connector` (the install toast's Review), `tab:views`… name theirs. */
+function targetTab(target?: string): AppTab | undefined {
+  if (target === FROM_MARKETPLACE) return 'about'
+  const tab = target?.startsWith('tab:') ? target.slice('tab:'.length) : ''
+  return tab in TAB_LABELS ? (tab as AppTab) : undefined
+}
+
+/**
+ * An app's page in Settings → Apps, the same before and after it is installed. Installed (`installationId`): its name
+ * (renames in place), what its key is connected to, Update when there is one, Edit with the agent for its owner, Open
+ * and ⋯, then About · Views · Settings · Connector · Version history (those it has). Not installed (`appId`): Install,
+ * and the tabs that need no installation. From a card it opens on About, from the sidebar on the tab it showed last.
+ */
+export function AppPage({
+  installationId,
+  appId,
+  target,
+  onNavigate
+}: {
+  installationId?: string
+  appId?: string
+  target?: { id: string; nonce: number }
+  onNavigate: (page: SettingsPageId, target?: string) => void
+}) {
+  const settings = useSettings()
+  const enterAgain = useEnterAgain()
+  const apps = useApps()
+  const installation = settings.apps.find((a) => a.id === installationId)
+  const app = apps?.find((a) => a.id === (installation?.app ?? appId))
+  const { update, dialog: updateDialog } = useAppUpdate(app)
+  const [installing, setInstalling] = useState(false)
+  const [changing, setChanging] = useState(false)
+  const [tab, setTab] = useState<AppTab>(
+    () => targetTab(target?.id) ?? ((installationId && (localStorage.getItem(TAB_KEY(installationId)) as AppTab | null)) || 'about')
+  )
+  const [seenTarget, setSeenTarget] = useState(target?.nonce)
+  if (target && target.nonce !== seenTarget) {
+    setSeenTarget(target.nonce)
+    const next = targetTab(target.id)
+    if (next) setTab(next)
+  }
+
+  // Uninstalled, or its repository removed, while it shows: away. (Just installed, the settings may not have arrived yet.)
+  const there = installationId ? !!installation : !!app
+  const [seen, setSeen] = useState(false)
+  if (there && !seen) setSeen(true)
+  const gone = seen && !there
+  useEffect(() => {
+    if (gone) onNavigate('apps')
+  }, [gone, onNavigate])
+  if (!there) return null
+
+  const name = app?.manifest.name ?? installation?.name ?? ''
+  const installations = settings.apps.filter((a) => a.app === app?.id)
+  const keys = (installation && app?.manifest.keys) ?? []
+  const { refused, refusedLine, missing, connected } = appKeyState(keys, installation ?? {})
+  // A key saved by vQA that Renshi cannot read (features/vqa-import): entered again, or brought over on macOS.
+  const again = !!installation && enterAgain.app(installation.id)
+  const keyLine = again
+    ? 'Enter the key again'
+    : refused
+      ? (refusedLine ?? keyRefusedLine(refused, true, keys))
+      : missing
+        ? 'No key yet'
+        : connected && keyConnectedLine(connected)
+  const badKey = again || refused || missing
+  const tabs: AppTab[] = [
+    ...(app ? (['about'] as const) : []),
+    ...(installation ? (['views'] as const) : []),
+    ...(installation && app?.manifest.settings ? (['settings'] as const) : []),
+    ...(installation && app?.manifest.mcp ? (['connector'] as const) : []),
+    ...(app?.history.length ? (['history'] as const) : [])
+  ]
+  const shown = tabs.includes(tab) ? tab : tabs[0]
+  const pickTab = (next: AppTab) => {
+    setTab(next)
+    if (installation) localStorage.setItem(TAB_KEY(installation.id), next)
+  }
+  const open = () => installation && appViewActions()?.open(installation.id, undefined, appPage(installation.id))
+  const fromMarketplace = !installation || target?.id === FROM_MARKETPLACE
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-8 pt-8 pb-16">
+      {fromMarketplace && (
+        <Button variant="ghost" size="sm" className="-mb-2 -ml-2 self-start" onClick={() => onNavigate('apps')}>
+          <ArrowLeftIcon data-icon="inline-start" />
+          Back to Marketplace
+        </Button>
+      )}
+      <div className="flex w-full items-center gap-2">
+        <AppLogo icon={app?.icon} name={name} size="xl" className="mr-2" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {installation ? <AppInstallationName installation={installation} /> : <h1 className="truncate text-xl font-semibold tracking-tight">{name}</h1>}
+          {installation && app?.updating ? (
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Spinner />
+              <span className="truncate">{UPDATING_LINE}</span>
+            </p>
+          ) : keyLine ? (
+            <p className="flex items-center gap-1.5 text-sm">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', badKey ? 'bg-warning' : 'bg-success')} />
+              <span className="truncate">{keyLine}</span>
+              {badKey && (
+                <Button variant="outline" size="xs" className="ml-1" onClick={() => setChanging(true)}>
+                  {again ? 'Enter again' : 'Change key'}
+                </Button>
+              )}
+              {again && <BringOverFromVqa size="xs" />}
+            </p>
+          ) : (
+            app?.manifest.description && <p className="truncate text-sm text-muted-foreground">{app.manifest.description}</p>
+          )}
+        </div>
+        {installation ? (
+          <>
+            {app?.update && (
+              <Button size="sm" disabled={app.updating} onClick={update}>
+                Update
+              </Button>
+            )}
+            {app?.owner && !app.included && (
+              <Button variant="outline" size="sm" onClick={() => appViewActions()?.edit(installation)}>
+                <SparklesIcon data-icon="inline-start" />
+                Edit with the agent
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={open}>
+              Open
+            </Button>
+            <AppPageMenu app={app} installation={installation} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
+          </>
+        ) : (
+          <Button size="sm" onClick={() => setInstalling(true)}>
+            Install
+          </Button>
+        )}
+      </div>
+
+      {installation && app?.updateFailed && !app.updating && (
+        <Alert className="has-data-[slot=alert-action]:pr-32">
+          <TriangleAlertIcon className="text-warning" />
+          <AlertTitle>{updateFailedLine(app.updateFailed, settings)}</AlertTitle>
+          <AlertAction>
+            <CopyDetailsButton details={app.updateFailed.details} />
+          </AlertAction>
+        </Alert>
+      )}
+
+      <Tabs value={shown} onValueChange={(value) => pickTab(value as AppTab)} className="gap-4">
+        {tabs.length > 1 && (
+          <TabsList variant="line">
+            {tabs.map((id) => (
+              <TabsTrigger key={id} value={id}>
+                {TAB_LABELS[id]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        )}
+        {app && (
+          <TabsContent value="about">
+            <AppAboutTab
+              app={app}
+              installation={installation}
+              installations={installations}
+              onHistory={() => pickTab('history')}
+              onInstallation={(i) => onNavigate(appPage(i.id), fromMarketplace ? FROM_MARKETPLACE : 'tab:about')}
+              onAddAnother={() => setInstalling(true)}
+            />
+          </TabsContent>
+        )}
+        {installation && (
+          <>
+            <TabsContent value="views">
+              <AppViewsTab installation={installation} icon={app?.icon} onAdd={open} />
+            </TabsContent>
+            <TabsContent value="settings">
+              <Card className="gap-0 overflow-hidden py-0">
+                <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
+              </Card>
+            </TabsContent>
+            <TabsContent value="connector">
+              <AppConnectorTab installation={installation} service={name} keyRefused={!!refused} />
+            </TabsContent>
+          </>
+        )}
+        {app && (
+          <TabsContent value="history">
+            <AppHistoryTab app={app} installed={!!installation} />
+          </TabsContent>
+        )}
+      </Tabs>
+
+      {updateDialog}
+      {installation && changing && (
+        <ChangeAppKeyDialog
+          of={installation.app}
+          holderId={installation.id}
+          defs={keys}
+          open
+          onOpenChange={setChanging}
+        />
+      )}
+      <InstallAppDialog
+        key={String(installing)}
+        appId={installing && app ? app.id : null}
+        open={installing}
+        onOpenChange={setInstalling}
+        onInstalled={(made, manifest) => appViewActions()?.open(made.id, manifest.setup ? '/settings' : undefined, appPage(made.id))}
+      />
+    </div>
+  )
+}

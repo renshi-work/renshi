@@ -1,0 +1,26 @@
+{
+  "theme": "light",
+  "completionSound": "Ping",
+  "notifications": true,
+  "downloads": { "alsoCopyTo": "/Users/someone/Downloads" },
+  "defaultProfile": "builtin:general",
+  "profiles": [
+    { "id": "own-1", "name": "Reviewer", "description": "Reviews pull requests", "instructions": "Review.", "tools": { "browser": false, "results": false, "artifacts": true } }
+  ],
+  "skills": [
+    { "id": "skill-1", "name": "notes", "description": "Writes notes", "body": "Call set_testing_notes, then read $OC_APP_URL.", "projects": [], "parameters": [] }
+  ],
+  "apps": [
+    {
+      "id": "inst-1",
+      "name": "Linear",
+      "app": "vqa/linear",
+      "views": [
+        { "id": "view-side", "name": "Mine", "place": "sidebar", "path": "/issues" },
+        { "id": "view-inbox", "name": "Inbox", "place": "inbox", "path": "/inbox" }
+      ]
+    }
+  ],
+  "viewOrder": ["view-side"],
+  "inboxLayout": "split"
+}

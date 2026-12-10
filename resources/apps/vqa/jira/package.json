@@ -1,0 +1,55 @@
+{
+  "name": "jira",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Your team's Jira tickets, one click from a session.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "lucide-react": "^1.74.0",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/jira",
+    "name": "Jira",
+    "icon": "icon.svg",
+    "settings": true,
+    "setup": true,
+    "keys": [
+      {
+        "name": "JIRA_SITE",
+        "label": "Site",
+        "secret": false,
+        "placeholder": "acme.atlassian.net",
+        "format": "site"
+      },
+      {
+        "name": "JIRA_EMAIL",
+        "label": "Email",
+        "secret": false,
+        "placeholder": "you@acme.com"
+      },
+      {
+        "name": "JIRA_TOKEN",
+        "label": "API token",
+        "service": "Jira",
+        "link": "https://id.atlassian.com/manage-profile/security/api-tokens",
+        "hosts": ["{{JIRA_SITE}}", "https://api.atlassian.com", "https://mcp.atlassian.com"]
+      }
+    ],
+    "mcp": {
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "headers": {
+        "Authorization": "Basic {{basic:JIRA_EMAIL:JIRA_TOKEN}}"
+      }
+    }
+  }
+}

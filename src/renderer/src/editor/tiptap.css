@@ -1,0 +1,324 @@
+/*
+ * The TipTap editors' styles: the notepad and markdown artifacts (NoteEditor), artifact
+ * comment highlights (ArtifactDocument) and the message box (MessageEditor). Imported by
+ * globals.css, so the design tokens and Tailwind's @utility work here as they do there.
+ */
+
+/*
+ * Notepad (NoteEditor, a TipTap/ProseMirror document): roomier than chat-prose, closer
+ * to a page. Placeholders come from the Placeholder extension (`data-placeholder` on
+ * the empty node), task items are TipTap's `ul[data-type="taskList"]` markup.
+ */
+@utility note-prose {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--foreground);
+  caret-color: var(--foreground);
+  & > * + * {
+    margin-top: calc(var(--spacing) * 1);
+  }
+  & p {
+    min-height: 1.7em;
+  }
+  & h1,
+  & h2,
+  & h3 {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+  }
+  & h1 {
+    font-size: 1.875rem;
+    margin-top: 1.4em;
+    margin-bottom: 0.2em;
+  }
+  & h2 {
+    font-size: 1.4rem;
+    margin-top: 1.3em;
+    margin-bottom: 0.15em;
+  }
+  & h3 {
+    font-size: 1.15rem;
+    margin-top: 1.1em;
+    margin-bottom: 0.1em;
+  }
+  & > :first-child {
+    margin-top: 0;
+  }
+  & ul,
+  & ol {
+    padding-left: 1.6em;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & ul ul {
+    list-style: circle;
+  }
+  & ul ul ul {
+    list-style: square;
+  }
+  & li {
+    padding-left: 0.15em;
+  }
+  & li::marker {
+    color: var(--muted-foreground);
+  }
+  & li > p {
+    margin: 0;
+  }
+  & ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: 0.1em;
+  }
+  & ul[data-type="taskList"] li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55em;
+    padding-left: 0;
+  }
+  & ul[data-type="taskList"] li > label {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    height: 1.7em;
+    user-select: none;
+  }
+  & ul[data-type="taskList"] li > div {
+    flex: 1;
+    min-width: 0;
+  }
+  & ul[data-type="taskList"] input[type="checkbox"] {
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--primary);
+  }
+  & ul[data-type="taskList"] li[data-checked="true"] > div {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  }
+  & blockquote {
+    border-left: 3px solid var(--foreground);
+    padding-left: 0.9em;
+  }
+  & hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 1em 0;
+    cursor: pointer;
+  }
+  & a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklch, var(--foreground) 40%, transparent);
+  }
+  & strong {
+    font-weight: 600;
+  }
+  & :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    padding: 0.15em 0.35em;
+    border-radius: var(--radius-sm);
+    color: var(--destructive);
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  }
+  & pre {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    line-height: 1.6;
+    padding: 1em 1.2em;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  /*
+   * TipTap tables: the editor wraps each one in div.tableWrapper (TableView), which is the
+   * block here, so it takes the margins and scrolls a table wider than the page. No thead:
+   * the header row is th cells in the tbody; every cell holds a p. A full grid, unlike
+   * chat-prose's row lines: these tables are edited, so every cell needs its edges.
+   */
+  & .tableWrapper {
+    overflow-x: auto;
+    margin-top: 0.75em;
+    margin-bottom: 0.75em;
+  }
+  & > .tableWrapper:first-child {
+    margin-top: 0;
+  }
+  & > .tableWrapper:last-child {
+    margin-bottom: 0;
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  & th,
+  & td {
+    border: 1px solid var(--border);
+    padding: 0.4em 0.7em;
+    vertical-align: top;
+    text-align: start;
+  }
+  & th {
+    font-weight: 600;
+    background: var(--table-header);
+  }
+  & th > p,
+  & td > p {
+    min-height: 1.5em;
+    margin: 0;
+  }
+  & .selectedCell {
+    background: color-mix(in oklch, var(--primary) 14%, transparent);
+  }
+  & .is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--muted-foreground);
+    opacity: 0.7;
+  }
+  /* A cell is too narrow for the block hint, and blocks can't go in one ("/" is off there). */
+  & :is(th, td) .is-empty::before {
+    content: none;
+  }
+  & .ProseMirror-selectednode {
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklch, var(--primary) 14%, transparent);
+    outline: none;
+  }
+  & ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+  /* Find (editor/find-editor.ts decorations, never marks): every match washed, the current one solid with an
+     outline. Over a commented passage find takes the fill and the comment keeps its underline. */
+  & .renshi-find,
+  & .renshi-find.renshi-comment {
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--find) 32%, var(--background));
+  }
+  & .renshi-find.renshi-find-current {
+    background: var(--find);
+    color: var(--find-foreground);
+    outline: 2px solid var(--find);
+  }
+  & .renshi-find-range {
+    background: color-mix(in oklab, var(--find) 10%, transparent);
+  }
+}
+
+/* The block handle beside the hovered line of the notepad (NoteEditor). */
+@utility note-drag-handle {
+  transition: opacity 120ms;
+  &[data-dragging="true"] {
+    opacity: 0;
+  }
+}
+
+@utility note-dropcursor {
+  background: var(--primary);
+  border-radius: 1px;
+}
+
+/*
+ * The message box (MessageEditor, TipTap): plain lines with attachment pills inline. The
+ * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts).
+ */
+@utility message-field {
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  color: var(--foreground);
+  caret-color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  & p {
+    margin: 0;
+  }
+  & .is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--muted-foreground);
+  }
+  & .ProseMirror-selectednode {
+    outline: none;
+  }
+  & ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+  /* A web link (MessageLinks): the link colour, the site's icon (or a globe) in front. */
+  & .message-link {
+    color: var(--info);
+  }
+  & .message-link-icon {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.25rem;
+    vertical-align: -0.1875rem;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  & .message-link-icon img,
+  & .message-link-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    object-fit: contain;
+  }
+  /* A pill inside a text selection: tinted like the selected words around it. */
+  & .in-selection [data-slot="attachment-pill"] {
+    border-color: color-mix(in oklch, var(--primary) 45%, transparent);
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+}
+
+/*
+ * Artifact documents (ArtifactDocument, the same editor as the notepad): the commented passages,
+ * as ProseMirror inline decorations set from lib/artifact-editor.ts, never marks, so nothing of
+ * this is in the markdown. Warning hue = a comment anchor, like Notion's yellow.
+ */
+@utility artifact-prose {
+  & .renshi-comment {
+    border-radius: 2px;
+    background: color-mix(in oklch, var(--warning) 22%, transparent);
+    box-shadow: 0 1px 0 color-mix(in oklch, var(--warning) 60%, transparent);
+    cursor: pointer;
+  }
+  & .renshi-comment-draft,
+  & .renshi-comment-active {
+    background: color-mix(in oklch, var(--warning) 42%, transparent);
+    box-shadow: 0 1px 0 var(--warning);
+  }
+  & .renshi-comment-resolved {
+    background: transparent;
+    box-shadow: 0 1px 0 color-mix(in oklch, var(--success) 40%, transparent);
+  }
+  /* Markdown images (inline nodes, editor/markdown-image.ts): a screenshot fits the page's width. Not ProseMirror's own
+     separator images, which it puts beside an inline node at the end of a line. */
+  & img:not(.ProseMirror-separator) {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    vertical-align: bottom;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  & img.ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+  }
+}

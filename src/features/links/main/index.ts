@@ -1,0 +1,3 @@
+/** The Links feature in main: what the rest of main may use (see ../CLAUDE.md). */
+export { linksHandlers, type LinksHandlersDeps } from './handlers'
+export { favicon } from './electron'

@@ -1,0 +1,75 @@
+import type { Handlers } from '../../../shared/ipc-contract'
+import type { ChatId } from '../../../shared/core/ids'
+import type { AgentArtifactsCalls } from '../shared'
+import type { SessionAgentArtifacts } from './session-artifacts'
+
+/** What the IPC handlers need from the app. */
+export interface AgentArtifactsHandlersDeps {
+  /** The agent artifacts of an open session (throws when it is not open). */
+  artifacts(sessionId: string): SessionAgentArtifacts
+  /** The agent artifacts of the session an open chat is in (throws when the chat is closed or gone). */
+  chatArtifacts(chatId: ChatId): SessionAgentArtifacts
+  /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
+  showInFolder(path: string): void
+  /** For telemetry: where a comment's chip went (the chat on screen, another, a new one). */
+  captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
+  track(event: 'artifact_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
+}
+
+/** Main's side of `window.api.agentArtifacts`. */
+export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handlers<AgentArtifactsCalls> {
+  const store = (sessionId: string) => deps.artifacts(sessionId).store
+  return {
+    async entries(sessionId, artifactId) {
+      return store(sessionId).entries(artifactId)
+    },
+    read: (sessionId, artifactId, file) => store(sessionId).readFile(artifactId, file),
+    async readText(sessionId, artifactId, file) {
+      return store(sessionId).readText(artifactId, file)
+    },
+    async writeText(sessionId, artifactId, file, text, baseMtime) {
+      return store(sessionId).writeText(artifactId, file, text, baseMtime)
+    },
+    async rename(sessionId, artifactId, title) {
+      store(sessionId).rename(artifactId, title)
+    },
+    async delete(sessionId, artifactId) {
+      deps.artifacts(sessionId).delete(artifactId)
+    },
+    async reveal(sessionId, artifactId, file) {
+      deps.showInFolder(deps.artifacts(sessionId).revealPath(artifactId, file))
+    },
+    async seen(sessionId, artifactId) {
+      store(sessionId).markSeen(artifactId)
+    },
+    async versions(sessionId, artifactId, file) {
+      return store(sessionId).versions(artifactId, file)
+    },
+    async version(sessionId, artifactId, file, versionId) {
+      return store(sessionId).readVersion(artifactId, file, versionId)
+    },
+    async restore(sessionId, artifactId, file, versionId) {
+      return store(sessionId).restore(artifactId, file, versionId)
+    },
+    async attach(chatId, artifactId, file) {
+      return deps.chatArtifacts(chatId).attach(chatId, artifactId, file).id
+    },
+    async addComment(sessionId, chatId, artifactId, comment) {
+      const artifacts = deps.artifacts(sessionId)
+      // The chip goes to a chat of the same session (null: a new chat, which adopts it).
+      if (chatId && deps.chatArtifacts(chatId) !== artifacts) throw new Error('That chat is in another session.')
+      const added = artifacts.addComment(chatId, artifactId, comment)
+      deps.track('artifact_comment_added', { target: deps.captureTarget(chatId) })
+      return added
+    },
+    async updateComment(sessionId, commentId, patch) {
+      store(sessionId).updateComment(commentId, patch)
+    },
+    async reply(sessionId, commentId, body) {
+      store(sessionId).reply(commentId, body, 'user')
+    },
+    async deleteComment(sessionId, commentId) {
+      store(sessionId).deleteComment(commentId)
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# App connectors
+
+The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers with `{{KEY}}`; Linear's is
+`https://mcp.linear.app/mcp` with `Bearer {{LINEAR_API_KEY}}`), given to the agents as the holder's connector.
+
+- `connector.ts`: one MCP `Client` per holder, in main, its headers' keys filled there under the keys' host rule
+  (`filledRequest`, `../keys/CLAUDE.md`): they never leave main. Tools are listed at install (`createInstallation`
+  waits for it), 6 s after launch (`refreshConnectors`), on a key change and when a listing is over 10 min old; kept
+  as `AppInstallation.connector` (`AppConnectorState`: tools without schemas, `readOnly` from `readOnlyHint`, `addedAt`
+  for "New", `access` per tool, `agents`, `error`). A connection that ends after a reset is closed and made again.
+- `connectorServer` is the proxy the agent talks to (a ToolServer route checked by `connectorRefusal`; any profile but
+  "No profile"). Off tools are not listed; Ask tools go through `ChatApps.approveTool` (the AskCard; "Allow for this
+  chat" = that tool for that chat; nothing asked in Full access). A connector down gives one notice
+  (`ChatApps.connectorDown`).
+- Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask; `connectorSummary` words them ("Reads
+  freely · asks before 30 changes").
+- Accepted risk: a vendor whose writing tool says `readOnlyHint` gets it run unasked. The user trusted the vendor at
+  Install, and Ask by default would change the apps experience.
+- `agent-connectors.ts`: an agent's own connector to the same service (same host, or the service's word in its name),
+  read from files when asked, nothing started: Claude Code's `~/.claude.json` (`mcpServers`, and the claude.ai
+  connectors in `claudeAiMcpEverConnected` minus `~/.claude/mcp-needs-auth-cache.json`), corrected by what each chat's
+  process reports (`noteClaudeServers` → `agent-mcp-servers.json` in userData); Codex's `config.toml`; Copilot's
+  `mcp-config.json`.
+- `connectorUse`: an agent without its own uses the app's; with one, the user's pick (`app.connector.agent`), its own by
+  default. `chatConnectors` gives each runner the servers, named after the installation (`connectorServerName`:
+  "Linear · Globex" → `linear_globex`, so rows read like any MCP call), and turns the agent's own duplicate off in
+  that process only (Claude `disallowedTools`, Codex `enabled=false`, Copilot `tools: []`).
+- The briefing's Other tools names each connector (`connectorBriefing`). While an app is built, its preview's connector
+  goes only to that session's chats (`ChatConnector.building`; the briefing says to use it only to try what the user
+  asked; the ToolServer refuses it to other sessions). A connector listed for the first time marks the session's
+  briefings stale (`ChatApps.toolsChanged`).

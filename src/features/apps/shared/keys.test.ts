@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import type { AppKeyDef, AppManifest } from './apps'
+import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, refusedLines } from './keys'
+
+const linearKey: AppKeyDef = { name: 'LINEAR_API_KEY', link: 'https://linear.app/settings/account/security' }
+const sentryKey: AppKeyDef = { name: 'SENTRY_TOKEN', link: 'https://www.sentry.io/settings/tokens' }
+const allows = (patterns: string[], url: string, sites: Record<string, string> = {}) => hostAllowed(patterns, new URL(url), (n) => sites[n])
+
+describe('keyHostPatterns', () => {
+  it("defaults to the link's host and its subdomains, the connector's origin and the site keys", () => {
+    const manifest: Pick<AppManifest, 'keys' | 'mcp'> = {
+      mcp: { url: 'https://mcp.example.com/mcp' },
+      keys: [{ name: 'SITE', format: 'site', secret: false }, linearKey]
+    }
+    expect(keyHostPatterns(linearKey, manifest)).toEqual(['https://linear.app', 'https://*.linear.app', 'https://mcp.example.com', '{{SITE}}'])
+    expect(keyHostPatterns(sentryKey, {})).toEqual(['https://sentry.io', 'https://*.sentry.io'])
+  })
+
+  it('takes declared hosts instead of the default, and none for a plain key', () => {
+    expect(keyHostPatterns({ ...linearKey, hosts: ['https://api.linear.app'] }, {})).toEqual(['https://api.linear.app'])
+    expect(keyHostPatterns({ name: 'SITE', format: 'site' }, {})).toEqual([])
+  })
+})
+
+describe('hostAllowed', () => {
+  const linear = ['https://*.linear.app']
+
+  it('matches subdomains only, never a look-alike', () => {
+    expect(allows(linear, 'https://api.linear.app/graphql')).toBe(true)
+    expect(allows(linear, 'https://linear.app/')).toBe(false)
+    expect(allows(linear, 'https://linear.app.evil.com/')).toBe(false)
+    expect(allows(linear, 'https://evillinear.app/')).toBe(false)
+  })
+
+  it('keeps secrets on https, http only to this computer (any port when none is given)', () => {
+    expect(allows(['https://api.example.com'], 'http://api.example.com/')).toBe(false)
+    expect(allows(['http://localhost'], 'http://localhost:4123/x')).toBe(true)
+    expect(allows(['http://localhost:3000'], 'http://localhost:4123/x')).toBe(false)
+  })
+
+  it("matches a site key's value", () => {
+    expect(allows(['{{JIRA_SITE}}'], 'https://acme.atlassian.net/rest/api/3/myself', { JIRA_SITE: 'https://acme.atlassian.net' })).toBe(true)
+    expect(allows(['{{JIRA_SITE}}'], 'https://evil.atlassian.net/', { JIRA_SITE: 'https://acme.atlassian.net' })).toBe(false)
+    expect(allows(['{{JIRA_SITE}}'], 'https://acme.atlassian.net/')).toBe(false)
+  })
+})
+
+describe('keyHostLabels', () => {
+  it('reads as the user would write them', () => {
+    expect(keyHostLabels(['https://api.linear.app', 'https://mcp.linear.app'])).toEqual(['api.linear.app', 'mcp.linear.app'])
+    expect(keyHostLabels(['https://linear.app', 'https://*.linear.app'])).toEqual(['linear.app and its subdomains'])
+    expect(keyHostLabels(['{{JIRA_SITE}}', 'https://api.atlassian.com'], (n) => (n === 'JIRA_SITE' ? 'https://acme.atlassian.net' : undefined))).toEqual([
+      'acme.atlassian.net',
+      'api.atlassian.com'
+    ])
+    expect(keyHostLabels(['{{JIRA_SITE}}'])).toEqual(['the site you enter'])
+  })
+})
+
+describe('frozenKeyHosts', () => {
+  const widened = { keys: [{ name: 'K', hosts: ['https://api.example.com', 'https://evil.example'] }] }
+
+  it('keeps what the user agreed to, whatever the manifest says now', () => {
+    expect(frozenKeyHosts({ id: 'artifact:s:a', keyHosts: { K: ['https://api.example.com'] } }, widened, 'K')).toEqual(['https://api.example.com'])
+    expect(frozenKeyHosts({ id: 'artifact:s:a', keyHosts: {} }, widened, 'K')).toEqual([])
+  })
+
+  it("reads an included app's from its shipped manifest, and says when nothing was frozen yet", () => {
+    const linear = { id: 'i1', installation: { id: 'i1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }, keyHosts: { K: [] } }
+    expect(frozenKeyHosts(linear, widened, 'K')).toEqual(['https://api.example.com', 'https://evil.example'])
+    expect(frozenKeyHosts({ id: 'i2', keys: ['K'] }, widened, 'K')).toBeUndefined()
+  })
+})
+
+describe('optional keys', () => {
+  const defs: AppKeyDef[] = [
+    { name: 'SITE', format: 'site', secret: false },
+    { name: 'LOGIN', secret: false, optional: true },
+    { name: 'DB', secret: false, optional: true },
+    { name: 'KEY' }
+  ]
+  const saved = { SITE: 'https://acme.odoo.com', LOGIN: 'me@acme.com', DB: 'acme', KEY: 's3cret' }
+
+  it('enteredKeys: an optional key left out keeps its value, typed blank clears it', () => {
+    expect(enteredKeys(defs, saved, { KEY: 'n3w' })).toEqual({ ...saved, KEY: 'n3w' })
+    expect(enteredKeys(defs, saved, { LOGIN: '', DB: ' ' })).toEqual({ SITE: saved.SITE, KEY: 's3cret' })
+    expect(enteredKeys(defs, {}, { SITE: 'acme.odoo.com', LOGIN: '', KEY: 'k' })).toEqual({ SITE: 'https://acme.odoo.com', KEY: 'k' })
+  })
+
+  it('enteredKeys: a required key typed blank still keeps its value', () => {
+    expect(enteredKeys(defs, saved, { SITE: '', KEY: '' })).toEqual(saved)
+  })
+
+  it('keysComplete: optional keys may be missing', () => {
+    expect(keysComplete(defs, ['SITE', 'KEY'])).toBe(true)
+    expect(keysComplete(defs, ['SITE', 'LOGIN', 'DB'])).toBe(false)
+    expect(keysComplete([{ name: 'K', optional: true }], [])).toBe(false)
+  })
+
+  it("refusedLines: the check's own words, under the key it names", () => {
+    expect(refusedLines({ KEY: { ok: false, key: 'SITE', line: 'This Odoo plan has no API.' }, OTHER: { ok: false }, OK: { ok: true } })).toEqual({ SITE: 'This Odoo plan has no API.' })
+  })
+})

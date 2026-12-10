@@ -1,0 +1,240 @@
+import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import type { PermissionMode } from '../../../shared/core/agents'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import { AgentBrowsers } from './agent-browsers'
+import type { BrowserController } from './browser'
+import type { BrowserSettings } from './identities/types'
+import type { BrowserTarget } from './playwright'
+import type { SessionBrowsers } from './session-browsers'
+import type { WorkspaceBrowser } from './workspace-browser'
+
+/** How long the agent counts as using the browser after its last browser tool call. */
+export const BROWSER_QUIET_MS = 30_000
+
+/** What a chat's browsers need from the chat (chat.ts builds it). */
+export interface ChatBrowsersHost {
+  readonly chatId: ChatId
+  /** Its badge number ("chat 2"). */
+  slot(): number
+  /** Its profile gives its agent the browser tools. */
+  hasBrowser(): boolean
+  /** Its agent is working (a turn is running). */
+  running(): boolean
+  /** Its own browser's partition from before session browsers, if it had one. */
+  legacyPartition(): string | undefined
+  /** The session's browsers. */
+  session(): SessionBrowsers
+  /** The session's project and start page (the agent's identities, the ask's "Signed in on …"). */
+  project(): string
+  startUrl(): string | undefined
+  permissionMode(): PermissionMode
+  settings(): BrowserSettings
+  /** Asks the user in the composer's card (`canAlwaysAllow`: offers "Allow for this chat"). */
+  requestPermission(toolName: string, input: unknown, canAlwaysAllow: boolean, signal: AbortSignal): Promise<'allow' | 'always' | 'deny'>
+  /** Its agent's connections to the app's servers are dropped (it let go of its browsers). */
+  closeTools(): void
+  /** Its agent saved a file it named with the browser tools (a change to the session's folder, as an edit is). */
+  agentWrote(): void
+  /** A Playwright MCP server whose calls act on `target` (PlaywrightBridge.createServer, with the session's secrets). */
+  createServer(target: BrowserTarget): Promise<Server>
+}
+
+/**
+ * A chat's side of the session's browsers (`chat.browsers`): the ones it drives, the current one (what its agent's
+ * browser tools act on), the agent's use of it (the page's glow), and what the agent hears about browsers handed to it
+ * or taken back since its last message.
+ */
+export class ChatBrowsers {
+  /** The browser the agent's browser tools act on (one this chat drives). */
+  private currentId: BrowserId | null = null
+  /** Browsers handed to or taken from the chat since its last message, told to the agent with the next one. */
+  private notes: string[] = []
+  /** A browser the user took back: the agent's next browser call is told so instead of running. */
+  private lost: string | null = null
+  /** Browser tool calls in flight, the timer that ends the agent's browser use after a quiet spell, and the browser it acts in. */
+  private calls = 0
+  private quiet: NodeJS.Timeout | null = null
+  private agentBrowser: WorkspaceBrowser | null = null
+  /** list_browsers, open_browser, rename_browser, switch_browser, close_browser. */
+  readonly agent: AgentBrowsers
+
+  constructor(private host: ChatBrowsersHost) {
+    this.agent = new AgentBrowsers(this, host)
+  }
+
+  get chatId(): ChatId {
+    return this.host.chatId
+  }
+
+  get slot(): number {
+    return this.host.slot()
+  }
+
+  get hasBrowser(): boolean {
+    return this.host.hasBrowser()
+  }
+
+  get running(): boolean {
+    return this.host.running()
+  }
+
+  get legacyPartition(): string | undefined {
+    return this.host.legacyPartition()
+  }
+
+  /** The browsers the chat drives, in tab order. */
+  driven(): WorkspaceBrowser[] {
+    return this.host.session().drivenBy(this.chatId)
+  }
+
+  /** The browser its agent's tools act on: the current one while the chat still drives it, else the first it drives. */
+  current(): WorkspaceBrowser | undefined {
+    const current = this.currentId ? this.host.session().get(this.currentId) : undefined
+    if (current?.driver === this.chatId) return current
+    const first = this.driven()[0]
+    this.currentId = first?.id ?? null
+    return first
+  }
+
+  /** Makes a browser this chat drives the current one. */
+  setCurrent(browser: WorkspaceBrowser) {
+    if (browser.driver !== this.chatId) throw new Error(`${browser.name} is not this chat's browser.`)
+    if (this.agentBrowser && this.agentBrowser !== browser) {
+      this.agentBrowser.setAgent(false)
+      this.agentBrowser = null
+    }
+    this.currentId = browser.id
+  }
+
+  /**
+   * The browser the agent's next browser call acts on, opening a private one when the chat drives none (so "open the
+   * page" just works). Once after the user took the current one back, the call is refused instead.
+   */
+  forAgent(): WorkspaceBrowser {
+    if (this.lost) {
+      const name = this.lost
+      this.lost = null
+      throw new Error(
+        `The user took back the browser "${name}": that call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
+      )
+    }
+    const browser = this.current() ?? this.host.session().open({ kind: 'private', driver: this })
+    this.currentId = browser.id
+    if (this.calls > 0 && this.agentBrowser !== browser) {
+      this.agentBrowser?.setAgent(false)
+      this.agentBrowser = browser
+      browser.setAgent(true)
+    }
+    return browser
+  }
+
+  /** The active page of the current browser (opened if needed): the agent's browser actions and the start page. */
+  page(): BrowserController {
+    return this.forAgent().current()
+  }
+
+  /** The active page of the current browser, if the chat has one (never opens a browser). */
+  currentPage(): BrowserController | undefined {
+    return this.current()?.tabsIfOpen?.active ?? undefined
+  }
+
+  /** A browser was handed to this chat (or by an agent request the user allowed): it becomes current; the agent hears it. */
+  given(browser: WorkspaceBrowser) {
+    this.currentId = browser.id
+    this.notes.push(`The user gave you the browser "${browser.name}": your browser tools now act on it.`)
+  }
+
+  /** The user took a browser back from this chat. */
+  taken(browser: WorkspaceBrowser) {
+    if (this.agentBrowser === browser) {
+      browser.setAgent(false)
+      this.agentBrowser = null
+    }
+    this.notes.push(`The user took back the browser "${browser.name}": you no longer drive it.`)
+    if (this.currentId === browser.id) {
+      this.currentId = null
+      this.lost = browser.name
+    }
+  }
+
+  /** A browser it drove was closed (by the user or the session): nothing to tell, the next call opens another. */
+  closed(browser: WorkspaceBrowser) {
+    if (this.agentBrowser === browser) this.agentBrowser = null
+    if (this.currentId === browser.id) this.currentId = null
+  }
+
+  /** Lets go of every browser it drives: the ones its agent opened close, the ones the user handed over go back to the user. */
+  release() {
+    this.host.closeTools()
+    // Not stopUsing: there is no "agent stopped" state to report for browsers that go.
+    if (this.quiet) clearTimeout(this.quiet)
+    this.quiet = null
+    this.calls = 0
+    this.agentBrowser?.setAgent(false)
+    this.agentBrowser = null
+    const session = this.host.session()
+    for (const browser of this.driven()) {
+      if (browser.meta.openedBy === this.chatId) session.close(browser.id, { keepStorage: !!browser.meta.legacyPartition })
+      else session.setDriver(browser.id, null, { quiet: true })
+    }
+    this.currentId = null
+  }
+
+  /** A new Playwright MCP server for this chat: its calls act on the chat's current browser (see PlaywrightBridge.createServer). */
+  createServer() {
+    const target: BrowserTarget = {
+      current: () => {
+        const browser = this.forAgent()
+        return { id: browser.id, tabs: browser.sessionTabs() }
+      },
+      alive: (id) => this.host.session().has(id as BrowserId),
+      wrote: () => this.host.agentWrote()
+    }
+    return this.host.createServer(target)
+  }
+
+  /** A browser tool call started: the user sees the agent in the browser. Call the result when it ends. */
+  using(): () => void {
+    this.calls++
+    if (this.quiet) clearTimeout(this.quiet)
+    this.quiet = null
+    // The browser the call acts on lights up when the call resolves it (forAgent); one already in use stays lit.
+    const current = this.current()
+    if (current) {
+      if (this.agentBrowser && this.agentBrowser !== current) this.agentBrowser.setAgent(false)
+      this.agentBrowser = current
+      current.setAgent(true)
+    }
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      this.calls = Math.max(0, this.calls - 1)
+      if (this.calls > 0) return
+      if (!this.host.running()) return this.stopUsing()
+      // Thinking between two actions is still using the browser: only a long pause (or the turn's end) is not.
+      this.quiet = setTimeout(() => this.stopUsing(), BROWSER_QUIET_MS)
+    }
+  }
+
+  /** The turn ended (or the chat goes): the agent no longer acts in a browser. */
+  stopUsing() {
+    if (this.quiet) clearTimeout(this.quiet)
+    this.quiet = null
+    this.agentBrowser?.setAgent(false)
+    this.agentBrowser = null
+  }
+
+  /** Opens `url` in the current browser when it shows nothing yet (the settings tools' set_environment). */
+  navigateIfBlank(url: string) {
+    // Only a browser the chat already has (set_environment runs in any chat, with or without the browser tools).
+    const page = this.currentPage()
+    const current = page?.state().url
+    if (page && (!current || current === 'about:blank')) void page.navigate(url).catch(() => {})
+  }
+
+  /** Browsers handed to or taken from the chat since its last message (the agent cannot tell otherwise); emptied. */
+  note(): string {
+    return this.notes.splice(0).join('\n')
+  }
+}

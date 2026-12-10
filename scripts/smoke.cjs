@@ -1,0 +1,372 @@
+// pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
+// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
+// browser on a local page with its history and a screenshot, the terminal, every Settings page, the command palette, the
+// sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
+// result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
+// page's CSP forbids eval), with arguments as JSON: pnpm smoke '["updates.get", ["system.checks", false]]'. No network.
+// Screenshot after the walk: $TMPDIR/renshi-smoke.png
+const { _electron } = require('playwright-core')
+const fs = require('fs'), path = require('path')
+;(async () => {
+  const root = path.resolve(__dirname, '..')
+  const data = path.join(require('os').tmpdir(), 'renshi-smoke-' + process.pid)
+  fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(data, { recursive: true })
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, userName: 'Smoke' }))
+  const project = path.join(data, 'project')
+  fs.mkdirSync(project); fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
+  // The page the walk's private browser loads (file://: no network).
+  const page = path.join(project, 'page.html')
+  fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
+  const errors = []
+  const app = await _electron.launch({ cwd: root, args: ['.', `--user-data-dir=${data}`] })
+  // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
+  // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
+  // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
+  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed/
+  app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
+  const win = await app.firstWindow()
+  win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+  win.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  await win.waitForTimeout(6000)
+  const calls = await win.evaluate(async ({ extra, project }) => {
+    const out = {}
+    const tries = {
+      'settings.get': () => window.api.settings.get(),
+      'projects.list': () => window.api.projects.list(),
+      'sessions.list': () => window.api.sessions.list(),
+      'system.providers': () => window.api.system.providers(),
+      'system.checks': () => window.api.system.checks(false),
+      'system.telemetry': () => window.api.system.telemetry(),
+      'updates.get': () => window.api.updates.get(),
+      // A throwaway data folder is never a renamed vQA's: no first-launch screen, nothing to bring over.
+      'vqaImport.firstLaunch': () => window.api.vqaImport.firstLaunch(),
+      'vqaImport.unreadable': () => window.api.vqaImport.unreadable(),
+      'uploads.clipboardPaths': () => window.api.uploads.clipboardPaths(),
+      'openIn.apps': () => window.api.openIn.apps(),
+      'links.browsers': () => window.api.links.browsers(),
+      'links.defaultBrowser': () => window.api.links.defaultBrowser(),
+      'notes.get': () => window.api.notes.get('no-such-session'),
+      'attachables.image': () => window.api.attachables.image('no-such-session', 'no-such-artifact', 'step.png'),
+      // A throwaway project holding a Playwright config: added, then looked at again.
+      'tests.detect': () => window.api.projects.add(project).then((p) => window.api.tests.detect(p.path)),
+      // A blank session in that project (its folder, not git): its files listed and searched.
+      'projectFiles.search': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        await window.api.projectFiles.list(meta.id, '')
+        return window.api.projectFiles.search(meta.chats[0].id, 'playwright')
+      },
+      // The same blank session (quickStart gives it again): its folder's git status, null outside git.
+      'changes.status': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        return window.api.changes.status(meta.id)
+      },
+      'terminal.list': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        return window.api.terminal.list(meta.id)
+      },
+      // The same session's agent artifacts: none, so asking for one's files is refused with the store's own words.
+      'agentArtifacts.entries': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        return window.api.agentArtifacts.entries(meta.id, 'no-such-artifact').catch((e) => {
+          if (/That artifact no longer exists/.test(e.message)) return 'refused'
+          throw e
+        })
+      },
+      // A browser that is not open: cancelling its pick does nothing.
+      'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
+      'browsers.historyCount': () => window.api.browsers.historyCount('no-such-identity'),
+      'notifications.state': () => window.api.notifications.state(),
+      // The Marketplace: the included apps (Linear, Jira), read from the app's resources.
+      'apps.list': () => window.api.apps.list().then((apps) => apps.map((a) => a.id)),
+      ...Object.fromEntries(
+        (extra || []).map((e) => {
+          const [name, ...args] = Array.isArray(e) ? e : [e]
+          const path = name.replace(/^window\.api\./, '').split('.')
+          const owner = path.slice(0, -1).reduce((o, k) => o?.[k], window.api)
+          return [name, () => owner[path.at(-1)](...args)]
+        })
+      ),
+    }
+    for (const [k, f] of Object.entries(tries)) {
+      try { const r = await f(); out[k] = 'ok ' + (Array.isArray(r) ? `[${r.length}]` : r === 'refused' ? 'refused' : typeof r) } catch (e) { out[k] = 'ERR ' + e.message }
+    }
+    out.apiKeys = Object.keys(window.api).length
+    return out
+  }, { extra: JSON.parse(process.argv[2] || '[]'), project })
+  const started = Date.now()
+  const ui = await walk(app, win, errors, page)
+  ui.seconds = Math.round((Date.now() - started) / 1000)
+  await win.screenshot({ path: path.join(require('os').tmpdir(), 'renshi-smoke.png') })
+  await app.close()
+  fs.rmSync(data, { recursive: true, force: true })
+  console.log(JSON.stringify({ calls, ui, errors: errors.slice(0, 20) }, null, 1))
+})().catch((e) => { console.error('SMOKE FAILED', e); process.exit(1) })
+
+/**
+ * The UI walk: each step's result ('ok', or 'ERR …': an element not found, or an error logged while it ran), in order.
+ * Menu commands go through the app's own menu (the renderer gets them as events; keys typed into the page skip it).
+ */
+async function walk(app, win, errors, page) {
+  const ui = {}
+  const step = async (name, run) => {
+    const before = errors.length
+    try {
+      const note = await run()
+      await win.waitForTimeout(250)
+      const seen = errors.slice(before)
+      ui[name] = seen.length ? 'ERR ' + seen[0].slice(0, 200) : note ? 'ok ' + note : 'ok'
+    } catch (e) {
+      ui[name] = 'ERR ' + String(e.message || e).split('\n')[0].slice(0, 200)
+    }
+  }
+  /** The first match once visible, else throws "not found <what>". */
+  const find = async (locator, what, timeout = 5000) => {
+    try {
+      await locator.first().waitFor({ state: 'visible', timeout })
+    } catch {
+      throw new Error('not found ' + what)
+    }
+    return locator.first()
+  }
+  const gone = async (locator, what, timeout = 5000) => {
+    try {
+      await locator.first().waitFor({ state: 'hidden', timeout })
+    } catch {
+      throw new Error('still shown ' + what)
+    }
+  }
+  /** Clicks the enabled menu item of that label (under the top menu `top`, if given); throws when there is none. */
+  const menu = async (label, top) => {
+    const clicked = await app.evaluate(({ Menu }, { label, top }) => {
+      const search = (items) => {
+        for (const item of items) {
+          if (item.label === label && item.enabled && item.click) return item
+          const inner = item.submenu && search(item.submenu.items)
+          if (inner) return inner
+        }
+      }
+      const items = Menu.getApplicationMenu()?.items ?? []
+      const item = search(top ? items.filter((i) => i.label === top) : items)
+      if (!item) return false
+      item.click()
+      return true
+    }, { label, top })
+    if (!clicked) throw new Error(`not found menu item ${top ? top + ' › ' : ''}${label}`)
+  }
+  const composer = win.getByRole('textbox', { name: 'Message' })
+  const sidebar = win.locator('[data-sidebar="sidebar"]')
+
+  await step('open session', async () => {
+    await (await find(sidebar.locator('button[title="New session"]'), 'the New session button', 10000)).click()
+    await find(composer, 'the composer', 10000)
+  })
+  // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
+  const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })
+  const address = win.locator('[aria-label="Address"]')
+  await step('browser open', async () => {
+    await (await find(launcher.getByRole('button', { name: 'New browser', exact: true }), 'New browser in the launcher')).click()
+    await (await find(win.getByRole('menuitem', { name: 'Private' }), 'the Private item')).click()
+    await find(address, 'the address bar')
+  })
+  // Every workspace tab opened from the + after the pills, then checked as the selected pill; those the + leaves out in
+  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository.
+  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': '', 'Test Results': '', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
+  for (const [label, absent] of Object.entries(tabs)) {
+    await step(`tab ${label}`, async () => {
+      await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
+      await find(win.getByRole('menuitem', { name: /^Artifacts/ }), 'the + menu')
+      const item = win.getByRole('menuitem', { name: new RegExp('^' + label) })
+      if (absent) {
+        const count = await item.count()
+        await win.keyboard.press('Escape')
+        if (count) throw new Error(`${label} in the + menu (${absent})`)
+        return `absent (${absent})`
+      }
+      await (await find(item, `${label} in the + menu`)).click()
+      await win.waitForTimeout(400)
+      const tab = win.getByRole('tab', { name: new RegExp('^' + label) })
+      if ((await (await find(tab, `the ${label} pill`)).getAttribute('aria-selected')) !== 'true') throw new Error(`not selected ${label}`)
+    })
+  }
+  // The toggle at the end of the bar hides the workspace (the pills stay) and shows it again.
+  await step('workspace toggle', async () => {
+    await (await find(win.getByRole('button', { name: 'Hide the workspace' }), 'the workspace toggle')).click()
+    await find(win.getByRole('button', { name: /^Show the workspace/ }), 'the toggle, hidden')
+    await win.getByRole('button', { name: /^Show the workspace/ }).first().click()
+    await find(win.getByRole('button', { name: 'Hide the workspace' }), 'the toggle, shown')
+  })
+  await step('browser show', async () => {
+    await (await find(win.getByRole('tab', { name: /^Private/ }), 'the browser pill')).click()
+    await find(address, 'the address bar')
+  })
+  await step('browser load page', async () => {
+    const url = require('url').pathToFileURL(page).href
+    const field = await find(address, 'the address bar')
+    await field.click()
+    await field.fill(url)
+    await field.press('Enter')
+    const deadline = Date.now() + 10000
+    while (Date.now() < deadline) {
+      const loaded = await app.evaluate(({ webContents }, url) => webContents.getAllWebContents().some((w) => w.getURL() === url && !w.isLoading()), url)
+      if (loaded) return
+      await win.waitForTimeout(200)
+    }
+    throw new Error('not loaded ' + url)
+  })
+  await step('browser history', async () => {
+    await menu('History', 'Browser')
+    await find(win.locator('[aria-label="Search history"]'), 'the history view')
+    await (await find(win.getByRole('button', { name: 'Close history' }), 'Close history')).click()
+    await gone(win.locator('[aria-label="Search history"]'), 'the history view')
+  })
+  await step('browser screenshot', async () => {
+    await (await find(win.locator('[aria-label="Take a screenshot"]'), 'Take a screenshot')).click()
+    const cancel = win.getByRole('button', { name: 'Cancel', exact: true })
+    await (await find(cancel, 'the screenshot editor')).click()
+    await gone(cancel, 'the screenshot editor')
+  })
+  // A screenshot added to the chat, then taken off through the paperclip (its Captures group lists it, ticked).
+  const pill = win.locator('[data-slot="attachment-pill"]')
+  await step('paperclip', async () => {
+    await (await find(win.locator('[aria-label="Take a screenshot"]'), 'Take a screenshot')).click()
+    await (await find(win.getByRole('button', { name: /^Add to chat/ }), 'Add to chat')).click()
+    await find(pill, 'the screenshot pill in the composer', 10000)
+    await (await find(win.getByRole('button', { name: 'Attach artifacts' }), 'the paperclip')).click()
+    const captures = await find(win.locator('[cmdk-group-heading]').filter({ hasText: /^Captures$/ }), 'the Captures group')
+    const item = captures.locator('xpath=..').locator('[cmdk-item][data-checked="true"]')
+    await (await find(item, 'the attached screenshot in the paperclip')).click()
+    await gone(pill, 'the screenshot pill')
+    await win.keyboard.press('Escape')
+  })
+  // New Tab leaves the caret in the new tab's address bar (it is mounted afresh for that tab).
+  await step('browser new tab', async () => {
+    await (await find(composer, 'the message box')).click()
+    await menu('New Tab', 'Browser')
+    await win.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Address', null, { timeout: 5000 })
+    await win.waitForTimeout(300)
+    const focused = await win.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    if (focused !== 'Address') throw new Error('the address bar lost the caret to ' + (focused ?? 'the page'))
+  })
+  await step('browser close', async () => {
+    await (await find(win.locator('[aria-label="Close Private"]'), 'the close button of the browser')).click()
+    await gone(address, 'the browser')
+  })
+
+  // No shell, no Terminal pill: the menu command (its shortcut's) starts one and shows the pill; the command again goes
+  // back (the pill closes nothing); closing the last shell closes the pill.
+  await step('terminal', async () => {
+    const pill = win.locator('[data-workspace-pill="terminal"]')
+    if (await pill.count()) throw new Error('a Terminal pill with no shell')
+    await menu('Toggle Terminal', 'View')
+    await find(win.locator('.xterm'), 'the terminal', 10000)
+    await find(pill, 'the Terminal pill')
+    await menu('Toggle Terminal', 'View')
+    await gone(win.locator('.xterm'), 'the terminal')
+    await menu('Toggle Terminal', 'View')
+    await find(win.locator('.xterm'), 'the terminal again', 10000)
+    await (await find(win.locator('[role="tabpanel"] button[aria-label^="Close "]').first(), 'the close button of the shell')).click()
+    await gone(pill, 'the Terminal pill')
+  })
+
+  await step('settings open', async () => {
+    await (await find(sidebar.locator('[data-sidebar="footer"] button[title="Settings"]'), 'the Settings button')).click()
+    await find(win.locator('button[title="Back (Esc)"]'), 'the Settings sidebar')
+  })
+  if (ui['settings open'] === 'ok') {
+    const rows = win.locator('[data-sidebar="menu-button"]')
+    const labels = (await rows.allInnerTexts()).map((t) => t.trim())
+    for (const [i, label] of labels.entries()) {
+      await step(`settings ${label}`, async () => {
+        await rows.nth(i).click()
+        await win.waitForTimeout(400)
+        if ((await rows.nth(i).getAttribute('data-active')) !== 'true') throw new Error(`not shown ${label}`)
+      })
+    }
+    // An included app's page from the Marketplace: its listing is read from disk, nothing is fetched.
+    await step('marketplace app page', async () => {
+      await rows.filter({ hasText: /^Marketplace/ }).click()
+      await (await find(win.getByRole('button', { name: 'Linear', exact: true }), "Linear's card")).click()
+      // About (its only tab while it is not installed, so no tab row): the facts beside the description.
+      await find(win.getByText('Made by'), "the About tab's facts")
+      await find(win.getByText('Comes with Renshi'), "the included app's version")
+    })
+    await step('settings back', async () => {
+      await win.locator('button[title="Back (Esc)"]').click()
+      await find(composer, 'the composer')
+    })
+  }
+
+  await step('command palette', async () => {
+    await menu('Command Palette…')
+    const field = await find(win.getByPlaceholder('Search sessions, projects and actions…'), 'the palette')
+    await field.press('Escape')
+    await gone(field, 'the palette')
+  })
+
+  // The sidebar: its views row and top line, the project chip's menu, the search, a card's Settle (and the toast's
+  // Undo), rename in place, the footer.
+  const search = sidebar.getByRole('textbox', { name: 'Search sessions' })
+  const card = sidebar.locator('[data-session]')
+  await step('sidebar top line', async () => {
+    const bell = await find(sidebar.locator('button[aria-label^="Notifications"]'), 'the bell')
+    await find(search, 'the search field')
+    if ((await bell.boundingBox()).y >= (await search.boundingBox()).y) throw new Error('the bell is not above the search')
+    await find(sidebar.locator('button[aria-label="All projects"]'), 'the project chip')
+    await find(sidebar.locator('button[title="New session"]'), 'the New session button')
+    await find(card, 'a session card')
+  })
+  await step('sidebar chip menu', async () => {
+    await (await find(sidebar.locator('button[aria-label="All projects"]'), 'the project chip')).click()
+    const field = await find(win.getByPlaceholder('Search projects…'), "the chip's menu")
+    await find(win.locator('[cmdk-item][title$="project"]'), 'the project in the menu')
+    await field.press('Escape')
+    await gone(field, "the chip's menu")
+  })
+  await step('sidebar search', async () => {
+    await search.fill('project')
+    await find(card, 'a matching card')
+    await search.fill('notif')
+    await find(sidebar.locator('button').filter({ hasText: /^Notifications$/ }), 'Notifications offered first')
+    await search.fill('no such session anywhere')
+    await find(sidebar.getByText('No session matches'), 'the empty result')
+    await search.press('Escape')
+    if ((await search.inputValue()) !== '') throw new Error('Esc left the field filled')
+    await find(card, 'the list back')
+  })
+  await step('sidebar search shortcut', async () => {
+    await (await find(composer, 'the message box')).click()
+    await menu('Search Sessions', 'Session')
+    await win.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Search sessions', null, { timeout: 5000 })
+    await search.press('Escape')
+  })
+  await step('sidebar settle and undo', async () => {
+    await card.first().hover()
+    await (await find(card.first().getByRole('button', { name: 'Settle' }), 'Settle on the hovered card')).click()
+    await find(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
+    await (await find(win.getByRole('button', { name: 'Undo' }), "the toast's Undo")).click()
+    await gone(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
+  })
+  await step('sidebar rename in place', async () => {
+    await card.locator('button[data-nav]').first().focus()
+    await win.keyboard.press('F2')
+    const field = await find(sidebar.getByRole('textbox', { name: 'Session name' }), 'the title field')
+    await field.press('Escape')
+    await gone(field, 'the title field')
+  })
+  await step('sidebar footer', async () => {
+    const footer = sidebar.locator('[data-sidebar="footer"]')
+    await find(footer.locator('button[title="Settings"]'), 'Settings')
+    if (await footer.locator('button[aria-label^="Notifications"]').count()) throw new Error('the bell is still in the footer')
+  })
+
+  await step('notifications', async () => {
+    await (await find(sidebar.locator('button[aria-label^="Notifications"]'), 'the bell')).click()
+    await find(win.getByRole('heading', { name: 'Notifications' }), 'the Notifications screen')
+    await find(win.getByText('No notifications'), 'the empty list')
+  })
+  return ui
+}

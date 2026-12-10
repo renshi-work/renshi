@@ -1,0 +1,44 @@
+# App keys and holders
+
+- A manifest key (`AppKeyDef`: name, label, service, link, description) is each holder's own value, never the app's.
+  Secret unless `secret: false` (plain, with a `placeholder`; `format: "site"` = a web address kept as its origin).
+  Secret values go to the keychain store `app-secrets.json` keyed `<holder id>:<NAME>`, plain ones to `keyValues` in
+  settings.json. Rules in `shared/keys.ts`.
+- Pages and server.ts only write `{{NAME}}` (or `{{basic:USER:PASSWORD}}` for Basic sign-in) in a request's address or
+  headers, and in a string body for keys with `inBody` (any other `{{…}}` there stays); main fills it (`fillKeys`,
+  `server/fetch.ts`), so a value never reaches a renderer, an app's files or the agent. An app encodes any outside text
+  it puts in an address or a body so it cannot bring a `{{KEY}}`.
+- `optional` (plain keys only): the forms do not require it, `{{NAME}}` without a value fills as '', a keyed header
+  left empty is not sent; typed blank ('' in `typed`) clears it (`enteredKeys`). `keysComplete` ignores it.
+- Hosts: a secret is filled only toward its hosts (`AppKeyDef.hosts`, else the default of `keyHostPatterns`:
+  link host + subdomains, `mcp` origin, site keys), over https (http to loopback). `filled` decides the origin with plain
+  keys in and `x` for secrets (a body's too), then checks it does not move once filled. Redirects are followed by hand
+  (5 hops, no https→http); toward another origin only `Accept` / `Content-Type` follow, and never a body (a 307/308 with
+  one fails). Echoed values are redacted to `{{NAME}}`. `FetchScope.origins` keeps every request to given origins.
+  The connector's `connect()` fills through the same rule (`filledRequest`) with `redirectPolicy: 'same-origin'`.
+- Hosts are frozen on the holder (`keyHosts`) when the user enters a key (`keepKeys`): from the holder's own manifest,
+  the card's shown defs, or at `createInstallation` (a preview's move with its keys); never from a caller's `of`.
+  `renshi/*` derive from the shipped manifest. A holder from before derives them once (`keyHostsOf`). The manifest gives
+  every secret its hosts resolved, so the key fields show "Goes only to …" (`keyHostsLine`).
+- Holder (`holders.ts`): an installation, or a preview with no installation made from it (`Settings.appPreviews`, id =
+  its `appKey` `artifact:<session>:<artifact>`). A preview whose installation exists borrows it (`fetchScope`). Keys,
+  checks and the connector all take holders; the first Install (`createInstallation` with `builtIn`) moves the
+  preview's to the installation (`forgetPreview`).
+- Checks: server.ts may export `checkKey(name, value)` (`value` is `{{NAME}}`, never the secret) or, when the fields only mean something together, `checkKeys()`:
+  `{ ok, account?, user? }`; a refusal may name the field at fault (`refusedKeys`) and say its own `line` (kept in
+  `keyChecks`, shown instead of Renshi's sentence: `refusedLines`), a throw (offline) keeps the last state. Run on server.ts alone (`buildServer`) loaded in a throwaway child (`withFreshServer`) with a data folder of its own
+  removed after (`withScratchData`), in the install dialog before installing, on Change and 5 s after launch
+  (`checkInstalledKeys`), kept as `keyChecks`. Without a check only the value's last characters show.
+- `describeKeys(values)` (`describeAppKeys`, contract `apps.describeKeys`): the forms (`use-app-keys`) call it, debounced,
+  once a site key holds an address (before that it answers the site keys alone, without asking the app), with the plain
+  values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
+  fields shown (others not required nor saved), fills untyped ones, gives choices, hints, a line, a `problem` that
+  blocks Install. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
+  plain key is saved ("Change ‹address›" shows the rest).
+- check_app asks for each missing key through the composer's `AskCard` (`PermissionRequest.appKey`,
+  `chat.apps.askAppKeys`), once per key and chat. Save runs the check (`SessionManager.pendingAppKeys`); a refusal
+  keeps the card up.
+- The lines the user reads ("Connected to ‹account› as ‹user›", "‹service› no longer accepts this key" with a `warning`
+  dot on its Settings row, "‹service› did not accept this key.") are `renderer/apps.ts`'s.
+- Not done: "Use the key of ‹an installation›" in the composer card (a second app for an installed service asks again);
+  after an update that adds a host, the key is not sent there until Change key (no update-time dialog); host binding does not hold against a page asking with another installation's source (F03).

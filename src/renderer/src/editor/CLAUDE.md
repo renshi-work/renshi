@@ -1,0 +1,18 @@
+# The TipTap editor stack
+
+Core, entry `@/editor`; Notes and markdown artifacts both use it.
+
+- `NoteEditor` is TipTap v3 (StarterKit + task list + table + placeholder; markdown mode for artifacts): markdown
+  shortcuts, `NoteSlashMenu` (the "/" block menu; blocks and the `SlashCommand` suggestion extension in
+  `note-editor.ts`), a drag handle (+ adds a block below with the "/" menu open) and `NoteBubbleMenu` (marks + link
+  over a selection), appended to `body` because the main area's entrance transform would capture `position: fixed`.
+- `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
+  `REPLACE_META`; see `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
+  of every character, also read by the artifact comments' anchors.
+- Styles: `editor/tiptap.css` holds all the TipTap editors' styles (`note-prose`, `artifact-prose`, the message box),
+  imported by `globals.css`.
+- Markdown mode adds `MarkdownImage` (`markdown-image.ts`): an inline image wherever `![alt](src)` sits, loaded from
+  `NoteEditor`'s `imageSrc` (the file keeps `src` as written). Without a node for images, TipTap left their alt text
+  loose in the document, which crashed it. `MarkdownParagraph` replaces StarterKit's paragraph in every mode; its one
+  change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
+- ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button; ⌘-click opens links.

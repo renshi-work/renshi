@@ -1,0 +1,8 @@
+/**
+ * The TipTap editor stack (core, restructure plan "Target shape"): the Notion-like block editor of the Notes tab and
+ * of markdown artifacts, its "/" block menu, its bubble menu, find and replace in it (features/find drives the
+ * `FindTarget`), and the document's text with positions. Styles in ./tiptap.css (imported by globals.css).
+ */
+export { NoteEditor } from './NoteEditor'
+export { FindHighlights, REPLACE_META, editorFindTarget } from './find-editor'
+export { docText, type DocText } from './doc-text'

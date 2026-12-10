@@ -1,0 +1,81 @@
+import { CheckIcon, GripVerticalIcon } from 'lucide-react'
+import { PROVIDER_IDS } from '../shared'
+import { LOADOUT_SIZE, agentDefaults } from '../shared'
+import type { ProviderId } from '../../../shared/core/agents'
+import { Button } from '@renshi/design/components/button'
+import { AgentBetaBadge } from './AgentBetaBadge'
+import { StatusDot } from '@/components/StatusDot'
+import { useProviders } from './use-providers'
+import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { MODEL_DRAG_TYPE, type ModelDrag } from './pickers'
+import { modelChoices, providerName, providerUsable } from '../shared'
+import { cn } from '@/lib/utils'
+
+/**
+ * Every model of each agent, as its connection offers them, to drag into the loadout (or
+ * click to add or remove). An agent that is not connected links to its setup instead.
+ */
+export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: ProviderId) => void }) {
+  const settings = useSettings()
+  const providers = useProviders()
+  const { loadout } = settings
+  const choices = modelChoices(settings.connections)
+  const full = loadout.length >= LOADOUT_SIZE
+
+  const toggle = (provider: ProviderId, model: string) => {
+    const inLoadout = loadout.some((m) => m.provider === provider && m.model === model)
+    if (inLoadout) return saveSettings({ type: 'loadout', loadout: loadout.filter((m) => !(m.provider === provider && m.model === model)) })
+    if (!full) saveSettings({ type: 'loadout', loadout: [...loadout, { provider, model, effort: agentDefaults(settings.agents, provider).effort }] })
+  }
+
+  return (
+    <div className="grid grid-cols-3 divide-x overflow-hidden rounded-lg border">
+      {PROVIDER_IDS.map((provider) => {
+        const usable = providerUsable(providers, provider)
+        return (
+          <div key={provider} className="flex min-w-0 flex-col">
+            <div className="flex h-10 items-center gap-2 border-b bg-muted/50 px-3 text-sm text-muted-foreground">
+              <StatusDot status={usable ? 'ok' : 'off'} />
+              {providerName(provider)}
+              <AgentBetaBadge provider={provider} />
+            </div>
+            {usable || !providers.length ? (
+              <div className="flex flex-col divide-y">
+                {choices
+                  .filter((c) => c.provider === provider)
+                  .map((c) => {
+                    const inLoadout = loadout.some((m) => m.provider === provider && m.model === c.id)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        draggable
+                        title={inLoadout ? 'In the loadout: click to remove' : full ? 'The loadout is full: drop it on a slot to replace it' : 'Add to the loadout'}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(MODEL_DRAG_TYPE, JSON.stringify({ provider, model: c.id } satisfies ModelDrag))
+                          e.dataTransfer.effectAllowed = 'move'
+                        }}
+                        onClick={() => toggle(provider, c.id)}
+                        className={cn(
+                          'group flex h-10 items-center gap-2 px-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50',
+                          full && !inLoadout && 'cursor-grab'
+                        )}
+                      >
+                        <span className="truncate">{c.label}</span>
+                        {inLoadout && <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+                        <GripVerticalIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
+                      </button>
+                    )
+                  })}
+              </div>
+            ) : (
+              <Button variant="ghost" className="m-1 text-muted-foreground" onClick={() => onConfigure(provider)}>
+                Configure {providerName(provider)}
+              </Button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

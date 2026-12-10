@@ -1,0 +1,41 @@
+{
+  "name": "linear",
+  "version": "1.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Your Linear issues, as in Linear, one click from a session.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "lucide-react": "^1.74.0",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/linear",
+    "name": "Linear",
+    "icon": "icon.svg",
+    "settings": true,
+    "keys": [
+      {
+        "name": "LINEAR_API_KEY",
+        "label": "Linear API key",
+        "service": "Linear",
+        "link": "https://linear.app/settings/account/security",
+        "hosts": ["https://api.linear.app", "https://mcp.linear.app"]
+      }
+    ],
+    "mcp": {
+      "url": "https://mcp.linear.app/mcp",
+      "headers": {
+        "Authorization": "Bearer {{LINEAR_API_KEY}}"
+      }
+    }
+  }
+}

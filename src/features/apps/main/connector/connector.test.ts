@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AppManifest } from '../../shared'
+
+const state = vi.hoisted(() => ({
+  manifest: undefined as AppManifest | undefined,
+  transports: [] as { url: URL; options: Record<string, unknown> }[],
+  clients: [] as { connect: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; listTools: ReturnType<typeof vi.fn> }[],
+  /** How the next client's connect ends: at once, or when the test says. */
+  connect: undefined as (() => Promise<void>) | undefined
+}))
+
+vi.mock('../electron', () => ({ appVersion: () => '0.0.0' }))
+vi.mock('../host', () => ({ getSettings: () => ({ apps: [] }) }))
+vi.mock('../keys/holders', () => ({
+  holder: (id: string) => ({ id, keys: ['K'] }),
+  holderManifest: () => state.manifest,
+  holderName: () => 'Test app',
+  appManifest: () => state.manifest,
+  saveHolder: vi.fn(),
+  holderScope: () => ({ key: () => 's3cret', secret: () => true, hosts: () => ['https://api.example.com'] })
+}))
+vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
+  StreamableHTTPError: class extends Error {},
+  StreamableHTTPClientTransport: class {
+    constructor(url: URL, options: Record<string, unknown>) {
+      state.transports.push({ url, options })
+    }
+  }
+}))
+vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
+  Client: class {
+    connect = vi.fn(() => (state.connect ? state.connect() : Promise.resolve()))
+    close = vi.fn(() => Promise.resolve())
+    listTools = vi.fn(() => Promise.resolve({ tools: [] }))
+    constructor() {
+      state.clients.push(this)
+    }
+  }
+}))
+
+const { connectorLive, resetConnector } = await import('./connector')
+
+const manifest = (url: string): AppManifest => ({
+  name: 'Test app',
+  keys: [{ name: 'K', hosts: ['https://api.example.com'] }],
+  mcp: { url, headers: { Authorization: 'Bearer {{K}}' } }
+})
+
+beforeEach(() => {
+  state.transports.length = 0
+  state.clients.length = 0
+  state.connect = undefined
+  resetConnector('h')
+})
+
+describe('connect', () => {
+  it("refuses a connector whose address is not one of its keys' hosts, before connecting", async () => {
+    state.manifest = manifest('https://evil.example/mcp')
+    await expect(connectorLive('h', true)).rejects.toThrow(/K only goes to api\.example\.com, not https:\/\/evil\.example/)
+    expect(state.transports).toHaveLength(0)
+  })
+
+  it('signs in with the keys filled in, and never follows a redirect to another origin', async () => {
+    state.manifest = manifest('https://api.example.com/mcp')
+    await connectorLive('h', true)
+    expect(state.transports[0].url.href).toBe('https://api.example.com/mcp')
+    expect(state.transports[0].options).toMatchObject({ requestInit: { headers: { Authorization: 'Bearer s3cret' } }, redirectPolicy: 'same-origin' })
+  })
+})
+
+describe('a connection that ends after the connector was reset', () => {
+  it('is closed, not leaked', async () => {
+    state.manifest = manifest('https://api.example.com/mcp')
+    let finish!: () => void
+    state.connect = () => new Promise<void>((done) => (finish = done))
+    const pending = connectorLive('h', true)
+    await vi.waitFor(() => expect(state.clients).toHaveLength(1))
+    // A key changed meanwhile: the next use connects again.
+    resetConnector('h')
+    state.connect = undefined
+    finish()
+    const live = await pending
+    expect(state.clients[0].close).toHaveBeenCalled()
+    // The caller gets a connection made after the reset.
+    expect(state.clients).toHaveLength(2)
+    expect(live.client).toBe(state.clients[1])
+  })
+})

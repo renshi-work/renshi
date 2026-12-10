@@ -1,0 +1,10 @@
+/** The Agents feature in the renderer: what the rest of the renderer may use (see ../CLAUDE.md). */
+export { AgentBetaBadge } from './AgentBetaBadge'
+export { AgentMark } from './AgentMark'
+export { AgentPicker } from './AgentPicker'
+export { ConnectionNotice } from './ConnectionNotice'
+export { ModelPicker } from './ModelPicker'
+export { PermissionsMenu } from './PermissionsMenu'
+export { PERMISSIONS } from './pickers'
+export { publishProviders, refreshProviders, useProviders } from './use-providers'
+export { agentsSettingRows, agentsSettingsPage, modelsSettingRows, modelsSettingsPage } from './settings'

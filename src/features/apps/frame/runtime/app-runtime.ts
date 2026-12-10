@@ -1,0 +1,508 @@
+import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
+import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
+import { errorMessage } from '@/lib/errors'
+import { AttachToChatItems } from './AttachToChatItems'
+import { EmbeddedContext } from './embedded'
+import { legacyApi } from './legacy-api'
+import type { PageLink, RenshiSession, ViewDraft } from './page-link'
+import { QueryCache, queryCacheKey } from './query-cache'
+
+/**
+ * `@renshi/app` (also `@renshi/inbox`, the POC's name): what an app gets from Renshi besides its components.
+ * `fetch` is the browser's, except that it goes through main, which fills in the installation's
+ * keys (`{{NAME}}`) and makes the call, so the service's CORS rules do not apply.
+ * Then Renshi itself: projects, sessions, starting one, the installation's own SQLite database, its
+ * server.ts, and the deprecated `api` (`legacy-api.ts`: its old names, only reads still answering).
+ * Everything it asks of Renshi goes through its `PageLink` (page-link.ts): the same code runs in Renshi's window and in the
+ * app's own frame.
+ */
+
+export type { LinkedSession, ViewSession }
+
+function viewSession(s: RenshiSession): ViewSession {
+  return {
+    id: s.id,
+    title: s.title,
+    status: s.waiting ? 'waiting' : s.status,
+    unread: s.unread,
+    project: s.project,
+    createdAt: s.createdAt
+  }
+}
+
+type RequestLog = AppReport['requests'][number]
+
+/** One running app's runtime: its own report, refresh counter and saved state. */
+export class AppRuntime {
+  private errors: string[] = []
+  private requests: RequestLog[] = []
+  private rendered = false
+  private refreshCount = 0
+  private refreshListeners = new Set<() => void>()
+  private reportTimer: ReturnType<typeof setTimeout> | null = null
+  private quietTimer: ReturnType<typeof setTimeout> | null = null
+  private element: HTMLElement | null = null
+  /** Bumped whenever the app's database changes (main says so), so useData and useSql read again. */
+  private dataVersion = 0
+  private dataListeners = new Set<() => void>()
+  private dataOff?: () => void
+  private dataHeardBefore = false
+  /** The answers of useQuery's keyed queries, shared with the installation's other pages once a build runs. */
+  private queries = new QueryCache('')
+
+  constructor(readonly link: PageLink) {}
+
+  /** The element the view renders in (its place on screen goes in the report). */
+  attach(element: HTMLElement | null) {
+    this.element = element
+  }
+
+  // ---- the report main reads for check_app ----
+
+  private send(settled: boolean) {
+    const rect = this.element?.getBoundingClientRect()
+    this.link.report({
+      at: Date.now(),
+      settled,
+      errors: this.errors.slice(-30),
+      requests: this.requests.slice(-60),
+      ...(rect && rect.width > 0 && { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } })
+    })
+  }
+
+  private changed() {
+    this.reportTimer ??= setTimeout(() => {
+      this.reportTimer = null
+      this.send(false)
+    }, 250)
+    if (this.quietTimer) clearTimeout(this.quietTimer)
+    this.quietTimer = setTimeout(() => {
+      // Only this build's requests: one of the build before may end now.
+      if (this.rendered && this.requests.every((r) => r.ms !== undefined)) this.send(true)
+    }, 900)
+  }
+
+  /** A new build (`build` names it) is about to render: forget what the previous one did. */
+  reset(build: string) {
+    this.errors = []
+    this.requests = []
+    this.rendered = false
+    this.queries = this.link.queries(build)
+  }
+
+  didRender() {
+    this.rendered = true
+    this.changed()
+  }
+
+  error(message: string) {
+    this.errors.push(message)
+    this.changed()
+  }
+
+  /** The host shows (again, after an <Activity> hid it): the app hears its other pages' useStored writes. */
+  start() {
+    this.live = true
+    this.hearing.off ??= this.hearing.on?.()
+  }
+
+  /** The host is gone or hidden. */
+  dispose() {
+    this.live = false
+    if (this.reportTimer) clearTimeout(this.reportTimer)
+    if (this.quietTimer) clearTimeout(this.quietTimer)
+    this.hearing.off?.()
+    this.hearing.off = undefined
+  }
+
+  private live = true
+  private hearing: { on?: () => () => void; off?: () => void } = {}
+
+  /** Set by the module (each build makes one): `on` starts hearing the same app's other pages' useStored writes. */
+  hearStored(on: () => () => void) {
+    this.hearing.off?.()
+    this.hearing = { on, off: this.live ? on() : undefined }
+  }
+
+  // ---- refresh (Reload in Renshi's row) ----
+
+  refresh() {
+    this.queries.stale()
+    this.refreshCount++
+    for (const l of this.refreshListeners) l()
+  }
+
+  private subscribeRefresh = (listener: () => void) => {
+    this.refreshListeners.add(listener)
+    return () => this.refreshListeners.delete(listener)
+  }
+
+  private subscribeData = (listener: () => void) => {
+    this.dataListeners.add(listener)
+    // Nothing heard while no page read (a host an <Activity> hid): read again, the database may have changed.
+    if (!this.dataOff && this.dataHeardBefore) this.dataVersion++
+    this.dataHeardBefore = true
+    this.dataOff ??= this.link.onData(() => {
+      this.dataVersion++
+      for (const l of this.dataListeners) l()
+    })
+    return () => {
+      this.dataListeners.delete(listener)
+      if (this.dataListeners.size) return
+      this.dataOff?.()
+      this.dataOff = undefined
+    }
+  }
+
+  // ---- the module ----
+
+  module() {
+    return moduleOf(this)
+  }
+
+  /** For moduleOf only. */
+  internals() {
+    return {
+      log: (entry: RequestLog) => {
+        this.requests.push(entry)
+        this.changed()
+      },
+      done: () => {
+        this.changed()
+      },
+      subscribeRefresh: this.subscribeRefresh,
+      refreshCount: () => this.refreshCount,
+      subscribeData: this.subscribeData,
+      dataVersion: () => this.dataVersion,
+      queries: () => this.queries
+    }
+  }
+}
+
+/** `api` of `@renshi/app` is deprecated (SDK 1): said once per launch, the first time an app reads it. */
+let apiWarned = false
+
+function moduleOf(runtime: AppRuntime) {
+  const self = runtime.internals()
+  const link = runtime.link
+  /** A request in the report check_app reads, from its start to its end. */
+  const logged = async <T>(method: string, url: string, send: (entry: RequestLog) => Promise<T>): Promise<T> => {
+    const entry: RequestLog = { method, url }
+    self.log(entry)
+    const started = performance.now()
+    try {
+      return await send(entry)
+    } catch (err) {
+      entry.error = errorMessage(err)
+      throw new TypeError(`fetch ${method} ${url}: ${entry.error}`, { cause: err })
+    } finally {
+      entry.ms = Math.round(performance.now() - started)
+      self.done()
+    }
+  }
+  const headersOf = (init: RequestInit) => Object.fromEntries(new Headers(init.headers))
+  const viewFetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const method = (init.method ?? 'GET').toUpperCase()
+    const body = typeof init.body === 'string' ? init.body : init.body == null ? undefined : JSON.stringify(init.body)
+    return logged(method, url, async (entry) => {
+      const res = await link.fetch({ url, method, headers: headersOf(init), body })
+      entry.status = res.status
+      const empty = res.status === 204 || res.status === 205 || res.status === 304
+      return new Response(empty ? null : res.body, { status: res.status, statusText: res.statusText, headers: res.headers })
+    })
+  }
+  /** A picture only the app's keys open, as a `data:` URL for an `<img>`. */
+  const fetchDataUrl = (url: string, init: Pick<RequestInit, 'headers'> = {}): Promise<string> =>
+    logged('GET', url, async (entry) => {
+      const picture = await link.fetchDataUrl({ url, headers: headersOf(init) })
+      entry.status = 200
+      return picture
+    })
+
+  /**
+   * Runs `load` now, again when `deps` change, on reload() and on Reload in Renshi's row. With `key`, the answer is the
+   * installation's (query-cache.ts): every page asking the same key and deps shows it at once and asks again quietly
+   * (not within `fresh` ms), one question at a time.
+   */
+  function useQuery<T>(load: () => Promise<T>, deps: unknown[] = [], options: QueryOptions = {}) {
+    const refreshed = useSyncExternalStore(self.subscribeRefresh, self.refreshCount)
+    const [reloads, setReloads] = useState(0)
+    const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true })
+    const queries = self.queries()
+    const cached = options.key === undefined ? undefined : queryCacheKey(options.key, deps)
+    const subscribe = useCallback((listener: () => void) => (cached === undefined ? () => {} : queries.subscribe(cached, listener)), [queries, cached])
+    const shared = useSyncExternalStore(subscribe, () => (cached === undefined ? undefined : queries.state(cached)))
+    // The reload() count this page last asked with: a new one asks even a fresh answer again.
+    const asked = useRef<number | undefined>(undefined)
+    const fresh = options.fresh ?? 0
+    const logged = () =>
+      load().catch((err: unknown) => {
+        runtime.error(`useQuery: ${errorMessage(err)}`)
+        throw err
+      })
+    useEffect(() => {
+      if (cached !== undefined) {
+        const force = asked.current !== undefined && asked.current !== reloads
+        asked.current = reloads
+        void queries.fetch(cached, logged, { fresh, force })
+        return
+      }
+      let live = true
+      setState((s) => ({ ...s, loading: true }))
+      logged().then(
+        (data) => live && setState({ data, loading: false }),
+        (err) => live && setState((s) => ({ ...s, error: errorMessage(err), loading: false }))
+      )
+      return () => {
+        live = false
+      }
+      // The caller's deps decide, like useEffect's.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshed, reloads, queries, cached, ...deps])
+    const reload = () => setReloads((n) => n + 1)
+    return shared ? { ...(shared as { data?: T; error?: string; loading: boolean }), reload } : { ...state, reload }
+  }
+
+  /** Like useState, kept for this view across launches (collapsed groups, a filter…). */
+  function useViewState<T>(name: string, initial: T): [T, (value: T) => void] {
+    const [value, setValue] = useState<T>(() => {
+      const saved = link.readViewState(name)
+      return saved === undefined ? initial : (saved.value as T)
+    })
+    return [
+      value,
+      (next: T) => {
+        setValue(next)
+        link.writeViewState(name, next)
+      }
+    ]
+  }
+
+  /** The sessions already on an item: it is in one of their messages. */
+  function useLinkedSessions(): (item: { key: string }) => LinkedSession[] {
+    const list = link.useSessions()
+    return (item) => {
+      return list
+        .filter((s) => s.appItems?.some((a) => a.key === item.key && a.from.includes(link.appKey)))
+        .map((s) => ({ id: s.id, title: s.title, status: s.waiting ? 'waiting' : s.status, unread: s.unread }))
+    }
+  }
+
+  // ---- the view's own database ----
+
+  const sql = async (req: AppSqlRequest) => {
+    const entry: RequestLog = { method: 'SQL', url: req.sql.replace(/\s+/g, ' ').slice(0, 160) }
+    self.log(entry)
+    const started = performance.now()
+    try {
+      const result = await link.sql(req)
+      entry.status = 200
+      return result
+    } catch (err) {
+      entry.error = errorMessage(err)
+      throw new Error(`${req.sql.slice(0, 80)}: ${entry.error}`, { cause: err })
+    } finally {
+      entry.ms = Math.round(performance.now() - started)
+      self.done()
+    }
+  }
+  const db = {
+    query: async <T = Record<string, unknown>>(text: string, params?: AppSqlRequest['params']) => (await sql({ op: 'query', sql: text, params })) as T[],
+    run: async (text: string, params?: AppSqlRequest['params']) =>
+      (await sql({ op: 'run', sql: text, params })) as { changes: number; lastInsertRowid: number },
+    exec: async (text: string) => void (await sql({ op: 'exec', sql: text }))
+  }
+
+  /** useQuery for the app's own data: `load` runs again whenever its database changes, from any of its pages. It must not write. */
+  function useData<T>(load: () => Promise<T>, deps: unknown[] = []) {
+    const version = useSyncExternalStore(self.subscribeData, self.dataVersion)
+    return useQuery(load, [version, ...deps])
+  }
+
+  /** Rows of a query, read again whenever the database changes. */
+  function useSql<T = Record<string, unknown>>(text: string, params: AppSqlRequest['params'] = [], deps: unknown[] = []) {
+    return useData(() => db.query<T>(text, params), [text, JSON.stringify(params), ...deps])
+  }
+
+  // `vqa_kv` keeps its vQA name: every app's database made before the rename has it, and server.ts files read it.
+  const KV = 'CREATE TABLE IF NOT EXISTS vqa_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)'
+  let kvReady: Promise<void> | null = null
+  const kv = () => (kvReady ??= db.exec(KV))
+  const stored = new Map<string, unknown>()
+  const storedListeners = new Map<string, Set<() => void>>()
+  // A value saved by another page of the same installation (its settings page, a view in the sidebar) shows here at once.
+  const hear = (name: string, value: unknown) => {
+    stored.set(name, value)
+    for (const l of storedListeners.get(name) ?? []) l()
+  }
+  // A rebuild makes the module again: the old one stops hearing. Hidden, it hears nothing: shown again, it reads its
+  // values again in case another page changed them meanwhile.
+  let heard = false
+  runtime.hearStored(() => {
+    const off = link.hearStored(hear)
+    if (heard) void reread()
+    heard = true
+    return off
+  })
+  const reread = async () => {
+    const names = [...stored.keys()]
+    if (!names.length) return
+    try {
+      await kv()
+      const rows = await db.query<{ key: string; value: string }>(`SELECT key, value FROM vqa_kv WHERE key IN (${names.map(() => '?').join(', ')})`, names)
+      for (const row of rows) if (JSON.stringify(stored.get(row.key)) !== row.value) hear(row.key, JSON.parse(row.value))
+    } catch (err) {
+      runtime.error(`useStored: ${errorMessage(err)}`)
+    }
+  }
+
+  /** Like useState, kept in the view's database (shared by its pages; server.ts reads table vqa_kv). */
+  function useStored<T>(name: string, initial: T): [T, (value: T) => void, boolean] {
+    const [, rerender] = useState(0)
+    const [loaded, setLoaded] = useState(stored.has(name))
+    useEffect(() => {
+      const listeners = storedListeners.get(name) ?? new Set()
+      storedListeners.set(name, listeners)
+      const wake = () => rerender((n) => n + 1)
+      listeners.add(wake)
+      if (!stored.has(name)) {
+        void kv()
+          .then(() => db.query<{ value: string }>('SELECT value FROM vqa_kv WHERE key = ?', [name]))
+          .then((rows) => {
+            if (!stored.has(name) && rows[0]) stored.set(name, JSON.parse(rows[0].value))
+            setLoaded(true)
+            for (const l of listeners) l()
+          })
+          .catch((err) => runtime.error(`useStored(${name}): ${errorMessage(err)}`))
+      }
+      return () => void listeners.delete(wake)
+    }, [name])
+    const value = (stored.has(name) ? stored.get(name) : initial) as T
+    const set = (next: T) => {
+      link.publishStored(name, next, hear)
+      void kv()
+        .then(() => db.run('INSERT INTO vqa_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [name, JSON.stringify(next)]))
+        .catch((err) => runtime.error(`useStored(${name}): ${errorMessage(err)}`))
+    }
+    return [value, set, loaded]
+  }
+
+  /** The view's server.ts: `await server.assign(key, project)` runs its exported function in main. */
+  const server = new Proxy({} as Record<string, (...args: unknown[]) => Promise<unknown>>, {
+    get: (_t, name) => {
+      if (typeof name !== 'string' || name === 'then') return undefined
+      return async (...args: unknown[]) => {
+        const entry: RequestLog = { method: 'CALL', url: `server.${name}` }
+        self.log(entry)
+        const started = performance.now()
+        try {
+          const result = await link.call(name, args)
+          entry.status = 200
+          return result
+        } catch (err) {
+          entry.error = errorMessage(err)
+          throw new Error(`server.${name}: ${entry.error}`, { cause: err })
+        } finally {
+          entry.ms = Math.round(performance.now() - started)
+          self.done()
+        }
+      }
+    }
+  })
+
+  /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
+  const itemOf = (item: AppItemData): AppItemData => {
+    const { title, id, key, kind, meta, text, url, path } = item
+    return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
+  }
+  const attachToChat = (item: AppItemData, chat?: string) => link.attach(itemOf(item), chat)
+
+  /** "Attach to chat" for a DropdownMenu: the chat on screen, else a submenu of the open chats. */
+  function AttachToChatMenuItem({ object }: { object: AppItemData }) {
+    return createElement(AttachToChatItems, { onScreen: link.useChatOnScreen(), chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
+  }
+
+  let hostApi: object | undefined
+
+  return {
+    fetch: viewFetch,
+    fetchDataUrl,
+    useQuery,
+    useViewState,
+    useRefresh: () => useSyncExternalStore(self.subscribeRefresh, self.refreshCount),
+    /**
+     * A new session, its first message in the composer: the item's pill, then `prompt` (sent at once with `send`).
+     * Resolves to the session's id (undefined when none could start). The app's server.ts hears of it (`onSession`).
+     */
+    startSession: (item: AppItemData | null, options: StartSessionOptions = {}) => {
+      if (!item && !options.prompt?.trim()) throw new Error('startSession(null, …) needs a prompt.')
+      return link.startSession(item ? itemOf(item) : null, options)
+    },
+    openSession: (id: string) => link.openSession(id),
+    /** Props that make an element draggable onto a chat's message box: `<div {...draggable(issue)}>`. */
+    draggable: (item: AppItemData) => ({
+      draggable: true,
+      onDragStart: (e: DragEvent) => link.dragStart(itemOf(item), e.dataTransfer),
+      onDragEnd: () => link.dragEnd()
+    }),
+    /** Into the chat on screen, or the one given. */
+    attachToChat,
+    /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item when a chat is on screen, else a submenu of the open chats. */
+    AttachToChatMenuItem,
+    /** Whether a chat is on screen: where `attachToChat` goes. */
+    useChatOnScreen: () => link.useChatOnScreen(),
+    useLinkedSessions,
+    useAppViews: () => link.useViews(),
+    /** Opens Renshi's Add view dialog, filled in: the user adds the view. */
+    addAppView: (view: ViewDraft) => link.addView(view),
+    renameAppView: async (id: string, name: string) => {
+      if (name.trim()) await link.renameView(id, name)
+    },
+    removeAppView: (id: string) => link.removeView(id),
+    /** The installation's page in Settings, where its key is changed. */
+    openAppSettings: () => link.openAppSettings(),
+    openUrl: (url: string) => link.openUrl(url),
+    /**
+     * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
+     * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).
+     */
+    useEmbedded: () => useContext(EmbeddedContext),
+    setCount: (count: number | undefined) => link.setCount(count),
+    /** The page's title: the name a view of this page starts with ("Add as view"). */
+    setTitle: (title: string | undefined) => link.setTitle(title),
+    useProjects: () => link.useProjects(),
+    /** The project the view is being built in (its preview), else undefined. */
+    get currentProject() {
+      return link.currentProject()
+    },
+    useSessions: (): ViewSession[] => viewSessionList(link.useSessions()),
+    db,
+    useData,
+    useSql,
+    useStored,
+    server,
+    /**
+     * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
+     */
+    get api() {
+      if (!apiWarned) {
+        apiWarned = true
+        console.warn('@renshi/app: `api` is deprecated and will not be in SDK 2. Use the other members of @renshi/app.')
+      }
+      return (hostApi ??= legacyApi(link.legacy((message) => runtime.error(message))))
+    }
+  } satisfies AppModule
+}
+
+const viewSessions = new WeakMap<RenshiSession[], ViewSession[]>()
+/** The same array for the same sessions, so a view's effects on it run only when they change. */
+function viewSessionList(list: RenshiSession[]): ViewSession[] {
+  let out = viewSessions.get(list)
+  if (!out) {
+    out = list.map(viewSession)
+    viewSessions.set(list, out)
+  }
+  return out
+}

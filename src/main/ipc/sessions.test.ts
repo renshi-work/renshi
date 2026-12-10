@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { CreateSessionOptions, SessionMeta } from '../../shared/core/sessions'
+import { sessionsHandlers, type SessionHandle, type SessionsHandlersDeps, type SessionsManager } from './sessions'
+
+const meta = (id: string) => ({ id, title: 'Session', cwd: `/work/${id}` }) as SessionMeta
+const OPTS = { project: '/code/shop', model: 'opus', profile: 'builtin:qa' } as CreateSessionOptions
+
+function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<SessionsHandlersDeps> = {}) {
+  const session: SessionHandle = { meta: meta('s1'), rename: vi.fn(), setUnread: vi.fn(), setSettled: vi.fn() }
+  const m: SessionsManager = {
+    list: () => [meta('s1')],
+    create: vi.fn(async () => meta('s2')),
+    quickStart: vi.fn(async () => ({ meta: meta('s1'), created: false })),
+    reconfigure: vi.fn(async (id: string) => meta(id)),
+    get: () => null,
+    delete: vi.fn(async () => {}),
+    session: (id) => {
+      if (id !== 's1') throw new Error('That session no longer exists.')
+      return session
+    },
+    activate: vi.fn(),
+    respondPermission: vi.fn(),
+    answerQuestions: vi.fn(),
+    ...manager
+  }
+  const deps: SessionsHandlersDeps = {
+    manager: () => m,
+    openPath: vi.fn(async () => ''),
+    defaultProvider: () => 'claude',
+    telemetryProfile: (id) => (id?.startsWith('builtin:') ? id : 'custom'),
+    track: vi.fn(),
+    ...patch
+  }
+  return { handlers: sessionsHandlers(deps), deps, manager: m, session }
+}
+
+describe('sessionsHandlers', () => {
+  it('counts a created session, and a quick start only when it made one', async () => {
+    const { handlers, deps, manager } = handlersWith()
+    await handlers.create(OPTS)
+    expect(await handlers.quickStart(OPTS)).toEqual(meta('s1'))
+    vi.mocked(manager.quickStart).mockResolvedValueOnce({ meta: meta('s3'), created: true })
+    await handlers.quickStart({ ...OPTS, provider: 'codex', profile: 'mine' })
+    expect(vi.mocked(deps.track).mock.calls).toEqual([
+      ['session_created', { agent: 'claude', model: 'opus', profile: 'builtin:qa' }],
+      ['session_created', { agent: 'codex', model: 'opus', profile: 'custom', blank: true }]
+    ])
+  })
+
+  it('deletes and makes a session again through the manager (which closes its terminals)', async () => {
+    const { handlers, manager } = handlersWith()
+    vi.mocked(manager.reconfigure).mockResolvedValueOnce(meta('s9'))
+    expect((await handlers.reconfigure('s1', { worktree: false })).id).toBe('s9')
+    await handlers.delete('s2')
+    expect(manager.delete).toHaveBeenCalledWith('s2')
+  })
+
+  it('renames, marks read and settles on the session itself', async () => {
+    const { handlers, session } = handlersWith()
+    await handlers.rename('s1', 'Checkout')
+    await handlers.setUnread('s1', true)
+    await handlers.setSettled('s1', true)
+    expect(session.rename).toHaveBeenCalledWith('Checkout')
+    expect(session.setUnread).toHaveBeenCalledWith(true)
+    expect(session.setSettled).toHaveBeenCalledWith(true)
+    expect(() => handlers.rename('gone', 'x')).toThrow('That session no longer exists.')
+  })
+
+  it("opens the session's folder, and says why when the file manager cannot", async () => {
+    const { handlers, deps } = handlersWith()
+    await handlers.reveal('s1')
+    expect(deps.openPath).toHaveBeenCalledWith('/work/s1')
+    vi.mocked(deps.openPath).mockResolvedValueOnce('No such folder')
+    await expect(handlers.reveal('s1')).rejects.toThrow('No such folder')
+  })
+})

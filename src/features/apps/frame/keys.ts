@@ -1,0 +1,49 @@
+import { isTextField } from '@/chat/composer/ask-keys'
+import type { FramePort } from './port'
+
+const MODIFIERS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
+
+/**
+ * Keys between the page and Renshi (docs/adr/0007). A page's window `keydown` handlers heard keys pressed anywhere in Renshi
+ * when it ran in Renshi's frame (Linear's j/k after a click on its sidebar row): Renshi sends them, the frame dispatches them
+ * on its body. A key the page leaves unprevented goes to Renshi (Esc leaves Settings), except while one of the page's
+ * overlays is open, which takes its keys as it did. Relayed keys are untrusted on both sides: `isTrusted` is false. Renshi
+ * takes a page's key only from the frame on screen the user put the focus in (`renderer/host/user-acts.ts`).
+ */
+export function relayKeys(win: Window, port: FramePort, overlayOpen: () => boolean) {
+  win.addEventListener('keydown', (e) => {
+    // The user's keys only: not Renshi's relayed below, nor one the page made up (dispatchEvent).
+    if (!e.isTrusted || e.isComposing) return
+    // After every listener of the page's: one added after this one may still prevent it.
+    setTimeout(() => {
+      if (e.defaultPrevented || overlayOpen()) return
+      const { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat } = e
+      port.tell('key', { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, field: e.target instanceof Element && isTextField(e.target) })
+    })
+  })
+  port.on('key', ({ type: _type, prevented, ...init }) => {
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+    if (prevented) event.preventDefault()
+    win.document.body.dispatchEvent(event)
+  })
+}
+
+/**
+ * Pointer or keyboard, shared with Renshi (`lib/input-modality.ts`'s `<html data-pointer>`): focus rings show in the page
+ * after a Tab from Renshi, and in Renshi after a Tab out of the page.
+ */
+export function shareModality(win: Window, port: FramePort, startPointer: boolean) {
+  const root = win.document.documentElement
+  let pointer = !startPointer
+  const show = (next: boolean) => {
+    if (next === pointer) return false
+    pointer = next
+    root.toggleAttribute('data-pointer', next)
+    return true
+  }
+  show(startPointer)
+  const mine = (next: boolean) => show(next) && port.tell('modality', { pointer: next })
+  win.addEventListener('pointerdown', () => mine(true), true)
+  win.addEventListener('keydown', (e) => !MODIFIERS.has(e.key) && e.isTrusted && mine(false), true)
+  port.on('modality', ({ pointer: next }) => void show(next))
+}

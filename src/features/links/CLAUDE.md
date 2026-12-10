@@ -1,0 +1,57 @@
+# Links
+
+Links in the chat thread and in the message box: how they read (the site's icon), where a click opens them, and the
+card on a link.
+
+## Behaviour
+
+- `ChatLink` is every link of the thread: agent answers through `MarkdownContent`, URLs in the user's own messages
+  through `linkify` (`TranscriptItems`); not the composer, chips or `PageLink`. Only http(s) links open (`isWebUrl`);
+  other hrefs (mailto, relative) do nothing.
+- Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
+  (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
+  a chat without the browser).
+
+## The link card
+
+- Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card (`LinkCard`, in
+  ChatLink.tsx): the URL when the link's words are not the URL itself (two lines at most), Open in ‹default browser›
+  (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in Renshi (⌘-click),
+  Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy link.
+- A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
+  `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
+  an action, an outside click or Esc and holds the overlay (`useOverlayHold`).
+- The card's contents mount only while it is open, so the browser list (`useWebBrowsers`) is read then, not per link.
+
+## Site icons
+
+- In the message box (`MessageLinks` in core's `chat/composer/message-editor.ts`, decorations only: the text sent stays
+  plain) a URL (same `linkify` rules) reads in `info` with its site's icon in front, a globe until it arrives or when
+  there is none, asked 400 ms after a link's site stopped changing. Sent links look the same (`LinkFavicon`).
+- Security: `ChatLink`'s `author` decides whether the site may be contacted (`useFavicon`). `user` (the user's
+  messages) fetches; `agent` (answers) only fetches sites the user gave in Settings (environment URLs), else shows an
+  icon only when it is already cached, else a globe. Fetching for every agent link would let a prompt injection leak
+  data through a made-up subdomain the moment an answer shows.
+- For the same reason an image in an agent's answer is a `ChatLink` to it (an image icon, its alt text, else its
+  address), never an `<img>`: `MarkdownContent` shows images only with `images` (apps' `@renshi/ui` wrapper, the
+  Marketplace's READMEs: their authors' text). The CSP keeps `img-src https:` while apps share the window (Linear's
+  files); drop it with the apps' isolation.
+
+## Seams
+
+- `shared/`: the IPC contract `linksContract` (`window.api.links`). `isWebUrl` and `normalizeUrl` stay core
+  (`src/shared/core/links.ts`): core's browser, page menu, projects, settings and `system.openExternal` use them.
+- `main/linksHandlers`: main's side of the contract. The browser catalog is open-in's (`webBrowsers`,
+  `defaultBrowserName`, `openUrlIn` from `features/open-in/main`, passed in by core's `index.ts`).
+- `main/favicons.ts`: `faviconFinder(fetcher)`: the home page's `<link rel="icon">` (`iconLinks`: small sizes first,
+  then SVG, then page order), else `/favicon.ico`, asked of the site itself without cookies, at most 256 KB of HTML and
+  200 KB of icon, type from the header else the first bytes (`sniffImage`), returned as a data URL (so a site's icon
+  never loads straight into the window, though the CSP still allows `https:` images), cached for the launch (the 500 origins asked last), a miss for 5 min. `main/electron.ts`
+  builds `favicon` on Electron's `net.request` (its `net.fetch` rejects a manual redirect): the only file importing
+  Electron.
+- The site asked may be anything (a dev server on localhost gets its icon), but no redirect (5 at most, followed by
+  hand) or declared icon may take a public site's answer to a loopback, private or link-local host (`isPrivateHost`).
+  Only the address as written is checked: DNS rebinding is not covered (accepted).
+- `renderer/`: `ChatLink`, `LinkFavicon`, `useFavicon`, `useWebBrowsers` / `useDefaultBrowser`, `linkify`
+  (links.ts), the window-wide icon cache (`favicons.ts`: `loadFavicon`, `knownFavicon`, `FALLBACK_ICON`, `originOf`,
+  also read by core's message editor), `linksClient`.

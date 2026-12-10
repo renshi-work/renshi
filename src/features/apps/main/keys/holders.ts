@@ -1,0 +1,188 @@
+import { cpSync, existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { type AppHolder, type AppManifest, type AppPreviewState, type AppSource, type AppInstallation, appHolder, holderById, isOptionalKey, isPreviewHolder, isSecretKey, frozenKeyHosts, manifestKeyHosts, previewSource } from '../../shared'
+import { readManifest } from '../build/compile'
+import { DB_FILE } from '../data/data'
+import { userData } from '../electron'
+import { applySettingsAction, appsHost, getSettings } from '../host'
+import type { FetchScope } from '../server/fetch'
+import { appDir } from '../sharing/folders'
+
+/**
+ * Whose keys and connector: an installation's, or a preview's own (`AppHolder`), and where an app's files and data
+ * are. A leaf of the feature's main side: the keys, the connector and the runtime all read it.
+ */
+
+/** Each installation's data (its SQLite database, its server's files); an app's preview in a session has its own. */
+export function appDataDir(source: AppSource): string {
+  const root = join(userData(), 'app-data')
+  if (source.kind === 'installation') {
+    if (!/^[\w-]+$/.test(source.installationId)) throw new Error('Not an installation id.')
+    return join(root, source.installationId)
+  }
+  const dir = join(root, `preview-${source.sessionId}--${source.artifactId}`.replace(/[^\w.-]/g, '_'))
+  adoptLegacyPreviewData(source, dir)
+  return dir
+}
+
+export const installation = (id: string): AppInstallation | undefined => getSettings().apps.find((a) => a.id === id)
+
+export function appFolder(source: AppSource): string {
+  if (source.kind === 'artifact') {
+    return appsHost().artifactFolder(source.sessionId, source.artifactId)
+  }
+  const found = installation(source.installationId)
+  if (!found) throw new Error('This app is not installed any more.')
+  return appDir(found.app)
+}
+
+// ---- whose keys and connector: an installation's, or a preview's own -----------------------------
+
+/**
+ * Keys (manifest `keys`), by `<holder id>:<name>`: an installation's id, or a preview's (`artifact:<session>:<artifact>`)
+ * for a key entered while the app was being built, until its first Install moves it.
+ */
+export const keyStore = {
+  get: (id: string) => appsHost().secrets.get(id),
+  set: (id: string, secret: string | null) => appsHost().secrets.set(id, secret),
+  ids: () => appsHost().secrets.ids(),
+  prune: (keep: (id: string) => boolean) => appsHost().secrets.prune(keep)
+}
+
+/** What holds a source's keys and connector now: its installation, the one made from a preview, else the preview. */
+export const sourceHolder = (source: AppSource): AppHolder | undefined => appHolder(getSettings(), source)
+export const holder = (id: string): AppHolder | undefined => holderById(getSettings(), id)
+
+/** An installed app's manifest. */
+export const appManifest = (appId: string): AppManifest => readManifest(appDir(appId))
+
+/** Where a holder's app files are: the installed app's folder, or the preview's artifact. */
+export function holderFolder(id: string): string {
+  const source = previewSource(id)
+  if (source) return appFolder(source)
+  const found = installation(id)
+  if (!found) throw new Error('This app is not installed any more.')
+  return appDir(found.app)
+}
+
+/** A holder's manifest; undefined when its files cannot be read (a deleted artifact, a broken manifest). */
+export function holderManifest(id: string): AppManifest | undefined {
+  try {
+    return readManifest(holderFolder(id))
+  } catch {
+    return undefined
+  }
+}
+
+/** A holder's name: the installation's ("Linear · Globex"), or the app's for a preview ("Sentry triage"). */
+export const holderName = (id: string): string => installation(id)?.name ?? holderManifest(id)?.name ?? 'The app'
+
+/**
+ * Whether a saved key (`<holder id>:<NAME>`) is one its app still asks for: the holder is there and its manifest now
+ * names the key. One an update dropped, or of an uninstalled app or deleted preview, is not.
+ */
+export function keyInUse(id: string): boolean {
+  const at = id.lastIndexOf(':')
+  if (at <= 0) return false
+  const name = id.slice(at + 1)
+  return !!holderManifest(id.slice(0, at))?.keys?.some((k) => k.name === name)
+}
+
+/** Saves a holder's keys, checks and connector: an installation through `app.save`, a preview through `app.preview.save`. */
+export function saveHolder(id: string, patch: Pick<AppHolder, 'keys' | 'keyValues' | 'keyChecks' | 'keyHosts' | 'connector'>) {
+  if (isPreviewHolder(id)) {
+    const before = getSettings().appPreviews?.[id]
+    const source = previewSource(id)!
+    const next: AppPreviewState = { ...before, sessionId: source.sessionId, artifactId: source.artifactId, ...patch }
+    applySettingsAction({ type: 'app.preview.save', id, preview: next })
+    return
+  }
+  const found = installation(id)
+  if (!found) throw new Error('This app is not installed any more.')
+  applySettingsAction({ type: 'app.save', installation: { ...found, ...patch } })
+}
+
+/** A key a holder has: a plain one is in its settings, a secret one in the keychain. */
+export const savedKey = (found: AppHolder | undefined, name: string): string | undefined =>
+  found?.keys?.includes(name) ? (found.keyValues?.[name] ?? keyStore.get(`${found.id}:${name}`)) : undefined
+
+/**
+ * Where a holder's secret keys may go, frozen (`frozenKeyHosts`). A holder with keys from before they were frozen gets
+ * them derived once from its current manifest and saved.
+ */
+export function keyHostsOf(found: AppHolder, manifest: AppManifest | undefined, name: string): string[] {
+  const frozen = frozenKeyHosts(found, manifest, name)
+  if (frozen) return frozen
+  if (!found.keys?.length || !manifest) return []
+  const keyHosts = manifestKeyHosts(manifest)
+  saveHolder(found.id, { keyHosts })
+  return keyHosts[name] ?? []
+}
+
+/**
+ * Which of an app's keys are secret, where each may go, which may stay empty and which fill a body (`FetchScope`). A
+ * key counts as plain only when the holder's manifest says so and its value is a plain one (or, optional, it has none).
+ */
+export function keyRules(found: AppHolder | undefined, manifest: AppManifest | undefined): Required<Pick<FetchScope, 'secret' | 'hosts' | 'optional' | 'inBody'>> {
+  const def = (name: string) => manifest?.keys?.find((k) => k.name === name)
+  return {
+    secret: (name) => {
+      const d = def(name)
+      return !(d && !isSecretKey(d) && (found?.keyValues?.[name] !== undefined || (isOptionalKey(d) && savedKey(found, name) === undefined)))
+    },
+    hosts: (name) => (found ? keyHostsOf(found, manifest, name) : []),
+    optional: (name) => {
+      const d = def(name)
+      return !!d && isOptionalKey(d)
+    },
+    inBody: (name) => !!def(name)?.inBody
+  }
+}
+
+/** A holder's keys with their rules, read again at each use. */
+function scopeOf(found: () => AppHolder | undefined): FetchScope {
+  const rules = () => {
+    const current = found()
+    return keyRules(current, current && holderManifest(current.id))
+  }
+  return {
+    key: (name) => savedKey(found(), name),
+    secret: (name) => rules().secret(name),
+    hosts: (name) => rules().hosts(name),
+    optional: (name) => rules().optional(name),
+    inBody: (name) => rules().inBody(name)
+  }
+}
+
+/**
+ * Whose keys an app's requests use: its installation's; a preview's, the installation made from it, else its own.
+ * Resolved at each request, so a key entered (or an Install) after the app loaded counts at once.
+ */
+export const fetchScope = (source: AppSource): FetchScope => scopeOf(() => sourceHolder(source))
+
+/** A holder's own keys, for its connector's headers (a holder id names exactly whose). */
+export const holderScope = (holderId: string): FetchScope => scopeOf(() => holder(holderId))
+
+/** The keys a holder has, by name. */
+export const appKeys = (holderId: string): string[] => {
+  const found = holder(holderId)
+  return (found?.keys ?? []).filter((name) => savedKey(found, name))
+}
+
+// ---- the POC's previews ------------------------------------------------------------------------
+
+const adoptedPreviews = new Set<string>()
+/** The POC's database of a preview (and its server's files), copied into its data folder the first time. */
+function adoptLegacyPreviewData({ sessionId, artifactId }: Extract<AppSource, { kind: 'artifact' }>, to: string) {
+  if (adoptedPreviews.has(to)) return
+  adoptedPreviews.add(to)
+  if (existsSync(join(to, DB_FILE))) return
+  const from = join(userData(), 'inbox-view-data', `${sessionId}--${artifactId}`.replace(/[^\w.-]/g, '_'))
+  const files = ['', '-wal', '-shm'].map((suffix) => [`${from}.sqlite${suffix}`, join(to, `${DB_FILE}${suffix}`)] as const)
+  const folder = `${from}-files`
+  if (!existsSync(files[0][0]) && !existsSync(folder)) return
+  mkdirSync(to, { recursive: true })
+  for (const [src, dest] of files) if (existsSync(src)) cpSync(src, dest)
+  if (existsSync(folder)) cpSync(folder, join(to, 'files'), { recursive: true })
+}
+

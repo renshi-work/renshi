@@ -1,0 +1,296 @@
+import { memo, useMemo, type ReactNode } from 'react'
+import type { TranscriptItem } from '../../../../shared/core/transcript'
+import type { ChatId } from '../../../../shared/core/ids'
+import type { ChatBranch } from '../../../../shared/core/sessions'
+import { attachableTitle } from '@/attachables'
+import { MessageActionMenu, MessageActionRow, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
+import { Button } from '@renshi/design/components/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
+import { MessageScrollerItem } from '@renshi/design/components/message-scroller'
+import { AppMark } from '@/components/AppMark'
+import { AssistantMessage, Notice, UserMessage } from '@/chat/transcript/TranscriptItems'
+import { TurnFold } from '@/chat/transcript/TurnFold'
+import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
+import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
+import { groupTurns, turnFolds, type Turn, type UserItem } from '@/chat/transcript/transcript'
+import { useChatItems } from '@/store/sessions/hooks'
+import { cn } from '@/lib/utils'
+
+interface QuickPrompt {
+  label: string
+  prompt: string
+}
+
+/** What the thread's actions ask of the chat (copying is the thread's own). */
+export type TranscriptAction =
+  | { kind: 'edit'; item: UserItem }
+  /** "New chat from here": the conversation up to and including this item. */
+  | { kind: 'branch'; itemId: string }
+  | { kind: 'retry'; itemId: string }
+
+/** What `turnBlocks` draws with: the chat's place and its stable callbacks. */
+interface BlockContext {
+  /** Scopes the answers' `data-answer` (a branched chat holds items of the same ids). */
+  chatId: ChatId
+  sessionId: string
+  cwd: string
+  onOpenInApp?: (href: string) => void
+  onOpenArtifact: (artifactId: string) => void
+  onAction: (action: TranscriptAction) => void
+}
+
+/**
+ * A chat's thread inside its scroller: the turns' blocks, the empty state before the first message, and the working
+ * line. It reads the chat's items itself and `ChatView` does not, so a streamed item re-renders this and the live turn
+ * only (finished turns keep their objects, `groupTurns`' cache, and their memoized rows skip). Memoized, with stable
+ * callbacks from `ChatView`: typing re-renders the composer only.
+ */
+export const TranscriptView = memo(function TranscriptView({
+  chatId,
+  sessionId,
+  cwd,
+  running,
+  waiting,
+  onOpenInApp,
+  onOpenArtifact,
+  greeting,
+  quickPrompts,
+  browserHint,
+  onQuickPrompt,
+  onAction,
+  branch,
+  onShowChat
+}: {
+  /** The chat whose items this reads (the composer beside it does not). */
+  chatId: ChatId
+  sessionId: string
+  cwd: string
+  running: boolean
+  /** The agent waits on the user (an approval or questions): no working line. */
+  waiting: boolean
+  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser. Stable. */
+  onOpenInApp?: (href: string) => void
+  /** Stable. */
+  onOpenArtifact: (artifactId: string) => void
+  /** The empty state's title. */
+  greeting: string
+  quickPrompts: QuickPrompt[]
+  /** The profile has the browser: the empty state says the user can use it too. */
+  browserHint: boolean
+  /** Stable. */
+  onQuickPrompt: (prompt: string) => void
+  /** Edit, New chat from here, Retry. Stable. */
+  onAction: (action: TranscriptAction) => void
+  /** The chat was made from another one: its first items came from there (dimmed, the marker after them). */
+  branch?: ChatBranch
+  /** Shows a chat of the session (the marker's link). Stable. */
+  onShowChat: (chatId: ChatId) => void
+}) {
+  const items = useChatItems(chatId)
+  const turns = useMemo(() => groupTurns(items, running), [items, running])
+  const ctx = useMemo<BlockContext>(() => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction }), [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction])
+  // The turns copied from the chat it was branched from: every item among its first `branch.items`.
+  const copied = useMemo(() => new Set(branch ? items.slice(0, branch.items).map((i) => i.id) : []), [branch, items])
+  const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
+  return (
+    <>
+      {turns.length === 0 && (
+        <MessageScrollerItem className="my-auto">
+          <Empty className="animate-in border-none p-0 duration-500 fade-in slide-in-from-bottom-2">
+            <EmptyHeader>
+              <EmptyMedia>
+                <AppMark className="size-8" />
+              </EmptyMedia>
+              <EmptyTitle className="text-base">{greeting}</EmptyTitle>
+              <EmptyDescription>
+                {quickPrompts.length ? 'Describe what you need, or start from one of these.' : 'Describe what you need.'}
+                {browserHint && ' You can use the browser yourself at any time, for example to sign in.'}
+                {' The agent is AI and can make mistakes, so check its work.'}
+              </EmptyDescription>
+            </EmptyHeader>
+            {quickPrompts.length > 0 && (
+              <EmptyContent>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {quickPrompts.map((q) => (
+                    <Button key={q.label} variant="outline" size="sm" className="rounded-full" onClick={() => onQuickPrompt(q.prompt)}>
+                      {q.label}
+                    </Button>
+                  ))}
+                </div>
+              </EmptyContent>
+            )}
+          </Empty>
+        </MessageScrollerItem>
+      )}
+      {turns.flatMap((turn, index) => [
+        ...turnBlocks(turn, ctx).map((block) => (
+          <MessageScrollerItem key={block.key} messageId={block.key} scrollAnchor={block.anchor} className={cn(index <= lastCopied && 'opacity-60')}>
+            {block.node}
+          </MessageScrollerItem>
+        )),
+        ...(branch && index === lastCopied
+          ? [
+              <MessageScrollerItem key="branch-marker">
+                <BranchMarker branch={branch} onShowChat={onShowChat} />
+              </MessageScrollerItem>
+            ]
+          : [])
+      ])}
+      {running && !waiting && (
+        <MessageScrollerItem>
+          <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />
+        </MessageScrollerItem>
+      )}
+    </>
+  )
+})
+
+/** "Branched from ‹chat›" between the copied turns and the chat's own; the name shows that chat. */
+function BranchMarker({ branch, onShowChat }: { branch: ChatBranch; onShowChat: (chatId: ChatId) => void }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-1 text-xs text-muted-foreground">
+      <span className="h-px w-7 bg-border" />
+      <span>
+        Branched from{' '}
+        <button
+          type="button"
+          className="rounded-sm text-foreground underline decoration-border underline-offset-3 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+          onClick={() => onShowChat(branch.from)}
+        >
+          {branch.fromName}
+        </button>
+      </span>
+      <span className="h-px w-7 bg-border" />
+    </div>
+  )
+}
+
+/** A user message as words, its attachments as their titles where they were ("check [login.png] again"). */
+function userMessageText(item: UserItem): string {
+  const title = (id: string) => {
+    const a = item.artifacts?.find((x) => x.id === id)
+    return a ? `[${attachableTitle(a)}]` : ''
+  }
+  if (!item.parts) return [item.text, ...(item.artifacts ?? []).map((a) => `[${attachableTitle(a)}]`)].filter(Boolean).join(' ')
+  const inline = new Set(item.parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
+  const after = (item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ` [${attachableTitle(a)}]`)
+  return [...item.parts.map((p) => ('text' in p ? p.text : title(p.artifactId))), ...after].join('').trim()
+}
+
+/** The rendered answer of a turn (its blocks carry `data-answer`), for a rich editor to paste formatted. */
+function answerHtml(key: string): string | undefined {
+  const blocks = [...document.querySelectorAll<HTMLElement>(`[data-answer="${CSS.escape(key)}"]`)]
+  return blocks.length ? blocks.map((b) => b.innerHTML).join('') : undefined
+}
+
+function renderItem(
+  sessionId: string,
+  item: TranscriptItem,
+  onOpenInApp: ((href: string) => void) | undefined,
+  onOpenArtifact: (artifactId: string) => void
+) {
+  switch (item.kind) {
+    case 'user':
+      return (
+        <UserMessage
+          itemId={item.id}
+          sessionId={sessionId}
+          text={item.text}
+          parts={item.parts}
+          artifacts={item.artifacts}
+          onOpenArtifact={onOpenArtifact}
+          onOpenInApp={onOpenInApp}
+        />
+      )
+    case 'assistant':
+      return <AssistantMessage itemId={item.id} text={item.text} onOpenInApp={onOpenInApp} />
+    case 'notice':
+      return <Notice level={item.level} text={item.text} />
+    // Tool calls are rows of a turn's timeline (`TurnTimeline`); a turn's end is never shown.
+    case 'tool':
+    case 'turn-end':
+      return null
+  }
+}
+
+/**
+ * The blocks a turn shows, each its own scroller item: the user's message, what the agent said before its first call,
+ * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
+ * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
+ * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
+ */
+function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
+  const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction } = ctx
+  const answerKey = `${chatId}:${turn.id}`
+  const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
+  const { user } = turn
+  if (user) {
+    const actions: MessageAction[] = [
+      { kind: 'copy', label: 'Copy', run: () => copyText(userMessageText(user)) },
+      { kind: 'edit', label: 'Edit', run: () => onAction({ kind: 'edit', item: user }) }
+    ]
+    blocks.push({
+      key: user.id,
+      anchor: true,
+      node: (
+        <div className="group/message flex flex-col gap-1">
+          <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenInApp, onOpenArtifact)}</MessageActionMenu>
+          <MessageActionRow actions={actions} align="end" />
+        </div>
+      )
+    })
+  }
+  for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
+  if (turn.body.length) {
+    blocks.push({
+      key: `${turn.id}:work`,
+      node: turnFolds(turn) ? (
+        <TurnFold turn={turn} cwd={cwd} onOpenInApp={onOpenInApp} />
+      ) : (
+        <TurnTimeline entries={turn.body} cwd={cwd} onOpenInApp={onOpenInApp} />
+      )
+    })
+  }
+  for (const item of turn.errors) {
+    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.text) }]
+    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
+  }
+  const actions = turnActions(turn, answerKey, onAction)
+  const answerActions = actions.filter((a) => a.kind !== 'retry')
+  for (const item of turn.answer) {
+    blocks.push({
+      key: item.id,
+      node: (
+        <MessageActionMenu actions={answerActions}>
+          <div data-answer={answerKey}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</div>
+        </MessageActionMenu>
+      )
+    })
+  }
+  const last = blocks.at(-1)
+  if (last && actions.length && last.key !== user?.id) {
+    last.node = (
+      <div className="group/message flex flex-col gap-1">
+        {last.node}
+        <MessageActionRow actions={actions} />
+      </div>
+    )
+  }
+  return blocks
+}
+
+/**
+ * A finished turn's actions: Retry when it was stopped or failed (its message again, as a new turn; a normal answer
+ * has none: the agent already changed files and pages), else Copy (its answer as Markdown, formatted for a rich editor)
+ * and New chat from here. None while it runs.
+ */
+function turnActions(turn: Turn, answerKey: string, onAction: (action: TranscriptAction) => void): MessageAction[] {
+  if (turn.live) return []
+  if (turn.end?.stopped || turn.errors.length) return turn.user ? [{ kind: 'retry', label: 'Retry', run: () => onAction({ kind: 'retry', itemId: turn.user!.id }) }] : []
+  const lastItem = turn.end ?? turn.items.at(-1)
+  const answer = turn.answer.map((a) => a.text.trim()).filter(Boolean).join('\n\n')
+  return [
+    ...(answer ? [{ kind: 'copy' as const, label: 'Copy', run: () => copyText(answer, answerHtml(answerKey)) }] : []),
+    ...(lastItem ? [{ kind: 'branch' as const, label: 'New chat from here', run: () => onAction({ kind: 'branch', itemId: lastItem.id }) }] : [])
+  ]
+}

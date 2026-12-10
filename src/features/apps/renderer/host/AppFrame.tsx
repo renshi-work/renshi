@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { AlertCircleIcon } from 'lucide-react'
+import type { NavigationType } from 'react-router'
+import { appKey, type AppSource, type AppView } from '../../shared'
+import { FRAME_CONNECT, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
+import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
+import { Skeleton } from '@renshi/design/components/skeleton'
+import { useAttachableChats } from '@/chat/use-attachable-chats'
+import { useOverlayHold } from '@/hooks/use-overlay-open'
+import { useSettings } from '@/hooks/use-settings'
+import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
+import { appsClient } from '../client'
+import { renshiProjects, renshiSessions } from '../runtime/app-runtime'
+import { openAddView, setPageTitle, setViewCount, useChatOnScreen, ViewHistory, viewHistory } from '../views/app-views'
+import { AppBar, AppLocationContext } from './AppBar'
+import { AppBarUpdate } from './AppBarUpdate'
+import type { AppHostProps } from './AppHost'
+import { AppUpdateNotice } from './AppUpdateNotice'
+import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
+import { AppFrameHost, type AppFrameHostUi } from './frame-host'
+import { FrameLinkStates, useOpenFrameLink } from './frame-links'
+import { FramePlace, pageModality } from './frame-place'
+import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
+
+const NO_VIEWS: AppView[] = []
+
+/** Renshi's theme (the `dark` class on its root), followed. */
+function useRenshiTheme(): 'dark' | 'light' {
+  return useSyncExternalStore(
+    (listener) => {
+      const observer = new MutationObserver(listener)
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+      return () => observer.disconnect()
+    },
+    () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
+  )
+}
+
+/** The text metrics the page's place inherits in Renshi (a pane's or Settings' `text-sm`): the page box takes them too. */
+function inheritedText(place: HTMLElement): FrameText {
+  const { fontSize, lineHeight, fontWeight, letterSpacing } = getComputedStyle(place)
+  return { fontSize, lineHeight, fontWeight, letterSpacing }
+}
+
+type Build = FrameBuildInfo
+
+const sameBuild = (a: Build | null, b: Build) =>
+  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error
+
+interface Mounted {
+  place: FramePlace
+  frame: PageFrame
+}
+
+/** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
+function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; builtIn?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
+  const host = new AppFrameHost(start.source, port, start.ui, start.builtIn)
+  shown.place.host = host
+  const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
+  host.start({
+    build: { build: start.build.built, uses: start.build.uses, history: start.history.initial() },
+    state: { ...start.state, hidden: false },
+    embedded: start.embedded,
+    geometry,
+    pointer: document.documentElement.hasAttribute('data-pointer')
+  })
+  return host
+}
+
+/**
+ * An app's page in its own `renshi-app://` frame (docs/adr/0007), with the same props and the same look as `AppHost`'s
+ * page in Renshi's frame: Renshi's row (`AppBar`) and the view's history stay here, the page runs in the frame, which
+ * `FramePlace` keeps on the page's place (G1), lifts over the window for its overlays and relays keys, focus and drags for.
+ * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
+ * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
+ */
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, inScroller = false }: AppHostProps) {
+  const key = appKey(source)
+  const sourceKey = JSON.stringify(source)
+  const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
+  const embedded = !!onLeave
+  const row = embedded ? { hidden: true } : bar
+  const [own] = useState(() => new ViewHistory(path))
+  const history = slot ? viewHistory(slot, path) : own
+  const moves = useSyncExternalStore(history.subscribe, history.snapshot)
+  const [build, setBuild] = useState<Build | null>(null)
+  const [rendered, setRendered] = useState(false)
+  const [started, setStarted] = useState(false)
+  const [popup, setPopup] = useState(false)
+  // While the page's dialog, menu or popover is open, a session browser steps aside as for Renshi's own.
+  useOverlayHold(popup)
+  const [links, setLinks] = useState<string[]>([])
+  const opener = useOpenFrameLink()
+  const placeRef = useRef<HTMLDivElement>(null)
+  const mount = useRef<Mounted | null>(null)
+  const host = () => mount.current?.place.host ?? null
+
+  // ---- what the page reads of Renshi (FrameState), pushed when it changes
+  const sessions = useSyncExternalStore(renshiSessions.subscribe, renshiSessions.get)
+  const projects = useSyncExternalStore(renshiProjects.subscribe, renshiProjects.get)
+  const settings = useSettings()
+  const views = (source.kind === 'installation' && settings.apps.find((a) => a.id === source.installationId)?.views) || NO_VIEWS
+  const chats = useAttachableChats()
+  const chatOnScreen = useChatOnScreen() !== null
+  const theme = useRenshiTheme()
+  const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
+  const [text, setText] = useState<FrameText>()
+  useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, theme, text }
+  const pushed = useRef<Record<string, string>>({})
+
+  // The latest props and helpers, for the page's ops (they arrive any time).
+  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state })
+  useLayoutEffect(() => {
+    latest.current = { onCount, onPath, onLeave, slot, opener, state }
+  })
+  /** The page's start: what it reads of Renshi now, remembered as pushed. */
+  const startState = (place: HTMLElement) => {
+    const now = { ...latest.current.state, text: inheritedText(place) }
+    pushed.current = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, JSON.stringify(v)]))
+    return now
+  }
+  const sent = useRef<string>(undefined)
+
+  const ui = useMemo<AppFrameHostUi>(
+    () => ({
+      onRendered: () => setRendered(true),
+      onLocation: (at, type, to) => {
+        history.visit(at, type as NavigationType, to)
+        latest.current.onPath?.(to)
+      },
+      onLeave: (to) => latest.current.onLeave?.(to),
+      onCount: (count) => {
+        const { onCount: own, slot: view } = latest.current
+        if (own) own(count)
+        else if (view) setViewCount(view, count)
+      },
+      onTitle: (title) => latest.current.slot && setPageTitle(latest.current.slot, title),
+      onAddView: (draft) => latest.current.slot && openAddView(latest.current.slot, draft),
+      windowRect: (rect) => mount.current?.place.windowRect(rect),
+      grantFocus: () => mount.current?.place.grantFocus() ?? false,
+      userActed: () => mount.current?.place.userActed() ?? false,
+      onOverlay: (overlay) => mount.current?.place.setOverlay(overlay),
+      onHeight: (height) => mount.current?.place.setHeight(height),
+      onKey: (pressed) => mount.current?.place.key(pressed),
+      onModality: pageModality,
+      onDrag: (drag) => mount.current?.place.drag(drag),
+      onDragIn: (effect) => {
+        if (mount.current) mount.current.place.inEffect = effect
+      },
+      onLink: (href, watch) => setLinks((before) => (watch ? (before.includes(href) ? before : [...before, href]) : before.filter((h) => h !== href))),
+      onOpenLink: (href, rect) => {
+        const at = mount.current?.place.windowRect(rect)
+        if (at) latest.current.opener.open(href, at)
+      }
+    }),
+    [history]
+  )
+
+  // ---- the frame in its place: a spare moved in, else a new one. Kept while an <Activity> hides it.
+  useLayoutEffect(() => {
+    const place = placeRef.current!
+    if (!mount.current) {
+      const app = JSON.parse(sourceKey) as AppSource
+      const frame = adopt(takeSpare(app, version) ?? pageFrame(app), place)
+      mount.current = { frame, place: new FramePlace(place, frame.element, inScroller, setPopup) }
+      mount.current.place.sync(true)
+      // A prepared spare starts now, on the build it loaded: the page shows in the next frames.
+      const ready = frame.prepared
+      if (ready) {
+        frame.element.title = ready.build.name ?? ''
+        sent.current = ready.build.built
+        startFrame(mount.current, ready.port, { source: app, ui, builtIn, build: ready.build, history, embedded, state: startState(place) })
+        setBuild(ready.build)
+        setStarted(true)
+      }
+    } else {
+      mount.current.place.show()
+      mount.current.place.host?.push({ hidden: false })
+    }
+    const shown = mount.current
+    return () => {
+      shown.place.hide()
+      shown.place.host?.push({ hidden: true })
+      // Hidden by an <Activity>, the place stays in the document; gone, the frame goes with it.
+      setTimeout(() => {
+        if (place.isConnected) return
+        shown.place.dispose()
+        if (mount.current === shown) mount.current = null
+      })
+    }
+    // One frame per app (AppHost keys AppFrame by it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ---- the build (main keeps it: the frame's app.js is the one the window got). Asked also for a prepared spare:
+  // the same code keeps its address (frame-builds.ts), so the running page goes on; changed code replaces it.
+  const asked = useRef<string>(undefined)
+  useEffect(() => {
+    const at = `${key}@${version}`
+    // Shown again after an <Activity> hid it: the build it runs stays.
+    if (asked.current === at) return
+    let live = true
+    const got = (next: Build) => {
+      // check_app's report: the page never ran.
+      if (next.error) appsClient.report(key, { at: Date.now(), settled: true, errors: [next.error], requests: [] })
+      setBuild((before) => (sameBuild(before, next) ? before : next))
+    }
+    appsClient.build(JSON.parse(sourceKey) as AppSource).then(
+      (made) => {
+        if (!live) return
+        asked.current = at
+        got(frameBuildInfo(key, version, made))
+      },
+      (err: unknown) => {
+        if (!live) return
+        asked.current = at
+        got({ built: at, error: errorMessage(err), uses: [] })
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [key, version, sourceKey])
+
+  // ---- connect the frame once it is loaded and the build is there; a later build goes to the running page
+  useEffect(() => {
+    const shown = mount.current
+    if (!build || build.error || !shown) return
+    shown.frame.element.title = build.name ?? ''
+    const running = shown.place.host
+    if (running) {
+      if (sent.current !== build.built) running.build({ build: build.built, uses: build.uses, history: history.initial() })
+      sent.current = build.built
+      return
+    }
+    let live = true
+    void (async () => {
+      const origin = await shown.frame.origin
+      await shown.frame.loaded
+      if (!live || shown.place.host || !shown.frame.element.contentWindow) return
+      const channel = new MessageChannel()
+      shown.frame.element.contentWindow.postMessage({ type: FRAME_CONNECT }, origin, [channel.port2])
+      sent.current = build.built
+      startFrame(shown, channel.port1, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build, history, embedded, state: startState(shown.place.place) })
+      setStarted(true)
+    })().catch((err: unknown) => live && setBuild({ built: build.built, error: errorMessage(err), uses: [] }))
+    return () => {
+      live = false
+    }
+  }, [build, history, sourceKey, builtIn, embedded, ui])
+
+  // Renshi's state as it changes (each field only when it did).
+  useEffect(() => {
+    const running = host()
+    if (!started || !running) return
+    const changed: Partial<FrameState> = {}
+    for (const [name, value] of Object.entries(state) as [keyof typeof state, unknown][]) {
+      const json = JSON.stringify(value)
+      if (pushed.current[name] === json) continue
+      pushed.current[name] = json
+      ;(changed as Record<string, unknown>)[name] = value
+    }
+    if (changed.theme && mount.current) mount.current.frame.element.style.colorScheme = changed.theme
+    if (Object.keys(changed).length) running.push(changed)
+  })
+
+  // Renshi's row moves the page's router; embedded, the place chooses the page.
+  useEffect(() => {
+    if (!started) return
+    return history.attach((to) => host()?.navigate(to))
+  }, [started, history])
+  useEffect(() => {
+    if (embedded && started && history.snapshot().path !== path) host()?.navigate(path, true)
+  }, [embedded, started, path, history])
+
+  const send = useCallback((href: string, linkState: FrameLinkState | null) => host()?.post({ type: 'link', href, state: linkState }), [])
+  const here = useMemo(() => ({ path: moves.path, go: (delta: number) => host()?.navigate(delta) }), [moves.path])
+  const home = row.home ?? path
+  const failed = build?.error !== undefined
+
+  return (
+    // The page's place under Renshi's row, as AppHost's: the whole pane, clipped.
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+      <AppLocationContext.Provider value={here}>
+        {!row.hidden && !failed && (
+          <AppBar
+            // Laid out from the start (the page's place doesn't move when it shows), seen with the page.
+            className={cn(!rendered && 'invisible')}
+            icon={build?.icon}
+            appName={build?.name ?? ''}
+            title={row.title || build?.name || ''}
+            subtitle={row.subtitle}
+            atHome={history.shows(home)}
+            onHome={() => history.goTo(home)}
+            canBack={moves.back}
+            canForward={moves.forward}
+            onReload={() => host()?.reload()}
+            actions={
+              <>
+                {row.actions}
+                {source.kind === 'installation' && <AppBarUpdate installationId={source.installationId} />}
+              </>
+            }
+            menu={row.menu}
+            leading={row.leading}
+            trailing={row.trailing}
+            chrome={row.chrome}
+            named={row.named}
+          />
+        )}
+        {build?.updateError && !row.hidden && source.kind === 'installation' && (
+          <div className={cn(!rendered && 'invisible')}>
+            <AppUpdateNotice installationId={source.installationId} error={build.updateError} />
+          </div>
+        )}
+      </AppLocationContext.Provider>
+      {/* P: the iframe goes here (FramePlace), pulled out to the window's size, the page box back on P. */}
+      <div ref={placeRef} className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', failed && 'hidden')} />
+      {!rendered && !failed && (
+        <div className="absolute inset-0 flex flex-col gap-3 p-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      )}
+      {failed && (
+        <div className="p-4">
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertTitle>{build.name ? `“${build.name}” does not run` : 'This app does not run'}</AlertTitle>
+            <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{build.error}</AlertDescription>
+          </Alert>
+        </div>
+      )}
+      <FrameLinkStates hrefs={links} send={send} />
+      {opener.popover}
+    </div>
+  )
+}

@@ -1,0 +1,41 @@
+/** The apps feature in the renderer: what the rest of the renderer may use (see ../CLAUDE.md). */
+
+// Registrations: the app-item Attachable kind, Settings → Apps, the views' workspace tabs, the Notifications screen's parts.
+export { appItemRendererKind } from './items/kind'
+export { appsSettingsGroup } from './settings'
+export { appViewTabs } from './views/tab'
+export { notificationsApps } from './notifications'
+
+// What core hands the apps (App, main.tsx): Renshi's sessions, projects and actions, the chat on screen, `@renshi/app`'s api.
+export { setViewActions, setViewProjects, setViewSessions } from './runtime/app-runtime'
+export { appViewActions, setAppViewActions, setChatOnScreen, type AppOpenedFrom } from './views/app-views'
+
+// The host and the views (App's screens, the sidebar, SessionView).
+export { AppHost } from './host/AppHost'
+export { useSpareAppFrames } from './host/spare-frames'
+export { AddAsViewButton } from './views/AddAsViewButton'
+export { AppViewHost } from './views/AppViewHost'
+export { AppViewMenuItems } from './views/AppViewMenuItems'
+export { AppViewBarButton } from './views/AppViewBarButton'
+export { AppViewLogo } from './views/AppViewLogo'
+export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type ViewRowDrag } from './views/app-views'
+
+// Starting a session on an app's items, dragging them to the composer.
+export { likelyFirst, rememberStartProject } from './items/start-session'
+export { useStartSessionPicker } from './items/use-start-session-picker'
+export { BUILD_APP_SKILL, appKeyState, draggedAppObject, isAppFolder, keyRefusedLine, keyWithArticle } from './apps'
+
+// Keys (the composer's card) and an app being built (the Artifacts tab).
+export { AppKeyFields, keyHostsLine } from './install/AppKeyFields'
+export { AppKeyLine } from './install/AppKeyLine'
+export { AppDataLine } from './install/AppDataLine'
+export { AppPreview } from './install/AppPreview'
+export { PreviewLinkChip } from './install/PreviewLinkChip'
+export { ChangeAppKeyDialog } from './install/ChangeAppKeyDialog'
+export { InstallAppButton } from './install/InstallAppButton'
+export { useAppInstallStatus } from './install/use-app-install-status'
+export { useAppKeys } from './install/use-app-keys'
+export { usePreviewApp } from './install/use-preview-app'
+export { ShareAppDialog } from './sharing/ShareAppDialog'
+export { useApp } from './use-apps'
+export { appsClient } from './client'

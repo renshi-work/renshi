@@ -1,0 +1,163 @@
+import type { ProviderId } from '../../../shared/core/agents'
+import type { NotificationAlerts } from '../../notifications/shared'
+import {
+  type AppInstallation,
+  type AppPreviewState,
+  type AppRepository,
+  type AppAction,
+  type AppsSettingsPart as Settings,
+  type AppView,
+  type ConnectorAccess,
+  type ConnectorUse,
+  isPreviewHolder,
+  previewSource
+} from '../shared'
+
+/** The apps' settings rules (the `app.*` actions, dispatched by core's `applySettingsAction`): installations and views. Files are the rest of main's to manage. */
+
+/** Applies one `app.*` action to the settings: the part that changes. */
+export function appSettingsPatch(settings: Settings, action: AppAction): Partial<Settings> {
+  switch (action.type) {
+    case 'app.save':
+      return saveApp(settings, action.installation)
+    case 'app.rename':
+      return renameApp(settings, action.installation, action.name)
+    case 'app.remove':
+      return removeApp(settings, action.id)
+    case 'app.view.save':
+      return saveAppView(settings, action.installation, action.view)
+    case 'app.view.remove':
+      return removeAppView(settings, action.installation, action.view)
+    case 'app.view.order':
+      return orderAppViews(settings, action.views)
+    case 'app.connector.access':
+      return connectorAccess(settings, action.installation, action.access)
+    case 'app.connector.agent':
+      return connectorAgent(settings, action.installation, action.provider, action.use)
+    case 'app.connector.seen':
+      return connectorSeen(settings, action.installation)
+    case 'app.preview.save':
+      return savePreview(settings, action.id, action.preview)
+    case 'app.preview.alerts':
+      return previewAlerts(settings, action.id, action.kind, action.patch)
+    case 'app.move':
+      return moveApp(settings, action.from, action.to)
+    case 'app.repository.save':
+      return saveRepository(settings, action.repository)
+    case 'app.repository.remove':
+      return removeRepository(settings, action.id)
+  }
+}
+
+export function saveApp(settings: Settings, installation: AppInstallation): Partial<Settings> {
+  if (!installation.name.trim()) throw new Error('Give the installation a name.')
+  if (!/^[\w.-]+\/[\w.-]+$/.test(installation.app)) throw new Error(`Not an app id: "${installation.app}".`)
+  const clean: AppInstallation = {
+    ...installation,
+    name: installation.name.trim(),
+    views: installation.views.map((v) => ({ ...v, name: v.name.trim() || installation.name.trim(), path: v.path.startsWith('/') ? v.path : `/${v.path}` }))
+  }
+  const exists = settings.apps.some((a) => a.id === clean.id)
+  return { apps: exists ? settings.apps.map((a) => (a.id === clean.id ? clean : a)) : [...settings.apps, clean] }
+}
+
+/** A new name, nothing else: a rename never carries keys, nor what a stale copy of the installation said about them. */
+export function renameApp(settings: Settings, id: string, name: string): Partial<Settings> {
+  const found = settings.apps.find((a) => a.id === id)
+  if (!found) throw new Error('This app is not installed any more.')
+  return saveApp(settings, { ...found, name })
+}
+
+export function removeApp(settings: Settings, id: string): Partial<Settings> {
+  return { apps: settings.apps.filter((a) => a.id !== id) }
+}
+
+export function removeAppView(settings: Settings, installation: string, view: string): Partial<Settings> {
+  return { apps: settings.apps.map((a) => (a.id === installation ? { ...a, views: a.views.filter((v) => v.id !== view) } : a)) }
+}
+
+export function moveApp(settings: Settings, from: string, to: string): Partial<Settings> {
+  const { apps, views } = settings.notifications
+  const { [from]: alerts, ...others } = apps
+  const renamed = (id: string) => (id === from ? to : id)
+  return {
+    apps: settings.apps.map((a) => (a.app === from ? { ...a, app: to, updatedAt: Date.now() } : a)),
+    notifications: {
+      apps: alerts ? { ...others, [to]: alerts } : apps,
+      views: views.map((v) => ({
+        ...v,
+        filter: { ...v.filter, apps: v.filter.apps.map(renamed), kinds: v.filter.kinds.map((k) => k.replace(`${from}#`, `${to}#`)) }
+      }))
+    }
+  }
+}
+
+export function saveRepository(settings: Settings, repository: AppRepository): Partial<Settings> {
+  return { appRepositories: [...settings.appRepositories.filter((r) => r.id !== repository.id), repository] }
+}
+
+export const removeRepository = (settings: Settings, id: string): Partial<Settings> => ({ appRepositories: settings.appRepositories.filter((r) => r.id !== id) })
+
+/** Keeps the ids of views that exist, once each. */
+export function orderAppViews(settings: Settings, views: string[]): Partial<Settings> {
+  const known = new Set(settings.apps.flatMap((a) => a.views.map((v) => v.id)))
+  return { viewOrder: [...new Set(views)].filter((id) => known.has(id)) }
+}
+
+export function saveAppView(settings: Settings, installation: string, view: AppView): Partial<Settings> {
+  const found = settings.apps.find((a) => a.id === installation)
+  if (!found) throw new Error('This app is not installed any more.')
+  const exists = found.views.some((v) => v.id === view.id)
+  return saveApp(settings, { ...found, views: exists ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })
+}
+
+/** A preview's own keys and connector (`id` = its holder id); null forgets it (its first Install moved them). */
+export function savePreview(settings: Settings, id: string, preview: AppPreviewState | null): Partial<Settings> {
+  const source = previewSource(id)
+  if (!source) throw new Error(`Not a preview: "${id}".`)
+  const rest = Object.fromEntries(Object.entries(settings.appPreviews ?? {}).filter(([key]) => key !== id))
+  if (!preview) return { appPreviews: rest }
+  return { appPreviews: { ...rest, [id]: { ...preview, sessionId: source.sessionId, artifactId: source.artifactId } } }
+}
+
+/** A preview's Alerts tab: the same rules as Settings → Notifications (`notification.alerts`), on the preview's own set. */
+export function previewAlerts(settings: Settings, id: string, kind: string | undefined, patch: Partial<NotificationAlerts>): Partial<Settings> {
+  const source = previewSource(id)
+  if (!source) throw new Error(`Not a preview: "${id}".`)
+  const preview = settings.appPreviews?.[id] ?? { sessionId: source.sessionId, artifactId: source.artifactId }
+  const before = preview.alerts ?? {}
+  const alerts = kind ? { ...before, kinds: { ...before.kinds, [kind]: { ...before.kinds?.[kind], ...patch } } } : { ...before, ...patch }
+  return savePreview(settings, id, { ...preview, alerts })
+}
+
+/** An installation's connector, or (a preview holder id) a preview's. */
+function withConnector(settings: Settings, id: string, change: (connector: NonNullable<AppInstallation['connector']>) => AppInstallation['connector']): Partial<Settings> {
+  if (isPreviewHolder(id)) {
+    const source = previewSource(id)!
+    const preview = settings.appPreviews?.[id] ?? { sessionId: source.sessionId, artifactId: source.artifactId }
+    return savePreview(settings, id, { ...preview, connector: change(preview.connector ?? {}) })
+  }
+  const found = settings.apps.find((a) => a.id === id)
+  if (!found) throw new Error('This app is not installed any more.')
+  return saveApp(settings, { ...found, connector: change(found.connector ?? {}) })
+}
+
+const ACCESS: ConnectorAccess[] = ['allow', 'ask', 'off']
+
+/** What the agent may do with some of a connector's tools: only tools it listed, only the three choices. */
+export function connectorAccess(settings: Settings, id: string, access: Record<string, ConnectorAccess>): Partial<Settings> {
+  return withConnector(settings, id, (connector) => {
+    const known = new Set((connector.tools ?? []).map((t) => t.name))
+    const picked = Object.entries(access).filter(([name, value]) => known.has(name) && ACCESS.includes(value))
+    return { ...connector, access: { ...connector.access, ...Object.fromEntries(picked) } }
+  })
+}
+
+/** Which connector an agent uses for the installation's service. */
+export function connectorAgent(settings: Settings, id: string, provider: ProviderId, use: ConnectorUse): Partial<Settings> {
+  if (use !== 'own' && use !== 'ours') throw new Error(`Not a choice: "${use}".`)
+  return withConnector(settings, id, (connector) => ({ ...connector, agents: { ...connector.agents, [provider]: use } }))
+}
+
+export const connectorSeen = (settings: Settings, id: string): Partial<Settings> =>
+  withConnector(settings, id, (connector) => ({ ...connector, seenAt: Date.now() }))

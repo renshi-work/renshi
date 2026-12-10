@@ -1,0 +1,96 @@
+import type { AppCommand } from '../../../shared/core/commands'
+import type { BrowserId } from '../../../shared/core/ids'
+import type { WorkspaceTab } from '../../../shared/core/workspace'
+
+/** DataTransfer type of a workspace pill dragged along the session bar to reorder the pills. */
+export const WORKSPACE_PILL_DRAG_TYPE = 'application/x-renshi-workspace-pill'
+
+/** A tool of the browser toolbar a shortcut or the palette can start. */
+export type BrowserTool = 'comment' | 'screenshot' | 'record'
+
+/** The chat commands the chat pane (SessionView) runs: the menu's, and the palette's on the last answer. */
+export const CHAT_COMMANDS = ['new-chat', 'reopen-chat', 'close-chat', 'cycle-chat', 'copy-last-answer', 'branch-last-answer'] as const satisfies readonly AppCommand['type'][]
+export type ChatCommand = Extract<AppCommand, { type: (typeof CHAT_COMMANDS)[number] }>
+
+/** The menu's commands the workspace runs itself: its tabs, the list layout, the terminal, the browsers. */
+export const WORKSPACE_COMMANDS = [
+  'show-workspace-tab',
+  'toggle-list-layout',
+  'toggle-terminal',
+  'run',
+  'show-browser',
+  'new-browser-tab',
+  'toggle-devtools',
+  'close-browser-tab',
+  'cycle-browser-tab',
+  'print-page',
+  'browser-history',
+  'focus-address',
+  'bookmark-page'
+] as const satisfies readonly AppCommand['type'][]
+export type WorkspaceCommand = Extract<AppCommand, { type: (typeof WORKSPACE_COMMANDS)[number] }>
+
+export const isChatCommand = (command: { type: string }): command is ChatCommand => (CHAT_COMMANDS as readonly string[]).includes(command.type)
+export const isWorkspaceCommand = (command: { type: string }): command is WorkspaceCommand =>
+  (WORKSPACE_COMMANDS as readonly string[]).includes(command.type)
+
+/** What the workspace is asked to do: by the palette, the line under the message box, the chat pane, or a menu command. */
+export type WorkspaceRequest =
+  /** A menu command the workspace runs as it always did (`WORKSPACE_COMMANDS`). */
+  | { kind: 'command'; command: WorkspaceCommand }
+  | { kind: 'show-tab'; tab: WorkspaceTab }
+  /** Tree ↔ strip in the list tab on screen (Uploads), else in Artifacts, which it shows. */
+  | { kind: 'toggle-list-layout' }
+  /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
+  | { kind: 'open-artifact'; id: string }
+  /** A chat attachment clicked, or the artifact an agent checks: its tab, with it selected (`revealTarget`). */
+  | { kind: 'reveal'; id: string; /** What to open in a folder artifact; '' = the folder itself. */ file?: string }
+  /** The Changes tab with the commit message focused (Commit… under the message box). */
+  | { kind: 'commit' }
+  /** A browser of the session, shown, with a new tab on `url` (a link ⌘-clicked in the thread). */
+  | { kind: 'show-browser'; id: BrowserId; url?: string }
+  /** Reload the page of the browser on screen (the palette). */
+  | { kind: 'reload-browser' }
+  /** Comment, Screenshot or Record in the browser on screen, or the one looked at last (their shortcuts, the palette). */
+  | { kind: 'browser-tool'; tool: BrowserTool }
+  /** Find in page / print, in the browser on screen or the one looked at last (the palette). */
+  | { kind: 'find-in-page' }
+  | { kind: 'print-page' }
+  /** History over the page, or bookmark the page, of the browser on screen or the one looked at last (the palette). */
+  | { kind: 'browser-history' }
+  | { kind: 'bookmark-page' }
+
+/** What the chat pane is asked to do: text for the active chat's composer, or a chat command (the menu's, the palette's). */
+export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand }
+
+/** Something the app asks one session's screen to do (GLOSSARY: Session request), posted on `commands/session-channel`. */
+export type SessionRequest = WorkspaceRequest | ChatPaneRequest
+
+const LANGUAGES: Record<string, string> = {
+  ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  tsx: 'tsx',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  jsx: 'jsx',
+  json: 'json',
+  css: 'css',
+  html: 'html',
+  md: 'markdown',
+  py: 'python',
+  sql: 'sql',
+  sh: 'bash',
+  zsh: 'bash',
+  yml: 'yaml',
+  yaml: 'yaml'
+}
+
+/** Highlighter language for a file name ("text" when there is none). */
+export function languageFor(path: string): string {
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+  return LANGUAGES[ext] ?? 'text'
+}
+
+export { formatSize } from '../../../features/files/shared'

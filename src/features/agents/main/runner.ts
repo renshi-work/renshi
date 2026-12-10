@@ -1,0 +1,181 @@
+import type { McpUrls } from '../../../shared/core/app-servers'
+import type { AgentCommand, AgentItem, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../../shared/core/agents'
+import type { AgentProfile } from '../../../shared/core/profiles'
+
+/** What a runner reads of its session (core's `SessionMeta` has it). */
+export interface RunnerSession {
+  readonly id: string
+  /** The folder the agent works in: the session's separate copy or the project folder. */
+  readonly cwd: string
+}
+
+/** What a runner reads of its chat (core's `ChatMeta` has it): the agent, how it runs, the conversation to resume. */
+export interface RunnerChat {
+  readonly provider: ProviderId
+  readonly model?: string
+  readonly effort?: string
+  readonly fast?: boolean
+  readonly permissionMode: PermissionMode
+  /** `running` while a turn is on (the agent starting one by itself is told apart by it). */
+  readonly status: string
+  /** Claude session id / Codex thread id / Copilot session id: the conversation to resume. */
+  readonly providerSessionId?: string
+  readonly contextUsage?: ContextUsage
+  /** Claude Code's running totals for the conversation at its last turn (see `RunnerHost.addUsage`). */
+  readonly usageTotals?: TurnUsage & { conversation: string }
+}
+
+type ToolRow = Extract<AgentItem, { kind: 'tool' }>
+
+/**
+ * What a runner writes with `upsert`: its words, a notice, or a tool call still running. A call ends through
+ * `toolEnded` and goes on in the background through `toolInBackground`, never by sending its row again.
+ */
+export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background'> & { status: 'running' })
+
+/** How a tool call ended, as the agent reports it. */
+export interface ToolResult {
+  status: 'done' | 'error'
+  /** Without one the row keeps what it showed. */
+  output?: string
+  /** The call that started the subagent that made it: only for a call the chat never saw start. */
+  parent?: string
+  /** Its name and input, when the agent reports the whole call at its end (Codex): they replace the row's. */
+  call?: { name: string; input: unknown }
+}
+
+/** A command as a running Claude Code reports it (`supportedCommands()`): core's `fromReported` puts it in our shape. */
+export interface ReportedCommand {
+  name: string
+  description: string
+  argumentHint: string
+  builtin?: boolean
+}
+
+/**
+ * The installed apps' connectors one agent gets in a chat, and the agent's own servers to leave out of this process
+ * (the user picked the app's connector for that service). Core's apps work it out (`chatConnectors`).
+ */
+export interface RunnerConnectors {
+  /** By the name the agent knows each under, at its address on the app's ToolServer. */
+  servers: Array<{ name: string; url: string }>
+  /** `config`: Copilot's own configuration of the server, given again with no tools (that leaves it out of a chat). */
+  exclude: Array<{ name: string; config?: Record<string, unknown> }>
+}
+
+/**
+ * What a provider needs from the chat that owns it (core's `Chat` implements it). What every runner needs app-wide
+ * (settings, secrets) is the feature's `AgentsHost` (./host.ts).
+ */
+export interface RunnerHost {
+  /** The session the chat belongs to: its folder. */
+  readonly session: RunnerSession
+  /** The chat: agent, model, permissions, conversation to resume. */
+  readonly chat: RunnerChat
+  /** Local MCP endpoints for this chat: Playwright MCP on its browser view, the reporting tools, the settings tools. */
+  mcpUrls: McpUrls
+  /** The chat's profile: which of the app's MCP servers its agent gets. */
+  readonly profile: AgentProfile
+  /** The environment the agent process runs with: the session's variables on top of the computer's. */
+  env(): Record<string, string>
+  /** The app's source when it lives outside the project (Settings → project), for the agent to read; undefined with none. */
+  appRepository(): string | undefined
+  /**
+   * The `renshi` plugin of the session's folder, in Renshi's data folder (outside every working folder): `skills/` holds the
+   * app's skills (Copilot's and DeepSeek's skill directory, Claude's plugin from `prepareContext`).
+   */
+  skillsPluginDir(): string
+  /** The installed apps' connectors this chat's agent gets ("No profile": none). */
+  connectors(): RunnerConnectors
+  /** The app's instructions for this chat's agent (appended to the system prompt, or sent with the first message). */
+  briefing(): string
+  /**
+   * Marked stale and the text differs from what the agent last got (else the mark is cleared). Codex asks before a
+   * later turn; Claude and Copilot get a new process from `Chat.send` instead.
+   */
+  briefingChanged(): boolean
+  /** The agent got the current briefing (a new process, Codex's first turn or update note): clears `chat.briefingStale`. */
+  briefingDelivered(): void
+  /** Writes the context folder for the agent about to start. Returns the plugin to load (Claude), when there are skills. */
+  prepareContext(): { plugin?: string }
+  /** Insert or update a transcript item (matched by id); a tool call only while it runs. */
+  upsert(item: RunnerItem, opts?: { throttle?: boolean }): void
+  /**
+   * A tool call ended: the row keeps its name, input and time (`result.call` replaces the first two). A call the chat
+   * never saw becomes a row of its own, nameless without `call`. After Stop, an error reads as cut off, not failed.
+   */
+  toolEnded(id: string, result: ToolResult): void
+  /** A tool call went on in the background after it returned: its row says so (a call never seen: a nameless row). */
+  toolInBackground(id: string): void
+  notice(level: 'info' | 'error', text: string): void
+  setProviderSessionId(id: string): void
+  /**
+   * The agent's own id of the conversation's last message so far (Claude Code's message uuid), so a branched chat can
+   * copy the conversation up to there (`forkConversation`). Agents in `EXACT_BRANCH` only.
+   */
+  conversationAt(ref: string): void
+  /** How full the context window is, after each model call (or turn, when that is all the agent reports). */
+  setContextUsage(usage: ContextUsage): void
+  /**
+   * Tokens (and cost) the turn in progress used: added up until it ends. `totals`: Claude Code's running totals for
+   * its conversation, kept to count the next turn of a resumed conversation from.
+   */
+  addUsage(usage: TurnUsage, totals?: TurnUsage & { conversation: string }): void
+  /** The commands and skills the running agent reports, in our shape (Copilot). */
+  setCommands(commands: Omit<AgentCommand, 'insert'>[]): void
+  /** The commands a running Claude Code reports, as it reports them. */
+  reportCommands(commands: ReportedCommand[]): void
+  /** Called when a turn ends, successfully or not. */
+  turnEnded(error?: string): void
+  /** Ask the user whether a tool call may run. */
+  requestPermission(
+    toolName: string,
+    input: unknown,
+    canAlwaysAllow: boolean,
+    signal: AbortSignal
+  ): Promise<'allow' | 'always' | 'deny'>
+  /**
+   * Asks the user the agent's questions (never an approval: asked in every permission mode). One list of chosen labels
+   * (or typed text) per question, in order; null when the user skipped them or the turn ended. `toolUseId`: the call that
+   * asked, whose row then shows the answers.
+   */
+  askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null>
+  /** What the agent has running in the background now (replaces the last list). */
+  setBackground(tasks: BackgroundTask[]): void
+  /** The agent started a turn by itself (it reacts to background work that ended): the chat works again without a user message. */
+  turnStarted(): void
+}
+
+export interface Runner {
+  /** `images`: absolute paths of PNG, JPEG, GIF or WebP files the message carries as images (also named in `text`). */
+  send(text: string, images?: string[]): Promise<void>
+  interrupt(): Promise<void>
+  dispose(): void
+  /** Stops one background task (`BackgroundTask.id`). */
+  stopTask?(id: string): Promise<void>
+  /** Stops one subagent at work, by the call that started it (`SUBAGENT_STOP`). */
+  stopSubagent?(toolUseId: string): Promise<void>
+  /**
+   * The chat's model or permission mode changed: applied to the running process when the agent can (true), so it
+   * keeps its background work; false: the next message starts a new process with them.
+   */
+  update?(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean>
+}
+
+export function truncate(text: string, max = 6000): string {
+  return text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters)` : text
+}
+
+/** Flattens MCP / Anthropic tool-result content into display text. */
+export function contentToText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return content == null ? '' : JSON.stringify(content)
+  return content
+    .map((block: { type?: string; text?: string } | null) => {
+      if (block?.type === 'text') return block.text ?? ''
+      if (block?.type === 'image') return '[image]'
+      return ''
+    })
+    .filter(Boolean)
+    .join('\n')
+}

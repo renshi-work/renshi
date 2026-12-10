@@ -1,0 +1,70 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`shared Attachable kinds > page urls 1`] = `
+{
+  "batch": "",
+  "cases": "",
+  "dl": "https://shop.test/orders",
+  "dl-broken": "",
+  "issue": "",
+  "note": "https://shop.test/checkout",
+  "part": "",
+  "pasted": "",
+  "rec": "https://shop.test/",
+  "ref": "",
+  "ref-file": "",
+  "reply": "",
+  "shot": "https://shop.test/checkout",
+  "src": "",
+  "src-dir": "",
+  "up": "",
+  "up-big": "",
+  "up-text": "",
+}
+`;
+
+exports[`shared Attachable kinds > problems 1`] = `
+{
+  "batch": 1,
+  "cases": 1,
+  "dl": 0,
+  "dl-broken": 1,
+  "issue": 0,
+  "note": 0,
+  "part": 0,
+  "pasted": 0,
+  "rec": 1,
+  "ref": 0,
+  "ref-file": 0,
+  "reply": 0,
+  "shot": 0,
+  "src": 0,
+  "src-dir": 0,
+  "up": 0,
+  "up-big": 1,
+  "up-text": 0,
+}
+`;
+
+exports[`shared Attachable kinds > titles 1`] = `
+{
+  "batch": "Test batch #3",
+  "cases": "pays with a card",
+  "dl": "invoice.png",
+  "dl-broken": "report.pdf",
+  "issue": "ACM-142 Coupon is applied twice",
+  "note": "Comment on button "Pay"",
+  "part": "app.log",
+  "pasted": "diagram.png",
+  "rec": "Browser recording",
+  "ref": "Test plan",
+  "ref-file": "app.tsx",
+  "reply": "Not when the cart is reloaded",
+  "shot": "Checkout",
+  "src": "pay.ts",
+  "src-dir": "src",
+  "up": "photo.png",
+  "up-big": "logs",
+  "up-text": "line one · 30 lines",
+}
+`;

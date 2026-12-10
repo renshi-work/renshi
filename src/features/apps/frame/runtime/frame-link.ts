@@ -1,0 +1,158 @@
+import { useSyncExternalStore } from 'react'
+import type { StartSessionOptions } from '@renshi/app-sdk'
+import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
+import type { FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import { dragItem } from '../drag'
+import type { FramePort } from '../port'
+import type { LegacyApiHost } from './legacy-api'
+import type { PageLink, ViewDraft } from './page-link'
+import { SharedQueryCache } from './shared-queries'
+
+const ignore = () => undefined
+
+/** The frame's link, and Renshi's state as the page itself reads it (its theme, hidden). */
+export interface FrameLink extends PageLink {
+  current(): FrameState
+  subscribe(listener: () => void): () => void
+}
+
+/**
+ * The page's link to Renshi inside its own frame: every call an op over the port (the parent binds it to this frame's
+ * app, renderer/host/frame-host.ts), Renshi's state as the parent pushes it. Nothing here names an app or reads
+ * `window.api`.
+ */
+export function frameLink(port: FramePort, start: FrameStart): FrameLink {
+  let state = start.state
+  const listeners = new Set<() => void>()
+  const viewState = new Map(Object.entries(start.viewState))
+  const storedPeers = new Set<(name: string, value: unknown) => void>()
+  const dataListeners = new Set<() => void>()
+  const caches = new Map<string, SharedQueryCache>()
+  const legacyListeners = new Set<(event: LegacyApiEvent) => void>()
+  let seed: FrameStart['queries'] | undefined = start.queries
+
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    return () => void listeners.delete(listener)
+  }
+  const useField = <K extends keyof FrameState>(key: K): FrameState[K] => useSyncExternalStore(subscribe, () => state[key])
+
+  port.on('state', ({ state: next }) => {
+    state = { ...state, ...next }
+    for (const l of [...listeners]) l()
+  })
+  port.on('viewState', ({ name, value }) => void viewState.set(name, value))
+  port.on('stored', ({ name, value }) => {
+    for (const peer of [...storedPeers]) peer(name, value)
+  })
+  port.on('data', () => {
+    for (const l of [...dataListeners]) l()
+  })
+  port.on('query', ({ key, state: answer, at }) => {
+    for (const cache of caches.values()) cache.put(key, answer, at)
+  })
+  port.on('stale', () => {
+    for (const cache of caches.values()) cache.stale()
+  })
+  port.on('legacyEvent', ({ event }) => {
+    for (const l of [...legacyListeners]) l(event)
+  })
+
+  const read = <T>(name: string, ...args: unknown[]) => port.ask('legacyApi', { name, args }) as Promise<T>
+
+  return {
+    appKey: start.appKey,
+    current: () => state,
+    subscribe,
+
+    // ---- Renshi's state
+    useSessions: () => useField('sessions'),
+    useProjects: () => useField('projects'),
+    useViews: () => useField('views'),
+    useChatOnScreen: () => useField('chatOnScreen'),
+    useChats: () => useField('chats'),
+    currentProject: () => state.currentProject,
+
+    // ---- calls
+    fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
+    fetchDataUrl: (request: AppFetchRequest) => port.ask('fetchDataUrl', { url: request.url, headers: request.headers }) as Promise<string>,
+    sql: (request: AppSqlRequest) => port.ask('sql', { request }),
+    call: (name: string, args: unknown[]) => port.ask('call', { name, args }),
+    report: (report: AppReport) => port.tell('report', { report }),
+    startSession: (item: AppItemData | null, options: StartSessionOptions) =>
+      port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,
+    openSession: (session: string) => port.tell('openSession', { session }),
+    attach: (item: AppItemData, chat?: string) => port.tell('attach', { item, ...(chat !== undefined && { chat }) }),
+    addView: (view: ViewDraft) => port.tell('addView', { view }),
+    renameView: async (view: string, name: string) => void (await port.ask('renameView', { view, name })),
+    removeView: async (view: string) => void (await port.ask('removeView', { view })),
+    openAppSettings: () => port.tell('openAppSettings', {}),
+    openUrl: (url: string) => port.tell('openUrl', { url }),
+    setCount: (count: number | undefined) => port.tell('setCount', { count }),
+    setTitle: (title: string | undefined) => port.tell('setTitle', { title }),
+    // The drag relay (../drag.ts) hands the item to Renshi with the drag's start; Renshi names its app. In the page the drag
+    // carries the item under Renshi's type, as in Renshi's window (without a source).
+    dragStart: (item: AppItemData, data: DataTransfer) => {
+      dragItem(item)
+      data.setData(APP_OBJECT_DRAG_TYPE, JSON.stringify(item))
+      data.effectAllowed = 'copy'
+    },
+    dragEnd: ignore,
+
+    // ---- state kept with Renshi
+    readViewState: (name: string) => (viewState.has(name) ? { value: viewState.get(name) } : undefined),
+    writeViewState: (name: string, value: unknown) => {
+      viewState.set(name, value)
+      port.tell('viewState', { name, value })
+    },
+    hearStored: (listener: (name: string, value: unknown) => void) => {
+      storedPeers.add(listener)
+      return () => void storedPeers.delete(listener)
+    },
+    publishStored: (name: string, value: unknown, self: (name: string, value: unknown) => void) => {
+      for (const peer of storedPeers.size ? [...storedPeers] : [self]) peer(name, value)
+      port.tell('stored', { name, value })
+    },
+    onData: (listener: () => void) => {
+      dataListeners.add(listener)
+      return () => void dataListeners.delete(listener)
+    },
+    queries: (build: string) => {
+      let cache = caches.get(build)
+      if (cache) return cache
+      // One build at a time: a new one starts empty (the data's shape may have changed with the code).
+      caches.clear()
+      cache = new SharedQueryCache(build, {
+        lease: (key, force) =>
+          port.ask('query', { step: 'lease', key, ...(force && { force }) }) as Promise<{ lease: number } | { answer: Omit<SharedQueryState, 'loading'> }>,
+        // `query` is an asking op (its lease step answers): the answer step goes with an id too, its reply unread.
+        answer: (key, lease, answer) => void port.ask('query', { step: 'answer', key, lease, ...answer }).catch(() => {})
+      })
+      for (const [key, answer, at] of seed ?? []) cache.put(key, answer, at)
+      seed = undefined
+      caches.set(build, cache)
+      return cache
+    },
+    legacy: (refused: (message: string) => void): LegacyApiHost => ({
+      homeDir: start.homeDir,
+      listProjects: () => read('listProjects'),
+      listSessions: () => read('listSessions'),
+      getSettings: () => read('getSettings'),
+      gitStatus: (session) => read('gitStatus', session),
+      defaultBase: (path, branch) => read('defaultBase', path, branch),
+      checkedOut: (path) => read('checkedOutBranch', path),
+      hasCommits: (path) => read('projectHasCommits', path),
+      branches: (path) => read('branches', path),
+      // Renshi sends `api.onEvent`'s events only while the page listens.
+      on: (listener) => {
+        legacyListeners.add(listener)
+        if (legacyListeners.size === 1) port.tell('legacyEvents', { on: true })
+        return () => {
+          if (!legacyListeners.delete(listener) || legacyListeners.size) return
+          port.tell('legacyEvents', { on: false })
+        }
+      },
+      refused
+    })
+  }
+}

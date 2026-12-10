@@ -1,0 +1,145 @@
+/* Tailwind, the tokens, variants and shared utilities: @renshi/design (packages/design/src/styles/theme.css). */
+@import "@renshi/design/theme.css";
+@import "../editor/tiptap.css";
+
+/* The renderer side of feature modules and the design package live outside the renderer's own folder. */
+@source "../../../features";
+@source "../../../../packages/design/src";
+
+/* What only Renshi's own window uses (installed apps never get it). */
+
+@theme inline {
+  /* Launch, the logo's intro "Taking turns" (components/AppLogo.tsx): the mark's four pairs of bars grow clockwise along
+     their length, each bar at its `--weave-delay`, then the name comes in from the mark (1.25 s in all), and the
+     splash fades into the UI. The splash waits for the name's animation to end (Splash.tsx). */
+  --animate-weave-across: weave-across 0.36s cubic-bezier(0.65, 0, 0.35, 1) var(--weave-delay, 0s) both;
+  --animate-weave-down: weave-down 0.36s cubic-bezier(0.65, 0, 0.35, 1) var(--weave-delay, 0s) both;
+  --animate-logo-name: logo-name 0.5s cubic-bezier(0.2, 0, 0, 1) 0.75s both;
+  --animate-splash-out: splash-out 0.35s ease-in both;
+  /* `backwards`, not `both`: a kept end state (even `transform: none`) leaves the panel a containing block, and an app's
+     frame lifted for its dialog would then cover only the panel (docs/adr/0007). */
+  --animate-boot-in: boot-in 0.5s cubic-bezier(0.2, 0, 0, 1) backwards;
+  /* The "working" indicator: three dots breathing in turn. */
+  --animate-dot-pulse: dot-pulse 1.2s ease-in-out infinite;
+  /* The frame around the page while the agent uses the browser; the page's own glow breathes at the same pace. */
+  --animate-agent-glow: agent-glow 1.6s ease-in-out infinite alternate;
+
+  @keyframes weave-across {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes weave-down {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes logo-name {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes splash-out {
+    from {
+      opacity: 1;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.03);
+    }
+  }
+  @keyframes boot-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      /* `none`, not translateY(0): a kept transform would make the panel a containing block for fixed children. */
+      transform: none;
+    }
+  }
+  @keyframes agent-glow {
+    from {
+      background-color: color-mix(in oklch, var(--agent) 55%, transparent);
+    }
+    to {
+      background-color: var(--agent);
+    }
+  }
+  @keyframes dot-pulse {
+    0%,
+    80%,
+    100% {
+      opacity: 0.25;
+      transform: scale(0.8);
+    }
+    40% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  /* Find in code, JSON and CSV views (features/find use-dom-find.ts): the CSS Custom Highlight API can only set colours. */
+  ::highlight(renshi-find) {
+    background-color: color-mix(in oklab, var(--find) 32%, transparent);
+  }
+  ::highlight(renshi-find-current) {
+    background-color: var(--find);
+    color: var(--find-foreground);
+  }
+  ::highlight(renshi-find-range) {
+    background-color: color-mix(in oklab, var(--find) 10%, transparent);
+  }
+
+  /* The passage of the chat being replied to, and a sent reply's passage for a moment (lib/transcript-quote.ts):
+     the warning hue of a comment anchor, as in artifacts. */
+  ::highlight(renshi-quote) {
+    background-color: color-mix(in oklab, var(--warning) 32%, transparent);
+  }
+
+  /* Motion is decoration here: skip it for people who asked for less. */
+  @media (prefers-reduced-motion: reduce) {
+    .animate-boot-in,
+    .animate-dot-pulse {
+      animation-duration: 1ms;
+      animation-delay: 0s;
+    }
+    .animate-agent-glow {
+      animation: none;
+    }
+  }
+}
+
+/* Reduced motion, the splash: the whole logo at once, nothing moves, then the app replaces it. Outside any layer,
+   because a rule in `@layer base` loses to the `animate-*` utilities, whatever its selector. The 1 ms still ends each
+   animation, so the splash hears its intro end and its fade end. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-weave-across,
+  .animate-weave-down,
+  .animate-logo-name,
+  .animate-splash-out {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+  }
+}
+
+/* Windows and Linux: the width of the window controls the OS draws over the top-right corner
+   (TitleBarSpacer; 0 without the overlay). */
+@utility titlebar-spacer {
+  width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}

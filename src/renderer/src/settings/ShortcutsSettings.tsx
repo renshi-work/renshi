@@ -1,0 +1,134 @@
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { FieldLegend, FieldSet } from '@renshi/design/components/field'
+import { Kbd, KbdGroup } from '@renshi/design/components/kbd'
+import { SettingsPage } from '@/settings/SettingsPage'
+import { useSettings } from '@/hooks/use-settings'
+import { isMac } from '@/lib/platform'
+import { shortcutLabel } from '@/lib/shortcuts'
+
+interface Row {
+  label: string
+  /** Alternatives, each in the "mod+shift+k" form. */
+  keys: string[]
+}
+
+export function ShortcutsSettings() {
+  const { sendWith } = useSettings()
+  const groups: Array<{ title: string; rows: Row[] }> = [
+    {
+      title: 'General',
+      rows: [SHORTCUTS.newSession, SHORTCUTS.palette, SHORTCUTS.settings, SHORTCUTS.exportReport].map((s) => ({
+        label: s.label,
+        keys: [s.keys]
+      }))
+    },
+    {
+      title: 'Sessions',
+      rows: [
+        { label: SHORTCUTS.previousSession.label, keys: [SHORTCUTS.previousSession.keys] },
+        { label: SHORTCUTS.nextSession.label, keys: [SHORTCUTS.nextSession.keys] },
+        { label: 'Go to session 1–9', keys: ['mod+1', 'mod+9'] },
+        { label: SHORTCUTS.stopAgent.label, keys: [SHORTCUTS.stopAgent.keys] },
+        { label: SHORTCUTS.openIn.label, keys: [SHORTCUTS.openIn.keys] }
+      ]
+    },
+    {
+      title: 'Chat',
+      rows: [
+        { label: 'Send message', keys: [sendWith === 'enter' ? 'enter' : 'mod+enter'] },
+        { label: 'New line', keys: [sendWith === 'enter' ? 'shift+enter' : 'enter'] },
+        { label: SHORTCUTS.newChat.label, keys: [SHORTCUTS.newChat.keys] },
+        { label: SHORTCUTS.closeChat.label, keys: [SHORTCUTS.closeChat.keys] },
+        { label: SHORTCUTS.nextChat.label, keys: [SHORTCUTS.nextChat.keys] },
+        { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys] }
+      ]
+    },
+    {
+      title: 'Browser',
+      rows: [
+        SHORTCUTS.showBrowser,
+        SHORTCUTS.newBrowserTab,
+        SHORTCUTS.closeBrowserTab,
+        SHORTCUTS.nextBrowserTab,
+        SHORTCUTS.previousBrowserTab,
+        SHORTCUTS.focusAddress,
+        SHORTCUTS.browserHistory,
+        SHORTCUTS.bookmarkPage,
+        SHORTCUTS.toggleBookmarksBar,
+        SHORTCUTS.printPage,
+        SHORTCUTS.commentElement,
+        SHORTCUTS.takeScreenshot,
+        SHORTCUTS.toggleRecording,
+        SHORTCUTS.toggleDevtools
+      ].map((s) => ({ label: s.label, keys: [s.keys] }))
+    },
+    {
+      // In the browser on screen, an artifact's page or file, Notes; Settings' search.
+      title: 'Find',
+      rows: [
+        { label: SHORTCUTS.find.label, keys: [SHORTCUTS.find.keys] },
+        { label: SHORTCUTS.findReplace.label, keys: [SHORTCUTS.findReplace.keys] },
+        { label: SHORTCUTS.findNext.label, keys: [SHORTCUTS.findNext.keys] },
+        { label: SHORTCUTS.findPrevious.label, keys: [SHORTCUTS.findPrevious.keys] },
+        ...(isMac ? [{ label: SHORTCUTS.findUseSelection.label, keys: [SHORTCUTS.findUseSelection.keys] }] : [])
+      ]
+    },
+    {
+      title: 'View',
+      rows: [
+        { label: SHORTCUTS.toggleSidebar.label, keys: [SHORTCUTS.toggleSidebar.keys] },
+        // The page's own zoom while focus is in a browser, the app's elsewhere.
+        { label: 'Zoom in', keys: ['mod+='] },
+        { label: 'Zoom out', keys: ['mod+-'] },
+        { label: 'Actual size', keys: ['mod+0'] }
+      ]
+    },
+    {
+      title: 'Workspace',
+      rows: [
+        SHORTCUTS.showChanges,
+        SHORTCUTS.showFiles,
+        SHORTCUTS.showArtifacts,
+        SHORTCUTS.toggleListLayout,
+        SHORTCUTS.showCaptures,
+        SHORTCUTS.showDownloads,
+        SHORTCUTS.showContext,
+        SHORTCUTS.toggleTerminal,
+        SHORTCUTS.run
+      ].map((s) => ({ label: s.label, keys: [s.keys] }))
+    },
+    {
+      title: 'Settings',
+      rows: [
+        { label: 'Search settings', keys: ['mod+f'] },
+        { label: 'Close settings', keys: ['esc'] }
+      ]
+    }
+  ]
+
+  return (
+    <SettingsPage
+      title="Keyboard shortcuts"
+      description="App shortcuts work even while the test browser has focus. The send key can be changed in General."
+    >
+      {groups.map((group) => (
+        <FieldSet key={group.title} id={group.title === 'General' ? 'setting-shortcuts' : undefined} className="gap-1 py-5">
+          <FieldLegend variant="label">{group.title}</FieldLegend>
+          {group.rows.map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-4 py-1.5 text-sm">
+              <span>{row.label}</span>
+              <KbdGroup>
+                {row.keys.map((k, i) => (
+                  <span key={k} className="flex items-center gap-1">
+                    {i > 0 && <span className="text-xs text-muted-foreground">to</span>}
+                    <Kbd>{k === 'esc' ? 'Esc' : shortcutLabel(k)}</Kbd>
+                  </span>
+                ))}
+              </KbdGroup>
+            </div>
+          ))}
+        </FieldSet>
+      ))}
+    </SettingsPage>
+  )
+}

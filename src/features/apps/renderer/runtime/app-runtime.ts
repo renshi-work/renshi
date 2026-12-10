@@ -1,0 +1,147 @@
+import type { StartSessionOptions } from '@renshi/app-sdk'
+import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppSource } from '../../shared'
+import type { ChatId } from '../../../../shared/core/ids'
+import type { Project } from '../../../../shared/core/projects'
+import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
+import type { RenshiSession } from '../../frame/runtime/page-link'
+import { applySettings } from '@/hooks/use-settings'
+import { appViewActions } from '../views/app-views'
+import { appsClient, changesClient } from '../client'
+import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
+import { report } from '@/lib/report'
+
+/**
+ * Renshi's side of a running app: what core hands the apps (sessions, projects, actions) and the calls a page makes, bound
+ * to its app (`appActions`), which the parent of a page in its own frame (host/frame-host.ts) runs for it.
+ */
+
+export type { RenshiSession }
+
+/** What a view can ask of Renshi itself; App provides them (`setViewActions`). */
+export interface ViewActions {
+  /**
+   * A new session in `project`, else in the one the user picks (undefined when dismissed). Its first message, written
+   * in the composer (or sent at once with `send`): the item's pill when there is one, then `prompt`. Its id once it exists.
+   */
+  start(objects: AppObject[], options: StartSessionOptions): Promise<string | undefined>
+  open(sessionId: string): void
+  /** Into a chat: the one given, else the one on screen. */
+  attach(object: AppObject, chat?: ChatId): void
+}
+
+let actions: ViewActions | null = null
+let sessions: RenshiSession[] = []
+const sessionListeners = new Set<() => void>()
+let projects: Project[] = []
+const projectListeners = new Set<() => void>()
+
+export function setViewActions(next: ViewActions) {
+  actions = next
+}
+/** For Renshi's own screens that hand over an app's item (Notifications). */
+export const viewActions = () => actions
+
+/** The app's sessions, for views' useLinkedSessions. */
+export function setViewSessions(list: RenshiSession[]) {
+  if (list === sessions) return
+  sessions = list
+  for (const l of sessionListeners) l()
+}
+
+const subscribeSessions = (listener: () => void) => {
+  sessionListeners.add(listener)
+  return () => sessionListeners.delete(listener)
+}
+
+/** Renshi's sessions as App gave them, for Renshi's own app screens (Edit with the agent): subscribe and read. */
+export const renshiSessions = { subscribe: (listener: () => void) => subscribeSessions(listener), get: () => sessions }
+
+/** The app's projects, for views' useProjects. */
+export function setViewProjects(list: Project[]) {
+  if (list === projects) return
+  projects = list
+  for (const l of projectListeners) l()
+}
+
+const subscribeProjects = (listener: () => void) => {
+  projectListeners.add(listener)
+  return () => projectListeners.delete(listener)
+}
+
+/** Renshi's projects as App gave them: subscribe and read. */
+export const renshiProjects = { subscribe: (listener: () => void) => subscribeProjects(listener), get: () => projects }
+
+/** The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app, never the page). */
+export function appObject(item: AppItemData, source: AppSource): AppObject {
+  const { title, id, key, kind, meta, text, url, path } = item
+  return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), source }
+}
+
+/** What `legacyApi`'s kept reads call: core's clients. */
+export function legacyHost(refused: (message: string) => void): LegacyApiHost {
+  return {
+    homeDir: homeDir(),
+    listProjects: () => projectsClient.list(),
+    listSessions: () => sessionsClient.list(),
+    getSettings: () => settingsClient.get(),
+    gitStatus: (sessionId) => changesClient.status(sessionId),
+    defaultBase: (path, branch) => projectsClient.defaultBase(path, branch),
+    checkedOut: (path) => projectsClient.checkedOut(path),
+    hasCommits: (path) => projectsClient.hasCommits(path),
+    branches: (path) => projectsClient.branches(path),
+    on: (cb: (e: LegacyApiEvent) => void) => {
+      const offs = [
+        settingsClient.on('changed', ({ settings }) => cb({ type: 'settings', settings })),
+        projectsClient.on('changed', ({ projects }) => cb({ type: 'projects', projects })),
+        sessionsClient.on('meta', ({ meta }) => cb({ type: 'meta', meta })),
+        sessionsClient.on('deleted', ({ sessionId }) => cb({ type: 'deleted', sessionId })),
+        appsClient.on('changed', () => cb({ type: 'apps' })),
+        appsClient.on('data', ({ key }) => cb({ type: 'app-data', key }))
+      ]
+      return () => offs.forEach((off) => off())
+    },
+    refused
+  }
+}
+
+/** Main answers a key not entered yet (`AppNoKey`) rather than throwing it: the page's fetch throws it as before. */
+function keyed<T>(answer: T | AppNoKey): T {
+  if (typeof answer === 'object' && answer !== null && 'noKey' in answer) throw new Error(answer.noKey)
+  return answer
+}
+
+/**
+ * What a page asks of Renshi, as `source` (never a source the page names): main's calls, Renshi's actions, the installation's
+ * views and settings page. A preview has no views and no settings page.
+ */
+export function appActions(source: AppSource, builtIn?: string) {
+  const installationId = source.kind === 'installation' ? source.installationId : undefined
+  return {
+    fetch: async (request: Parameters<typeof appsClient.fetch>[1]) => keyed(await appsClient.fetch(source, request)),
+    fetchDataUrl: async (request: Parameters<typeof appsClient.fetchDataUrl>[1]) => keyed(await appsClient.fetchDataUrl(source, request)),
+    sql: (request: Parameters<typeof appsClient.sql>[1]) => appsClient.sql(source, request),
+    call: (name: string, args: unknown[]) => appsClient.call(source, name, args),
+    report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
+    startSession: (item: AppItemData | null, options: StartSessionOptions) =>
+      actions?.start(item ? [appObject(item, source)] : [], options) ?? Promise.resolve(undefined),
+    openSession: (id: string) => actions?.open(id),
+    attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source), chat as ChatId | undefined),
+    renameView: async (id: string, name: string) => {
+      if (!installationId || !name.trim()) return
+      const view = (await settingsClient.get()).apps.find((a) => a.id === installationId)?.views.find((v) => v.id === id)
+      if (view) await applySettings({ type: 'app.view.save', installation: installationId, view: { ...view, name } })
+    },
+    removeView: async (id: string) => {
+      if (installationId) await applySettings({ type: 'app.view.remove', installation: installationId, view: id })
+    },
+    openAppSettings: () => {
+      if (installationId) appViewActions()?.settings(installationId)
+    },
+    openUrl: (url: string) => report(systemClient.openExternal(url), 'Could not open the link'),
+    /** The project of the session a preview is built in. */
+    currentProject: () => (builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined)
+  }
+}
+
+/** The storage key of an app's `useViewState` value (Renshi's localStorage, kept across launches). */
+export const viewStateKey = (key: string, name: string) => `renshi:app:${key}:${name}`

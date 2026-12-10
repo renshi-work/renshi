@@ -1,0 +1,64 @@
+# Browsers
+
+The session's browsers: Private and identity browsers shown as tabs of the workspace, their pages (browser tabs), the
+agent driving one through Playwright MCP, browser identities (named sign-ins kept on this computer), bookmarks and the
+history. Words (session browser, Private browser, browser identity, driver): `GLOSSARY.md`.
+
+## Where things are
+
+Each folder's CLAUDE.md holds its rules: read it before changing the code there.
+
+- `shared/`: the types (`SessionBrowser`, `BrowserState`, `BrowserIdentity`, `Bookmark`, `HistoryVisit`,
+  `BrowserSettings` = the part of Settings the browsers read), names and partitions (`shared/browsers.ts`), identity
+  page settings (`shared/identity-settings.ts`) and the contract `browsersContract` (`window.api.browsers`).
+  `BrowserKind` and `ViewportPreset` live in `src/shared/core/browsers.ts` so captures need not reach here.
+- `main/`: a session's browsers, a chat's side of them, the window's browsers, tabs, the Playwright bridge, the agent
+  in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks) and
+  `main/history/` (the history store), each with its own CLAUDE.md.
+- `renderer/`: the workspace's browsers (`useWorkspaceBrowsers`; their pills are core's `WorkspacePills`),
+  `BrowserPanel` (toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
+  project page's Browser tab (`renderer/CLAUDE.md`).
+
+## Seams
+
+- `main/` works on hosts the app gives: `SessionBrowsersHost` (per session, built in `src/main/sessions/session.ts`),
+  `ChatBrowsersHost` (per chat), `WorkspaceBrowserHost` (HTTP credentials, downloads, native views, state out, the page
+  menu's actions), `WindowBrowsersHost` (the session manager), and the deps of `browsersHandlers` given in
+  `src/main/index.ts`. `main/electron.ts` holds partition clearing, spellcheck and menus, so the slice, the window and
+  the handlers are tested in Node on fakes.
+- The contract's calls and events were once the `browser:*`, `history:*` and `identities:*` channels and the `browser`,
+  `browser-comment` and `history` events.
+- The renderer side is generic over the chat type (`BrowserChat`, `StripChat`): it never imports the session types,
+  which reach every feature.
+- `registerBrowserTools` is gated by `TOOL_GROUPS` in `src/main/tools/mcp.ts`: only a chat whose profile has the
+  browser tools gets them, and only such a chat can drive a browser.
+
+## Rules a change keeps
+
+- Partitions: Private = `renshi-private-<id>`, memory only, gone on close and at the next launch; identity =
+  `persist:renshi-identity-<id>`, shared by every browser on it in every session (signing in is saving; nothing converts
+  a Private browser into one); legacy = a chat's own partition from before session browsers.
+- One driver per browser: two chats never drive one, and a browser is not taken while its driver's agent acts in it.
+- The agent never widens its own access: a project identity's `agentAccess` (Allow / Ask / Never) and an identity's
+  name are `userOnly` in `src/main/tools/settings-server/access.ts` (field by field: `IDENTITY_ACCESS`,
+  `PROJECT_IDENTITY_ACCESS`); a Never identity and its browsers are invisible to the agent (the user may still hand one
+  to a chat). The agent's bookmark and page-setting changes, and an identity it creates by name, are app-wide and
+  always asked.
+- HTTP sign-in is the environment's, never an identity's: its matching rules are in `src/main/projects/CLAUDE.md`, the
+  browser side (when a tab answers) in `main/CLAUDE.md`.
+- The history never reaches the agent, settings.json or the network (`main/history/CLAUDE.md`).
+- Nothing follows the active chat: switching chats never changes the browser shown. A browser an agent opens gets
+  its pill and is shown, opening the workspace, unless the user hid the workspace in this session (then only the pill
+  appears, with the agent's dot).
+- A native view hides whatever is drawn over it: overlays and tooltips follow core's `useOverlayOpen` rule
+  (`src/renderer/src/CLAUDE.md`), and every row the panel adds (find, bookmarks bar, pick row) takes its own space
+  above the page.
+- The session store stays at version 2: `browsers` is optional in `SessionMeta`.
+
+## Still outside this folder
+
+`WorkspacePanel` places the pills and the panel (`src/renderer/src/workspace/CLAUDE.md`); `OpenInBrowserContext`
+(`src/renderer/src/workspace/open-in-browser.ts`) lets a `PageLink` in Captures and Downloads open a tab; the
+`set_browser_identity`, `set_browser_identity_pages`, `set_bookmark` and `remove_bookmark` settings tools
+(`src/main/tools/settings-server/project.ts`); the "HTTP sign-in" briefing section and `sessionSignIns`; the
+shortcuts and menus; the `history_opened` and `browser_opened` telemetry.

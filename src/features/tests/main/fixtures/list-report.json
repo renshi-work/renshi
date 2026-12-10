@@ -1,0 +1,97 @@
+{
+  "config": {
+    "rootDir": "/work/shop/e2e",
+    "projects": [{ "name": "chromium" }, { "name": "firefox" }, { "name": "" }]
+  },
+  "suites": [
+    {
+      "title": "login.spec.ts",
+      "file": "login.spec.ts",
+      "specs": [
+        {
+          "title": "shows the sign-in page @smoke",
+          "file": "login.spec.ts",
+          "line": 3,
+          "column": 5,
+          "tags": ["@smoke"],
+          "tests": [
+            { "projectName": "chromium", "expectedStatus": "passed" },
+            { "projectName": "firefox", "expectedStatus": "passed" }
+          ]
+        }
+      ],
+      "suites": [
+        {
+          "title": "Login",
+          "file": "login.spec.ts",
+          "specs": [
+            {
+              "title": "rejects a wrong password",
+              "file": "login.spec.ts",
+              "line": 12,
+              "column": 7,
+              "tags": [],
+              "tests": [{ "projectName": "chromium", "expectedStatus": "passed" }]
+            },
+            {
+              "title": "remembers the user",
+              "file": "login.spec.ts",
+              "line": 20,
+              "column": 7,
+              "tags": ["@slow"],
+              "tests": [
+                { "projectName": "chromium", "expectedStatus": "skipped" },
+                { "projectName": "firefox", "expectedStatus": "skipped" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "checkout/cart.spec.ts",
+      "file": "checkout/cart.spec.ts",
+      "specs": [
+        {
+          "title": "adds an item",
+          "file": "checkout/cart.spec.ts",
+          "line": 8,
+          "column": 3,
+          "tags": [],
+          "tests": [{ "projectName": "chromium", "expectedStatus": "passed" }]
+        }
+      ],
+      "suites": [
+        {
+          "title": "Login",
+          "file": "checkout/cart.spec.ts",
+          "specs": [
+            {
+              "title": "rejects a wrong password",
+              "file": "checkout/cart.spec.ts",
+              "line": 30,
+              "column": 5,
+              "tags": [],
+              "tests": [{ "projectName": "firefox", "expectedStatus": "passed" }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "login.spec.ts",
+      "file": "login.spec.ts",
+      "specs": [
+        {
+          "title": "shows the sign-in page @smoke",
+          "file": "login.spec.ts",
+          "line": 3,
+          "column": 5,
+          "tags": ["@smoke"],
+          "tests": [{ "projectName": "webkit", "expectedStatus": "passed" }]
+        }
+      ]
+    }
+  ],
+  "errors": [{ "message": "\u001b[31mError: Cannot find module './helpers'\u001b[39m\n" }]
+}

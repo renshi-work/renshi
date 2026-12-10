@@ -1,0 +1,353 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderer Attachable kinds > labels 1`] = `
+{
+  "batch": "Test batch",
+  "cases": "Test cases",
+  "dl": "Download",
+  "dl-broken": "Download",
+  "issue": "App item",
+  "note": "Comment",
+  "part": "File",
+  "pasted": "Screenshot",
+  "rec": "Recording",
+  "ref": "Artifact",
+  "ref-file": "Artifact",
+  "reply": "Reply",
+  "shot": "Screenshot",
+  "src": "Project file",
+  "src-dir": "Project file",
+  "up": "File",
+  "up-big": "File",
+  "up-text": "File",
+}
+`;
+
+exports[`renderer Attachable kinds > mention groups 1`] = `
+{
+  "batch": "Tests",
+  "cases": null,
+  "dl": "Downloads",
+  "dl-broken": null,
+  "issue": null,
+  "note": "Captures",
+  "part": null,
+  "pasted": "Captures",
+  "rec": "Captures",
+  "ref": null,
+  "ref-file": null,
+  "reply": null,
+  "shot": "Captures",
+  "src": null,
+  "src-dir": null,
+  "up": "Uploads",
+  "up-big": "Uploads",
+  "up-text": "Uploads",
+}
+`;
+
+exports[`renderer Attachable kinds > summaries 1`] = `
+{
+  "batch": "1 failed",
+  "cases": "checkout › pays with a card (failed)",
+  "dl": "2.0 KB · shop.test/orders",
+  "dl-broken": "Network failed",
+  "issue": "Issue · In Review · High",
+  "note": "This button does nothing",
+  "part": "In logs · 512 B",
+  "pasted": "Image · 100 × 50",
+  "rec": "1:15 · 2 steps",
+  "ref": "1 comment",
+  "ref-file": "In Shop app",
+  "reply": "Not when the cart is reloaded",
+  "shot": "Area · 344 × 268",
+  "src": "src/pay.ts · 1.2 KB",
+  "src-dir": "src",
+  "up": "PNG image · 2.9 KB · 640 × 480",
+  "up-big": "Folder · 7,000 files · 858.3 MB",
+  "up-text": "900 B · 30 lines · 900 characters",
+}
+`;
+
+exports[`renderer Attachable kinds > tab labels 1`] = `
+{
+  "batch": "Test Results",
+  "cases": "Test Cases",
+  "dl": "Downloads",
+  "dl-broken": "Downloads",
+  "issue": "Linear · Acme",
+  "note": "Captures",
+  "part": "Uploads",
+  "pasted": "Captures",
+  "rec": "Captures",
+  "ref": "Artifacts",
+  "ref-file": "Artifacts",
+  "reply": "Chat",
+  "shot": "Captures",
+  "src": "Files",
+  "src-dir": "Files",
+  "up": "Uploads",
+  "up-big": "Uploads",
+  "up-text": "Uploads",
+}
+`;
+
+exports[`renderer Attachable kinds > thumbnails 1`] = `
+{
+  "batch": "output/test-failed-1.png",
+  "cases": null,
+  "dl": "invoice.png",
+  "dl-broken": null,
+  "issue": null,
+  "note": "screenshot.jpg",
+  "part": null,
+  "pasted": null,
+  "rec": "frames/1.jpg",
+  "ref": null,
+  "ref-file": null,
+  "reply": null,
+  "shot": "thumbnail-a.jpg",
+  "src": null,
+  "src-dir": null,
+  "up": "photo.png",
+  "up-big": null,
+  "up-text": null,
+}
+`;
+
+exports[`renderer kind questions (K1) > inline text 1`] = `
+{
+  "batch": false,
+  "cases": false,
+  "dl": false,
+  "dl-broken": false,
+  "issue": false,
+  "note": false,
+  "part": false,
+  "pasted": false,
+  "rec": false,
+  "ref": false,
+  "ref-file": false,
+  "reply": false,
+  "shot": false,
+  "src": false,
+  "src-dir": false,
+  "up": false,
+  "up-big": false,
+  "up-dir": false,
+  "up-text": true,
+}
+`;
+
+exports[`renderer kind questions (K1) > open 1`] = `
+{
+  "batch": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "cases": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "dl": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "dl-broken": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "issue": {
+    "sent": "thunk",
+    "unsent": "thunk",
+  },
+  "note": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "part": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "pasted": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "rec": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "ref": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "ref-file": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "reply": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "shot": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "src": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "src-dir": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "up": {
+    "sent": "preview",
+    "unsent": "preview",
+  },
+  "up-big": {
+    "sent": "preview",
+    "unsent": "preview",
+  },
+  "up-dir": {
+    "sent": "reveal",
+    "unsent": "preview",
+  },
+  "up-text": {
+    "sent": "preview",
+    "unsent": "preview",
+  },
+}
+`;
+
+exports[`renderer kind questions (K1) > paperclip 1`] = `
+{
+  "batch": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "cases": {
+    "attached": "Captures",
+    "detached": null,
+  },
+  "dl": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "dl-broken": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "issue": {
+    "attached": null,
+    "detached": null,
+  },
+  "note": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "part": {
+    "attached": null,
+    "detached": null,
+  },
+  "pasted": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "rec": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "ref": {
+    "attached": null,
+    "detached": null,
+  },
+  "ref-file": {
+    "attached": null,
+    "detached": null,
+  },
+  "reply": {
+    "attached": null,
+    "detached": null,
+  },
+  "shot": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "src": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "src-dir": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "up": {
+    "attached": "Uploads",
+    "detached": "Uploads",
+  },
+  "up-big": {
+    "attached": null,
+    "detached": null,
+  },
+  "up-dir": {
+    "attached": "Uploads",
+    "detached": "Uploads",
+  },
+  "up-text": {
+    "attached": null,
+    "detached": null,
+  },
+}
+`;
+
+exports[`renderer kind questions (K1) > paperclip groups 1`] = `
+{
+  "Captures": [
+    "src-dir",
+    "src",
+    "dl-broken",
+    "dl",
+    "cases",
+    "batch",
+    "pasted",
+    "shot",
+    "note",
+    "rec",
+  ],
+  "Uploads": [
+    "up-dir",
+    "up",
+  ],
+}
+`;
+
+exports[`renderer kind questions (K1) > refers to 1`] = `
+{
+  "batch": null,
+  "cases": null,
+  "dl": null,
+  "dl-broken": null,
+  "issue": null,
+  "note": null,
+  "part": null,
+  "pasted": null,
+  "rec": null,
+  "ref": "doc",
+  "ref-file": null,
+  "reply": null,
+  "shot": null,
+  "src": null,
+  "src-dir": null,
+  "up": null,
+  "up-big": null,
+  "up-dir": null,
+  "up-text": null,
+}
+`;
+
+exports[`renderer kind questions (K1) > whole refs 1`] = `
+[
+  "doc",
+]
+`;

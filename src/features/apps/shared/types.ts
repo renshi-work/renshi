@@ -1,0 +1,123 @@
+/**
+ * The apps feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
+ */
+import type { ChatId } from '../../../shared/core/ids'
+import type { ProviderId } from '../../../shared/core/agents'
+import type { NotificationAlerts, NotificationSettings } from '../../notifications/shared'
+import type { AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
+
+/** An app's item a session is on. */
+export interface SessionAppItem {
+  /** The running apps it belongs to (`appKey`): the one it came from, and for a preview the installation made from it. */
+  from: string[]
+  key: string
+}
+
+/**
+ * An item an app handed to a chat (dropped from its page, "Attach to chat", Start session): its content as
+ * the app had it then, going out with one message like an UploadRef. Never listed in a tab.
+ */
+export interface AppItem extends AppItemOrigin {
+  kind: 'app-item'
+  id: string
+  /** Holds item.json, the same data. */
+  dir: string
+  createdAt: number
+  /** Went out with a message (`Attachables.markSent`): kept from then on (see `Attachables.sweepDetached`). */
+  sent?: true
+  /** The chat it was attached in. */
+  capturedIn?: ChatId
+  /** The running app it came from (`appKey`). Unset on items from before it was kept: their installation tells. */
+  source?: string
+  /** The session was started on it: its app knows already (`tellAppOfSession`). */
+  started?: true
+  item: AppItemData
+}
+
+/** One named copy of an app (./apps.ts): its own keys, database and views. */
+export interface AppInstallation {
+  id: string
+  /** The app it runs: `publisher/name` (`vqa/linear`, `you/linear-tickets`). */
+  app: string
+  /** "Linear", "Linear · Acme": shown only where there are several installations of the app. */
+  name: string
+  createdAt: number
+  /** The folder artifact the app was installed from: "Edit with the agent" goes back there. */
+  builtIn?: { sessionId: string; artifactId: string }
+  /** When its app's files were last installed or updated: the places showing it compile it again. */
+  updatedAt?: number
+  /** The names of its keys (the secret ones are in the keychain, never here). */
+  keys?: string[]
+  /** The plain ones' values: its site, an email. */
+  keyValues?: Record<string, string>
+  /** What the app's own check last said about each key (at install, on Change, at launch); none without a check. */
+  keyChecks?: Record<string, AppKeyCheck>
+  /** Where each secret key may go (`AppKeyDef.hosts` patterns), frozen by main when the user entered it (`keyHostsOf`). */
+  keyHosts?: Record<string, string[]>
+  views: AppView[]
+  /** Its connector (an app whose manifest has `mcp`): the tools listed, the user's choices. */
+  connector?: AppConnectorState
+  /**
+   * Its server.ts runs with all of Node: the user allowed its preview that (`AppPreviewState.allowed`), carried by the
+   * first Install made from it. Main only, as `renshi.system` it writes into the app's files then.
+   */
+  system?: true
+}
+
+/** Where a view shows: a row in the sidebar (a full-screen page), or a tab of sessions' workspace. */
+export type AppPlace = 'sidebar' | 'sessions'
+
+/** A saved page of an installation shown in one place: the path carries everything needed to rebuild it. */
+export interface AppView {
+  id: string
+  name: string
+  place: AppPlace
+  /** `sessions` only: the project whose sessions show it (Project.path); unset = every session. */
+  project?: string
+  /** The app's router path with its query: `/issues?tab=assigned`. */
+  path: string
+}
+
+/** The part of Settings the apps read and change. */
+export interface AppsSettingsPart {
+  /** Installed apps, each with its views. */
+  apps: AppInstallation[]
+  /** Apps' previews in sessions, before their first installation: their own keys and connector (`AppPreviewState`). */
+  appPreviews?: Record<string, AppPreviewState>
+  /** The Git repositories apps are shared from. */
+  appRepositories: AppRepository[]
+  /** The order the user dragged the views into (view ids, every place); views not in it follow, by installation. */
+  viewOrder: string[]
+  /** An app that moves (shared, copied) takes what its notifications do along (`app.move`). */
+  notifications: NotificationSettings
+}
+
+/** The apps' settings actions (part of `SettingsAction`, applied by `applySettingsAction`; rules in main/settings.ts). */
+export type AppAction =
+  /** Adds or replaces an installation (its views included). Main only: it carries where keys go. */
+  | { type: 'app.save'; installation: AppInstallation }
+  /** Renames an installation. */
+  | { type: 'app.rename'; installation: string; name: string }
+  /** Removes an installation and its views (its files are main's to remove). */
+  | { type: 'app.remove'; id: string }
+  /** Adds or replaces one view of an installation. */
+  | { type: 'app.view.save'; installation: string; view: AppView }
+  /** Removes one view of an installation. */
+  | { type: 'app.view.remove'; installation: string; view: string }
+  /** The views in the order they show (a drag in the sidebar). */
+  | { type: 'app.view.order'; views: string[] }
+  /** What the agent may do with some of a connector's tools (a tool, or every tool of a group); `installation` = a holder id (an installation's, or a preview's). */
+  | { type: 'app.connector.access'; installation: string; access: Record<string, ConnectorAccess> }
+  /** Which connector an agent uses for the installation's service. */
+  | { type: 'app.connector.agent'; installation: string; provider: ProviderId; use: ConnectorUse }
+  /** The Connector tab was opened: its "New" marks are seen. */
+  | { type: 'app.connector.seen'; installation: string }
+  /** A preview's own keys and connector (main only: keys go through changeAppKeys); null forgets it. */
+  | { type: 'app.preview.save'; id: string; preview: AppPreviewState | null }
+  /** A preview's Alerts tab: its general switches, or one kind's (`id` = its holder id). */
+  | { type: 'app.preview.alerts'; id: string; kind?: string; patch: Partial<NotificationAlerts> }
+  /** An app has a new id (it was shared, or copied): its installations and what they may notify follow. */
+  | { type: 'app.move'; from: string; to: string }
+  /** A repository apps are shared from, added or removed (its apps that are installed stay). */
+  | { type: 'app.repository.save'; repository: AppRepository }
+  | { type: 'app.repository.remove'; id: string }

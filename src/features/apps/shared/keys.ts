@@ -1,0 +1,217 @@
+import { INCLUDED_PUBLISHER, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest } from './apps'
+
+/** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
+
+export const isSecretKey = (def: AppKeyDef) => def.secret !== false && def.format !== 'site'
+
+/** A plain key the app lets stay empty (`AppKeyDef.optional`). */
+export const isOptionalKey = (def: AppKeyDef) => !!def.optional && !isSecretKey(def)
+
+/** Whether a holder has every key the app needs (`names`: those it has); optional ones may be missing. */
+export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.every((def) => isOptionalKey(def) || names.includes(def.name))
+
+/** The key that stands for all of them when they are checked together: what is refused, or connected. */
+export const mainKey = (defs: AppKeyDef[]): AppKeyDef | undefined => defs.find(isSecretKey) ?? defs[0]
+
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/
+
+/** The site any link to it is on: "acme.atlassian.net/browse/X-1" → "https://acme.atlassian.net"; undefined when it is not a web address. */
+export function siteOf(text: string): string | undefined {
+  const link = text.trim()
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(link) ? link : `http://${link}`)
+    // "name@site" is an email typed in the wrong field, or a link made to look like another site's.
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username) return undefined
+    // Keys only travel unencrypted on this computer.
+    if (LOCAL.test(url.hostname)) return url.origin
+    return url.hostname.includes('.') ? new URL(`https://${url.host}`).origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A site as people write it: "acme.atlassian.net". */
+export function siteLabel(site: string): string {
+  const short = site.replace(/^https?:\/\//, '')
+  return siteOf(short) === site ? short : site
+}
+
+/** A key as it is saved; undefined when what was typed cannot be one. */
+export const keyValue = (def: AppKeyDef, typed: string): string | undefined => (def.format === 'site' ? siteOf(typed) : typed.trim() || undefined)
+
+/** Whether what was typed moves the app to another site than the saved one. */
+export const changesSite = (defs: AppKeyDef[], saved: Record<string, string | undefined>, typed: Record<string, string>) =>
+  defs.some((def) => def.format === 'site' && saved[def.name] !== undefined && !!typed[def.name]?.trim() && keyValue(def, typed[def.name]) !== saved[def.name])
+
+/**
+ * An app's keys once `typed` is entered over those it has. A secret was given for one site: when the site changes, the
+ * saved one is dropped, never sent to the new site. An optional key typed blank (present in `typed` as '') is cleared;
+ * any other left out or blank keeps its saved value.
+ */
+export function enteredKeys(defs: AppKeyDef[], saved: Record<string, string | undefined>, typed: Record<string, string>): Record<string, string> {
+  const moved = changesSite(defs, saved, typed)
+  const out: Record<string, string> = {}
+  for (const def of defs) {
+    const given = !!typed[def.name]?.trim()
+    const cleared = !given && isOptionalKey(def) && typed[def.name] !== undefined
+    const value = given ? keyValue(def, typed[def.name]) : cleared || (moved && isSecretKey(def)) ? undefined : saved[def.name]
+    if (given && !value) throw new Error(`${def.label ?? def.name}: not a web address.`)
+    if (value) out[def.name] = value
+  }
+  return out
+}
+
+/** The keys checks refused: those they name, else the ones they are kept under. */
+export const refusedKeys = (checks: AppKeyChecks = {}): string[] =>
+  Object.entries(checks).flatMap(([name, check]) => (check?.ok === false ? [check.key ?? name] : []))
+
+/** The check's own words for what it refused (`AppKeyCheck.line`), by the key it names. */
+export const refusedLines = (checks: AppKeyChecks = {}): Record<string, string> =>
+  Object.fromEntries(Object.entries(checks).flatMap(([name, check]) => (check?.ok === false && check.line ? [[check.key ?? name, check.line]] : [])))
+
+// ---- where a secret key may go: its hosts ------------------------------------------------------------------------
+
+/**
+ * One entry of a key's `hosts` (`AppKeyDef.hosts`), parsed:
+ * - `origin`: `https://api.linear.app` (a port if it says one);
+ * - `subdomains`: `https://*.linear.app`, any host under it, not the domain itself;
+ * - `local`: `http://localhost`, `http://127.0.0.1`, `http://[::1]` (https too), with no port = any port;
+ * - `site`: `{{JIRA_SITE}}`, the value of a site key of the same app (`format: "site"`).
+ */
+export type HostPattern =
+  | { kind: 'origin'; origin: string }
+  | { kind: 'subdomains'; suffix: string; port: string }
+  | { kind: 'local'; protocol: string; hostname: string; port?: string }
+  | { kind: 'site'; key: string }
+
+const SITE_PATTERN = /^\{\{([A-Za-z_]\w*)\}\}$/
+
+/** A `hosts` entry as a pattern, or why it is not one. */
+export function parseHostPattern(text: string): HostPattern | { problem: string } {
+  const site = SITE_PATTERN.exec(text)
+  if (site) return { kind: 'site', key: site[1] }
+  const wild = /^https:\/\/\*\.([^/:]+)(:\d+)?$/i.exec(text)
+  if (wild) {
+    const labels = wild[1].toLowerCase().split('.')
+    if (labels.length < 2 || labels.some((l) => !/^[a-z\d-]+$/.test(l))) return { problem: `"${text}": a * needs at least two labels after it (https://*.example.com).` }
+    return { kind: 'subdomains', suffix: `.${labels.join('.')}`, port: wild[2]?.slice(1) ?? '' }
+  }
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    return { problem: `"${text}" is not an origin such as https://api.example.com.` }
+  }
+  if (url.username || url.password || url.search || url.hash || !/^[a-z]+:\/\/[^/]+\/?$/i.test(text) || text.includes('*'))
+    return { problem: `"${text}": only an origin (https://api.example.com), without a path.` }
+  if (LOCAL.test(url.hostname) && (url.protocol === 'http:' || url.protocol === 'https:'))
+    return { kind: 'local', protocol: url.protocol, hostname: url.hostname, ...(url.port && { port: url.port }) }
+  if (url.protocol !== 'https:') return { problem: `"${text}": keys only go over https (http only to this computer: http://localhost).` }
+  return { kind: 'origin', origin: url.origin }
+}
+
+const patternOf = (text: string): HostPattern | undefined => {
+  const parsed = parseHostPattern(text)
+  return 'problem' in parsed ? undefined : parsed
+}
+
+/**
+ * Where a secret key may go, as patterns: its own `hosts`, or by default its `link`'s host (without `www.`) and that
+ * host's subdomains, the connector's origin and every site key's value. Empty for a key that is not secret.
+ */
+export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'keys' | 'mcp'>): string[] {
+  if (!isSecretKey(def)) return []
+  if (def.hosts) return def.hosts.filter((h) => patternOf(h))
+  const out: string[] = []
+  const add = (pattern: string) => {
+    if (patternOf(pattern) && !out.includes(pattern)) out.push(pattern)
+  }
+  try {
+    const link = new URL(def.link ?? '')
+    const host = link.host.replace(/^www\./i, '').toLowerCase()
+    if (LOCAL.test(link.hostname)) add(link.origin)
+    else if (link.protocol === 'https:') {
+      add(`https://${host}`)
+      add(`https://*.${host}`)
+    }
+  } catch {
+    // no link, or not an address
+  }
+  try {
+    if (manifest.mcp) add(new URL(manifest.mcp.url).origin)
+  } catch {
+    // not an address: the manifest check names it
+  }
+  for (const site of manifest.keys ?? []) if (site.format === 'site') add(`{{${site.name}}}`)
+  return out
+}
+
+/** Whether a request to `url` matches one of the patterns; `site(name)` gives a site key's value (an origin). */
+export function hostAllowed(patterns: string[], url: URL, site: (name: string) => string | undefined): boolean {
+  // Secrets only travel encrypted, except on this computer.
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL.test(url.hostname))) return false
+  const host = url.hostname.toLowerCase()
+  return patterns.some((text) => {
+    const p = patternOf(text)
+    if (!p) return false
+    switch (p.kind) {
+      case 'origin':
+        return url.origin === p.origin
+      case 'subdomains':
+        return url.protocol === 'https:' && host.endsWith(p.suffix) && host.length > p.suffix.length && url.port === p.port
+      case 'local':
+        return url.protocol === p.protocol && host === p.hostname && (p.port === undefined || url.port === p.port)
+      case 'site': {
+        const value = site(p.key)
+        return !!value && siteOf(value) === url.origin
+      }
+    }
+  })
+}
+
+/**
+ * The patterns as the user reads them: "api.linear.app, mcp.linear.app", "linear.app and its subdomains",
+ * "acme.atlassian.net" for a site key (its value, else "the site you enter").
+ */
+export function keyHostLabels(patterns: string[], site: (name: string) => string | undefined = () => undefined): string[] {
+  const labels = patterns.flatMap((text): string[] => {
+    const p = patternOf(text)
+    if (!p) return []
+    switch (p.kind) {
+      case 'origin':
+        return [new URL(p.origin).host]
+      case 'subdomains':
+        return [`*${p.suffix}${p.port ? `:${p.port}` : ''}`]
+      case 'local':
+        return [`${p.hostname}${p.port ? `:${p.port}` : ''}`]
+      case 'site': {
+        const value = site(p.key)
+        return [value ? siteLabel(value) : 'the site you enter']
+      }
+    }
+  })
+  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2))))
+  return [...new Set(out.map((label) => (labels.includes(`*.${label}`) ? `${label} and its subdomains` : label)))]
+}
+
+/** "api.linear.app, mcp.linear.app" or "nowhere yet": where a secret key goes, in a sentence. */
+export const keyHostsText = (patterns: string[], site?: (name: string) => string | undefined) => {
+  const labels = keyHostLabels(patterns, site)
+  return labels.length ? labels.join(', ') : 'no address (its "hosts" in package.json is empty)'
+}
+
+/** Where each secret key of a manifest may go, by name. */
+export const manifestKeyHosts = (manifest: Pick<AppManifest, 'keys' | 'mcp'>): Record<string, string[]> =>
+  Object.fromEntries((manifest.keys ?? []).filter(isSecretKey).map((def) => [def.name, keyHostPatterns(def, manifest)]))
+
+/**
+ * Where a holder's secret key may go. An included app's (`renshi/*`) come from its shipped manifest: Renshi is its author, and
+ * an upgrade that adds a host must not need Change key. Anyone else's were frozen when the user entered the key, so a
+ * manifest changed since (an agent editing a preview) cannot widen them. Undefined when nothing was frozen yet (a
+ * holder from before: main derives them once from its manifest).
+ */
+export function frozenKeyHosts(found: AppHolder | undefined, manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, name: string): string[] | undefined {
+  if (found?.installation?.app.startsWith(`${INCLUDED_PUBLISHER}/`)) return manifest ? (manifestKeyHosts(manifest)[name] ?? []) : []
+  if (found?.keyHosts) return found.keyHosts[name] ?? []
+  return undefined
+}

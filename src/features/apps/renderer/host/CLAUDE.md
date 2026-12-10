@@ -1,0 +1,54 @@
+# AppHost and Renshi's row
+
+- `AppHost` = `AppFrame` (one per `appKey`): the page runs in its own frame (`frame/CLAUDE.md`), whose `page.tsx`
+  runs the build in a memory router at the place's path, recreated on a new build at the page it was on; a page that
+  throws, or "No page at …" for a 404, shows `RouteError` there. Renshi's row stays here, outside the frame, shown with
+  the page (`rendered`); `AppLocationContext` gives it the path and Back / Forward.
+- History is a `ViewHistory` (`views/app-views.ts`) fed from `useLocation` / `useNavigationType`: a memory router does
+  not expose whether Back / Forward can go (its `subscribe` is private). A host with a `slot` (the view's id) keeps it
+  there, and the next frame of the view starts its router on the same entries (objects keep their `key`,
+  `initialIndex`), so a view shows where it was left while Renshi runs, Back / Forward included.
+- The sidebar keeps its last views mounted in an `<Activity>` (`screens/AppViewScreen.tsx`): hiding runs the effects'
+  cleanups, so nothing an effect tears down may be final. The router is disposed when the next build's replaces it,
+  `AppRuntime.start` hooks `useStored` up again (re-reading its values) and `useData` reads again.
+- `goTo` = a push on the live router (re-click, Home) or a fresh start. It remembers a page that sent on to another
+  (`/` to `/issues`, `shows(path)`) so Home knows it is there. Only a replace within 300 ms of a page opening counts:
+  Linear's own replaces (its list writing its query) must not. Push or replace is the app's choice.
+- `AppBar` (Renshi's row, from the place's `AppHostBar`): leading (a full screen's sidebar toggle, then "Back to
+  Marketplace" / "Back to Settings" when opened from there; Settings keeps its scroll per page for the return), logo,
+  name (not in a session's tab, `named` off: its pill shows them), Back / Forward, Reload (remount +
+  `runtime.refresh()`), Home (to the bar's `home`; off when there), the address as a read-only button that copies
+  (dropped below 420 px), actions, ⋯. No background: it sits on the pane like the session browser's toolbar.
+  `AppHostBar.hidden`: no row (an app's settings page inside Settings).
+- Every app menu is `w-56`: shadcn's menu otherwise takes its trigger's width.
+- The bar has two forms. Opened from Settings or the Marketplace (`from`): an "Add as view" button, and ⋯ holds App
+  settings only. Elsewhere: no button, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
+  this page…, Rename / Remove from ‹place› (in a view), App settings (no Edit with agent).
+- After a failed migration `AppUpdateNotice` ("The update failed…", Fix with the agent) shows over the last version
+  that opened.
+- Frames (`spare-frames.ts`): a spare per installed app with views is booted at idle and prepared: `apps.build` asked
+  (compiling the app, its migrations and server.ts's child, as an open would), the frame connected and sent `prepare`,
+  so it loads the kit, `app.js` and `app.css` before any click. Opening adopts it with `moveBefore` (no reload) and
+  starts it at once: the page renders in the same task. A spare made for another version is dropped. `frame-builds.ts`
+  names each build the frame imports (`key@version`, `~n` when the code changes under the same version).
+- `frame-place.ts` (`FramePlace`): the iframe on its place P (G1, `frame/geometry.ts`), lifted over the window while
+  the page has overlays (clipped to them; whole window for a modal one), a press on Renshi relayed as an outside press,
+  keys both ways (Renshi's when no Renshi overlay is open and focus is not in the page; the page's unprevented ones on the
+  iframe, or a hidden field when typed in a field), focus asked of Renshi, `<html data-pointer>` shared. A page's popup
+  holds `useOverlayHold`. In a Renshi scroller (`inScroller`, Settings' tab) P takes the page's height.
+- `user-acts.ts` (`UserActs`, fed by `FramePlace`): whether the user, not the page, acted in a frame. Renshi sees only
+  traces: the frame took the focus (from the user, or asked by the page: `grantFocus`), the window's activation (5 s,
+  a press on Renshi gives it too; Renshi's own presses and keys are timed). It gates a page's drag out, its keys to Renshi
+  (the frame on screen the user focused), `startSession`'s `send` (`AppFrameHost`: an installed app's only; the words
+  wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
+  opened its overlays, else never modal and beyond its box only a toast column's area.
+- `drag-relay.ts`: a page's drag (`PageDragOut`) starts only on the user's press in that frame (`user-acts.ts`), lifts
+  the frame (modal) for its length and fires its events on Renshi's element at each point, or relays it into another
+  app's page; its item is the `AppObject` `AppFrameHost` made, set as the composer's `draggedAppObject`. Renshi's own
+  drags (`relayRenshiDrags`) take the app iframes' pointer events away for their length and go to the page under the
+  pointer; a system drag (files) starts nowhere in Renshi and reaches a page natively.
+- `frame-links.tsx`: the page's settings and preview link chips, their look worked out and opened here.
+- `frame-host.ts` (`AppFrameHost`): the parent's end of the port. It parses every op with `parseFrameOp` and runs it as
+  its own `AppSource`, never one the page names; it relays `useStored` and `useViewState` to the app's other frames and
+  keeps a page's session items to its own app's. `query-share.ts`: one keyed question at a time per app across its
+  frames, the answers kept for the next page.

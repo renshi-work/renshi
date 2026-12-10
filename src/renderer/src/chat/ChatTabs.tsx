@@ -1,0 +1,73 @@
+import { useRef, useState } from 'react'
+import type { ChatId } from '../../../shared/core/ids'
+import type { ChatMeta } from '../../../shared/core/sessions'
+import { chatClosable } from '../../../shared/chats'
+import { ChatTab } from '@/chat/ChatTab'
+import { pillKeyMove } from '@/lib/pill-keys'
+
+/**
+ * The session's open chats as pills on the session bar (from two chats on: `chatBarLayout`), in slot order. A
+ * `tablist`: Tab reaches one pill (the one focused last, else the active one), ←/→ (Home/End) move the focus without
+ * showing anything, ↵/Space show. Each pill hugs its name; when they do not fit the list scrolls sideways (no
+ * scrollbar), the active pill kept in view. The + and Closed chats sit after it, outside the scroller.
+ */
+export function ChatTabs({
+  chats,
+  activeId,
+  compact,
+  onSelect,
+  onRename,
+  onClose
+}: {
+  /** The open chats, by slot. */
+  chats: ChatMeta[]
+  activeId: ChatId
+  /** Narrow pane: inactive pills drop their names. */
+  compact: boolean
+  onSelect: (chatId: ChatId) => void
+  onRename: (chatId: ChatId, name: string) => void
+  onClose: (chatId: ChatId) => void
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  // The pill keyboard focus is on (or was on last), while focus is in the list; otherwise the active one is the stop.
+  const [focused, setFocused] = useState<ChatId | null>(null)
+  const stop = chats.some((c) => c.id === focused) ? focused : activeId
+
+  return (
+    <div
+      ref={list}
+      role="tablist"
+      aria-label="Chats"
+      className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 app-no-drag"
+      onFocus={(e) => {
+        const id = (e.target as HTMLElement).dataset.chatPill
+        if (id) setFocused(id as ChatId)
+      }}
+      onBlur={(e) => {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setFocused(null)
+      }}
+      onKeyDown={(e) => {
+        const index = chats.findIndex((c) => c.id === stop)
+        const onPill = !!(e.target as HTMLElement).dataset.chatPill
+        const next = pillKeyMove({ onPill, handled: e.defaultPrevented }, index, e.key, chats.length)
+        if (next === null) return
+        e.preventDefault()
+        list.current?.querySelector<HTMLElement>(`[data-chat-pill="${chats[next].id}"]`)?.focus()
+      }}
+    >
+      {chats.map((chat) => (
+        <ChatTab
+          key={chat.id}
+          chat={chat}
+          active={chat.id === activeId}
+          compact={compact}
+          closable={chatClosable(chat, chats.length)}
+          tabStop={chat.id === stop}
+          onSelect={() => onSelect(chat.id)}
+          onRename={(name) => onRename(chat.id, name)}
+          onClose={() => onClose(chat.id)}
+        />
+      ))}
+    </div>
+  )
+}

@@ -1,0 +1,137 @@
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { realpath, stat } from 'node:fs/promises'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
+import { keptFile } from '../../features/files/main'
+import { containedPath, isInside } from '../platform'
+import { isFilesFolderName } from '../../shared/core/legacy-names'
+
+/**
+ * Makes the session's files folder (`.renshi`, or `.renshi/sessions/<id>`: sessions/briefing.ts `filesDir`) and has it and `.renshi`
+ * ignore themselves in git: these are working files.
+ */
+export function ensureFilesDir(filesDir: string): string {
+  const renshi = renshiFolder(filesDir)
+  mkdirSync(filesDir, { recursive: true })
+  writeFileSync(join(filesDir, '.gitignore'), '*\n')
+  if (renshi !== resolve(filesDir)) writeFileSync(join(renshi, '.gitignore'), '*\n')
+  return filesDir
+}
+
+/**
+ * The `.renshi` folder holding a session files folder, which is exactly `<cwd>/.renshi` or `<cwd>/.renshi/sessions/<id>`
+ * (or the same under the folder's old name, `FILES_FOLDERS`). Anything else throws: the `*` .gitignore written there
+ * would hide a whole project from git.
+ */
+function renshiFolder(filesDir: string): string {
+  const dir = resolve(filesDir)
+  if (isFilesFolderName(basename(dir))) return dir
+  const sessions = dirname(dir)
+  if (basename(sessions) === 'sessions' && isFilesFolderName(basename(dirname(sessions)))) return dirname(sessions)
+  throw new Error(`Not a session files folder: ${filesDir}`)
+}
+
+/** A new folder for one Attachable: <session files folder>/<its kind's folder>/<time>-<id>. */
+export function attachableDir(filesDir: string, folder: string, id: string, at: number): string {
+  const stamp = new Date(at).toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const dir = join(ensureFilesDir(filesDir), folder, `${stamp}-${id.slice(0, 8)}`)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+const IMAGE_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp'
+}
+
+export function artifactImage(artifact: { dir: string }, file: string): string | null {
+  const path = keptFile(artifact.dir, file)
+  const type = IMAGE_TYPES[extname(path).toLowerCase()]
+  if (!type || !existsSync(path)) return null
+  return `data:${type};base64,${readFileSync(path).toString('base64')}`
+}
+
+// ---- renshi-artifact:// protocol -------------------------------------------------
+
+/**
+ * Scheme the renderer loads artifact media from: renshi-artifact://file/<sessionId>/<artifactId>/<file>, and
+ * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts.
+ */
+export const ARTIFACT_SCHEME = 'renshi-artifact'
+/** Legacy vQA name, kept for data saved before the rename: served as `ARTIFACT_SCHEME` is. */
+export const LEGACY_ARTIFACT_SCHEME = 'vqa-artifact'
+
+/** What the protocol serves: never SVG, HTML or text, which would render as documents (text previews use IPC). */
+const PREVIEW_TYPES: Record<string, string> = {
+  ...IMAGE_TYPES,
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.pdf': 'application/pdf'
+}
+
+/**
+ * Serves one image, video or PDF of an artifact to the app window, with Range support so
+ * the video player can seek. `find` looks the artifact up; it throws for unknown
+ * sessions or artifacts. Paths that leave the artifact's folder are refused.
+ */
+export async function serveArtifactFile(
+  request: Request,
+  find: (sessionId: string, artifactId: string, host: string) => { dir: string }
+): Promise<Response> {
+  const fail = (status: number) => new Response(null, { status })
+  let path: string
+  try {
+    const url = new URL(request.url)
+    const [sessionId, artifactId, ...rest] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+    if (!sessionId || !artifactId || !rest.length) return fail(400)
+    const artifact = find(sessionId, artifactId, url.host)
+    const file = rest.join('/')
+    try {
+      path = keptFile(artifact.dir, file)
+    } catch {
+      // Inside the folder by its name but out of it through a link: refused, not missing.
+      const linkOut = resolve(artifact.dir).split(sep).some(isFilesFolderName) && containedPath(artifact.dir, file)
+      return fail(linkOut ? 403 : 404)
+    }
+    // Symlinks must not lead out of the artifact's folder either (checked again here, as the file is opened).
+    const [real, realDir] = await Promise.all([realpath(path), realpath(artifact.dir)])
+    if (!isInside(realDir, real)) return fail(403)
+  } catch {
+    return fail(404)
+  }
+  const type = PREVIEW_TYPES[extname(path).toLowerCase()]
+  if (!type) return fail(403)
+  const info = await stat(path).catch(() => null)
+  if (!info?.isFile()) return fail(404)
+
+  const size = info.size
+  const headers: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' }
+  const body = (start: number, end: number) =>
+    Readable.toWeb(createReadStream(path, { start, end })) as unknown as ReadableStream<Uint8Array>
+
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')?.trim() ?? '')
+  if (!range || (!range[1] && !range[2])) {
+    if (!size) return new Response(null, { status: 200, headers: { ...headers, 'Content-Length': '0' } })
+    return new Response(body(0, size - 1), { status: 200, headers: { ...headers, 'Content-Length': String(size) } })
+  }
+  let start: number
+  let end: number
+  if (!range[1]) {
+    // "bytes=-500": the last 500 bytes.
+    start = Math.max(0, size - Number(range[2]))
+    end = size - 1
+  } else {
+    start = Number(range[1])
+    end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+  }
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
+  }
+  return new Response(body(start, end), {
+    status: 206,
+    headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) }
+  })
+}

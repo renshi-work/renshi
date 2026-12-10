@@ -1,0 +1,27 @@
+# Sidebar
+
+The app sidebar, after T3 Code's: a list of what needs the user, not a folder tree. Decided in the "Renshi Sidebar
+Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed.
+
+- `AppSidebar`: the title-bar row (the hide toggle), `SidebarViewsRow` (the Notifications bell, then every view
+  placed in the sidebar as its app's logo, each named in a tooltip after 0.1 s; it wraps, no overflow menu; drag or ⌥← ⌥→ reorders), then one line: the
+  search field, `ProjectChip` and New session. Under it the cards where it is the user's turn, then Working and
+  Settled at the bottom of the list area (each remembered open or closed in `PREFS`; Settled closed by default, 20
+  cards at a time), then `SidebarFooterBar` (the Connect notice, Settings alone, the update button). An empty list
+  shows `ListEmpty`: no project yet, no session in the project, all settled, no search result.
+- The groups and their order are `sidebarSessions` (`lib/sessions.ts`): waiting sessions pinned on top, then by
+  `activityAt`, which does not move while an agent writes. ⌘1–9 and previous / next follow `orderedSessions` (the
+  list then Working, of the chip's project); the palette lists every session, settled ones last.
+- `SessionCard`: two lines (`lib/session-card.ts`): avatar, project and the time on line 1, the title on line 2 (bold
+  when it is the user's turn). No status icon or word: the word is the slot's tooltip; while working, a pulsing dot
+  and the turn's length. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard
+  focus swaps the time for Settle (or Unsettle); everything else is right-click (Shift+F10 too); rename is in place
+  (F2, or double-click the title); "Deleting…" while the folder goes.
+- The search field (`search-focus.ts` for its shortcut, `searchSessions`) reads titles, project names and branches,
+  settled sessions included, under the chip's project; it offers Notifications or a view by its name first.
+- Keys inside the list: ↑ ↓ through every `data-nav` element (cards, group headers, results), ← → on a group header,
+  F2, ⌘⌫ / Delete (the Delete confirmation), Esc back to the field. App shortcuts stay menu accelerators.
+- The chip's menu: search line, All projects and the projects (scrolling), then Open / Clone in a footer that stays.
+  Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen), and so do the cards.
+- The project chosen in the chip is App's (`PREFS.sidebarProject`): New session preselects it. `SidebarToggle`, in a
+  screen's title bar while the sidebar is hidden, shows a dot while a session needs the user (`needsYou`).

@@ -1,0 +1,84 @@
+import { IS_MAC } from './platform'
+import type { AppCommand } from './commands'
+
+/**
+ * macOS keys, then the Windows/Linux ones where ⌘⌥ does not translate: Ctrl+Alt+letter is
+ * AltGr on many keyboard layouts (it types ę, ó, €…), and Ctrl+Alt+arrows switch workspaces
+ * (Linux) or rotate the screen (some Windows drivers).
+ */
+const keys = (mac: string, other: string) => (IS_MAC ? mac : other)
+
+/**
+ * App-wide shortcuts. The main process turns these into menu accelerators
+ * (src/main/shell/menu.ts); the renderer shows them (Kbd hints, Settings → Keyboard
+ * shortcuts). Keys use "mod" for ⌘ on macOS and Ctrl elsewhere, so "mod+…" and
+ * "ctrl+…" must never share the rest of a combination on the same platform (showChanges is
+ * ctrl+shift+g on macOS only, where findPrevious's mod+shift+g is another key).
+ *
+ * Not listed here (a native paste variant, not a command): mod+shift+V in a message field pastes
+ * the clipboard as plain text, never as a file or "Pasted text" chip (chat/composer/use-file-attach).
+ */
+export const SHORTCUTS = {
+  newSession: { label: 'New session', keys: 'mod+n', command: { type: 'new-session' } },
+  addProject: { label: 'Add project folder', keys: 'mod+o', command: { type: 'add-project' } },
+  cloneRepo: { label: 'Clone GitHub repository', keys: 'mod+shift+o', command: { type: 'clone-repo' } },
+  palette: { label: 'Command palette', keys: 'mod+k', command: { type: 'palette' } },
+  settings: { label: 'Settings', keys: 'mod+,', command: { type: 'settings' } },
+  exportReport: { label: 'Export report', keys: keys('mod+alt+e', 'mod+shift+x'), command: { type: 'export-report' } },
+  openIn: { label: 'Open in preferred app', keys: keys('mod+alt+o', 'mod+shift+f'), command: { type: 'open-in' } },
+  showBrowser: { label: 'Show browser', keys: 'mod+shift+b', command: { type: 'show-browser' } },
+  newChat: { label: 'New chat', keys: 'mod+shift+t', command: { type: 'new-chat' } },
+  closeChat: { label: 'Close chat', keys: keys('mod+alt+w', 'mod+shift+w'), command: { type: 'close-chat' } },
+  nextChat: { label: 'Next chat', keys: 'ctrl+tab', command: { type: 'cycle-chat', offset: 1 } },
+  previousChat: { label: 'Previous chat', keys: 'ctrl+shift+tab', command: { type: 'cycle-chat', offset: -1 } },
+  // ⇧⌘G is Find previous on macOS (as in VS Code, whose Source Control key ⌃⇧G this takes).
+  showChanges: { label: 'Show changes', keys: keys('ctrl+shift+g', 'mod+shift+g'), command: { type: 'show-workspace-tab', tab: 'changes' } },
+  showFiles: { label: 'Show files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },
+  showArtifacts: { label: 'Show artifacts', keys: 'mod+shift+a', command: { type: 'show-workspace-tab', tab: 'artifacts' } },
+  toggleListLayout: {
+    label: 'List on the side / on top',
+    keys: keys('mod+alt+l', 'mod+shift+l'),
+    command: { type: 'toggle-list-layout' }
+  },
+  showCaptures: { label: 'Show captures', keys: 'mod+shift+m', command: { type: 'show-workspace-tab', tab: 'captures' } },
+  showDownloads: { label: 'Show downloads', keys: 'mod+shift+d', command: { type: 'show-workspace-tab', tab: 'downloads' } },
+  showUploads: { label: 'Show uploads', keys: 'mod+shift+u', command: { type: 'show-workspace-tab', tab: 'uploads' } },
+  showNotes: { label: 'Show notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
+  showContext: { label: 'Show context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
+  toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
+  toggleDevtools: { label: 'Toggle browser DevTools', keys: keys('mod+alt+i', 'mod+shift+i'), command: { type: 'toggle-devtools' } },
+  takeScreenshot: { label: 'Take screenshot', keys: 'mod+shift+s', command: { type: 'take-screenshot' } },
+  commentElement: { label: 'Comment on an element', keys: 'mod+shift+k', command: { type: 'comment-element' } },
+  toggleRecording: { label: 'Start or stop recording', keys: 'mod+shift+y', command: { type: 'toggle-recording' } },
+  newBrowserTab: { label: 'New browser tab', keys: 'mod+t', command: { type: 'new-browser-tab' } },
+  closeBrowserTab: { label: 'Close browser tab', keys: 'mod+w', command: { type: 'close-browser-tab' } },
+  // Find: the browser on screen, else the document on screen (an artifact, Notes), else Settings' search.
+  find: { label: 'Find', keys: 'mod+f', command: { type: 'find' } },
+  findReplace: { label: 'Find and replace', keys: keys('mod+alt+f', 'mod+h'), command: { type: 'find', replace: true } },
+  findNext: { label: 'Find next', keys: keys('mod+g', 'f3'), command: { type: 'find-step', offset: 1 } },
+  findPrevious: { label: 'Find previous', keys: keys('mod+shift+g', 'shift+f3'), command: { type: 'find-step', offset: -1 } },
+  /** macOS only (the menu has no such item elsewhere). */
+  findUseSelection: { label: 'Use selection for find', keys: 'mod+e', command: { type: 'find-use-selection' } },
+  printPage: { label: 'Print page', keys: 'mod+p', command: { type: 'print-page' } },
+  // Off macOS Ctrl+H is Find and replace and Ctrl+Y is Redo.
+  browserHistory: { label: 'Browser history', keys: keys('mod+y', 'mod+shift+h'), command: { type: 'browser-history' } },
+  bookmarkPage: { label: 'Bookmark this page', keys: 'mod+d', command: { type: 'bookmark-page' } },
+  // ⌘⇧B is Show browser and ⌘B the sidebar; Ctrl+Shift+B is taken off macOS and Ctrl+Alt+letter is AltGr.
+  toggleBookmarksBar: { label: 'Show or hide the bookmarks bar', keys: keys('mod+alt+b', 'mod+shift+k'), command: { type: 'toggle-bookmarks-bar' } },
+  focusAddress: { label: 'Open location', keys: 'mod+l', command: { type: 'focus-address' } },
+  nextBrowserTab: { label: 'Next browser tab', keys: keys('mod+alt+right', 'mod+pagedown'), command: { type: 'cycle-browser-tab', offset: 1 } },
+  previousBrowserTab: { label: 'Previous browser tab', keys: keys('mod+alt+left', 'mod+pageup'), command: { type: 'cycle-browser-tab', offset: -1 } },
+  run: { label: 'Run', keys: 'mod+shift+r', command: { type: 'run' } },
+  toggleSidebar: { label: 'Toggle sidebar', keys: 'mod+b', command: { type: 'toggle-sidebar' } },
+  // Ctrl+Shift+F is Open in preferred app off macOS; J for jump.
+  searchSessions: { label: 'Search sessions', keys: keys('mod+shift+f', 'mod+shift+j'), command: { type: 'search-sessions' } },
+  previousSession: { label: 'Previous session', keys: keys('mod+alt+up', 'alt+up'), command: { type: 'previous-session' } },
+  nextSession: { label: 'Next session', keys: keys('mod+alt+down', 'alt+down'), command: { type: 'next-session' } },
+  stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } }
+} satisfies Record<string, { label: string; keys: string; command: AppCommand }>
+
+/**
+ * Comment on the selected text: in an artifact or a note (its bubble menu, TipTap's Mod-Alt-c in NoteEditor) and in
+ * the chat's transcript (Reply). Not a menu accelerator, which would take it from whichever of them lacks the focus.
+ */
+export const COMMENT_SELECTION_KEYS = 'mod+alt+c'

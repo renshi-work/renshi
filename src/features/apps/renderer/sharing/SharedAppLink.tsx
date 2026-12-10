@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import { CheckIcon, CopyIcon, GlobeIcon, LockIcon } from 'lucide-react'
+import type { AppShareResult } from '../../shared'
+import { Button } from '@renshi/design/components/button'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
+import { systemClient } from '@/lib/clients'
+import { report } from '@/lib/report'
+
+export type SharedApp = Extract<AppShareResult, { ok: true }>
+
+/** Who can add an app shared there, in one sentence. */
+function audience({ visibility, organization }: SharedApp): string {
+  if (visibility === 'public') return 'Public. Anyone with the link can add it.'
+  const people = `People ${organization ? `in ${organization} ` : ''}with access to this repository can add it.`
+  return visibility === 'private' ? `Private. ${people}` : people
+}
+
+/** An app just shared: the link to send, and who can use it. */
+export function SharedAppLink({ shared }: { shared: SharedApp }) {
+  const [copied, setCopied] = useState(false)
+  const Icon = shared.visibility === 'public' ? GlobeIcon : LockIcon
+  const copy = () => report(navigator.clipboard.writeText(shared.url).then(() => setCopied(true)), 'Could not copy')
+  return (
+    <>
+      <InputGroup>
+        <InputGroupInput readOnly aria-label="Link" className="font-mono text-xs" value={shared.url} onFocus={(e) => e.currentTarget.select()} />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton variant="outline" onClick={copy}>
+            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+            {copied ? 'Copied' : 'Copy link'}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+      <p className="flex items-start gap-2 text-muted-foreground">
+        <Icon className="mt-0.5 size-4 shrink-0" />
+        <span>
+          {audience(shared)}{' '}
+          {shared.manage && (
+            <Button type="button" variant="link" className="h-auto p-0 text-muted-foreground underline" onClick={() => report(systemClient.openExternal(shared.manage!), 'Could not open the link')}>
+              Manage access
+            </Button>
+          )}
+        </span>
+      </p>
+    </>
+  )
+}

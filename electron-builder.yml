@@ -1,0 +1,128 @@
+# Installers for Renshi: `pnpm dist` builds them locally (dist/) for the OS you are on, the
+# Release workflow (.github/workflows/release.yml) builds, signs and publishes them for macOS,
+# Windows and Linux on a `v*` tag.
+appId: work.renshi.app
+productName: Renshi
+copyright: Copyright © 2026 Neocap SRL
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  # The agents run the user's own `claude` / `codex` / `copilot` / `dsh` (cli.ts providerPath), never the
+  # SDKs' bundled binaries (~900 MB; the Copilot SDK's runtime is ~185 MB per platform and only
+  # loads in-process or as a fallback, which providers/copilot-cli.ts never asks for). Tailwind
+  # and Lightning CSS only serve the renderer build.
+  - '!node_modules/@anthropic-ai/claude-agent-sdk-*/**'
+  - '!node_modules/@openai/codex-{darwin,linux,win32}-*/**'
+  - '!node_modules/@microsoft/copilot-sdk-*/**'
+  - '!node_modules/@tailwindcss/**'
+  - '!node_modules/lightningcss*/**'
+  # node-pty's sources and build inputs; only lib/ and the compiled addon are loaded.
+  - '!node_modules/node-pty/{src,deps,scripts,typings}/**'
+  - '!node_modules/node-pty/binding.gyp'
+# Spawned or loaded from disk, so not from inside app.asar: node-pty's spawn-helper (macOS),
+# winpty-agent.exe / conpty (Windows) and the addon itself; the apps' server host, which a confined
+# child's --allow-fs-read must name as a real file (src/features/apps/main/server/process.ts).
+asarUnpack:
+  - node_modules/node-pty/**
+  - out/main/app-server-host.cjs
+  - out/main/app-schema-host.cjs
+# The apps that come with Renshi (src/main/apps: includedAppsDir), read from disk at run time.
+extraResources:
+  - from: resources/apps
+    to: apps
+  # Renshi's own license, notice and trademark policy travel with every copy (the dependencies' go in
+  # THIRD-PARTY-NOTICES.txt beside them: scripts/after-pack.cjs).
+  - from: LICENSE
+    to: LICENSE
+  - from: NOTICE
+    to: NOTICE
+  - from: TRADEMARK.md
+    to: TRADEMARK.md
+# node-pty ships N-API prebuilds for macOS and Windows (x64 + arm64): nothing to compile there.
+# Linux has none, so the Linux builds turn this on (`-c.npmRebuild=true` in `dist:linux` and the
+# workflows) and electron-builder compiles node-pty for Electron, for the arch of the machine.
+npmRebuild: false
+# Keeps only the node-pty prebuild of the platform/arch being packaged (the Windows ones alone
+# are ~58 MB of .node and .pdb files) and makes spawn-helper executable.
+afterPack: scripts/after-pack.cjs
+# Flipped in the packaged binary right after afterPack, before signing (resetAdHocDarwinSignature keeps an unsigned
+# arm64 build launchable). --inspect, --inspect-brk and SIGUSR1 do nothing, so no one relaunches Renshi with a debugger
+# (the remote-debugging switches are removed in src/main/shell/launch-switches.ts). RunAsNode stays on: Copilot's
+# CLI and app server.ts run as ELECTRON_RUN_AS_NODE children. launch-switches.test.ts checks both lines.
+electronFuses:
+  enableNodeCliInspectArguments: false
+  runAsNode: true
+  resetAdHocDarwinSignature: true
+
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    # The zip is what electron-updater downloads on macOS.
+    - target: zip
+      arch: [arm64, x64]
+  # The zip's name; the dmg sets its own below.
+  artifactName: Renshi-${version}-${arch}-mac.${ext}
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Pages you test in the built-in browser may ask for the microphone.
+    NSCameraUsageDescription: Pages you test in the built-in browser may ask for the camera.
+dmg:
+  artifactName: Renshi-${version}-${arch}.${ext}
+
+# Windows: a per-user NSIS installer per arch (no admin prompt, installs under
+# %LOCALAPPDATA%\Programs\Renshi). latest.yml lists both and electron-updater picks the one whose
+# name holds the running arch. Signing (Azure Trusted Signing) is added by release.yml through
+# `-c.win.azureSignOptions.*` only when its secrets exist: electron-builder fails when
+# azureSignOptions is set without credentials, so it cannot live here.
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  icon: build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  buildUniversalInstaller: false
+  artifactName: Renshi-${version}-${arch}-setup.${ext}
+  shortcutName: Renshi
+  uninstallDisplayName: Renshi
+
+# Linux: AppImage (updates itself, latest-linux.yml / latest-linux-arm64.yml) and deb (does not:
+# updater.ts leaves it alone). No arch here: each Linux runner builds its own arch, because
+# node-pty is compiled on the machine (x86_64 / amd64 and arm64 names come from electron-builder).
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  executableName: renshi
+  icon: build/icon.png
+  synopsis: Coding agents that work on your projects, with a built-in browser.
+  description: Renshi is an app where coding agents (Claude Code, Codex, Copilot, DeepSeek) work on your projects, with a built-in browser.
+  # The publisher, as in package.json `author` (Windows' Company and the uninstall entry's Publisher).
+  maintainer: Neocap SRL <hello@renshi.work>
+  vendor: Neocap SRL
+  # Matches package.json `desktopName`, which Electron uses as the window's app_id / WM_CLASS.
+  syncDesktopName: true
+  desktop:
+    entry:
+      Name: Renshi
+      Keywords: qa;testing;browser;agent;playwright;
+  artifactName: Renshi-${version}-${arch}.${ext}
+
+# Where electron-updater looks for new versions: the releases of this public repository (an
+# updater cannot read a private one).
+# Each OS uploads into the same draft release; release.yml publishes it once all of them are in.
+publish:
+  provider: github
+  owner: renshi-work
+  repo: renshi
+  releaseType: draft

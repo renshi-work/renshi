@@ -1,0 +1,60 @@
+import { downloadsContract } from '../features/downloads/shared'
+import { updatesContract } from '../features/updates/shared'
+import { testsContract } from '../features/tests/shared'
+import { uploadsContract } from '../features/uploads/shared'
+import { findingsContract } from '../features/findings/shared'
+import { openInContract } from '../features/open-in/shared'
+import { linksContract } from '../features/links/shared'
+import { notesContract } from '../features/notes/shared'
+import { projectFilesContract } from '../features/project-files/shared'
+import { changesContract } from '../features/changes/shared'
+import { terminalContract } from '../features/terminal/shared'
+import { agentArtifactsContract } from '../features/agent-artifacts/shared'
+import { capturesContract } from '../features/captures/shared'
+import { browsersContract } from '../features/browsers/shared'
+import { notificationsContract } from '../features/notifications/shared'
+import { appsContract } from '../features/apps/shared'
+import { vqaImportContract } from '../features/vqa-import/shared'
+import { quotesContract } from '../features/quotes/shared'
+import { attachablesContract } from './contracts/attachables'
+import { chatsContract } from './contracts/chats'
+import { projectsContract } from './contracts/projects'
+import { sessionsContract } from './contracts/sessions'
+import { settingsContract } from './contracts/settings'
+import { systemContract } from './contracts/system'
+import type { ClientOf } from './ipc-contract'
+
+/**
+ * Every IPC contract (decision 14 of docs/architecture/restructure-plan.md), keyed by its name: the preload builds
+ * `window.api.<name>` from it, main checks at startup that each one is implemented exactly once, and `Api` derives its
+ * contract part from it. A composition file: features never import it.
+ */
+export const CONTRACTS = {
+  system: systemContract,
+  projects: projectsContract,
+  settings: settingsContract,
+  sessions: sessionsContract,
+  chats: chatsContract,
+  attachables: attachablesContract,
+  downloads: downloadsContract,
+  updates: updatesContract,
+  uploads: uploadsContract,
+  tests: testsContract,
+  findings: findingsContract,
+  openIn: openInContract,
+  links: linksContract,
+  notes: notesContract,
+  projectFiles: projectFilesContract,
+  changes: changesContract,
+  terminal: terminalContract,
+  agentArtifacts: agentArtifactsContract,
+  captures: capturesContract,
+  browsers: browsersContract,
+  notifications: notificationsContract,
+  apps: appsContract,
+  quotes: quotesContract,
+  vqaImport: vqaImportContract
+} as const
+
+/** `window.api`'s contract part: `window.api.downloads.cancel(…)`, `window.api.downloads.on(…)`. */
+export type ContractsApi = { [K in keyof typeof CONTRACTS]: ClientOf<(typeof CONTRACTS)[K]> }

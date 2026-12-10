@@ -1,0 +1,58 @@
+{
+  "name": "odoo",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Your Odoo project tasks across every client, one click from a session.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "lucide-react": "^1.74.0",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/odoo",
+    "name": "Odoo Project",
+    "icon": "icon.svg",
+    "settings": true,
+    "setup": true,
+    "keys": [
+      {
+        "name": "ODOO_SITE",
+        "label": "Address",
+        "secret": false,
+        "format": "site",
+        "placeholder": "acme.odoo.com"
+      },
+      {
+        "name": "ODOO_LOGIN",
+        "label": "Login",
+        "secret": false,
+        "optional": true,
+        "inBody": true,
+        "placeholder": "you@acme.com"
+      },
+      {
+        "name": "ODOO_DATABASE",
+        "label": "Database",
+        "secret": false,
+        "optional": true,
+        "inBody": true
+      },
+      {
+        "name": "ODOO_API_KEY",
+        "label": "API key",
+        "service": "Odoo",
+        "hosts": ["{{ODOO_SITE}}"],
+        "inBody": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+# Platform
+
+What differs between macOS, Windows and Linux (`index.ts`), and the git and `gh` CLI wrappers (`git.ts`). Main code
+never compares `process.platform` itself: it uses `isMac` / `isWindows` / `isLinux` from here (an ESLint rule outside
+tests). The folder is plain Node: ESLint keeps
+Electron, the settings and the rest of main out of it (only `shared/` comes in).
+
+- PATH: `adoptUserPath` / `refreshPath` take the login shell's PATH on macOS and Linux, the registry's on Windows;
+  `findOnPath` honours PATHEXT.
+- Tools: `locateTool` / `toolPath` (`ToolId` = the agents + `git`, binaries `TOOL_BINARIES`) honour `Settings.executables` through
+  `setToolOverrides`, registered at the top of main's `index.ts`. An agent is its newest executable install that
+  answers `--version`, since the PATH's first can be stale or a broken npm stub. `versions.ts`: `olderThan` compares
+  versions as semver (pre-releases included).
+- Spawning: Windows `.cmd` / `.bat` shims go through cmd.exe (`spawnable`; Node refuses to spawn them directly) with
+  cross-spawn's escaping (its `_parse`, the package pinned exactly; `cmd.test.ts` holds its advisories' vectors; a line
+  break throws), `cmdShimTarget` reads one's target, `killTree` uses `taskkill /T` on Windows. `groupSpawn` /
+  `killGroup`: a process group off Windows, so stopping it (tests, setup scripts) reaches what it started.
+- Shells: `userShell` / `shellScript` / `interactiveShell` / `shellInvocation` (PowerShell on Windows, with
+  `-EncodedCommand`); `runInTerminal` opens Terminal (a `.command` file, never AppleScript), a PowerShell window or the first Linux terminal found.
+- JSON files (`json-file.ts`): every store whose loss is the user's data writes with `writeJsonAtomic` /
+  `writeFileAtomic` (temp file, fsync, rename; Windows writes in place when the rename is refused) and reads with
+  `readJson(file, { fallback, guard })`: a file that will not parse or fails its shape guard is renamed aside to
+  `<name>.corrupt-<time>` (newest 3 kept) and `setCorruptListener` hears of it (main's `index.ts` names those found
+  at launch, notifications.json included, in one dialog); `cache: true` only logs.
+- Claude Code on Windows needs `CLAUDE_CODE_GIT_BASH_PATH` (`gitBashPath`).
+- The agents' SDKs spawn without a shell, so the agents feature resolves each npm shim itself
+  (`src/features/agents/main/CLAUDE.md`).

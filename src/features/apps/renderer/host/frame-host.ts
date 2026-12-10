@@ -1,0 +1,370 @@
+import { appKey, type AppObject, type AppSource } from '../../shared'
+import {
+  ASKING_OPS,
+  parseFrameOp,
+  type DragData,
+  type DropEffect,
+  type EffectAllowed,
+  type FrameBuild,
+  type FrameDown,
+  type FrameGeometry,
+  type FrameOp,
+  type FrameOps,
+  type FrameState,
+  type LegacyApiEvent,
+  type SharedQueryState
+} from '../../shared/frame'
+import { legacyApi } from '../../frame/runtime/legacy-api'
+import type { ViewDraft } from '../../frame/runtime/page-link'
+import { errorMessage } from '@/lib/errors'
+import { knownFavicon, linksClient, loadFavicon, originOf } from '../../../links/renderer'
+import { homeDir, settingsClient } from '@/lib/clients'
+import { agentArtifactsClient, appsClient } from '../client'
+import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-runtime'
+import { QueryShare } from './query-share'
+
+/** The page box, in the frame's coordinates or the window's. */
+type Rect = { x: number; y: number; width: number; height: number }
+
+/** The page's drag as Renshi relays it (drag-relay.ts): its item already this frame's app's `AppObject`. */
+export type FrameDrag =
+  | { op: 'dragStart'; object?: AppObject; data: DragData; allowed: EffectAllowed }
+  | { op: 'dragOver'; x: number; y: number }
+  | { op: 'dragLeave' }
+  | { op: 'drop'; x: number; y: number }
+  | { op: 'dragEnd' }
+
+/**
+ * What the place showing a frame does with what its page says (`AppFrame`): Renshi's row and
+ * history, the view's count and title, geometry, focus, keys and drags. Each is optional: an op nobody takes is dropped.
+ */
+export interface AppFrameHostUi {
+  onLocation?(key: string, type: FrameOps['location']['type'], path: string): void
+  /** The page's first render (or its failure) shows. */
+  onRendered?(): void
+  /** An embedded page links elsewhere in the app: Renshi opens it full window. */
+  onLeave?(path: string): void
+  onCount?(count: number | undefined): void
+  onTitle?(title: string | undefined): void
+  onAddView?(view: ViewDraft): void
+  /** The page box in the window, for check_app's report and screenshot. */
+  windowRect?(rect: Rect): Rect | undefined
+  /** A programmatic focus(): true when Renshi's focus is free and the iframe now has it. */
+  grantFocus?(): boolean
+  /** The user just pressed or typed in this frame, on screen (`user-acts.ts`): not the page on its own. */
+  userActed?(): boolean
+  onOverlay?(overlay: FrameOps['overlay']['overlay']): void
+  onHeight?(height: number): void
+  onKey?(key: FrameOps['key']): void
+  onModality?(pointer: boolean): void
+  /** The page's drag (out to Renshi): its item made this frame's app's, never one the page names. */
+  onDrag?(drag: FrameDrag): void
+  /** What the page's element allows under a drag Renshi relays into it. */
+  onDragIn?(effect: DropEffect): void
+  /** The page shows a `renshi://` link (`watch`), or no longer does: its chip's look goes back with `link`. */
+  onLink?(href: string, watch: boolean): void
+  /** Its chip was pressed (`rect` in the frame's coordinates). */
+  onOpenLink?(href: string, rect: Rect): void
+}
+
+/** The port's parent end (a `MessagePort`; a test's own). */
+export interface ParentPort {
+  postMessage(message: FrameDown): void
+  onmessage: ((event: MessageEvent) => void) | null
+  close(): void
+}
+
+/** The running frames of each app (by `appKey`): `useStored`, `useViewState` and keyed answers cross between them. */
+const frames = new Map<string, Set<AppFrameHost>>()
+const shares = new Map<string, QueryShare>()
+
+/** The app's keyed answers for `build`: a new build starts empty. */
+function shareFor(key: string, build: string): QueryShare {
+  const found = shares.get(key)
+  if (found?.build === build) return found
+  const made = new QueryShare(build, (from, query, state, at) => {
+    for (const host of frames.get(key) ?? []) if (host !== from) host.post({ type: 'query', key: query, state, at })
+  })
+  shares.set(key, made)
+  return made
+}
+
+/** The legacy `api` reads that cross the port (frame/runtime/frame-link.ts `legacy`): the rest is refused in the frame. */
+const LEGACY_READS = new Set(['listProjects', 'listSessions', 'getSettings', 'gitStatus', 'defaultBase', 'checkedOutBranch', 'projectHasCommits', 'branches'])
+
+/** The sites the user entered in Settings (each project environment's URL): an app's link to one shows its icon. */
+async function userSites(): Promise<Set<string>> {
+  const settings = await settingsClient.get()
+  const urls = Object.values(settings.projects ?? {}).flatMap((project) => (project.environments ?? []).map((environment) => environment.url))
+  return new Set(urls.flatMap((url) => (url ? [originOf(url)] : [])).filter((origin): origin is string => !!origin))
+}
+
+/**
+ * The parent of an app's page in its own frame (docs/adr/0007): it answers the page's ops, each parsed against the
+ * closed table (`parseFrameOp`) and run as THIS frame's app, `source`, which comes from Renshi and never from the page.
+ * So a page cannot fetch with another installation's keys, read its database or hand over its items. It also pushes
+ * Renshi's state to the page and relays the app's shared state between its frames.
+ */
+export class AppFrameHost {
+  readonly key: string
+  private calls: ReturnType<typeof appActions>
+  private share: QueryShare | undefined
+  private offs: (() => void)[] = []
+  private legacy: Record<string, unknown> | undefined
+  /** `api.onEvent`'s subscription, while the page listens. */
+  private legacyEvents: (() => void) | undefined
+  private closed = false
+
+  constructor(
+    private source: AppSource,
+    private port: ParentPort,
+    private ui: AppFrameHostUi = {},
+    builtIn?: string
+  ) {
+    this.key = appKey(source)
+    this.calls = appActions(source, builtIn)
+    port.onmessage = (event) => void this.receive(event.data)
+  }
+
+  /** The page's first render: Renshi's state, the build, where its router starts. */
+  start(init: { build: FrameBuild; state: FrameState; embedded: boolean; geometry: FrameGeometry; pointer: boolean }) {
+    const peers = frames.get(this.key) ?? new Set()
+    frames.set(this.key, peers)
+    peers.add(this)
+    this.share = shareFor(this.key, init.build.build)
+    this.offs.push(appsClient.on('data', (e) => e.key === this.key && this.post({ type: 'data' })))
+    const { source } = this
+    if (source.kind === 'artifact') {
+      // check_app waits for a render, also when nothing changed since the last one.
+      this.offs.push(
+        agentArtifactsClient.on('show', (e) => {
+          if (!e.path && e.sessionId === source.sessionId && e.artifactId === source.artifactId) this.reload()
+        })
+      )
+    }
+    this.post({
+      type: 'start',
+      ...init.build,
+      appKey: this.key,
+      state: this.ownState(init.state),
+      embedded: init.embedded,
+      viewState: this.viewStates(),
+      queries: this.share.snapshot(),
+      geometry: init.geometry,
+      pointer: init.pointer,
+      homeDir: homeDir()
+    })
+  }
+
+  /** Renshi's state changed (sessions, projects, views, chats, theme, hidden). */
+  push(state: Partial<FrameState>) {
+    this.post({ type: 'state', state: this.ownState(state) })
+  }
+
+  /** A new build of the app: the page loads it at `history`. */
+  build(build: FrameBuild) {
+    this.share = shareFor(this.key, build.build)
+    this.post({ type: 'build', ...build })
+  }
+
+  /** Renshi's row: a path, or Back (-1) / Forward (1). */
+  navigate(to: string | number, replace?: boolean) {
+    this.post({ type: 'navigate', to, ...(replace && { replace }) })
+  }
+
+  /** Reload in Renshi's row: the page remounts and every page of the app asks its keyed queries again. */
+  reload() {
+    this.share?.stale()
+    for (const host of frames.get(this.key) ?? []) if (host !== this) host.post({ type: 'stale' })
+    this.post({ type: 'reload' })
+  }
+
+  dispose() {
+    this.closed = true
+    this.legacyEvents?.()
+    for (const off of this.offs.splice(0)) off()
+    this.share?.drop(this)
+    frames.get(this.key)?.delete(this)
+    if (!frames.get(this.key)?.size) frames.delete(this.key)
+    this.port.onmessage = null
+    this.port.close()
+  }
+
+  /** For the app's other frames (and the query share). */
+  post(message: FrameDown) {
+    if (!this.closed) this.port.postMessage(message)
+  }
+
+  /** A session's app items, only the page's own app's: a page sees which sessions hold its items, never another app's. */
+  private ownState<S extends Partial<FrameState>>(state: S): S {
+    if (!state.sessions) return state
+    return {
+      ...state,
+      sessions: state.sessions.map((s) => {
+        if (!s.appItems) return s
+        const own = s.appItems.filter((item) => item.from.includes(this.key))
+        const { appItems: _all, ...rest } = s
+        return own.length ? { ...rest, appItems: own } : rest
+      })
+    }
+  }
+
+  /** The app's `useViewState` values, kept in Renshi's storage. */
+  private viewStates(): Record<string, unknown> {
+    const prefix = viewStateKey(this.key, '')
+    const out: Record<string, unknown> = {}
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i)
+      if (!name?.startsWith(prefix)) continue
+      try {
+        out[name.slice(prefix.length)] = JSON.parse(localStorage.getItem(name) ?? 'null') as unknown
+      } catch {
+        // A value that does not parse reads as unset, as in the window.
+      }
+    }
+    return out
+  }
+
+  private async receive(message: unknown) {
+    const id = typeof (message as { id?: unknown } | null)?.id === 'number' ? (message as { id: number }).id : undefined
+    const parsed = parseFrameOp(message)
+    if (!parsed.ok) {
+      if (id !== undefined) this.post({ type: 'reply', id, ok: false, error: parsed.error })
+      return
+    }
+    const op = parsed.op
+    try {
+      const value = await this.run(op)
+      if (op.id !== undefined && ASKING_OPS.has(op.op)) this.post({ type: 'reply', id: op.id, ok: true, value })
+    } catch (err) {
+      if (op.id !== undefined) this.post({ type: 'reply', id: op.id, ok: false, error: errorMessage(err) })
+    }
+  }
+
+  /** One op, as this frame's app. */
+  private async run(op: FrameOp): Promise<unknown> {
+    const { calls, ui } = this
+    switch (op.op) {
+      case 'fetch':
+        return calls.fetch(op.request)
+      case 'fetchDataUrl':
+        return calls.fetchDataUrl({ url: op.url, headers: op.headers })
+      case 'sql':
+        return calls.sql(op.request)
+      case 'call':
+        return calls.call(op.name, op.args)
+      case 'legacyApi':
+        return this.legacyRead(op.name, op.args)
+      case 'legacyEvents':
+        return this.hearLegacyEvents(op.on)
+      case 'report': {
+        const { rect, ...rest } = op.report
+        const inWindow = rect && ui.windowRect?.(rect)
+        return calls.report({ ...rest, ...(inWindow && { rect: inWindow }) })
+      }
+      case 'startSession': {
+        if (!op.item && !op.options.prompt?.trim()) throw new Error('startSession(null, …) needs a prompt.')
+        // Sent at once only on the user's press in an installed app's page; else the words wait in the composer, read
+        // before they reach the agent (a page on its own, or a preview: the agent's code).
+        const { send, ...options } = op.options
+        const sends = send && this.source.kind === 'installation' && !!ui.userActed?.()
+        return calls.startSession(op.item, sends ? { ...options, send } : options)
+      }
+      case 'openSession':
+        return calls.openSession(op.session)
+      case 'attach':
+        return calls.attach(op.item, op.chat)
+      case 'addView':
+        if (this.source.kind === 'installation') ui.onAddView?.(op.view)
+        return
+      case 'renameView':
+        return calls.renameView(op.view, op.name)
+      case 'removeView':
+        return calls.removeView(op.view)
+      case 'openAppSettings':
+        return calls.openAppSettings()
+      case 'openUrl':
+        return calls.openUrl(op.url)
+      case 'setCount':
+        return ui.onCount?.(op.count)
+      case 'setTitle':
+        return ui.onTitle?.(op.title)
+      case 'stored':
+        for (const host of frames.get(this.key) ?? []) if (host !== this) host.post({ type: 'stored', name: op.name, value: op.value })
+        return
+      case 'viewState':
+        localStorage.setItem(viewStateKey(this.key, op.name), JSON.stringify(op.value))
+        for (const host of frames.get(this.key) ?? []) if (host !== this) host.post({ type: 'viewState', name: op.name, value: op.value })
+        return
+      case 'query':
+        if (!this.share) throw new Error('The page has not started.')
+        if (op.step === 'lease') return this.share.lease(this, op.key, op.force)
+        return this.share.answer(this, op.key, op.lease, { shared: op.shared, data: op.data, error: op.error } satisfies { shared: boolean } & Omit<SharedQueryState, 'loading'>)
+      case 'favicon': {
+        // As for a link the agent wrote: an icon Renshi has, else only a site the user gave is asked.
+        const known = knownFavicon(op.url)
+        if (known !== undefined) return known
+        const origin = originOf(op.url)
+        return origin && (await userSites()).has(origin) ? loadFavicon(op.url) : null
+      }
+      case 'browsers':
+        return linksClient.browsers()
+      case 'defaultBrowser':
+        return linksClient.defaultBrowser()
+      case 'openIn':
+        return linksClient.openIn(op.url, op.app)
+      case 'rendered':
+        return ui.onRendered?.()
+      case 'location':
+        return ui.onLocation?.(op.key, op.type, op.path)
+      case 'leave':
+        return ui.onLeave?.(op.path)
+      case 'focus':
+        return ui.grantFocus?.() ?? false
+      case 'overlay':
+        return ui.onOverlay?.(op.overlay)
+      case 'height':
+        return ui.onHeight?.(op.height)
+      case 'key':
+        return ui.onKey?.(op)
+      case 'modality':
+        return ui.onModality?.(op.pointer)
+      case 'link':
+        return ui.onLink?.(op.href, op.watch)
+      case 'openLink':
+        return ui.onOpenLink?.(op.href, op.rect)
+      case 'dragStart':
+        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source) }), data: op.data, allowed: op.allowed })
+      case 'dragOver':
+      case 'drop':
+        return ui.onDrag?.({ op: op.op, x: op.x, y: op.y })
+      case 'dragLeave':
+      case 'dragEnd':
+        return ui.onDrag?.({ op: op.op })
+      case 'dragInEffect':
+        return ui.onDragIn?.(op.effect)
+      default:
+        return op satisfies never
+    }
+  }
+
+  /** `api` as legacy-api.ts makes it here: its reads, the settings' secret values blanked before they cross. */
+  private legacyApi() {
+    return (this.legacy ??= legacyApi(legacyHost(() => undefined)))
+  }
+
+  /** One of `api`'s kept reads (legacy-api.ts decides what it answers, the git reads only in the user's projects). */
+  private legacyRead(name: string, args: unknown[]): Promise<unknown> {
+    if (!LEGACY_READS.has(name)) return Promise.reject(new Error(`api.${name} is not available to apps. Use @renshi/app.`))
+    return (this.legacyApi()[name] as (...args: unknown[]) => Promise<unknown>)(...args)
+  }
+
+  /** `api.onEvent`: Renshi's events go to the page while it listens, as legacy-api.ts gives them (settings blanked here). */
+  private hearLegacyEvents(on: boolean) {
+    this.legacyEvents?.()
+    this.legacyEvents = undefined
+    if (!on) return
+    const onEvent = this.legacyApi().onEvent as (cb: (event: LegacyApiEvent) => void) => () => void
+    this.legacyEvents = onEvent((event) => this.post({ type: 'legacyEvent', event }))
+  }
+}

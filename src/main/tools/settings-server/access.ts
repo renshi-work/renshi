@@ -1,0 +1,186 @@
+import type { AgentConnection } from '../../../features/agents/shared'
+import type { AppSkill } from '../../../features/skills/shared'
+import type { Bookmark, BrowserIdentity, ProjectBrowserIdentity } from '../../../features/browsers/shared'
+import type { ProjectEnvironment, ProjectSettings } from '../../../shared/core/projects'
+import type { Settings } from '../../../shared/app-settings'
+import { SKILL_TOOLS } from '../../../features/skills/main'
+import { AGENT_TOOLS } from '../../../features/agents/main'
+import type { PreferenceKey } from '../../settings'
+
+/**
+ * How the agent edits every setting. Each field of `Settings` (and of the objects inside it) has
+ * to be listed here: adding a setting without deciding this fails `pnpm typecheck`.
+ *
+ * - `'change_setting'`: a simple value, edited by the generic tool. It needs its entry in
+ *   src/main/settings/preferences.ts (checked below), and that is all.
+ * - `{ tools }`: the tools that edit it (they must exist: `SettingsToolName`).
+ * - `{ userOnly }`: only the user changes it in Settings; the agent can read it and link to it.
+ *   Anything that would widen the agent's own powers or send keys elsewhere belongs here.
+ * - `{ internal }`: app state, not something a user sets.
+ */
+export type AgentAccess = 'change_setting' | { tools: readonly SettingsToolName[] } | { userOnly: string } | { internal: string }
+
+/** Every tool of the agent's `settings` server. */
+export const SETTINGS_TOOLS = [
+  // App-wide
+  'get_settings',
+  'change_setting',
+  // Default models and agent connections (features/agents)
+  ...AGENT_TOOLS,
+  // Skills (features/skills)
+  ...SKILL_TOOLS,
+  // This session's project
+  'get_project_settings',
+  'set_environment',
+  'remove_environment',
+  'declare_variable',
+  'set_http_sign_in',
+  'remove_http_sign_in',
+  'set_setup_script',
+  'run_setup_script',
+  'set_run_command',
+  'set_project_instructions',
+  'set_app_repository',
+  'set_test_config',
+  'set_project_avatar',
+  'set_project_pinned',
+  'set_browser_identity',
+  'set_browser_identity_pages',
+  'set_bookmark',
+  'remove_bookmark'
+] as const
+
+export type SettingsToolName = (typeof SETTINGS_TOOLS)[number]
+
+const tools = (...names: SettingsToolName[]) => ({ tools: names })
+
+export const SETTINGS_ACCESS = {
+  // General
+  sendWith: 'change_setting',
+  notifyOnFinish: 'change_setting',
+  notifyOnApproval: 'change_setting',
+  soundOnFinish: 'change_setting',
+  soundOnApproval: 'change_setting',
+  notificationSound: 'change_setting',
+  keepAwake: 'change_setting',
+  expandToolCalls: 'change_setting',
+  userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports, usage data and agent traces.' },
+  // Appearance
+  theme: 'change_setting',
+  // Default models
+  defaultProvider: tools('set_default_models'),
+  defaultPermissionMode: { userOnly: 'How much agents may do without asking: an agent never widens its own permissions.' },
+  agents: tools('set_default_models'),
+  loadout: tools('set_default_models'),
+  // Agents
+  executables: { userOnly: 'Which program runs as the agent or as git: changing it could run any program.' },
+  connections: tools('set_agent_connection'),
+  // Variables, skills, projects
+  env: tools('declare_variable'),
+  skills: tools('create_skill', 'edit_skill'),
+  disabledSkills: tools('set_skill_enabled'),
+  /** Field by field: PROJECT_ACCESS. */
+  projects: tools('set_environment', 'declare_variable', 'set_setup_script', 'set_project_instructions'),
+  // Git
+  branchPrefix: 'change_setting',
+  customBranchPrefix: 'change_setting',
+  renameBranches: 'change_setting',
+  deleteBranches: 'change_setting',
+  workspacesDir: 'change_setting',
+  reposDir: 'change_setting',
+  openInApp: 'change_setting',
+  // Apps
+  apps: { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' },
+  appRepositories: { userOnly: 'Where apps come from is the user’s choice: their code runs on this computer.' },
+  notifications: { userOnly: 'What apps may interrupt the user with, and the views saved on the Notifications screen.' },
+  appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
+  viewOrder: { userOnly: 'The user arranges the views by dragging them.' },
+  // Browser
+  /** Field by field: IDENTITY_ACCESS. Creating one by name is asked as an app-wide change; rename, clear and delete are the user's. */
+  browserIdentities: tools('set_browser_identity'),
+  /** Field by field: BOOKMARK_ACCESS. */
+  privateBookmarks: tools('set_bookmark', 'remove_bookmark'),
+  bookmarksBar: 'change_setting',
+  // Profiles
+  profiles: { userOnly: 'A profile’s instructions and app tools decide what chats’ agents may do: an agent never widens its own powers.' },
+  defaultProfile: { userOnly: 'Which profile (instructions and app tools) new chats start with: an agent never widens its own powers.' },
+  starterProfiles: { internal: 'The starter profiles this settings file was given once.' },
+  onboarded: { internal: 'Whether the first-launch onboarding was done.' }
+} as const satisfies Record<keyof Settings, AgentAccess>
+
+/** Each project's settings (`Settings.projects`). */
+export const PROJECT_ACCESS = {
+  environments: tools('set_environment', 'remove_environment'),
+  defaultEnvironment: tools('set_environment'),
+  appRepository: tools('set_app_repository'),
+  instructions: tools('set_project_instructions'),
+  env: tools('declare_variable'),
+  worktrees: { userOnly: 'Whether new sessions’ agents work in the user’s own project folder or in a separate copy is the user’s call.' },
+  startUrl: { internal: 'Deprecated: moved into the default environment on load.' },
+  baseBranch: { internal: 'Deprecated: moved into the default environment on load.' },
+  setupScript: tools('set_setup_script', 'run_setup_script'),
+  runScript: tools('set_run_command'),
+  testConfig: tools('set_test_config'),
+  skillValues: tools('set_skill_values'),
+  /** Field by field: PROJECT_IDENTITY_ACCESS. */
+  browserIdentities: tools('set_browser_identity'),
+  avatar: tools('set_project_avatar'),
+  pinned: tools('set_project_pinned')
+} as const satisfies Record<keyof ProjectSettings, AgentAccess>
+
+export const BOOKMARK_ACCESS = {
+  id: { internal: 'Generated.' },
+  name: tools('set_bookmark'),
+  url: tools('set_bookmark'),
+  description: tools('set_bookmark')
+} as const satisfies Record<keyof Bookmark, AgentAccess>
+
+export const IDENTITY_ACCESS = {
+  id: { internal: 'Generated.' },
+  name: { userOnly: 'Renaming an identity is the user’s (Settings → Browser); the agent only creates one by name.' },
+  createdAt: { internal: 'Set when it is created.' },
+  lastUsedAt: { internal: 'Set when a browser opens on it.' },
+  language: tools('set_browser_identity_pages'),
+  timeZone: tools('set_browser_identity_pages'),
+  colorScheme: tools('set_browser_identity_pages'),
+  /** Field by field: BOOKMARK_ACCESS. */
+  bookmarks: tools('set_bookmark', 'remove_bookmark')
+} as const satisfies Record<keyof BrowserIdentity, AgentAccess>
+
+export const PROJECT_IDENTITY_ACCESS = {
+  identity: tools('set_browser_identity'),
+  description: tools('set_browser_identity'),
+  agentAccess: { userOnly: 'Whether the agent may use a signed-in account without asking: an agent never widens its own access.' }
+} as const satisfies Record<keyof ProjectBrowserIdentity, AgentAccess>
+
+export const ENVIRONMENT_ACCESS = {
+  id: { internal: 'Generated.' },
+  name: tools('set_environment'),
+  url: tools('set_environment'),
+  branch: tools('set_environment'),
+  env: tools('declare_variable'),
+  httpSignIns: tools('set_http_sign_in', 'remove_http_sign_in')
+} as const satisfies Record<keyof ProjectEnvironment, AgentAccess>
+
+export const SKILL_ACCESS = {
+  id: { internal: 'Generated.' },
+  name: tools('create_skill', 'edit_skill'),
+  description: tools('create_skill', 'edit_skill'),
+  body: tools('create_skill', 'edit_skill'),
+  projects: tools('create_skill', 'edit_skill'),
+  parameters: tools('create_skill', 'edit_skill'),
+  builtin: { internal: 'Set on the skills shipped with the app.' },
+  files: { internal: 'Reference files shipped with a built-in skill.' }
+} as const satisfies Record<keyof AppSkill, AgentAccess>
+
+export const AGENT_CONNECTION_ACCESS = {
+  method: tools('set_agent_connection'),
+  values: tools('set_agent_connection'),
+  models: { userOnly: 'The model ids a gateway or cloud account offers: the user lists them in Settings → Agents.' }
+} as const satisfies Record<keyof AgentConnection, AgentAccess>
+
+// The settings marked 'change_setting' are exactly the ones preferences.ts describes.
+type MarkedSimple = { [K in keyof typeof SETTINGS_ACCESS]: (typeof SETTINGS_ACCESS)[K] extends 'change_setting' ? K : never }[keyof typeof SETTINGS_ACCESS]
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+const _preferencesMatchAccess: Same<MarkedSimple, PreferenceKey> = true
+void _preferencesMatchAccess

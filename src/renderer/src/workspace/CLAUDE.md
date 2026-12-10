@@ -1,0 +1,54 @@
+# Session workspace
+
+The right side of a session, shared by its chats: `WorkspacePanel` (what the pills show), the pills and their state
+(`pills.ts`, `WorkspacePills`, `WorkspaceLauncher`), the tab registry (`tabs.ts`, `tab-entry.ts`, `core-tabs.tsx`; see
+`src/renderer/src/CLAUDE.md`), the Context tab (`ContextPanel`) and the list-tab shell every list tab is built on
+(`list-tab/CLAUDE.md`).
+
+## Chat / workspace split
+
+- `SessionView` is a horizontal `ResizablePanelGroup`: the chat keeps its pixel width when the window changes, the
+  workspace is `collapsible` to 0. One width for both modes, so switching between chat and browser never moves the
+  handle. The split (`renshi:session-split`, saved only from a drag of the handle) is shared by every session; whether
+  the workspace shows is each session's (its pills' `hidden`) and glides, except under reduced motion.
+- The toggle at the end of the workspace's part of the bar (`WorkspaceToggle`, while there are pills), a
+  double-click on the handle and dragging it closed hide (`hide`, as the user) or show it. While hidden, the toggle
+  carries its pills' most urgent dot (`workspaceDot`: an approval, then something at work, something new, and last a
+  shell running something, which a dev server does for hours). One map gives every dot its colour and words (`DOTS`).
+- The browser's native view follows through `BrowserPanel`'s ResizeObserver: the renderer reports CSS px and main
+  scales them by the window's zoom factor (`src/features/browsers/main/CLAUDE.md`).
+
+## Pills: only what is open
+
+- `pills.ts` (pure, tested): per session for the launch, the open pills (`tab:<id>`, `browser:<id>`, `app:<view id>`,
+  `terminal`) in one order, the one shown and the one before (`previous`), `hidden`, `userHid`, the launcher's names,
+  and `seen`. `WorkspacePanel` reads it, renders `WorkspacePills` into the session bar's slot (with the + while shown) and, with no
+  pills and the workspace hidden (`launcherShows`), `WorkspaceLauncher` into the chat pane (both through portals); it
+  stays mounted while hidden. Only the shown pill's content is mounted.
+- Every explicit way to open something dispatches `open` (its pill, shown, the workspace with it, `userHid` cleared):
+  the + menu, the launcher, a tab's shortcut, `show-tab`, `reveal` (attachment chips, check_app), "Show diff",
+  Commit…, the count of changes, a browser shortcut or link. Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
+  pill (a browser's closes the browser, the Terminal's every shell: both asked first while something acts or runs there); the last one closed hides it and
+  brings the launcher back. The Terminal opens like a tab; ⌘J on it dispatches `back` (the pill before it, else hide,
+  not as the user); `terminal` gives it its pill when shells are found, and closes it with the last shell.
+- What the agent opens (`newAgentItems`: a browser it opened, the first artifact) gets its pill, shown, and opens the
+  workspace unless `userHid`. The session's browsers keep a pill each (`syncBrowsers`, identity order); a tab the
+  session no longer has, or a view no longer placed, closes (`pruneAbsent`).
+- `WorkspacePills`: the chats' pill style, a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view),
+  dragged to reorder; browsers show the globe, the agent's dot and, when chats share browsers, the driver's badge;
+  Changes its count; the Terminal a `success` dot while a shell runs something; Artifacts, Captures, Downloads,
+  Uploads and Test Results a dot (`countedTabDot`, Artifacts' its own): pulsing while
+  something runs there (the agent writing, a download, a batch), `info` when it got items while not on screen (the
+  counts the user saw: `seenCounts`, the first look's not new). The + opens `launchItems` (New browser's submenu, the tabs, the views,
+  Terminal, Run with their keys); the row scrolls, the + outside it. No tooltips on the bar.
+- `WorkspaceLauncher`: a card at the chat pane's right, a list titled "Workspace" until the conversation starts (`sessionStarted`, not `sessionMovable`) and a rail of icons after
+  (named in tooltips), the chevron switching ("Show names" / "Hide names"); ↑/↓, ↵. The transcript keeps clear of it
+  (`launcherGap`): 48 px for the rail in a pane under 864 px, 192 px for the list under 1152 px.
+- `OpenInBrowserContext` (`open-in-browser.ts`) lets a `PageLink` (Captures, Downloads) open its URL in a new tab of
+  the browser on screen or shown last, else a new Private browser. Nothing follows the active chat.
+- The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only with a
+  Playwright config), Files, Changes, Notes, Context; then the apps' views and the Terminal
+  (`src/features/terminal/CLAUDE.md`). The launcher and the + menu leave out a tab its `offered` holds back (Captures
+  and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
+  open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. The list layout toggle of
+  Artifacts and Uploads sits after the + while one of them shows.

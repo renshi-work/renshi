@@ -1,0 +1,58 @@
+/**
+ * Every Attachable kind as main sees it (docs/adr/0002). A composition file: features never import it (their kinds are
+ * typed by the leaf ./kind.ts).
+ */
+import { existsSync } from 'node:fs'
+import { downloadKind } from '../../features/downloads/main'
+import type { Attachable, AttachableKind } from '../../shared/attachables'
+import type { ProfileTools } from '../../shared/core/profiles'
+import { uploadKind, uploadRefKind } from '../../features/uploads/main'
+import { testBatchKind, testCasesKind } from '../../features/tests/main'
+import { fileRefKind } from '../../features/project-files/main'
+import { artifactRefKind } from '../../features/agent-artifacts/main'
+import { annotationKind, recordingKind, screenshotKind } from '../../features/captures/main'
+import { attachableDir } from '../sessions/files'
+import { appItemKind } from '../../features/apps/main'
+import { quoteKind } from '../../features/quotes/main'
+import type { MainKind } from './kind'
+
+/** Every kind's main entry: a new kind fails typecheck until it is listed here. */
+export const MAIN_KINDS = {
+  recording: recordingKind,
+  annotation: annotationKind,
+  screenshot: screenshotKind,
+  'test-batch': testBatchKind,
+  'test-cases': testCasesKind,
+  download: downloadKind,
+  'artifact-ref': artifactRefKind,
+  upload: uploadKind,
+  'upload-ref': uploadRefKind,
+  'file-ref': fileRefKind,
+  'app-item': appItemKind,
+  quote: quoteKind
+} satisfies { [K in AttachableKind]: MainKind<Extract<Attachable, { kind: K }>> }
+
+/** The entry of `a`'s kind. */
+const mainKind = <A extends Attachable>(a: A): MainKind<A> => MAIN_KINDS[a.kind] as unknown as MainKind<A>
+
+/**
+ * An attached Attachable's section of the message. `label` ("Attachment 2") prefixes its heading, so the agent ties it
+ * to the "[Attachment 2: …]" where the user put it in the text. `inlineImages` is false when the message sends its
+ * images as paths only.
+ */
+export function attachablePrompt(a: Attachable, tools?: ProfileTools, label?: string, inlineImages = true): string {
+  const section = mainKind(a).prompt(a, { tools, inlineImages })
+  return label ? section.replace(/^# /m, `# ${label} · `) : section
+}
+
+/** The file the file manager selects for it: its video, picture or file, else its folder. */
+export const attachableMainFile = (a: Attachable): string => mainKind(a).mainFile(a)
+
+/** Who wrote its title when someone else did (`MainKind.titleBy`). */
+export const attachableTitleBy = (a: Attachable): string | undefined => mainKind(a).titleBy?.(a)
+
+/** The pictures it sends to the agent as images (not only as paths) that are still there. */
+export const attachableImages = (a: Attachable): string[] => (mainKind(a).images?.(a) ?? []).filter((path) => existsSync(path))
+
+/** A new folder for an Attachable of `kind`: <session files folder>/<its folder>/<time>-<id>. */
+export const kindDir = (filesDir: string, kind: AttachableKind, id: string, at: number): string => attachableDir(filesDir, MAIN_KINDS[kind].folder, id, at)

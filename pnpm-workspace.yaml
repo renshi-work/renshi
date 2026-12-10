@@ -1,0 +1,4 @@
+# The desktop app is the root package; packages/* are the source-only packages it and installed apps build against
+# (docs/adr/0004). resources/apps are apps, never workspace packages.
+packages:
+  - 'packages/*'

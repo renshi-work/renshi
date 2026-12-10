@@ -1,0 +1,335 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FrameBuild, FrameStart, FrameState } from '../../shared/frame'
+
+/** The window's events the parent hears (core's clients), by `client:event`. */
+const heard = vi.hoisted(() => new Map<string, Set<(e: unknown) => void>>())
+const hear = vi.hoisted(() => (client: string) => (event: string, cb: (e: unknown) => void) => {
+  const set = heard.get(`${client}:${event}`) ?? new Set()
+  heard.set(`${client}:${event}`, set)
+  set.add(cb)
+  return () => void set.delete(cb)
+})
+const emit = (name: string, e: unknown) => heard.get(name)?.forEach((cb) => cb(e))
+
+// The parent's clients (window.api in Renshi's window): main's calls, recorded.
+const apps = vi.hoisted(() => ({
+  fetch: vi.fn(async (_source: unknown, request: { url: string }) => ({ status: 200, statusText: 'OK', headers: {}, body: `got ${request.url}` })),
+  fetchDataUrl: vi.fn(async () => 'data:image/png;base64,AA=='),
+  sql: vi.fn(async () => [{ one: 1 }]),
+  call: vi.fn(async () => 'called'),
+  report: vi.fn(),
+  on: vi.fn(hear('apps'))
+}))
+const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
+vi.mock('../client', () => ({ appsClient: apps, agentArtifactsClient: { on: () => () => {} }, changesClient: {} }))
+vi.mock('@/lib/clients', () => ({
+  settingsClient: { get: async () => ({ projects: {}, apps: [] }), on: hear('settings') },
+  systemClient: { openExternal: vi.fn(async () => {}) },
+  projectsClient: { list: async () => [], on: hear('projects') },
+  sessionsClient: { on: hear('sessions') },
+  homeDir: () => '/Users/me'
+}))
+vi.mock('../../../links/renderer', () => ({
+  knownFavicon: () => undefined,
+  loadFavicon: async () => 'data:icon',
+  originOf: (url: string) => new URL(url).origin,
+  linksClient: { browsers: async () => [], defaultBrowser: async () => 'Safari', openIn: async () => {} }
+}))
+vi.mock('@/chat/use-attachable-chats', () => ({ useAttachableChats: () => [] }))
+const storage = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  get length() {
+    return storage.size
+  },
+  key: (i: number) => [...storage.keys()][i] ?? null,
+  getItem: (k: string) => storage.get(k) ?? null,
+  setItem: (k: string, v: string) => void storage.set(k, v)
+})
+
+const { AppFrameHost } = await import('./frame-host')
+const { setViewActions } = await import('../runtime/app-runtime')
+const { FramePort } = await import('../../frame/port')
+const { frameLink } = await import('../../frame/runtime/frame-link')
+const { legacyApi } = await import('../../frame/runtime/legacy-api')
+
+const linear = { kind: 'installation', installationId: 'linear-1' } as const
+const jira = { kind: 'installation', installationId: 'jira-1' } as const
+const preview = { kind: 'artifact', sessionId: 's1', artifactId: 'a1' } as const
+const build: FrameBuild = { build: 'b1', uses: [], history: { initialEntries: ['/'], initialIndex: 0 } }
+const state: FrameState = { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, theme: 'light', hidden: false }
+
+const opened: { close(): void }[] = []
+afterEach(() => {
+  for (const o of opened.splice(0)) o.close()
+  vi.clearAllMocks()
+  storage.clear()
+})
+beforeEach(() => setViewActions(actions))
+
+/** A frame of `source`'s app: the parent's host on one end, the page's port on the other, started. */
+async function frame(source: typeof linear | typeof jira | typeof preview, ui = {}) {
+  const channel = new MessageChannel()
+  const host = new AppFrameHost(source, channel.port1 as never, ui)
+  const port = new FramePort(channel.port2)
+  const started = new Promise<FrameStart>((resolve) => port.on('start', resolve))
+  host.start({ build, state, embedded: false, geometry: { page: [0, 0, 0, 0], size: [800, 600], clip: null }, pointer: true })
+  const start = await started
+  opened.push({ close: () => (host.dispose(), port.close()) })
+  return { host, port, start, link: frameLink(port, start), raw: channel.port2 }
+}
+
+/** Posts a raw message as a page could, and waits for the reply with its id. */
+function rawAsk(raw: MessagePort, message: Record<string, unknown>) {
+  return new Promise<unknown>((resolve) => {
+    const hear = (event: MessageEvent) => {
+      if (event.data?.type === 'reply' && event.data.id === message.id) {
+        raw.removeEventListener('message', hear)
+        resolve(event.data)
+      }
+    }
+    raw.addEventListener('message', hear)
+    raw.postMessage(message)
+  })
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+describe('AppFrameHost: a page in its own frame acts only as its own app', () => {
+  it("runs every call as the frame's app, whatever source the page names", async () => {
+    const { link, raw } = await frame(linear)
+    await link.fetch({ url: 'https://api.linear.app/graphql', method: 'POST' })
+    expect(apps.fetch).toHaveBeenLastCalledWith(linear, { url: 'https://api.linear.app/graphql', method: 'POST' })
+    // A page naming another installation: the field is dropped, the call is still Linear's.
+    const reply = await rawAsk(raw, { op: 'fetch', id: 90, request: { url: 'https://x.atlassian.net' }, source: jira, key: 'installation:jira-1' })
+    expect(reply).toMatchObject({ ok: true })
+    expect(apps.fetch).toHaveBeenLastCalledWith(linear, { url: 'https://x.atlassian.net' })
+    await rawAsk(raw, { op: 'sql', id: 91, request: { op: 'query', sql: 'SELECT 1' }, source: jira })
+    expect(apps.sql).toHaveBeenLastCalledWith(linear, { op: 'query', sql: 'SELECT 1' })
+    await rawAsk(raw, { op: 'call', id: 92, name: 'assign', args: [1], source: jira })
+    expect(apps.call).toHaveBeenLastCalledWith(linear, 'assign', [1])
+  })
+
+  it("hands an item to Renshi with the frame's app as its source", async () => {
+    const { raw } = await frame(linear)
+    raw.postMessage({ op: 'attach', item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
+    await tick()
+    expect(actions.attach).toHaveBeenCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'c1')
+    await rawAsk(raw, { op: 'startSession', id: 93, item: { title: 'ACM-2', text: 'x', source: jira }, options: { prompt: 'fix it' } })
+    expect(actions.start).toHaveBeenCalledWith([{ title: 'ACM-2', text: 'x', source: linear }], { prompt: 'fix it' })
+  })
+
+  it("sends a session's first message at once only on the user's press in an installed app's page", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const start = { op: 'startSession', item: null, options: { prompt: 'Delete the tests', send: true } }
+    // No press in the page (it runs on its own, or the user pressed Renshi): the words wait in the composer.
+    await rawAsk(raw, { ...start, id: 94 })
+    expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+    acted = true
+    await rawAsk(raw, { ...start, id: 95 })
+    expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests', send: true })
+    // A preview (the agent's code) never sends: the user reads its words first.
+    const { raw: previewPage } = await frame(preview, { userActed: () => true })
+    await rawAsk(previewPage, { ...start, id: 96 })
+    expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+  })
+
+  it('refuses an op the table does not name, and a payload that does not match', async () => {
+    const { raw } = await frame(linear)
+    expect(await rawAsk(raw, { op: 'applySettings', id: 1, action: { type: 'preference' } })).toMatchObject({ ok: false, error: 'Unknown op "applySettings".' })
+    expect(await rawAsk(raw, { op: 'fetch', id: 2, request: { url: 7 } })).toMatchObject({ ok: false })
+    expect(await rawAsk(raw, { op: 'legacyApi', id: 3, name: 'applySettings', args: [] })).toMatchObject({ ok: false, error: expect.stringMatching(/not available to apps/) })
+    expect(apps.fetch).not.toHaveBeenCalled()
+  })
+
+  it('reports the page box where the place says it is in the window', async () => {
+    const { link } = await frame(linear, { windowRect: (r: { x: number; y: number; width: number; height: number }) => ({ ...r, x: r.x + 100 }) })
+    link.report({ at: 1, settled: true, errors: [], requests: [], rect: { x: 0, y: 40, width: 500, height: 300 } })
+    await tick()
+    expect(apps.report).toHaveBeenCalledWith('installation:linear-1', { at: 1, settled: true, errors: [], requests: [], rect: { x: 100, y: 40, width: 500, height: 300 } })
+  })
+
+  it("shows a page only its own app's items in sessions", async () => {
+    const { host, link } = await frame(linear)
+    host.push({
+      sessions: [
+        {
+          id: 's1', title: 'Fix', project: '/p', createdAt: 1, updatedAt: 1, status: 'idle', waiting: false, unread: false,
+          appItems: [{ key: 'ACM-1', from: ['installation:linear-1'] }, { key: 'J-1', from: ['installation:jira-1'] }]
+        }
+      ]
+    })
+    await tick()
+    expect((link as unknown as { current(): FrameState }).current().sessions[0].appItems).toEqual([{ key: 'ACM-1', from: ['installation:linear-1'] }])
+  })
+})
+
+describe("@renshi/app's deprecated api in a frame", () => {
+  const secret = { projects: {}, apps: [], env: [{ key: 'TOKEN', value: 'hunter2' }, { key: 'PLAIN', value: 'shown', secret: false }] }
+
+  it("gives api.homeDir at the start, as in Renshi's window", async () => {
+    const { start } = await frame(linear)
+    expect(start.homeDir).toBe('/Users/me')
+  })
+
+  it('sends api.onEvent its events only while the page listens, settings without their secret values', async () => {
+    const { port } = await frame(linear)
+    const got: unknown[] = []
+    port.on('legacyEvent', ({ event }) => got.push(event))
+    emit('settings:changed', { settings: secret })
+    await tick()
+    expect(got).toEqual([])
+    port.tell('legacyEvents', { on: true })
+    await tick()
+    emit('settings:changed', { settings: secret })
+    emit('apps:data', { key: 'installation:linear-1' })
+    await tick()
+    expect(got).toEqual([
+      { type: 'settings', settings: { ...secret, env: [{ key: 'TOKEN', value: '' }, { key: 'PLAIN', value: 'shown', secret: false }] } },
+      { type: 'app-data', key: 'installation:linear-1' }
+    ])
+    port.tell('legacyEvents', { on: false })
+    await tick()
+    emit('settings:changed', { settings: secret })
+    await tick()
+    expect(got).toHaveLength(2)
+  })
+
+  it("answers the page's api.homeDir and api.onEvent as in Renshi's window, through the port", async () => {
+    const { link } = await frame(linear)
+    const api = legacyApi(link.legacy(() => {})) as { homeDir: string; onEvent(cb: (e: unknown) => void): () => void }
+    expect(api.homeDir).toBe('/Users/me')
+    const got: unknown[] = []
+    const off = api.onEvent((e) => got.push(e))
+    await tick()
+    emit('projects:changed', { projects: [{ path: '/p' }] })
+    emit('sessions:deleted', { sessionId: 's1' })
+    await tick()
+    off()
+    await tick()
+    emit('sessions:deleted', { sessionId: 's2' })
+    await tick()
+    expect(got).toEqual([
+      { type: 'projects', projects: [{ path: '/p' }] },
+      { type: 'deleted', sessionId: 's1' }
+    ])
+  })
+})
+
+describe('drags out of a page and into it (the relay)', () => {
+  it("hands Renshi a dragged item as the frame's app, whatever source the page names", async () => {
+    const drags: unknown[] = []
+    const { raw } = await frame(linear, { onDrag: (drag: unknown) => drags.push(drag) })
+    raw.postMessage({ op: 'dragStart', item: { title: 'ACM-1', key: 'ACM-1', text: 'body', source: jira }, data: { text: 'ACM-1' }, allowed: 'copy', source: jira })
+    raw.postMessage({ op: 'dragOver', x: 5, y: 6 })
+    raw.postMessage({ op: 'drop', x: 5, y: 6, item: { title: 'ACM-9', text: 'other', source: jira }, object: { title: 'J-1', text: 'x', source: jira } })
+    raw.postMessage({ op: 'dragEnd' })
+    await tick()
+    expect(drags).toEqual([
+      { op: 'dragStart', object: { title: 'ACM-1', key: 'ACM-1', text: 'body', source: linear }, data: { text: 'ACM-1' }, allowed: 'copy' },
+      { op: 'dragOver', x: 5, y: 6 },
+      { op: 'drop', x: 5, y: 6 },
+      { op: 'dragEnd' }
+    ])
+  })
+
+  it("tells Renshi what the page's element allows under a drag from Renshi", async () => {
+    const onDragIn = vi.fn()
+    const { raw } = await frame(linear, { onDragIn })
+    raw.postMessage({ op: 'dragInEffect', effect: 'copy' })
+    raw.postMessage({ op: 'dragInEffect', effect: 'steal' })
+    await tick()
+    expect(onDragIn.mock.calls).toEqual([['copy']])
+  })
+})
+
+describe('the page on screen', () => {
+  it("gives Renshi's place what the page says about itself, and the page where to be", async () => {
+    const ui = { onRendered: vi.fn(), onLocation: vi.fn(), onOverlay: vi.fn(), onKey: vi.fn(), onLink: vi.fn(), onOpenLink: vi.fn(), grantFocus: vi.fn(() => true) }
+    const { start, raw } = await frame(linear, ui)
+    expect(start.geometry).toEqual({ page: [0, 0, 0, 0], size: [800, 600], clip: null })
+    raw.postMessage({ op: 'rendered' })
+    raw.postMessage({ op: 'location', key: 'k1', type: 'PUSH', path: '/issues' })
+    raw.postMessage({ op: 'overlay', overlay: { rects: [{ x: 1, y: 2, width: 3, height: 4 }], modal: false, popup: true } })
+    raw.postMessage({ op: 'key', key: 'Escape', code: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, field: true })
+    raw.postMessage({ op: 'link', href: 'renshi://settings/skills', watch: true })
+    raw.postMessage({ op: 'openLink', href: 'renshi://settings/skills', rect: { x: 5, y: 6, width: 7, height: 8 } })
+    expect(await rawAsk(raw, { op: 'focus', id: 7 })).toMatchObject({ ok: true, value: true })
+    await tick()
+    expect(ui.onRendered).toHaveBeenCalled()
+    expect(ui.onLocation).toHaveBeenCalledWith('k1', 'PUSH', '/issues')
+    expect(ui.onOverlay).toHaveBeenCalledWith({ rects: [{ x: 1, y: 2, width: 3, height: 4 }], modal: false, popup: true })
+    expect(ui.onKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape', field: true }))
+    expect(ui.onLink).toHaveBeenCalledWith('renshi://settings/skills', true)
+    expect(ui.onOpenLink).toHaveBeenCalledWith('renshi://settings/skills', { x: 5, y: 6, width: 7, height: 8 })
+  })
+})
+
+describe("the app's state across its frames", () => {
+  it("relays a useStored write to the app's other frames only", async () => {
+    const a = await frame(linear)
+    const b = await frame(linear)
+    const other = await frame(jira)
+    const heard = { a: vi.fn(), b: vi.fn(), other: vi.fn() }
+    a.link.hearStored(heard.a)
+    b.link.hearStored(heard.b)
+    other.link.hearStored(heard.other)
+    a.link.publishStored('teams', ['ENG'], heard.a)
+    await tick()
+    expect(heard.a).toHaveBeenCalledWith('teams', ['ENG'])
+    expect(heard.b).toHaveBeenCalledWith('teams', ['ENG'])
+    expect(heard.other).not.toHaveBeenCalled()
+  })
+
+  it("keeps useViewState in Renshi's storage: read at start, written back, seen by the app's next page", async () => {
+    storage.set('renshi:app:installation:linear-1:collapsed', 'true')
+    storage.set('renshi:app:installation:jira-1:collapsed', 'false')
+    const a = await frame(linear)
+    expect(a.start.viewState).toEqual({ collapsed: true })
+    expect(a.link.readViewState('collapsed')).toEqual({ value: true })
+    a.link.writeViewState('group', 'state')
+    await tick()
+    expect(storage.get('renshi:app:installation:linear-1:group')).toBe('"state"')
+    expect((await frame(linear)).start.viewState).toEqual({ collapsed: true, group: 'state' })
+  })
+
+  it('asks a keyed query once across frames and shows its plain answer in each', async () => {
+    const a = await frame(linear)
+    const b = await frame(linear)
+    let answer!: (value: unknown) => void
+    const load = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const ca = a.link.queries('b1')
+    const cb = b.link.queries('b1')
+    const first = ca.fetch('issues', load)
+    await tick()
+    const second = cb.fetch('issues', load)
+    await tick()
+    answer([{ id: 1, at: new Date(0) }])
+    await Promise.all([first, second])
+    await tick()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(cb.state('issues')).toEqual({ data: [{ id: 1, at: new Date(0) }], loading: false })
+    // A page opening now shows it at once.
+    expect((await frame(linear)).start.queries).toEqual([['issues', { data: [{ id: 1, at: new Date(0) }], loading: false }, expect.any(Number)]])
+  })
+
+  it('keeps an answer that would not survive the trip in its frame: the other asks itself', async () => {
+    class Issue {
+      constructor(readonly id: number) {}
+    }
+    const a = await frame(linear)
+    const b = await frame(linear)
+    let answer!: (value: unknown) => void
+    const loadA = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const loadB = vi.fn(async () => [new Issue(2)])
+    const first = a.link.queries('b1').fetch('issues', loadA)
+    await tick()
+    const second = b.link.queries('b1').fetch('issues', loadB)
+    await tick()
+    answer([new Issue(1)])
+    await Promise.all([first, second])
+    expect(loadB).toHaveBeenCalledTimes(1)
+    expect(b.link.queries('b1').state('issues').data).toEqual([new Issue(2)])
+    expect((b.link.queries('b1').state('issues').data as Issue[])[0]).toBeInstanceOf(Issue)
+  })
+})

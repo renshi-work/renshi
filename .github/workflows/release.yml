@@ -1,0 +1,218 @@
+# Builds the installers for a version tag and publishes them, with the update feeds
+# electron-updater reads, as one GitHub release of this repository, renshi-work/renshi
+# (electron-builder.yml `publish`; the repository must be public, or installed apps cannot read
+# their updates). Cut a release with `pnpm version <patch|minor|major>` then `git push --follow-tags`.
+#
+#   prepare   checks the tag, runs `pnpm check` once, creates the draft release with its notes
+#             (every commit since the previous tag, scripts/release-notes.sh; edit them on GitHub
+#             while the release is a draft)
+#   package   one job per OS/arch, each uploads into that draft:
+#               macOS     dmg + zip, arm64 and x64          latest-mac.yml
+#               Windows   NSIS setup.exe, x64 and arm64     latest.yml
+#               Linux     AppImage + deb, x64               latest-linux.yml
+#               Linux     AppImage + deb, arm64             latest-linux-arm64.yml
+#   publish   turns the draft into the latest release once every package job succeeded (tags
+#             only: a manual run leaves the draft to look at)
+#
+# Repository settings (Settings › Secrets and variables › Actions):
+#   No token to create: the workflow's own GITHUB_TOKEN (permissions: contents: write) uploads.
+#   macOS (optional; without them the build is ad-hoc signed and cannot update itself):
+#     secrets.CSC_LINK          base64 Developer ID Application .p12, and secrets.CSC_KEY_PASSWORD
+#     secrets.APPLE_API_KEY     base64 App Store Connect .p8, with APPLE_API_KEY_ID, APPLE_API_ISSUER, APPLE_TEAM_ID (notarization)
+#   Windows (optional; without them the installer is unsigned and SmartScreen warns):
+#     secrets.AZURE_TENANT_ID, secrets.AZURE_CLIENT_ID, secrets.AZURE_CLIENT_SECRET   app registration allowed to sign
+#     vars.AZURE_SIGNING_ENDPOINT   e.g. https://weu.codesigning.azure.net
+#     vars.AZURE_SIGNING_ACCOUNT    Trusted Signing account name
+#     vars.AZURE_SIGNING_PROFILE    certificate profile name
+#     vars.AZURE_SIGNING_PUBLISHER  the certificate's CN, exactly (electron-updater checks it on updates)
+#   vars.SENTRY_DSN, vars.POSTHOG_KEY, vars.POSTHOG_HOST   telemetry (optional; without them it stays off)
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Also `publish` in electron-builder.yml. The workflow's token can only write to the repository it runs in.
+  RELEASES_REPO: renshi-work/renshi
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history and tags: the release notes list every commit since the previous tag.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Version
+        id: version
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$tag" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($tag)"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check
+
+      # Every commit since the previous tag (scripts/release-notes.sh). A manual run before the
+      # tag exists lists the commits up to the commit it runs on.
+      - name: Release notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          ref="$TAG"
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || ref=HEAD
+          scripts/release-notes.sh "$TAG" "$ref" > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # Created here, once, so the package jobs (which run in parallel) all upload into it
+      # instead of racing to create one each. A draft left by an earlier run gets the notes again.
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ runner.temp }}/release-notes.md
+        run: |
+          if [ "$GITHUB_REPOSITORY" != "$RELEASES_REPO" ]; then
+            echo "::error::Releases go to $RELEASES_REPO but this is $GITHUB_REPOSITORY: rename the repository (or change RELEASES_REPO and publish in electron-builder.yml)"
+            exit 1
+          fi
+          state="$(gh release view "$TAG" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$state" = false ]; then
+            echo "::error::$TAG is already published on $RELEASES_REPO"
+            exit 1
+          elif [ -z "$state" ]; then
+            gh release create "$TAG" --repo "$RELEASES_REPO" --draft --title "Renshi ${TAG#v}" --notes-file "$NOTES"
+          else
+            gh release edit "$TAG" --repo "$RELEASES_REPO" --notes-file "$NOTES"
+          fi
+
+  package:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+          - name: Linux x64
+            os: ubuntu-latest
+          # GitHub's standard arm64 Linux runner (2 vCPU in a private repository, 4 in a public one;
+          # its minutes count against the plan's free ones).
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          VITE_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+
+      - name: Package and upload (macOS)
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          flags=()
+          if [ -z "$CSC_LINK" ]; then
+            echo "::warning::No Developer ID certificate: ad-hoc signed build, auto-update will not work on it"
+            # An unset secret still arrives as an empty variable, which electron-builder reads as a
+            # certificate path (the working directory: "not a file"). Remove them.
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            flags+=(-c.mac.identity=-)
+          fi
+          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_API_KEY_BASE64" ]; then
+            # electron-builder takes the .p8 as a file path.
+            echo "$APPLE_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+            flags+=(-c.mac.notarize=true)
+          else
+            unset APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_TEAM_ID
+          fi
+          pnpm exec electron-builder --mac --publish always "${flags[@]}"
+
+      - name: Package and upload (Windows)
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Read by the TrustedSigning PowerShell module electron-builder runs, not by electron-builder.
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          flags=()
+          if [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$SIGNING_ENDPOINT" ] && [ -n "$SIGNING_ACCOUNT" ] && [ -n "$SIGNING_PROFILE" ] && [ -n "$SIGNING_PUBLISHER" ]; then
+            # Not in electron-builder.yml: with azureSignOptions set, a build without these
+            # credentials fails instead of coming out unsigned.
+            flags+=(
+              "-c.win.azureSignOptions.endpoint=$SIGNING_ENDPOINT"
+              "-c.win.azureSignOptions.codeSigningAccountName=$SIGNING_ACCOUNT"
+              "-c.win.azureSignOptions.certificateProfileName=$SIGNING_PROFILE"
+              "-c.win.azureSignOptions.publisherName=$SIGNING_PUBLISHER"
+            )
+          else
+            echo "::warning::No Azure Trusted Signing setup: unsigned installer, SmartScreen will warn on it"
+            unset AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
+          fi
+          pnpm exec electron-builder --win --publish always "${flags[@]}"
+
+      - name: Package and upload (Linux)
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # node-pty has no Linux prebuild: npmRebuild compiles it for Electron on this runner's arch.
+        run: pnpm exec electron-builder --linux --publish always -c.npmRebuild=true
+
+  publish:
+    needs: [prepare, package]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest

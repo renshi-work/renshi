@@ -1,0 +1,86 @@
+/**
+ * The agents a chat runs on: which one, how freely, and what it reports (usage, commands).
+ */
+
+export type ProviderId = 'claude' | 'codex' | 'copilot' | 'deepseek'
+
+/** Command-line tools the app runs and whose executable can be overridden in Settings. */
+export type ToolId = ProviderId | 'git'
+
+/** How much the agent may do in the project folder without asking. `auto`: Claude Code's classifier decides (AUTO_MODE). */
+export type PermissionMode = 'ask' | 'acceptEdits' | 'auto' | 'bypass'
+
+/** Tokens and cost of a turn as the agent reports them (usage events and traces). */
+export interface TurnUsage {
+  /** Every input token, cache reads and writes included. */
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  /** Estimated US dollars (Claude Code only; not what a subscription bills). */
+  costUsd?: number
+}
+
+/** Tokens in the conversation's context window, as the agent last reported them. */
+export interface ContextUsage {
+  /** Tokens the conversation takes up (input incl. cached + output of the last call). */
+  used: number
+  /** The model's context window. */
+  window: number
+}
+
+/** A slash command or skill the agent can be asked to run from the composer. */
+export interface AgentCommand {
+  /** Without the leading "/" or "$", e.g. "review" or "my-plugin:deploy". */
+  name: string
+  description?: string
+  /** Hint for the arguments, e.g. "<pr-number>". */
+  argumentHint?: string
+  kind: 'command' | 'skill'
+  /** Where it comes from: the agent itself, the user's own folder, the project, a plugin, or something the agent reported (MCP prompts…). */
+  source: 'builtin' | 'user' | 'project' | 'plugin' | 'other'
+  /** Text put in the composer to call it, e.g. "/review " (Claude) or "$imagegen " (Codex). */
+  insert: string
+}
+
+/** One question the agent asks the user (Claude Code's AskUserQuestion, Copilot's ask_user, Renshi's ask_user for Codex and DeepSeek). */
+export interface AgentQuestion {
+  question: string
+  /** A short label (at most 12 characters), used as the step's name when there are several. */
+  header?: string
+  options: Array<{ label: string; description?: string }>
+  multiSelect?: boolean
+  /** The user may type an answer of their own ("Something else"). Default true. */
+  freeform?: boolean
+}
+
+/** Work the agent left running outside a tool call: a background shell, a background subagent. */
+export interface BackgroundTask {
+  id: string
+  kind: 'shell' | 'agent' | 'other'
+  description: string
+  /** When Renshi first saw it. */
+  startedAt: number
+  /** The call that started it, when known. */
+  toolUseId?: string
+}
+
+/** A transcript item the agent's runner writes: its words, a tool call, a notice (core/transcript's `TranscriptItem` adds the user's messages and turn ends). */
+export type AgentItem =
+  | { id: string; kind: 'assistant'; text: string; ts: number; streaming?: boolean }
+  | {
+      id: string
+      kind: 'tool'
+      name: string
+      input: unknown
+      status: 'running' | 'done' | 'error'
+      output?: string
+      ts: number
+      /** Cut off by Stop: shown as unfinished, not counted as a failure. */
+      stopped?: true
+      /** A call a subagent made: the id of the call that started that subagent (its row shows it, the turn's timeline does not). */
+      parent?: string
+      /** A shell command or subagent left running in the background when its call returned. */
+      background?: true
+    }
+  | { id: string; kind: 'notice'; level: 'info' | 'error'; text: string; ts: number }
