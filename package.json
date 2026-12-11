@@ -1,7 +1,7 @@
 {
   "name": "renshi",
   "productName": "Renshi",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Renshi: coding agents (Claude Code, Codex, Copilot, DeepSeek) work on your projects, with a built-in browser.",
