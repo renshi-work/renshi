@@ -10,6 +10,7 @@ import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { acpOutdated, nodeNeeded, type AcpAgent } from './acp-agents'
 import { DEEPSEEK, DEEPSEEK_AUTH, DEEPSEEK_SAVED_KEY_WINS, readDeepseekCredential } from './deepseek'
 import { agentsHost, whenConfigured } from './host'
+import { demoStatuses } from '../../../main/demo'
 
 const getSettings = () => agentsHost().settings()
 
@@ -301,7 +302,7 @@ export function invalidateProviderStatus() {
 
 export function providerStatuses(refresh = false): Promise<ProviderStatus[]> {
   if (!cache || refresh) {
-    cache = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
+    cache = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()])).then(demoStatuses)
     void cache.then(noteConnections, () => {})
   }
   return cache

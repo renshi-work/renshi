@@ -65,7 +65,7 @@ Core, `src/main/`:
 - `platform/` – OS differences, tool lookup, shells, git and `gh` (plain Node): `platform/CLAUDE.md`.
 - `shell/` – menu, data folder name, keychain, sounds, the window rules: `shell/CLAUDE.md`.
 - `telemetry/` – Sentry crash reports and PostHog usage events: `telemetry/CLAUDE.md`.
-- `ipc/` – the core contracts' handlers; `attachables/` – the main kinds' registry (`src/shared/CLAUDE.md`).
+- `ipc/` – the core contracts' handlers; `attachables/` – the main kinds' registry (`src/shared/CLAUDE.md`); `demo.ts` – demo mode for an external screenshot kit (dev builds only, see its header).
 
 Core, `src/renderer/src/` (`src/renderer/src/CLAUDE.md`: folders, store, registries, components): `screens/`,
 `chat/` (`chat/CLAUDE.md`), `workspace/` (`workspace/CLAUDE.md`), `settings/` (`settings/CLAUDE.md`), `editor/`
