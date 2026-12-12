@@ -26,6 +26,25 @@ import { providerPath } from './status'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
 import { errorMessage } from '../../../shared/core/errors'
 
+type CopilotTask = Awaited<ReturnType<CopilotSession['rpc']['tasks']['list']>>['tasks'][number]
+
+/**
+ * What the strip lists from Copilot's `tasks.list()`: background tasks still at work. A finished background agent
+ * stays `idle` (waiting for a follow-up message it may never get) and is left out; an `idle` shell is a live process
+ * waiting for input, so it stays.
+ */
+export function copilotBackground(tasks: CopilotTask[], now = Date.now()): BackgroundTask[] {
+  const live = (t: CopilotTask) => t.status === 'running' || (t.type === 'shell' && t.status === 'idle')
+  return tasks
+    .filter((t) => live(t) && t.executionMode !== 'sync')
+    .map((t) => {
+      const startedAt = Date.parse(t.startedAt) || now
+      if (t.type === 'shell') return { id: t.id, kind: 'shell', description: t.description || t.command, startedAt }
+      if (t.type === 'agent') return { id: t.id, kind: 'agent', description: t.displayName || t.description, startedAt, toolUseId: t.toolCallId }
+      return { id: t.id, kind: 'other', description: t.description, startedAt }
+    })
+}
+
 /** The app's own servers and the installed apps' connectors in Copilot's config, with their timeouts (in ms). */
 export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, connectors: Pick<RunnerConnectors, 'servers'>): Record<string, MCPServerConfig> {
   const config: Record<string, MCPServerConfig> = {}
@@ -361,16 +380,7 @@ export class CopilotRunner implements Runner {
     try {
       const { tasks } = await session.rpc.tasks.list()
       if (this.disposed || session !== this.session) return
-      const live: BackgroundTask[] = tasks
-        .filter((t) => (t.status === 'running' || t.status === 'idle') && t.executionMode !== 'sync')
-        .map((t) => {
-          if (t.type === 'shell') return { id: t.id, kind: 'shell', description: t.description || t.command, startedAt: Date.parse(t.startedAt) || Date.now() }
-          if (t.type === 'agent') {
-            return { id: t.id, kind: 'agent', description: t.displayName || t.description, startedAt: Date.parse(t.startedAt) || Date.now(), toolUseId: t.toolCallId }
-          }
-          return { id: t.id, kind: 'other', description: t.description, startedAt: Date.parse(t.startedAt) || Date.now() }
-        })
-      this.host.setBackground(live)
+      this.host.setBackground(copilotBackground(tasks))
     } catch {
       /* an older runtime: no strip */
     }
