@@ -129,3 +129,36 @@ describe('the settings writer', () => {
     expect(ask.approve).toHaveBeenCalledOnce()
   })
 })
+
+describe('rename_browser_identity', () => {
+  const identity = (id: string, name: string) => ({ id, name, createdAt: 0 })
+
+  it('renames it after asking, as an app-wide change', async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin')] }
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'admin', new_name: '  Ops   admin ' })
+    expect(isError).toBe(false)
+    expect(store.settings.browserIdentities[0].name).toBe('Ops admin')
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Rename the browser identity "Admin" to "Ops admin" (every project)' })
+    expect(text).toContain('identity%3Ai1')
+  })
+
+  it('errors on an unknown identity, without asking', async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin')] }
+    const h = await harness()
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'Customer', new_name: 'Buyer' })
+    expect(isError).toBe(true)
+    expect(text).toContain('No browser identity "Customer"')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it("refuses another identity's name, without asking", async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin'), identity('i2', 'Customer')] }
+    const h = await harness()
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'Admin', new_name: 'customer' })
+    expect(isError).toBe(true)
+    expect(text).toContain('already an identity named "Customer"')
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(store.settings.browserIdentities[0].name).toBe('Admin')
+  })
+})

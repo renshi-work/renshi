@@ -336,6 +336,24 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
     }
   )
 
+  tool(
+    'rename_browser_identity',
+    'Rename a browser identity, in every project (at most 40 characters, not the name of another one). Its sign-ins, pages and bookmarks stay. An app-wide change: the user approves it first.',
+    {
+      name: z.string().describe('The identity\'s current name, e.g. "Admin"'),
+      new_name: z.string().describe('Its new name, e.g. "Ops admin"')
+    },
+    async ({ name, new_name }) => {
+      const wanted = name.replace(/\s+/g, ' ').trim().toLowerCase()
+      const identity = getSettings().browserIdentities.find((i) => i.name.toLowerCase() === wanted)
+      if (!identity) throw new Error(`No browser identity "${name}" on this computer. Identities: ${getSettings().browserIdentities.map((i) => i.name).join(', ') || 'none'}.`)
+      const clean = new_name.replace(/\s+/g, ' ').trim()
+      const change = `Rename the browser identity "${identity.name}" to "${clean}" (every project)`
+      await write({ tool: 'rename_browser_identity', scope: 'app', change, action: { type: 'identity.rename', id: identity.id, name: clean } })
+      return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.id}` })}`)
+    }
+  )
+
   /** Whose bookmarks `browser` names: "private", or an identity this project lets agents use. */
   const bookmarkOwner = (browser: string): { owner: string; label: string; link: string } => {
     const wanted = browser.replace(/\s+/g, ' ').trim().toLowerCase()
@@ -476,6 +494,7 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
   }
   const others = settings.browserIdentities.filter((i) => !identities.some((p) => p.identity === i.id))
   if (others.length) lines.push(`Other identities on this computer: ${others.map((i) => i.name).join(', ')}`)
+  lines.push('Add or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
   lines.push(`Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`)
 
   lines.push('', '## Bookmarks', "Pages kept at hand on the bookmarks bar, per kind of browser and in every project: the Private browsers', then each identity's (set_bookmark, remove_bookmark; an app-wide change).")

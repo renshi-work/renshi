@@ -50,7 +50,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass
   chats: `Change.alwaysAsk`); `set_browser_identity` (creates the identity by name when none exists, as an app-wide
-  change; never its agent access), `set_browser_identity_pages`; `set_bookmark`, `remove_bookmark`.
+  change; never its agent access), `set_browser_identity_pages`, `rename_browser_identity`; `set_bookmark`, `remove_bookmark`.
 
 Codex gets `default_tools_approval_mode: 'approve'` on all our servers (with exec's approval policy "never" it
 otherwise refuses their tools); its transcript item ids get a per-turn prefix (each `codex exec` numbers from item_0).

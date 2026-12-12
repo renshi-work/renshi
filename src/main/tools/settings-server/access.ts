@@ -47,6 +47,7 @@ export const SETTINGS_TOOLS = [
   'set_new_session_folder',
   'set_browser_identity',
   'set_browser_identity_pages',
+  'rename_browser_identity',
   'set_bookmark',
   'remove_bookmark'
 ] as const
@@ -97,7 +98,7 @@ export const SETTINGS_ACCESS = {
   appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
   viewOrder: { userOnly: 'The user arranges the views by dragging them.' },
   // Browser
-  /** Field by field: IDENTITY_ACCESS. Creating one by name is asked as an app-wide change; rename, clear and delete are the user's. */
+  /** Field by field: IDENTITY_ACCESS. Creating one by name and renaming one are asked as app-wide changes; clear and delete are the user's. */
   browserIdentities: tools('set_browser_identity'),
   /** Field by field: BOOKMARK_ACCESS. */
   privateBookmarks: tools('set_bookmark', 'remove_bookmark'),
@@ -138,7 +139,7 @@ export const BOOKMARK_ACCESS = {
 
 export const IDENTITY_ACCESS = {
   id: { internal: 'Generated.' },
-  name: { userOnly: 'Renaming an identity is the user’s (Settings → Browser); the agent only creates one by name.' },
+  name: tools('rename_browser_identity'),
   createdAt: { internal: 'Set when it is created.' },
   lastUsedAt: { internal: 'Set when a browser opens on it.' },
   language: tools('set_browser_identity_pages'),
