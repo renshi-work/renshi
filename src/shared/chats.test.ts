@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -132,5 +132,25 @@ describe('needsYou and settleRefusal', () => {
     expect(settleRefusal(s({ waiting: true, waitingFor: 'question' }))).toMatch(/Answer/)
     expect(settleRefusal(s({ status: 'running' }))).toMatch(/Wait/)
     expect(settleRefusal(s({ queued: 2, queuePaused: true }))).toMatch(/queued/)
+  })
+})
+
+describe('chatUnsentBranch', () => {
+  const branch = { from: 'c0' as ChatId, fromName: 'Chat 0', items: 2 }
+  const copied = [
+    { id: 'u1', kind: 'user' as const, text: 'Check', ts: 1 },
+    { id: 'a1', kind: 'assistant' as const, text: 'Done', ts: 2 }
+  ]
+
+  it('holds for a branch with only its copied turns, even an Edit on the first message', () => {
+    expect(chatUnsentBranch({ ...chat, branch }, { items: copied })).toBe(true)
+    expect(chatUnsentBranch({ ...chat, branch: { ...branch, items: 0 } }, { items: [] })).toBe(true)
+  })
+
+  it('fails once a message was sent, for a chat not branched, a closed or a running one', () => {
+    expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, { id: 'u2', kind: 'user', text: 'More', ts: 3 }] })).toBe(false)
+    expect(chatUnsentBranch(chat, { items: [] })).toBe(false)
+    expect(chatUnsentBranch({ ...chat, branch, closedAt: 1 }, { items: copied })).toBe(false)
+    expect(chatUnsentBranch({ ...chat, branch, status: 'running' }, { items: copied })).toBe(false)
   })
 })

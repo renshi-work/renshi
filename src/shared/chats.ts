@@ -192,10 +192,21 @@ export const chatStarted = (meta: ChatMeta, data: { items: TranscriptItem[] } | 
  * An open chat nothing was said in yet: not started, nothing attached to its next message, not sending. The chat
  * tabs' + shows such a chat rather than making another, and closing one deletes it (main's `Session.closeChat`,
  * unless the renderer says it holds a draft): it never piles up under Closed chats. `workItems`: started on a ticket
- * in the Inbox vQA had.
+ * in the Inbox vQA had. A branched chat is never empty (it holds another chat's turns): see `chatUnsentBranch`.
  */
 export const chatEmpty = (meta: ChatMeta, data: { items: TranscriptItem[]; attached?: string[] } | undefined): boolean =>
   !meta.closedAt && !chatStarted(meta, data) && !('workItems' in meta) && !data?.attached?.length && meta.status !== 'running'
+
+/**
+ * An open chat made from another one ("New chat from here", Edit) that nothing was sent in yet: its transcript holds
+ * only the copied turns. Closing one deletes it, draft or not (main's `Session.closeChat`): the draft is the edited
+ * copy of a message still in the source chat, so closing it is the cancel.
+ */
+export const chatUnsentBranch = (meta: ChatMeta, data: { items: TranscriptItem[] } | undefined): boolean =>
+  !meta.closedAt &&
+  !!meta.branch &&
+  meta.status !== 'running' &&
+  !(data?.items ?? []).slice(meta.branch.items).some((i) => i.kind === 'user')
 
 type SessionState = {
   meta: SessionMeta

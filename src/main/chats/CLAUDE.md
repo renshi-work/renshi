@@ -52,15 +52,14 @@ do. Settling, the 14-day rule and the pull request read at turn end: `Session.se
   agent, model, permissions and profile, "Name 2" (`branchName`); never its queue, draft or browsers. The agents of
   `EXACT_BRANCH` (Claude Code) fork their conversation at the cut (`forkConversation`, at the turn-end's `agentRef`,
   the agent's id of its last message, `RunnerHost.conversationAt`); a copied `agentRef` is dropped (the fork has new
-  ids). Others, or a failed fork, get a hand-over file in the context folder (`handoverFile`, `handover.ts`). The first message
-  carries `branchNote` once: files may have changed since.
+  ids). Others, or a failed fork, get a hand-over file (`handoverFile`, `handover.ts`). The first message carries
+  `branchNote` once. Closed unsent (`chatUnsentBranch`), a branch is deleted.
 
 ## Briefing changes and restarts
 
 Any change to a project's settings, the global variables or the skills it gets marks its open chats' briefings stale
 (`SessionManager.projectSettingsChanged`). When the session's variables differ from the ones the agent process started
-with (`Chat.runnerVariables`, values included), the next message restarts
-it (resume) so its shell and Playwright secrets have the new values, and is prefixed "Set since your last message:
+with (`Chat.runnerVariables`, values included), the next message restarts it (resume) so its shell and Playwright secrets have the new values, and is prefixed "Set since your last message:
 NAME" (names only).
 
 ## Agent profiles
@@ -74,7 +73,7 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
 - "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours: the briefing holds only what the user
-  set up (environment, their variables, app source, project instructions; empty when none, then no append, prefix or
+  set up (environment, variables, app source, project instructions; empty when none, then no append, prefix or
   `chat-<slot>.md`), no app MCP servers, no `renshi` skills, no `RENSHI_*` variables in the Context tab. The app repository
   is still an additional directory. Without skills or settings tools, the onboarding's setup session never runs with
   it.
