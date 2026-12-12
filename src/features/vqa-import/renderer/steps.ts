@@ -2,6 +2,8 @@ import { keysCount, type BringOverResult, type FirstLaunch, type LeftKey } from 
 
 /** The title every step has unless it reports a bring-over. */
 export const RENAMED = 'vQA is now Renshi'
+/** macOS, before the bring-over: what the keys are (any kind, never counted or named) and why copy them. */
+export const COPY_KEYS = 'Copy the API keys and secrets you saved in vQA so Renshi keeps working just like vQA did.'
 
 /**
  * The first-launch screen's states: bring the keys over (macOS), the macOS prompt, its results,
