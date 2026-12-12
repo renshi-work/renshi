@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bundleServerHost } from './host-bundle'
-import { hostEnv, hostFlags, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
+import { hostEnv, hostFlags, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
 import type { FromHost, Refusal, ToHost } from './remote'
 
 describe('flags and env per tier', () => {
@@ -19,12 +19,13 @@ describe('flags and env per tier', () => {
       '--allow-fs-read=/apps/linear',
       '--allow-fs-read=/pk/abc',
       '--allow-fs-read=/data/1',
-      '--allow-fs-write=/data/1'
+      '--allow-fs-write=/data/1',
+      ...NET_FLAGS
     ])
   })
 
   it('files: reads every file, writes only its data; system: no permission model', () => {
-    expect(hostFlags('files', paths)).toEqual(['--permission', '--allow-fs-read=*', '--allow-fs-write=/data/1'])
+    expect(hostFlags('files', paths)).toEqual(['--permission', '--allow-fs-read=*', '--allow-fs-write=/data/1', ...NET_FLAGS])
     expect(hostFlags('system', paths)).toEqual([])
   })
 
