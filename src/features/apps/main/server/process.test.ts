@@ -64,7 +64,7 @@ describe('flags and env per tier', () => {
 })
 
 /**
- * The child runs on the Node running the tests, which must be 24 as Electron's is (node:sqlite's authorizer and limits),
+ * The child runs on the Node running the tests, 24 or later as Electron's is (node:sqlite's authorizer and limits),
  * and the same binary as the parent (the IPC's structured clone is V8's own format): CI's Node 24, or locally
  * `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`.
  */
