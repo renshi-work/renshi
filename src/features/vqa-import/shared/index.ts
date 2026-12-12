@@ -3,7 +3,7 @@ import { defineContract } from '../../../shared/ipc-contract'
 import type { BringOverResult, FirstLaunch, UnreadableKeys } from './types'
 
 export type * from './types'
-export { keysCount, leftLine } from './lines'
+export { bringOverLine, keysCount, leftLine } from './lines'
 
 /** What the renderer asks of main about the keys and the app vQA left behind: `window.api.vqaImport`. */
 export interface VqaImportCalls {

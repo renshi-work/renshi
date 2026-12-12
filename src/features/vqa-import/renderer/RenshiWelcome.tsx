@@ -5,7 +5,7 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { AppMark } from '@/components/AppMark'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { ignore } from '@/lib/report'
-import { keysCount, leftLine, type FirstLaunch, type LeftKey } from '../shared'
+import { bringOverLine, keysCount, leftLine, type FirstLaunch, type LeftKey } from '../shared'
 import { vqaImportClient } from './client'
 import { closeFirstLaunch, useFirstLaunch, useFirstLaunchPhase } from './stores'
 import { afterBringOver, firstStep, leave, RENAMED, type Step } from './steps'
@@ -73,7 +73,7 @@ function Steps({ launch, onSettings, onKeysChanged }: { launch: FirstLaunch; onS
   switch (step.kind) {
     case 'keys':
       return (
-        <Frame key="keys" title={RENAMED} line={`${keysCount(launch.keys, 'saved')} to bring over`}>
+        <Frame key="keys" title={RENAMED} line={bringOverLine(launch.left)}>
           <Main onClick={bringOver}>Bring over</Main>
           <Way onClick={() => go(null)}>Skip</Way>
         </Frame>

@@ -15,7 +15,7 @@ over from vQA's keychain item on macOS, and the old vQA app still installed. One
   (`renshi-first-launch.json` in the data folder, written when `firstLaunch` first answers, nothing to do included;
   later launches answer at once, without asking the keychain).
   Never when there is nothing to do, outside the default data folder (`pnpm smoke`'s) or while the app is still named vQA.
-- States (`steps.ts`): macOS "N saved keys to bring over" (Bring over / Skip) → the macOS prompt (spinner; Skip again
+- States (`steps.ts`): macOS "Bring over Claude Code's key saved in vQA" or "… N keys …" (Bring over / Skip) → the macOS prompt (spinner; Skip again
   after 10 s, the keys still come over if allowed later) → every key
   (straight on to the old app under "N keys brought over", else Continue), some ("2 of 3 keys brought over", Enter it
   in Settings / Continue) or none (Try again / Enter them in Settings). No bring-over (Linux, no keychain item): "N keys
@@ -36,7 +36,7 @@ over from vQA's keychain item on macOS, and the old vQA app still installed. One
 
 ## Seams
 
-- `shared/`: `FirstLaunch`, `BringOverResult`, `UnreadableKeys`, the lines (`keysCount`, `leftLine`) and the contract
+- `shared/`: `FirstLaunch`, `BringOverResult`, `UnreadableKeys`, the lines (`keysCount`, `leftLine`, `bringOverLine`) and the contract
   `vqaImportContract` (`window.api.vqaImport`: `firstLaunch`, `bringOver`, `removeOldApp`, `finish`, `unreadable`;
   event `changed`).
 - `main/`: `createVqaImport(VqaImportHost)` (tested in Node with fake stores and keychain), `vqaImportHost` (the real
