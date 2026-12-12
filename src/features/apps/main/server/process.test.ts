@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bundleServerHost } from './host-bundle'
-import { hostEnv, hostFlags, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
+import { hostEnv, hostFlags, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
 import type { FromHost, Refusal, ToHost } from './remote'
 
 describe('flags and env per tier', () => {
@@ -19,12 +19,13 @@ describe('flags and env per tier', () => {
       '--allow-fs-read=/apps/linear',
       '--allow-fs-read=/pk/abc',
       '--allow-fs-read=/data/1',
-      '--allow-fs-write=/data/1'
+      '--allow-fs-write=/data/1',
+      ...NET_FLAGS
     ])
   })
 
   it('files: reads every file, writes only its data; system: no permission model', () => {
-    expect(hostFlags('files', paths)).toEqual(['--permission', '--allow-fs-read=*', '--allow-fs-write=/data/1'])
+    expect(hostFlags('files', paths)).toEqual(['--permission', '--allow-fs-read=*', '--allow-fs-write=/data/1', ...NET_FLAGS])
     expect(hostFlags('system', paths)).toEqual([])
   })
 
@@ -63,7 +64,7 @@ describe('flags and env per tier', () => {
 })
 
 /**
- * The child runs on the Node running the tests, which must be 24 as Electron's is (node:sqlite's authorizer and limits),
+ * The child runs on the Node running the tests, 24 or later as Electron's is (node:sqlite's authorizer and limits),
  * and the same binary as the parent (the IPC's structured clone is V8's own format): CI's Node 24, or locally
  * `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`.
  */

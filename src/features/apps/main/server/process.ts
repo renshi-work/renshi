@@ -70,12 +70,19 @@ export interface HostPaths {
   data: string
 }
 
+/**
+ * `--allow-net` where the Node running the child knows it (25 and later; the child is the same binary as main, or as the
+ * tests'): there the permission model refuses every socket and DNS lookup without it, where Node 24 (Electron's now)
+ * refuses none. The sockets are the guards' to refuse (`guardSockets`), on every Node alike.
+ */
+export const NET_FLAGS = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--allow-net'] : []
+
 /** The Node flags of a tier: one flag per path, so a comma in a path splits nothing. */
 export function hostFlags(tier: ServerTier, paths: HostPaths): string[] {
   if (tier === 'system') return []
   const read = tier === 'files' ? ['*'] : [paths.entry, paths.dir, ...(paths.packages ? [dirname(paths.packages)] : []), paths.data].flatMap(bothForms)
   const write = bothForms(paths.data)
-  return ['--permission', ...read.map((p) => `--allow-fs-read=${p}`), ...write.map((p) => `--allow-fs-write=${p}`)]
+  return ['--permission', ...read.map((p) => `--allow-fs-read=${p}`), ...write.map((p) => `--allow-fs-write=${p}`), ...NET_FLAGS]
 }
 
 /**
