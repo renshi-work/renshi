@@ -94,10 +94,10 @@ export function ChatTab({
           aria-selected={active}
           data-chat-pill={chat.id}
           className={cn(
-            'group/chat-tab flex h-7 min-w-0 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
-            showClose && 'pr-1',
-            // When the pills do not fit, the inactive ones shrink (their names truncate) and the active one keeps its name.
-            active ? 'shrink-0' : 'shrink',
+            'group/chat-tab flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
+            // When the pills do not fit they shrink, their names truncating (the inactive ones well before the active one),
+            // down to a few letters, more on the active one. A pill without a name keeps its badge and status.
+            active ? cn('min-w-24 shrink', showClose && 'pr-1') : showName ? 'min-w-18 shrink-6' : 'shrink-0',
             active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60'
           )}
           // Not the second click of a double-click: selecting puts the caret in the composer a frame later, which would
@@ -132,7 +132,17 @@ export function ChatTab({
             // The field lies over the name and the ×, which keep their place (hidden): the pill, and so its neighbours,
             // keep their width (a short name gets a little more room while it is renamed).
             <span className={cn('relative flex h-5 min-w-0 items-center gap-1.5', isEditing && 'min-w-24')}>
-              <span className={cn('max-w-48 min-w-0 truncate', chat.unread && 'font-semibold text-foreground', isEditing && 'invisible')}>{chat.name}</span>
+              <span
+                className={cn(
+                  'max-w-48 min-w-0 truncate',
+                  chat.unread && 'font-semibold text-foreground',
+                  // An inactive pill keeps no room for its ×: it shows over the name's end, which fades under it.
+                  showClose && !active && 'group-hover/chat-tab:mask-r-from-40% group-hover/chat-tab:mask-r-to-80%',
+                  isEditing && 'invisible'
+                )}
+              >
+                {chat.name}
+              </span>
               {showClose && (
                 <Button
                   variant="ghost"
@@ -143,7 +153,7 @@ export function ChatTab({
                   disabled={isEditing}
                   className={cn(
                     'size-5 text-muted-foreground',
-                    !active && 'opacity-0 group-hover/chat-tab:opacity-100',
+                    !active && 'absolute -right-1 opacity-0 group-hover/chat-tab:opacity-100',
                     isEditing && 'invisible'
                   )}
                   aria-label={`Close ${chat.name}`}
