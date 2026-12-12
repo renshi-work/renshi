@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppManifest } from '../../shared'
+import type { ConnectorTarget } from './connector'
 
 const state = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
@@ -45,7 +46,7 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
   }
 }))
 
-const { connectorLive, resetConnector } = await import('./connector')
+const { connectorLive, connectorServer, downReason, resetConnector } = await import('./connector')
 const { StreamableHTTPError } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
 const { saveHolder } = await import('../keys/holders')
 
@@ -112,5 +113,36 @@ describe('a connection that fails', () => {
 
   it('records a refused key on a 401', async () => {
     expect(await recorded(401)).toBe('refused')
+  })
+})
+
+describe('a chat listing the tools of a connector that fails', () => {
+  const listed = async (status: number) => {
+    state.manifest = manifest('https://api.example.com/mcp')
+    state.connect = () => Promise.reject(new StreamableHTTPError(status, 'Error POSTing to endpoint'))
+    const connectorDown = vi.fn()
+    const target = { permissionMode: () => 'default', apps: { approveTool: vi.fn(), connectorDown } } as unknown as ConnectorTarget
+    const server = connectorServer('h', 'test_app', target, new AbortController().signal)
+    const list = (server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers.get('tools/list')!
+    const answer = await list({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { signal: new AbortController().signal })
+    return { answer, connectorDown }
+  }
+
+  it('gives no tools and no notice when there is no MCP server at the address', async () => {
+    for (const status of [404, 405]) {
+      const { answer, connectorDown } = await listed(status)
+      expect(answer).toEqual({ tools: [] })
+      expect(connectorDown).not.toHaveBeenCalled()
+    }
+  })
+
+  it('says the connector is down when the key is refused', async () => {
+    const { answer, connectorDown } = await listed(401)
+    expect(answer).toEqual({ tools: [] })
+    expect(connectorDown).toHaveBeenCalledWith('Test app', downReason('refused', 'Test app'))
+  })
+
+  it('words a missing server', () => {
+    expect(downReason('missing', 'Odoo')).toBe('Odoo has no MCP server at this address')
   })
 })

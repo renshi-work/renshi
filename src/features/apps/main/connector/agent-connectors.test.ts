@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROVIDER_IDS } from '../../../agents/shared'
 import type { AgentProfile } from '../../../../shared/core/profiles'
+import type { AppConnectorDef, AppManifest } from '../../shared'
 
 // Every file read goes through these: an agent's own configuration (~/.claude.json, config.toml, mcp-config.json) and
 // what Claude Code reported (agent-mcp-servers.json).
@@ -11,11 +12,21 @@ const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'vqa/linear', name
 vi.mock('../host', () => ({ getSettings: () => ({ apps: apps.installed, appPreviews: {} }) }))
 vi.mock('./connector', () => ({
   connectorDef: (found: { app: string }) => (found.app === 'vqa/odoo' ? { url: 'https://acme.odoo.com/mcp' } : undefined),
-  holderConnectorDef: () => undefined
+  holderConnectorDef: () => holders.def
 }))
-vi.mock('../keys/holders', () => ({ holderManifest: () => undefined, holderScope: () => ({}), sourceHolder: () => undefined }))
+// A holder's manifest, keys and connector, set per test.
+const holders = vi.hoisted(() => ({
+  manifest: undefined as AppManifest | undefined,
+  keys: {} as Record<string, string>,
+  def: undefined as AppConnectorDef | undefined
+}))
+vi.mock('../keys/holders', () => ({
+  holderManifest: () => holders.manifest,
+  holderScope: () => ({ key: (name: string) => holders.keys[name] }),
+  sourceHolder: () => undefined
+}))
 
-const { chatConnectors, ownServer } = await import('./agent-connectors')
+const { agentConnectors, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
 
 const qa = { id: 'builtin:qa', name: 'QA', instructions: '', tools: { browser: true, results: true, artifacts: true } } as AgentProfile
 
@@ -68,5 +79,35 @@ describe('ownServer', () => {
     expect(ownServer('codex', linear)?.name).toBe('tracker')
     codex('[mcp_servers.linear]\ncommand = "npx"\n')
     expect(ownServer('codex', linear)?.name).toBe('linear')
+  })
+})
+
+describe('holderSites', () => {
+  const odoo: AppManifest = {
+    name: 'Odoo Project',
+    keys: [
+      { name: 'ODOO_SITE', format: 'site', secret: false },
+      { name: 'ODOO_API_KEY', hosts: ['{{ODOO_SITE}}'] }
+    ],
+    mcp: { url: '{{ODOO_SITE}}/mcp' }
+  }
+
+  beforeEach(() => {
+    holders.manifest = odoo
+    holders.def = odoo.mcp
+    holders.keys = { ODOO_SITE: 'https://acme.odoo.com/odoo/web', ODOO_API_KEY: 's3cret' }
+  })
+
+  it("gives a site key's origin, and never a secret key", () => {
+    expect(holderSites('h')('ODOO_SITE')).toBe('https://acme.odoo.com')
+    expect(holderSites('h')('ODOO_API_KEY')).toBeUndefined()
+    holders.keys = { ODOO_SITE: '' }
+    expect(holderSites('h')('ODOO_SITE')).toBeUndefined()
+  })
+
+  it("finds an agent's own server on the installation's Odoo", () => {
+    fs.existsSync.mockImplementation(((path: string) => path.endsWith('config.toml')) as () => boolean)
+    fs.readFileSync.mockImplementation(((path: string) => (path.endsWith('config.toml') ? '[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n' : '{}')) as () => string)
+    expect(agentConnectors('h').codex).toEqual({ name: 'erp', from: "Codex's settings" })
   })
 })
