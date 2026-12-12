@@ -271,7 +271,8 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
   const taken = new Set<string>(ownNames)
   for (const found of installed) {
     const def = connectorDef(found)
-    if (!def) continue
+    // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
+    if (!def || found.connector?.error === 'missing') continue
     const own = ownServer(provider, def, holderSites(found.id))
     if (connectorUse(found, provider, own) !== 'ours') continue
     const name = connectorServerName(found, taken)

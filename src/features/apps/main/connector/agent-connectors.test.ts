@@ -7,8 +7,12 @@ import type { AgentProfile } from '../../../../shared/core/profiles'
 const fs = vi.hoisted(() => ({ existsSync: vi.fn(() => false), readFileSync: vi.fn(() => '{}') }))
 vi.mock('node:fs', async (actual) => ({ ...(await actual<object>()), ...fs }))
 vi.mock('../electron', () => ({ userData: () => '/nowhere' }))
-vi.mock('../host', () => ({ getSettings: () => ({ apps: [{ id: 'i1', appId: 'vqa/linear', name: 'Linear' }], appPreviews: {} }) }))
-vi.mock('./connector', () => ({ connectorDef: () => undefined, holderConnectorDef: () => undefined }))
+const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'vqa/linear', name: 'Linear' }] as Record<string, unknown>[] }))
+vi.mock('../host', () => ({ getSettings: () => ({ apps: apps.installed, appPreviews: {} }) }))
+vi.mock('./connector', () => ({
+  connectorDef: (found: { app: string }) => (found.app === 'vqa/odoo' ? { url: 'https://acme.odoo.com/mcp' } : undefined),
+  holderConnectorDef: () => undefined
+}))
 vi.mock('../keys/holders', () => ({ holderManifest: () => undefined, holderScope: () => ({}), sourceHolder: () => undefined }))
 
 const { chatConnectors, ownServer } = await import('./agent-connectors')
@@ -25,6 +29,12 @@ describe('chatConnectors', () => {
     for (const provider of PROVIDER_IDS) expect(chatConnectors(provider, qa, '', 's1')).toEqual({ servers: [], exclude: [] })
     expect(fs.existsSync).not.toHaveBeenCalled()
     expect(fs.readFileSync).not.toHaveBeenCalled()
+  })
+
+  it('gives no server for an installation whose service has no MCP server, and keeps one that is unreachable', () => {
+    const odoo = (id: string, error: string) => ({ id, app: 'vqa/odoo', name: `Odoo ${id}`, keys: ['ODOO_API_KEY'], connector: { error } })
+    apps.installed = [odoo('a', 'missing'), odoo('b', 'unreachable')]
+    expect(chatConnectors('deepseek', qa, 'http://x', 's1').servers.map((s) => s.installationId)).toEqual(['b'])
   })
 })
 

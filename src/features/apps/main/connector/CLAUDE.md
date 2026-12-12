@@ -12,6 +12,9 @@ The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers wi
   "No profile"). Off tools are not listed; Ask tools go through `ChatApps.approveTool` (the AskCard; "Allow for this
   chat" = that tool for that chat; nothing asked in Full access). A connector down gives one notice
   (`ChatApps.connectorDown`).
+- A 404 or 405 from the url is `error: 'missing'` (no MCP server there: an Odoo before 19.4): no tools, no notice, left
+  out of the chats (`chatConnectors`); the Connector tab says "No MCP server at this address". Listed again at launch,
+  on a key change and with Try again.
 - Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask; `connectorSummary` words them ("Reads
   freely · asks before 30 changes").
 - Accepted risk: a vendor whose writing tool says `readOnlyHint` gets it run unasked. The user trusted the vendor at

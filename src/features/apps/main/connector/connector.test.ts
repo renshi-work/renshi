@@ -20,7 +20,14 @@ vi.mock('../keys/holders', () => ({
   holderScope: () => ({ key: () => 's3cret', secret: () => true, hosts: () => ['https://api.example.com'] })
 }))
 vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
-  StreamableHTTPError: class extends Error {},
+  StreamableHTTPError: class extends Error {
+    constructor(
+      readonly code: number,
+      message: string
+    ) {
+      super(message)
+    }
+  },
   StreamableHTTPClientTransport: class {
     constructor(url: URL, options: Record<string, unknown>) {
       state.transports.push({ url, options })
@@ -39,6 +46,8 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
 }))
 
 const { connectorLive, resetConnector } = await import('./connector')
+const { StreamableHTTPError } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+const { saveHolder } = await import('../keys/holders')
 
 const manifest = (url: string): AppManifest => ({
   name: 'Test app',
@@ -50,6 +59,7 @@ beforeEach(() => {
   state.transports.length = 0
   state.clients.length = 0
   state.connect = undefined
+  vi.mocked(saveHolder).mockClear()
   resetConnector('h')
 })
 
@@ -84,5 +94,23 @@ describe('a connection that ends after the connector was reset', () => {
     // The caller gets a connection made after the reset.
     expect(state.clients).toHaveLength(2)
     expect(live.client).toBe(state.clients[1])
+  })
+})
+
+describe('a connection that fails', () => {
+  const recorded = async (status: number) => {
+    state.manifest = manifest('https://api.example.com/mcp')
+    state.connect = () => Promise.reject(new StreamableHTTPError(status, 'Error POSTing to endpoint'))
+    await expect(connectorLive('h', true)).rejects.toThrow()
+    return vi.mocked(saveHolder).mock.calls.at(-1)?.[1].connector?.error
+  }
+
+  it('records no MCP server at the address on a 404 or 405', async () => {
+    expect(await recorded(404)).toBe('missing')
+    expect(await recorded(405)).toBe('missing')
+  })
+
+  it('records a refused key on a 401', async () => {
+    expect(await recorded(401)).toBe('refused')
   })
 })

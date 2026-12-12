@@ -274,7 +274,7 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
       await refreshConnector(found.id)
       const after = holder(found.id)?.connector
       if (after?.error) {
-        const why = after.error === 'refused' ? 'refused the key (check the headers of `mcp` in the manifest)' : after.error === 'unreachable' ? `unreachable (check the url of \`mcp\`)` : after.error
+        const why = after.error === 'refused' ? 'refused the key (check the headers of `mcp` in the manifest)' : after.error === 'unreachable' ? `unreachable (check the url of \`mcp\`)` : after.error === 'missing' ? 'no MCP server at this address (check the url of `mcp`)' : after.error
         lines.push(`Connector: ${why}.`)
       } else if (after?.tools) {
         const reads = after.tools.filter((t) => t.readOnly).length
