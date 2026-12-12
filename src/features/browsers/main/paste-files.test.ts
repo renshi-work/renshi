@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { MAX_PASTED_BYTES, MAX_PASTED_FILES, mimeType, pasteFiles, pastedFiles, type PasteHost, type PasteOutcome } from './paste-files'
+import { MAX_PASTED_BYTES, MAX_PASTED_FILES, currentTabIndex, mimeType, pasteFiles, pasteInPage, pastedFiles, type PasteHost, type PasteOutcome } from './paste-files'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'renshi-paste-'))
 const file = (dir: string, name: string, content = 'x') => {
@@ -13,9 +13,13 @@ const file = (dir: string, name: string, content = 'x') => {
 }
 const text = (t: string): CallToolResult => ({ content: [{ type: 'text', text: t }] })
 
-function host(outcome: PasteOutcome | Error, click: CallToolResult = text('clicked')) {
+// Playwright MCP acts on the second tab; the user shows the first.
+const TABS = text('### Open tabs\n- 0: [Board](https://jira.example/board)\n- 1: (current) [PROJ-1](https://jira.example/browse/PROJ-1)')
+
+function host(outcome: PasteOutcome | Error, click: CallToolResult = text('clicked'), tabs: CallToolResult = TABS) {
   return {
     click: vi.fn(async () => click),
+    tabs: vi.fn(async () => tabs),
     paste: vi.fn(async () => {
       if (outcome instanceof Error) throw outcome
       return outcome
@@ -79,7 +83,7 @@ describe('a paste', () => {
     const h = host({ target: 'Comment editor', handled: true })
     const result = await pasteFiles(h, args([shot]))
     expect(h.click).toHaveBeenCalledWith({ element: 'Comment editor', target: 'e7' })
-    expect(h.paste).toHaveBeenCalledWith([{ name: 'shot.png', mimeType: 'image/png', base64: expect.any(String) }])
+    expect(h.paste).toHaveBeenCalledWith(1, [{ name: 'shot.png', mimeType: 'image/png', base64: expect.any(String) }])
     expect(result).toEqual({
       content: [
         { type: 'text', text: 'Pasted 1 file into Comment editor.' },
@@ -112,6 +116,19 @@ describe('a paste', () => {
     expect(h.snapshot).not.toHaveBeenCalled()
   })
 
+  it('goes to the tab Playwright MCP acts on, whichever the user shows', async () => {
+    const h = host({ target: 'x', handled: true }, text('clicked'), text('- 0: (current) [A](https://a.example)\n- 1: [B](https://b.example)'))
+    await pasteFiles(h, args([file(folder(), 'a.png')]))
+    expect(h.paste).toHaveBeenCalledWith(0, expect.any(Array))
+  })
+
+  it('fails when no tab is current', async () => {
+    const h = host({ target: 'x', handled: true }, text('clicked'), text('No open tabs. Navigate to a URL to create one.'))
+    const result = await pasteFiles(h, args([file(folder(), 'a.png')]))
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The paste failed: could not tell which tab Comment editor is in.' }] })
+    expect(h.paste).not.toHaveBeenCalled()
+  })
+
   it('fails when the page throws', async () => {
     const result = await pasteFiles(host(new Error('Target closed')), args([file(folder(), 'a.png')]))
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The paste failed: Target closed' }] })
@@ -123,5 +140,63 @@ describe('a paste', () => {
     expect((await pasteFiles(h, { target: 'e1', paths: 'a.png' })).isError).toBe(true)
     expect((await pasteFiles(h, { target: 'e1', paths: [] })).content).toEqual([{ type: 'text', text: 'Give at least one file to paste.' }])
     expect(h.click).not.toHaveBeenCalled()
+  })
+})
+
+describe('the tab a paste goes to', () => {
+  it('is the one Playwright MCP marks current', () => {
+    expect(currentTabIndex(TABS)).toBe(1)
+    expect(currentTabIndex(text('- 0: [A (current)](https://a.example)'))).toBeUndefined()
+  })
+})
+
+describe('the paste in the page', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A frame's document whose focus is its body, and the window it builds the event with. */
+  function frame(body: { isContentEditable: boolean }, designMode = 'off') {
+    const dispatched: { type: string; init: { clipboardData: { files: unknown[] } } }[] = []
+    const win = {
+      DataTransfer: class {
+        files: unknown[] = []
+        items = { add: (f: unknown) => this.files.push(f) }
+      },
+      File: class {
+        constructor(
+          public parts: unknown[],
+          public name: string
+        ) {}
+      },
+      ClipboardEvent: class {
+        constructor(
+          public type: string,
+          public init: { clipboardData: { files: unknown[] } }
+        ) {}
+      }
+    }
+    const el = { tagName: 'BODY', ...body, getAttribute: () => null, dispatchEvent: (e: (typeof dispatched)[number]) => (dispatched.push(e), false) }
+    const inner = { activeElement: el, body: el, documentElement: {}, designMode, defaultView: win }
+    const iframe = { tagName: 'IFRAME', contentDocument: inner }
+    vi.stubGlobal('document', { activeElement: iframe, body: {}, documentElement: {}, designMode: 'off', defaultView: win })
+    return dispatched
+  }
+  const png = [{ name: 'shot.png', mimeType: 'image/png', base64: Buffer.from('png').toString('base64') }]
+
+  it('goes into an editor whose text area is a frame\'s editable body', () => {
+    const dispatched = frame({ isContentEditable: true })
+    expect(pasteInPage(png)).toEqual({ target: 'body', handled: true })
+    expect(dispatched.map((e) => e.type)).toEqual(['paste'])
+    expect(dispatched[0].init.clipboardData.files).toHaveLength(1)
+  })
+
+  it('goes into a frame in design mode', () => {
+    frame({ isContentEditable: false }, 'on')
+    expect(pasteInPage(png)).toEqual({ target: 'body', handled: true })
+  })
+
+  it('finds no focus on a plain body', () => {
+    const dispatched = frame({ isContentEditable: false })
+    expect(pasteInPage(png)).toEqual({ error: 'no-focus' })
+    expect(dispatched).toEqual([])
   })
 })

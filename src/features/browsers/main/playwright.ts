@@ -220,7 +220,13 @@ export class PlaywrightBridge {
         return pasteFiles(
           {
             click: async (args) => (await client.callTool({ name: 'browser_click', arguments: args }, undefined, options)) as CallToolResult,
-            paste: async (files) => (await this.pageFor(tabs.current())).evaluate(pasteInPage, files),
+            tabs: async () => (await client.callTool({ name: 'browser_tabs', arguments: { action: 'list' } }, undefined, options)) as CallToolResult,
+            // The tab Playwright MCP acts on, not the one the user shows (tabs.current()): the click went there.
+            paste: async (index, files) => {
+              const wc = tabs.tabs()[index]
+              if (!wc) throw new Error('that tab is gone')
+              return (await this.pageFor(wc)).evaluate(pasteInPage, files)
+            },
             snapshot: async () => (await client.callTool({ name: 'browser_snapshot', arguments: {} }, undefined, options)) as CallToolResult
           },
           call.args

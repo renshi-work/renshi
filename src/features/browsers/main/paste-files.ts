@@ -114,7 +114,9 @@ export function pasteInPage(files: PastedFile[]): PasteOutcome {
       el = el.shadowRoot.activeElement
     } else break
   }
-  if (!el || el === doc.body || el === doc.documentElement) return { error: 'no-focus' }
+  // A frame's editable body is an editor's text area (TinyMCE, CKEditor 4); a plain one is no focus at all.
+  const editable = (el as HTMLElement | null)?.isContentEditable || doc.designMode === 'on'
+  if (!el || ((el === doc.body || el === doc.documentElement) && !editable)) return { error: 'no-focus' }
   const win = (doc.defaultView ?? window) as typeof window
   const data = new win.DataTransfer()
   for (const file of files) {
@@ -129,17 +131,32 @@ export function pasteInPage(files: PastedFile[]): PasteOutcome {
   return { target: label, handled }
 }
 
-/** What `pasteFiles` needs from the chat's browser: its Playwright MCP server and the current tab's page. */
+/** What `pasteFiles` needs from the chat's browser: its Playwright MCP server and its tabs' pages. */
 export interface PasteHost {
   /** `browser_click` on the chat's Playwright MCP server. */
   click(args: { element?: string; target: string }): Promise<CallToolResult>
-  /** `pasteInPage` in the current tab. */
-  paste(files: PastedFile[]): Promise<PasteOutcome>
+  /** `browser_tabs` `list` on the chat's Playwright MCP server: which tab it acts on. */
+  tabs(): Promise<CallToolResult>
+  /** `pasteInPage` in the tab at this index of the strip (Playwright MCP's indexes match it). */
+  paste(tab: number, files: PastedFile[]): Promise<PasteOutcome>
   /** `browser_snapshot` on the chat's Playwright MCP server. */
   snapshot(): Promise<CallToolResult>
 }
 
 const failure = (text: string): CallToolResult => ({ content: [{ type: 'text', text }], isError: true })
+
+/**
+ * The index of the tab Playwright MCP acts on, from its `browser_tabs` list (`- 1: (current) [title](url)`). Its
+ * current tab, where the click landed, is not always the one the user shows: the user may have switched tabs.
+ */
+export function currentTabIndex(list: CallToolResult): number | undefined {
+  for (const block of list.content ?? []) {
+    if (block.type !== 'text') continue
+    const match = /^- (\d+): \(current\)/m.exec(block.text)
+    if (match) return Number(match[1])
+  }
+  return undefined
+}
 
 /** A `browser_paste_files` call (its arguments as `browserCallArgs` gave them): click, paste, then the page's snapshot. */
 export async function pasteFiles(host: PasteHost, args: Record<string, unknown>): Promise<CallToolResult> {
@@ -151,9 +168,13 @@ export async function pasteFiles(host: PasteHost, args: Record<string, unknown>)
   const name = typeof element === 'string' && element ? element : target
   const clicked = await host.click({ ...(typeof element === 'string' && { element }), target })
   if (clicked.isError) return clicked
+  // The tab the click went to, Playwright MCP's current one.
+  const listed = await host.tabs()
+  const tab = listed.isError ? undefined : currentTabIndex(listed)
+  if (tab === undefined) return failure(`The paste failed: could not tell which tab ${name} is in.`)
   let outcome: PasteOutcome
   try {
-    outcome = await host.paste(read.files)
+    outcome = await host.paste(tab, read.files)
   } catch (err) {
     return failure(`The paste failed: ${errorMessage(err)}`)
   }
