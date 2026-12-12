@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react'
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   BellIcon,
   BookmarkIcon,
   CopyIcon,
@@ -16,6 +18,7 @@ import {
   FolderPlusIcon,
   GlobeIcon,
   LayoutDashboardIcon,
+  ListIcon,
   StoreIcon,
   SparklesIcon,
   MailIcon,
@@ -141,6 +144,14 @@ export function CommandPalette({
           command: { type: 'branch-last-answer' },
           keywords: ['branch', 'fork', 'tab', 'conversation']
         },
+        // The active chat's turn rail: its list of turns, a step to the previous / next message the user sent.
+        ...(activeChatMeta
+          ? ([
+              { label: SHORTCUTS.goToTurn.label, icon: ListIcon, shortcut: SHORTCUTS.goToTurn.keys, command: SHORTCUTS.goToTurn.command, keywords: ['message', 'jump', 'thread', 'search'] },
+              { label: SHORTCUTS.previousTurn.label, icon: ArrowUpIcon, shortcut: SHORTCUTS.previousTurn.keys, command: SHORTCUTS.previousTurn.command, keywords: ['message', 'scroll', 'thread', 'up'] },
+              { label: SHORTCUTS.nextTurn.label, icon: ArrowDownIcon, shortcut: SHORTCUTS.nextTurn.keys, command: SHORTCUTS.nextTurn.command, keywords: ['message', 'scroll', 'thread', 'down'] }
+            ] satisfies Action[])
+          : []),
         ...closedChats(active).map(
           (c): Action => ({
             label: `Reopen ${c.name}`,

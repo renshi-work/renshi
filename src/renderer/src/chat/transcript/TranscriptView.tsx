@@ -2,7 +2,6 @@ import { memo, useMemo, type ReactNode } from 'react'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { ChatBranch } from '../../../../shared/core/sessions'
-import { attachableTitle } from '@/attachables'
 import { MessageActionMenu, MessageActionRow, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
@@ -12,7 +11,7 @@ import { AssistantMessage, Notice, UserMessage } from '@/chat/transcript/Transcr
 import { TurnFold } from '@/chat/transcript/TurnFold'
 import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
 import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
-import { groupTurns, turnFolds, type Turn, type UserItem } from '@/chat/transcript/transcript'
+import { copiedIds, groupTurns, turnFolds, userMessageText, type Turn, type UserItem } from '@/chat/transcript/transcript'
 import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
 
@@ -90,7 +89,7 @@ export const TranscriptView = memo(function TranscriptView({
   const turns = useMemo(() => groupTurns(items, running), [items, running])
   const ctx = useMemo<BlockContext>(() => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction }), [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction])
   // The turns copied from the chat it was branched from: every item among its first `branch.items`.
-  const copied = useMemo(() => new Set(branch ? items.slice(0, branch.items).map((i) => i.id) : []), [branch, items])
+  const copied = useMemo(() => copiedIds(items, branch), [branch, items])
   const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
   return (
     <>
@@ -163,18 +162,6 @@ function BranchMarker({ branch, onShowChat }: { branch: ChatBranch; onShowChat: 
       <span className="h-px w-7 bg-border" />
     </div>
   )
-}
-
-/** A user message as words, its attachments as their titles where they were ("check [login.png] again"). */
-function userMessageText(item: UserItem): string {
-  const title = (id: string) => {
-    const a = item.artifacts?.find((x) => x.id === id)
-    return a ? `[${attachableTitle(a)}]` : ''
-  }
-  if (!item.parts) return [item.text, ...(item.artifacts ?? []).map((a) => `[${attachableTitle(a)}]`)].filter(Boolean).join(' ')
-  const inline = new Set(item.parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
-  const after = (item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ` [${attachableTitle(a)}]`)
-  return [...item.parts.map((p) => ('text' in p ? p.text : title(p.artifactId))), ...after].join('').trim()
 }
 
 /** The rendered answer of a turn (its blocks carry `data-answer`), for a rich editor to paste formatted. */

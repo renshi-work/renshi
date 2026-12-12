@@ -40,6 +40,7 @@ export function WorkspaceLauncher({
   return (
     <div
       ref={card}
+      data-slot="workspace-launcher"
       className={cn('absolute top-3 right-2 z-10 flex flex-col gap-0.5 rounded-xl border bg-card p-1 shadow-xs', names ? 'w-44' : 'w-10 items-center')}
     >
       <div className={cn('flex items-center', names && 'justify-between pl-2')}>

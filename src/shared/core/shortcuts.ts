@@ -31,6 +31,10 @@ export const SHORTCUTS = {
   closeChat: { label: 'Close chat', keys: keys('mod+alt+w', 'mod+shift+w'), command: { type: 'close-chat' } },
   nextChat: { label: 'Next chat', keys: 'ctrl+tab', command: { type: 'cycle-chat', offset: 1 } },
   previousChat: { label: 'Previous chat', keys: 'ctrl+shift+tab', command: { type: 'cycle-chat', offset: -1 } },
+  // The active chat's turn rail: its list of turns, and a step to the previous / next message the user sent.
+  goToTurn: { label: 'Go to turn', keys: 'mod+shift+p', command: { type: 'go-to-turn' } },
+  previousTurn: { label: 'Previous turn', keys: 'mod+shift+up', command: { type: 'step-turn', offset: -1 } },
+  nextTurn: { label: 'Next turn', keys: 'mod+shift+down', command: { type: 'step-turn', offset: 1 } },
   // ⇧⌘G is Find previous on macOS (as in VS Code, whose Source Control key ⌃⇧G this takes).
   showChanges: { label: 'Show changes', keys: keys('ctrl+shift+g', 'mod+shift+g'), command: { type: 'show-workspace-tab', tab: 'changes' } },
   showFiles: { label: 'Show files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },

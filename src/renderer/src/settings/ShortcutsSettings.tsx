@@ -40,7 +40,10 @@ export function ShortcutsSettings() {
         { label: SHORTCUTS.newChat.label, keys: [SHORTCUTS.newChat.keys] },
         { label: SHORTCUTS.closeChat.label, keys: [SHORTCUTS.closeChat.keys] },
         { label: SHORTCUTS.nextChat.label, keys: [SHORTCUTS.nextChat.keys] },
-        { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys] }
+        { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys] },
+        { label: SHORTCUTS.goToTurn.label, keys: [SHORTCUTS.goToTurn.keys] },
+        { label: SHORTCUTS.previousTurn.label, keys: [SHORTCUTS.previousTurn.keys] },
+        { label: SHORTCUTS.nextTurn.label, keys: [SHORTCUTS.nextTurn.keys] }
       ]
     },
     {

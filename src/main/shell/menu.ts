@@ -207,6 +207,10 @@ export function installMenu(
         item(SHORTCUTS.nextChat, 'Next Chat'),
         item(SHORTCUTS.previousChat, 'Previous Chat'),
         { type: 'separator' },
+        item(SHORTCUTS.goToTurn, 'Go to Turn…'),
+        item(SHORTCUTS.previousTurn, 'Previous Turn'),
+        item(SHORTCUTS.nextTurn, 'Next Turn'),
+        { type: 'separator' },
         item(SHORTCUTS.stopAgent, 'Stop Agent')
       ]
     },

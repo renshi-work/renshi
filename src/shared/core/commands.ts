@@ -39,6 +39,10 @@ export type AppCommand =
   | { type: 'close-chat' }
   /** Activates the next / previous open chat of the active session, by slot. */
   | { type: 'cycle-chat'; offset: 1 | -1 }
+  /** Opens the active chat's list of turns (the turn rail's), the caret in its search. */
+  | { type: 'go-to-turn' }
+  /** Scrolls the active chat's thread to the previous / next message the user sent. */
+  | { type: 'step-turn'; offset: 1 | -1 }
   /** The palette's: the active chat's last finished answer on the clipboard, or in a new chat from there. */
   | { type: 'copy-last-answer' }
   | { type: 'branch-last-answer' }

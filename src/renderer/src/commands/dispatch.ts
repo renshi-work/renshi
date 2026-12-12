@@ -186,9 +186,11 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.post({ kind: 'show-tab', tab: command.tab })
     case 'toggle-list-layout':
       return p.post({ kind: 'toggle-list-layout' })
-    // The palette's New chat and Reopen, run by the chat pane like the menu's.
+    // The palette's New chat, Reopen and the turn rail's commands, run by the chat pane like the menu's.
     case 'new-chat':
     case 'reopen-chat':
+    case 'go-to-turn':
+    case 'step-turn':
     case 'copy-last-answer':
     case 'branch-last-answer':
       return p.post({ kind: 'chat', command })

@@ -34,7 +34,7 @@ import { errorMessage } from '@/lib/errors'
 import { noAgentReady, startingModel } from '../../../features/agents/shared'
 import { projectPage, type SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
-import type { ChatCommand, ChatPaneRequest } from '@/lib/workspace'
+import type { ChatCommand, ChatPaneRequest, TurnCommand } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
 import { readOpenSession, useChatLoaded, useOpenBrowsers, useOpenMeta, useSessionList, useSessionMovable, useSessionStarted, useWaitingElsewhere } from '@/store/sessions/hooks'
 import { chatsClient } from '@/lib/clients'
@@ -260,6 +260,10 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
       .catch((err: unknown) => setAddNotice(errorMessage(err)))
   }
 
+  // Go to turn, Previous / Next turn, for the chat on screen when asked (`chat`), and only that one (like `compose`);
+  // `n` repeats the same command (Chat's prop).
+  const [turnCommand, setTurnCommand] = useState<{ command: TurnCommand; n: number; chat: ChatId } | null>(null)
+
   // Chat commands (the menu's shortcuts, the palette's New chat and Reopen); the browser ones are the workspace's.
   const runCommand = (command: ChatCommand) => {
     switch (command.type) {
@@ -276,6 +280,9 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         if (next && next.id !== chat.id) activate(next.id)
         return
       }
+      case 'go-to-turn':
+      case 'step-turn':
+        return setTurnCommand((t) => ({ command, n: (t?.n ?? 0) + 1, chat: chat.id }))
       case 'copy-last-answer':
       case 'branch-last-answer': {
         const answer = lastAnswer(readOpenSession()?.chats[chat.id]?.items ?? [], chat.status === 'running')
@@ -439,6 +446,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
                 session={meta}
                 chat={c}
                 compose={compose?.chat === c.id ? compose : null}
+                turnCommand={turnCommand?.chat === c.id ? turnCommand : null}
                 hidden={!active}
                 focusKey={active ? focusKey : 0}
                 launcherGap={gap}

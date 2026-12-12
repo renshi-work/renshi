@@ -53,6 +53,18 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   in `chats.ts`). A branch's copied turns are dimmed, then "Branched from ‹chat›" links to the source. Main's side:
   `src/main/chats/CLAUDE.md`, Retry and branches.
 
+## Turn rail
+
+- The thread has no scroll bar (`scrollbar-none` on the chat's viewport only). `TurnRail` sits in its right margin:
+  one tick per message the user sent (`turn-rail.ts`: `railTurns`, `railTicks` 8 px apart down to 4, then one tick
+  for several), the turn on screen (`turnOnScreen`) marked; shown from two messages while the thread scrolls, under the
+  workspace's launcher (`data-slot="workspace-launcher"`). A wheel on it scrolls the thread.
+- Pointing at it 150 ms, Enter, Space or a letter on it, or Go to Turn opens the list (`Popover` + `Command`): the
+  messages as Copy writes them (`userMessageText`), a search (`searchTurns`: every word, any case, marked), ↑ ↓ Enter;
+  it takes the keyboard (the caret in its search, a click on the open list's rail too) and gives it back on close.
+  Focused, ↑ ↓ step turns (`stepTarget`), Esc goes to the composer. A turn too near the end to reach the top takes the
+  thread to its end (`placeTurn`): the scroller's own jump would add blank room under it, dropped at the next scroll.
+
 ## Replies on a passage
 
 The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.

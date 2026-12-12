@@ -42,6 +42,8 @@ import { useSlashCommands } from '@/chat/composer/use-slash-commands'
 import { TranscriptView, type TranscriptAction } from '@/chat/transcript/TranscriptView'
 import { TranscriptQuoteMenu } from '@/chat/transcript/TranscriptQuoteMenu'
 import { RevealContext } from '@/chat/transcript/transcript-quote'
+import type { TurnCommand } from '@/lib/workspace'
+import { TurnRail } from '@/chat/transcript/TurnRail'
 import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/use-transcript-quotes'
 import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
 import { isQuote } from '../../../features/quotes/shared'
@@ -150,6 +152,7 @@ function ChatView({
   agentArtifacts,
   comments,
   compose,
+  turnCommand = null,
   hidden = false,
   focusKey = 0,
   launcherGap = null,
@@ -175,6 +178,8 @@ function ChatView({
   comments: ArtifactComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
   compose?: { text: string; n: number } | null
+  /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
+  turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
@@ -458,6 +463,7 @@ function ChatView({
     editor.commands.focus('end')
   })
   // The transcript's callbacks keep their identity (it is memoized) and still call the latest props.
+  const focusComposer = useStableCallback(() => editorRef.current?.commands.focus())
   const openInApp = useStableCallback((href: string) => onOpenInApp?.(href))
   const showChat = useStableCallback((chatId: ChatId) => onShowChat(chatId))
   // Edit's new chat gets its draft from here, mounted or not.
@@ -700,7 +706,7 @@ function ChatView({
         <ScrollOnReveal hidden={hidden} />
         <ScrollerBridge onReady={quotes.setScroller} />
         <MessageScroller className="flex-1">
-          <MessageScrollerViewport className={cn('px-5 pt-4 pb-3', launcherGap === 'rail' && 'pr-12', launcherGap === 'list' && 'pr-48')}>
+          <MessageScrollerViewport className={cn('scrollbar-none px-5 pt-4 pb-3', launcherGap === 'rail' && 'pr-12', launcherGap === 'list' && 'pr-48')}>
             <MessageScrollerContent ref={setTranscript} className="mx-auto w-full max-w-3xl gap-5">
               <TranscriptView
                 chatId={chat.id}
@@ -720,6 +726,7 @@ function ChatView({
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
+          <TurnRail chatId={chat.id} branch={chat.branch} active={!hidden} command={turnCommand} onEscape={focusComposer} />
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
