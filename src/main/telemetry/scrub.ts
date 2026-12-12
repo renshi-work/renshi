@@ -29,3 +29,15 @@ export function scrubEvent<E extends Event>(event: E): E {
   if (contexts?.device) delete contexts.device.boot_time
   return event
 }
+
+/**
+ * Every span on its way out (only a feedback's conversation is sampled: index.ts). Event processors skip spans, and
+ * the SDK copies the same contexts onto a trace's root span as attributes: it loses the timezone and boot time too.
+ */
+export function scrubSpan<S extends { attributes?: Record<string, unknown> }>(span: S): S {
+  if (span.attributes) {
+    delete span.attributes['culture.timezone']
+    delete span.attributes['device.boot_time']
+  }
+  return span
+}

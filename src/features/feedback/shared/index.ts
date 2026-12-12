@@ -3,7 +3,7 @@ import type { FeedbackDiagnostics, FeedbackReport, SendResult, WindowCapture } f
 import type { ChatId } from '../../../shared/core/ids'
 
 export type * from './types'
-export { activityLine, agentTags, alwaysSentText, errorsText, logLinesText, turnsLabel } from './format'
+export { activityLine, agentTags, alwaysSentText, chatTraceNote, errorsText, logLinesText, turnsLabel } from './format'
 
 /** What Send feedback asks of main: `window.api.feedback`. */
 export interface FeedbackCalls {

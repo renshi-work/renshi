@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
 import { agentTags, errorsText, logLinesText, turnsLabel, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns } from './chat-text'
+import { chatTrace, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
 
 /** One file sent with the feedback. */
@@ -21,6 +23,8 @@ export interface FeedbackSend {
   /** The installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
   tags: Record<string, string>
   attachments: FeedbackAttachment[]
+  /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when that row is on. */
+  trace?: FeedbackTrace
 }
 
 /** At most this many screenshots go with one report. */
@@ -32,6 +36,10 @@ export interface FeedbackHandlersDeps {
   diagnostics: DiagnosticsHost
   /** An open chat's transcript (throws when the chat is closed or gone). */
   chatItems(chatId: ChatId): TranscriptItem[]
+  /** The agent an open chat runs on, by name, and its model when set. */
+  chatAgent(chatId: ChatId): { agent: string; model?: string }
+  /** What a message's attachment is called (core's `attachableTitle`), for the trace. */
+  attachmentTitle: ChatTraceOptions['attachmentTitle']
   /** Items as Markdown (core's `conversationLines`). */
   chatMarkdown(items: TranscriptItem[]): string
   /** Paths taken out (core's `redactPaths` on the app log's folders). */
@@ -45,8 +53,19 @@ export interface FeedbackHandlersDeps {
 export function chatTurnsText(deps: Pick<FeedbackHandlersDeps, 'chatItems' | 'chatMarkdown' | 'redact'>, chatId: ChatId, last: number | 'all'): { text: string; total: number } {
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
-  const body = deps.chatMarkdown(lastTurns(items, last))
-  return { text: deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${body}\n`), total }
+  return { text: chatMarkdownOf(deps, lastTurns(items, last), last, total), total }
+}
+
+function chatMarkdownOf(deps: Pick<FeedbackHandlersDeps, 'chatMarkdown' | 'redact'>, sent: TranscriptItem[], last: number | 'all', total: number): string {
+  return deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${deps.chatMarkdown(sent)}\n`)
+}
+
+/** "Conversation" as sent: `chat.md` and the same turns as a trace, read once. */
+function conversation(deps: FeedbackHandlersDeps, chat: NonNullable<FeedbackReport['chat']>, now: number): { markdown: string; trace: FeedbackTrace } {
+  const items = deps.chatItems(chat.chatId)
+  const sent = lastTurns(items, chat.turns)
+  const trace = chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chat.chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now })
+  return { markdown: chatMarkdownOf(deps, sent, chat.turns, countTurns(items)), trace }
 }
 
 /**
@@ -82,14 +101,16 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
       const message = report.message?.trim() || (report.error ? '(No message: see error.txt.)' : '')
       if (!message) throw new Error('Write what happened first.')
       const diagnostics = shown ?? (await readDiagnostics(deps.diagnostics))
-      const chat = report.chat ? chatTurnsText(deps, report.chat.chatId, report.chat.turns).text : null
+      const chat = report.chat ? conversation(deps, report.chat, Date.now()) : null
       const email = report.email?.trim() || undefined
       const result = await deps.send({
         message,
         email,
         source: report.entry,
-        tags: agentTags(diagnostics),
-        attachments: feedbackAttachments(report, diagnostics, chat)
+        // `conversation`: the id to look the trace up by in Sentry's Explore → Agents → Conversations.
+        tags: { ...agentTags(diagnostics), ...(chat ? { conversation: chat.trace.conversationId } : {}) },
+        attachments: feedbackAttachments(report, diagnostics, chat?.markdown ?? null),
+        ...(chat ? { trace: chat.trace } : {})
       })
       deps.track('feedback_sent', {
         entry: report.entry,

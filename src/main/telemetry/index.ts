@@ -6,7 +6,7 @@ import { app } from 'electron'
 import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
-import { keptBreadcrumb, scrubEvent } from './scrub'
+import { keptBreadcrumb, scrubEvent, scrubSpan } from './scrub'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
@@ -81,7 +81,10 @@ export function initTelemetry() {
       dataCollection: { userInfo: false, urlQueryParams: false, stackFrameVariables: false },
       integrations: (defaults) => defaults.filter((i) => !i.name.startsWith('LocalVariables')),
       // Only Electron's own events, without the pages' URLs (./scrub.ts).
-      beforeBreadcrumb: keptBreadcrumb
+      beforeBreadcrumb: keptBreadcrumb,
+      // Tracing for one thing only: the conversation a feedback sends (`sendFeedback`). Every other span is dropped.
+      tracesSampler: ({ attributes }) => (attributes?.[FEEDBACK_SPAN] === true ? 1 : 0),
+      beforeSendSpan: scrubSpan
     })
     // Every event, the feedback and the renderers' included (beforeSend sees errors only).
     Sentry.addEventProcessor(scrubEvent)
@@ -171,6 +174,50 @@ export interface FeedbackEvent {
   /** Tags of its own (the installed agents), besides `entry`. */
   tags: Record<string, string>
   attachments: Array<{ filename: string; data: string | Uint8Array; contentType: string }>
+  /** The conversation as spans (features/feedback's `chatTrace`), sent in the feedback's own trace. */
+  trace?: { conversationId: string; spans: FeedbackSpan[] }
+}
+
+/** One span of a feedback's conversation: times in seconds; `error` sets an error status with that message. */
+export interface FeedbackSpan {
+  name: string
+  op: string
+  start: number
+  end: number
+  attributes: Record<string, string | number | boolean>
+  error?: string
+  children: FeedbackSpan[]
+}
+
+/** The attribute that marks a feedback's root span: the only span `tracesSampler` keeps. */
+const FEEDBACK_SPAN = 'renshi.feedback'
+
+/** The spans under `parent`, with their own times (a past conversation keeps its timeline). */
+function startSpans(spans: FeedbackSpan[], parent: Sentry.Span) {
+  for (const s of spans) {
+    const span = Sentry.startInactiveSpan({ name: s.name, op: s.op, startTime: s.start, attributes: s.attributes, parentSpan: parent })
+    if (s.error) span.setStatus({ code: 2, message: s.error })
+    startSpans(s.children, span)
+    span.end(s.end)
+  }
+}
+
+/**
+ * Runs `capture` in a new trace whose root holds the conversation's spans, so the feedback it captures carries that
+ * trace (Sentry's Trace Preview) and Explore → Agents → Conversations shows the conversation. Without one, as is.
+ */
+function inFeedbackTrace(trace: FeedbackEvent['trace'], capture: () => string): string {
+  if (!trace?.spans.length) return capture()
+  const now = Date.now() / 1000
+  const start = Math.min(now, ...trace.spans.map((s) => s.start))
+  return Sentry.startNewTrace(() =>
+    Sentry.startSpan({ name: 'feedback conversation', op: 'feedback.conversation', startTime: start, forceTransaction: true, attributes: { [FEEDBACK_SPAN]: true, 'gen_ai.conversation.id': trace.conversationId } }, (root) => {
+      startSpans(trace.spans, root)
+      const id = capture()
+      root.end(Math.max(now, ...trace.spans.map((s) => s.end)))
+      return id
+    })
+  )
 }
 
 /**
@@ -196,9 +243,11 @@ export async function sendFeedback(feedback: FeedbackEvent): Promise<{ ref: stri
       off()
     }
   })
-  id = Sentry.captureFeedback(
-    { message: feedback.message, email: feedback.email, name: userName(), source: feedback.source, tags: { ...feedback.tags, entry: feedback.source } },
-    { attachments: feedback.attachments }
+  id = inFeedbackTrace(feedback.trace, () =>
+    Sentry.captureFeedback(
+      { message: feedback.message, email: feedback.email, name: userName(), source: feedback.source, tags: { ...feedback.tags, entry: feedback.source } },
+      { attachments: feedback.attachments }
+    )
   )
   const status = await answer.finally(stop)
   if (status !== null && status >= 400) throw new Error(`The feedback was refused (error ${status}). Try again later.`)

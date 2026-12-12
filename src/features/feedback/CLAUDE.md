@@ -23,6 +23,11 @@ crash reports: `src/main/telemetry/CLAUDE.md`.
   off, a "No screenshot" placeholder keeps the row's height), Logs (the errors and the app log, one row) and
   Conversation (only with a chat on screen; off by default; −/+ and All pick the last messages). Not a `Field`: a
   disabled control in one dims its checkboxes.
+- Conversation goes twice: `chat.md`, and the same turns as `gen_ai.*` spans in the feedback's own trace
+  (`chatTrace`), with each call's input and output (`chatTraceNote` says so under the turns). Sentry shows them in
+  the feedback's Trace Preview and in Explore → Agents → Conversations, found by the feedback's `conversation` tag
+  (`fb_<uuid>`, new for each report). Sentry builds a turn from each `chat` span: one per reply, the turn's first
+  carrying the user's message (`invoke_agent` and `execute_tool` spans alone show no turns). Spans are kept 30 days.
 - Preview shows the report as received; Send (⌘↵) closes on success with a toast and the reference to copy, or
   "Queued" when no answer came (offline: Sentry’s offline store sends it later).
 - Take another: the dialog steps aside, a bar (Capture, Cancel; `data-overlay-ignore`) at the bottom right of the
@@ -38,9 +43,10 @@ crash reports: `src/main/telemetry/CLAUDE.md`.
   (`providerStatuses`, core's app log), a chat's items and their Markdown (core's `conversationLines`, also the
   hand-over's), `redact` (core's `redactPaths`), `send` (core's `sendFeedback`: core owns Sentry),
   `track('feedback_sent')` (counts and flags only). Attachments: `screenshot-<n>.png`, `errors.txt` and `log.txt`
-  (Logs), `chat.md`, only the rows that are on, and `error.txt`; the installed agents as `agent.<name>` tags
-  (`agentTags`); the system is Sentry's own contexts. The diagnostics sent are those the dialog showed.
+  (Logs), `chat.md` (and its trace: `chatAgent` names the agent and model), only the rows that are on, and
+  `error.txt`; the installed agents as `agent.<name>` tags (`agentTags`); the system is Sentry's own contexts. The
+  diagnostics sent are those the dialog showed.
 - `renderer/`: `FeedbackHost` (App mounts it with the chat on screen), `openFeedback`, `useFeedbackAvailable`. The
   draft lives in `feedback-store.ts` (`reportOf` builds what goes to main), the steps in `flow.ts`.
-- Tests (Node): the handlers on fake hosts (capture layers, installed agents, turns cut, rows sent, refusals), the
-  draft's report.
+- Tests (Node): the handlers on fake hosts (capture layers, installed agents, turns cut, rows sent, the trace,
+  refusals), the turns as spans (`chat-trace.test.ts`), the draft's report.

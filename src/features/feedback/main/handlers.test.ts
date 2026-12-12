@@ -38,6 +38,8 @@ function setup(patch: Partial<FeedbackHandlersDeps> = {}) {
       if (id !== CHAT) throw new Error('That chat is not open.')
       return items('user', 'assistant', 'user', 'assistant', 'user', 'assistant')
     },
+    chatAgent: () => ({ agent: 'Claude Code', model: 'claude-opus-5-5' }),
+    attachmentTitle: () => 'login.png',
     chatMarkdown: (list) => list.map((i) => (i as { text: string }).text).join('\n'),
     redact: (text) => text.replaceAll('/Users/ana', '~'),
     send: vi.fn(async () => ({ ref: 'abcd1234', queued: false })),
@@ -92,7 +94,8 @@ describe('feedback handlers', () => {
     expect(sent.email).toBe('ana@example.com')
     expect(sent.source).toBe('sidebar')
     expect(sent.attachments.map((a) => a.filename)).toEqual(['screenshot-1.png', 'errors.txt', 'log.txt', 'chat.md', 'error.txt'])
-    expect(sent.tags).toEqual({ 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5' })
+    expect(sent.tags).toEqual({ 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5', conversation: sent.trace?.conversationId })
+    expect(sent.attachments.find((a) => a.filename === 'chat.md')?.data).toBe('# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n')
     expect(sent.attachments.find((a) => a.filename === 'log.txt')?.data).toBe('line one')
     expect(deps.track).toHaveBeenCalledWith('feedback_sent', {
       entry: 'sidebar',
@@ -103,6 +106,28 @@ describe('feedback handlers', () => {
       email: true,
       queued: false
     })
+  })
+
+  it('sends the conversation as a trace too, the same turns, under a new id each time', async () => {
+    const { handlers, deps } = setup()
+    await handlers.send({ ...REPORT, chat: { chatId: CHAT, turns: 2 } })
+    await handlers.send({ ...REPORT, chat: { chatId: CHAT, turns: 2 } })
+    const [first, second] = vi.mocked(deps.send).mock.calls.map((c) => c[0].trace)
+    expect(first?.conversationId).toMatch(/^fb_[0-9a-f-]{36}$/)
+    expect(second?.conversationId).not.toBe(first?.conversationId)
+    expect(first?.spans.map((s) => [s.name, s.attributes['gen_ai.input.messages']])).toEqual([
+      ['invoke_agent Claude Code', JSON.stringify([{ role: 'user', parts: [{ type: 'text', content: 'user 2' }] }])],
+      ['invoke_agent Claude Code', JSON.stringify([{ role: 'user', parts: [{ type: 'text', content: 'user 4' }] }])]
+    ])
+    expect(first?.spans[0].children[0].attributes['gen_ai.request.model']).toBe('claude-opus-5-5')
+  })
+
+  it('sends no trace without the conversation', async () => {
+    const { handlers, deps } = setup()
+    await handlers.send(REPORT)
+    const sent = vi.mocked(deps.send).mock.calls[0][0]
+    expect(sent.trace).toBeUndefined()
+    expect(sent.tags).not.toHaveProperty('conversation')
   })
 
   it('refuses an empty message', async () => {

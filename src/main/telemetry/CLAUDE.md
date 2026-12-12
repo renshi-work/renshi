@@ -15,9 +15,10 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   Checked by sending to a local stand-in for Sentry and reading the envelope.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
-- Renshi sends the Renshi team no conversations. The LangSmith traces of the agent's work were removed on 2026-12-10:
-  a key built into the app is readable by anyone, and strangers' conversations need an opt-in first. Bringing them
-  back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and redact.ts, is in git history).
+- Renshi sends the Renshi team no conversations, but for a chat the user ticks in Send feedback. The LangSmith traces
+  of the agent's work were removed on 2026-12-10: a key built into the app is readable by anyone, and strangers'
+  conversations need an opt-in first. Bringing them back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and
+  redact.ts, is in git history).
 
 ## The app log and Send feedback
 
@@ -30,6 +31,9 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   screenshots, the log and errors, a chat's turns only when ticked; the system, agents and name always, said so on the
   form) and sends it; `sendFeedback` is Sentry's `captureFeedback`, with `Settings.feedbackEmail` as its email only,
   never Sentry's user.
+- Tracing is on for that alone: `tracesSampler` keeps only a root span marked `renshi.feedback`, so every span the SDK
+  starts by itself is dropped. `sendFeedback` with a conversation (`FeedbackEvent.trace`) starts a new trace, its
+  spans at their own past times, and captures the feedback inside it. Spans skip event processors (`scrub.ts`).
 
 ## Events
 

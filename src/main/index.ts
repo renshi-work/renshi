@@ -19,6 +19,7 @@ import { settingsHandlers } from './ipc/settings'
 import { systemHandlers } from './ipc/system'
 import { attachablesHandlers } from './ipc/attachables'
 import { attachableMainFile } from './attachables'
+import { attachableTitle } from '../shared/attachables'
 import { CONTRACTS } from '../shared/contracts'
 import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
@@ -626,6 +627,11 @@ function registerIpc() {
         log: () => appLog.recentLines()
       },
       chatItems: (chatId) => sessions().chat(chatId).items,
+      chatAgent: (chatId) => {
+        const { provider, model } = sessions().chat(chatId).meta
+        return { agent: AGENT_NAMES[provider], model }
+      },
+      attachmentTitle: attachableTitle,
       chatMarkdown: (items) => conversationLines(items, { user: 'User', agent: 'Agent' }).join('\n'),
       redact: (text) => redactPaths(text, redactRoots()),
       send: sendFeedback,

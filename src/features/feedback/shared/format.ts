@@ -46,6 +46,9 @@ export function logLinesText(lines: string[]): string {
   return lines.length ? lines.join('\n') : 'Nothing logged'
 }
 
+/** What "Conversation" sends besides `chat.md` (main's `chatTrace`): said under the turns wherever they are shown. */
+export const chatTraceNote = 'Also sent as a trace, with what each tool call received and returned (folder names hidden, long ones cut).'
+
 /** "Last 3 of 12 messages", "All 12 messages", "The 1 message" (one per message the user sent, with what followed). */
 export function turnsLabel(turns: number | 'all', total: number): string {
   if (turns === 'all' || turns >= total) return total === 1 ? 'The 1 message' : `All ${total} messages`

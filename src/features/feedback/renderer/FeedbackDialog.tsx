@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeftIcon, CameraIcon, EyeIcon, ImageOffIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
-import { activityLine, alwaysSentText, errorsText, logLinesText, turnsLabel, type FeedbackDiagnostics } from '../shared'
+import { activityLine, alwaysSentText, chatTraceNote, errorsText, logLinesText, turnsLabel, type FeedbackDiagnostics } from '../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
@@ -381,7 +381,7 @@ function ChatTurns({ turns, total }: { turns: number | 'all'; total: number }) {
   )
 }
 
-/** The chat's turns as sent, read from main. */
+/** The chat's turns as sent, read from main, and the trace they also go as. */
 function ChatText({ chatId, turns }: { chatId: ChatId; turns: number | 'all' }) {
   const [text, setText] = useState<string | null>(null)
   const [failed, setFailed] = useState('')
@@ -396,7 +396,13 @@ function ChatText({ chatId, turns }: { chatId: ChatId; turns: number | 'all' }) 
     }
   }, [chatId, turns])
   if (failed) return <div className="text-xs text-destructive">{failed}</div>
-  return text === null ? <Spinner /> : <SentText text={text} />
+  if (text === null) return <Spinner />
+  return (
+    <div className="flex flex-col gap-2">
+      <SentText text={text} />
+      <p className="text-xs text-muted-foreground">{chatTraceNote}</p>
+    </div>
+  )
 }
 
 /** The whole report as received: the message, then each row that is on, then what is always sent. */

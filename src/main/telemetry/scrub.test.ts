@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Event } from '@sentry/electron/main'
-import { keptBreadcrumb, scrubEvent } from './scrub'
+import { keptBreadcrumb, scrubEvent, scrubSpan } from './scrub'
 
 describe('keptBreadcrumb', () => {
   it('keeps Electron events without the URL of the page', () => {
@@ -42,5 +42,12 @@ describe('scrubEvent', () => {
 
   it('takes an event with none of them', () => {
     expect(scrubEvent({ message: 'hi' })).toEqual({ message: 'hi' })
+  })
+})
+
+describe('scrubSpan', () => {
+  it('takes the timezone and the boot time off a span, and keeps the rest', () => {
+    const span = { name: 'feedback conversation', attributes: { 'culture.timezone': 'Europe/Brussels', 'device.boot_time': '2026-12-12T09:17:56Z', 'culture.locale': 'en-US', 'gen_ai.conversation.id': 'fb_1' } }
+    expect(scrubSpan(span).attributes).toEqual({ 'culture.locale': 'en-US', 'gen_ai.conversation.id': 'fb_1' })
   })
 })
