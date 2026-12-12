@@ -42,6 +42,7 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
+import { loadWindowPage } from './shell/window-load'
 import {
   APP_FRAME_PRIVILEGES,
   APP_FRAME_SCHEME,
@@ -246,8 +247,12 @@ async function createWindow() {
     manager = null
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+  const devServer = process.env.ELECTRON_RENDERER_URL
+  await loadWindowPage(win, {
+    load: () => (devServer ? win.loadURL(devServer) : win.loadFile(join(import.meta.dirname, '../renderer/index.html'))),
+    report: reportError,
+    log: console.error
+  })
 }
 
 /** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */

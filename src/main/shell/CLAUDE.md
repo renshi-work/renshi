@@ -18,6 +18,8 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   its pages and requests (`--disable-web-security`, proxies, `--ignore-certificate-errors`; `--no-sandbox` but on
   Linux, where the AppImage's launcher passes it) before `ready`, and its inspect fuse is off (`electronFuses` in
   `electron-builder.yml`, RunAsNode kept on); unpackaged ones keep theirs for `pnpm smoke`.
+- The window's page load (`window-load.ts` `loadWindowPage`) never stops startup: ignored when the window is gone,
+  retried once, then logged and reported without its path (`loadErrorCode`: the Chromium code only).
 - Secrets on Linux need a desktop keyring (`safeStorage` `basic_text` is refused).
 - Data folder: Electron names it after the app. `app-identity.ts` (imported first in `index.ts`) runs
   `runLegacyMoves` (`legacy-folders.ts`): the latest earlier folder holding app data (`vQA/`, else `Our Conductor/`)
