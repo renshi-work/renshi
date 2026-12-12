@@ -195,7 +195,12 @@ export const chatStarted = (meta: ChatMeta, data: { items: TranscriptItem[] } | 
  * in the Inbox vQA had. A branched chat is never empty (it holds another chat's turns): see `chatUnsentBranch`.
  */
 export const chatEmpty = (meta: ChatMeta, data: { items: TranscriptItem[]; attached?: string[] } | undefined): boolean =>
-  !meta.closedAt && !chatStarted(meta, data) && !('workItems' in meta) && !data?.attached?.length && meta.status !== 'running'
+  !meta.closedAt &&
+  !meta.branch &&
+  !chatStarted(meta, data) &&
+  !('workItems' in meta) &&
+  !data?.attached?.length &&
+  meta.status !== 'running'
 
 /**
  * An open chat made from another one ("New chat from here", Edit) that nothing was sent in yet: its transcript holds

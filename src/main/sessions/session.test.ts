@@ -188,6 +188,16 @@ describe('branching a chat', () => {
     expect(chat.meta.branch).toEqual({ from: source.id, fromName: source.meta.name, items: 0 })
   })
 
+  it('+ never reuses an Edit on the first message: it makes a new chat', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const branch = await session.branchChat(source, 'u1', 'before')
+    const { chat, created } = session.newChat({})
+    expect(created).toBe(true)
+    expect(chat.id).not.toBe(branch.id)
+  })
+
   it(`is refused at ${MAX_OPEN_CHATS} open chats`, async () => {
     const { session, meta } = open({ chats: MAX_OPEN_CHATS })
     const source = session.chats.get(meta.chats[0].id)!

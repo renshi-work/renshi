@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -152,5 +152,12 @@ describe('chatUnsentBranch', () => {
     expect(chatUnsentBranch(chat, { items: [] })).toBe(false)
     expect(chatUnsentBranch({ ...chat, branch, closedAt: 1 }, { items: copied })).toBe(false)
     expect(chatUnsentBranch({ ...chat, branch, status: 'running' }, { items: copied })).toBe(false)
+  })
+})
+
+describe('chatEmpty', () => {
+  it('holds for a fresh chat, never for a branch, even one with nothing copied', () => {
+    expect(chatEmpty(chat, { items: [] })).toBe(true)
+    expect(chatEmpty({ ...chat, branch: { from: 'c0' as ChatId, fromName: 'Chat 0', items: 0 } }, { items: [] })).toBe(false)
   })
 })
