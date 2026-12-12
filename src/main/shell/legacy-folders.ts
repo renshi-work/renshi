@@ -3,7 +3,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, rea
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { CURRENT_NAMES, LEGACY_NAMES } from '../../shared/core/legacy-names'
-import { isWindows } from '../platform'
+import { isLocked, isWindows } from '../platform'
 
 /**
  * The moves that let an install of an earlier version open in Renshi with its data, run before `app` is ready
@@ -35,8 +35,6 @@ const processAlive = (pid: number) => {
   }
 }
 
-const LOCKED = new Set(['EBUSY', 'EPERM', 'EACCES'])
-
 /** Every process's command line (`ps`), for `dataFolderInUse` off Windows; empty when it cannot be read. */
 function commandLines(): string[] {
   try {
@@ -62,7 +60,7 @@ export function dataFolderInUse(
       closeSync(openSync(join(dir, 'lockfile'), 'r+'))
       return false
     } catch (error) {
-      return LOCKED.has((error as NodeJS.ErrnoException).code ?? '')
+      return isLocked(error)
     }
   }
   try {
@@ -120,7 +118,7 @@ export function moveDataFolder(options: {
   } catch (error) {
     log(`Could not move ${legacy} to ${current}:`, error)
     // Windows refuses to rename a folder while a file in it is open: the earlier app still runs.
-    return windows && LOCKED.has((error as NodeJS.ErrnoException).code ?? '') ? { inUse: legacy } : undefined
+    return windows && isLocked(error) ? { inUse: legacy } : undefined
   }
 }
 

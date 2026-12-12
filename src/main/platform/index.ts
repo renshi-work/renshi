@@ -10,6 +10,7 @@ import { compareVersions, parseVersion } from './versions'
 
 export * from './json-file'
 export * from './keychain'
+export * from './locked'
 export * from './paths'
 export * from './versions'
 

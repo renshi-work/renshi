@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { keptFile } from '../../features/files/main'
-import { containedPath, isInside } from '../platform'
+import { containedPath, isInside, retryLocked } from '../platform'
 import { isFilesFolderName } from '../../shared/core/legacy-names'
 
 /**
@@ -12,11 +12,27 @@ import { isFilesFolderName } from '../../shared/core/legacy-names'
  */
 export function ensureFilesDir(filesDir: string): string {
   const renshi = renshiFolder(filesDir)
-  mkdirSync(filesDir, { recursive: true })
-  writeFileSync(join(filesDir, '.gitignore'), '*\n')
-  if (renshi !== resolve(filesDir)) writeFileSync(join(renshi, '.gitignore'), '*\n')
+  retryLocked(() => mkdirSync(filesDir, { recursive: true }))
+  ignoreAll(filesDir)
+  if (renshi !== resolve(filesDir)) ignoreAll(renshi)
   return filesDir
 }
+
+/**
+ * Writes `dir/.gitignore` as `*` unless it already is: rewriting it on every attach would have OneDrive sync the folder
+ * again each time, and hold it while the next folder is made there.
+ */
+function ignoreAll(dir: string): void {
+  const file = join(dir, '.gitignore')
+  try {
+    if (readFileSync(file, 'utf8') === IGNORE_ALL) return
+  } catch {
+    // missing: written below
+  }
+  retryLocked(() => writeFileSync(file, IGNORE_ALL))
+}
+
+const IGNORE_ALL = '*\n'
 
 /**
  * The `.renshi` folder holding a session files folder, which is exactly `<cwd>/.renshi` or `<cwd>/.renshi/sessions/<id>`
@@ -35,7 +51,8 @@ function renshiFolder(filesDir: string): string {
 export function attachableDir(filesDir: string, folder: string, id: string, at: number): string {
   const stamp = new Date(at).toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const dir = join(ensureFilesDir(filesDir), folder, `${stamp}-${id.slice(0, 8)}`)
-  mkdirSync(dir, { recursive: true })
+  // Windows: OneDrive or an antivirus can hold the folder just made for a moment (EPERM), DUC-1521.
+  retryLocked(() => mkdirSync(dir, { recursive: true }))
   return dir
 }
 

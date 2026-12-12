@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { serveArtifactFile } from './files'
+import { attachableDir, ensureFilesDir, serveArtifactFile } from './files'
 
 /** The renshi-artifact:// protocol over a temporary session: what it serves, and every way out it refuses. */
 
@@ -69,5 +69,37 @@ describe('serveArtifactFile', () => {
     expect((await get('shot.png', { range: 'bytes=10-' })).status).toBe(416)
     expect((await get('shot.png', { range: 'bytes=-0' })).status).toBe(416)
     expect(await get('shot.png', { range: 'bytes=a-b' })).toMatchObject({ status: 200, body: '0123456789' })
+  })
+})
+
+describe('ensureFilesDir / attachableDir', () => {
+  const session = () => join(root, 'project', '.renshi', 'sessions', 's2')
+
+  it('makes the folder and has it and .renshi ignore themselves', () => {
+    ensureFilesDir(session())
+    expect(readFileSync(join(session(), '.gitignore'), 'utf8')).toBe('*\n')
+    expect(readFileSync(join(root, 'project', '.renshi', '.gitignore'), 'utf8')).toBe('*\n')
+  })
+
+  it('leaves an unchanged .gitignore alone, and rewrites one that differs', () => {
+    ensureFilesDir(session())
+    const ignore = join(session(), '.gitignore')
+    const outer = join(root, 'project', '.renshi', '.gitignore')
+    const old = new Date('2020-01-01T00:00:00Z')
+    utimesSync(ignore, old, old)
+    writeFileSync(outer, 'node_modules\n')
+    ensureFilesDir(session())
+    expect(statSync(ignore).mtimeMs).toBe(old.getTime())
+    expect(readFileSync(outer, 'utf8')).toBe('*\n')
+  })
+
+  it('makes one Attachable its own folder', () => {
+    const made = attachableDir(session(), 'app-items', '15cb2719-aaaa', Date.parse('2026-12-11T14:05:48.123Z'))
+    expect(made).toBe(join(session(), 'app-items', '2026-12-11T14-05-48-15cb2719'))
+    expect(statSync(made).isDirectory()).toBe(true)
+  })
+
+  it('refuses a folder that is not a session files folder', () => {
+    expect(() => ensureFilesDir(join(root, 'project'))).toThrow('Not a session files folder')
   })
 })

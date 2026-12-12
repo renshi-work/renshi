@@ -22,6 +22,8 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
   `readJson(file, { fallback, guard })`: a file that will not parse or fails its shape guard is renamed aside to
   `<name>.corrupt-<time>` (newest 3 kept) and `setCorruptListener` hears of it (main's `index.ts` names those found
   at launch, notifications.json included, in one dialog); `cache: true` only logs.
+- Windows locks (`locked.ts`): `retryLocked` runs a sync `fs` call again on EPERM / EACCES / EBUSY (OneDrive or an
+  antivirus holding a folder just made, ≈750 ms at worst); `isLocked` tells such an error.
 - Claude Code on Windows needs `CLAUDE_CODE_GIT_BASH_PATH` (`gitBashPath`).
 - The agents' SDKs spawn without a shell, so the agents feature resolves each npm shim itself
   (`src/features/agents/main/CLAUDE.md`).
