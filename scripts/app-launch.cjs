@@ -18,7 +18,7 @@ function throwawayData(name, settings = {}) {
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, userName: 'Try', ...settings }))
   const project = path.join(data, 'project')
   fs.mkdirSync(project)
-  return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true }) }
+  return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
 /** The built app (pnpm build first) on that data folder. */
@@ -98,6 +98,13 @@ function fakeAgents(dir) {
 }
 
 /**
+ * The `spawnDetached` children still running: in groups of their own, a Ctrl-C never reaches them, so they are killed
+ * as this process exits, however it exits (a crash, Playwright's own exit on a signal).
+ */
+const detached = new Set()
+process.on('exit', () => detached.forEach(killGroup))
+
+/**
  * A command in a process group of its own (so `killGroup` reaches what it starts), on Linux without the file
  * descriptors this process inherited past stdio: under `flock` one of them holds the lock, and an Xvfb or ffmpeg
  * keeping it would hold the lock for as long as it outlives us.
@@ -106,7 +113,10 @@ function spawnDetached(command, args, options = {}) {
   const [cmd, argv] = IS_LINUX
     ? ['/bin/sh', ['-c', 'for fd in /proc/$$/fd/*; do n=${fd##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-" 2>/dev/null; done; exec "$@"', 'sh', command, ...args]]
     : [command, args]
-  return spawn(cmd, argv, { detached: !IS_WINDOWS, ...options })
+  const child = spawn(cmd, argv, { detached: !IS_WINDOWS, ...options })
+  detached.add(child)
+  child.once('exit', () => detached.delete(child))
+  return child
 }
 
 /**
@@ -116,18 +126,20 @@ function spawnDetached(command, args, options = {}) {
 async function ensureDisplay(width = 1440, height = 900) {
   if (!IS_LINUX || process.env.DISPLAY) return { display: process.env.DISPLAY, stop() {} }
   const xvfb = spawnDetached('Xvfb', ['-displayfd', '1', '-screen', '0', `${width}x${height}x24`, '-nolisten', 'tcp'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  let quit
   const display = await new Promise((resolve, reject) => {
     let said = ''
     const timer = setTimeout(() => reject(new Error('Xvfb did not start within 10 s')), 10_000)
+    quit = (code) => { clearTimeout(timer); reject(new Error('Xvfb quit with ' + code)) }
     xvfb.on('error', (e) => { clearTimeout(timer); reject(new Error('Xvfb could not start (is it installed?): ' + e.message)) })
-    xvfb.on('exit', (code) => { clearTimeout(timer); reject(new Error('Xvfb quit with ' + code)) })
+    xvfb.on('exit', quit)
     xvfb.stdout.on('data', (d) => {
       said += d
       const n = /^(\d+)\n/.exec(said)?.[1]
       if (n) { clearTimeout(timer); resolve(':' + n) }
     })
   }).catch((e) => { killGroup(xvfb); throw e })
-  xvfb.removeAllListeners('exit')
+  xvfb.off('exit', quit)
   return { display, stop: () => killGroup(xvfb) }
 }
 

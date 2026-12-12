@@ -40,7 +40,7 @@ const log = (line) => console.log(`[try ${elapsed()}] ${line}`)
 
 /** What runs at the end, whichever way the run ends: newest first. */
 const cleanups = []
-let page, ending = false
+let app, page, ending = false
 
 /** Stops the recording, closes the app (killed after 5 s), stops Xvfb, removes the data folder; then exits. */
 async function end(code) {
@@ -67,11 +67,21 @@ async function report(reason) {
   await Promise.race([dump().catch(() => {}), wait(5000)])
 }
 
-const deadline = setTimeout(async () => {
-  await report(`deadline: the run took more than ${seconds} s (--timeout)`)
+/** A failure, wherever it came from (the check, the kit, a promise nobody awaited): reported once, then `end`. */
+async function fail(e) {
+  clearTimeout(deadline)
+  if (ending) return
+  await report(`${e?.step ? `step "${e.step}": ` : ''}${String(e?.message || e).split('\n').slice(0, 6).join('\n')}`)
   await end(1)
-}, seconds * 1000)
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void end(130))
+}
+process.on('unhandledRejection', fail)
+process.on('uncaughtException', fail)
+
+const deadline = setTimeout(() => void fail(new Error(`deadline: the run took more than ${seconds} s (--timeout)`)), seconds * 1000)
+// A second signal while `end` runs exits at once (the exit handlers below still kill and remove).
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
+const onSignal = () => (ending ? process.exit(130) : void end(130))
+for (const signal of SIGNALS) process.on(signal, onSignal)
 
 /** The visible buttons, menu items, tabs and text fields: each one's role, title, aria-label and text. */
 async function dump() {
@@ -102,13 +112,21 @@ async function dump() {
   cleanups.push(() => screen.stop())
   const { data, project, remove } = throwawayData('try')
   cleanups.push(() => remove())
+  // An exit before `end` is done (a second Ctrl-C): the app killed, its data folder removed all the same.
+  process.on('exit', () => {
+    killGroup(app?.process())
+    try { remove() } catch { /* left for the OS's temporary files */ }
+  })
   const agents = fakeAgents(data)
   const settingsFile = path.join(data, 'settings.json')
   fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), executables: agents.executables }))
   const env = { ...process.env, PATH: agents.bin + path.delimiter + process.env.PATH, ...(screen.display && { DISPLAY: screen.display }) }
 
-  const app = await launchApp(data, env)
+  app = await launchApp(data, env)
   cleanups.push(() => closeApp(app))
+  // Playwright answers these signals too, and on a Ctrl-C closes the app and exits before `end` has ended the video,
+  // stopped Xvfb and removed the data folder: only ours answers.
+  for (const signal of SIGNALS) for (const listener of process.listeners(signal)) if (listener !== onSignal) process.off(signal, listener)
   page = await app.firstWindow()
   page.setDefaultTimeout(LOCATOR_TIMEOUT)
   page.on('pageerror', (e) => log('page error: ' + e.message))
@@ -160,11 +178,7 @@ async function dump() {
   await check({ app, page, shot, video, newSession, openSettings, menu: (label, top) => menu(app, label, top), dump, step, project, out })
   clearTimeout(deadline)
   await end(0)
-})().catch(async (e) => {
-  clearTimeout(deadline)
-  await report(`${e.step ? `step "${e.step}": ` : ''}${String(e.message || e).split('\n').slice(0, 6).join('\n')}`)
-  await end(1)
-})
+})().catch(fail)
 
 /** Waits for the main window, shown, its content 1440×900, the sidebar drawn. */
 async function ready(app) {
