@@ -53,6 +53,7 @@ import { agentArtifactsClient, isPending } from '../../../features/agent-artifac
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
+import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
 import {
   attachableKindLabel,
@@ -659,6 +660,7 @@ function ChatView({
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
       await chatsClient.send(chat.id, parts)
+      recordMessageSent()
     } catch (err) {
       setError(errorMessage(err))
       resetDraft(editor, doc)

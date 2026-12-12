@@ -88,7 +88,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
 - `skills` – the skill library, built-in skills, the skill tools.
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
-- `notifications` – what installed apps report; `updates` – the app's own updates.
+- `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
 - `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
