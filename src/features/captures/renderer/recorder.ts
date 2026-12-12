@@ -197,12 +197,9 @@ class Encoder {
       const jpeg = this.next
       this.next = null
       this.moved = false
-      try {
-        if (jpeg) await this.decode(jpeg)
-        this.draw()
-      } catch {
-        // A corrupt frame is skipped; the previous one stays on screen.
-      }
+      // A corrupt frame is skipped; the previous one stays on screen, under the pointer.
+      if (jpeg) await this.decode(jpeg).catch(() => {})
+      this.draw()
     }
     this.drawing = false
   }
