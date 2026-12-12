@@ -16,6 +16,11 @@ describe('keyHostPatterns', () => {
     expect(keyHostPatterns(sentryKey, {})).toEqual(['https://sentry.io', 'https://*.sentry.io'])
   })
 
+  it("gives the site key beside a connector on the site's address", () => {
+    const manifest: Pick<AppManifest, 'keys' | 'mcp'> = { mcp: { url: '{{SITE}}/mcp' }, keys: [{ name: 'SITE', format: 'site', secret: false }] }
+    expect(keyHostPatterns({ name: 'TOKEN' }, manifest)).toEqual(['{{SITE}}'])
+  })
+
   it('takes declared hosts instead of the default, and none for a plain key', () => {
     expect(keyHostPatterns({ ...linearKey, hosts: ['https://api.linear.app'] }, {})).toEqual(['https://api.linear.app'])
     expect(keyHostPatterns({ name: 'SITE', format: 'site' }, {})).toEqual([])

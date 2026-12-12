@@ -248,8 +248,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   }
   /**
    * Closes a chat without asking: it comes back from Closed chats with its conversation and draft. One nothing was
-   * said in and with no draft is deleted instead (main decides and says so). The last open chat and one whose agent
-   * works stay.
+   * said in and with no draft, or a branch (Edit, New chat from here) nothing was sent in, draft or not, is deleted
+   * instead (main decides and says so). The last open chat and one whose agent works stay.
    */
   const closeChat = (chatId: ChatId) => {
     const target = chats.find((c) => c.id === chatId)
