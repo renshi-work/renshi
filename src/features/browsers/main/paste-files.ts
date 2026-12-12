@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, extname } from 'node:path'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
@@ -135,25 +136,40 @@ export function pasteInPage(files: PastedFile[]): PasteOutcome {
 export interface PasteHost {
   /** `browser_click` on the chat's Playwright MCP server. */
   click(args: { element?: string; target: string }): Promise<CallToolResult>
-  /** `browser_tabs` `list` on the chat's Playwright MCP server: which tab it acts on. */
-  tabs(): Promise<CallToolResult>
-  /** `pasteInPage` in the tab at this index of the strip (Playwright MCP's indexes match it). */
-  paste(tab: number, files: PastedFile[]): Promise<PasteOutcome>
+  /** `browser_evaluate` of this script on the chat's Playwright MCP server: it marks the page it acts on. */
+  mark(script: string): Promise<CallToolResult>
+  /** `pasteInPage` in the page carrying this mark (`markedPage`). */
+  paste(token: string, files: PastedFile[]): Promise<PasteOutcome>
   /** `browser_snapshot` on the chat's Playwright MCP server. */
   snapshot(): Promise<CallToolResult>
 }
 
 const failure = (text: string): CallToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
+/** Where the mark lives in a page's main world: a registry symbol, so a page's own names never clash with it. */
+const MARK_KEY = 'renshi.paste'
+
+/** The `browser_evaluate` function that marks the page Playwright MCP acts on with `token`. */
+export function markScript(token: string): string {
+  return `() => { window[Symbol.for(${JSON.stringify(MARK_KEY)})] = ${JSON.stringify(token)} }`
+}
+
+/** Runs in a page: whether it carries `token`, the mark removed. */
+function takeMark({ key, token }: { key: string; token: string }): boolean {
+  const symbol = Symbol.for(key)
+  const slots = window as unknown as Record<symbol, unknown>
+  const marked = slots[symbol] === token
+  if (marked) delete slots[symbol]
+  return marked
+}
+
 /**
- * The index of the tab Playwright MCP acts on, from its `browser_tabs` list (`- 1: (current) [title](url)`). Its
- * current tab, where the click landed, is not always the one the user shows: the user may have switched tabs.
+ * Of the pages Playwright MCP was shown, the one it marked: its current tab, where the click landed. Not an index:
+ * its tab list and the strip may differ (a tab still being adopted), and the user may show another tab.
  */
-export function currentTabIndex(list: CallToolResult): number | undefined {
-  for (const block of list.content ?? []) {
-    if (block.type !== 'text') continue
-    const match = /^- (\d+): \(current\)/m.exec(block.text)
-    if (match) return Number(match[1])
+export async function markedPage<P extends { evaluate: <R, A>(fn: (arg: A) => R, arg: A) => Promise<R> }>(pages: P[], token: string): Promise<P | undefined> {
+  for (const page of pages) {
+    if (await page.evaluate(takeMark, { key: MARK_KEY, token }).catch(() => false)) return page
   }
   return undefined
 }
@@ -168,13 +184,13 @@ export async function pasteFiles(host: PasteHost, args: Record<string, unknown>)
   const name = typeof element === 'string' && element ? element : target
   const clicked = await host.click({ ...(typeof element === 'string' && { element }), target })
   if (clicked.isError) return clicked
-  // The tab the click went to, Playwright MCP's current one.
-  const listed = await host.tabs()
-  const tab = listed.isError ? undefined : currentTabIndex(listed)
-  if (tab === undefined) return failure(`The paste failed: could not tell which tab ${name} is in.`)
+  // The page the click went to: Playwright MCP's current one marks itself.
+  const token = randomUUID()
+  const marked = await host.mark(markScript(token))
+  if (marked.isError) return failure(`The paste failed: could not tell which tab ${name} is in.`)
   let outcome: PasteOutcome
   try {
-    outcome = await host.paste(tab, read.files)
+    outcome = await host.paste(token, read.files)
   } catch (err) {
     return failure(`The paste failed: ${errorMessage(err)}`)
   }

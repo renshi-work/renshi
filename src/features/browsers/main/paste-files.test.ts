@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { MAX_PASTED_BYTES, MAX_PASTED_FILES, currentTabIndex, mimeType, pasteFiles, pasteInPage, pastedFiles, type PasteHost, type PasteOutcome } from './paste-files'
+import { MAX_PASTED_BYTES, MAX_PASTED_FILES, markScript, markedPage, mimeType, pasteFiles, pasteInPage, pastedFiles, type PasteHost, type PasteOutcome } from './paste-files'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'renshi-paste-'))
 const file = (dir: string, name: string, content = 'x') => {
@@ -13,14 +13,11 @@ const file = (dir: string, name: string, content = 'x') => {
 }
 const text = (t: string): CallToolResult => ({ content: [{ type: 'text', text: t }] })
 
-// Playwright MCP acts on the second tab; the user shows the first.
-const TABS = text('### Open tabs\n- 0: [Board](https://jira.example/board)\n- 1: (current) [PROJ-1](https://jira.example/browse/PROJ-1)')
-
-function host(outcome: PasteOutcome | Error, click: CallToolResult = text('clicked'), tabs: CallToolResult = TABS) {
+function host(outcome: PasteOutcome | Error, click: CallToolResult = text('clicked'), mark: CallToolResult = text('marked')) {
   return {
     click: vi.fn(async () => click),
-    tabs: vi.fn(async () => tabs),
-    paste: vi.fn(async () => {
+    mark: vi.fn(async (_script: string) => mark),
+    paste: vi.fn(async (_token: string, _files: unknown[]) => {
       if (outcome instanceof Error) throw outcome
       return outcome
     }),
@@ -83,7 +80,7 @@ describe('a paste', () => {
     const h = host({ target: 'Comment editor', handled: true })
     const result = await pasteFiles(h, args([shot]))
     expect(h.click).toHaveBeenCalledWith({ element: 'Comment editor', target: 'e7' })
-    expect(h.paste).toHaveBeenCalledWith(1, [{ name: 'shot.png', mimeType: 'image/png', base64: expect.any(String) }])
+    expect(h.paste).toHaveBeenCalledWith(expect.any(String), [{ name: 'shot.png', mimeType: 'image/png', base64: expect.any(String) }])
     expect(result).toEqual({
       content: [
         { type: 'text', text: 'Pasted 1 file into Comment editor.' },
@@ -116,14 +113,16 @@ describe('a paste', () => {
     expect(h.snapshot).not.toHaveBeenCalled()
   })
 
-  it('goes to the tab Playwright MCP acts on, whichever the user shows', async () => {
-    const h = host({ target: 'x', handled: true }, text('clicked'), text('- 0: (current) [A](https://a.example)\n- 1: [B](https://b.example)'))
+  it('marks the page Playwright MCP acts on, then pastes into the page with that mark', async () => {
+    const h = host({ target: 'x', handled: true })
     await pasteFiles(h, args([file(folder(), 'a.png')]))
-    expect(h.paste).toHaveBeenCalledWith(0, expect.any(Array))
+    const token = h.paste.mock.calls[0][0]
+    expect(h.mark).toHaveBeenCalledWith(markScript(token))
+    expect(h.click.mock.invocationCallOrder[0]).toBeLessThan(h.mark.mock.invocationCallOrder[0])
   })
 
-  it('fails when no tab is current', async () => {
-    const h = host({ target: 'x', handled: true }, text('clicked'), text('No open tabs. Navigate to a URL to create one.'))
+  it('fails when the page cannot be marked', async () => {
+    const h = host({ target: 'x', handled: true }, text('clicked'), { content: [{ type: 'text', text: 'Target closed' }], isError: true })
     const result = await pasteFiles(h, args([file(folder(), 'a.png')]))
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The paste failed: could not tell which tab Comment editor is in.' }] })
     expect(h.paste).not.toHaveBeenCalled()
@@ -143,10 +142,46 @@ describe('a paste', () => {
   })
 })
 
-describe('the tab a paste goes to', () => {
-  it('is the one Playwright MCP marks current', () => {
-    expect(currentTabIndex(TABS)).toBe(1)
-    expect(currentTabIndex(text('- 0: [A (current)](https://a.example)'))).toBeUndefined()
+describe('the page a paste goes to', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A page with its own main world, run by markedPage's evaluate as the browser would. */
+  function page(name: string, broken = false) {
+    const world: Record<symbol, unknown> = {}
+    return {
+      name,
+      world,
+      evaluate: async <R, A>(fn: (arg: A) => R, arg: A): Promise<R> => {
+        if (broken) throw new Error('Target closed')
+        vi.stubGlobal('window', world)
+        try {
+          return fn(arg)
+        } finally {
+          vi.unstubAllGlobals()
+        }
+      }
+    }
+  }
+  /** What browser_evaluate does with markScript in that page. */
+  const mark = (p: ReturnType<typeof page>, token: string) => {
+    vi.stubGlobal('window', p.world)
+    new Function(`return (${markScript(token)})()`)()
+    vi.unstubAllGlobals()
+  }
+
+  // The strip is [A (no page yet), B, C] and the agent is on C: an index from Playwright MCP's list would pick B.
+  it('is the one Playwright MCP marked, whatever the order of the tabs', async () => {
+    const b = page('B')
+    const c = page('C')
+    mark(c, 'tok-1')
+    expect((await markedPage([page('broken', true), b, c], 'tok-1'))?.name).toBe('C')
+    expect(await markedPage([b, c], 'tok-1')).toBeUndefined()
+  })
+
+  it('is none when no page carries this paste\'s mark', async () => {
+    const b = page('B')
+    mark(b, 'tok-old')
+    expect(await markedPage([b], 'tok-2')).toBeUndefined()
   })
 })
 
