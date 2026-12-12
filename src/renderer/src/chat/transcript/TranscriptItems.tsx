@@ -15,8 +15,8 @@ import { quoteMark } from '@/chat/transcript/transcript-quote'
 
 /**
  * The user's message: a soft bubble on the right. Written with attachments inline (`parts`), they
- * are pills in its words, as in the composer, and the comments that went with an agent artifact
- * follow it. Older messages show their pills above it. Plain text (no markdown), its URLs are `ChatLink`s.
+ * are pills in its words, as in the composer. Older messages show their pills above it. In both, the
+ * comments that went with an agent artifact follow the bubble. Plain text (no markdown), its URLs are `ChatLink`s.
  */
 export const UserMessage = memo(function UserMessage({
   itemId,
@@ -50,23 +50,35 @@ export const UserMessage = memo(function UserMessage({
             ))}
           </div>
         )}
-        {artifacts && <AfterMessage artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
         <Bubble align="end" variant="muted">
           <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 whitespace-pre-wrap">
             <LinkedText text={text} onOpenInApp={onOpenInApp} />
           </BubbleContent>
         </Bubble>
+        {artifacts && <AfterMessage artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
       </MessageContent>
     </Message>
   )
 })
 
-/** What its kinds draw under a sent message (an agent artifact's comments that went with it). */
+/**
+ * What its kinds draw under a sent message (an agent artifact's comments that went with it), in the order of its
+ * attachments: one column on the bubble's right edge, no wider than the bubble. Each group names its attachment
+ * when more than one draws something.
+ */
 function AfterMessage({ artifacts, onOpenArtifact }: { artifacts: Attachable[]; onOpenArtifact: (artifactId: string) => void }) {
-  return artifacts.map((a) => {
-    const After = rendererKind(a).pill.AfterMessage
-    return After && <After key={a.id} attachable={a} onOpen={() => onOpenArtifact(a.id)} />
+  const groups = artifacts.flatMap((a) => {
+    const { AfterMessage: After, count } = rendererKind(a).pill
+    return After && (!count || count(a, 0) > 0) ? [{ a, After }] : []
   })
+  if (!groups.length) return null
+  return (
+    <div className="flex w-fit max-w-4/5 min-w-0 flex-col gap-2 self-end">
+      {groups.map(({ a, After }) => (
+        <After key={a.id} attachable={a} labeled={groups.length > 1} onOpen={() => onOpenArtifact(a.id)} />
+      ))}
+    </div>
+  )
 }
 
 /** A user message's words, its URLs as `ChatLink`s (written by the user: their sites' icons are fetched). */

@@ -80,8 +80,11 @@ export interface PillKind<A> {
   Details: ComponentType<PillDetailsProps<A>>
   /** What its pill opens when `open` says `'preview'` (an upload's preview dialog); `attachable` null: closed. */
   Preview?: ComponentType<PreviewProps<A>>
-  /** Drawn under a sent message's bubble (an agent artifact's comments that went with it). */
-  AfterMessage?: ComponentType<{ attachable: A; onOpen: () => void }>
+  /**
+   * Drawn under a sent message's bubble (an agent artifact's comments that went with it). `labeled`: several of the
+   * message's attachments draw something here (their `count` above 0), so each names its attachment.
+   */
+  AfterMessage?: ComponentType<{ attachable: A; labeled: boolean; onOpen: () => void }>
 }
 
 export interface PreviewProps<A> {
