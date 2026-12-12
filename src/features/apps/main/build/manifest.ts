@@ -40,17 +40,23 @@ const keySchema = z
   .refine((k) => !(k.format === 'site' && k.secret === true), { message: 'a site key is never secret', path: ['secret'] })
   .refine((k) => !k.optional || k.secret === false || k.format === 'site', { message: 'only a plain key (secret: false) may be optional', path: ['optional'] })
 
-const connectorSchema = z.object({
-  url: z.string().refine((u) => {
-    try {
-      const url = new URL(u)
-      return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL.test(url.hostname))
-    } catch {
-      return false
-    }
-  }, 'https (http only to this computer)'),
-  headers: z.record(z.string(), z.string()).optional()
-})
+const SITE_URL = /^\{\{([A-Za-z_]\w*)\}\}(\/[^{}]*)?$/
+
+/** A connector's url: https (http only to this computer), or `{{SITE}}/path` where SITE is a site key of this app. */
+const connectorSchema = (sites: Set<string>) =>
+  z.object({
+    url: z.string().refine((u) => {
+      const site = SITE_URL.exec(u)
+      if (site) return sites.has(site[1])
+      try {
+        const url = new URL(u)
+        return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL.test(url.hostname))
+      } catch {
+        return false
+      }
+    }, 'https (http only to this computer), or {{SITE_KEY}}/path for a site key of this app'),
+    headers: z.record(z.string(), z.string()).optional()
+  })
 
 const where = (path: PropertyKey[]) => path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')
 
@@ -82,8 +88,6 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
       .refine((r) => sdkRangeAccepts(r) !== undefined, 'a semver range such as ^1'),
     typeof json.sdk === 'string' && !json.sdk.trim() ? undefined : json.sdk
   )
-  const mcp = take('mcp', connectorSchema, json.mcp) as AppConnectorDef | undefined
-
   let keys: AppKeyDef[] | undefined
   if (json.keys !== undefined) {
     if (!Array.isArray(json.keys)) problems.push(`${field}.keys: a list`)
@@ -114,6 +118,9 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
       })
     }
   }
+
+  // After the keys: a connector's url may start with one of the site keys.
+  const mcp = take('mcp', connectorSchema(new Set((keys ?? []).filter((k) => k.format === 'site').map((k) => k.name))), json.mcp) as AppConnectorDef | undefined
 
   // Every secret key says where it goes, its default resolved: what the key fields show and what main freezes.
   if (keys) keys = keys.map((key) => (isSecretKey(key) ? { ...key, hosts: keyHostPatterns(key, { keys, mcp }) } : key))

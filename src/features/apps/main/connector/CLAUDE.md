@@ -12,12 +12,16 @@ The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers wi
   "No profile"). Off tools are not listed; Ask tools go through `ChatApps.approveTool` (the AskCard; "Allow for this
   chat" = that tool for that chat; nothing asked in Full access). A connector down gives one notice
   (`ChatApps.connectorDown`).
+- A 404 or 405 from the url is `error: 'missing'` (no MCP server there: an Odoo before 19.4): no tools, no notice, left
+  out of the chats (`chatConnectors`); the Connector tab says "No MCP server at this address". Listed again at launch,
+  on a key change and with Try again.
 - Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask; `connectorSummary` words them ("Reads
   freely · asks before 30 changes").
 - Accepted risk: a vendor whose writing tool says `readOnlyHint` gets it run unasked. The user trusted the vendor at
   Install, and Ask by default would change the apps experience.
-- `agent-connectors.ts`: an agent's own connector to the same service (same host, or the service's word in its name),
-  read from files when asked, nothing started: Claude Code's `~/.claude.json` (`mcpServers`, and the claude.ai
+- `agent-connectors.ts`: an agent's own connector to the same service (same host, or the service's word in its name;
+  for a url on a site key, `{{ODOO_SITE}}/mcp`, the holder's site's host only, as another client's Odoo may be named
+  "odoo"; an own server with no url, a stdio `mcp-remote`, is then not found), read from files when asked, nothing started: Claude Code's `~/.claude.json` (`mcpServers`, and the claude.ai
   connectors in `claudeAiMcpEverConnected` minus `~/.claude/mcp-needs-auth-cache.json`), corrected by what each chat's
   process reports (`noteClaudeServers` → `agent-mcp-servers.json` in userData); Codex's `config.toml`; Copilot's
   `mcp-config.json`.
