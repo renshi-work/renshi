@@ -55,10 +55,11 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - A chat's Playwright connection is one proxy server forwarding each call to a server bound to its current browser
   (one per browser, made on its first call): switching or handing over a browser re-binds the agent without a new
   connection. The tool list comes from a server bound to none: listing opens no browser.
-- MCP root: the session's folder (files given to a page). `secrets`: the agent types a name, never sees the value;
-  `SECRET_URL_PARAMS` go in as `redactUrlParams`.
-- Files the agent saves (`OUTPUT_FILE_PARAMS`) go only in the output folder: `browserCallArgs` refuses a name that
-  leaves it, is hidden or is not data, text or media, and drops `_meta`.
+- MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` go in
+  as `redactUrlParams`.
+- `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
+  name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) from outside the session's
+  folder and the output folder, saying to copy them in.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), inspect fuse
   off (`electron-builder.yml`).
 - Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking per

@@ -201,8 +201,9 @@ export class PlaywrightBridge {
       // First, so a tool that is not reviewed (a page's webmcp_* included) never opens or reaches a browser.
       const refusal = browserToolRefusal(request.params.name)
       if (refusal) return refusal
-      // Files it saves only in the output folder, with a safe extension; also before a browser is chosen.
-      const call = browserCallArgs(request.params.name, request.params.arguments ?? {}, outputDir)
+      // Files it saves only in the output folder, with a safe extension, and files it gives a page only from the
+      // session's folder; also before a browser is chosen.
+      const call = browserCallArgs(request.params.name, request.params.arguments ?? {}, outputDir, workspace)
       if ('refusal' in call) return call.refusal
       prune()
       let browser: { id: string; tabs: SessionTabs }
