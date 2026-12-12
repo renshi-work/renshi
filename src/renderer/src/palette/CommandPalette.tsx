@@ -2,6 +2,8 @@ import type { ComponentType } from 'react'
 import {
   BellIcon,
   BookmarkIcon,
+  BugIcon,
+  MessageSquareIcon,
   CopyIcon,
   GitBranchIcon,
   HistoryIcon,
@@ -56,6 +58,7 @@ import { FindingStat } from '../../../features/findings/renderer'
 import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
 import { useOpenInApps } from '../../../features/open-in/renderer'
 import { useSettings } from '@/hooks/use-settings'
+import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { projectLocation } from '../../../features/onboarding/renderer'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
 import { chatProfile, draftsTestCases, sessionHasReport } from '../../../shared/profiles'
@@ -107,6 +110,7 @@ export function CommandPalette({
   onCommand: (command: PaletteCommand) => void
 }) {
   const settings = useSettings()
+  const feedback = useFeedbackAvailable()
   // ⌘1…⌘9: the sidebar's first nine cards.
   const shortcutOf = new Map(orderedSessions(sessions, project).slice(0, 9).map((s, i) => [s.id, i + 1]))
   const activeChatMeta = active ? activeChat(active) : null
@@ -266,7 +270,14 @@ export function CommandPalette({
       icon: RefreshCwIcon,
       command: { type: 'refresh-agents' },
       keywords: ['claude', 'code', 'codex', 'copilot', 'deepseek', 'login', 'agent']
-    }
+    },
+    // Send feedback (features/feedback), only in a build that can send it.
+    ...(feedback
+      ? [
+          { label: 'Send feedback…', icon: MessageSquareIcon, command: { type: 'send-feedback', entry: 'palette' }, keywords: ['idea', 'help', 'contact', 'support'] },
+          { label: 'Report a bug…', icon: BugIcon, command: { type: 'send-feedback', entry: 'palette' }, keywords: ['problem', 'issue', 'error', 'help', 'feedback'] }
+        ] satisfies Action[]
+      : [])
   ]
 
   const settingsPages: Action[] = [

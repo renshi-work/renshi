@@ -1,0 +1,69 @@
+import type { ReactNode } from 'react'
+import { EyeIcon } from 'lucide-react'
+import { Button } from '@renshi/design/components/button'
+import { Checkbox } from '@renshi/design/components/checkbox'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renshi/design/components/hover-card'
+import { cn } from '@/lib/utils'
+
+/**
+ * One row of "What we'll send": its checkbox, its name, a one-line value ("Not included" when off: then the row is always
+ * one line) or what it holds (`children`, when on), and the eye whose card shows the full content.
+ */
+export function ItemRow({
+  id,
+  label,
+  on,
+  onChange,
+  value,
+  children,
+  content
+}: {
+  id: string
+  label: string
+  on: boolean
+  onChange: (on: boolean) => void
+  /** The one line shown while on (without `children`). */
+  value?: ReactNode
+  /** Shown instead of `value` while on (the screenshots, the chat's turns). */
+  children?: ReactNode
+  /** The eye's card: the full content, rendered when it opens. Null: no eye (nothing to show yet). */
+  content: (() => ReactNode) | null
+}) {
+  const block = on && !!children
+  return (
+    <div className={cn('flex gap-2.5 px-3 py-2', block ? 'items-start' : 'items-center')}>
+      <Checkbox id={`feedback-${id}`} checked={on} onCheckedChange={(v) => onChange(v === true)} className={cn(block && 'mt-0.5')} />
+      <label htmlFor={`feedback-${id}`} className={cn('w-36 shrink-0 cursor-pointer text-sm font-medium', block && 'pt-px')}>
+        {label}
+      </label>
+      <div className="min-w-0 flex-1">
+        {on && children ? children : <div className="truncate text-xs text-muted-foreground">{on ? value : 'Not included'}</div>}
+      </div>
+      <Eye label={label} content={on ? content : null} />
+    </div>
+  )
+}
+
+/** Hover or focus shows the card; it stays open under the pointer, so a long log scrolls. */
+function Eye({ label, content }: { label: string; content: (() => ReactNode) | null }) {
+  const button = (
+    <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground" aria-label={`See what’s sent: ${label}`} disabled={!content}>
+      <EyeIcon />
+    </Button>
+  )
+  if (!content) return button
+  return (
+    <HoverCard openDelay={120} closeDelay={200}>
+      <HoverCardTrigger asChild>{button}</HoverCardTrigger>
+      <HoverCardContent side="left" align="start" className="flex max-h-96 w-md flex-col gap-2 overflow-auto">
+        <div className="text-xs font-medium">{label}</div>
+        {content()}
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
+/** Text as it is sent: monospace, wrapped (its card or section scrolls). */
+export function SentText({ text }: { text: string }) {
+  return <pre className="font-mono text-xs whitespace-pre-wrap text-muted-foreground">{text}</pre>
+}

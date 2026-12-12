@@ -15,6 +15,7 @@ import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
 import { groupTurns, turnFolds, type Turn, type UserItem } from '@/chat/transcript/transcript'
 import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
+import { openFeedback, useFeedbackAvailable } from '../../../../features/feedback/renderer'
 
 interface QuickPrompt {
   label: string
@@ -37,7 +38,12 @@ interface BlockContext {
   onOpenInApp?: (href: string) => void
   onOpenArtifact: (artifactId: string) => void
   onAction: (action: TranscriptAction) => void
+  /** "Report this…" on a failed turn: Send feedback about its error (absent in a build that cannot send it). */
+  onReport?: (error: string) => void
 }
+
+/** Send feedback about a failed turn's error (features/feedback). */
+const reportTurnError = (error: string) => void openFeedback('turn-error', error)
 
 /**
  * A chat's thread inside its scroller: the turns' blocks, the empty state before the first message, and the working
@@ -88,7 +94,11 @@ export const TranscriptView = memo(function TranscriptView({
 }) {
   const items = useChatItems(chatId)
   const turns = useMemo(() => groupTurns(items, running), [items, running])
-  const ctx = useMemo<BlockContext>(() => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction }), [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction])
+  const canReport = useFeedbackAvailable()
+  const ctx = useMemo<BlockContext>(
+    () => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport: canReport ? reportTurnError : undefined }),
+    [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, canReport]
+  )
   // The turns copied from the chat it was branched from: every item among its first `branch.items`.
   const copied = useMemo(() => new Set(branch ? items.slice(0, branch.items).map((i) => i.id) : []), [branch, items])
   const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
@@ -220,7 +230,7 @@ function renderItem(
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
  */
 function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
-  const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction } = ctx
+  const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport } = ctx
   const answerKey = `${chatId}:${turn.id}`
   const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
   const { user } = turn
@@ -255,8 +265,8 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
     const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.text) }]
     blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
   }
-  const actions = turnActions(turn, answerKey, onAction)
-  const answerActions = actions.filter((a) => a.kind !== 'retry')
+  const actions = turnActions(turn, answerKey, onAction, onReport)
+  const answerActions = actions.filter((a) => a.kind !== 'retry' && a.kind !== 'report')
   for (const item of turn.answer) {
     blocks.push({
       key: item.id,
@@ -281,12 +291,19 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
 
 /**
  * A finished turn's actions: Retry when it was stopped or failed (its message again, as a new turn; a normal answer
- * has none: the agent already changed files and pages), else Copy (its answer as Markdown, formatted for a rich editor)
- * and New chat from here. None while it runs.
+ * has none: the agent already changed files and pages), and "Report this…" beside it when it failed (Send feedback
+ * about its error); else Copy (its answer as Markdown, formatted for a rich editor) and New chat from here. None while
+ * it runs.
  */
-function turnActions(turn: Turn, answerKey: string, onAction: (action: TranscriptAction) => void): MessageAction[] {
+function turnActions(turn: Turn, answerKey: string, onAction: (action: TranscriptAction) => void, onReport?: (error: string) => void): MessageAction[] {
   if (turn.live) return []
-  if (turn.end?.stopped || turn.errors.length) return turn.user ? [{ kind: 'retry', label: 'Retry', run: () => onAction({ kind: 'retry', itemId: turn.user!.id }) }] : []
+  if (turn.end?.stopped || turn.errors.length) {
+    const error = turn.errors.map((e) => e.text).join('\n\n')
+    return [
+      ...(turn.user ? [{ kind: 'retry' as const, label: 'Retry', run: () => onAction({ kind: 'retry', itemId: turn.user!.id }) }] : []),
+      ...(error && onReport ? [{ kind: 'report' as const, label: 'Report this…', run: () => onReport(error) }] : [])
+    ]
+  }
   const lastItem = turn.end ?? turn.items.at(-1)
   const answer = turn.answer.map((a) => a.text.trim()).filter(Boolean).join('\n\n')
   return [

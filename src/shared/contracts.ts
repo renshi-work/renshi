@@ -3,6 +3,7 @@ import { updatesContract } from '../features/updates/shared'
 import { testsContract } from '../features/tests/shared'
 import { uploadsContract } from '../features/uploads/shared'
 import { findingsContract } from '../features/findings/shared'
+import { feedbackContract } from '../features/feedback/shared'
 import { openInContract } from '../features/open-in/shared'
 import { linksContract } from '../features/links/shared'
 import { notesContract } from '../features/notes/shared'
@@ -41,6 +42,7 @@ export const CONTRACTS = {
   uploads: uploadsContract,
   tests: testsContract,
   findings: findingsContract,
+  feedback: feedbackContract,
   openIn: openInContract,
   links: linksContract,
   notes: notesContract,

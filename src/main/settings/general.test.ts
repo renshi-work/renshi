@@ -12,6 +12,12 @@ describe('general actions', () => {
     expect(settingsPatch({ ...settings(), userName: 'Ada' }, { type: 'user.name', name: '  ' })).toEqual({ userName: undefined })
   })
 
+  it('keeps a trimmed feedback email, forgets an empty one and refuses one that is not an address', () => {
+    expect(settingsPatch(settings(), { type: 'feedback.email', email: ' ada@example.com ' })).toEqual({ feedbackEmail: 'ada@example.com' })
+    expect(settingsPatch({ ...settings(), feedbackEmail: 'ada@example.com' }, { type: 'feedback.email', email: '' })).toEqual({ feedbackEmail: undefined })
+    expect(() => settingsPatch(settings(), { type: 'feedback.email', email: 'ada at home' })).toThrow('email address')
+  })
+
   it('marks the onboarding done', () => {
     expect(settingsPatch(settings(), { type: 'onboarded' })).toEqual({ onboarded: true })
   })

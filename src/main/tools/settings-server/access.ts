@@ -64,6 +64,7 @@ export const SETTINGS_ACCESS = {
   notificationSound: 'change_setting',
   keepAwake: 'change_setting',
   expandToolCalls: 'change_setting',
+  feedbackEmail: { userOnly: 'Where the Renshi team replies to feedback.' },
   userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports, usage data and agent traces.' },
   // Appearance
   theme: 'change_setting',

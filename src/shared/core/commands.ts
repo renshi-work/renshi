@@ -5,6 +5,7 @@
  */
 import type { ZoomDirection } from '../../features/browsers/shared'
 import type { FindCommand } from '../../features/find/shared'
+import type { FeedbackEntry } from './feedback'
 import type { ChatId } from './ids'
 import type { WorkspaceTab } from './workspace'
 
@@ -83,3 +84,5 @@ export type AppCommand =
   | { type: 'close-browser-tab' }
   | { type: 'cycle-browser-tab'; offset: 1 | -1 }
   | { type: 'run' }
+  /** Send feedback (features/feedback): the Help menu's two items, the palette, the sidebar; `error` = the error it is about. */
+  | { type: 'send-feedback'; entry: FeedbackEntry; error?: string }

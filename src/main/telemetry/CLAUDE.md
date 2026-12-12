@@ -14,6 +14,17 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   a key built into the app is readable by anyone, and strangers' conversations need an opt-in first. Bringing them
   back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and redact.ts, is in git history).
 
+## The app log and Send feedback
+
+- `app-log.ts`: a ring of main's last ~300 lines and ~50 errors, in memory, never attached to crash reports. Fed by
+  `installAppLog` (main's console.warn / console.error, uncaught exceptions and unhandled rejections observed, gone
+  window or child processes), `reportError` (with its Sentry event id), a chat's runner errors (`chat.ts`) and the
+  window's errors (`system.logError`: `main.tsx`'s listeners and `onCaughtError`). `redactPaths` runs on every line:
+  home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts).
+- Send feedback (`src/features/feedback/CLAUDE.md`) is a separate channel: the user writes it, sees every item (the
+  log, errors, system, agents, screenshots, a chat's turns only when ticked) and sends it; `sendFeedback` is Sentry's
+  `captureFeedback`, with `Settings.feedbackEmail` as its email only, never Sentry's user.
+
 ## Events
 
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for

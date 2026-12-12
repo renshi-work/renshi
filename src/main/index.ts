@@ -3,14 +3,14 @@ import { launchBlocked, quitIfLegacyAppOpen } from './shell/app-identity'
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
 import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
-import { adoptUserPath, fileManagerName, findOnPath, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
+import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
 import { contractServer, emitter, type EventSender } from './ipc/contract'
 import { chatsHandlers } from './ipc/chats'
 import { projectsHandlers } from './ipc/projects'
@@ -24,6 +24,8 @@ import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
 import { testsHandlers } from '../features/tests/main'
 import { findingsHandlers } from '../features/findings/main'
+import { feedbackHandlers } from '../features/feedback/main'
+import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
@@ -68,13 +70,29 @@ import { secretStore } from './shell/secrets'
 import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
 import { AGENT_NAMES } from '../features/agents/shared'
 import type { ProviderId } from '../shared/core/agents'
-import { flushTelemetry, initTelemetry, reportError, reportUnreadableFile, track } from './telemetry'
+import { appLog, flushTelemetry, initTelemetry, installAppLog, reportError, reportUnreadableFile, sendFeedback, sentryOn, setLogRoots, track } from './telemetry'
+import { redactPaths, type RedactRoots } from './telemetry/app-log'
 import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
 
 // The earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
-if (!launchBlocked()) initTelemetry()
+if (!launchBlocked()) {
+  initTelemetry()
+  installAppLog()
+}
+
+/** The folders the app log and Send feedback's chat text never name: each becomes a word. */
+const redactRoots = (): RedactRoots => [
+  { path: homedir(), as: '~' },
+  { path: app.getPath('userData'), as: '<data>' },
+  { path: app.getAppPath(), as: '<app>' },
+  { path: workspacesDir(), as: '<workspaces>' },
+  { path: reposDir(), as: '<repos>' },
+  ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
+]
+setLogRoots(redactRoots)
+
 
 /** What a data file is, in the launch dialog and the crash reports (never its path: a chat's file is named by its id). */
 function dataFileKind(file: string): string {
@@ -295,6 +313,9 @@ async function askPath(kind: 'open' | 'save', options: OpenDialogOptions | SaveD
   return canceled ? [] : filePaths
 }
 
+/** A captured picture's PNG bytes; null when it came back empty (a page not painted yet). */
+const pngOrNull = (image: NativeImage): Uint8Array | null => (image.isEmpty() ? null : image.toPNG())
+
 /** Main's side of the contracts in CONTRACTS (shared/contracts.ts). */
 const contracts = contractServer(appContents)
 
@@ -445,7 +466,8 @@ function registerIpc() {
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
       track,
-      telemetry: telemetryScope
+      telemetry: telemetryScope,
+      logError: (message) => appLog.error('renderer', message)
     })
   )
   contracts.implement(
@@ -579,6 +601,38 @@ function registerIpc() {
     })
   )
   contracts.implement(
+    CONTRACTS.feedback,
+    feedbackHandlers({
+      capture: {
+        window() {
+          const win = appWindow()
+          if (!win) return null
+          const [width, height] = win.getContentSize()
+          return { capture: async () => pngOrNull(await win.webContents.capturePage()), size: { width, height } }
+        },
+        visibleViews: () =>
+          (manager?.browsers.views.visibleViews() ?? []).map((view) => ({
+            capture: async () => pngOrNull(await view.webContents.capturePage()),
+            bounds: view.getBounds()
+          }))
+      },
+      diagnostics: {
+        appVersion: app.getVersion(),
+        os: () => `${osName()} ${process.getSystemVersion()}`,
+        arch: process.arch,
+        locale: () => app.getLocale(),
+        agents: async () => (await providerStatuses()).map((p) => ({ name: AGENT_NAMES[p.id], installed: p.installed, version: p.version })),
+        errors: () => appLog.recentErrors(),
+        log: () => appLog.recentLines()
+      },
+      chatItems: (chatId) => sessions().chat(chatId).items,
+      chatMarkdown: (items) => conversationLines(items, { user: 'User', agent: 'Agent' }).join('\n'),
+      redact: (text) => redactPaths(text, redactRoots()),
+      send: sendFeedback,
+      track
+    })
+  )
+  contracts.implement(
     CONTRACTS.openIn,
     openInHandlers({
       apps: openInApps,
@@ -631,7 +685,9 @@ function registerIpc() {
       }
     })
   )
-  app.on('will-quit', () => terminals.closeAll())
+  app.on('will-quit', () => {
+    terminals.closeAll()
+  })
   contracts.implement(
     CONTRACTS.browsers,
     browsersHandlers({
@@ -735,7 +791,9 @@ app.whenReady().then(async () => {
       const ours = BrowserWindow.getAllWindows()[0]?.webContents
       if (focused && focused !== ours) return void (action === 'undo' ? focused.undo() : focused.redo())
       events.system.command({ command: { type: 'edit-history', action } })
-    }
+    },
+    // Send feedback goes to Sentry: no Help menu in a build without it (pnpm dev, forks).
+    { feedback: sentryOn() }
   )
   await createWindow()
   // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.

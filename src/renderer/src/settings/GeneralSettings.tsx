@@ -8,10 +8,10 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from '@renshi/design/components/switch'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
-import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { applySettings, saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTelemetryScope } from '@/hooks/use-telemetry-scope'
 import { systemClient } from '@/lib/clients'
-import { report } from '@/lib/report'
+import { report, showError } from '@/lib/report'
 import { shortcutLabel } from '@/lib/shortcuts'
 import type { SettingsPageProps } from '@/settings/page-entry'
 
@@ -25,6 +25,11 @@ export function GeneralSettings({ rows }: SettingsPageProps) {
       <SettingRow id="your-name" label="Your name" description="The agent calls you by this name.">
         <UserNameInput key={settings.userName} name={settings.userName ?? ''} onSave={(name) => saveSettings({ type: 'user.name', name })} />
       </SettingRow>
+      {scope?.crashReports && (
+        <SettingRow id="feedback-email" label="Email for feedback" description="Optional. Sent only with the feedback you send, so the Renshi team can reply.">
+          <FeedbackEmailInput key={settings.feedbackEmail} email={settings.feedbackEmail ?? ''} />
+        </SettingRow>
+      )}
       <SettingRow
         id="send-with"
         label="Send messages with"
@@ -70,6 +75,34 @@ export function GeneralSettings({ rows }: SettingsPageProps) {
       )}
       {rows}
     </SettingsPage>
+  )
+}
+
+/** Saved on Enter or when it loses focus; emptied, it forgets the address; refused, it shows why and goes back. */
+function FeedbackEmailInput({ email }: { email: string }) {
+  const [value, setValue] = useState(email)
+  const save = () => {
+    const trimmed = value.trim()
+    if (trimmed === email) return
+    applySettings({ type: 'feedback.email', email: trimmed }).catch((err: unknown) => {
+      setValue(email)
+      showError('Could not save the email', err)
+    })
+  }
+  return (
+    <Input
+      className="w-56"
+      type="email"
+      value={value}
+      placeholder="you@example.com"
+      aria-label="Email for feedback"
+      autoComplete="email"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+    />
   )
 }
 

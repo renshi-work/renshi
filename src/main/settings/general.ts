@@ -11,6 +11,13 @@ import { PROVIDER_IDS } from '../../features/agents/shared'
 /** What the user asked to be called; an empty name forgets it. */
 export const userNamePatch = (name: string): Partial<Settings> => ({ userName: name.trim() || undefined })
 
+/** Where the Renshi team replies to feedback; an empty address forgets it. */
+export function feedbackEmailPatch(email: string): Partial<Settings> {
+  const clean = email.trim()
+  if (clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new Error('That doesn’t look like an email address.')
+  return { feedbackEmail: clean || undefined }
+}
+
 export const onboardedPatch = (): Partial<Settings> => ({ onboarded: true })
 
 const TOOLS: readonly ToolId[] = [...PROVIDER_IDS, 'git']

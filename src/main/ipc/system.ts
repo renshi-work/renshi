@@ -33,6 +33,8 @@ export interface SystemHandlersDeps {
   track(event: string, properties: Record<string, string | boolean>): void
   /** What this build sends to the Renshi team (`telemetryScope`). */
   telemetry(): TelemetryScope
+  /** Keeps a window error in the app log (main/telemetry/app-log.ts). */
+  logError(message: string): void
 }
 
 /** Main's side of `window.api.system`. */
@@ -66,6 +68,9 @@ export function systemHandlers(deps: SystemHandlersDeps): Handlers<SystemCalls> 
       const checked = checkUiEvent(event)
       if (checked) deps.track(checked.event, checked.properties)
     },
-    telemetry: async () => deps.telemetry()
+    telemetry: async () => deps.telemetry(),
+    logError(message) {
+      if (typeof message === 'string' && message) deps.logError(message)
+    }
   }
 }
