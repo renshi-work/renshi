@@ -5,20 +5,17 @@
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
 // page's CSP forbids eval), with arguments as JSON: pnpm smoke '["updates.get", ["system.checks", false]]'. No network.
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
-const { _electron } = require('playwright-core')
+// The launch, the data folder, the menu and the close are pnpm try's too: scripts/app-launch.cjs.
 const fs = require('fs'), path = require('path')
+const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
 ;(async () => {
-  const root = path.resolve(__dirname, '..')
-  const data = path.join(require('os').tmpdir(), 'renshi-smoke-' + process.pid)
-  fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(data, { recursive: true })
-  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, userName: 'Smoke' }))
-  const project = path.join(data, 'project')
-  fs.mkdirSync(project); fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
+  const { data, project, remove } = throwawayData('smoke', { userName: 'Smoke' })
+  fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
   // The page the walk's private browser loads (file://: no network).
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
   const errors = []
-  const app = await _electron.launch({ cwd: root, args: ['.', `--user-data-dir=${data}`] })
+  const app = await launchApp(data)
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
@@ -101,8 +98,8 @@ const fs = require('fs'), path = require('path')
   const ui = await walk(app, win, errors, page)
   ui.seconds = Math.round((Date.now() - started) / 1000)
   await win.screenshot({ path: path.join(require('os').tmpdir(), 'renshi-smoke.png') })
-  await app.close()
-  fs.rmSync(data, { recursive: true, force: true })
+  await closeApp(app)
+  remove()
   console.log(JSON.stringify({ calls, ui, errors: errors.slice(0, 20) }, null, 1))
 })().catch((e) => { console.error('SMOKE FAILED', e); process.exit(1) })
 
@@ -139,24 +136,7 @@ async function walk(app, win, errors, page) {
       throw new Error('still shown ' + what)
     }
   }
-  /** Clicks the enabled menu item of that label (under the top menu `top`, if given); throws when there is none. */
-  const menu = async (label, top) => {
-    const clicked = await app.evaluate(({ Menu }, { label, top }) => {
-      const search = (items) => {
-        for (const item of items) {
-          if (item.label === label && item.enabled && item.click) return item
-          const inner = item.submenu && search(item.submenu.items)
-          if (inner) return inner
-        }
-      }
-      const items = Menu.getApplicationMenu()?.items ?? []
-      const item = search(top ? items.filter((i) => i.label === top) : items)
-      if (!item) return false
-      item.click()
-      return true
-    }, { label, top })
-    if (!clicked) throw new Error(`not found menu item ${top ? top + ' › ' : ''}${label}`)
-  }
+  const menu = (label, top) => clickMenu(app, label, top)
   const composer = win.getByRole('textbox', { name: 'Message' })
   const sidebar = win.locator('[data-sidebar="sidebar"]')
 

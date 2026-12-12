@@ -37,6 +37,7 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 - `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
 - `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, workspace tabs, a browser, terminal, Settings pages, palette), prints errors
   (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
+- `pnpm try <check>` – after `pnpm build`: a few lines that drive the built app (`scripts/CLAUDE.md`)
 - `pnpm dist` – build the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`,
   `dist:linux`; unsigned unless signing credentials are present)
 - `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`

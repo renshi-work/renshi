@@ -1,0 +1,136 @@
+// The built app launched for pnpm smoke and pnpm try: a throwaway data folder, Playwright's Electron launch, the app's
+// menu, a close that never hangs, and (pnpm try) fake agent CLIs and an Xvfb of its own. Plain Node, no dependency
+// beyond playwright-core.
+const { _electron } = require('playwright-core')
+const { spawn } = require('child_process')
+const fs = require('fs'), os = require('os'), path = require('path')
+
+const ROOT = path.resolve(__dirname, '..')
+const IS_LINUX = process.platform === 'linux'
+const IS_WINDOWS = process.platform === 'win32'
+
+/**
+ * A fresh data folder: settings.json (onboarded, then `settings`) and an empty `project/` folder beside it. Two runs never
+ * share one, so the app's single-instance lock never quits a second launch.
+ */
+function throwawayData(name, settings = {}) {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), `renshi-${name}-`))
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, userName: 'Try', ...settings }))
+  const project = path.join(data, 'project')
+  fs.mkdirSync(project)
+  return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true }) }
+}
+
+/** The built app (pnpm build first) on that data folder. */
+function launchApp(data, env = process.env) {
+  if (!fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) throw new Error('No build in out/: run pnpm build first.')
+  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env })
+}
+
+/**
+ * Closes the app, killed when it has not quit within `ms` (a close can hang on a renderer stuck in a dialog or a
+ * debugger). Playwright starts Electron in a process group of its own off Windows: the kill reaches its helpers too.
+ */
+async function closeApp(app, ms = 5000) {
+  const proc = app.process()
+  const closed = await Promise.race([app.close().then(() => true, () => false), wait(ms).then(() => false)])
+  if (closed && proc.exitCode !== null) return
+  killGroup(proc)
+}
+
+/** SIGKILL to a child's process group (Playwright and `spawnDetached` start them as one), else to the child alone. */
+function killGroup(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return
+  try {
+    if (IS_WINDOWS) proc.kill('SIGKILL')
+    else process.kill(-proc.pid, 'SIGKILL')
+  } catch {
+    try {
+      proc.kill('SIGKILL')
+    } catch {
+      // already gone
+    }
+  }
+}
+
+/** Clicks the enabled menu item of that label (under the top menu `top`, if given); throws when there is none. Menu
+ * commands go through the app's own menu: keys typed into the page skip it. */
+async function menu(app, label, top) {
+  const clicked = await app.evaluate(({ Menu }, { label, top }) => {
+    const search = (items) => {
+      for (const item of items) {
+        if (item.label === label && item.enabled && item.click) return item
+        const inner = item.submenu && search(item.submenu.items)
+        if (inner) return inner
+      }
+    }
+    const items = Menu.getApplicationMenu()?.items ?? []
+    const item = search(top ? items.filter((i) => i.label === top) : items)
+    if (!item) return false
+    item.click()
+    return true
+  }, { label, top })
+  if (!clicked) throw new Error(`not found menu item ${top ? top + ' › ' : ''}${label}`)
+}
+
+/** The agents' binaries, as `TOOL_BINARIES` (src/main/platform/index.ts) names them. */
+const AGENT_BINARIES = { claude: 'claude', codex: 'codex', copilot: 'copilot', deepseek: 'dsh' }
+
+/**
+ * Fake agent CLIs in `dir/bin` (scripts/fake-agent.cjs behind each name): `bin` goes first on the PATH, `executables`
+ * into settings.json (Settings → executables wins over the login shell's PATH and the usual install folders).
+ */
+function fakeAgents(dir) {
+  const bin = path.join(dir, 'bin')
+  fs.mkdirSync(bin, { recursive: true })
+  const script = path.join(__dirname, 'fake-agent.cjs')
+  const executables = {}
+  for (const [id, name] of Object.entries(AGENT_BINARIES)) {
+    const file = path.join(bin, IS_WINDOWS ? `${name}.cmd` : name)
+    fs.writeFileSync(
+      file,
+      IS_WINDOWS ? `@"${process.execPath}" "${script}" ${id} %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" ${id} "$@"\n`,
+      { mode: 0o755 }
+    )
+    executables[id] = file
+  }
+  return { bin, executables }
+}
+
+/**
+ * A command in a process group of its own (so `killGroup` reaches what it starts), on Linux without the file
+ * descriptors this process inherited past stdio: under `flock` one of them holds the lock, and an Xvfb or ffmpeg
+ * keeping it would hold the lock for as long as it outlives us.
+ */
+function spawnDetached(command, args, options = {}) {
+  const [cmd, argv] = IS_LINUX
+    ? ['/bin/sh', ['-c', 'for fd in /proc/$$/fd/*; do n=${fd##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-" 2>/dev/null; done; exec "$@"', 'sh', command, ...args]]
+    : [command, args]
+  return spawn(cmd, argv, { detached: !IS_WINDOWS, ...options })
+}
+
+/**
+ * On Linux without a DISPLAY, an Xvfb of our own (a free display, a screen of `width`×`height`): `{ display, stop }`,
+ * else `{ display: process.env.DISPLAY, stop() {} }`.
+ */
+async function ensureDisplay(width = 1440, height = 900) {
+  if (!IS_LINUX || process.env.DISPLAY) return { display: process.env.DISPLAY, stop() {} }
+  const xvfb = spawnDetached('Xvfb', ['-displayfd', '1', '-screen', '0', `${width}x${height}x24`, '-nolisten', 'tcp'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  const display = await new Promise((resolve, reject) => {
+    let said = ''
+    const timer = setTimeout(() => reject(new Error('Xvfb did not start within 10 s')), 10_000)
+    xvfb.on('error', (e) => { clearTimeout(timer); reject(new Error('Xvfb could not start (is it installed?): ' + e.message)) })
+    xvfb.on('exit', (code) => { clearTimeout(timer); reject(new Error('Xvfb quit with ' + code)) })
+    xvfb.stdout.on('data', (d) => {
+      said += d
+      const n = /^(\d+)\n/.exec(said)?.[1]
+      if (n) { clearTimeout(timer); resolve(':' + n) }
+    })
+  }).catch((e) => { killGroup(xvfb); throw e })
+  xvfb.removeAllListeners('exit')
+  return { display, stop: () => killGroup(xvfb) }
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref())
+
+module.exports = { ROOT, IS_LINUX, throwawayData, launchApp, closeApp, killGroup, menu, fakeAgents, spawnDetached, ensureDisplay, wait }
