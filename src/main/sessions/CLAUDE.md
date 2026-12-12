@@ -18,11 +18,11 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
 - At most `MAX_OPEN_CHATS` = 6 open per session. Closed chats are kept, reopenable and do not count. `slot` is the
   badge number and colour (past 6 the colours cycle). A chat's name comes from its app items' keys, else its first
   message, else "Chat n"; renaming it pins it.
-- `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one; `chat_created` is
-  tracked only when one was created. `closeChat` is refused while the agent runs and for the last open chat; an empty
-  chat is deleted instead of closed, so empty chats never reach Closed chats and their slot is free again. Closing
-  releases the chat's browsers and disposes its runner and MCP transports, pending requests denied. Deleting a chat
-  keeps the session's findings and artifacts. `branchChat`: `src/main/chats/CLAUDE.md`.
+- `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one (only then tracked as
+  `chat_created`). `closeChat` is refused while the agent runs and for the last open chat; an empty chat, or a branch
+  nothing was sent in (`chatUnsentBranch`, draft or not), is deleted instead: never in Closed chats, its slot free
+  again. Closing releases its browsers, disposes its runner and MCP transports and denies pending requests. Deleting
+  one keeps the session's findings and artifacts. `branchChat`: `src/main/chats/CLAUDE.md`.
 - `turnEnded` marks a chat unread when it is not on screen. Notifications read `Session › Chat` when the session has
   several open chats; their click opens that chat. Chat-scoped IPC takes the chat id only, browser-scoped IPC the
   browser id.
