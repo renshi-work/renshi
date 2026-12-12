@@ -20,8 +20,9 @@ once for the session; `Chat` gives its pickers the chat's state.
   the chat pane: approvals and the agent's questions are the composer's `AskCard`.
 - One chat has no pill (`chatBarLayout`): a `quiet` "+ New chat" instead. From two, `ChatTabs` (a `tablist`, slot
   order, no reordering), then a + ("New chat"). A pill (`ChatTab`): `ChatBadge`, `ActivityIcon` (none at rest), name
-  (`max-w-48`, bold while unread); active `bg-accent`. Below 420 px inactive pills drop the name and the list scrolls
-  sideways, the active one in view; + and Closed chats stay outside it. No tooltips (`aria-label`s only): a refused
+  (`max-w-48`, bold while unread); active `bg-accent`. When they do not fit, inactive pills shrink (names truncate)
+  and the active one keeps its name; below 420 px inactive pills drop the name. Only if even that overflows does the list
+  scroll sideways (a mouse wheel too, `wheelToScroll`), the active one in view; + and Closed chats stay outside it. No tooltips (`aria-label`s only): a refused
   New chat shows its reason in a popover on it.
 - Keys: ←/→ move focus (roving tabIndex, `nextPill`), ↵/Space show, ↵ on the active pill or F2 rename in place (also
   a double-click), Delete closes. Close: × on the active or hovered pill, middle-click or ⌥⌘W, at once, without

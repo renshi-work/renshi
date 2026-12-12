@@ -79,7 +79,7 @@ export function ChatTab({
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [isEditing])
 
-  // The active pill stays in view when the chats scroll sideways (a narrow pane, or a pill that just became active).
+  // The active pill stays in view when the chats scroll sideways (even shrunk they do not fit, or it just became active).
   useEffect(() => {
     if (active) pill.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active, compact])
@@ -94,8 +94,10 @@ export function ChatTab({
           aria-selected={active}
           data-chat-pill={chat.id}
           className={cn(
-            'group/chat-tab flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
+            'group/chat-tab flex h-7 min-w-0 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
             showClose && 'pr-1',
+            // When the pills do not fit, the inactive ones shrink (their names truncate) and the active one keeps its name.
+            active ? 'shrink-0' : 'shrink',
             active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60'
           )}
           // Not the second click of a double-click: selecting puts the caret in the composer a frame later, which would
@@ -125,7 +127,7 @@ export function ChatTab({
           }}
         >
           <ChatBadge slot={chat.slot} />
-          <ActivityIcon activity={activity} label />
+          <ActivityIcon activity={activity} label className="shrink-0" />
           {(showName || isEditing) && (
             // The field lies over the name and the ×, which keep their place (hidden): the pill, and so its neighbours,
             // keep their width (a short name gets a little more room while it is renamed).
