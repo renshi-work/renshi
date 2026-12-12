@@ -95,6 +95,8 @@ async function connect(installationId: string): Promise<Live> {
 function failure(err: unknown): string {
   const status = err instanceof StreamableHTTPError ? err.code : undefined
   if (status === 401 || status === 403) return 'refused'
+  // Nothing at the address (an Odoo before 19.4 has no /mcp): a state, not a failure.
+  if (status === 404 || status === 405) return 'missing'
   const text = err instanceof Error ? `${err.message} ${String((err as { cause?: unknown }).cause ?? '')}` : String(err)
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|timed? ?out|aborted|network/i.test(text)) return 'unreachable'
   return errorMessage(err)
@@ -191,6 +193,7 @@ const text = (message: string, isError = false): CallToolResult => ({ content: [
 /** Why the connector is unavailable, in the chat's words. */
 export function downReason(error: string | undefined, service: string): string {
   if (error === 'refused') return `${service} does not accept the key`
+  if (error === 'missing') return `${service} has no MCP server at this address`
   if (error === 'unreachable' || !error) return `could not reach ${service}`
   return error
 }
@@ -214,7 +217,8 @@ export function connectorServer(installationId: string, serverName: string, targ
         tools: tools.filter((t) => toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true }) !== 'off')
       }
     } catch (err) {
-      target.apps.connectorDown(named(), downReason(failure(err), service()))
+      const why = failure(err)
+      if (why !== 'missing') target.apps.connectorDown(named(), downReason(why, service()))
       return { tools: [] }
     }
   })

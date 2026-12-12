@@ -5,14 +5,14 @@ import { join } from 'node:path'
 import { userData } from '../electron'
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { PROVIDER_IDS } from '../../../agents/shared'
-import { keysComplete, type AgentConnectors, type AppConnectorDef, type ConnectorUse } from '../../shared'
+import { keysComplete, siteOf, type AgentConnectors, type AppConnectorDef, type ConnectorUse } from '../../shared'
 import { isNoProfile } from '../../../../shared/core/no-profile'
 import type { ProviderId } from '../../../../shared/core/agents'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import type { AppInstallation } from '../../shared'
 import { getSettings } from '../host'
 import { connectorDef, holderConnectorDef } from './connector'
-import { holderManifest, sourceHolder } from '../keys/holders'
+import { holderManifest, holderScope, sourceHolder } from '../keys/holders'
 
 /**
  * An agent's own connector to an app's service (a Linear server in its own configuration, or a claude.ai
@@ -161,11 +161,40 @@ function serviceWord(host: string): string | undefined {
   return labels[labels.length - 1]
 }
 
-/** The agent's own connector to the same service as `def`: same host, or a name with the service's word. */
-export function ownServer(provider: ProviderId, def: AppConnectorDef): OwnServer | undefined {
-  const host = hostOf(def.url)
+/** A holder's site keys, as origins (`https://acme.odoo.com`): what fills a site-based connector url. */
+export type SiteValues = (name: string) => string | undefined
+
+/** A holder's site keys' values; any other key gives nothing. */
+export function holderSites(holderId: string): SiteValues {
+  const sites = new Set((holderManifest(holderId)?.keys ?? []).filter((k) => k.format === 'site').map((k) => k.name))
+  const scope = holderScope(holderId)
+  return (name) => {
+    if (!sites.has(name)) return undefined
+    const value = scope.key?.(name)
+    return value ? siteOf(value) : undefined
+  }
+}
+
+/**
+ * The agent's own connector to the same service as `def`. A fixed url (Linear's): same host, or a name with the
+ * service's word. A url on a site key (`{{ODOO_SITE}}/mcp`): filled with the holder's site, then the same host only
+ * (a server named "odoo" may be another client's Odoo); none while the site is not entered.
+ */
+export function ownServer(provider: ProviderId, def: AppConnectorDef, site?: SiteValues): OwnServer | undefined {
+  const onSite = /\{\{\w+\}\}/.test(def.url)
+  let url = def.url
+  if (onSite) {
+    let missing = false
+    url = url.replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
+      const value = site?.(name)
+      if (!value) missing = true
+      return value ?? ''
+    })
+    if (missing) return undefined
+  }
+  const host = hostOf(url)
   if (!host) return undefined
-  const word = serviceWord(host)
+  const word = onSite ? undefined : serviceWord(host)
   return SERVERS[provider]().find((s) => {
     if (hostOf(s.url) === host) return true
     const words = s.name.toLowerCase().split(/[^a-z0-9]+/)
@@ -177,9 +206,10 @@ export function ownServer(provider: ProviderId, def: AppConnectorDef): OwnServer
 export function agentConnectors(holderId: string): AgentConnectors {
   const def = holderConnectorDef(holderId)
   if (!def) return {}
+  const site = holderSites(holderId)
   const out: AgentConnectors = {}
   for (const provider of PROVIDER_IDS) {
-    const own = ownServer(provider, def)
+    const own = ownServer(provider, def, site)
     if (own) out[provider] = { name: own.name, from: own.from }
   }
   return out
@@ -241,8 +271,9 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
   const taken = new Set<string>(ownNames)
   for (const found of installed) {
     const def = connectorDef(found)
-    if (!def) continue
-    const own = ownServer(provider, def)
+    // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
+    if (!def || found.connector?.error === 'missing') continue
+    const own = ownServer(provider, def, holderSites(found.id))
     if (connectorUse(found, provider, own) !== 'ours') continue
     const name = connectorServerName(found, taken)
     taken.add(name)
@@ -255,7 +286,7 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
     const def = holderConnectorDef(id)
     const manifest = holderManifest(id)
     if (!def || !manifest || !keysComplete(manifest.keys ?? [], preview.keys)) continue
-    if (connectorUse(preview, provider, ownServer(provider, def)) !== 'ours') continue
+    if (connectorUse(preview, provider, ownServer(provider, def, holderSites(id))) !== 'ours') continue
     const name = connectorServerName({ name: manifest.name }, taken)
     taken.add(name)
     servers.push({ installationId: id, label: manifest.name, building: true, name, url: `${appsUrl}/${encodeURIComponent(id)}/${name}` })
