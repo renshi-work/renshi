@@ -10,7 +10,7 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProvid
 - `AgentMark`: each agent's logo, one colour (`currentColor`), `size-3.5`; `AGENT_MARKS` is a `Record<ProviderId, …>`.
   Paths copied once from `@lobehub/icons-static-svg` (MIT, `marks-LICENSE.md`), no dependency.
 - `AgentPicker` is the mark and a chevron (`aria-label` "Agent: ‹name›"); once the conversation started (`fixed`) the
-  mark alone, `role="img"`, no menu. Its menu lists the connected agents (plus the one in use, flagged "Not connected") and "Add agent…" (Settings →
+  mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected") and "Add agent…" (Settings →
   Agents) while one is not set up. Switching resets model, effort and fast mode to that agent's defaults
   (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode.
 - `ModelPicker` lists only that agent's models, its loadout models first (those its connection still offers), then
