@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
 import { appKey, type AppSource, type AppView } from '../../shared'
-import { FRAME_CONNECT, historyStep, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
+import { FRAME_CONNECT, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Skeleton } from '@renshi/design/components/skeleton'
 import { useAttachableChats } from '@/chat/use-attachable-chats'
@@ -21,6 +21,7 @@ import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
 import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
+import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
 const NO_VIEWS: AppView[] = []
@@ -279,9 +280,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const send = useCallback((href: string, linkState: FrameLinkState | null) => host()?.post({ type: 'link', href, state: linkState }), [])
   const here = useMemo(() => ({ path: moves.path, go: (delta: number) => host()?.navigate(delta) }), [moves.path])
   const home = row.home ?? path
-  /** The mouse's Back / Forward over Renshi's row (over the page, the frame tells it: `onStep`). */
+  /** The mouse's Back / Forward over Renshi's row, not its portals (over the page, the frame tells it: `onStep`). */
   const sideButton = (e: MouseEvent) => {
-    const step = e.isTrusted ? historyStep(e.button) : null
+    const step = placeStep(e)
     if (step === null) return
     e.preventDefault()
     if (e.type === 'mouseup' && history.canGo(step)) host()?.navigate(step)
