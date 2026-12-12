@@ -39,7 +39,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
   reason straight from `access.ts`, agent connections without secrets),
   `change_setting` (every `PREFERENCES` entry), `set_default_models` (loadout + fast mode, models the connection
   offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
-  `userOnlyField` and refused).
+  `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`
   (features/skills, `src/features/skills/CLAUDE.md`).
 - `project.ts`: `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,

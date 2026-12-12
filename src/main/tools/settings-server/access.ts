@@ -178,7 +178,7 @@ export const SKILL_ACCESS = {
 export const AGENT_CONNECTION_ACCESS = {
   method: tools('set_agent_connection'),
   values: tools('set_agent_connection'),
-  models: { userOnly: 'The model ids a gateway or cloud account offers: the user lists them in Settings → Agents.' }
+  models: tools('set_agent_models')
 } as const satisfies Record<keyof AgentConnection, AgentAccess>
 
 // The settings marked 'change_setting' are exactly the ones preferences.ts describes.
