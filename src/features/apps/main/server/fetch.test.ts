@@ -13,7 +13,7 @@ vi.mock('node:dns/promises', async (actual) => {
   return { ...real, default: { ...real, lookup }, lookup }
 })
 
-const { appFetch, appFetchDataUrl, fillKeys, NoKeyError, setOwnPorts } = await import('./fetch')
+const { appFetch, appFetchDataUrl, filledRequest, fillKeys, NoKeyError, setOwnPorts } = await import('./fetch')
 
 const scope = (keys: Record<string, string>): FetchScope => ({ key: (name) => keys[name] })
 
@@ -87,6 +87,20 @@ describe('appFetch: keys go only to their hosts', () => {
     await expect(header).rejects.toBeInstanceOf(NoKeyError)
     // An address that is not one with its keys in stays "Not a full address".
     await expect(appFetch({ url: '{{ODOO_SITE}}/x' }, scope({ ODOO_SITE: 'not an address' }))).rejects.toThrow(/Not a full address/)
+  })
+
+  it("fills Odoo's connector on the site, without the database header when there is none", () => {
+    const headers = { Authorization: 'Bearer {{ODOO_API_KEY}}', 'X-Odoo-Database': '{{ODOO_DATABASE}}' }
+    const odoo = (database?: string): FetchScope => ({
+      key: (name) => ({ ODOO_SITE: 'https://acme.odoo.com', ODOO_API_KEY: 's3cret', ODOO_DATABASE: database })[name],
+      secret: (name) => name === 'ODOO_API_KEY',
+      hosts: () => ['{{ODOO_SITE}}'],
+      optional: (name) => name === 'ODOO_DATABASE'
+    })
+    const out = filledRequest('{{ODOO_SITE}}/mcp', headers, odoo())
+    expect(out.url.href).toBe('https://acme.odoo.com/mcp')
+    expect(out.headers).toEqual({ Authorization: 'Bearer s3cret' })
+    expect(filledRequest('{{ODOO_SITE}}/mcp', headers, odoo('acme')).headers).toEqual({ Authorization: 'Bearer s3cret', 'X-Odoo-Database': 'acme' })
   })
 
   it('refuses a secret toward another host before any request', async () => {

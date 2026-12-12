@@ -14,6 +14,7 @@ import {
   autoChatName,
   chatEmpty,
   chatStarted,
+  chatUnsentBranch,
   MAX_OPEN_CHATS,
   neighbourChat,
   NEW_SESSION_TITLE,
@@ -567,6 +568,8 @@ export class Session {
     if (from.profileSnapshot) meta.profileSnapshot = structuredClone(from.profileSnapshot)
     meta.name = branchName(from.name, this.meta.chats.map((c) => c.name))
     meta.autoName = false
+    // Edit on the first message copies nothing: still a branch, so closing it unsent deletes it (`chatUnsentBranch`).
+    meta.branch = { from: from.id, fromName: from.name, items: 0 }
     if (kept.length) {
       const last = kept.at(-1)
       const ref = last?.kind === 'turn-end' ? last.agentRef : undefined
@@ -609,13 +612,14 @@ export class Session {
   /**
    * Closes a chat: agent, browser and downloads go; its conversation, browser data and slot are kept. A chat
    * nothing was said in (`chatEmpty`, and no `draft` in its composer, which only the renderer knows) is deleted
-   * instead, so empty chats never pile up under Closed chats. `deleted` says which, so the renderer drops the draft
-   * exactly when the chat is gone.
+   * instead, so empty chats never pile up under Closed chats; so is a branch nothing was sent in yet
+   * (`chatUnsentBranch`), draft or not: an Edit closed unsent is cancelled. `deleted` says which, so the renderer
+   * drops the draft exactly when the chat is gone.
    */
   async closeChat(chat: Chat, draft: boolean): Promise<{ deleted: boolean }> {
     if (chat.meta.status === 'running') throw new Error('Stop the agent before closing this chat.')
     if (openChats(this.meta).length <= 1) throw new Error('The last chat of a session cannot be closed. Delete the session instead.')
-    if (!draft && chatEmpty(chat.meta, chat.data)) {
+    if ((!draft && chatEmpty(chat.meta, chat.data)) || chatUnsentBranch(chat.meta, chat.data)) {
       await this.deleteChat(chat.id)
       return { deleted: true }
     }
@@ -659,6 +663,8 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    // Its hand-over file, not yet read: a later chat on the same slot would find it.
+    if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()
     this.touch()
     // The one-message items attached to it (uploads, refs) are attached to no chat now.

@@ -141,16 +141,16 @@ describe('opening chats', () => {
   })
 })
 
-describe('branching a chat', () => {
-  const conversation = (session: InstanceType<typeof Session>, chatId: ChatId) =>
-    session.data.chats[chatId].items.push(
-      { id: 'u1', kind: 'user', text: 'Check the login page', ts: 1 },
-      { id: 'a1', kind: 'assistant', text: 'Two of three pass.', ts: 2 },
-      { id: 'e1', kind: 'turn-end', ts: 3, agentRef: 'uuid-1' },
-      { id: 'u2', kind: 'user', text: 'Now Firefox', ts: 4 },
-      { id: 'e2', kind: 'turn-end', ts: 5, stopped: true }
-    )
+const conversation = (session: InstanceType<typeof Session>, chatId: ChatId) =>
+  session.data.chats[chatId].items.push(
+    { id: 'u1', kind: 'user', text: 'Check the login page', ts: 1 },
+    { id: 'a1', kind: 'assistant', text: 'Two of three pass.', ts: 2 },
+    { id: 'e1', kind: 'turn-end', ts: 3, agentRef: 'uuid-1' },
+    { id: 'u2', kind: 'user', text: 'Now Firefox', ts: 4 },
+    { id: 'e2', kind: 'turn-end', ts: 5, stopped: true }
+  )
 
+describe('branching a chat', () => {
   it('New chat from here: a new active tab with the conversation up to the turn, the same agent, and the hand-over', async () => {
     const { session, meta } = open()
     const source = session.chats.get(meta.chats[0].id)!
@@ -184,7 +184,18 @@ describe('branching a chat', () => {
     conversation(session, source.id)
     const chat = await session.branchChat(source, 'u1', 'before')
     expect(chat.items).toEqual([])
-    expect(chat.meta.branch).toBeUndefined()
+    // Still a branch (closing it unsent deletes it), with nothing copied and nothing to tell the agent.
+    expect(chat.meta.branch).toEqual({ from: source.id, fromName: source.meta.name, items: 0 })
+  })
+
+  it('+ never reuses an Edit on the first message: it makes a new chat', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const branch = await session.branchChat(source, 'u1', 'before')
+    const { chat, created } = session.newChat({})
+    expect(created).toBe(true)
+    expect(chat.id).not.toBe(branch.id)
   })
 
   it(`is refused at ${MAX_OPEN_CHATS} open chats`, async () => {
@@ -230,6 +241,47 @@ describe('closing chats', () => {
   it('keeps an empty chat with a draft in its composer', async () => {
     const { session, meta } = open({ chats: 2 })
     expect(await session.closeChat(session.chats.get(meta.chats[1].id)!, true)).toEqual({ deleted: false })
+  })
+
+  it('deletes an Edit closed unsent, its draft and hand-over with it, freeing its slot', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const chat = await session.branchChat(source, 'u2', 'before')
+    const handover = join(meta.cwd, '.context', 'sessions', meta.id, 'chat-2-earlier.md')
+    expect(existsSync(handover)).toBe(true)
+    expect(await session.closeChat(chat, true)).toEqual({ deleted: true })
+    expect(meta.chats.map((c) => c.id)).not.toContain(chat.id)
+    expect(existsSync(handover)).toBe(false)
+    expect(session.createChat({}).meta.slot).toBe(2)
+  })
+
+  it('deletes a "New chat from here" closed unsent', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const chat = await session.branchChat(source, 'e1', 'after')
+    expect(await session.closeChat(chat, false)).toEqual({ deleted: true })
+    expect(meta.chats.map((c) => c.id)).not.toContain(chat.id)
+  })
+
+  it('deletes an Edit on the first message closed with its draft', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const chat = await session.branchChat(source, 'u1', 'before')
+    expect(await session.closeChat(chat, true)).toEqual({ deleted: true })
+  })
+
+  it('keeps a branch a message was sent in, under Closed chats', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    const chat = await session.branchChat(source, 'u2', 'before')
+    chat.data.items.push({ id: 'u3', kind: 'user', text: 'Now Safari', ts: 6 })
+    expect(await session.closeChat(chat, false)).toEqual({ deleted: false })
+    expect(chat.meta.closedAt).toBeTypeOf('number')
+    expect(meta.chats).toContain(chat.meta)
   })
 })
 
