@@ -53,6 +53,13 @@
         "hosts": ["{{ODOO_SITE}}"],
         "inBody": true
       }
-    ]
+    ],
+    "mcp": {
+      "url": "{{ODOO_SITE}}/mcp",
+      "headers": {
+        "Authorization": "Bearer {{ODOO_API_KEY}}",
+        "X-Odoo-Database": "{{ODOO_DATABASE}}"
+      }
+    }
   }
 }

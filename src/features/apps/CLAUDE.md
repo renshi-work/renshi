@@ -97,3 +97,6 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   body). `types.ts` is the contract, `tasks.ts` the data, `news.ts` the minute's notifications (read synced with
   Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
   change's kind for others (`activity.ts`).
+- Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
+  or a module adding `/mcp`; elsewhere its Connector tab says "No MCP server at this address". Odoo lists only the
+  tools its administrator exposes.
