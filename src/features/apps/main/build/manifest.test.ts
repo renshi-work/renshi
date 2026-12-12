@@ -56,6 +56,23 @@ describe('checkManifest', () => {
     expect(problemsOf({ mcp: { url: 'http://localhost:3000/mcp' } })).toEqual([])
   })
 
+  it("takes a connector on a site key's address, and no other placeholder in its url", () => {
+    const keys = [
+      { name: 'SITE', format: 'site', secret: false },
+      { name: 'EMAIL', secret: false },
+      { name: 'TOKEN', hosts: ['{{SITE}}'] }
+    ]
+    expect(problemsOf({ keys, mcp: { url: '{{SITE}}/mcp' } })).toEqual([])
+    expect(problemsOf({ keys, mcp: { url: '{{SITE}}' } })).toEqual([])
+    for (const url of ['{{TOKEN}}/mcp', '{{EMAIL}}/mcp', '{{NOPE}}/mcp', '{{SITE}}/{{TOKEN}}', '{{SITE}}.evil.com/mcp', 'http://acme.com/mcp'])
+      expect(problemsOf({ keys, mcp: { url } })).toEqual([expect.stringMatching(/^renshi\.mcp\.url: .*site key of this app/)])
+  })
+
+  it('gives a key without hosts the site beside a site-based connector', () => {
+    const { manifest } = check({ keys: [{ name: 'SITE', format: 'site', secret: false }, { name: 'TOKEN' }], mcp: { url: '{{SITE}}/mcp' } })
+    expect(manifest.keys?.[1]).toEqual({ name: 'TOKEN', hosts: ['{{SITE}}'] })
+  })
+
   it('checks the id, icon and sdk', () => {
     expect(problemsOf({ id: 'no-slash' })).toHaveLength(1)
     expect(problemsOf({ icon: '../linear2/icon.svg' })).toHaveLength(1)
@@ -75,6 +92,7 @@ describe('checkManifest', () => {
   it("finds nothing wrong in Linear's and Jira's", () => {
     expect(included('linear').problems).toEqual([])
     expect(included('jira').problems).toEqual([])
+    expect(included('odoo').problems).toEqual([])
   })
 
   it('refuses a manifest with problems when strict', () => {
