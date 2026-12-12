@@ -261,6 +261,22 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
   )
 
   tool(
+    'set_new_session_folder',
+    "Set where this project's new sessions work by default: in the project folder (the user's own checkout, on whatever branch is checked out there) or in a separate copy (their own folder and branch, a git worktree). Only for git projects. Sessions already open, this one included, stay where they are; the user can still pick the other one when creating a session. The user approves the change first, even in a full-access chat.",
+    { folder: z.enum(['project', 'separate_copy']).describe('"project" (the project folder) or "separate_copy"') },
+    async ({ folder }) => {
+      if (!getProject(project)?.git) throw new Error('This project is not a git repository: its sessions always work in the project folder.')
+      const separateCopy = folder === 'separate_copy'
+      const link = settingsLink({ kind: 'project', row: 'project-worktrees' })
+      const where = separateCopy ? 'in a separate copy (their own folder and branch)' : 'in the project folder (your own checkout, on its current branch)'
+      if ((settingsOf().worktrees !== false) === separateCopy) return text(`New sessions of this project already work ${where}. Nothing changed. Settings: ${link}`)
+      const change = `New sessions of this project work ${where}`
+      await write({ tool: 'set_new_session_folder', scope: 'project', alwaysAsk: true, change, action: { type: 'project.worktrees', project, separateCopy } })
+      return text(`${change}. This session stays where it is (${ctx.session.worktree ? 'a separate copy' : 'the project folder'}). Settings: ${link}`)
+    }
+  )
+
+  tool(
     'set_browser_identity',
     'Make this project use a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer") and say what it is here. An identity of that name already on this computer is used as it is; otherwise it is created (an app-wide change). The user signs in to it themselves, in a browser opened on it. You cannot change whether agents may use it: tell the user, with the link, if it matters. The user approves the change first.',
     {
@@ -422,8 +438,8 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
   if (info?.git) {
     lines.push(
       '',
-      '## Default for new sessions (USER ONLY)',
-      `${own.worktrees === false ? 'Project folder' : 'Separate copy'}: where a new session works unless the user picks the other one when creating it. Project folder = the user's own checkout, on whatever branch is checked out; separate copy = its own folder and branch (a git worktree). Only the user changes this. This session works in ${ctx.session.worktree ? 'a separate copy' : 'the project folder'}.`,
+      '## Default for new sessions',
+      `${own.worktrees === false ? 'Project folder' : 'Separate copy'}: where a new session works unless the user picks the other one when creating it. Project folder = the user's own checkout, on whatever branch is checked out; separate copy = its own folder and branch (a git worktree). Change it with set_new_session_folder. This session works in ${ctx.session.worktree ? 'a separate copy' : 'the project folder'}.`,
       `Settings: ${settingsLink({ kind: 'project', row: 'project-worktrees' })}`
     )
   }

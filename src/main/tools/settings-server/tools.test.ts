@@ -1,0 +1,131 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PermissionMode } from '../../../shared/core/agents'
+import type { Settings } from '../../../shared/app-settings'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import type { SettingsToolsContext } from './context'
+
+/**
+ * The settings server's own tools, called as an agent calls them: the real settings actions run on in-memory settings
+ * (only the store's file is faked), and `approve` stands for the user's answer.
+ */
+
+const store = vi.hoisted(() => ({ settings: undefined as unknown as Settings }))
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
+vi.mock('../../telemetry', () => ({ track: () => {} }))
+vi.mock('../../settings/store', () => ({
+  getSettings: () => store.settings,
+  writeSettings: (patch: Partial<Settings>) => (store.settings = { ...store.settings, ...patch }),
+  onSettingsChange: () => () => {},
+  resetSettings: () => store.settings,
+  settingsFile: () => '/tmp/renshi-test/settings.json',
+  ensureSettingsFile: () => {}
+}))
+vi.mock('../../projects/projects', () => ({ getProject: (path: string) => projects.get(path) }))
+vi.mock('../../platform/git', () => ({ ignoredFiles: async () => null }))
+vi.mock('../../../features/notifications/main', () => ({ notificationAlerts: () => ({}), removeNotificationView: () => ({}), saveNotificationView: () => ({}) }))
+
+const projects = new Map<string, { name: string; path: string; git: boolean }>()
+const { registerSettingsTools } = await import('./index')
+
+const PROJECT = '/work/shop'
+
+interface Harness {
+  call(name: string, args?: Record<string, unknown>): Promise<{ text: string; isError: boolean }>
+  approve: ReturnType<typeof vi.fn>
+}
+
+async function harness({ permissionMode = 'bypass', answer = true, worktree = true }: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean } = {}): Promise<Harness> {
+  const approve = vi.fn(async () => answer)
+  const fail = async (): Promise<never> => {
+    throw new Error('not in this test')
+  }
+  const ctx: SettingsToolsContext = {
+    session: { id: 's1', title: 'S', project: PROJECT, cwd: PROJECT, createdAt: 0, updatedAt: 0, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
+    chat: { permissionMode },
+    signal: new AbortController().signal,
+    approve,
+    navigateIfBlank: () => {},
+    runSetupScript: fail,
+    approveProjectCode: fail
+  }
+  const server = new McpServer({ name: 'settings', version: '0' })
+  registerSettingsTools(server, ctx)
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverSide)
+  const client = new Client({ name: 'agent', version: '0' })
+  await client.connect(clientSide)
+  return {
+    approve,
+    async call(name, args = {}) {
+      const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }>; isError?: boolean }
+      return { text: result.content.map((c) => c.text ?? '').join('\n'), isError: !!result.isError }
+    }
+  }
+}
+
+beforeEach(() => {
+  store.settings = structuredClone(DEFAULT_SETTINGS)
+  projects.clear()
+  projects.set(PROJECT, { name: 'Shop', path: PROJECT, git: true })
+})
+
+describe('set_new_session_folder', () => {
+  it('switches new sessions to the project folder, asked even in a full-access chat', async () => {
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(false)
+    expect(store.settings.projects[PROJECT]?.worktrees).toBe(false)
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'project', change: expect.stringContaining('project folder') })
+    expect(text).toContain('This session stays where it is (a separate copy)')
+    expect(text).toContain('renshi://settings/')
+  })
+
+  it('asks nothing when the value is already the one asked for', async () => {
+    const h = await harness()
+    const { text } = await h.call('set_new_session_folder', { folder: 'separate_copy' })
+    expect(text).toContain('Nothing changed')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses a project that is not a git repository', async () => {
+    projects.set(PROJECT, { name: 'Shop', path: PROJECT, git: false })
+    const h = await harness()
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(true)
+    expect(text).toContain('not a git repository')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('leaves the settings as they were when the user declines', async () => {
+    const h = await harness({ answer: false })
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(true)
+    expect(text).toContain('declined')
+    expect(store.settings.projects[PROJECT]?.worktrees).toBeUndefined()
+  })
+
+  it('is no longer USER ONLY in get_project_settings', async () => {
+    const h = await harness()
+    const { text } = await h.call('get_project_settings')
+    expect(text).toContain('## Default for new sessions\n')
+    expect(text).toContain('set_new_session_folder')
+    expect(text).not.toContain('Only the user changes this')
+  })
+})
+
+describe('the settings writer', () => {
+  it('does not ask about a plain project change in a full-access chat, and asks in the others', async () => {
+    const bypass = await harness({ permissionMode: 'bypass' })
+    await bypass.call('set_project_pinned', { pinned: true })
+    expect(bypass.approve).not.toHaveBeenCalled()
+    expect(store.settings.projects[PROJECT]?.pinned).toBe(true)
+
+    const ask = await harness({ permissionMode: 'ask' })
+    await ask.call('set_project_pinned', { pinned: false })
+    expect(ask.approve).toHaveBeenCalledOnce()
+  })
+})
