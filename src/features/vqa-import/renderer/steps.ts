@@ -25,11 +25,11 @@ export function firstStep(launch: FirstLaunch): Step {
   return { kind: 'old-app', title: RENAMED, then: null }
 }
 
-/** What "Bring over" came to: every key (straight on to the old app under that title, when it is there), some, or none. */
+/** What "Copy to Renshi" came to: every key (straight on to the old app under that title, when it is there), some, or none. */
 export function afterBringOver(result: BringOverResult, launch: FirstLaunch): Step {
   if (result.outcome === 'failed') return { kind: 'failed', left: result.left }
   if (result.outcome === 'partial') return { kind: 'partial', brought: result.brought, left: result.left }
-  return launch.oldApp ? { kind: 'old-app', title: `${keysCount(result.brought)} brought over`, then: null } : { kind: 'brought', brought: result.brought }
+  return launch.oldApp ? { kind: 'old-app', title: `${keysCount(result.brought)} copied`, then: null } : { kind: 'brought', brought: result.brought }
 }
 
 /** Leaving a step without removing anything: the old app's question comes last when vQA is still installed. */
