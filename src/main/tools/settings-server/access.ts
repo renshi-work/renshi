@@ -3,6 +3,7 @@ import type { AppSkill } from '../../../features/skills/shared'
 import type { Bookmark, BrowserIdentity, ProjectBrowserIdentity } from '../../../features/browsers/shared'
 import type { ProjectEnvironment, ProjectSettings } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
+import type { NotificationSettings } from '../../../features/notifications/shared'
 import { SKILL_TOOLS } from '../../../features/skills/main'
 import { AGENT_TOOLS } from '../../../features/agents/main'
 import type { PreferenceKey } from '../../settings'
@@ -25,6 +26,7 @@ export const SETTINGS_TOOLS = [
   // App-wide
   'get_settings',
   'change_setting',
+  'set_app_notifications',
   // Default models and agent connections (features/agents)
   ...AGENT_TOOLS,
   // Skills (features/skills)
@@ -94,7 +96,8 @@ export const SETTINGS_ACCESS = {
   // Apps
   apps: { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' },
   appRepositories: { userOnly: 'Where apps come from is the user’s choice: their code runs on this computer.' },
-  notifications: { userOnly: 'What apps may interrupt the user with, and the views saved on the Notifications screen.' },
+  /** Field by field: NOTIFICATION_ACCESS. */
+  notifications: tools('set_app_notifications'),
   appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
   viewOrder: { userOnly: 'The user arranges the views by dragging them.' },
   // Browser
@@ -129,6 +132,12 @@ export const PROJECT_ACCESS = {
   avatar: tools('set_project_avatar'),
   pinned: tools('set_project_pinned')
 } as const satisfies Record<keyof ProjectSettings, AgentAccess>
+
+/** What apps' notifications do (`Settings.notifications`). */
+export const NOTIFICATION_ACCESS = {
+  apps: tools('set_app_notifications'),
+  views: { userOnly: 'The saved views of the Notifications screen filter by the kinds the running apps declare, which these tools cannot see.' }
+} as const satisfies Record<keyof NotificationSettings, AgentAccess>
 
 export const BOOKMARK_ACCESS = {
   id: { internal: 'Generated.' },

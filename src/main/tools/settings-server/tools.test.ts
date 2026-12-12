@@ -24,8 +24,15 @@ vi.mock('../../settings/store', () => ({
   ensureSettingsFile: () => {}
 }))
 vi.mock('../../projects/projects', () => ({ getProject: (path: string) => projects.get(path) }))
+// get_settings reads which agent keys are saved (never their values).
+vi.mock('../../../features/agents/main/host', () => ({
+  agentsHost: () => ({ settings: () => store.settings, secrets: { get: () => null, set: () => {}, ids: () => [], unreadable: () => [] } }),
+  configureAgents: () => {},
+  whenConfigured: () => {}
+}))
 vi.mock('../../platform/git', () => ({ ignoredFiles: async () => null }))
-vi.mock('../../../features/notifications/main', () => ({ notificationAlerts: () => ({}), removeNotificationView: () => ({}), saveNotificationView: () => ({}) }))
+// The notification center starts workers at load: only its settings rules are needed here.
+vi.mock('../../../features/notifications/main', async () => await import('../../../features/notifications/main/settings'))
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
@@ -160,5 +167,40 @@ describe('rename_browser_identity', () => {
     expect(text).toContain('already an identity named "Customer"')
     expect(h.approve).not.toHaveBeenCalled()
     expect(store.settings.browserIdentities[0].name).toBe('Admin')
+  })
+})
+
+describe('app notifications', () => {
+  const linear = { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
+
+  it('get_settings shows the Notifications page: the preferences and each app’s switches', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const { text } = await h.call('get_settings', { page: 'notifications' })
+    expect(text).toContain('## Notifications')
+    expect(text).toContain('notifyOnFinish')
+    expect(text).toContain('Linear (vqa/linear): list on, banner off, sound off')
+    expect(text).toMatch(/Saved views: \(none\): USER ONLY/)
+  })
+
+  it('set_app_notifications writes the switches under the app id, after asking', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const { text, isError } = await h.call('set_app_notifications', { app: 'linear', banner: true, sound: false })
+    expect(isError).toBe(false)
+    expect(store.settings.notifications.apps['vqa/linear']).toEqual({ banner: true, sound: false })
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Notifications of Linear (every project): banner on, sound off' })
+    expect(text).toContain('notify-apps')
+  })
+
+  it('errors on an unknown app or no switch, without asking', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const unknown = await h.call('set_app_notifications', { app: 'Jira', list: false })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.text).toContain('Installed: Linear (vqa/linear)')
+    const none = await h.call('set_app_notifications', { app: 'vqa/linear' })
+    expect(none.isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
   })
 })

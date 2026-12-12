@@ -37,7 +37,7 @@ the request context's `approve` (`SettingsToolsContext`, `tools/settings-server/
 always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline tells the agent to give the link instead.
 - `app.ts`: `get_settings` (page by page as the sidebar, values, accepted values, links, USER ONLY ones with their
   reason straight from `access.ts`, agent connections without secrets),
-  `change_setting` (every `PREFERENCES` entry), `set_default_models` (loadout + fast mode, models the connection
+  `change_setting` (every `PREFERENCES` entry), `set_app_notifications` (an installed app's list, banner and sound), `set_default_models` (loadout + fast mode, models the connection
   offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
   `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`

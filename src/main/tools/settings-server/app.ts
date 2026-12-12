@@ -3,12 +3,14 @@ import { z } from 'zod'
 import { NO_TOOLS } from '../../../shared/profiles'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { allSkills } from '../../../features/skills/shared'
+import { appAlerts } from '../../../features/notifications/shared'
+import type { AppInstallation } from '../../../features/apps/shared'
 import type { Settings } from '../../../shared/app-settings'
 import { agentSettingsLines } from '../../../features/agents/main'
 import { text } from '../registrar'
 import { openInApps } from '../../../features/open-in/main'
 import { getSettings, isPreferenceKey, PREFERENCES, showPreference, type PreferenceKey } from '../../settings'
-import { SETTINGS_ACCESS, type AgentAccess } from './access'
+import { NOTIFICATION_ACCESS, SETTINGS_ACCESS, type AgentAccess } from './access'
 import type { SettingsToolsContext } from './context'
 import { settingsToolRegistrar, settingsWriter } from './write'
 
@@ -24,6 +26,7 @@ const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
 /** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
 const PAGES: Array<{ id: string; label: string }> = [
   { id: 'general', label: 'General' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'models', label: 'Default models' },
   { id: 'git', label: 'Git' },
@@ -78,6 +81,34 @@ export function registerAppTools(server: McpServer, ctx: SettingsToolsContext) {
       return text(`${change}. It was: ${showPreference(setting, before)}.${link}`)
     }
   )
+
+  tool(
+    'set_app_notifications',
+    "Turn an installed app's notifications on or off, in every project: listed on the Notifications screen, shown as a banner, played with a sound. Omit a switch to keep it. get_settings (page notifications) lists the apps and their switches. The user approves it first.",
+    {
+      app: z.string().describe('An installed app, by its name or its id (publisher/name), as get_settings lists them'),
+      list: z.boolean().optional().describe('Listed on the Notifications screen'),
+      banner: z.boolean().optional().describe("The computer's banner"),
+      sound: z.boolean().optional().describe('The notification sound')
+    },
+    async ({ app, list, banner, sound }) => {
+      const installed = installedApps(getSettings())
+      const wanted = app.trim().toLowerCase()
+      const found = installed.find((i) => i.app.toLowerCase() === wanted || i.name.toLowerCase() === wanted)
+      if (!found) throw new Error(`No installed app "${app}". Installed: ${installed.map((i) => `${i.name} (${i.app})`).join(', ') || 'none'}.`)
+      const patch = { ...(list !== undefined && { list }), ...(banner !== undefined && { banner }), ...(sound !== undefined && { sound }) }
+      if (!Object.keys(patch).length) throw new Error('Give list, banner or sound.')
+      const change = `Notifications of ${found.name} (every project): ${Object.entries(patch).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}`
+      await write({ tool: 'set_app_notifications', scope: 'app', change, action: { type: 'notification.alerts', app: found.app, patch } })
+      return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'notifications', row: 'notify-apps' })}`)
+    }
+  )
+}
+
+/** The installed apps, one per app id (several installations of an app share its notifications' switches). */
+function installedApps(settings: Settings): AppInstallation[] {
+  const seen = new Set<string>()
+  return settings.apps.filter((i) => !seen.has(i.app) && !!seen.add(i.app))
 }
 
 /** A user-only setting's value for get_settings: profiles by name and tools (their instructions are long), the rest as JSON. */
@@ -110,6 +141,16 @@ async function settingsMarkdown(only?: string): Promise<string> {
   add('environment', `Variables for every project: see get_project_settings (scope global); declare_variable with scope "global" adds one. ${settingsLink({ kind: 'page', page: 'environment', row: 'env' })}`)
   const skills = allSkills(settings)
   add('skills', `${skills.length} skills (${skills.filter((s) => (settings.disabledSkills ?? []).includes(s.id)).length} off): list_skills. ${settingsLink({ kind: 'page', page: 'skills', row: 'skills' })}`)
+
+  const onOff = (on: boolean) => (on ? 'on' : 'off')
+  const apps = installedApps(settings)
+  add('notifications', `- App notifications (set_app_notifications): ${apps.length ? '' : 'no app installed. '}${settingsLink({ kind: 'page', page: 'notifications', row: 'notify-apps' })}`)
+  for (const i of apps) {
+    const a = appAlerts(settings.notifications, i.app)
+    add('notifications', `  - ${i.name} (${i.app}): list ${onOff(a.list)}, banner ${onOff(a.banner)}, sound ${onOff(a.sound)}`)
+  }
+  const views = settings.notifications.views
+  add('notifications', `- Saved views: ${views.map((v) => v.name).join(', ') || '(none)'}: USER ONLY, ${NOTIFICATION_ACCESS.views.userOnly} ${settingsLink({ kind: 'page', page: 'notifications' })}`)
 
   add('advanced', `- Reset all settings: USER ONLY. ${settingsLink({ kind: 'page', page: 'advanced', row: 'reset' })}`)
   // Straight from access.ts, so a setting marked user-only shows here without more code.
