@@ -27,6 +27,7 @@ export const SETTINGS_TOOLS = [
   'get_settings',
   'change_setting',
   'set_app_notifications',
+  'set_view_order',
   // Default models and agent connections (features/agents)
   ...AGENT_TOOLS,
   // Skills (features/skills)
@@ -99,7 +100,7 @@ export const SETTINGS_ACCESS = {
   /** Field by field: NOTIFICATION_ACCESS. */
   notifications: tools('set_app_notifications'),
   appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
-  viewOrder: { userOnly: 'The user arranges the views by dragging them.' },
+  viewOrder: tools('set_view_order'),
   // Browser
   /** Field by field: IDENTITY_ACCESS. Creating one by name and renaming one are asked as app-wide changes; clear and delete are the user's. */
   browserIdentities: tools('set_browser_identity'),

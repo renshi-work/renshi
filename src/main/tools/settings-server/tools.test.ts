@@ -204,3 +204,39 @@ describe('app notifications', () => {
     expect(h.approve).not.toHaveBeenCalled()
   })
 })
+
+describe('set_view_order', () => {
+  const view = (id: string, name: string) => ({ id, name, place: 'sidebar' as const, path: '/' })
+  const apps = [
+    { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [view('v1', 'Issues'), view('v2', 'Cycles')] },
+    { id: 'inst-2', app: 'vqa/github', name: 'GitHub', createdAt: 0, views: [view('v3', 'Pulls')] }
+  ]
+
+  it('get_settings lists the views under Apps, in their order, and the user-only app settings there', async () => {
+    store.settings = { ...store.settings, apps, viewOrder: ['v3'] }
+    const h = await harness()
+    const { text } = await h.call('get_settings', { page: 'apps' })
+    expect(text).toContain('1. Pulls (id v3, app GitHub, sidebar)\n  2. Issues (id v1, app Linear, sidebar)\n  3. Cycles')
+    expect(text).toMatch(/- apps = .*USER ONLY/)
+    expect(text).toMatch(/- appRepositories = .*USER ONLY/)
+  })
+
+  it('writes the order after asking', async () => {
+    store.settings = { ...store.settings, apps }
+    const h = await harness()
+    const { isError } = await h.call('set_view_order', { views: ['v2', 'v3'] })
+    expect(isError).toBe(false)
+    expect(store.settings.viewOrder).toEqual(['v2', 'v3'])
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Order the app views: Cycles, Pulls (the others follow)' })
+  })
+
+  it('errors on an unknown view, without asking', async () => {
+    store.settings = { ...store.settings, apps }
+    const h = await harness()
+    const { text, isError } = await h.call('set_view_order', { views: ['v1', 'nope'] })
+    expect(isError).toBe(true)
+    expect(text).toContain('No view "nope"')
+    expect(text).toContain('Issues (id v1')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})

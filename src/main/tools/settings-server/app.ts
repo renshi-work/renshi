@@ -4,7 +4,7 @@ import { NO_TOOLS } from '../../../shared/profiles'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { allSkills } from '../../../features/skills/shared'
 import { appAlerts } from '../../../features/notifications/shared'
-import type { AppInstallation } from '../../../features/apps/shared'
+import type { AppInstallation, AppView } from '../../../features/apps/shared'
 import type { Settings } from '../../../shared/app-settings'
 import { agentSettingsLines } from '../../../features/agents/main'
 import { text } from '../registrar'
@@ -20,7 +20,9 @@ const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
   defaultPermissionMode: 'models',
   executables: 'agents',
   profiles: 'profiles',
-  defaultProfile: 'profiles'
+  defaultProfile: 'profiles',
+  apps: 'apps',
+  appRepositories: 'apps'
 }
 
 /** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
@@ -35,6 +37,7 @@ const PAGES: Array<{ id: string; label: string }> = [
   { id: 'environment', label: 'Variables' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'skills', label: 'Skills' },
+  { id: 'apps', label: 'Apps' },
   { id: 'advanced', label: 'Advanced' }
 ]
 
@@ -103,7 +106,34 @@ export function registerAppTools(server: McpServer, ctx: SettingsToolsContext) {
       return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'notifications', row: 'notify-apps' })}`)
     }
   )
+
+  tool(
+    'set_view_order',
+    "Reorder the installed apps' views (their rows in the sidebar and their tabs in sessions), in every project: the views given come first, in that order, the others follow as they are. get_settings (page apps) lists them in their current order. The user approves it first.",
+    { views: z.array(z.string()).min(1).describe('View ids, in the order wanted') },
+    async ({ views }) => {
+      const all = orderedViews(getSettings())
+      const unknown = views.filter((id) => !all.some((v) => v.view.id === id))
+      if (unknown.length) throw new Error(`No view ${unknown.map((id) => `"${id}"`).join(', ')}. Views: ${all.map(viewLine).join('; ') || 'none'}.`)
+      const ids = [...new Set(views)]
+      const names = ids.map((id) => all.find((v) => v.view.id === id)!.view.name)
+      const change = `Order the app views: ${names.join(', ')}${ids.length < all.length ? ' (the others follow)' : ''}`
+      await write({ tool: 'set_view_order', scope: 'app', change, action: { type: 'app.view.order', views: ids } })
+      return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'apps' })}`)
+    }
+  )
 }
+
+/** Every view, in the order of the sidebar and the session tabs (`viewOrder`, the others after by installation; the renderer's `allViews`). */
+function orderedViews(settings: Settings): Array<{ installation: AppInstallation; view: AppView }> {
+  const views = settings.apps.flatMap((installation) => installation.views.map((view) => ({ installation, view })))
+  const order = settings.viewOrder ?? []
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+  return views.map((v, i) => ({ v, i })).sort((a, b) => rank(a.v.view.id) - rank(b.v.view.id) || a.i - b.i).map(({ v }) => v)
+}
+
+const viewLine = ({ installation, view }: { installation: AppInstallation; view: AppView }) =>
+  `${view.name} (id ${view.id}, app ${installation.name}, ${view.place === 'sidebar' ? 'sidebar' : view.project ? `sessions of ${view.project}` : 'every session'})`
 
 /** The installed apps, one per app id (several installations of an app share its notifications' switches). */
 function installedApps(settings: Settings): AppInstallation[] {
@@ -149,8 +179,11 @@ async function settingsMarkdown(only?: string): Promise<string> {
     const a = appAlerts(settings.notifications, i.app)
     add('notifications', `  - ${i.name} (${i.app}): list ${onOff(a.list)}, banner ${onOff(a.banner)}, sound ${onOff(a.sound)}`)
   }
-  const views = settings.notifications.views
-  add('notifications', `- Saved views: ${views.map((v) => v.name).join(', ') || '(none)'}: USER ONLY, ${NOTIFICATION_ACCESS.views.userOnly} ${settingsLink({ kind: 'page', page: 'notifications' })}`)
+  add('notifications', `- Saved views: ${settings.notifications.views.map((v) => v.name).join(', ') || '(none)'}: USER ONLY, ${NOTIFICATION_ACCESS.views.userOnly} ${settingsLink({ kind: 'page', page: 'notifications' })}`)
+
+  const views = orderedViews(settings)
+  add('apps', `- Views of the installed apps, in order (set_view_order): ${views.length ? '' : '(none)'}`)
+  views.forEach((v, i) => add('apps', `  ${i + 1}. ${viewLine(v)}`))
 
   add('advanced', `- Reset all settings: USER ONLY. ${settingsLink({ kind: 'page', page: 'advanced', row: 'reset' })}`)
   // Straight from access.ts, so a setting marked user-only shows here without more code.
