@@ -1,5 +1,6 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { FeedbackEntry } from '../../../shared/core/feedback'
+import type { ScreenshotMark } from '../../captures/shared'
 
 export type { FeedbackEntry }
 
@@ -34,6 +35,51 @@ export interface FeedbackDiagnostics {
   log: string[]
 }
 
+/**
+ * The OS's leave to record the screen (macOS's Screen Recording): `relaunch` when it was given after Renshi launched,
+ * so it works only once Renshi reopens.
+ */
+export type RecordingAccess = 'granted' | 'denied' | 'relaunch'
+
+/**
+ * The rows of "Include", each on or off: only what is both optional and the user's (the system and the agents are always
+ * sent, like what Sentry adds by itself; the error a report is about goes with it).
+ */
+export interface FeedbackRows {
+  screenshot: boolean
+  recording: boolean
+  /** "Logs": the recent errors and the app log. */
+  activity: boolean
+  chat: boolean
+}
+
+/** A screenshot's last edit (its area and marks), to edit it again. */
+export interface ShotEdit {
+  crop: { x: number; y: number; w: number; h: number }
+  marks: ScreenshotMark[]
+  cssPerPx: number
+}
+
+/**
+ * A draft kept in main across a restart (macOS's Screen Recording leave works only after one): what the user wrote
+ * and chose, and the screenshots. Never the recording (there is none without the leave).
+ */
+export interface KeptDraft {
+  entry: FeedbackEntry
+  error?: string
+  message: string
+  email: string | null
+  shots: { png: Uint8Array; original: string; edit?: ShotEdit }[]
+  rows: FeedbackRows
+  turns: number | 'all'
+}
+
+/** A recording of the window: Renshi's window only, never the rest of the screen; no sound. */
+export interface FeedbackRecording {
+  data: Uint8Array
+  type: 'video/mp4' | 'video/webm'
+}
+
 /** What the user sends. */
 export interface FeedbackReport {
   entry: FeedbackEntry
@@ -41,6 +87,8 @@ export interface FeedbackReport {
   email?: string
   /** Flattened PNGs (marks and blur baked in), none when the Screenshot row is off. Never an editor's source picture. */
   screenshots: Uint8Array[]
+  /** The window as it moved (`recording.mp4`, `.webm` where MP4 cannot be made), when the Recording row is on. */
+  recording?: FeedbackRecording
   /** "Logs": the recent errors and the app log (`errors.txt`, `log.txt`). */
   activity: boolean
   /** The conversation's last `turns` turns (or all), when the row is on. */

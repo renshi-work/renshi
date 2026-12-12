@@ -12,11 +12,13 @@ const shot = (n: number) => ({
   edit: { crop: { x: 0, y: 0, w: 10, h: 10 }, marks: [], cssPerPx: 1 }
 })
 
+const CLIP = { data: new Uint8Array([5]), type: 'video/mp4' as const, url: 'blob:x', ms: 4000 }
+
 const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({ ...newDraft('sidebar'), message: ' It froze ', shots: [shot(1), shot(2)], ...patch })
 
 describe('a feedback draft', () => {
-  it('starts with every row on but Conversation', () => {
-    expect(newDraft('sidebar').rows).toEqual({ screenshot: true, activity: true, chat: false })
+  it('starts with every row on but Recording and Conversation', () => {
+    expect(newDraft('sidebar').rows).toEqual({ screenshot: true, recording: false, activity: true, chat: false })
   })
 
   it('sends only the flattened pictures, never the original or the marks', () => {
@@ -27,7 +29,7 @@ describe('a feedback draft', () => {
   })
 
   it('leaves out the rows that are off, never the error it is about', () => {
-    const d = draft({ error: 'boom', rows: { screenshot: false, activity: false, chat: false } })
+    const d = draft({ error: 'boom', clip: CLIP, rows: { screenshot: false, recording: false, activity: false, chat: false } })
     expect(reportOf(d, ' ana@example.com ', CHAT)).toEqual({
       entry: 'sidebar',
       message: 'It froze',
@@ -36,6 +38,13 @@ describe('a feedback draft', () => {
       activity: false,
       error: 'boom'
     })
+  })
+
+  it('sends of the recording only its bytes and type, when its row is on', () => {
+    const rows = { ...newDraft('sidebar').rows, recording: true }
+    expect(reportOf(draft({ clip: CLIP, rows }), '', null).recording).toEqual({ data: CLIP.data, type: 'video/mp4' })
+    expect(reportOf(draft({ clip: CLIP }), '', null)).not.toHaveProperty('recording')
+    expect(reportOf(draft({ rows }), '', null)).not.toHaveProperty('recording')
   })
 
   it('sends the chat only when its row is on and a chat is on screen', () => {

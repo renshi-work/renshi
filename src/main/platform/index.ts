@@ -33,6 +33,17 @@ function run(cmd: string, args: string[], timeout: number): Promise<{ ok: boolea
   })
 }
 
+/**
+ * Whether the screen may be recorded by a process of this app started now. macOS gives a running app the answer it
+ * had at launch until it is reopened, so a new process (`osascript`, counted as this app's) asks instead. Elsewhere true.
+ */
+export async function screenRecordingAllowedNow(): Promise<boolean> {
+  if (!isMac) return true
+  const script = 'ObjC.import("CoreGraphics"); ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []]); $.CGPreflightScreenCaptureAccess()'
+  const { ok, out } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], 5_000)
+  return ok && out.trim() === 'true'
+}
+
 // ---- PATH ----------------------------------------------------------------------
 
 /**

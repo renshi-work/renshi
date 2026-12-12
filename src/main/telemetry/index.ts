@@ -221,18 +221,21 @@ function inFeedbackTrace(trace: FeedbackEvent['trace'], capture: () => string): 
 }
 
 /**
- * Sends user feedback to Sentry (`captureFeedback`) and waits up to 5 s for Sentry's answer to it: `queued` when none
- * came (offline, or the server unreachable: Sentry's offline store keeps it and sends it later). A refusal (4xx/5xx)
- * throws. `ref` is the event id's first 8 characters. Refuses when Sentry is off.
+ * Sends user feedback to Sentry (`captureFeedback`) and waits for Sentry's answer to it (5 s, and 1 s more per MB
+ * attached, a recording's upload, up to a minute): `queued` when none came (offline, or the server unreachable:
+ * Sentry's offline store keeps it and sends it later). A refusal (4xx/5xx) throws. `ref` is the event id's first 8
+ * characters. Refuses when Sentry is off.
  */
 export async function sendFeedback(feedback: FeedbackEvent): Promise<{ ref: string; queued: boolean }> {
   const client = Sentry.getClient()
   if (!sentryOn() || !client) throw new Error('This build of Renshi cannot send feedback.')
   let id = ''
   let stop = () => {}
+  const bytes = feedback.attachments.reduce((sum, a) => sum + (typeof a.data === 'string' ? a.data.length : a.data.byteLength), 0)
+  const wait = Math.min(60_000, 5000 + Math.ceil(bytes / 1_000_000) * 1000)
   // The offline transport answers a queued envelope with no status: only a status says it arrived.
   const answer = new Promise<number | null>((resolve) => {
-    const timer = setTimeout(() => resolve(null), 5000)
+    const timer = setTimeout(() => resolve(null), wait)
     const off = client.on('afterSendEvent', (event, response) => {
       if (!id || event.event_id !== id) return
       clearTimeout(timer)

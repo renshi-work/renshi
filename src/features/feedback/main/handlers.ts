@@ -7,6 +7,8 @@ import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns } from './chat-text'
 import { chatTrace, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
+import { keptDrafts } from './kept-draft'
+import { MAX_RECORDING_BYTES, prepareRecording, recordingAccess, type RecordingHost } from './recording'
 
 /** One file sent with the feedback. */
 export interface FeedbackAttachment {
@@ -34,6 +36,10 @@ export const MAX_SCREENSHOTS = 5
 export interface FeedbackHandlersDeps {
   capture: CaptureHost
   diagnostics: DiagnosticsHost
+  /** The OS's leave to record the screen, and the window's grant to record itself. */
+  recording: RecordingHost
+  /** Where a draft waits for Renshi to reopen (`keptDrafts`), in the data folder. */
+  keptDraftFile: string
   /** An open chat's transcript (throws when the chat is closed or gone). */
   chatItems(chatId: ChatId): TranscriptItem[]
   /** The agent an open chat runs on, by name, and its model when set. */
@@ -76,9 +82,12 @@ export function feedbackAttachments(report: FeedbackReport, diagnostics: Feedbac
   const files: FeedbackAttachment[] = report.screenshots
     .slice(0, MAX_SCREENSHOTS)
     .map((png, i) => ({ filename: `screenshot-${i + 1}.png`, data: png, contentType: 'image/png' }))
-  if (report.activity) {
-    files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
-    files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
+  // Logs: each file only when it holds something, as the dialog shows it.
+  if (report.activity && diagnostics.errors.length) files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
+  if (report.activity && diagnostics.log.length) files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
+  if (report.recording) {
+    const { data, type } = report.recording
+    files.push({ filename: `recording.${type === 'video/webm' ? 'webm' : 'mp4'}`, data, contentType: type })
   }
   if (chat) files.push({ filename: 'chat.md', data: chat, contentType: 'text/markdown' })
   if (report.error) files.push({ filename: 'error.txt', data: report.error, contentType: 'text/plain' })
@@ -89,6 +98,7 @@ export function feedbackAttachments(report: FeedbackReport, diagnostics: Feedbac
 export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackCalls> {
   // What the dialog showed is what goes: the diagnostics last read for it, not ones read again at Send.
   let shown: FeedbackDiagnostics | null = null
+  const kept = keptDrafts(deps.keptDraftFile)
   return {
     captureWindow: () => captureWindow(deps.capture),
     async diagnostics() {
@@ -96,10 +106,17 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
       return shown
     },
     chatTurns: (chatId, last) => chatTurnsText(deps, chatId, last),
+    prepareRecording: () => prepareRecording(deps.recording),
+    recordingAccess: () => recordingAccess(deps.recording),
+    relaunch: () => deps.recording.relaunch(),
+    keepDraft: (draft) => kept.keep(draft),
+    takeKeptDraft: () => kept.take(),
+    openRecordingSettings: () => deps.recording.openSettings(),
     async send(report) {
       // Sentry needs words: a report about an error may come without any, the error goes with it.
       const message = report.message?.trim() || (report.error ? '(No message: see error.txt.)' : '')
       if (!message) throw new Error('Write what happened first.')
+      if (report.recording && report.recording.data.byteLength > MAX_RECORDING_BYTES) throw new Error('The recording is too large to send. Record a shorter one.')
       const diagnostics = shown ?? (await readDiagnostics(deps.diagnostics))
       const chat = report.chat ? conversation(deps, report.chat, Date.now()) : null
       const email = report.email?.trim() || undefined
@@ -115,6 +132,7 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
       deps.track('feedback_sent', {
         entry: report.entry,
         screenshots: Math.min(report.screenshots.length, MAX_SCREENSHOTS),
+        recording: !!report.recording,
         chat_turns: !report.chat ? 0 : report.chat.turns === 'all' ? -1 : report.chat.turns,
         activity: report.activity,
         error: !!report.error,

@@ -1,7 +1,9 @@
-import type { ScreenshotMark } from '../../captures/shared'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FeedbackEntry, FeedbackReport } from '../shared'
+import type { FeedbackEntry, FeedbackReport, FeedbackRows, KeptDraft, ShotEdit } from '../shared'
 import { createStore, useStore } from '@/lib/store'
+import type { Clip } from './recording'
+
+export type { FeedbackRows }
 
 /** A screenshot of the draft: the picture sent (`png`, marks and blur baked in) and what re-editing starts from. */
 export interface Shot {
@@ -12,18 +14,7 @@ export interface Shot {
   /** The picture as captured (a data URL): the editor opens on it again, it is never sent. */
   original: string
   /** The area and marks of the last edit, to edit again. */
-  edit?: { crop: { x: number; y: number; w: number; h: number }; marks: ScreenshotMark[]; cssPerPx: number }
-}
-
-/**
- * The rows of "Include", each on or off: only what is both optional and the user's (the system and the agents are always
- * sent, like what Sentry adds by itself; the error a report is about goes with it).
- */
-export interface FeedbackRows {
-  screenshot: boolean
-  /** "Logs": the recent errors and the app log. */
-  activity: boolean
-  chat: boolean
+  edit?: ShotEdit
 }
 
 export interface FeedbackDraft {
@@ -36,6 +27,13 @@ export interface FeedbackDraft {
   /** Null until the user types: the dialog shows the saved address. */
   email: string | null
   shots: Shot[]
+  /** The recording of the window, at most one. */
+  clip: Clip | null
+  /**
+   * Why the last Start recording did not record: macOS's leave missing (`permission`), given since launch so Renshi
+   * must restart (`relaunch`), or what failed.
+   */
+  recordProblem: 'permission' | 'relaunch' | string | null
   rows: FeedbackRows
   /** How many of the chat's last turns "Conversation" sends. */
   turns: number | 'all'
@@ -43,24 +41,30 @@ export interface FeedbackDraft {
 
 /**
  * Where Send feedback is: `capturing` (the window being captured, nothing of ours on screen), `form` / `preview` (the
- * dialog), `taking` (the dialog stepped aside, the capture bar up: Take another), `editing` (a screenshot in the editor).
+ * dialog), `taking` (the dialog stepped aside, the capture bar up: Take another), `recording` (the dialog stepped aside,
+ * the window recorded, the bar's Stop up), `editing` (a screenshot in the editor).
  */
-export type FeedbackPhase = 'closed' | 'capturing' | 'form' | 'preview' | 'taking' | 'editing'
+export type FeedbackPhase = 'closed' | 'capturing' | 'form' | 'preview' | 'taking' | 'recording' | 'editing'
 
 export interface FeedbackState {
   phase: FeedbackPhase
   draft: FeedbackDraft | null
   /** The shot in the editor. */
   editing: string | null
+  /** When the recording on now started (`performance.now()`), for the bar's time; null before it has. */
+  recordingSince: number | null
 }
 
-export const feedbackStore = createStore<FeedbackState>({ phase: 'closed', draft: null, editing: null })
+export const feedbackStore = createStore<FeedbackState>({ phase: 'closed', draft: null, editing: null, recordingSince: null })
 
 export const useFeedback = <T>(select: (state: FeedbackState) => T): T => useStore(feedbackStore, select)
 
 let nextDraft = 1
 
-/** A fresh draft: every row on but "Conversation" (an opt-in: it holds the user's messages). */
+/**
+ * A fresh draft: every row on but "Recording" (an opt-in: ticked, it offers Start recording) and "Conversation" (an
+ * opt-in: it holds the user's messages).
+ */
 export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
   return {
     id: nextDraft++,
@@ -69,7 +73,9 @@ export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
     message: '',
     email: null,
     shots: [],
-    rows: { screenshot: true, activity: true, chat: false },
+    clip: null,
+    recordProblem: null,
+    rows: { screenshot: true, recording: false, activity: true, chat: false },
     turns: 1
   }
 }
@@ -85,8 +91,8 @@ export const setPhase = (phase: FeedbackPhase, editing: string | null = null) =>
 export const canSend = (draft: FeedbackDraft) => !!draft.message.trim() || !!draft.error
 
 /**
- * What goes to main: only the rows that are on, and of each screenshot only its flattened picture (never `original`
- * or the marks). "Conversation" only with a chat on screen; the error always.
+ * What goes to main: only the rows that are on, of each screenshot only its flattened picture (never `original`
+ * or the marks), of the recording only its bytes. "Conversation" only with a chat on screen; the error always.
  */
 export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | null): FeedbackReport {
   const { rows } = draft
@@ -95,8 +101,22 @@ export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | n
     message: draft.message.trim(),
     ...(email.trim() ? { email: email.trim() } : {}),
     screenshots: rows.screenshot ? draft.shots.map((s) => s.png) : [],
+    ...(rows.recording && draft.clip ? { recording: { data: draft.clip.data, type: draft.clip.type } } : {}),
     activity: rows.activity,
     ...(rows.chat && chatId ? { chat: { chatId, turns: draft.turns } } : {}),
     ...(draft.error ? { error: draft.error } : {})
+  }
+}
+
+/** What is kept across a restart (`keepDraft`): the user's words and choices, the screenshots; not the recording. */
+export function keptOf(draft: FeedbackDraft): KeptDraft {
+  return {
+    entry: draft.entry,
+    ...(draft.error ? { error: draft.error } : {}),
+    message: draft.message,
+    email: draft.email,
+    shots: draft.shots.map((s) => ({ png: s.png, original: s.original, ...(s.edit ? { edit: s.edit } : {}) })),
+    rows: draft.rows,
+    turns: draft.turns
   }
 }

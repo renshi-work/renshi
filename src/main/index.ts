@@ -3,14 +3,14 @@ import { launchBlocked, quitIfLegacyAppOpen } from './shell/app-identity'
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, nativeImage, nativeTheme, protocol, shell, systemPreferences, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
 import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
-import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
+import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
 import { contractServer, emitter, type EventSender } from './ipc/contract'
 import { chatsHandlers } from './ipc/chats'
 import { projectsHandlers } from './ipc/projects'
@@ -25,7 +25,7 @@ import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
 import { testsHandlers } from '../features/tests/main'
 import { findingsHandlers } from '../features/findings/main'
-import { feedbackHandlers } from '../features/feedback/main'
+import { feedbackHandlers, recordingGate, type ScreenAccess } from '../features/feedback/main'
 import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
@@ -203,6 +203,16 @@ function titleBarOverlay() {
   return { color: '#00000000', symbolColor: darkTheme() ? WINDOW_FOREGROUND.dark : WINDOW_FOREGROUND.light, height: 44 }
 }
 
+/** Send feedback's one-time grant for the window to record itself (`prepareRecording` arms it). */
+const windowRecording = recordingGate()
+
+/** The OS's leave to record the screen: only macOS asks (Screen & System Audio Recording). */
+function screenAccess(): ScreenAccess {
+  if (!isMac) return 'granted'
+  const status = systemPreferences.getMediaAccessStatus('screen')
+  return status === 'granted' || status === 'not-determined' ? status : 'denied'
+}
+
 async function createWindow() {
   const win = new BrowserWindow({
     width: 1480,
@@ -236,6 +246,13 @@ async function createWindow() {
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   guardAppFrames(win.webContents)
+  // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
+  // other request to record the screen (an app's frame, any page) is refused, as with no handler.
+  win.webContents.session.setDisplayMediaRequestHandler((request, callback) => {
+    const main = win.webContents.mainFrame
+    const own = request.frame?.processId === main.processId && request.frame.routingId === main.routingId
+    callback(own && request.videoRequested && windowRecording.take() ? { video: { id: win.getMediaSourceId(), name: 'Renshi' } } : null)
+  })
 
   win.once('ready-to-show', () => win.show())
 
@@ -626,6 +643,22 @@ function registerIpc() {
         errors: () => appLog.recentErrors(),
         log: () => appLog.recentLines()
       },
+      recording: {
+        access: screenAccess,
+        // Listing the windows is what makes macOS show its prompt (once) and list Renshi in System Settings.
+        ask: async () => {
+          await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }).catch(() => [])
+          return screenAccess()
+        },
+        grantedOnRelaunch: screenRecordingAllowedNow,
+        openSettings: () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'),
+        relaunch: async () => {
+          app.relaunch()
+          app.quit()
+        },
+        arm: () => windowRecording.arm()
+      },
+      keptDraftFile: join(app.getPath('userData'), 'feedback-draft.bin'),
       chatItems: (chatId) => sessions().chat(chatId).items,
       chatAgent: (chatId) => {
         const { provider, model } = sessions().chat(chatId).meta

@@ -1,13 +1,22 @@
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
 import type { FeedbackReport } from '../shared'
 import { feedbackAttachments, feedbackHandlers, type FeedbackHandlersDeps } from './handlers'
+import { ARM_MS, MAX_RECORDING_BYTES, recordingGate, type RecordingHost } from './recording'
 
 const CHAT = 'c1' as ChatId
 
 const items = (...kinds: Array<'user' | 'assistant'>): TranscriptItem[] =>
   kinds.map((kind, i) => ({ id: `i${i}`, kind, text: `${kind} ${i}`, ts: i }) as unknown as TranscriptItem)
+
+/** A recording host with the OS's leave. */
+function host(): RecordingHost {
+  return { access: () => 'granted', ask: async () => 'granted', grantedOnRelaunch: async () => false, openSettings: vi.fn(async () => {}), relaunch: vi.fn(async () => {}), arm: vi.fn() }
+}
 
 function setup(patch: Partial<FeedbackHandlersDeps> = {}) {
   let logged = ['line one']
@@ -34,6 +43,8 @@ function setup(patch: Partial<FeedbackHandlersDeps> = {}) {
       errors: () => [{ at: 0, source: 'main', message: 'boom', eventId: 'e1' }],
       log: () => logged
     },
+    recording: host(),
+    keptDraftFile: join(tmpdir(), `renshi-feedback-${randomUUID()}.bin`),
     chatItems: (id) => {
       if (id !== CHAT) throw new Error('That chat is not open.')
       return items('user', 'assistant', 'user', 'assistant', 'user', 'assistant')
@@ -100,6 +111,7 @@ describe('feedback handlers', () => {
     expect(deps.track).toHaveBeenCalledWith('feedback_sent', {
       entry: 'sidebar',
       screenshots: 1,
+      recording: false,
       chat_turns: 1,
       activity: true,
       error: true,
@@ -147,6 +159,58 @@ describe('feedback handlers', () => {
     await expect(handlers.send(REPORT)).rejects.toThrow('cannot send feedback')
     expect(deps.track).not.toHaveBeenCalled()
   })
+
+  it('sends a recording as recording.mp4 and counts it', async () => {
+    const { handlers, deps } = setup()
+    await handlers.send({ ...REPORT, recording: { data: new Uint8Array([7]), type: 'video/mp4' } })
+    const sent = vi.mocked(deps.send).mock.calls[0][0]
+    expect(sent.attachments.find((a) => a.filename === 'recording.mp4')).toEqual({ filename: 'recording.mp4', data: new Uint8Array([7]), contentType: 'video/mp4' })
+    expect(vi.mocked(deps.track).mock.calls[0][1]).toMatchObject({ recording: true })
+  })
+
+  it('refuses a recording too large to send', async () => {
+    const { handlers, deps } = setup()
+    const data = { byteLength: MAX_RECORDING_BYTES + 1 } as Uint8Array
+    await expect(handlers.send({ ...REPORT, recording: { data, type: 'video/webm' } })).rejects.toThrow('too large')
+    expect(deps.send).not.toHaveBeenCalled()
+  })
+
+  it('arms the recording only with the OS’s leave, asking once when never asked', async () => {
+    const granted = setup()
+    expect(await granted.handlers.prepareRecording()).toBe('granted')
+    expect(granted.deps.recording.arm).toHaveBeenCalledOnce()
+
+    const ask = vi.fn(async () => 'denied' as const)
+    const asked = setup({ recording: { ...host(), access: () => 'not-determined', ask } })
+    expect(await asked.handlers.prepareRecording()).toBe('denied')
+    expect(ask).toHaveBeenCalledOnce()
+    expect(asked.deps.recording.arm).not.toHaveBeenCalled()
+  })
+
+  it('says to relaunch when the leave was given since launch, and arms nothing', async () => {
+    const given = setup({ recording: { ...host(), access: () => 'denied', grantedOnRelaunch: async () => true } })
+    expect(await given.handlers.prepareRecording()).toBe('relaunch')
+    expect(await given.handlers.recordingAccess()).toBe('relaunch')
+    expect(given.deps.recording.arm).not.toHaveBeenCalled()
+
+    const refused = setup({ recording: { ...host(), access: () => 'denied' } })
+    expect(await refused.handlers.recordingAccess()).toBe('denied')
+  })
+})
+
+describe('recordingGate', () => {
+  it('grants one request, within ARM_MS of Record', () => {
+    let now = 0
+    const gate = recordingGate(() => now)
+    expect(gate.take()).toBe(false)
+    gate.arm()
+    now = ARM_MS
+    expect(gate.take()).toBe(true)
+    expect(gate.take()).toBe(false)
+    gate.arm()
+    now += ARM_MS + 1
+    expect(gate.take()).toBe(false)
+  })
 })
 
 describe('feedbackAttachments', () => {
@@ -156,12 +220,15 @@ describe('feedbackAttachments', () => {
     expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: false }, diagnostics, null)).toEqual([])
   })
 
-  it('sends the errors and the log together, as Logs', () => {
-    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, diagnostics, null)
+  it('sends the errors and the log as Logs, each only when it holds something', () => {
+    const logs = { ...diagnostics, errors: [{ at: 0, source: 'main', message: 'boom' }], log: ['started'] }
+    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, logs, null)
     expect(files.map((f) => [f.filename, f.data])).toEqual([
-      ['errors.txt', 'No errors'],
-      ['log.txt', 'Nothing logged']
+      ['errors.txt', '1970-01-01T00:00:00.000Z main\nboom'],
+      ['log.txt', 'started']
     ])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, { ...logs, errors: [] }, null).map((f) => f.filename)).toEqual(['log.txt'])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, diagnostics, null)).toEqual([])
   })
 
   it('always sends the error it was opened from', () => {

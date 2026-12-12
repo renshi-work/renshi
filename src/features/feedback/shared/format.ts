@@ -32,9 +32,9 @@ export function agentTags(d: FeedbackDiagnostics): Record<string, string> {
   return Object.fromEntries(d.agents.map((a) => [`agent.${a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, a.version ?? 'installed']))
 }
 
-/** "Logs"'s one line: "App logs (120), Errors (2). Folder names are hidden." */
-export function activityLine(d: FeedbackDiagnostics): string {
-  return `App logs (${d.log.length}), Errors (${d.errors.length}). Folder names are hidden.`
+/** "Logs" holds something to send: the app log or an error (an empty one is neither shown nor sent). */
+export function hasLogs(d: FeedbackDiagnostics): boolean {
+  return d.log.length > 0 || d.errors.length > 0
 }
 
 export function errorsText(errors: RecentError[]): string {

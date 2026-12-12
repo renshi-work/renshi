@@ -1,8 +1,8 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeftIcon, CameraIcon, EyeIcon, ImageOffIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
+import { ArrowLeftIcon, CameraIcon, CheckIcon, CircleCheckIcon, CopyIcon, EyeIcon, FileXIcon, ImageOffIcon, MinusIcon, PencilIcon, PlayIcon, PlusIcon, RefreshCwIcon, ScrollTextIcon, Trash2Icon, TriangleAlertIcon, VideoIcon, VideoOffIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
-import { activityLine, alwaysSentText, chatTraceNote, errorsText, logLinesText, turnsLabel, type FeedbackDiagnostics } from '../shared'
+import { alwaysSentText, chatTraceNote, errorsText, hasLogs, logLinesText, turnsLabel, type FeedbackDiagnostics } from '../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
@@ -19,7 +19,8 @@ import { ariaShortcut } from '@/lib/shortcuts'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { feedbackClient } from './client'
 import { canSend, reportOf, setPhase, updateDraft, useFeedback, type FeedbackDraft, type FeedbackRows, type Shot } from './feedback-store'
-import { closeFeedback, editShot, MAX_SHOTS, removeShot, takeAnother } from './flow'
+import { closeFeedback, editShot, keepDraft, MAX_SHOTS, recheckRecordingAccess, removeClip, removeShot, restartForRecording, startRecording, takeAnother } from './flow'
+import { clipTime, type Clip } from './recording'
 import { Eye, ItemRow, SentText } from './ItemRow'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -182,6 +183,8 @@ function Form({
 }) {
   const { rows } = draft
   const reading = 'Reading…'
+  // The tiles only when there is something to show: without, the row says so in one line.
+  const logs = diagnostics && hasLogs(diagnostics) ? diagnostics : null
   return (
     <FieldGroup className="gap-4">
       {draft.error && <ReportedError error={draft.error} />}
@@ -207,18 +210,30 @@ function Form({
             on={rows.screenshot}
             onChange={(on) => setRow('screenshot', on)}
             value={null}
-            off={<NoShot />}
+            off={<Absent icon={<ImageOffIcon className="size-4" />}>No screenshot</Absent>}
           >
             <Shots shots={draft.shots} />
+          </ItemRow>
+          <ItemRow
+            id="recording"
+            label="Recording"
+            on={rows.recording}
+            onChange={(on) => setRow('recording', on)}
+            value={null}
+            off={<Absent icon={<VideoOffIcon className="size-4" />}>No recording</Absent>}
+          >
+            <Recording clip={draft.clip} problem={draft.recordProblem} />
           </ItemRow>
           <ItemRow
             id="activity"
             label="Logs"
             on={rows.activity}
             onChange={(on) => setRow('activity', on)}
-            value={diagnostics ? activityLine(diagnostics) : reading}
-            content={diagnostics && (() => <ActivityText diagnostics={diagnostics} />)}
-          />
+            value={diagnostics ? 'Nothing logged, no errors' : reading}
+            off={logs && <Absent icon={<FileXIcon className="size-4" />}>No logs</Absent>}
+          >
+            {logs && <Logs diagnostics={logs} />}
+          </ItemRow>
           {chat && (
             <ItemRow
               id="chat"
@@ -266,18 +281,107 @@ function ReportedError({ error }: { error: string }) {
   )
 }
 
-/** "Logs" as sent: the errors, then the app log. */
-function ActivityText({ diagnostics }: { diagnostics: FeedbackDiagnostics }) {
+interface LogPart {
+  key: 'log' | 'errors'
+  label: string
+  count: string
+  icon: ReactNode
+  /** What is sent, and copied. */
+  text: string
+  /** The numbered entries of the viewer: a log line or an error (a long one wraps under its number). */
+  entries: string[]
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** What "Logs" sends, each part only when it holds something (main sends the same): the app log, then the errors. */
+function logParts({ log, errors }: FeedbackDiagnostics): LogPart[] {
+  const parts: LogPart[] = []
+  if (log.length)
+    parts.push({ key: 'log', label: 'App logs', count: plural(log.length, 'line'), icon: <ScrollTextIcon />, text: logLinesText(log), entries: log })
+  if (errors.length)
+    parts.push({ key: 'errors', label: 'Errors', count: plural(errors.length, 'error'), icon: <TriangleAlertIcon />, text: errorsText(errors), entries: errors.map((e) => errorsText([e])) })
+  return parts
+}
+
+/** The Logs row, on: a tile for the app log and one for the errors, those that hold something; a press shows it as sent. */
+function Logs({ diagnostics }: { diagnostics: FeedbackDiagnostics }) {
+  const [seeing, setSeeing] = useState<LogPart['key'] | null>(null)
+  const parts = logParts(diagnostics)
+  const seen = parts.find((p) => p.key === seeing)
+  return (
+    <div className="flex gap-2">
+      {parts.map((p) => (
+        <Button
+          key={p.key}
+          variant="outline"
+          className={cn(SHOT, 'flex-col gap-1 text-xs')}
+          aria-label={`See ${p.label.toLowerCase()}: ${p.count}`}
+          onClick={() => setSeeing(p.key)}
+        >
+          {p.icon}
+          {p.label}
+          <span className="text-2xs font-normal text-muted-foreground tabular-nums">{p.count}</span>
+        </Button>
+      ))}
+      <Dialog open={!!seen} onOpenChange={(o) => !o && setSeeing(null)}>
+        <DialogContent className="flex max-h-[calc(100vh-4rem)] flex-col sm:max-w-3xl">
+          {/* Copy at the right, clear of the close button. */}
+          <DialogHeader className="flex-row items-center gap-2 pr-8">
+            <DialogTitle className="flex-1">{seen ? `${seen.label} (${seen.count})` : 'Logs'}</DialogTitle>
+            <DialogDescription className="sr-only">The log as it will be sent.</DialogDescription>
+            {seen && <CopyButton text={seen.text} />}
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted/40 p-3">{seen && <NumberedText part={seen} />}</div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+/** A log part's entries, each under its number (so a wrapped line still counts as one): the counts on its tile. */
+function NumberedText({ part }: { part: LogPart }) {
+  return (
+    <ol className={cn('grid grid-cols-[auto_1fr] gap-x-3 font-mono text-xs', part.key === 'errors' ? 'gap-y-3' : 'gap-y-0.5')}>
+      {part.entries.map((entry, i) => (
+        <li key={i} className="contents">
+          <span className="text-right text-muted-foreground tabular-nums select-none">{i + 1}</span>
+          <span className="min-w-0 wrap-break-word whitespace-pre-wrap">{entry}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Copies `text`; "Copied" for a moment after. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () =>
+    report(
+      navigator.clipboard.writeText(text).then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }),
+      'Could not copy'
+    )
+  return (
+    <Button variant="outline" size="sm" onClick={copy}>
+      {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+      {copied ? 'Copied' : 'Copy'}
+    </Button>
+  )
+}
+
+/** "Logs" as sent, in Preview: each part that holds something, under its name. */
+function LogsText({ diagnostics }: { diagnostics: FeedbackDiagnostics }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <div className="text-xs font-medium">Errors ({diagnostics.errors.length})</div>
-        <SentText text={errorsText(diagnostics.errors)} />
-      </div>
-      <div className="flex flex-col gap-1">
-        <div className="text-xs font-medium">App log ({diagnostics.log.length} line{diagnostics.log.length === 1 ? '' : 's'})</div>
-        <SentText text={logLinesText(diagnostics.log)} />
-      </div>
+      {logParts(diagnostics).map((p) => (
+        <div key={p.key} className="flex flex-col gap-1">
+          <div className="text-xs font-medium">{`${p.label} (${p.count})`}</div>
+          <SentText text={p.text} />
+        </div>
+      ))}
     </div>
   )
 }
@@ -315,7 +419,7 @@ function Shots({ shots }: { shots: Shot[] }) {
       ))}
       {shots.length < MAX_SHOTS && (
         <Button variant="outline" className={cn(SHOT, 'flex-col gap-1 text-xs')} onClick={takeAnother}>
-          <CameraIcon />
+          {shots.length ? <PlusIcon /> : <CameraIcon />}
           {shots.length ? 'Take another' : 'Take a screenshot'}
         </Button>
       )}
@@ -332,13 +436,133 @@ function Shots({ shots }: { shots: Shot[] }) {
   )
 }
 
-/** The Screenshot row while off: a thumbnail's place, so the row keeps its height. */
-function NoShot() {
+/** A row with pictures, while off: a thumbnail's place, so the row keeps its height. */
+function Absent({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <div className={cn(SHOT, 'flex flex-col items-center justify-center gap-1 rounded-md border border-dashed text-xs text-muted-foreground')}>
-      <ImageOffIcon className="size-4" />
-      No screenshot
+      {icon}
+      {children}
     </div>
+  )
+}
+
+/**
+ * The Recording row, on: Start recording (the dialog steps aside, `startRecording`), or the clip's thumbnail (a press
+ * plays it; Play and Remove on it) and Record again (a tile like Take another: it replaces the clip); beside them why
+ * the last one did not record (without macOS's leave, `AccessSteps` in place of the tile).
+ */
+function Recording({ clip, problem }: { clip: Clip | null; problem: string | null }) {
+  const [playing, setPlaying] = useState(false)
+  const blocked = problem === 'permission' || problem === 'relaunch'
+  // Off to System Settings: the draft is kept (turning the leave on may quit Renshi). Back: the leave may be on.
+  useEffect(() => {
+    if (!blocked) return
+    const keep = () => report(keepDraft(), 'Could not keep the report for a restart')
+    const recheck = () => void recheckRecordingAccess()
+    window.addEventListener('blur', keep)
+    window.addEventListener('focus', recheck)
+    return () => {
+      window.removeEventListener('blur', keep)
+      window.removeEventListener('focus', recheck)
+    }
+  }, [blocked])
+  // Start recording cannot work yet: the steps take its place.
+  if (blocked && !clip) return <AccessSteps allowed={problem === 'relaunch'} />
+  const again = !!clip
+  return (
+    <div className="flex flex-col gap-2">
+      {/* The screenshots' gap: Record again lines up with Take another. */}
+      <div className="flex items-start gap-2">
+        {clip && (
+          <div className={cn('group/shot relative shrink-0', SHOT)}>
+            <button
+              type="button"
+              className="size-full overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Play the recording"
+              onClick={() => setPlaying(true)}
+            >
+              {/* #t: the picture a little in, not the first (often blank) frame. */}
+              <video src={`${clip.url}#t=0.5`} muted preload="metadata" className="pointer-events-none size-full object-cover object-top" />
+            </button>
+            <span className="pointer-events-none absolute bottom-1 left-1 rounded-sm bg-background/80 px-1 text-2xs tabular-nums">{clipTime(clip.ms)}</span>
+            <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-focus-within/shot:opacity-100 group-hover/shot:opacity-100">
+              <Button variant="secondary" size="icon-xs" aria-label="Play the recording" tabIndex={-1} onClick={() => setPlaying(true)}>
+                <PlayIcon />
+              </Button>
+              <Button variant="secondary" size="icon-xs" aria-label="Remove the recording" onClick={removeClip}>
+                <Trash2Icon />
+              </Button>
+            </div>
+            <Dialog open={playing} onOpenChange={setPlaying}>
+              <DialogContent className="sm:max-w-5xl">
+                <DialogHeader>
+                  <DialogTitle>Recording</DialogTitle>
+                  <DialogDescription className="sr-only">The video as it will be sent.</DialogDescription>
+                </DialogHeader>
+                <video src={clip.url} controls autoPlay className="max-h-[calc(100vh-10rem)] w-full rounded-md border bg-muted" />
+              </DialogContent>
+            </Dialog>
+          </div>
+        )}
+        {!blocked && (
+          <Button variant="outline" className={cn(SHOT, 'shrink-0 flex-col gap-1 text-xs')} onClick={() => void startRecording()}>
+            {again ? <RefreshCwIcon /> : <VideoIcon />}
+            {again ? 'Record again' : 'Start recording'}
+          </Button>
+        )}
+        {problem && !blocked && <span className="min-w-0 pt-0.5 text-xs text-destructive">{problem}</span>}
+      </div>
+      {/* Record again without macOS's leave: the steps under the clip. */}
+      {blocked && <AccessSteps allowed={problem === 'relaunch'} />}
+    </div>
+  )
+}
+
+/**
+ * Without macOS's Screen Recording leave, in place of Start recording: the two steps it takes, the next one's button
+ * the primary. `allowed`: the leave is on (a new process sees it), only the restart is left; the draft is kept for it.
+ */
+function AccessSteps({ allowed }: { allowed: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5 text-xs">
+      <span className="text-muted-foreground">To record, Renshi needs Screen Recording permission:</span>
+      <ol className="grid grid-cols-[auto_auto_auto] items-center justify-start gap-x-2 gap-y-1.5">
+        <AccessStep n={1} done={allowed} label="Turn it on for Renshi">
+          {!allowed && (
+            <Button size="xs" onClick={() => report(feedbackClient.openRecordingSettings(), 'Could not open System Settings')}>
+              Open System Settings
+            </Button>
+          )}
+        </AccessStep>
+        <AccessStep
+          n={2}
+          label={
+            <>
+              Restart Renshi <span className="text-muted-foreground">(your report is kept)</span>
+            </>
+          }
+        >
+          <Button size="xs" variant={allowed ? 'default' : 'outline'} onClick={() => report(restartForRecording(), 'Could not restart Renshi')}>
+            Restart
+          </Button>
+        </AccessStep>
+      </ol>
+    </div>
+  )
+}
+
+/** One step: its number (a check once done), what to do, and its button in the column of buttons. */
+function AccessStep({ n, done = false, label, children }: { n: number; done?: boolean; label: ReactNode; children: ReactNode }) {
+  return (
+    <li className="contents">
+      {done ? (
+        <CircleCheckIcon className="size-4 text-success" aria-label="Done" />
+      ) : (
+        <span className="flex size-4 items-center justify-center rounded-full border text-2xs tabular-nums">{n}</span>
+      )}
+      <span className={cn(done && 'text-muted-foreground line-through')}>{label}</span>
+      <span className="flex h-6 items-center">{children}</span>
+    </li>
   )
 }
 
@@ -423,7 +647,9 @@ function Preview({
   const sections: Array<{ title: string; body: ReactNode }> = []
   if (draft.error) sections.push({ title: 'The error you’re reporting', body: <SentText text={draft.error} /> })
   if (rows.screenshot && draft.shots.length) sections.push({ title: draft.shots.length > 1 ? 'Screenshots' : 'Screenshot', body: <ShotPictures shots={draft.shots} /> })
-  if (rows.activity && diagnostics) sections.push({ title: 'Logs', body: <ActivityText diagnostics={diagnostics} /> })
+  if (rows.recording && draft.clip)
+    sections.push({ title: `Recording (${clipTime(draft.clip.ms)})`, body: <video src={draft.clip.url} controls className="w-full rounded-md" /> })
+  if (rows.activity && diagnostics && hasLogs(diagnostics)) sections.push({ title: 'Logs', body: <LogsText diagnostics={diagnostics} /> })
   if (rows.chat && chat) sections.push({ title: `Conversation: ${turnsLabel(draft.turns, chat.total).toLowerCase()}`, body: <ChatText chatId={chat.id} turns={draft.turns} /> })
   if (diagnostics) sections.push({ title: 'Always sent', body: <SentText text={alwaysSentText(diagnostics, name)} /> })
   return (

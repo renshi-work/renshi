@@ -23,5 +23,7 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
   `<name>.corrupt-<time>` (newest 3 kept) and `setCorruptListener` hears of it (main's `index.ts` names those found
   at launch, notifications.json included, in one dialog); `cache: true` only logs.
 - Claude Code on Windows needs `CLAUDE_CODE_GIT_BASH_PATH` (`gitBashPath`).
+- macOS's Screen Recording leave: `screenRecordingAllowedNow` asks from a new `osascript` (the app's own answer
+  stays as it was at launch).
 - The agents' SDKs spawn without a shell, so the agents feature resolves each npm shim itself
   (`src/features/agents/main/CLAUDE.md`).

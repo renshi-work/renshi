@@ -1,9 +1,12 @@
-import type { FeedbackEntry } from '../shared'
+import type { FeedbackEntry, KeptDraft } from '../shared'
 import type { ScreenshotSave } from '../../captures/shared'
 import { overlayOpen } from '@/hooks/use-overlay-open'
 import { composeCapture, pngDataUrl } from './capture'
 import { feedbackClient } from './client'
-import { feedbackStore, newDraft, setPhase, updateDraft, type Shot } from './feedback-store'
+import { feedbackStore, keptOf, newDraft, setPhase, updateDraft, type Shot } from './feedback-store'
+import { MAX_RECORDING_MS, RecordingRefused, WindowRecording } from './recording'
+import { errorMessage } from '@/lib/errors'
+import { isMac } from '@/lib/platform'
 
 /** At most this many screenshots (main sends no more). */
 export const MAX_SHOTS = 5
@@ -39,7 +42,7 @@ async function captureShot(): Promise<Shot | null> {
  */
 export async function openFeedback(entry: FeedbackEntry, error?: string) {
   if (feedbackStore.get().phase !== 'closed') return
-  feedbackStore.set({ phase: 'capturing', draft: newDraft(entry, error), editing: null })
+  feedbackStore.set({ phase: 'capturing', draft: newDraft(entry, error), editing: null, recordingSince: null })
   // A toast's "Report this…": the toast leaves first, so the screenshot shows what it was about.
   if (entry === 'error-toast') await new Promise((resolve) => setTimeout(resolve, 400))
   await settle()
@@ -48,7 +51,17 @@ export async function openFeedback(entry: FeedbackEntry, error?: string) {
   if (feedbackStore.get().phase === 'capturing') setPhase('form')
 }
 
-export const closeFeedback = () => feedbackStore.set({ phase: 'closed', draft: null, editing: null })
+export function closeFeedback() {
+  cancelRecording()
+  // Sent or dropped: a draft kept for a restart must not come back.
+  if (kept) {
+    kept = false
+    void feedbackClient.takeKeptDraft().catch(() => null)
+  }
+  const clip = feedbackStore.get().draft?.clip
+  if (clip) URL.revokeObjectURL(clip.url)
+  feedbackStore.set({ phase: 'closed', draft: null, editing: null, recordingSince: null })
+}
 
 /** Take another: the dialog steps aside for the capture bar; the draft stays. */
 export const takeAnother = () => setPhase('taking')
@@ -79,3 +92,108 @@ export function saveEdit(id: string, save: ScreenshotSave) {
 }
 
 export const removeShot = (id: string) => updateDraft((d) => ({ ...d, shots: d.shots.filter((s) => s.id !== id) }))
+
+let recording: WindowRecording | null = null
+let limit: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Record: macOS's leave first (the form says what to do without it), then the dialog steps aside and the window is
+ * recorded until Stop, Cancel or `MAX_RECORDING_MS`. The bar with Stop is in the window, so in the video too.
+ */
+export async function startRecording() {
+  if (recording) return
+  let access
+  try {
+    access = await feedbackClient.prepareRecording()
+  } catch (err) {
+    // Not a missing leave: the steps to one would not help.
+    return updateDraft((d) => ({ ...d, recordProblem: errorMessage(err) }))
+  }
+  if (access !== 'granted') return updateDraft((d) => ({ ...d, recordProblem: access === 'relaunch' ? 'relaunch' : 'permission' }))
+  feedbackStore.set((s) => ({ ...s, phase: 'recording', recordingSince: null }))
+  await settle()
+  try {
+    recording = await WindowRecording.start(() => void stopRecording())
+  } catch (err) {
+    updateDraft((d) => ({ ...d, recordProblem: err instanceof RecordingRefused && isMac ? 'permission' : errorMessage(err) }))
+    setPhase('form')
+    return
+  }
+  // Closed or cancelled while the recording was starting.
+  if (feedbackStore.get().phase !== 'recording') return cancelRecording()
+  feedbackStore.set((s) => ({ ...s, recordingSince: performance.now() }))
+  limit = setTimeout(() => void stopRecording(), MAX_RECORDING_MS)
+}
+
+/** Stop: the clip replaces the last one, its row on; back to the form. */
+export async function stopRecording() {
+  const rec = recording
+  if (!rec) return
+  recording = null
+  clearTimeout(limit)
+  const clip = await rec.stop().catch(() => null)
+  if (clip)
+    updateDraft((d) => {
+      if (d.clip) URL.revokeObjectURL(d.clip.url)
+      return { ...d, clip, recordProblem: null, rows: { ...d.rows, recording: true } }
+    })
+  if (feedbackStore.get().phase === 'recording') setPhase('form')
+}
+
+/** Cancel: nothing kept, back to the form. */
+export function cancelRecording() {
+  recording?.cancel()
+  recording = null
+  clearTimeout(limit)
+  if (feedbackStore.get().phase === 'recording') setPhase('form')
+}
+
+export function removeClip() {
+  updateDraft((d) => {
+    if (d.clip) URL.revokeObjectURL(d.clip.url)
+    return { ...d, clip: null }
+  })
+}
+
+/** Whether the open draft is kept in main for a restart (`keepDraft`). */
+let kept = false
+
+/**
+ * Keeps the open draft in main until Renshi reopens: turning Screen Recording on in System Settings may quit Renshi
+ * (macOS's Quit & Reopen), and the leave works only after a restart.
+ */
+export async function keepDraft() {
+  const draft = feedbackStore.get().draft
+  if (!draft) return
+  await feedbackClient.keepDraft(keptOf(draft))
+  kept = true
+}
+
+/** Restart Renshi: the draft kept first, so Send feedback opens again as it was. */
+export async function restartForRecording() {
+  await keepDraft()
+  await feedbackClient.relaunch()
+}
+
+/** At launch: the draft kept before Renshi reopened, back in the form as it was (its screenshots included). */
+export async function reopenKeptDraft() {
+  const draft = await feedbackClient.takeKeptDraft().catch(() => null)
+  if (!draft || feedbackStore.get().phase !== 'closed') return
+  feedbackStore.set({ phase: 'form', draft: draftOf(draft), editing: null, recordingSince: null })
+}
+
+function draftOf(kept: KeptDraft) {
+  const shots = kept.shots.map((s): Shot => ({ ...s, id: `shot-${++shotId}`, url: pngDataUrl(s.png) }))
+  return { ...newDraft(kept.entry, kept.error), message: kept.message, email: kept.email, shots, rows: kept.rows, turns: kept.turns }
+}
+
+/**
+ * Back from System Settings (the window focused again) with the Recording row saying to turn the leave on: says to
+ * restart once it is on (macOS lets Renshi use it only then), or clears the row when it already works.
+ */
+export async function recheckRecordingAccess() {
+  if (feedbackStore.get().draft?.recordProblem !== 'permission') return
+  const access = await feedbackClient.recordingAccess().catch(() => 'denied' as const)
+  if (access === 'denied') return
+  updateDraft((d) => (d.recordProblem === 'permission' ? { ...d, recordProblem: access === 'relaunch' ? 'relaunch' : null } : d))
+}

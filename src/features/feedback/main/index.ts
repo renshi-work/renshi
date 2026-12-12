@@ -3,3 +3,4 @@ export { feedbackHandlers, type FeedbackHandlersDeps, type FeedbackSend, type Fe
 export type { FeedbackSpan, FeedbackTrace } from './chat-trace'
 export type { CaptureHost } from './capture'
 export type { DiagnosticsHost } from './diagnostics'
+export { recordingGate, type RecordingHost, type ScreenAccess } from './recording'
