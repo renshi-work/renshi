@@ -10,7 +10,7 @@ bar and every open chat's `Chat`. Main's side is `src/main/chats/` (`Chat`). Rea
 The message box's toolbar (`Chat.tsx`) has two groups that never trade places. Left: attach, profile (a static label
 once the chat started). Right, `ml-auto` and never wrapping: the agent's mark, model, permissions, the context ring,
 Send; nothing there moves at the first message. The card is a `@container`: in a narrow one the profile's and
-permissions' labels hide (`@lg:`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
+permissions' labels hide (`@lg:`). A press on the card outside its controls puts the caret in the box (`composer/composer-focus.ts`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
 once for the session; `Chat` gives its pickers the chat's state.
 
 ## Chat pills
