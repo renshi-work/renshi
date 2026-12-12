@@ -16,7 +16,8 @@
   Linear's own replaces (its list writing its query) must not. Push or replace is the app's choice.
 - `AppBar` (Renshi's row, from the place's `AppHostBar`): leading (a full screen's sidebar toggle, then "Back to
   Marketplace" / "Back to Settings" when opened from there; Settings keeps its scroll per page for the return), logo,
-  name (not in a session's tab, `named` off: its pill shows them), Back / Forward, Reload (remount +
+  name (not in a session's tab, `named` off: its pill shows them), Back / Forward (also the mouse's, over the row or
+  the page: `onStep`), Reload (remount +
   `runtime.refresh()`), Home (to the bar's `home`; off when there), the address as a read-only button that copies
   (dropped below 420 px), actions, ⋯. No background: it sits on the pane like the session browser's toolbar.
   `AppHostBar.hidden`: no row (an app's settings page inside Settings).

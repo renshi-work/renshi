@@ -43,6 +43,15 @@ describe('ViewHistory', () => {
     vi.restoreAllMocks()
   })
 
+  it('says whether the mouse’s Back or Forward can go, as the row’s buttons', () => {
+    const history = new ViewHistory('/issues')
+    expect([history.canGo(-1), history.canGo(1)]).toEqual([false, false])
+    history.visit('a', NavigationType.Push, '/issues/ENG-1')
+    expect([history.canGo(-1), history.canGo(1)]).toEqual([true, false])
+    history.visit('default', NavigationType.Pop, '/issues')
+    expect([history.canGo(-1), history.canGo(1)]).toEqual([false, true])
+  })
+
   it('goes to a path on the live router, or starts over there without one', () => {
     const history = new ViewHistory('/a')
     const navigate = vi.fn()

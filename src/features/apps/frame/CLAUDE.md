@@ -18,7 +18,7 @@ notifications).
 - Geometry G1 (`geometry.ts`, both sides): the frame is window-sized, pulled back over its place; the page box sits
   where Renshi's place is (`page-box.ts`, insets applied once the viewport has the size they are for), with the text
   metrics the place inherits. `overlays.ts` reports the page's portals and toasts, held unseen until Renshi lifted the
-  frame; `keys.ts` relays keys and the input modality. Link chips (`kit/LinkChip.tsx`) ask Renshi their look and open.
+  frame; `keys.ts` relays keys and the input modality. `history-buttons.ts`: the mouse's Back / Forward over the page go up as `step`. Link chips (`kit/LinkChip.tsx`) ask Renshi their look and open.
 - Drags (`drag.ts`, events in `drag-events.ts`, both sides): Chromium delivers none between this frame and Renshi. Out of
   the page, Renshi lifts the frame over the window for the drag; each point over Renshi (the frame's empty body) and the drop
   go up, Renshi fires the events on its element there and answers the effect. Into the page, Renshi's `dragIn` is fired on

@@ -99,6 +99,11 @@ export class ViewHistory {
     }
   }
 
+  /** Whether Back (-1) or Forward (1) can go, as the row's buttons show. */
+  canGo(step: -1 | 1): boolean {
+    return step < 0 ? this.state.back : this.state.forward
+  }
+
   /** Back to a path: a new page on the live router, else a router started there. */
   goTo(path: string) {
     if (this.navigate) return this.navigate(path)

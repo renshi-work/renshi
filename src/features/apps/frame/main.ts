@@ -8,6 +8,7 @@ import type { FrameStart } from '../shared/frame'
 import { awaitParent } from './connect'
 import { relayDrags } from './drag'
 import { askBeforeFocus } from './focus'
+import { relayHistoryButtons } from './history-buttons'
 import { relayKeys, shareModality } from './keys'
 import { setKitPort } from './kit/kit-port'
 import { watchOverlays } from './overlays'
@@ -41,6 +42,7 @@ void awaitParent(window, window.parent).then((channel) => {
     const overlays = watchOverlays(window, port, root)
     relayKeys(window, port, overlays.open)
     relayDrags(window, port)
+    relayHistoryButtons(window, port)
     // In this task: a page whose code is loaded shows in the frame Renshi paints next.
     const page = createRoot(root)
     flushSync(() => page.render(createElement(FramePage, { port, start, box })))
