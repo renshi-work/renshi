@@ -1,18 +1,18 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeftIcon, CameraIcon, EyeIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
+import { ArrowLeftIcon, CameraIcon, EyeIcon, ImageOffIcon, MinusIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
-import { agentsText, errorsText, logLinesText, systemText, turnsLabel, type FeedbackDiagnostics } from '../shared'
+import { activityLine, alwaysSentText, errorsText, logLinesText, turnsLabel, type FeedbackDiagnostics } from '../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
 import { Field, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@renshi/design/components/field'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renshi/design/components/hover-card'
 import { Input } from '@renshi/design/components/input'
 import { Spinner } from '@renshi/design/components/spinner'
 import { Textarea } from '@renshi/design/components/textarea'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 import { ignore, report } from '@/lib/report'
 import { ButtonShortcut } from '@/components/ButtonShortcut'
 import { ariaShortcut } from '@/lib/shortcuts'
@@ -20,7 +20,7 @@ import { RENSHI_TOASTER } from '@/lib/toasts'
 import { feedbackClient } from './client'
 import { canSend, reportOf, setPhase, updateDraft, useFeedback, type FeedbackDraft, type FeedbackRows, type Shot } from './feedback-store'
 import { closeFeedback, editShot, MAX_SHOTS, removeShot, takeAnother } from './flow'
-import { ItemRow, SentText } from './ItemRow'
+import { Eye, ItemRow, SentText } from './ItemRow'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -61,8 +61,9 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
   if (!draft) return null
   const open = phase === 'form' || phase === 'preview'
   const email = draft.email ?? settings.feedbackEmail ?? ''
+  const name = settings.userName?.trim() || undefined
   const emailBad = !!email.trim() && !EMAIL.test(email.trim())
-  // "This chat" only with a chat on screen that has a turn.
+  // "Conversation" only with a chat on screen that has a turn.
   const chat = chatId && turnCount > 0 ? { id: chatId, total: turnCount } : null
   const sendable = canSend(draft) && !emailBad && !sending
 
@@ -117,7 +118,7 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
               <DialogDescription>Exactly what we’ll receive, nothing else.</DialogDescription>
             </DialogHeader>
             <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-              <Preview draft={draft} email={email} diagnostics={diagnostics} chat={chat} />
+              <Preview draft={draft} email={email} name={name} diagnostics={diagnostics} chat={chat} />
             </div>
           </>
         ) : (
@@ -126,7 +127,7 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
               <DialogTitle>Send feedback</DialogTitle>
               <DialogDescription className="sr-only">Tell the Renshi team about a bug or an idea, and choose what goes with it.</DialogDescription>
             </DialogHeader>
-            <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+            <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-3">
               <Form draft={draft} email={email} emailBad={emailBad} diagnostics={diagnostics} chat={chat} />
             </div>
           </>
@@ -162,7 +163,10 @@ interface ChatOnScreen {
 
 const setRow = (row: keyof FeedbackRows, on: boolean) => updateDraft((d) => ({ ...d, rows: { ...d.rows, [row]: on } }))
 
-/** The message, "What we'll send" and the email. */
+/**
+ * The error it is about, the message, "Include" (only what is optional: the screenshots, Logs, Conversation) and the
+ * email. What is always sent is in Preview.
+ */
 function Form({
   draft,
   email,
@@ -180,6 +184,7 @@ function Form({
   const reading = 'Reading…'
   return (
     <FieldGroup className="gap-4">
+      {draft.error && <ReportedError error={draft.error} />}
       <Field>
         <FieldLabel htmlFor="feedback-message">Your message</FieldLabel>
         <Textarea
@@ -192,11 +197,9 @@ function Form({
           onChange={(e) => updateDraft((d) => ({ ...d, message: e.target.value }))}
         />
       </Field>
-      <Field>
-        <div className="flex items-baseline gap-2">
-          <FieldTitle>What we’ll send</FieldTitle>
-          <span className="ml-auto text-xs text-muted-foreground">Untick anything you’d rather keep</span>
-        </div>
+      {/* Not a Field: its checkbox dims when anything in the Field is disabled (an eye, the − button). */}
+      <div role="group" aria-labelledby="feedback-include" className="flex flex-col gap-2">
+        <FieldTitle id="feedback-include">Include</FieldTitle>
         <div className="divide-y rounded-lg border">
           <ItemRow
             id="screenshot"
@@ -204,56 +207,22 @@ function Form({
             on={rows.screenshot}
             onChange={(on) => setRow('screenshot', on)}
             value={null}
-            content={draft.shots.length ? () => <ShotPictures shots={draft.shots} /> : null}
+            off={<NoShot />}
           >
             <Shots shots={draft.shots} />
           </ItemRow>
           <ItemRow
-            id="system"
-            label="System and version"
-            on={rows.system}
-            onChange={(on) => setRow('system', on)}
-            value={diagnostics ? `Renshi ${diagnostics.system.app}, ${diagnostics.system.os}` : reading}
-            content={diagnostics && (() => <SentText text={systemText(diagnostics)} />)}
+            id="activity"
+            label="Logs"
+            on={rows.activity}
+            onChange={(on) => setRow('activity', on)}
+            value={diagnostics ? activityLine(diagnostics) : reading}
+            content={diagnostics && (() => <ActivityText diagnostics={diagnostics} />)}
           />
-          <ItemRow
-            id="agents"
-            label="Installed agents"
-            on={rows.agents}
-            onChange={(on) => setRow('agents', on)}
-            value={diagnostics ? agentsText(diagnostics).replaceAll('\n', ', ') : reading}
-            content={diagnostics && (() => <SentText text={agentsText(diagnostics)} />)}
-          />
-          <ItemRow
-            id="errors"
-            label="Recent errors"
-            on={rows.errors}
-            onChange={(on) => setRow('errors', on)}
-            value={diagnostics ? errorsValue(diagnostics) : reading}
-            content={diagnostics && (() => <SentText text={errorsText(diagnostics.errors)} />)}
-          />
-          <ItemRow
-            id="log"
-            label="App log"
-            on={rows.log}
-            onChange={(on) => setRow('log', on)}
-            value={diagnostics ? `Last ${diagnostics.log.length} line${diagnostics.log.length === 1 ? '' : 's'}, folder names hidden` : reading}
-            content={diagnostics && (() => <SentText text={logLinesText(diagnostics.log)} />)}
-          />
-          {draft.error && (
-            <ItemRow
-              id="error"
-              label="The error you reported"
-              on={rows.error}
-              onChange={(on) => setRow('error', on)}
-              value={draft.error.split('\n')[0]}
-              content={() => <SentText text={draft.error ?? ''} />}
-            />
-          )}
           {chat && (
             <ItemRow
               id="chat"
-              label="This chat"
+              label="Conversation"
               on={rows.chat}
               onChange={(on) => setRow('chat', on)}
               content={() => <ChatText chatId={chat.id} turns={draft.turns} />}
@@ -262,7 +231,7 @@ function Form({
             </ItemRow>
           )}
         </div>
-      </Field>
+      </div>
       <Field data-invalid={emailBad || undefined}>
         <FieldLabel htmlFor="feedback-email">
           Email <span className="font-normal text-muted-foreground">(optional)</span>
@@ -282,51 +251,93 @@ function Form({
   )
 }
 
-function errorsValue(d: FeedbackDiagnostics): string {
-  const n = d.errors.length
-  if (!n) return 'None lately'
-  const last = new Date(d.errors[n - 1].at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return `${n} lately, the last at ${last}`
+/** The error a "Report this…" is about: always sent, so shown without a checkbox. */
+function ReportedError({ error }: { error: string }) {
+  const label = 'The error you’re reporting'
+  return (
+    <Field>
+      <FieldTitle>{label}</FieldTitle>
+      <div className="flex items-center gap-2.5 rounded-lg border px-3 py-2">
+        <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
+        <div className="min-w-0 flex-1 truncate font-mono text-xs">{error.split('\n')[0]}</div>
+        <Eye label={label} content={() => <SentText text={error} />} />
+      </div>
+    </Field>
+  )
 }
 
-/** The screenshots' thumbnails (each large on hover), Edit and Remove; Take another. */
+/** "Logs" as sent: the errors, then the app log. */
+function ActivityText({ diagnostics }: { diagnostics: FeedbackDiagnostics }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <div className="text-xs font-medium">Errors ({diagnostics.errors.length})</div>
+        <SentText text={errorsText(diagnostics.errors)} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className="text-xs font-medium">App log ({diagnostics.log.length} line{diagnostics.log.length === 1 ? '' : 's'})</div>
+        <SentText text={logLinesText(diagnostics.log)} />
+      </div>
+    </div>
+  )
+}
+
+const SHOT = 'h-16 w-28'
+
+/** The screenshots' thumbnails (a press shows it; See, Edit and Remove on each), then Take another. */
 function Shots({ shots }: { shots: Shot[] }) {
+  const [seeing, setSeeing] = useState<number | null>(null)
+  const seen = seeing === null ? null : shots[seeing]
   return (
     <div className="flex flex-wrap items-start gap-2">
       {shots.map((shot, i) => (
-        <div key={shot.id} className="flex flex-col items-center gap-1">
-          <HoverCard openDelay={150} closeDelay={150}>
-            <HoverCardTrigger asChild>
-              <button
-                type="button"
-                className="overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={`Edit screenshot ${i + 1}`}
-                onClick={() => editShot(shot.id)}
-              >
-                <img src={shot.url} alt="" className="h-16 w-28 object-cover object-top" />
-              </button>
-            </HoverCardTrigger>
-            <HoverCardContent side="top" className="w-xl">
-              <img src={shot.url} alt={`Screenshot ${i + 1}`} className="w-full rounded-md border" />
-            </HoverCardContent>
-          </HoverCard>
-          <div className="flex items-center gap-0.5">
-            <Button variant="ghost" size="xs" onClick={() => editShot(shot.id)}>
-              <PencilIcon data-icon="inline-start" />
-              Edit
+        <div key={shot.id} className={cn('group/shot relative', SHOT)}>
+          <button
+            type="button"
+            className="size-full overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`See screenshot ${i + 1}`}
+            onClick={() => setSeeing(i)}
+          >
+            <img src={shot.url} alt="" className="size-full object-cover object-top" />
+          </button>
+          <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-focus-within/shot:opacity-100 group-hover/shot:opacity-100">
+            <Button variant="secondary" size="icon-xs" aria-label={`See screenshot ${i + 1}`} tabIndex={-1} onClick={() => setSeeing(i)}>
+              <EyeIcon />
             </Button>
-            <Button variant="ghost" size="icon-xs" aria-label={`Remove screenshot ${i + 1}`} onClick={() => removeShot(shot.id)}>
+            <Button variant="secondary" size="icon-xs" aria-label={`Edit screenshot ${i + 1}`} onClick={() => editShot(shot.id)}>
+              <PencilIcon />
+            </Button>
+            <Button variant="secondary" size="icon-xs" aria-label={`Remove screenshot ${i + 1}`} onClick={() => removeShot(shot.id)}>
               <Trash2Icon />
             </Button>
           </div>
         </div>
       ))}
       {shots.length < MAX_SHOTS && (
-        <Button variant="outline" className="h-16 w-28 flex-col gap-1 text-xs" onClick={takeAnother}>
+        <Button variant="outline" className={cn(SHOT, 'flex-col gap-1 text-xs')} onClick={takeAnother}>
           <CameraIcon />
           {shots.length ? 'Take another' : 'Take a screenshot'}
         </Button>
       )}
+      <Dialog open={!!seen} onOpenChange={(o) => !o && setSeeing(null)}>
+        <DialogContent className="sm:max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>{`Screenshot ${(seeing ?? 0) + 1}`}</DialogTitle>
+            <DialogDescription className="sr-only">The picture as it will be sent.</DialogDescription>
+          </DialogHeader>
+          {seen && <img src={seen.url} alt="" className="max-h-[calc(100vh-10rem)] w-full rounded-md border object-contain" />}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+/** The Screenshot row while off: a thumbnail's place, so the row keeps its height. */
+function NoShot() {
+  return (
+    <div className={cn(SHOT, 'flex flex-col items-center justify-center gap-1 rounded-md border border-dashed text-xs text-muted-foreground')}>
+      <ImageOffIcon className="size-4" />
+      No screenshot
     </div>
   )
 }
@@ -341,7 +352,7 @@ function ShotPictures({ shots }: { shots: Shot[] }) {
   )
 }
 
-/** "This chat", ticked: [−] Last n of N turns [+] and All, and what it holds. */
+/** "Conversation", ticked: [−] Last n of N messages [+] and All, and what it holds. */
 function ChatTurns({ turns, total }: { turns: number | 'all'; total: number }) {
   const all = turns === 'all' || turns >= total
   const n = turns === 'all' ? total : Math.min(turns, total)
@@ -349,12 +360,12 @@ function ChatTurns({ turns, total }: { turns: number | 'all'; total: number }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <div className="flex items-center rounded-md border" role="group" aria-label="How many turns to send">
-          <Button variant="ghost" size="icon-xs" aria-label="One turn fewer" disabled={n <= 1} onClick={() => setTurns(n - 1)}>
+        <div className="flex items-center rounded-md border" role="group" aria-label="How many messages to send">
+          <Button variant="ghost" size="icon-xs" aria-label="One message fewer" disabled={n <= 1} onClick={() => setTurns(n - 1)}>
             <MinusIcon />
           </Button>
           <span className="min-w-32 px-1 text-center text-xs tabular-nums">{turnsLabel(turns, total)}</span>
-          <Button variant="ghost" size="icon-xs" aria-label="One turn more" disabled={all} onClick={() => setTurns(n + 1 >= total ? 'all' : n + 1)}>
+          <Button variant="ghost" size="icon-xs" aria-label="One message more" disabled={all} onClick={() => setTurns(n + 1 >= total ? 'all' : n + 1)}>
             <PlusIcon />
           </Button>
         </div>
@@ -388,19 +399,27 @@ function ChatText({ chatId, turns }: { chatId: ChatId; turns: number | 'all' }) 
   return text === null ? <Spinner /> : <SentText text={text} />
 }
 
-/** The whole report as received: the message, then each row that is on. */
-function Preview({ draft, email, diagnostics, chat }: { draft: FeedbackDraft; email: string; diagnostics: FeedbackDiagnostics | null; chat: ChatOnScreen | null }) {
+/** The whole report as received: the message, then each row that is on, then what is always sent. */
+function Preview({
+  draft,
+  email,
+  name,
+  diagnostics,
+  chat
+}: {
+  draft: FeedbackDraft
+  email: string
+  name: string | undefined
+  diagnostics: FeedbackDiagnostics | null
+  chat: ChatOnScreen | null
+}) {
   const { rows } = draft
   const sections: Array<{ title: string; body: ReactNode }> = []
+  if (draft.error) sections.push({ title: 'The error you’re reporting', body: <SentText text={draft.error} /> })
   if (rows.screenshot && draft.shots.length) sections.push({ title: draft.shots.length > 1 ? 'Screenshots' : 'Screenshot', body: <ShotPictures shots={draft.shots} /> })
-  if (diagnostics) {
-    if (rows.system) sections.push({ title: 'System and version', body: <SentText text={systemText(diagnostics)} /> })
-    if (rows.agents) sections.push({ title: 'Installed agents', body: <SentText text={agentsText(diagnostics)} /> })
-    if (rows.errors) sections.push({ title: 'Recent errors', body: <SentText text={errorsText(diagnostics.errors)} /> })
-    if (rows.log) sections.push({ title: 'App log', body: <SentText text={logLinesText(diagnostics.log)} /> })
-  }
-  if (rows.error && draft.error) sections.push({ title: 'The error you reported', body: <SentText text={draft.error} /> })
-  if (rows.chat && chat) sections.push({ title: `This chat: ${turnsLabel(draft.turns, chat.total).toLowerCase()}`, body: <ChatText chatId={chat.id} turns={draft.turns} /> })
+  if (rows.activity && diagnostics) sections.push({ title: 'Logs', body: <ActivityText diagnostics={diagnostics} /> })
+  if (rows.chat && chat) sections.push({ title: `Conversation: ${turnsLabel(draft.turns, chat.total).toLowerCase()}`, body: <ChatText chatId={chat.id} turns={draft.turns} /> })
+  if (diagnostics) sections.push({ title: 'Always sent', body: <SentText text={alwaysSentText(diagnostics, name)} /> })
   return (
     <dl className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">

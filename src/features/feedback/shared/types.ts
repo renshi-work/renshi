@@ -21,7 +21,10 @@ export interface FeedbackSystem {
   locale: string
 }
 
-/** What "What we'll send" lists besides the user's own words, read when the dialog opens. */
+/**
+ * What the dialog shows besides the user's own words, read when it opens: the system and the agents (always sent, as
+ * Sentry's contexts and the `agent.*` tags), the errors and the log ("Logs").
+ */
 export interface FeedbackDiagnostics {
   system: FeedbackSystem
   /** The installed agents only, by name and version: never an account or a path. */
@@ -31,14 +34,6 @@ export interface FeedbackDiagnostics {
   log: string[]
 }
 
-/** The rows of "What we'll send" that are on or off by themselves (the screenshots, the chat and the error carry their own). */
-export interface FeedbackIncluded {
-  system: boolean
-  agents: boolean
-  errors: boolean
-  log: boolean
-}
-
 /** What the user sends. */
 export interface FeedbackReport {
   entry: FeedbackEntry
@@ -46,10 +41,11 @@ export interface FeedbackReport {
   email?: string
   /** Flattened PNGs (marks and blur baked in), none when the Screenshot row is off. Never an editor's source picture. */
   screenshots: Uint8Array[]
-  include: FeedbackIncluded
-  /** This chat's last `turns` turns (or all), when the row is on. */
+  /** "Logs": the recent errors and the app log (`errors.txt`, `log.txt`). */
+  activity: boolean
+  /** The conversation's last `turns` turns (or all), when the row is on. */
   chat?: { chatId: ChatId; turns: number | 'all' }
-  /** The error it was opened from, when that row is on. */
+  /** The error it was opened from ("Report this…"): always sent with it. */
   error?: string
 }
 

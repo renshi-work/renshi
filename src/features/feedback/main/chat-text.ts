@@ -1,4 +1,4 @@
-/** The part of a transcript "This chat" sends: whole turns, counted back from the end by the user's messages. */
+/** The part of a transcript "Conversation" sends: whole turns, counted back from the end by the user's messages. */
 
 interface Item {
   kind: string

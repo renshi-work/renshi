@@ -6,8 +6,8 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renshi/design/co
 import { cn } from '@/lib/utils'
 
 /**
- * One row of "What we'll send": its checkbox, its name, a one-line value ("Not included" when off: then the row is always
- * one line) or what it holds (`children`, when on), and the eye whose card shows the full content.
+ * One row of "Include": its checkbox, its name, a one-line value or what it holds (`children`, when on), "Not included"
+ * or `off` when off, and the eye whose card shows the full content (none without `content`: the screenshots have one each).
  */
 export function ItemRow({
   id,
@@ -16,6 +16,7 @@ export function ItemRow({
   onChange,
   value,
   children,
+  off,
   content
 }: {
   id: string
@@ -26,10 +27,13 @@ export function ItemRow({
   value?: ReactNode
   /** Shown instead of `value` while on (the screenshots, the chat's turns). */
   children?: ReactNode
-  /** The eye's card: the full content, rendered when it opens. Null: no eye (nothing to show yet). */
-  content: (() => ReactNode) | null
+  /** Shown instead of "Not included" while off, so the row keeps its height (the screenshots' placeholder). */
+  off?: ReactNode
+  /** The eye's card: the full content, rendered when it opens. Null: a disabled eye (nothing to show yet); omitted: no eye. */
+  content?: (() => ReactNode) | null
 }) {
-  const block = on && !!children
+  const body = on ? children : off
+  const block = !!body
   return (
     <div className={cn('flex gap-2.5 px-3 py-2', block ? 'items-start' : 'items-center')}>
       <Checkbox id={`feedback-${id}`} checked={on} onCheckedChange={(v) => onChange(v === true)} className={cn(block && 'mt-0.5')} />
@@ -37,15 +41,15 @@ export function ItemRow({
         {label}
       </label>
       <div className="min-w-0 flex-1">
-        {on && children ? children : <div className="truncate text-xs text-muted-foreground">{on ? value : 'Not included'}</div>}
+        {body ?? <div className="truncate text-xs text-muted-foreground">{on ? value : 'Not included'}</div>}
       </div>
-      <Eye label={label} content={on ? content : null} />
+      {content !== undefined && <Eye label={label} content={on ? content : null} />}
     </div>
   )
 }
 
 /** Hover or focus shows the card; it stays open under the pointer, so a long log scrolls. */
-function Eye({ label, content }: { label: string; content: (() => ReactNode) | null }) {
+export function Eye({ label, content }: { label: string; content: (() => ReactNode) | null }) {
   const button = (
     <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground" aria-label={`See what’s sent: ${label}`} disabled={!content}>
       <EyeIcon />

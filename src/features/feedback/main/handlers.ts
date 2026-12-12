@@ -1,7 +1,7 @@
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
-import { errorsText, logLinesText, systemJson, turnsLabel, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type SendResult } from '../shared'
+import { agentTags, errorsText, logLinesText, turnsLabel, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns } from './chat-text'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
@@ -18,6 +18,8 @@ export interface FeedbackSend {
   message: string
   email?: string
   source: string
+  /** The installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
+  tags: Record<string, string>
   attachments: FeedbackAttachment[]
 }
 
@@ -39,23 +41,26 @@ export interface FeedbackHandlersDeps {
   track(event: 'feedback_sent', properties: Record<string, string | number | boolean>): void
 }
 
-/** "This chat" as sent: a heading with how much, then the turns; and how many turns the chat has. */
+/** "Conversation" as sent: a heading with how much, then the turns; and how many turns the chat has. */
 export function chatTurnsText(deps: Pick<FeedbackHandlersDeps, 'chatItems' | 'chatMarkdown' | 'redact'>, chatId: ChatId, last: number | 'all'): { text: string; total: number } {
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
   const body = deps.chatMarkdown(lastTurns(items, last))
-  return { text: deps.redact(`# This chat: ${turnsLabel(last, total).toLowerCase()}\n${body}\n`), total }
+  return { text: deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${body}\n`), total }
 }
 
-/** The files a report sends: only the rows that are on, under fixed names. */
+/**
+ * The files a report sends: only the rows that are on, under fixed names, and the error it was opened from. The system
+ * is no file: Sentry's own contexts carry it.
+ */
 export function feedbackAttachments(report: FeedbackReport, diagnostics: FeedbackDiagnostics, chat: string | null): FeedbackAttachment[] {
   const files: FeedbackAttachment[] = report.screenshots
     .slice(0, MAX_SCREENSHOTS)
     .map((png, i) => ({ filename: `screenshot-${i + 1}.png`, data: png, contentType: 'image/png' }))
-  const system = systemJson(diagnostics, report.include)
-  if (system) files.push({ filename: 'system.json', data: system, contentType: 'application/json' })
-  if (report.include.errors) files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
-  if (report.include.log) files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
+  if (report.activity) {
+    files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
+    files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
+  }
   if (chat) files.push({ filename: 'chat.md', data: chat, contentType: 'text/markdown' })
   if (report.error) files.push({ filename: 'error.txt', data: report.error, contentType: 'text/plain' })
   return files
@@ -79,15 +84,18 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
       const diagnostics = shown ?? (await readDiagnostics(deps.diagnostics))
       const chat = report.chat ? chatTurnsText(deps, report.chat.chatId, report.chat.turns).text : null
       const email = report.email?.trim() || undefined
-      const result = await deps.send({ message, email, source: report.entry, attachments: feedbackAttachments(report, diagnostics, chat) })
+      const result = await deps.send({
+        message,
+        email,
+        source: report.entry,
+        tags: agentTags(diagnostics),
+        attachments: feedbackAttachments(report, diagnostics, chat)
+      })
       deps.track('feedback_sent', {
         entry: report.entry,
         screenshots: Math.min(report.screenshots.length, MAX_SCREENSHOTS),
         chat_turns: !report.chat ? 0 : report.chat.turns === 'all' ? -1 : report.chat.turns,
-        system: report.include.system,
-        agents: report.include.agents,
-        errors: report.include.errors,
-        log: report.include.log,
+        activity: report.activity,
         error: !!report.error,
         email: !!email,
         queued: result.queued

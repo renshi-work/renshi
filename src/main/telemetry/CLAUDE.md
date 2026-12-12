@@ -8,6 +8,11 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   Settings → General word it with `telemetryNotice` (`src/shared/core/telemetry.ts`). A new sender joins it.
 - Sentry (`@sentry/electron`): main init before ready, renderer init in `main.tsx`, the preload import bundled in
   (`electron.vite.config.ts`). PostHog (`posthog-node`) from main only: `track()`.
+- What the SDK adds by itself is cut in `scrub.ts` (`beforeBreadcrumb` and an event processor, so the feedback and
+  the renderers' events too): breadcrumbs only Electron's app/window events and child processes, without their data
+  (a browser's page URL, a program's path); no timezone or boot time. `dataCollection` infers no IP and keeps no URL
+  query or local variables (and the Sentry project has "Prevent Storing of IP Addresses" on, since 2026-12-12).
+  Checked by sending to a local stand-in for Sentry and reading the envelope.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
 - Renshi sends the Renshi team no conversations. The LangSmith traces of the agent's work were removed on 2026-12-10:
@@ -22,8 +27,9 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   window's errors (`system.logError`: `main.tsx`'s listeners and `onCaughtError`). `redactPaths` runs on every line:
   home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts).
 - Send feedback (`src/features/feedback/CLAUDE.md`) is a separate channel: the user writes it, sees every item (the
-  log, errors, system, agents, screenshots, a chat's turns only when ticked) and sends it; `sendFeedback` is Sentry's
-  `captureFeedback`, with `Settings.feedbackEmail` as its email only, never Sentry's user.
+  screenshots, the log and errors, a chat's turns only when ticked; the system, agents and name always, said so on the
+  form) and sends it; `sendFeedback` is Sentry's `captureFeedback`, with `Settings.feedbackEmail` as its email only,
+  never Sentry's user.
 
 ## Events
 

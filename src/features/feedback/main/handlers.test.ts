@@ -52,7 +52,7 @@ const REPORT: FeedbackReport = {
   message: '  The page went blank  ',
   email: ' ana@example.com ',
   screenshots: [new Uint8Array([9])],
-  include: { system: true, agents: true, errors: false, log: true }
+  activity: true
 }
 
 describe('feedback handlers', () => {
@@ -75,10 +75,10 @@ describe('feedback handlers', () => {
 
   it('cuts the chat at the n-th user message from the end, or keeps it all', async () => {
     const { handlers } = setup()
-    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# This chat: last 1 of 3 turns\nuser 4\nassistant 5\n', total: 3 })
+    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n', total: 3 })
     expect((await handlers.chatTurns(CHAT, 2)).text).toContain('user 2\nassistant 3\nuser 4')
-    expect((await handlers.chatTurns(CHAT, 'all')).text).toBe('# This chat: all 3 turns\nuser 0\nassistant 1\nuser 2\nassistant 3\nuser 4\nassistant 5\n')
-    expect((await handlers.chatTurns(CHAT, 9)).text).toContain('all 3 turns')
+    expect((await handlers.chatTurns(CHAT, 'all')).text).toBe('# Conversation: all 3 messages\nuser 0\nassistant 1\nuser 2\nassistant 3\nuser 4\nassistant 5\n')
+    expect((await handlers.chatTurns(CHAT, 9)).text).toContain('all 3 messages')
   })
 
   it('sends what the dialog showed, only the rows that are on, and counts it', async () => {
@@ -91,16 +91,14 @@ describe('feedback handlers', () => {
     expect(sent.message).toBe('The page went blank')
     expect(sent.email).toBe('ana@example.com')
     expect(sent.source).toBe('sidebar')
-    expect(sent.attachments.map((a) => a.filename)).toEqual(['screenshot-1.png', 'system.json', 'log.txt', 'chat.md', 'error.txt'])
+    expect(sent.attachments.map((a) => a.filename)).toEqual(['screenshot-1.png', 'errors.txt', 'log.txt', 'chat.md', 'error.txt'])
+    expect(sent.tags).toEqual({ 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5' })
     expect(sent.attachments.find((a) => a.filename === 'log.txt')?.data).toBe('line one')
     expect(deps.track).toHaveBeenCalledWith('feedback_sent', {
       entry: 'sidebar',
       screenshots: 1,
       chat_turns: 1,
-      system: true,
-      agents: true,
-      errors: false,
-      log: true,
+      activity: true,
       error: true,
       email: true,
       queued: false
@@ -130,12 +128,20 @@ describe('feedbackAttachments', () => {
   const diagnostics = { system: { app: '1', os: 'Linux', arch: 'x64', locale: 'fr' }, agents: [{ name: 'Codex' }], errors: [], log: [] }
 
   it('sends nothing but the words when every row is off', () => {
-    expect(feedbackAttachments({ ...REPORT, screenshots: [], include: { system: false, agents: false, errors: false, log: false } }, diagnostics, null)).toEqual([])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: false }, diagnostics, null)).toEqual([])
   })
 
-  it('puts only the agents in system.json when the system row is off', () => {
-    const [file] = feedbackAttachments({ ...REPORT, screenshots: [], include: { system: false, agents: true, errors: false, log: false } }, diagnostics, null)
-    expect(JSON.parse(file.data as string)).toEqual({ agents: [{ name: 'Codex' }] })
+  it('sends the errors and the log together, as Logs', () => {
+    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, diagnostics, null)
+    expect(files.map((f) => [f.filename, f.data])).toEqual([
+      ['errors.txt', 'No errors'],
+      ['log.txt', 'Nothing logged']
+    ])
+  })
+
+  it('always sends the error it was opened from', () => {
+    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: false, error: 'Agent crashed' }, diagnostics, null)
+    expect(files).toEqual([{ filename: 'error.txt', data: 'Agent crashed', contentType: 'text/plain' }])
   })
 
   it('sends at most five screenshots', () => {

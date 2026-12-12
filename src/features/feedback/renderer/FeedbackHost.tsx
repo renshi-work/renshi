@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CameraIcon, EyeOffIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
@@ -17,7 +17,7 @@ export function useFeedbackAvailable(): boolean {
 
 /**
  * Send feedback, mounted once by App: the dialog, the capture bar of Take another and the screenshot editor, each in
- * its phase. `chatId`: the chat on screen ("This chat").
+ * its phase. `chatId`: the chat on screen ("Conversation").
  */
 export function FeedbackHost({ chatId }: { chatId: ChatId | null }) {
   const available = useFeedbackAvailable()
@@ -32,20 +32,46 @@ export function FeedbackHost({ chatId }: { chatId: ChatId | null }) {
   )
 }
 
+/** The gap between the capture bar and its corner, in CSS px. */
+const INSET = 16
+
 /**
- * Take another: the dialog has stepped aside and the app stays usable (`data-overlay-ignore`: the browser stays live).
- * Low on the left, over the sidebar and the chat, never where a browser's native view would cover it.
+ * Where the capture bar sits: the bottom-right corner of the chat pane (`data-chat-pane`, SessionView) when a session is
+ * on screen, so a browser's native view on the right never covers it; else the window's. Follows the pane's resizes.
  */
+function useBarCorner(): { right: number; bottom: number } {
+  const [corner, setCorner] = useState({ right: INSET, bottom: INSET })
+  useEffect(() => {
+    const pane = document.querySelector('[data-chat-pane]')
+    if (!pane) return
+    const update = () => {
+      const r = pane.getBoundingClientRect()
+      setCorner({ right: window.innerWidth - r.right + INSET, bottom: window.innerHeight - r.bottom + INSET })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(pane)
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+  return corner
+}
+
+/** Take another: the dialog has stepped aside and the app stays usable (`data-overlay-ignore`: the browser stays live). */
 function CaptureBar() {
+  const corner = useBarCorner()
   return createPortal(
     <div
       data-overlay-ignore
       role="toolbar"
       aria-label="Take another screenshot"
-      className="fixed bottom-4 left-4 z-50 flex animate-in items-center gap-2 rounded-xl bg-popover py-1.5 pr-1.5 pl-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 fade-in slide-in-from-bottom-2"
+      style={corner}
+      className="fixed z-50 flex animate-in items-center gap-2 rounded-xl bg-popover p-1.5 pl-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 fade-in slide-in-from-bottom-2"
     >
       <CameraIcon className="size-4 text-muted-foreground" />
-      <span className="font-medium">Set up the screen, then capture</span>
       <Button size="sm" autoFocus onClick={() => void captureAnother()}>
         Capture
       </Button>

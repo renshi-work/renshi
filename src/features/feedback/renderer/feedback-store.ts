@@ -15,15 +15,15 @@ export interface Shot {
   edit?: { crop: { x: number; y: number; w: number; h: number }; marks: ScreenshotMark[]; cssPerPx: number }
 }
 
-/** The rows of "What we'll send", each on or off. */
+/**
+ * The rows of "Include", each on or off: only what is both optional and the user's (the system and the agents are always
+ * sent, like what Sentry adds by itself; the error a report is about goes with it).
+ */
 export interface FeedbackRows {
   screenshot: boolean
-  system: boolean
-  agents: boolean
-  errors: boolean
-  log: boolean
+  /** "Logs": the recent errors and the app log. */
+  activity: boolean
   chat: boolean
-  error: boolean
 }
 
 export interface FeedbackDraft {
@@ -37,7 +37,7 @@ export interface FeedbackDraft {
   email: string | null
   shots: Shot[]
   rows: FeedbackRows
-  /** How many of the chat's last turns "This chat" sends. */
+  /** How many of the chat's last turns "Conversation" sends. */
   turns: number | 'all'
 }
 
@@ -60,7 +60,7 @@ export const useFeedback = <T>(select: (state: FeedbackState) => T): T => useSto
 
 let nextDraft = 1
 
-/** A fresh draft: every row on but "This chat" (an opt-in: it holds the user's messages); the error row when there is one. */
+/** A fresh draft: every row on but "Conversation" (an opt-in: it holds the user's messages). */
 export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
   return {
     id: nextDraft++,
@@ -69,7 +69,7 @@ export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
     message: '',
     email: null,
     shots: [],
-    rows: { screenshot: true, system: true, agents: true, errors: true, log: true, chat: false, error: !!error },
+    rows: { screenshot: true, activity: true, chat: false },
     turns: 1
   }
 }
@@ -82,11 +82,11 @@ export function updateDraft(change: (draft: FeedbackDraft) => FeedbackDraft) {
 export const setPhase = (phase: FeedbackPhase, editing: string | null = null) => feedbackStore.set((s) => ({ ...s, phase, editing }))
 
 /** A draft can be sent with words, or with no words when it is about an error that goes with it. */
-export const canSend = (draft: FeedbackDraft) => !!draft.message.trim() || (!!draft.error && draft.rows.error)
+export const canSend = (draft: FeedbackDraft) => !!draft.message.trim() || !!draft.error
 
 /**
  * What goes to main: only the rows that are on, and of each screenshot only its flattened picture (never `original`
- * or the marks). "This chat" only with a chat on screen.
+ * or the marks). "Conversation" only with a chat on screen; the error always.
  */
 export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | null): FeedbackReport {
   const { rows } = draft
@@ -95,8 +95,8 @@ export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | n
     message: draft.message.trim(),
     ...(email.trim() ? { email: email.trim() } : {}),
     screenshots: rows.screenshot ? draft.shots.map((s) => s.png) : [],
-    include: { system: rows.system, agents: rows.agents, errors: rows.errors, log: rows.log },
+    activity: rows.activity,
     ...(rows.chat && chatId ? { chat: { chatId, turns: draft.turns } } : {}),
-    ...(rows.error && draft.error ? { error: draft.error } : {})
+    ...(draft.error ? { error: draft.error } : {})
   }
 }

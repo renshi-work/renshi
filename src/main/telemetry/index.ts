@@ -6,6 +6,7 @@ import { app } from 'electron'
 import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
+import { keptBreadcrumb, scrubEvent } from './scrub'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
@@ -76,9 +77,14 @@ export function initTelemetry() {
     Sentry.init({
       dsn: SENTRY_DSN,
       release: `renshi@${app.getVersion()}`,
-      // Console lines can quote prompts, pages and paths.
-      beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb)
+      // No IP address inferred, no URL query or local variable values (they can hold prompts, paths and keys).
+      dataCollection: { userInfo: false, urlQueryParams: false, stackFrameVariables: false },
+      integrations: (defaults) => defaults.filter((i) => !i.name.startsWith('LocalVariables')),
+      // Only Electron's own events, without the pages' URLs (./scrub.ts).
+      beforeBreadcrumb: keptBreadcrumb
     })
+    // Every event, the feedback and the renderers' included (beforeSend sees errors only).
+    Sentry.addEventProcessor(scrubEvent)
   }
   app.whenReady().then(
     () => {
@@ -162,6 +168,8 @@ export interface FeedbackEvent {
   email?: string
   /** Where it was sent from (`FeedbackEntry`). */
   source: string
+  /** Tags of its own (the installed agents), besides `entry`. */
+  tags: Record<string, string>
   attachments: Array<{ filename: string; data: string | Uint8Array; contentType: string }>
 }
 
@@ -189,7 +197,7 @@ export async function sendFeedback(feedback: FeedbackEvent): Promise<{ ref: stri
     }
   })
   id = Sentry.captureFeedback(
-    { message: feedback.message, email: feedback.email, name: userName(), source: feedback.source, tags: { entry: feedback.source } },
+    { message: feedback.message, email: feedback.email, name: userName(), source: feedback.source, tags: { ...feedback.tags, entry: feedback.source } },
     { attachments: feedback.attachments }
   )
   const status = await answer.finally(stop)

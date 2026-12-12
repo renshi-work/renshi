@@ -14,16 +14,21 @@ crash reports: `src/main/telemetry/CLAUDE.md`.
 - Opening captures the window first (`openFeedback`: overlays gone, two frames): main's `capturePage` of the window
   and of each native view on screen (`BrowserViews.visibleViews`: the browser's page, its DevTools), composited in
   the renderer (`composeCapture`).
-- The form: the message, "What we'll send" (`ItemRow`: checkbox, one-line value or "Not included", the eye's hover
-  card with the full content), the email (optional, saved to `Settings.feedbackEmail` on Send). Rows: Screenshot(s)
-  (Edit, remove, Take another; at most 5), System and version, Installed agents (installed only, name and version),
-  Recent errors, App log, the error it was opened from, This chat (only with a chat on screen; off by default; −/+
-  and All pick the last turns). Preview shows the report as received; Send (⌘↵) closes on success with a toast and
-  the reference to copy, or "Queued" when no answer came (offline: Sentry’s offline store sends it later).
-- Take another: the dialog steps aside, a bar ("Set up the screen, then capture", `data-overlay-ignore`) lets the
-  user use the app; Capture removes the bar, then captures. Edit opens the captures' `ScreenshotEditor` over the
-  window (Done); only the flattened PNG is kept to send (blur baked in), the original and the marks only to edit
-  again.
+- The form asks only about what is both optional and the user's (decided 2026-12-12: Sentry sends the system with
+  every event anyway, so a checkbox for it would be a false choice). The error it was opened from (always sent, the
+  eye shows it), the message, "Include" (`ItemRow`: checkbox, one-line value or "Not included", the eye's card), then
+  the email (optional, saved to `Settings.feedbackEmail` on Send). What is always sent (`alwaysSentText`, everything
+  Sentry receives with any report) is shown in Preview only; a new automatic field Sentry sends goes there.
+- "Include": Screenshot(s) (See, Edit and Remove on each thumbnail, no eye on the row; Take another; at most 5;
+  off, a "No screenshot" placeholder keeps the row's height), Logs (the errors and the app log, one row) and
+  Conversation (only with a chat on screen; off by default; −/+ and All pick the last messages). Not a `Field`: a
+  disabled control in one dims its checkboxes.
+- Preview shows the report as received; Send (⌘↵) closes on success with a toast and the reference to copy, or
+  "Queued" when no answer came (offline: Sentry’s offline store sends it later).
+- Take another: the dialog steps aside, a bar (Capture, Cancel; `data-overlay-ignore`) at the bottom right of the
+  chat pane (`data-chat-pane`: a browser's native view would cover the window's corner) lets the user use the app;
+  Capture removes the bar, then captures. Edit opens the captures' `ScreenshotEditor` over the window (Done); only
+  the flattened PNG is kept to send (blur baked in), the original and the marks only to edit again.
 
 ## Seams
 
@@ -32,8 +37,9 @@ crash reports: `src/main/telemetry/CLAUDE.md`.
 - `main/feedbackHandlers` on `FeedbackHandlersDeps` (index.ts implements it): `CaptureHost`, `DiagnosticsHost`
   (`providerStatuses`, core's app log), a chat's items and their Markdown (core's `conversationLines`, also the
   hand-over's), `redact` (core's `redactPaths`), `send` (core's `sendFeedback`: core owns Sentry),
-  `track('feedback_sent')` (counts and flags only). Attachments: `screenshot-<n>.png`, `system.json`, `errors.txt`,
-  `log.txt`, `chat.md`, `error.txt`, only the rows that are on; the diagnostics sent are those the dialog showed.
+  `track('feedback_sent')` (counts and flags only). Attachments: `screenshot-<n>.png`, `errors.txt` and `log.txt`
+  (Logs), `chat.md`, only the rows that are on, and `error.txt`; the installed agents as `agent.<name>` tags
+  (`agentTags`); the system is Sentry's own contexts. The diagnostics sent are those the dialog showed.
 - `renderer/`: `FeedbackHost` (App mounts it with the chat on screen), `openFeedback`, `useFeedbackAvailable`. The
   draft lives in `feedback-store.ts` (`reportOf` builds what goes to main), the steps in `flow.ts`.
 - Tests (Node): the handlers on fake hosts (capture layers, installed agents, turns cut, rows sent, refusals), the

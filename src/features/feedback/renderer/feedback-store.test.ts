@@ -15,9 +15,8 @@ const shot = (n: number) => ({
 const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({ ...newDraft('sidebar'), message: ' It froze ', shots: [shot(1), shot(2)], ...patch })
 
 describe('a feedback draft', () => {
-  it('starts with every row on but This chat, and the error row only with an error', () => {
-    expect(newDraft('sidebar').rows).toEqual({ screenshot: true, system: true, agents: true, errors: true, log: true, chat: false, error: false })
-    expect(newDraft('turn-error', 'boom').rows.error).toBe(true)
+  it('starts with every row on but Conversation', () => {
+    expect(newDraft('sidebar').rows).toEqual({ screenshot: true, activity: true, chat: false })
   })
 
   it('sends only the flattened pictures, never the original or the marks', () => {
@@ -27,14 +26,15 @@ describe('a feedback draft', () => {
     expect(report).not.toHaveProperty('email')
   })
 
-  it('leaves out the rows that are off', () => {
-    const d = draft({ error: 'boom', rows: { screenshot: false, system: true, agents: false, errors: true, log: false, chat: false, error: false } })
+  it('leaves out the rows that are off, never the error it is about', () => {
+    const d = draft({ error: 'boom', rows: { screenshot: false, activity: false, chat: false } })
     expect(reportOf(d, ' ana@example.com ', CHAT)).toEqual({
       entry: 'sidebar',
       message: 'It froze',
       email: 'ana@example.com',
       screenshots: [],
-      include: { system: true, agents: false, errors: true, log: false }
+      activity: false,
+      error: 'boom'
     })
   })
 
@@ -49,6 +49,5 @@ describe('a feedback draft', () => {
     expect(canSend(draft())).toBe(true)
     const fromError = { ...newDraft('turn-error', 'boom'), message: '' }
     expect(canSend(fromError)).toBe(true)
-    expect(canSend({ ...fromError, rows: { ...fromError.rows, error: false } })).toBe(false)
   })
 })
