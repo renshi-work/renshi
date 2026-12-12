@@ -17,7 +17,8 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { withoutAgentOverlay } from './agent-overlay'
 import { CdpBridge } from './cdp-bridge'
 import { hookPage } from './page-hooks'
-import { browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
+import { PASTE_FILES, browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
+import { PASTE_FILES_TOOL, pasteFiles, pasteInPage } from './paste-files'
 import { errorMessage } from '../../../shared/core/errors'
 import { sleep } from '../../../shared/core/async'
 
@@ -181,14 +182,14 @@ export class PlaywrightBridge {
       }
     }
     // The tool list is the same for every browser: read once from a server bound to none (listing opens no browser),
-    // only the reviewed tools (browser-tools.ts).
+    // only the reviewed tools (browser-tools.ts), then Renshi's paste (paste-files.ts).
     let tools: Promise<Tool[]> | null = null
     const listTools = () => {
       if (!tools) {
         tools = connect(null).then(async (client) => {
           const list = (await client.listTools()).tools
           void client.close().catch(() => {})
-          return reviewedTools(list)
+          return [...reviewedTools(list), PASTE_FILES_TOOL]
         })
         tools.catch(() => (tools = null))
       }
@@ -213,7 +214,19 @@ export class PlaywrightBridge {
         return { content: [{ type: 'text', text: errorMessage(err) }], isError: true }
       }
       const client = await clientFor(browser.id, browser.tabs)
-      const result = (await client.callTool({ ...request.params, arguments: call.args }, undefined, { signal: extra.signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
+      const options = { signal: extra.signal, timeout: CALL_TIMEOUT_MS }
+      if (request.params.name === PASTE_FILES) {
+        const tabs = browser.tabs
+        return pasteFiles(
+          {
+            click: async (args) => (await client.callTool({ name: 'browser_click', arguments: args }, undefined, options)) as CallToolResult,
+            paste: async (files) => (await this.pageFor(tabs.current())).evaluate(pasteInPage, files),
+            snapshot: async () => (await client.callTool({ name: 'browser_snapshot', arguments: {} }, undefined, options)) as CallToolResult
+          },
+          call.args
+        )
+      }
+      const result = (await client.callTool({ ...request.params, arguments: call.args }, undefined, options)) as CallToolResult
       if (savesNamedFile(request.params.name, call.args) && !result.isError) target.wrote()
       return result
     })

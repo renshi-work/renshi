@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createConnection } from '@playwright/mcp'
-import { BROWSER_TOOLS, INPUT_FILE_PARAMS, OUTPUT_FILE_PARAMS, REVIEWED_OFF, browserCallArgs, playwrightConfig, savesNamedFile } from './browser-tools'
+import { BROWSER_TOOLS, INPUT_FILE_PARAMS, OUTPUT_FILE_PARAMS, PASTE_FILES, REVIEWED_OFF, browserCallArgs, browserToolRefusal, playwrightConfig, savesNamedFile } from './browser-tools'
 import { PlaywrightBridge, type BrowserTarget } from './playwright'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), isPackaged: false } }))
@@ -68,6 +68,13 @@ describe('the reviewed browser tools', () => {
     const outputs = Object.entries(OUTPUT_FILE_PARAMS).map(([tool, param]) => `${tool}.${param}`)
     const inputs = Object.entries(INPUT_FILE_PARAMS).filter(([tool]) => BROWSER_TOOLS.has(tool)).map(([tool, param]) => `${tool}.${param}`)
     expect(files.sort()).toEqual([...outputs, ...inputs].sort())
+  })
+
+  // Renshi's own tool: a Playwright MCP upgrade adding one of that name must be looked at.
+  it('keep Renshi\'s paste apart from Playwright\'s names', async () => {
+    expect(await playwrightTools()).not.toContain(PASTE_FILES)
+    expect(BROWSER_TOOLS.has(PASTE_FILES)).toBe(false)
+    expect(browserToolRefusal(PASTE_FILES)).toBeNull()
   })
 
   it('take no tools a page offers', () => {
@@ -173,7 +180,7 @@ describe('the browser tools bridge', () => {
   it('does not list the tools left off', async () => {
     const { client } = await bridge()
     const names = (await client.listTools()).tools.map((t) => t.name)
-    expect(names.sort()).toEqual([...BROWSER_TOOLS].sort())
+    expect(names.sort()).toEqual([...BROWSER_TOOLS, PASTE_FILES].sort())
     for (const name of OFF) expect(names).not.toContain(name)
     await client.close()
   })

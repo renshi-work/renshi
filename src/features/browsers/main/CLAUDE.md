@@ -58,16 +58,15 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` go in
   as `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
-  name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) from outside the session's
+  name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's
   folder and the output folder, saying to copy them in.
-- No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), inspect fuse
-  off (`electron-builder.yml`).
-- Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking per
-  navigation would change every QA flow); controls: the identities' Allow / Ask / Never, `secrets`.
-- Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and refuses any other name before a
-  browser is chosen. `REVIEWED_OFF` says why one is off (`browser_run_code_unsafe` runs code in main). `webmcp:
-  false`: pages offer no tools. `@playwright/mcp` is pinned; `browser-tools.test.ts` fails on a new tool or file
-  parameter until reviewed.
+- No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
+- Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking each
+  time would change every QA flow); controls: the identities' Allow / Ask / Never, `secrets`.
+- Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
+  (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
+  browser is chosen. `REVIEWED_OFF` says why one is off. `webmcp: false`. `@playwright/mcp` pinned;
+  `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
 
 ## The page (`browser.ts`, `page-menu.ts`, `agent-overlay.ts`)
 

@@ -50,6 +50,9 @@ export const REVIEWED_OFF: Readonly<Record<string, string>> = {
   browser_run_code_unsafe: 'runs code in Renshi itself'
 }
 
+/** Renshi's own tool on the same server, which pastes files into a page (`paste-files.ts`): not Playwright's. */
+export const PASTE_FILES = 'browser_paste_files'
+
 /** The agent's list: only the reviewed tools. */
 export function reviewedTools(tools: Tool[]): Tool[] {
   return tools.filter((tool) => BROWSER_TOOLS.has(tool.name))
@@ -57,7 +60,7 @@ export function reviewedTools(tools: Tool[]): Tool[] {
 
 /** The answer to a call of a tool that is not reviewed, or null when the call may go on to the browser. */
 export function browserToolRefusal(name: string): CallToolResult | null {
-  if (BROWSER_TOOLS.has(name)) return null
+  if (BROWSER_TOOLS.has(name) || name === PASTE_FILES) return null
   return { content: [{ type: 'text', text: `${name} is not available in Renshi's browser.` }], isError: true }
 }
 
