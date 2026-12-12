@@ -54,6 +54,14 @@ describe('focusesComposer', () => {
     expect(focusesComposer(editingRow, card)).toBe(false)
   })
 
+  it('a press in a picker’s popup, portalled out of the card, is left to the popup', () => {
+    const popup = node()
+    expect(focusesComposer(popup, card)).toBe(false)
+    expect(focusesComposer(node([], popup), card)).toBe(false)
+    expect(focusesComposer(node(['input'], popup), card)).toBe(false)
+    expect(focusesComposer(node(['[role="switch"]', 'button'], popup), card)).toBe(false)
+  })
+
   it('a focusable card, or a focusable element around it, does not count as a control', () => {
     const focusable = node(['[tabindex]:not([tabindex="-1"])'])
     expect(focusesComposer(node([], focusable), focusable)).toBe(true)

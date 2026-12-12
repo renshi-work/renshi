@@ -26,6 +26,8 @@ export interface FocusTarget<T> {
  * card (its padding, the toolbar's empty space, the space around the text line) but on a control.
  */
 export function focusesComposer<T extends FocusTarget<T>>(target: T, card: T): boolean {
+  // React bubbles a press in a picker's portalled popup up to the card: that popup is not the card.
+  if (!card.contains(target)) return false
   const control = target.closest(CONTROLS)
   // A focusable element around the card (or the card itself) is not one of its controls.
   return !control || control === card || !card.contains(control)
