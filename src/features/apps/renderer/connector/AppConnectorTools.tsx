@@ -75,6 +75,13 @@ export function AppConnectorTools({
       <Spinner />
       Connecting…
     </span>
+  ) : state?.error === 'missing' ? (
+    <span className="flex items-center gap-2">
+      <span className="text-sm text-muted-foreground">No MCP server at this address</span>
+      <Button variant="outline" size="xs" onClick={onRetry}>
+        Try again
+      </Button>
+    </span>
   ) : state?.error ? (
     <span className="flex items-center gap-2">
       {statusLine('warning', tools.length ? `Could not reach ${service}` : 'Could not list its tools')}
