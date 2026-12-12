@@ -196,9 +196,6 @@ function QueuedEditor({ index, message, onSave, onCancel }: { index: number; mes
     if (!e || done.current) return
     done.current = true
     const parts = docToParts(e.getJSON())
-    // Blank lines left at the end are not part of the message.
-    const last = parts.at(-1)
-    if (last && 'text' in last) last.text = last.text.trimEnd()
     if (!hasText(e.state.doc) && !parts.some((p) => 'artifactId' in p)) return onCancel()
     onSave(parts)
   }

@@ -8,6 +8,7 @@ import { Marker, MarkerContent, MarkerIcon } from '@renshi/design/components/mar
 import { Message, MessageContent } from '@renshi/design/components/message'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { AttachmentPill } from '@/chat/composer/AttachmentPill'
+import { trimMessageParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
 import { ChatLink, linkify } from '../../../../features/links/renderer'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
@@ -90,7 +91,7 @@ function LinkedText({ text, onOpenInApp }: { text: string; onOpenInApp?: (href: 
 function InlineUserMessage({
   itemId,
   sessionId,
-  parts,
+  parts: saved,
   artifacts,
   onOpenArtifact,
   onOpenInApp
@@ -102,6 +103,8 @@ function InlineUserMessage({
   onOpenArtifact: (artifactId: string) => void
   onOpenInApp?: (href: string) => void
 }) {
+  // Saved before the composer trimmed its empty last paragraph: no blank line under the words.
+  const parts = trimMessageParts(saved)
   const inline = new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
   // Attached without a place in the text (sent from the browser's Reply, or attached meanwhile): after the words.
   const after = artifacts.filter((a) => !inline.has(a.id))
