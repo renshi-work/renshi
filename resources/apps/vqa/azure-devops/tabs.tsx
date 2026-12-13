@@ -147,7 +147,7 @@ export function ViewTabs({
       <AppToolbarSpacer />
       {extra}
       {canGroup(view) && <GroupMenu view={view} narrow={narrow} />}
-      {!(hasColumns(view) && view.layout === 'columns') && <ColumnsMenu view={view} narrow={narrow} />}
+      {!(hasColumns(view) && view.layout === 'columns') && <ColumnsMenu view={view} />}
       {hasColumns(view) && (
         <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
           <ToggleGroupItem value="list" aria-label="List">
@@ -211,16 +211,15 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
 const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
 
 /** The columns a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change. */
-function ColumnsMenu({ view, narrow }: { view: View; narrow: boolean }) {
+function ColumnsMenu({ view }: { view: View }) {
   const { saveView } = useApp()
   const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
   const show = (c: Column, shown: boolean) => saveView({ ...view, hidden: shown ? view.hidden.filter((h) => h !== c) : [...view.hidden, c] })
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label={narrow ? 'Columns' : undefined} className="font-normal text-sm">
-          <Settings2Icon data-icon={narrow ? undefined : 'inline-start'} />
-          {!narrow && 'Columns'}
+        <Button size="icon-sm" variant="ghost" aria-label="Columns" title="Columns">
+          <Settings2Icon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
