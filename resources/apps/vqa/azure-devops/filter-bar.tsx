@@ -105,7 +105,7 @@ export function FilterBar({
   }
 
   return (
-    <AppToolbar className="h-auto min-h-10 flex-wrap gap-1.5 py-1.5">
+    <AppToolbar className="h-auto min-h-10 flex-wrap gap-1.5 border-b-0 py-1.5">
       <InputGroup className={cn('h-7', narrow ? 'w-auto min-w-28 flex-1' : 'w-48')}>
         <InputGroupAddon>{waiting ? <Spinner className="size-3.5" /> : <SearchIcon className="size-3.5" />}</InputGroupAddon>
         <InputGroupInput

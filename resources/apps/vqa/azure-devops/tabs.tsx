@@ -27,7 +27,10 @@ import {
   toast,
   Toggle,
   ToggleGroup,
-  ToggleGroupItem
+  ToggleGroupItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
 import { AlignJustifyIcon, BellIcon, GroupIcon, SlidersHorizontalIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
@@ -99,7 +102,7 @@ export function ViewTabs({
   })
 
   return (
-    <AppToolbar>
+    <AppToolbar className="border-b-0">
       {narrow ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -149,9 +152,11 @@ export function ViewTabs({
       <AppToolbarSpacer />
       {extra}
       {canGroup(view) && !board && (
-        <Toggle size="sm" className="w-7 px-0" aria-label="Show hierarchy" title="Show hierarchy" pressed={view.hierarchy} onPressedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
-          <ListTreeIcon />
-        </Toggle>
+        <Tip label="Show hierarchy">
+          <Toggle size="sm" className="w-7 px-0" aria-label="Show hierarchy" pressed={view.hierarchy} onPressedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
+            <ListTreeIcon />
+          </Toggle>
+        </Tip>
       )}
       {canGroup(view) && <GroupMenu view={view} />}
       {!board && <ColumnsMenu view={view} />}
@@ -189,12 +194,14 @@ function GroupMenu({ view }: { view: View }) {
   const grouped = value !== 'none'
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} title={`${label}: ${shown}`} className="font-normal text-sm">
-          <GroupIcon data-icon={grouped ? 'inline-start' : undefined} />
-          {grouped && shown}
-        </Button>
-      </DropdownMenuTrigger>
+      <Tip label={`${label}: ${shown}`}>
+        <DropdownMenuTrigger asChild>
+          <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} className="font-normal text-sm">
+            <GroupIcon data-icon={grouped ? 'inline-start' : undefined} />
+            {grouped && shown}
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel className="text-sm">{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(g) => pick(g as Grouping)}>
@@ -209,6 +216,14 @@ function GroupMenu({ view }: { view: View }) {
   )
 }
 
+/** A toolbar button's name, shown at once on hover (a `title` waits a second or more). */
+const Tip = ({ label, children }: { label: string; children: ReactNode }) => (
+  <Tooltip>
+    <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <TooltipContent className="text-sm">{label}</TooltipContent>
+  </Tooltip>
+)
+
 const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
 
 /** The columns a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change. */
@@ -218,11 +233,13 @@ function ColumnsMenu({ view }: { view: View }) {
   const show = (c: Column, shown: boolean) => saveView({ ...view, hidden: shown ? view.hidden.filter((h) => h !== c) : [...view.hidden, c] })
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label="Columns" title="Columns">
-          <SlidersHorizontalIcon />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tip label="Columns">
+        <DropdownMenuTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="Columns">
+            <SlidersHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel className="text-sm">Columns</DropdownMenuLabel>
         {offered.map((c) => (
