@@ -121,6 +121,16 @@ export function useList<T>(view: string, key: string, saved: boolean, load: () =
 }
 
 /**
+ * `value` once it is there, else the last one shown for the same `of` (a work item): what is asked again for its next
+ * revision (its comments, its history) stays on screen until the answer comes, instead of blinking to a skeleton.
+ */
+export function useLast<T>(value: T | undefined, of: unknown): T | undefined {
+  const [last, setLast] = useState<{ of: unknown; value: T }>()
+  if (value !== undefined && (last?.value !== value || last?.of !== of)) setLast({ of, value })
+  return value ?? (last && last.of === of ? last.value : undefined)
+}
+
+/**
  * The toast after a change made by a drag or from a menu: Undo for six seconds, so nothing asks "are you sure".
  * `undo` puts things back; what Azure DevOps refuses then is said.
  */

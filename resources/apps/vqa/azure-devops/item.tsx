@@ -41,7 +41,7 @@ import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
 import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
 import { useSearch } from './search'
-import { useApp } from './shared'
+import { useApp, useLast } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
 
 /** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
@@ -89,7 +89,7 @@ export function ItemPage() {
   // Its latest comments, once its project is known; asked again after each change of it.
   const loaded = last?.value
   const comments = useQuery(async () => (loaded?.id === id ? { id, ...(await ado.comments(loaded)) } : undefined), [id, loaded?.rev], { key: 'comments' })
-  const shownComments = comments.data?.id === id ? comments.data : undefined
+  const shownComments = useLast(comments.data?.id === id ? comments.data : undefined, id)
 
   useEffect(() => {
     if (!item) return

@@ -30,7 +30,7 @@ import { ado, picture } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
 import { asAdoError, PersonMark, Said, Trouble, usePersonName, when } from './parts'
-import { useApp } from './shared'
+import { useApp, useLast } from './shared'
 import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
 
 type Tab = 'discussion' | 'history'
@@ -310,8 +310,9 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
 function History({ item }: { item: ItemDetail }) {
   const show = usePersonName()
   const changes = useQuery(() => ado.history(item), [item.id, item.rev], { key: 'history' })
+  const data = useLast(changes.data, item.id)
   if (changes.error) return <Trouble error={asAdoError(changes.error)} onRetry={changes.reload} />
-  if (!changes.data)
+  if (!data)
     return (
       <div className="flex flex-col gap-3">
         <Skeleton className="h-4 w-56" />
@@ -320,7 +321,7 @@ function History({ item }: { item: ItemDetail }) {
       </div>
     )
   const groups = new Map<string, Change[]>()
-  for (const c of changes.data) {
+  for (const c of data) {
     const key = `${c.at}|${c.who?.id ?? ''}`
     groups.set(key, [...(groups.get(key) ?? []), c])
   }
