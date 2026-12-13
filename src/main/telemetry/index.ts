@@ -170,7 +170,7 @@ export function installAppLog() {
 /** The attribute that marks a feedback's root span: the only span `tracesSampler` keeps. */
 const FEEDBACK_SPAN = 'renshi.feedback'
 
-/** The spans under `parent`, with their own times (a past conversation keeps its timeline). */
+/** The spans under `parent`, with their own times (`compactTimeline` brought them up to the feedback's). */
 function startSpans(spans: FeedbackSpan[], parent: Sentry.Span) {
   for (const s of spans) {
     const span = Sentry.startInactiveSpan({ name: s.name, op: s.op, startTime: s.start, attributes: s.attributes, parentSpan: parent })

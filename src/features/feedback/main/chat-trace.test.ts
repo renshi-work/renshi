@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '../../../shared/core/transcript'
-import { chatTrace, MAX_VALUE, type ChatTraceOptions, type FeedbackSpan } from './chat-trace'
+import { chatTrace, compactTimeline, MAX_PAUSE, MAX_VALUE, type ChatTraceOptions, type FeedbackSpan } from './chat-trace'
 
 const OPTIONS: ChatTraceOptions = { conversationId: 'fb_1', agent: 'Claude Code', model: 'claude-opus-5-5', redact: (t) => t.replaceAll('/Users/ana', '~'), attachmentTitle: () => 'login.png', now: 99_000 }
 
@@ -96,5 +96,37 @@ describe('chatTrace', () => {
     const { spans } = chatTrace([user(0, 'See /Users/ana/app'), tool(1000, 'Read', { output: long }), reply(2000, 'In /Users/ana/app'), end(3000)], OPTIONS)
     expect(JSON.stringify(spans)).not.toContain('/Users/ana')
     expect(spans[0].children[1].attributes['gen_ai.tool.call.result']).toBe(`${'x'.repeat(MAX_VALUE)}… (cut, ${MAX_VALUE + 5} characters)`)
+  })
+})
+
+describe('compactTimeline', () => {
+  const DAY = 86_400_000
+  // Two turns two days apart, the second ended an hour before the report.
+  const trace = () => chatTrace([user(0, 'Fix it'), tool(1000, 'Read'), reply(3000, 'Fixed.'), end(4000), user(2 * DAY, 'Again'), reply(2 * DAY + 2000, 'Done.'), end(2 * DAY + 5000)], OPTIONS)
+  const now = 2 * DAY + 5000 + 3_600_000
+
+  it('ends the trace now, the pause between turns cut, each turn and its spans as they were', () => {
+    const [first, second] = compactTimeline(trace(), now).spans
+    expect(second.end).toBe(now / 1000)
+    expect(second.start).toBe(now / 1000 - 5)
+    expect(second.start - first.end).toBe(MAX_PAUSE)
+    const offsets = (turn: FeedbackSpan) => [turn.end, ...turn.children.flatMap((c) => [c.start, c.end])].map((t) => t - turn.start)
+    expect(offsets(first)).toEqual(offsets(trace().spans[0]))
+    expect(offsets(second)).toEqual(offsets(trace().spans[1]))
+  })
+
+  it('keeps each turn\'s real start, and a short pause as it was', () => {
+    const [first, second] = compactTimeline(chatTrace([user(0, 'Go'), end(1000), user(31_000, 'Again'), end(32_000)], OPTIONS), 40_000).spans
+    expect(second.start - first.end).toBe(30)
+    expect(second.end).toBe(40)
+    expect(first.attributes['renshi.started_at']).toBe(new Date(0).toISOString())
+    expect(second.attributes['renshi.started_at']).toBe(new Date(31_000).toISOString())
+  })
+
+  it('leaves the trace it was given as it was', () => {
+    const before = trace()
+    const copy = structuredClone(before)
+    compactTimeline(before, now)
+    expect(before).toEqual(copy)
   })
 })

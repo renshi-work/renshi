@@ -40,6 +40,9 @@ writes notes for Claude Code; this one goes to the Renshi team from installed bu
   the feedback's Trace Preview and in Explore → Agents → Conversations, found by the feedback's `conversation` tag
   (`fb_<uuid>`, new for each report). Sentry builds a turn from each `chat` span: one per reply, the turn's first
   carrying the user's message (`invoke_agent` and `execute_tool` spans alone show no turns). Spans are kept 30 days.
+- The trace ends at Send (`compactTimeline`): Sentry finds a feedback's trace only within about a day and a half of
+  it (checked 2026-12-13: a chat from 2 days before showed no Trace Preview) and Explore by the spans' times, so each
+  pause between turns is cut to a minute; a turn keeps its length, its real start in `renshi.started_at`.
 - Preview shows the report as received; Send (⌘↵) closes on success with a toast and the reference to copy, or
   "Queued" when no answer came (offline: Sentry’s offline store sends it later).
 - Take screenshot: the dialog steps aside, a bar (Capture, Cancel; `data-overlay-ignore`) at the bottom right of the

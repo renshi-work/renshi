@@ -5,7 +5,7 @@ import type { TranscriptItem } from '../../../shared/core/transcript'
 import { agentTags, errorsText, logLinesText, turnsLabel, type ChatTurnsText, type FeedbackAttachment, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type FeedbackSend, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns, userLines } from './chat-text'
-import { chatTrace, traceText, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
+import { chatTrace, compactTimeline, traceText, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
 import { keptDrafts } from './kept-draft'
 import { MAX_RECORDING_BYTES, prepareRecording, recordingAccess, type RecordingHost } from './recording'
@@ -46,7 +46,7 @@ function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'al
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
   const sent = lastTurns(items, last)
-  const trace = chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now })
+  const trace = compactTimeline(chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now }), now)
   const markdown = deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${deps.chatMarkdown(sent)}\n`)
   return { markdown, trace, total, sent }
 }

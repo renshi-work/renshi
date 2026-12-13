@@ -163,6 +163,35 @@ export function chatTrace(items: readonly TranscriptItem[], o: ChatTraceOptions)
   return { conversationId: o.conversationId, spans }
 }
 
+/** The longest pause kept between two turns, in seconds. */
+export const MAX_PAUSE = 60
+
+/**
+ * The trace moved up to `now` (milliseconds), each pause between turns cut to `MAX_PAUSE`: Sentry finds a feedback's
+ * trace only near the feedback's time (about a day and a half), and Explore by the spans' times, so a chat left for
+ * days would send a trace no one sees. Each turn keeps its length and its spans their places in it; its real start
+ * goes in `renshi.started_at`.
+ */
+export function compactTimeline(trace: FeedbackTrace, now: number): FeedbackTrace {
+  if (!trace.spans.length) return trace
+  // How much earlier each turn moves: the sum of the pauses cut before it.
+  let cut = 0
+  let lastEnd: number | null = null
+  const earlier = trace.spans.map((turn) => {
+    if (lastEnd !== null && turn.start - lastEnd > MAX_PAUSE) cut += turn.start - lastEnd - MAX_PAUSE
+    lastEnd = Math.max(lastEnd ?? turn.end, turn.end)
+    return cut
+  })
+  const later = now / 1000 - Math.max(...trace.spans.map((turn, i) => turn.end - earlier[i]))
+  const moved = (s: FeedbackSpan, by: number): FeedbackSpan => ({ ...s, start: s.start + by, end: s.end + by, children: s.children.map((c) => moved(c, by)) })
+  const spans = trace.spans.map((turn, i) => {
+    const span = moved(turn, later - earlier[i])
+    span.attributes = { ...turn.attributes, 'renshi.started_at': new Date(turn.start * 1000).toISOString() }
+    return span
+  })
+  return { ...trace, spans }
+}
+
 /**
  * What the trace sends that `chat.md` does not: each tool call's input and output (subagents' calls indented under the
  * call that started them), as the dialog shows it under the turns. Empty without a call.
