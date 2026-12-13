@@ -103,4 +103,5 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 - Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`; every request goes to
   `https://dev.azure.com/{{ADO_ORG}}/…` with `Basic {{basic:ADO_ORG:ADO_PAT}}` (Azure DevOps ignores the user part).
   `/settings` keeps each project's team (sprints, backlog). Writes are JSON Patch, their text never carrying `{{`. No
-  connector: Microsoft's remote MCP server signs in with Entra ID only.
+  connector: Microsoft's remote MCP server signs in with Entra ID only. People are searched by any word in Graph's users
+  (Graph (Read)): Azure DevOps' own searches match only a display name's start, often the last name.

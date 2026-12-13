@@ -66,6 +66,11 @@ export function adoClient(fetch: Fetch) {
   }
 
   async function call(path: string, options: CallOptions = {}): Promise<any> {
+    return (await exchange(path, options)).body
+  }
+
+  /** The answer, and the header that points to its next page (Graph's lists). */
+  async function exchange(path: string, options: CallOptions = {}): Promise<{ body: any; next?: string }> {
     if (path.includes('{{')) throw new AdoError('other', 'Not an address of Azure DevOps')
     const { method = 'GET', body, version = '7.1', patch, host } = options
     const base = host ? `https://${host}.dev.azure.com/{{ADO_ORG}}` : ORG
@@ -74,7 +79,7 @@ export function adoClient(fetch: Fetch) {
     if (body !== undefined) headers['Content-Type'] = patch ? 'application/json-patch+json' : 'application/json'
     const res = await send(address, { method, headers, body: body === undefined ? undefined : json(body) })
     if (res.status === 401) signedIn = undefined
-    return answer(res)
+    return { body: await answer(res), next: res.headers.get('x-ms-continuationtoken') ?? undefined }
   }
 
   /** Whose token it is, and the organization's own name. */
@@ -102,6 +107,8 @@ export function adoClient(fetch: Fetch) {
 
   return {
     get: (path: string, options?: Omit<CallOptions, 'method' | 'body'>) => call(path, options),
+    /** A page of a list, and the token of the next one when there is more. */
+    page: (path: string, options?: Omit<CallOptions, 'method' | 'body'>) => exchange(path, options),
     post: (path: string, body: unknown, options?: Omit<CallOptions, 'method' | 'body'>) => call(path, { ...options, method: 'POST', body }),
     patch: (path: string, ops: Op[] | unknown, options?: Omit<CallOptions, 'method' | 'body'>) => call(path, { patch: Array.isArray(ops), ...options, method: 'PATCH', body: ops }),
     del: (path: string, options?: Omit<CallOptions, 'method' | 'body'>) => call(path, { ...options, method: 'DELETE' }),

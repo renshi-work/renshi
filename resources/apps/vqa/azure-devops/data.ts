@@ -26,7 +26,6 @@ const SOME = 50
 /** Azure DevOps' search of people wants this many letters. */
 const SEARCHED = 2
 
-
 /** An HTML comment from what was typed: the people picked with @ as Azure DevOps' mentions. */
 function commentHtml(text: string, mentioned: Person[]): string {
   const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -65,38 +64,57 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
 const paths = (node: any): string[] =>
   node ? [pathOf(node.path ?? node.name), ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))).flatMap(paths)] : []
 
-/** Whether every word of `text` is somewhere in `said`, in any order and case ("vinamra agarwal" fits "AGARWAL Vinamra"). */
+/**
+ * Whether every word of `text` starts a word of `said` (a name, an address), in any order and case: "vin" and
+ * "vinamra agarwal" fit "AGARWAL Vinamra", "vin" does not fit "Kevin".
+ */
 export const fits = (text: string, ...said: string[]) => {
-  const all = said.join(' ').toLowerCase()
-  return text.toLowerCase().split(/\s+/).every((word) => all.includes(word))
+  const words = said.join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .every((typed) => !typed || words.some((w) => w.startsWith(typed)))
 }
 
 /** Every person a list met: a search looks among them too, so it finds at least what the lists showed before. */
 const met = new Map<string, Person>()
 
+/** People each once, by unique name, the first met kept: those with their id in the organization come first. */
+const once = (people: Person[]) => {
+  const byUnique = new Map<string, Person>()
+  for (const p of people) if (p.unique && !byUnique.has(p.unique.toLowerCase())) byUnique.set(p.unique.toLowerCase(), p)
+  return [...byUnique.values()]
+}
+
 /**
- * People. Nothing typed: the first members of `teams`. Words: Azure DevOps' search of the organization, and the people
- * met so far. `all`: every member of the projects' teams (up to 20 teams each).
+ * People. Nothing typed: the first members of `teams`. Words: the organization's people with every word somewhere in
+ * their name or address, Azure DevOps' own search (the start of a name), and the people met so far. `all`: every member
+ * of the projects' teams (up to 20 teams each) and of the organization.
  */
 async function searchPeople(teams: Scope[], projects: string[], ask: ChoiceAsk): Promise<Found<Person>> {
   const typed = ask.text?.trim() ?? ''
   const text = typed.toLowerCase()
+  // Without Graph (Read), the organization's people are left out: Azure DevOps' own search still runs.
+  const org = text || ask.all ? read.orgPeople().catch((e: unknown) => e as Error) : undefined
   let listed: Person[]
-  // Azure DevOps' answer to the words, kept as it is: it may match in ways a plain search of the names does not.
-  let searched: Person[] = []
   if (ask.all) listed = (await read.each(projects, (p) => read.people(p).catch(() => []))).flat()
-  else if (text) listed = searched = typed.length >= SEARCHED ? await read.findPeople(typed) : []
-  else {
+  else if (text) {
+    const searched = typed.length >= SEARCHED ? await read.findPeople(typed).catch((e: unknown) => e as Error) : []
+    const everyone = await org
+    // Fails only when neither could answer.
+    if (searched instanceof Error && (everyone instanceof Error || !everyone)) throw searched
+    listed = searched instanceof Error ? [] : searched
+  } else {
     // A project without a team picked: its default team.
     const missing = projects.filter((p) => !teams.some((s) => s.project === p))
     const defaults = await read.each(missing, async (project) => ({ project, team: await read.memo(`default-team:${project}`, 30, () => ado.defaultTeam(project)).catch(() => `${project} Team`) }))
     listed = (await read.teamPeople([...teams.filter((s) => projects.includes(s.project)), ...defaults], SOME)).slice(0, SOME)
   }
   for (const p of listed) met.set(p.unique, p)
-  const people = new Map(
-    [...searched, ...(text ? [...listed, ...met.values()] : listed).filter((p) => fits(text, p.name, p.unique))].filter((p) => p.unique).map((p) => [p.unique.toLowerCase(), p])
-  )
-  return { items: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)), complete: !!ask.all }
+  const everyone = await org
+  const more = Array.isArray(everyone) ? everyone : []
+  const people = text ? once([...listed, ...[...met.values(), ...more].filter((p) => fits(text, p.name, p.unique))]) : once([...listed, ...more])
+  return { items: people.sort((a, b) => a.name.localeCompare(b.name)), complete: !!ask.all }
 }
 
 /** Assigned to, Created by: the people, with Me first and (Assigned to) No one last. */
@@ -120,7 +138,7 @@ async function searchTags(projects: string[], ask: ChoiceAsk): Promise<Found<str
     read.memo(`tags:${p}`, 5, async () => ((await get(`/${enc(p)}/_apis/wit/tags`, { version: '7.1-preview.1' }).catch(() => null))?.value ?? []) as any[])
   )
   const text = ask.text?.trim().toLowerCase() ?? ''
-  const found = [...new Set(tags.flat().map((t) => String(t.name)))].filter((name) => fits(text, name)).sort((a, b) => a.localeCompare(b))
+  const found = [...new Set(tags.flat().map((t) => String(t.name)))].filter((name) => name.toLowerCase().includes(text)).sort((a, b) => a.localeCompare(b))
   return { items: ask.all ? found : found.slice(0, SOME), complete: !!ask.all || found.length <= SOME, total: found.length }
 }
 
@@ -271,7 +289,8 @@ export const ado: AdoData = {
   assign: (item, person) => read.assign(item, person),
   setTags: (item, tags) => read.setTags(item, tags),
   comments: (item, next) => read.comments(item, next),
-  comment: (item, text, mentioned) => read.comment(item, commentHtml(text, mentioned)),
+  // Someone found among the organization's people is named by their id there, asked now.
+  comment: async (item, text, mentioned) => read.comment(item, commentHtml(text, await Promise.all(mentioned.map(read.realId)))),
   history: (item) => read.history(item),
   people: (project, scope, ask = {}) => searchPeople(scope, [project], ask),
   tags: (project, ask = {}) => searchTags([project], ask),

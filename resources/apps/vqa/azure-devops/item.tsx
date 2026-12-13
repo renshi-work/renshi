@@ -335,7 +335,7 @@ function Assignee({ item }: { item: ItemDetail }) {
   const typed = search.text.trim()
   // Me first, then who has it now (both while they match what was typed), then the people Azure DevOps found.
   const ours = [...(me ? [me] : []), ...(item.assignee ? [item.assignee] : [])].filter((p) => fits(typed, p.name, p.unique))
-  const all = [...new Map([...ours, ...(found?.items ?? [])].map((p) => [p.unique.toLowerCase(), p])).values()]
+  const all = [...ours, ...(found?.items ?? []).filter((p) => !ours.some((o) => o.unique.toLowerCase() === p.unique.toLowerCase()))]
   const assign = (unique: string) => {
     const to = unique === 'none' ? null : (all.find((p) => p.unique === unique) ?? null)
     const was = item.assignee
