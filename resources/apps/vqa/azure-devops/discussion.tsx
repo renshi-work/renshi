@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Button,
   cn,
@@ -10,29 +10,30 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  RichTextEditor,
   Skeleton,
   Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
-  Textarea,
-  toast
+  toast,
+  type RichTextEditorHandle
 } from '@renshi/ui'
 import { attachToChat, AttachToChatMenuItem, draggable, openUrl, useQuery, useStored } from '@renshi/app'
 import { format, isToday } from 'date-fns'
 import { AtSignIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIcon } from 'lucide-react'
-import { ado } from './data'
+import { ado, picture } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
 import { asAdoError, Picker, PersonMark, Said, Trouble, usePersonName, when } from './parts'
 import { useSearch } from './search'
 import { useApp } from './shared'
-import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
+import type { AdoError, Change, Comment, ItemDetail } from './types'
 
 type Tab = 'discussion' | 'history'
 
 /** What is being written, by work item: going to another one and back keeps it. */
-const drafts = new Map<number, { text: string; mentioned: Person[] }>()
+const drafts = new Map<number, string>()
 
 /** "Today, 09:12", else as everywhere in the app. */
 const said = (at: string) => (isToday(new Date(at)) ? `Today, ${format(new Date(at), 'HH:mm')}` : when(at))
@@ -178,59 +179,75 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
   )
 }
 
-/** The comment box: @ picks a person of the project, who is mentioned (and told by Azure DevOps). ⌘↵ sends. */
+/**
+ * The comment box: Renshi's editor, formatted text as the work item's fields (edit.tsx), sent as HTML. Mention picks a
+ * person of the project, put where the caret is as Azure DevOps' mention (it tells them). ⌘↵ sends.
+ */
 function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
   const show = usePersonName()
-  const [draft, setDraft] = useState(() => drafts.get(item.id) ?? { text: '', mentioned: [] })
+  const [html, setHtml] = useState(() => drafts.get(item.id) ?? '')
+  // Each comment sent starts a new, empty editor.
+  const [sent, setSent] = useState(0)
+  const editor = useRef<RichTextEditorHandle>(undefined)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<AdoError>()
   const { scope = [] } = useApp()
   const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
   const people = found?.items
-  const keep = (next: typeof draft) => {
-    setDraft(next)
-    drafts.set(item.id, next)
+  const keep = (next: string) => {
+    setHtml(next)
+    if (next) drafts.set(item.id, next)
+    else drafts.delete(item.id)
   }
-  const mention = (unique: string) => {
-    const found = people?.find((x) => x.unique === unique)
-    if (!found) return
-    // Named as it reads here, in the box and in the comment.
-    const p = { ...found, name: show(found) }
-    const space = draft.text && !/\s$/.test(draft.text) ? ' ' : ''
-    keep({ text: `${draft.text}${space}@${p.name} `, mentioned: [...draft.mentioned.filter((m) => m.id !== p.id), p] })
-    document.querySelector<HTMLTextAreaElement>('[data-comment-box]')?.focus()
+  const mention = async (unique: string) => {
+    const person = people?.find((x) => x.unique === unique)
+    if (!person) return
+    try {
+      // Named as it reads here.
+      editor.current?.insert(await ado.mention(person, show(person)))
+    } catch (e) {
+      toast.error(asAdoError(e).message)
+    }
   }
   const send = async () => {
-    if (!draft.text.trim() || busy) return
+    if (!html || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
-      await ado.comment(
-        item,
-        draft.text,
-        draft.mentioned.filter((p) => draft.text.includes(`@${p.name}`))
-      )
-      keep({ text: '', mentioned: [] })
-      drafts.delete(item.id)
+      await ado.comment(item, html)
+      keep('')
+      setSent((n) => n + 1)
       onSent()
-    } catch (error) {
-      setRefused(asAdoError(error))
+    } catch (e) {
+      setRefused(asAdoError(e))
     }
     setBusy(false)
   }
   return (
     <div className="flex flex-col gap-2">
-      <Textarea
-        data-comment-box
-        aria-label="Add a comment"
-        placeholder="Add a comment"
-        rows={3}
-        value={draft.text}
-        onChange={(e) => keep({ ...draft, text: e.target.value })}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send()
+      <div
+        className="rounded-lg border border-input px-3 py-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+        // Before the editor, whose ⌘↵ is a line break.
+        onKeyDownCapture={(e) => {
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+          e.preventDefault()
+          e.stopPropagation()
+          void send()
         }}
-      />
+      >
+        <RichTextEditor
+          key={sent}
+          value={html}
+          format="html"
+          placeholder="Add a comment"
+          imageSrc={(src: string) => picture(src).catch(() => src)}
+          linkAttributes={['data-vss-mention']}
+          onChange={keep}
+          onReady={(handle: RichTextEditorHandle) => {
+            editor.current = handle
+          }}
+        />
+      </div>
       {refused && (
         <div role="alert" className="flex flex-col gap-1 text-sm">
           <span className="text-destructive">{refused.message}</span>
@@ -241,7 +258,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
         <Picker
           options={(people ?? []).map((p) => ({ value: p.unique, label: show(p) }))}
           value={[]}
-          onChange={([unique]) => mention(unique)}
+          onChange={([unique]) => void mention(unique)}
           search={search}
           error={error}
           placeholder="Mention someone"
@@ -251,7 +268,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
             Mention
           </Button>
         </Picker>
-        <Button size="sm" className="ml-auto text-sm" disabled={busy || !draft.text.trim()} onClick={() => void send()}>
+        <Button size="sm" className="ml-auto text-sm" disabled={busy || !html} onClick={() => void send()}>
           {busy && <Spinner data-icon="inline-start" />}
           Comment
         </Button>

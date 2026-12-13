@@ -321,8 +321,10 @@ export interface AdoData {
   paths(project: string, kind: 'area' | 'iteration'): Promise<Choice[]>
   /** Its latest comments, then older ones with `next`. Newest first. */
   comments(item: WorkItem, next?: string): Promise<{ comments: Comment[]; next?: string }>
-  /** `text` as typed; `mentioned` the people it names with @. */
-  comment(item: WorkItem, text: string, mentioned: Person[]): Promise<void>
+  /** HTML, as the comment box's editor wrote it (its mentions from `mention`). */
+  comment(item: WorkItem, html: string): Promise<void>
+  /** Someone as a mention in a comment's HTML: a link Azure DevOps tells them of, by their id in the organization. */
+  mention(person: Person, name: string): Promise<string>
   history(item: WorkItem): Promise<Change[]>
   /**
    * A project's people, to assign or mention: the first members of its teams (those picked in `scope`, else its default

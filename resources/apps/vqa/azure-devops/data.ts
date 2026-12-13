@@ -26,16 +26,10 @@ const SOME = 50
 /** Azure DevOps' search of people wants this many letters. */
 const SEARCHED = 2
 
-/** An HTML comment from what was typed: the people picked with @ as Azure DevOps' mentions. */
-function commentHtml(text: string, mentioned: Person[]): string {
-  const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  let html = escape(text.trim())
-  for (const p of mentioned) {
-    const name = escape(`@${p.name}`)
-    html = html.split(name).join(`<a href="#" data-vss-mention="version:2.0,${escape(p.id)}">${name}</a>`)
-  }
-  return `<div>${html.replace(/\r?\n/g, '<br>')}</div>`
-}
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** Plain text as Azure DevOps' HTML, a line each (a new bug's repro steps). */
+const textHtml = (text: string) => `<div>${escape(text.trim()).replace(/\r?\n/g, '<br>')}</div>`
 
 /**
  * Whether a loaded work item passes a list's filters and words: for saved queries, whose question is Azure DevOps'.
@@ -268,8 +262,9 @@ export const ado: AdoData = {
   setParent: (item, parent) => read.setParent(item, parent),
   paths: (project, kind) => tree(project, kind),
   comments: (item, next) => read.comments(item, next),
+  comment: (item, html) => read.comment(item, html),
   // Someone found among the organization's people is named by their id there, asked now.
-  comment: async (item, text, mentioned) => read.comment(item, commentHtml(text, await Promise.all(mentioned.map(read.realId)))),
+  mention: async (person, name) => `<a href="#" data-vss-mention="version:2.0,${escape((await read.realId(person)).id)}">@${escape(name)}</a>&nbsp;`,
   history: (item) => read.history(item),
   people: (project, scope, ask = {}) => searchPeople(scope, [project], ask),
   tags: (project, ask = {}) => searchTags([project], ask),
@@ -284,7 +279,7 @@ export const ado: AdoData = {
       { op: 'add', path: '/fields/System.Title', value: title.trim() },
       ...(fields.area ? [{ op: 'add' as const, path: '/fields/System.AreaPath', value: fields.area }] : []),
       ...(fields.iteration ? [{ op: 'add' as const, path: '/fields/System.IterationPath', value: fields.iteration }] : []),
-      ...(fields.repro?.trim() ? [{ op: 'add' as const, path: '/fields/Microsoft.VSTS.TCM.ReproSteps', value: commentHtml(fields.repro, []) }] : []),
+      ...(fields.repro?.trim() ? [{ op: 'add' as const, path: '/fields/Microsoft.VSTS.TCM.ReproSteps', value: textHtml(fields.repro) }] : []),
       ...(fields.assignee ? [{ op: 'add' as const, path: '/fields/System.AssignedTo', value: fields.assignee.unique }] : [])
     ]
     return read.create(project, type, ops)

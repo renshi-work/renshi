@@ -30,6 +30,7 @@ export default function RichTextBody({
   autoFocus,
   imageSrc,
   linkAttributes,
+  onReady,
   className
 }: Omit<RichTextEditorProps, 'imageSrc'> & { imageSrc: (src: string) => string }) {
   // Read once, as the editor reads its extensions.
@@ -51,7 +52,10 @@ export default function RichTextBody({
       compact
       className={className}
       onChange={(editor) => onChange(read(editor))}
-      onReady={(editor) => editor.on('blur', () => blur.current?.())}
+      onReady={(editor) => {
+        editor.on('blur', () => blur.current?.())
+        onReady?.({ insert: (html) => editor.chain().focus().insertContent(html).run(), focus: () => editor.commands.focus() })
+      }}
     />
   )
 }

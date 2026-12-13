@@ -197,5 +197,14 @@ export interface RichTextEditorProps {
   imageSrc?: (src: string) => string | Promise<string>
   /** Attributes of a link kept as written (a mention's id, `data-…`); others are dropped. */
   linkAttributes?: string[]
+  /** The editor, once it shows: to put something where the caret is (a mention picked from a menu). */
+  onReady?: (editor: RichTextEditorHandle) => void
   className?: string
+}
+
+/** What an app may do to its RichTextEditor besides the user's typing. */
+export interface RichTextEditorHandle {
+  /** HTML (whatever the editor's format) put where the caret is, the editor focused. */
+  insert(html: string): void
+  focus(): void
 }

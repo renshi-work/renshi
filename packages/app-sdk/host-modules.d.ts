@@ -76,6 +76,7 @@ declare module '@renshi/ui' {
   export const AppToolbarSpacer: UiComponent
   export const MarkdownContent: UiComponent
   export const RichTextEditor: ComponentType<RichTextEditorProps>
+  export type { RichTextEditorHandle, RichTextEditorProps } from '@renshi/app-sdk'
   export const StatusDot: UiComponent
   export const ViewLayout: UiComponent
   export const ViewLayoutContent: UiComponent
