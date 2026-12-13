@@ -150,10 +150,7 @@ function NamesCard({ me }: { me: Person }) {
   const same = yours.provider === yours.custom
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-      <div className="flex flex-col gap-0.5">
-        <h3 className="text-xs font-medium text-muted-foreground">People&apos;s names</h3>
-        <p className="text-xs text-muted-foreground">Azure DevOps keeps two names for each person.{same ? '' : ' Here are yours.'}</p>
-      </div>
+      <h3 className="text-xs font-medium text-muted-foreground">Display of names</h3>
       <RadioGroup value={style === 'custom' ? 'custom' : 'provider'} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
         {NAME_STYLES.map((s) => (
           <Field key={s.style} orientation="horizontal">
