@@ -274,8 +274,14 @@ export function CommandPalette({
     // Send feedback (features/feedback), only in a build that can send it.
     ...(feedback
       ? [
-          { label: 'Send feedback…', icon: MessageSquareIcon, command: { type: 'send-feedback', entry: 'palette' }, keywords: ['idea', 'help', 'contact', 'support'] },
-          { label: 'Report a bug…', icon: BugIcon, command: { type: 'send-feedback', entry: 'palette' }, keywords: ['problem', 'issue', 'error', 'help', 'feedback'] }
+          { label: 'Send feedback…', icon: MessageSquareIcon, command: { type: 'send-feedback', entry: 'palette-feedback' }, keywords: ['idea', 'help', 'contact', 'support'] },
+          {
+            label: 'Report a bug…',
+            icon: BugIcon,
+            shortcut: SHORTCUTS.reportBug.keys,
+            command: { type: 'send-feedback', entry: 'palette-bug' },
+            keywords: ['problem', 'issue', 'error', 'help', 'feedback']
+          }
         ] satisfies Action[]
       : [])
   ]

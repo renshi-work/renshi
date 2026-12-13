@@ -1,5 +1,6 @@
 import type { ChatId } from '../../../shared/core/ids'
-import type { FeedbackEntry, FeedbackReport, FeedbackRows, KeptDraft, ShotEdit } from '../shared'
+import { entryKind } from '../../../shared/core/feedback'
+import type { FeedbackEntry, FeedbackKind, FeedbackReport, FeedbackRows, KeptDraft, ShotEdit } from '../shared'
 import { createStore, useStore } from '@/lib/store'
 import type { Clip } from './recording'
 
@@ -21,6 +22,8 @@ export interface FeedbackDraft {
   /** A new one per opening (the diagnostics are read again for it). */
   id: number
   entry: FeedbackEntry
+  /** A bug or an idea: from the entry at first (`entryKind`), then as the user picks. */
+  kind: FeedbackKind
   /** The error it was opened from ("Report this…"). */
   error?: string
   message: string
@@ -69,6 +72,7 @@ export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
   return {
     id: nextDraft++,
     entry,
+    kind: entryKind(entry),
     error,
     message: '',
     email: null,
@@ -98,6 +102,7 @@ export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | n
   const { rows } = draft
   return {
     entry: draft.entry,
+    kind: draft.kind,
     message: draft.message.trim(),
     ...(email.trim() ? { email: email.trim() } : {}),
     screenshots: rows.screenshot ? draft.shots.map((s) => s.png) : [],
@@ -112,6 +117,7 @@ export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | n
 export function keptOf(draft: FeedbackDraft): KeptDraft {
   return {
     entry: draft.entry,
+    kind: draft.kind,
     ...(draft.error ? { error: draft.error } : {}),
     message: draft.message,
     email: draft.email,

@@ -7,6 +7,8 @@ import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
 import { keptBreadcrumb, scrubEvent, scrubSpan } from './scrub'
+// The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
+import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
@@ -165,30 +167,6 @@ export function installAppLog() {
   app.on('child-process-gone', (_event, details) => appLog.error('main', `A ${details.type} process ended: ${details.reason} (exit code ${details.exitCode})`))
 }
 
-/** The feedback Sentry receives (features/feedback: what the user wrote and chose to send, reviewed on screen). */
-export interface FeedbackEvent {
-  message: string
-  email?: string
-  /** Where it was sent from (`FeedbackEntry`). */
-  source: string
-  /** Tags of its own (the installed agents), besides `entry`. */
-  tags: Record<string, string>
-  attachments: Array<{ filename: string; data: string | Uint8Array; contentType: string }>
-  /** The conversation as spans (features/feedback's `chatTrace`), sent in the feedback's own trace. */
-  trace?: { conversationId: string; spans: FeedbackSpan[] }
-}
-
-/** One span of a feedback's conversation: times in seconds; `error` sets an error status with that message. */
-export interface FeedbackSpan {
-  name: string
-  op: string
-  start: number
-  end: number
-  attributes: Record<string, string | number | boolean>
-  error?: string
-  children: FeedbackSpan[]
-}
-
 /** The attribute that marks a feedback's root span: the only span `tracesSampler` keeps. */
 const FEEDBACK_SPAN = 'renshi.feedback'
 
@@ -206,7 +184,7 @@ function startSpans(spans: FeedbackSpan[], parent: Sentry.Span) {
  * Runs `capture` in a new trace whose root holds the conversation's spans, so the feedback it captures carries that
  * trace (Sentry's Trace Preview) and Explore → Agents → Conversations shows the conversation. Without one, as is.
  */
-function inFeedbackTrace(trace: FeedbackEvent['trace'], capture: () => string): string {
+function inFeedbackTrace(trace: FeedbackSend['trace'], capture: () => string): string {
   if (!trace?.spans.length) return capture()
   const now = Date.now() / 1000
   const start = Math.min(now, ...trace.spans.map((s) => s.start))
@@ -226,7 +204,7 @@ function inFeedbackTrace(trace: FeedbackEvent['trace'], capture: () => string): 
  * Sentry's offline store keeps it and sends it later). A refusal (4xx/5xx) throws. `ref` is the event id's first 8
  * characters. Refuses when Sentry is off.
  */
-export async function sendFeedback(feedback: FeedbackEvent): Promise<{ ref: string; queued: boolean }> {
+export async function sendFeedback(feedback: FeedbackSend): Promise<{ ref: string; queued: boolean }> {
   const client = Sentry.getClient()
   if (!sentryOn() || !client) throw new Error('This build of Renshi cannot send feedback.')
   let id = ''

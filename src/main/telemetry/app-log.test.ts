@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AppLog, logText, redactPaths } from './app-log'
+import { AppLog, logText, redactPaths, redactUrls } from './app-log'
 
 const ROOTS = [
   { path: '/Users/ana', as: '~' },
@@ -22,6 +22,18 @@ describe('redactPaths', () => {
 
   it('leaves text without paths alone and ignores empty or root folders', () => {
     expect(redactPaths('nothing here', [...ROOTS, { path: '/', as: 'x' }, { path: '', as: 'y' }])).toBe('nothing here')
+  })
+})
+
+describe('redactUrls', () => {
+  it('keeps a web address’s scheme and host only', () => {
+    expect(redactUrls('GET https://api.example.com/users/42?token=abc failed')).toBe('GET https://api.example.com/… failed')
+    expect(redactUrls('at http://localhost:5173/src/App.tsx:12')).toBe('at http://localhost:5173/…')
+    expect(redactUrls('socket wss://relay.example.org/room#x closed')).toBe('socket wss://relay.example.org/… closed')
+  })
+
+  it('leaves a bare host as it is', () => {
+    expect(redactUrls('see https://example.com and https://example.com/')).toBe('see https://example.com and https://example.com/')
   })
 })
 

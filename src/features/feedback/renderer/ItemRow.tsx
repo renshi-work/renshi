@@ -71,3 +71,16 @@ export function Eye({ label, content }: { label: string; content: (() => ReactNo
 export function SentText({ text }: { text: string }) {
   return <pre className="font-mono text-xs whitespace-pre-wrap text-muted-foreground">{text}</pre>
 }
+
+/** A thumbnail's size in a row (a screenshot, the recording, a log's tile, Take another). */
+export const TILE = 'h-16 w-28'
+
+/** A row with pictures, while off: a thumbnail's place, so the row keeps its height. */
+export function Absent({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className={cn(TILE, 'flex flex-col items-center justify-center gap-1 rounded-md border border-dashed text-xs text-muted-foreground')}>
+      {icon}
+      {children}
+    </div>
+  )
+}

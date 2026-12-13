@@ -1,27 +1,13 @@
 import type { TranscriptItem } from '../../../shared/core/transcript'
+import type { FeedbackSpan, FeedbackTrace } from '../shared'
+
+export type { FeedbackSpan, FeedbackTrace }
 
 /**
  * "Conversation" as a Sentry trace, beside `chat.md`: the same turns as `gen_ai.*` spans, so Sentry's Explore → Agents
  * → Conversations shows them turn by turn (each call with its input and output). Pure: plain data, core's
  * `sendFeedback` turns it into spans.
  */
-
-/** One span: times in seconds since the epoch; `error` sets an error status with that message. */
-export interface FeedbackSpan {
-  name: string
-  op: string
-  start: number
-  end: number
-  attributes: Record<string, string | number | boolean>
-  error?: string
-  children: FeedbackSpan[]
-}
-
-/** The spans of one report, every one under the same conversation id (Sentry groups by it). */
-export interface FeedbackTrace {
-  conversationId: string
-  spans: FeedbackSpan[]
-}
 
 export interface ChatTraceOptions {
   /** A new id for each report, so two reports of one chat stay apart. */
@@ -175,4 +161,28 @@ export function chatTrace(items: readonly TranscriptItem[], o: ChatTraceOptions)
   const stretch = (s: FeedbackSpan): number => (s.end = Math.max(s.end, s.start, ...s.children.map(stretch)))
   spans.forEach(stretch)
   return { conversationId: o.conversationId, spans }
+}
+
+/**
+ * What the trace sends that `chat.md` does not: each tool call's input and output (subagents' calls indented under the
+ * call that started them), as the dialog shows it under the turns. Empty without a call.
+ */
+export function traceText(trace: FeedbackTrace): string {
+  const lines: string[] = []
+  const walk = (spans: FeedbackSpan[], depth: number) => {
+    for (const s of spans) {
+      const a = s.attributes
+      if (s.op === 'gen_ai.execute_tool') {
+        const pad = '  '.repeat(depth)
+        lines.push(`${pad}${String(a['gen_ai.tool.name'])}${s.error ? ' (failed)' : ''}`)
+        lines.push(`${pad}  input: ${String(a['gen_ai.tool.call.arguments'] ?? '')}`)
+        if (a['gen_ai.tool.call.result'] !== undefined) lines.push(`${pad}  output: ${String(a['gen_ai.tool.call.result'])}`)
+        walk(s.children, depth + 1)
+      } else {
+        walk(s.children, depth)
+      }
+    }
+  }
+  walk(trace.spans, 0)
+  return lines.join('\n')
 }

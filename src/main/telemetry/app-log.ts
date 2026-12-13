@@ -1,7 +1,8 @@
 /**
  * The app log: the last lines main and the window logged, and the last errors, kept in memory in main only. Never
  * attached to crash reports or usage events: the user reads it, and may send it, in Send feedback (features/feedback),
- * a separate, user-reviewed channel (./CLAUDE.md). Paths are redacted when a line is written (`redactPaths`).
+ * a separate, user-reviewed channel (./CLAUDE.md). Paths and web addresses are redacted when a line is written
+ * (`redactPaths`, `redactUrls`).
  */
 
 /** An error the app logged: where it came from, its words, and the Sentry event it was reported as, if any. */
@@ -37,6 +38,16 @@ export function redactPaths(text: string, roots: RedactRoots): string {
   return out
 }
 
+const URL_PATTERN = /\b(https?|wss?):\/\/([^\s/?#'"<>()]+)([^\s'"<>()]*)/gi
+
+/**
+ * `text` with each web address cut to its scheme and host (`https://example.com/…`): a path or query can hold what
+ * the user worked on (an account, a search, a token), the host is what says where it failed.
+ */
+export function redactUrls(text: string): string {
+  return text.replace(URL_PATTERN, (_url, scheme: string, host: string, rest: string) => `${scheme}://${host}${rest && rest !== '/' ? '/…' : rest}`)
+}
+
 /** A ring of lines and errors (pure: the clock and roots are given). */
 export class AppLog {
   private lines: string[] = []
@@ -49,7 +60,7 @@ export class AppLog {
   ) {}
 
   private clean(text: string): string {
-    const one = redactPaths(text, this.roots())
+    const one = redactUrls(redactPaths(text, this.roots()))
     return one.length > MAX_LINE ? `${one.slice(0, MAX_LINE)}…` : one
   }
 

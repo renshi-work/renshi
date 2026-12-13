@@ -222,7 +222,7 @@ export function installMenu(
             label: 'Help',
             role: 'help' as const,
             submenu: [
-              { label: 'Report a Bug…', click: () => send({ type: 'send-feedback', entry: 'menu-bug' }) },
+              item(SHORTCUTS.reportBug, 'Report a Bug…'),
               { label: 'Send Feedback…', click: () => send({ type: 'send-feedback', entry: 'menu-feedback' }) }
             ]
           }

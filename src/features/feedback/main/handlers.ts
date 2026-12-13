@@ -2,32 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
-import { agentTags, errorsText, logLinesText, turnsLabel, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type SendResult } from '../shared'
+import { agentTags, errorsText, logLinesText, turnsLabel, type ChatTurnsText, type FeedbackAttachment, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type FeedbackSend, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns } from './chat-text'
-import { chatTrace, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
+import { chatTrace, traceText, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
 import { keptDrafts } from './kept-draft'
 import { MAX_RECORDING_BYTES, prepareRecording, recordingAccess, type RecordingHost } from './recording'
-
-/** One file sent with the feedback. */
-export interface FeedbackAttachment {
-  filename: string
-  data: string | Uint8Array
-  contentType: string
-}
-
-/** What Sentry receives (core's `sendFeedback`, main/telemetry). */
-export interface FeedbackSend {
-  message: string
-  email?: string
-  source: string
-  /** The installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
-  tags: Record<string, string>
-  attachments: FeedbackAttachment[]
-  /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when that row is on. */
-  trace?: FeedbackTrace
-}
 
 /** At most this many screenshots go with one report. */
 export const MAX_SCREENSHOTS = 5
@@ -55,23 +36,25 @@ export interface FeedbackHandlersDeps {
   track(event: 'feedback_sent', properties: Record<string, string | number | boolean>): void
 }
 
-/** "Conversation" as sent: a heading with how much, then the turns; and how many turns the chat has. */
-export function chatTurnsText(deps: Pick<FeedbackHandlersDeps, 'chatItems' | 'chatMarkdown' | 'redact'>, chatId: ChatId, last: number | 'all'): { text: string; total: number } {
+type ConversationDeps = Pick<FeedbackHandlersDeps, 'chatItems' | 'chatAgent' | 'chatMarkdown' | 'redact' | 'attachmentTitle'>
+
+/**
+ * "Conversation" as sent, read once: `chat.md` (a heading with how much, then the turns), the same turns as a trace,
+ * and how many turns the chat has. The dialog shows the first two; Send sends them.
+ */
+function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now: number): { markdown: string; trace: FeedbackTrace; total: number } {
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
-  return { text: chatMarkdownOf(deps, lastTurns(items, last), last, total), total }
+  const sent = lastTurns(items, last)
+  const trace = chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now })
+  const markdown = deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${deps.chatMarkdown(sent)}\n`)
+  return { markdown, trace, total }
 }
 
-function chatMarkdownOf(deps: Pick<FeedbackHandlersDeps, 'chatMarkdown' | 'redact'>, sent: TranscriptItem[], last: number | 'all', total: number): string {
-  return deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${deps.chatMarkdown(sent)}\n`)
-}
-
-/** "Conversation" as sent: `chat.md` and the same turns as a trace, read once. */
-function conversation(deps: FeedbackHandlersDeps, chat: NonNullable<FeedbackReport['chat']>, now: number): { markdown: string; trace: FeedbackTrace } {
-  const items = deps.chatItems(chat.chatId)
-  const sent = lastTurns(items, chat.turns)
-  const trace = chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chat.chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now })
-  return { markdown: chatMarkdownOf(deps, sent, chat.turns, countTurns(items)), trace }
+/** "Conversation" as the dialog shows it: exactly what Send sends (`chat.md`, and the calls its trace adds). */
+export function chatTurnsText(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now = Date.now()): ChatTurnsText {
+  const { markdown, trace, total } = conversation(deps, chatId, last, now)
+  return { text: markdown, trace: traceText(trace), total }
 }
 
 /**
@@ -118,19 +101,21 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
       if (!message) throw new Error('Write what happened first.')
       if (report.recording && report.recording.data.byteLength > MAX_RECORDING_BYTES) throw new Error('The recording is too large to send. Record a shorter one.')
       const diagnostics = shown ?? (await readDiagnostics(deps.diagnostics))
-      const chat = report.chat ? conversation(deps, report.chat, Date.now()) : null
+      const chat = report.chat ? conversation(deps, report.chat.chatId, report.chat.turns, Date.now()) : null
       const email = report.email?.trim() || undefined
       const result = await deps.send({
         message,
         email,
         source: report.entry,
         // `conversation`: the id to look the trace up by in Sentry's Explore → Agents → Conversations.
-        tags: { ...agentTags(diagnostics), ...(chat ? { conversation: chat.trace.conversationId } : {}) },
+        // `kind`: bug or idea, to triage by and for an alert on new bugs (../CLAUDE.md).
+        tags: { kind: report.kind, ...agentTags(diagnostics), ...(chat ? { conversation: chat.trace.conversationId } : {}) },
         attachments: feedbackAttachments(report, diagnostics, chat?.markdown ?? null),
         ...(chat ? { trace: chat.trace } : {})
       })
       deps.track('feedback_sent', {
         entry: report.entry,
+        kind: report.kind,
         screenshots: Math.min(report.screenshots.length, MAX_SCREENSHOTS),
         recording: !!report.recording,
         chat_turns: !report.chat ? 0 : report.chat.turns === 'all' ? -1 : report.chat.turns,

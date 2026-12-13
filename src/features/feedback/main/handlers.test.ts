@@ -62,6 +62,7 @@ function setup(patch: Partial<FeedbackHandlersDeps> = {}) {
 
 const REPORT: FeedbackReport = {
   entry: 'sidebar',
+  kind: 'idea',
   message: '  The page went blank  ',
   email: ' ana@example.com ',
   screenshots: [new Uint8Array([9])],
@@ -88,10 +89,25 @@ describe('feedback handlers', () => {
 
   it('cuts the chat at the n-th user message from the end, or keeps it all', async () => {
     const { handlers } = setup()
-    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n', total: 3 })
+    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n', trace: '', total: 3 })
     expect((await handlers.chatTurns(CHAT, 2)).text).toContain('user 2\nassistant 3\nuser 4')
     expect((await handlers.chatTurns(CHAT, 'all')).text).toBe('# Conversation: all 3 messages\nuser 0\nassistant 1\nuser 2\nassistant 3\nuser 4\nassistant 5\n')
     expect((await handlers.chatTurns(CHAT, 9)).text).toContain('all 3 messages')
+  })
+
+  it('shows the tool calls the trace sends, as sent (paths redacted), beside the Markdown', async () => {
+    const withCall = [
+      { id: 'u', kind: 'user', text: 'open it', ts: 0 },
+      { id: 't1', kind: 'tool', name: 'Read', input: { path: '/Users/ana/app/a.ts' }, output: 'const a = 1', status: 'done', ts: 1 },
+      { id: 'a', kind: 'assistant', text: 'done', ts: 2 }
+    ] as unknown as TranscriptItem[]
+    const { handlers, deps } = setup({ chatItems: () => withCall })
+    const shown = await handlers.chatTurns(CHAT, 'all')
+    expect(shown.trace).toBe('Read\n  input: {"path":"~/app/a.ts"}\n  output: const a = 1')
+    await handlers.send({ ...REPORT, chat: { chatId: CHAT, turns: 'all' } })
+    const tool = vi.mocked(deps.send).mock.calls[0][0].trace?.spans[0].children.find((c) => c.op === 'gen_ai.execute_tool')
+    expect(shown.trace).toContain(String(tool?.attributes['gen_ai.tool.call.arguments']))
+    expect(shown.trace).toContain(String(tool?.attributes['gen_ai.tool.call.result']))
   })
 
   it('sends what the dialog showed, only the rows that are on, and counts it', async () => {
@@ -105,11 +121,12 @@ describe('feedback handlers', () => {
     expect(sent.email).toBe('ana@example.com')
     expect(sent.source).toBe('sidebar')
     expect(sent.attachments.map((a) => a.filename)).toEqual(['screenshot-1.png', 'errors.txt', 'log.txt', 'chat.md', 'error.txt'])
-    expect(sent.tags).toEqual({ 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5', conversation: sent.trace?.conversationId })
+    expect(sent.tags).toEqual({ kind: 'idea', 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5', conversation: sent.trace?.conversationId })
     expect(sent.attachments.find((a) => a.filename === 'chat.md')?.data).toBe('# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n')
     expect(sent.attachments.find((a) => a.filename === 'log.txt')?.data).toBe('line one')
     expect(deps.track).toHaveBeenCalledWith('feedback_sent', {
       entry: 'sidebar',
+      kind: 'idea',
       screenshots: 1,
       recording: false,
       chat_turns: 1,

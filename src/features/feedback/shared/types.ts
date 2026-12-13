@@ -1,8 +1,8 @@
 import type { ChatId } from '../../../shared/core/ids'
-import type { FeedbackEntry } from '../../../shared/core/feedback'
+import type { FeedbackEntry, FeedbackKind } from '../../../shared/core/feedback'
 import type { ScreenshotMark } from '../../captures/shared'
 
-export type { FeedbackEntry }
+export type { FeedbackEntry, FeedbackKind }
 
 /** An error the app logged lately (main's app log, paths redacted). */
 export interface RecentError {
@@ -66,6 +66,8 @@ export interface ShotEdit {
  */
 export interface KeptDraft {
   entry: FeedbackEntry
+  /** Absent in a draft an earlier version kept: the entry's kind then. */
+  kind?: FeedbackKind
   error?: string
   message: string
   email: string | null
@@ -83,6 +85,8 @@ export interface FeedbackRecording {
 /** What the user sends. */
 export interface FeedbackReport {
   entry: FeedbackEntry
+  /** A bug or an idea, as the user chose (the `kind` tag). */
+  kind: FeedbackKind
   message: string
   email?: string
   /** Flattened PNGs (marks and blur baked in), none when the Screenshot row is off. Never an editor's source picture. */
@@ -120,4 +124,49 @@ export interface WindowCapture {
   width: number
   height: number
   layers: CaptureLayer[]
+}
+
+/** "Conversation" as the dialog shows it: `chat.md`, the tool calls its trace adds (`traceText`), how many turns the chat has. */
+export interface ChatTurnsText {
+  text: string
+  /** What each tool call received and returned, as the trace sends it; empty without a call. */
+  trace: string
+  total: number
+}
+
+/** One span of a feedback's conversation: times in seconds since the epoch; `error` sets an error status with that message. */
+export interface FeedbackSpan {
+  name: string
+  op: string
+  start: number
+  end: number
+  attributes: Record<string, string | number | boolean>
+  error?: string
+  children: FeedbackSpan[]
+}
+
+/** The spans of one report, every one under the same conversation id (Sentry groups by it). */
+export interface FeedbackTrace {
+  conversationId: string
+  spans: FeedbackSpan[]
+}
+
+/** One file sent with the feedback. */
+export interface FeedbackAttachment {
+  filename: string
+  data: string | Uint8Array
+  contentType: string
+}
+
+/** What Sentry receives (main's `feedbackHandlers` builds it, core's `sendFeedback` in main/telemetry sends it). */
+export interface FeedbackSend {
+  message: string
+  email?: string
+  /** Where it was sent from (`FeedbackEntry`): Sentry's `source` and the `entry` tag. */
+  source: string
+  /** The kind and the installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
+  tags: Record<string, string>
+  attachments: FeedbackAttachment[]
+  /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when that row is on. */
+  trace?: FeedbackTrace
 }

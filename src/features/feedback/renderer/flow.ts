@@ -184,7 +184,8 @@ export async function reopenKeptDraft() {
 
 function draftOf(kept: KeptDraft) {
   const shots = kept.shots.map((s): Shot => ({ ...s, id: `shot-${++shotId}`, url: pngDataUrl(s.png) }))
-  return { ...newDraft(kept.entry, kept.error), message: kept.message, email: kept.email, shots, rows: kept.rows, turns: kept.turns }
+  const fresh = newDraft(kept.entry, kept.error)
+  return { ...fresh, kind: kept.kind ?? fresh.kind, message: kept.message, email: kept.email, shots, rows: kept.rows, turns: kept.turns }
 }
 
 /**

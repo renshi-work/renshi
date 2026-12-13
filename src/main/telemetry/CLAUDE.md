@@ -26,14 +26,15 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   `installAppLog` (main's console.warn / console.error, uncaught exceptions and unhandled rejections observed, gone
   window or child processes), `reportError` (with its Sentry event id), a chat's runner errors (`chat.ts`) and the
   window's errors (`system.logError`: `main.tsx`'s listeners and `onCaughtError`). `redactPaths` runs on every line:
-  home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts).
+  home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts);
+  `redactUrls` cuts web addresses to scheme and host. Prompt text an error quotes stays: the user sees it before sending.
 - Send feedback (`src/features/feedback/CLAUDE.md`) is a separate channel: the user writes it, sees every item (the
   screenshots, a recording of the window, the log and errors, a chat's turns only when ticked; the system, agents and
   name always, listed in Preview) and sends it; `sendFeedback` is Sentry's `captureFeedback`, with
   `Settings.feedbackEmail` as its email only, never Sentry's user. It waits for Sentry's answer 5 s plus 1 s a MB
   attached (a minute at most) before calling the report queued.
 - Tracing is on for that alone: `tracesSampler` keeps only a root span marked `renshi.feedback`, so every span the SDK
-  starts by itself is dropped. `sendFeedback` with a conversation (`FeedbackEvent.trace`) starts a new trace, its
+  starts by itself is dropped. `sendFeedback` with a conversation (`FeedbackSend.trace`, features/feedback's type) starts a new trace, its
   spans at their own past times, and captures the feedback inside it. Spans skip event processors (`scrub.ts`).
 
 ## Events

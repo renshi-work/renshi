@@ -1,4 +1,5 @@
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { FieldLegend, FieldSet } from '@renshi/design/components/field'
 import { Kbd, KbdGroup } from '@renshi/design/components/kbd'
 import { SettingsPage } from '@/settings/SettingsPage'
@@ -14,10 +15,12 @@ interface Row {
 
 export function ShortcutsSettings() {
   const { sendWith } = useSettings()
+  // Report a bug only in a build that can send it (its Help menu item holds the keys).
+  const feedback = useFeedbackAvailable()
   const groups: Array<{ title: string; rows: Row[] }> = [
     {
       title: 'General',
-      rows: [SHORTCUTS.newSession, SHORTCUTS.palette, SHORTCUTS.settings, SHORTCUTS.exportReport].map((s) => ({
+      rows: [SHORTCUTS.newSession, SHORTCUTS.palette, SHORTCUTS.settings, SHORTCUTS.exportReport, ...(feedback ? [SHORTCUTS.reportBug] : [])].map((s) => ({
         label: s.label,
         keys: [s.keys]
       }))
