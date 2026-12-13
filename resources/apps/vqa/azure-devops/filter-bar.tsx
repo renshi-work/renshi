@@ -6,7 +6,6 @@ import {
   Checkbox,
   cn,
   Command,
-  CommandEmpty,
   CommandInput,
   CommandItem,
   CommandList,
@@ -23,10 +22,11 @@ import {
 import { useRefresh } from '@renshi/app'
 import { ListFilterIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
-import { activeFacets, FACETS, facetsOf, isNamed, sprintDates, sprintLeft, valueName } from './listing'
-import { asAdoError, ToneMark } from './parts'
+import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, sprintDates, sprintLeft, valueName } from './listing'
+import { MoreRow, SearchEmpty, ToneMark } from './parts'
+import { useSearch } from './search'
 import { useApp } from './shared'
-import type { Choice, Facet, Filters, Query, Sprint, SprintLoad, Tone } from './types'
+import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope, Sprint, SprintLoad, Tone } from './types'
 
 /** How long the search waits for the next key. */
 const PAUSE = 350
@@ -85,7 +85,7 @@ export function FilterBar({
 
   const facets = facetsOf(query)
   const active = activeFacets(query.filters)
-  const { choices, names, error } = useChoices(query, facet)
+  const names = useNames(query)
   const label = (f: Facet, value: string) => valueName(f, value, names(f))
   const set = (f: Facet, values: string[]) => {
     const filters = { ...query.filters, [f]: values }
@@ -161,8 +161,7 @@ export function FilterBar({
             <Choices
               key={facet}
               facet={facet}
-              choices={choices}
-              error={error}
+              query={query}
               picked={query.filters[facet] ?? []}
               onToggle={(value) => {
                 const values = query.filters[facet] ?? []
@@ -197,20 +196,28 @@ const inTree = (value: string, search: string, keywords?: string[]) => {
   return words.every((w) => name.includes(w)) ? 1 : 0.5
 }
 
-function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; choices?: Choice[]; error?: string; picked: string[]; onToggle: (value: string) => void }) {
+function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Query; picked: string[]; onToggle: (value: string) => void }) {
+  const { scope, keyOf } = useChoiceKey(query)
+  // People and tags: searched in Azure DevOps once typing pauses, the first ones listed until Load all. The others: loaded once, searched here.
+  const searched = SEARCHED_FACETS.includes(facet)
+  const { found, error, search } = useSearch(keyOf(facet), (ask) => askChoices(facet, query, scope, ask), { typed: searched })
+  const choices = found?.items
+  const typed = search.text
+  // What is picked stays at the top while nothing is typed, even when it is not among the first ones.
+  const shown: Choice[] | undefined =
+    searched && choices && !typed.trim()
+      ? [...picked.filter((v) => !choices.some((c) => c.value === v)).map((v) => ({ value: v, label: valueName(facet, v, namesOf(facet)) })), ...choices]
+      : choices
   // A tree indents its rows; a search loses the parents, so its rows say them under their name.
-  const [search, setSearch] = useState('')
   const tree = !!choices?.some((c) => c.depth !== undefined)
   return (
-    <Command className="h-auto min-w-0 flex-1" filter={tree ? inTree : undefined}>
+    <Command shouldFilter={!searched} className="h-auto min-w-0 flex-1" filter={tree ? inTree : undefined}>
       {/* Short lists only need its arrow keys. */}
-      <div className={cn(!(choices && choices.length > LONG) && 'sr-only')}>
-        <CommandInput autoFocus placeholder={FACETS[facet]} value={search} onValueChange={setSearch} />
+      <div className={cn(!searched && !(choices && choices.length > LONG) && 'sr-only')}>
+        <CommandInput autoFocus placeholder={searched ? `Search ${FACETS[facet].toLowerCase()}` : FACETS[facet]} value={typed} onValueChange={search.setText} />
       </div>
       <CommandList className="max-h-72">
-        {error ? (
-          <p className="p-2 text-sm text-muted-foreground">{error}</p>
-        ) : !choices ? (
+        {!shown && !error ? (
           <div className="flex flex-col gap-3 p-2">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-4 w-40" />
@@ -218,19 +225,19 @@ function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; ch
           </div>
         ) : (
           <>
-            <CommandEmpty>No match</CommandEmpty>
-            {choices.map((c) => (
+            <SearchEmpty search={searched ? search : undefined} error={error} count={shown?.length ?? 0} />
+            {shown?.map((c) => (
               <CommandItem
                 key={c.value}
                 value={c.value}
                 keywords={[c.label, c.hint ?? '']}
                 title={c.depth !== undefined ? c.value : undefined}
-                style={c.depth && !search ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
+                style={c.depth && !typed ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
                 onSelect={() => onToggle(c.value)}
               >
                 <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
                 {c.tone && <ToneMark tone={c.tone} />}
-                {c.depth && search ? (
+                {c.depth && typed ? (
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">{c.label}</span>
                     <span className="text-xs break-words text-muted-foreground">{c.value.split('\\').slice(0, -1).join('\\')}</span>
@@ -241,6 +248,7 @@ function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; ch
                 <CommandShortcut className="shrink-0 tracking-normal">{c.hint}</CommandShortcut>
               </CommandItem>
             ))}
+            {searched && <MoreRow search={search} count={shown?.length ?? 0} />}
           </>
         )}
       </CommandList>
@@ -248,41 +256,49 @@ function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; ch
   )
 }
 
-/** Azure DevOps' choices, kept while the app runs (they depend on the projects on screen), and the names of every value met. */
-const loaded = new Map<string, Choice[]>()
+/** The names of every value met, by filter: a person is only a unique name in the path. */
 const known = new Map<Facet, Map<string, Choice>>()
+/** Questions on their way, so a name is asked once. */
+const asking = new Set<string>()
+const namesOf = (f: Facet) => (known.has(f) ? [...known.get(f)!.values()] : undefined)
 
-/** The choices of the open filter, and the names of those picked: a person is only a unique name in the path. */
-function useChoices(query: Query, open: Facet | null) {
+/** Azure DevOps' choices; what it answers names the values it lists. */
+function askChoices(facet: Facet, query: Query, scope: Scope[], ask: ChoiceAsk): Promise<Found<Choice>> {
+  return ado.choices(facet, query, scope, ask).then((found) => {
+    known.set(facet, new Map([...(known.get(facet) ?? []), ...found.items.map((c) => [c.value, c] as const)]))
+    return found
+  })
+}
+
+/** A filter's choices depend on the projects on screen: kept while the app runs, asked again on Refresh. */
+function useChoiceKey(query: Query) {
   const { scope = [] } = useApp()
   const refresh = useRefresh()
-  const [, update] = useState(0)
-  const [failed, setFailed] = useState<Record<string, string>>({})
-  const keyOf = (f: Facet) => JSON.stringify([f, query.base, query.adoQuery?.id, query.filters.project, scope, refresh])
-  const unnamed = activeFacets(query.filters).filter((f) => query.filters[f]!.some((v) => !isNamed(f, v) && !known.get(f)?.has(v)))
-  const wanted = [...new Set([...(open ? [open] : []), ...unnamed])].filter((f) => !loaded.has(keyOf(f)))
+  return { scope, keyOf: (f: Facet, ask: ChoiceAsk = {}) => JSON.stringify([f, query.base, query.adoQuery?.id, query.filters.project, scope, refresh, ask.text ?? '']) }
+}
 
+/** The names of the values picked: a person is looked up by its unique name, an area or a sprint in its filter's list. */
+function useNames(query: Query) {
+  const { scope, keyOf } = useChoiceKey(query)
+  const [, update] = useState(0)
+  const unnamed = activeFacets(query.filters).flatMap((f) => query.filters[f]!.filter((v) => !isNamed(f, v) && !known.get(f)?.has(v)).map((v) => [f, v] as const))
+  const asks = unnamed.map(([f, v]) => ({ f, ask: SEARCHED_FACETS.includes(f) ? { text: v } : {} }))
   useEffect(() => {
-    for (const f of wanted) {
-      const key = keyOf(f)
-      ado.choices(f, query, scope).then(
-        (list) => {
-          loaded.set(key, list)
-          known.set(f, new Map([...(known.get(f) ?? []), ...list.map((c) => [c.value, c] as const)]))
-          update((n) => n + 1)
-        },
-        (e: unknown) => setFailed((all) => ({ ...all, [key]: asAdoError(e).message }))
-      )
+    for (const { f, ask } of asks) {
+      const key = keyOf(f, ask)
+      if (asking.has(key)) continue
+      asking.add(key)
+      askChoices(f, query, scope, ask)
+        .then(
+          () => update((n) => n + 1),
+          () => undefined
+        )
+        .finally(() => asking.delete(key))
     }
     // Each question is asked once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted.map(keyOf).join()])
-
-  return {
-    choices: open ? loaded.get(keyOf(open)) : undefined,
-    error: open ? failed[keyOf(open)] : undefined,
-    names: (f: Facet) => known.has(f) ? [...known.get(f)!.values()] : undefined
-  }
+  }, [asks.map(({ f, ask }) => keyOf(f, ask)).join()])
+  return namesOf
 }
 
 const TONES: [Tone, string][] = [

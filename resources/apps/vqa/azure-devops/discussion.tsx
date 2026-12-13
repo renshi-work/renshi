@@ -25,6 +25,8 @@ import { ado } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
 import { asAdoError, Picker, PersonMark, Said, Trouble, when } from './parts'
+import { useSearch } from './search'
+import { useApp } from './shared'
 import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
 
 type Tab = 'discussion' | 'history'
@@ -178,7 +180,9 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
   const [draft, setDraft] = useState(() => drafts.get(item.id) ?? { text: '', mentioned: [] })
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<AdoError>()
-  const [people, setPeople] = useState<Person[]>()
+  const { scope = [] } = useApp()
+  const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
+  const people = found?.items
   const keep = (next: typeof draft) => {
     setDraft(next)
     drafts.set(item.id, next)
@@ -232,7 +236,8 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
           options={(people ?? []).map((p) => ({ value: p.unique, label: p.name }))}
           value={[]}
           onChange={([unique]) => mention(unique)}
-          onOpen={() => !people && void ado.people(item.project).then(setPeople, () => setPeople([]))}
+          search={search}
+          error={error}
           placeholder="Mention someone"
         >
           <Button size="sm" variant="ghost" className="text-muted-foreground">

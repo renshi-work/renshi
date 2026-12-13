@@ -3,7 +3,7 @@ import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { sprintLeft } from './listing'
 import { itemId, select } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
-import { AdoError, toneOf, type AdoData, type Category, type Person, type Query, type Sprint, type Tone, type WorkItem } from './types'
+import { AdoError, toneOf, type AdoData, type Category, type Choice, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
 
 /** Everything the pages ask Azure DevOps. */
 
@@ -21,6 +21,11 @@ export async function picture(url: string): Promise<string> {
 const ORDER: Category[] = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
 /** Most a sprint or a saved query loads at once. */
 const WHOLE = 500
+/** How many people or tags a list shows until Load all: thousands take long to arrive and to draw. */
+const SOME = 50
+/** Azure DevOps' search of people wants this many letters. */
+const SEARCHED = 2
+
 
 /** An HTML comment from what was typed: the people picked with @ as Azure DevOps' mentions. */
 function commentHtml(text: string, mentioned: Person[]): string {
@@ -56,6 +61,65 @@ function passes(item: WorkItem, q: Query, me: Person): boolean {
 const paths = (node: any): string[] =>
   node ? [pathOf(node.path ?? node.name), ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))).flatMap(paths)] : []
 
+/** Whether every word of `text` is somewhere in `said`, in any order and case ("vinamra agarwal" fits "AGARWAL Vinamra"). */
+export const fits = (text: string, ...said: string[]) => {
+  const all = said.join(' ').toLowerCase()
+  return text.toLowerCase().split(/\s+/).every((word) => all.includes(word))
+}
+
+/** Every person a list met: a search looks among them too, so it finds at least what the lists showed before. */
+const met = new Map<string, Person>()
+
+/**
+ * People. Nothing typed: the first members of `teams`. Words: Azure DevOps' search of the organization, and the people
+ * met so far. `all`: every member of the projects' teams (up to 20 teams each).
+ */
+async function searchPeople(teams: Scope[], projects: string[], ask: ChoiceAsk): Promise<Found<Person>> {
+  const typed = ask.text?.trim() ?? ''
+  const text = typed.toLowerCase()
+  let listed: Person[]
+  // Azure DevOps' answer to the words, kept as it is: it may match in ways a plain search of the names does not.
+  let searched: Person[] = []
+  if (ask.all) listed = (await read.each(projects, (p) => read.people(p).catch(() => []))).flat()
+  else if (text) listed = searched = typed.length >= SEARCHED ? await read.findPeople(typed) : []
+  else {
+    // A project without a team picked: its default team.
+    const missing = projects.filter((p) => !teams.some((s) => s.project === p))
+    const defaults = await read.each(missing, async (project) => ({ project, team: await read.memo(`default-team:${project}`, 30, () => ado.defaultTeam(project)).catch(() => `${project} Team`) }))
+    listed = (await read.teamPeople([...teams.filter((s) => projects.includes(s.project)), ...defaults], SOME)).slice(0, SOME)
+  }
+  for (const p of listed) met.set(p.unique, p)
+  const people = new Map(
+    [...searched, ...(text ? [...listed, ...met.values()] : listed).filter((p) => fits(text, p.name, p.unique))].filter((p) => p.unique).map((p) => [p.unique.toLowerCase(), p])
+  )
+  return { items: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)), complete: !!ask.all }
+}
+
+/** Assigned to, Created by: the people, with Me first and (Assigned to) No one last. */
+async function peopleChoices(facet: Facet, query: Query, scope: Scope[], ask: ChoiceAsk): Promise<Found<Choice>> {
+  const me = await client.me()
+  const text = ask.text?.trim().toLowerCase() ?? ''
+  const found = await searchPeople(read.scopeOf(query, scope), read.projectsOf(query, scope), ask)
+  return {
+    items: [
+      ...(fits(text, 'Me', me.name, me.unique) ? [{ value: 'me', label: 'Me' }] : []),
+      ...found.items.filter((p) => p.unique !== me.unique).map((p) => ({ value: p.unique, label: p.name })),
+      ...(facet === 'assignee' && fits(text, 'No one', 'Unassigned') ? [{ value: 'none', label: 'No one' }] : [])
+    ],
+    complete: found.complete
+  }
+}
+
+/** Tags. Azure DevOps has no search of them: they come in one answer per project, kept a while, and are searched here. */
+async function searchTags(projects: string[], ask: ChoiceAsk): Promise<Found<string>> {
+  const tags = await read.each(projects, (p) =>
+    read.memo(`tags:${p}`, 5, async () => ((await get(`/${enc(p)}/_apis/wit/tags`, { version: '7.1-preview.1' }).catch(() => null))?.value ?? []) as any[])
+  )
+  const text = ask.text?.trim().toLowerCase() ?? ''
+  const found = [...new Set(tags.flat().map((t) => String(t.name)))].filter((name) => fits(text, name)).sort((a, b) => a.localeCompare(b))
+  return { items: ask.all ? found : found.slice(0, SOME), complete: !!ask.all || found.length <= SOME, total: found.length }
+}
+
 export const ado: AdoData = {
   me: () => client.me(),
 
@@ -75,50 +139,44 @@ export const ado: AdoData = {
 
   types: (project) => read.types(project),
 
-  async choices(facet, query, scope) {
+  async choices(facet, query, scope, ask = {}) {
     const projects = read.projectsOf(query, scope)
+    const whole = (items: Choice[]): Found<Choice> => ({ items, complete: true })
     if (facet === 'project') {
       const picked = query.filters.project ?? []
-      return (await ado.projects()).filter((p) => scope.some((s) => s.project === p.name) || picked.includes(p.name)).map((p) => ({ value: p.name, label: p.name }))
+      return whole((await ado.projects()).filter((p) => scope.some((s) => s.project === p.name) || picked.includes(p.name)).map((p) => ({ value: p.name, label: p.name })))
     }
-    if (!projects.length) return []
+    if (!projects.length) return whole([])
     if (facet === 'type') {
       const all = (await read.each(projects, read.types)).flat().filter((t) => !t.disabled)
-      return [...new Set(all.map((t) => t.name))].sort().map((name) => ({ value: name, label: name }))
+      return whole([...new Set(all.map((t) => t.name))].sort().map((name) => ({ value: name, label: name })))
     }
     if (facet === 'state') {
       const byName = new Map<string, Category>()
       for (const t of (await read.each(projects, read.types)).flat()) for (const s of t.states) if (s.category !== 'Removed' && !byName.has(s.name)) byName.set(s.name, s.category)
-      return [...byName]
-        .sort((a, b) => ORDER.indexOf(a[1]) - ORDER.indexOf(b[1]))
-        .map(([name, category]) => ({ value: name, label: name, tone: toneOf(category) as Tone }))
+      return whole(
+        [...byName].sort((a, b) => ORDER.indexOf(a[1]) - ORDER.indexOf(b[1])).map(([name, category]) => ({ value: name, label: name, tone: toneOf(category) as Tone }))
+      )
     }
-    if (facet === 'assignee' || facet === 'creator') {
-      const me = await client.me()
-      const people = (await read.each(projects, (p) => read.people(p).catch(() => []))).flat()
-      const unique = new Map(people.filter((p) => p.unique && p.unique !== me.unique).map((p) => [p.unique, p]))
-      return [
-        { value: 'me', label: 'Me' },
-        ...[...unique.values()].map((p) => ({ value: p.unique, label: p.name })),
-        ...(facet === 'assignee' ? [{ value: 'none', label: 'No one' }] : [])
-      ]
-    }
+    if (facet === 'assignee' || facet === 'creator') return peopleChoices(facet, query, scope, ask)
     if (facet === 'area') {
       const trees = await read.each(projects, (p) => get(`/${enc(p)}/_apis/wit/classificationnodes/Areas?$depth=4`).catch(() => null))
-      return trees.flatMap(paths).map((path) => {
-        const parts = path.split('\\')
-        return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
-      })
+      return whole(
+        trees.flatMap(paths).map((path) => {
+          const parts = path.split('\\')
+          return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
+        })
+      )
     }
     if (facet === 'iteration') {
       const sprints = (await read.each(read.scopeOf(query, scope), (s) => read.sprints(s).catch(() => [] as Sprint[]))).flat()
       const seen = new Set<string>()
       const listed = [...sprints.filter((s) => s.timeFrame !== 'past'), ...sprints.filter((s) => s.timeFrame === 'past').reverse().slice(0, 12)].filter((s) => !seen.has(s.path) && seen.add(s.path))
       const many = projects.length > 1
-      return [{ value: '@current', label: 'Current sprint' }, ...listed.map((s) => ({ value: s.path, label: many ? `${s.project} ${s.name}` : s.name, hint: sprintLeft(s) }))]
+      return whole([{ value: '@current', label: 'Current sprint' }, ...listed.map((s) => ({ value: s.path, label: many ? `${s.project} ${s.name}` : s.name, hint: sprintLeft(s) }))])
     }
-    const tags = await read.each(projects, async (p) => ((await get(`/${enc(p)}/_apis/wit/tags`, { version: '7.1-preview.1' }).catch(() => null))?.value ?? []) as any[])
-    return [...new Set(tags.flat().map((t) => String(t.name)))].sort().map((name) => ({ value: name, label: name }))
+    const tags = await searchTags(projects, ask)
+    return { ...tags, items: tags.items.map((name) => ({ value: name, label: name })) }
   },
 
   async sprint(query, scope) {
@@ -183,7 +241,8 @@ export const ado: AdoData = {
   comments: (item, next) => read.comments(item, next),
   comment: (item, text, mentioned) => read.comment(item, commentHtml(text, mentioned)),
   history: (item) => read.history(item),
-  people: (project) => read.people(project),
+  people: (project, scope, ask = {}) => searchPeople(scope, [project], ask),
+  tags: (project, ask = {}) => searchTags([project], ask),
   development: (links) => read.development(links),
   savedQueries: (scope) => read.savedQueries(scope),
   planning: (scope) => read.planning(scope),

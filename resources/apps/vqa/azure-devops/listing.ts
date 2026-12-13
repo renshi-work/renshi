@@ -25,6 +25,9 @@ const FACET_KEYS = Object.keys(FACETS) as Facet[]
 /** The backlog is what nobody finished, the sprint tab one sprint: those would say nothing there. */
 export const facetsOf = (q: Query) => FACET_KEYS.filter((f) => !(q.base === 'backlog' && (f === 'iteration' || f === 'state')) && !(q.base === 'mine' && f === 'assignee'))
 
+/** Filters whose choices may be thousands (people, tags): searched in Azure DevOps as the user types, the first ones listed until Load all. */
+export const SEARCHED_FACETS: Facet[] = ['assignee', 'creator', 'tag']
+
 export const activeFacets = (filters: Filters) => FACET_KEYS.filter((f) => filters[f]?.length)
 
 /** A query as text, the same for the same list whatever the order its filters were ticked in. */

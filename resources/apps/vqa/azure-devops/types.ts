@@ -91,6 +91,17 @@ export interface Choice {
   /** In a tree (areas): how deep. The row indents and reads by its last part; its value is the whole path, whose parents show under it while searching. */
   depth?: number
 }
+/** What a long list is asked: the words typed in its search, and whether to load every one. */
+export interface ChoiceAsk {
+  text?: string
+  all?: boolean
+}
+/** Some of a long list (people, tags), unless `complete`; `total` when it is known how many there are. */
+export interface Found<T> {
+  items: T[]
+  complete: boolean
+  total?: number
+}
 
 /** What a list shows: assigned to me, the current sprint, the team's backlog, a search, or a query saved in Azure DevOps. */
 export type Base = 'mine' | 'sprint' | 'backlog' | 'all' | 'query'
@@ -247,7 +258,8 @@ export interface AdoData {
   /** Projects with the user's recent work: picked the first time. */
   recentProjects(): Promise<string[]>
   types(project: string): Promise<TypeInfo[]>
-  choices(facet: Facet, query: Query, scope: Scope[]): Promise<Choice[]>
+  /** People and tags: the first ones, those matching `ask.text`, or (`ask.all`) every one. The other filters: all of them. */
+  choices(facet: Facet, query: Query, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Choice>>
   sprint(query: Query, scope: Scope[]): Promise<SprintLoad>
   backlog(query: Query, scope: Scope[]): Promise<BacklogGroup[]>
   backlogMore(group: BacklogGroup): Promise<Page>
@@ -266,8 +278,14 @@ export interface AdoData {
   /** `text` as typed; `mentioned` the people it names with @. */
   comment(item: WorkItem, text: string, mentioned: Person[]): Promise<void>
   history(item: WorkItem): Promise<Change[]>
-  /** The project's people: its teams' members. */
-  people(project: string): Promise<Person[]>
+  /**
+   * A project's people, to assign or mention: the first members of its teams (those picked in `scope`, else its default
+   * team), those of the organization matching `ask.text`, or (`ask.all`) every member of its teams.
+   */
+  people(project: string, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Person>>
+  /** The tags used in a project: the first ones, those containing `ask.text`, or (`ask.all`) every one. */
+  tags(project: string, ask?: ChoiceAsk): Promise<Found<string>>
+
   development(links: DevLink[]): Promise<Record<string, DevStatus>>
   savedQueries(scope: Scope[]): Promise<SavedQuery[]>
   planning(scope: Scope): Promise<Planning>

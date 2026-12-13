@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   AppToolbar,
@@ -11,10 +11,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Skeleton,
   toast
 } from '@renshi/ui'
@@ -35,13 +31,14 @@ import {
   RocketIcon,
   XIcon
 } from 'lucide-react'
-import { ado, picture } from './data'
+import { ado, fits, picture } from './data'
 import { Discussion } from './discussion'
 import { Html } from './html'
 import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
 import { ItemContextMenu, ItemMenuItems } from './menu'
 import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, when, type ItemLinkState } from './parts'
+import { useSearch } from './search'
 import { SessionsSection } from './sessions'
 import { undoable, useApp } from './shared'
 import { StateButton } from './states'
@@ -332,9 +329,12 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
 
 /** Who has it: a click picks another of the project's people, or no one. */
 function Assignee({ item }: { item: ItemDetail }) {
-  const { me, patch } = useApp()
-  const [people, setPeople] = useState<Person[]>()
-  const all = [...(me ? [me] : []), ...(people ?? []).filter((p) => p.id !== me?.id)]
+  const { me, patch, scope = [] } = useApp()
+  const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
+  const typed = search.text.trim()
+  // Me first, then who has it now (both while they match what was typed), then the people Azure DevOps found.
+  const ours = [...(me ? [me] : []), ...(item.assignee ? [item.assignee] : [])].filter((p) => fits(typed, p.name, p.unique))
+  const all = [...new Map([...ours, ...(found?.items ?? [])].map((p) => [p.unique.toLowerCase(), p])).values()]
   const assign = (unique: string) => {
     const to = unique === 'none' ? null : (all.find((p) => p.unique === unique) ?? null)
     const was = item.assignee
@@ -355,10 +355,14 @@ function Assignee({ item }: { item: ItemDetail }) {
   }
   return (
     <Picker
-      options={[...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${p.name} (me)` : p.name, icon: <PersonMark person={p} /> })), { value: 'none', label: 'Unassigned', icon: <PersonMark person={null} /> }]}
+      options={[
+        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${p.name} (me)` : p.name, icon: <PersonMark person={p} /> })),
+        ...(fits(typed, 'Unassigned', 'No one') ? [{ value: 'none', label: 'Unassigned', icon: <PersonMark person={null} /> }] : [])
+      ]}
       value={item.assignee ? [item.assignee.unique] : ['none']}
       onChange={([v]) => v && assign(v)}
-      onOpen={() => !people && void ado.people(item.project).then(setPeople, () => setPeople([]))}
+      search={search}
+      error={error}
       placeholder="Assign to…"
     >
       <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground">
@@ -470,11 +474,13 @@ const Who = ({ person }: { person: Person }) => (
   </span>
 )
 
-/** The tags as chips: × takes one off, + adds one. */
+/** The row that adds what was typed as a new tag. */
+const NEW_TAG = '\u0000new'
+
+/** The tags as chips: × takes one off, + adds one of the project's, or a new one. */
 function Tags({ item }: { item: ItemDetail }) {
   const { patch } = useApp()
-  const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
+  const { found, error, search } = useSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
   const set = (tags: string[], said: string) => {
     const was = item.tags
     patch(item.id, { tags })
@@ -491,12 +497,15 @@ function Tags({ item }: { item: ItemDetail }) {
       }
     )
   }
-  const add = () => {
-    const tag = typed.trim().replace(/;/g, ',')
-    setTyped('')
-    setOpen(false)
-    if (tag && !item.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) set([...item.tags, tag], `Tagged ${tag}`)
+  const typed = search.text.trim().replace(/;/g, ',')
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const has = (tag: string) => item.tags.some((t) => same(t, tag))
+  const add = (tag: string) => {
+    if (tag && !has(tag)) set([...item.tags, tag], `Tagged ${tag}`)
   }
+  // The project's tag of that name first, whatever its case: "frontend" picks "Frontend" rather than adding another.
+  const existing = (found?.items ?? []).filter((t) => !has(t)).sort((a, b) => Number(same(b, typed)) - Number(same(a, typed)))
+  const isNew = !!typed && !has(typed) && !(found?.items ?? []).some((t) => same(t, typed))
   return (
     <div className="flex flex-wrap items-center gap-1">
       {item.tags.map((t) => (
@@ -518,24 +527,19 @@ function Tags({ item }: { item: ItemDetail }) {
           </Button>
         </Badge>
       ))}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button size="xs" variant="ghost" className="font-normal text-muted-foreground">
-            <PlusIcon data-icon="inline-start" />
-            Add tag
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-56 p-2">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              add()
-            }}
-          >
-            <Input autoFocus aria-label="Tag" placeholder="Tag" value={typed} onChange={(e) => setTyped(e.target.value)} />
-          </form>
-        </PopoverContent>
-      </Popover>
+      <Picker
+        options={[...(isNew ? [{ value: NEW_TAG, label: `Add “${typed}”`, icon: <PlusIcon /> }] : []), ...existing.map((t) => ({ value: t, label: t }))]}
+        value={[]}
+        onChange={([v]) => v && add(v === NEW_TAG ? typed : v)}
+        search={search}
+        error={error}
+        placeholder="Find or add a tag"
+      >
+        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground">
+          <PlusIcon data-icon="inline-start" />
+          Add tag
+        </Button>
+      </Picker>
     </div>
   )
 }

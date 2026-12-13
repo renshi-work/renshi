@@ -532,14 +532,38 @@ export function workItems(client: Client) {
     async people(project: string): Promise<Person[]> {
       return memo(`people:${project}`, 10, async () => {
         const teams: any[] = (await get(`/_apis/projects/${enc(project)}/teams?$top=100`)).value ?? []
-        const members = (await each(teams.slice(0, 20), async (t) => ((await get(`/_apis/projects/${enc(project)}/teams/${enc(t.id)}/members?$top=500`).catch(() => null))?.value ?? []) as any[])).flat()
-        const byId = new Map<string, Person>()
-        for (const m of members) {
-          const p = !m.identity?.isContainer && toPerson(m.identity)
-          if (p) byId.set(p.id, p)
-        }
-        return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+        return membersOf(await each(teams.slice(0, 20), (t) => teamMembers(client, project, t.id, 500)))
       })
+    },
+    /** The first `top` members of each team: who a person filter lists before anything is typed. */
+    teamPeople: (teams: Scope[], top: number): Promise<Person[]> =>
+      memo(`team-people:${top}:${JSON.stringify(teams)}`, 10, async () => membersOf(await each(teams, (s) => teamMembers(client, s.project, s.team, top)))),
+    /**
+     * People of the organization matching `text`. Azure DevOps' own pages ask IdentityPicker, which matches the start of
+     * any word of a name or an address ("agarw", "vinam"); the documented identities search mostly matches a whole name
+     * or address. Both are asked; it fails only when both do.
+     */
+    async findPeople(text: string): Promise<Person[]> {
+      const picker = post(
+        '/_apis/IdentityPicker/Identities',
+        { query: text, identityTypes: ['user'], operationScopes: ['ims', 'source'], options: { MinResults: 40, MaxResults: 40 }, properties: ['DisplayName', 'SignInAddress', 'Mail', 'Active'] },
+        { version: '7.1-preview.1' }
+      ).then((r): Person[] =>
+        ((r?.results ?? []) as any[])
+          .flatMap((q) => q.identities ?? [])
+          // Without a local id it is someone of the directory who never joined the organization: nothing of theirs to find.
+          .filter((i: any) => i.localId && i.active !== false)
+          .map((i: any) => ({ id: String(i.localId), name: String(i.displayName ?? ''), unique: String(i.signInAddress || i.mail || '') }))
+      )
+      const identities = get(`/_apis/identities?searchFilter=General&filterValue=${enc(text)}&queryMembership=None`, { host: 'vssps' }).then((r): Person[] =>
+        ((r?.value ?? []) as any[])
+          .filter((i) => !i.isContainer && i.isActive !== false)
+          .map((i) => ({ id: String(i.id), name: String(i.customDisplayName || i.providerDisplayName || ''), unique: String(i.properties?.Account?.$value ?? '') }))
+      )
+      const [a, b] = await Promise.allSettled([picker, identities])
+      if (a.status === 'rejected' && b.status === 'rejected') throw a.reason
+      const found = [a, b].flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+      return [...new Map(found.filter((p) => p.name && p.unique).map((p) => [p.unique.toLowerCase(), p])).values()]
     },
 
     async savedQueries(scope: Scope[]): Promise<SavedQuery[]> {
@@ -553,6 +577,23 @@ export function workItems(client: Client) {
       return found.flat()
     }
   }
+}
+
+/** A team's members, by the team's name or id. */
+const teamMembers = (client: Client, project: string, team: string, top: number): Promise<any[]> =>
+  client
+    .get(`/_apis/projects/${enc(project)}/teams/${enc(team)}/members?$top=${top}`)
+    .then((r) => r?.value ?? [])
+    .catch(() => [])
+
+/** Teams' members as people, each once, by name. Groups left out. */
+function membersOf(teams: any[][]): Person[] {
+  const byId = new Map<string, Person>()
+  for (const m of teams.flat()) {
+    const p = !m.identity?.isContainer && toPerson(m.identity)
+    if (p) byId.set(p.id, p)
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 const tagsOf = (tags: unknown) =>
