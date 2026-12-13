@@ -1,7 +1,7 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { sprintLeft } from './listing'
-import { both, isIn, isNotIn, itemId, says, select } from './wiql'
+import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
 import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
 
@@ -45,7 +45,7 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
   const f = q.filters
   const person = (values: string[] | undefined, p: Person | null) =>
     !values?.length || values.some((v) => (v === 'me' ? p?.id === me.id || p?.unique === me.unique : v === 'none' ? !p : p?.unique === v))
-  const words = q.text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
+  const words = wordsOf(q.text)
   return (
     (!f.project?.length || f.project.includes(item.project)) &&
     (!f.type?.length || f.type.includes(item.type.name)) &&
@@ -56,7 +56,7 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
     (!f.area?.length || f.area.some((a) => item.area === a || item.area.startsWith(`${a}\\`))) &&
     (!f.iteration?.length || f.iteration.some((i) => item.iteration === i || item.iteration.startsWith(`${i}\\`))) &&
     (!f.tag?.length || f.tag.some((t) => item.tags.includes(t))) &&
-    words.every((w) => item.title.toLowerCase().includes(w))
+    (item.id === itemId(q.text) || words.every((w) => item.title.toLowerCase().includes(w)))
   )
 }
 
@@ -147,22 +147,20 @@ const LEVELS: ItemType['kind'][] = ['epic', 'feature', 'story', 'issue']
 
 /**
  * Parents. Nothing typed: the epics and features nobody finished, latest change first. Words: those, and stories, in
- * any state but removed. An id: that work item, whatever its type.
+ * any state but removed. An id: that work item first, whatever its type, project or state, then those whose words
+ * start with it.
  */
 async function parentChoices(projects: string[], ask: ChoiceAsk): Promise<Found<Choice>> {
   const typed = ask.text?.trim() ?? ''
   const id = itemId(typed)
-  let found: number[]
-  if (id) found = [id]
-  else {
-    const kinds = LEVELS.slice(0, typed ? 4 : 2)
-    const types = (await read.each(projects, read.types)).flat().filter((t) => !t.disabled && kinds.includes(t.kind))
-    if (!types.length) return { items: [], complete: true }
-    const hidden = await read.doneStates(projects, !!typed)
-    const where = both(isIn('System.TeamProject', projects), isIn('System.WorkItemType', [...new Set(types.map((t) => t.name))]), hidden.length > 0 && isNotIn('System.State', hidden), says(typed))
-    found = await read.wiql(select(where), ask.all ? MOST : SOME + 1)
-  }
-  const items = (await read.load(found.slice(0, ask.all ? MOST : SOME))).sort((a, b) => LEVELS.indexOf(a.type.kind) - LEVELS.indexOf(b.type.kind))
+  const kinds = LEVELS.slice(0, typed ? 4 : 2)
+  const types = (await read.each(projects, read.types)).flat().filter((t) => !t.disabled && kinds.includes(t.kind))
+  const hidden = types.length ? await read.doneStates(projects, !!typed) : []
+  const where = both(isIn('System.TeamProject', projects), isIn('System.WorkItemType', [...new Set(types.map((t) => t.name))]), hidden.length > 0 && isNotIn('System.State', hidden), says(typed))
+  const matched = types.length ? await read.wiql(select(where), ask.all ? MOST : SOME + 1) : []
+  const found = id ? [id, ...matched.filter((n) => n !== id)] : matched
+  const rank = (i: WorkItem) => (i.id === id ? -1 : LEVELS.indexOf(i.type.kind))
+  const items = (await read.load(found.slice(0, ask.all ? MOST : SOME))).sort((a, b) => rank(a) - rank(b))
   const many = projects.length > 1
   return {
     items: items.map((i) => ({ value: String(i.id), label: i.title || `#${i.id}`, hint: many ? `${i.project} ${i.id}` : String(i.id), type: i.type })),

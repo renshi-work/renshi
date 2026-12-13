@@ -6,6 +6,7 @@ import {
   Checkbox,
   cn,
   Command,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -213,10 +214,11 @@ function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Quer
   const shown = listed?.map((c) => ({ ...c, label: show(c) }))
   // A tree indents its rows; a search loses the parents, so its rows say them under their name.
   const tree = !!choices?.some((c) => c.depth !== undefined)
+  // Short lists only need its arrow keys.
+  const field = searched || !!(choices && choices.length > LONG)
   return (
     <Command shouldFilter={!searched} className="h-auto min-w-0 flex-1" filter={tree ? inTree : undefined}>
-      {/* Short lists only need its arrow keys. */}
-      <div className={cn(!searched && !(choices && choices.length > LONG) && 'sr-only')}>
+      <div className={cn(!field && 'sr-only')}>
         <CommandInput autoFocus placeholder={facet === 'parent' ? 'Search titles or type an ID' : searched ? `Search ${FACETS[facet].toLowerCase()}` : FACETS[facet]} value={typed} onValueChange={search.setText} />
       </div>
       <CommandList className="max-h-72">
@@ -229,30 +231,33 @@ function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Quer
         ) : (
           <>
             <SearchEmpty search={searched ? search : undefined} error={error} count={shown?.length ?? 0} />
-            {shown?.map((c) => (
-              <CommandItem
-                key={c.value}
-                value={c.value}
-                keywords={[c.label, c.hint ?? '']}
-                title={c.depth !== undefined ? c.value : undefined}
-                style={c.depth && !typed ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
-                onSelect={() => onToggle(c.value)}
-              >
-                <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
-                {c.tone && <ToneMark tone={c.tone} />}
-                {c.type && <TypeMark type={c.type} />}
-                {c.depth && typed ? (
-                  <span className="flex min-w-0 flex-col">
+            {/* The rows line up with the filters beside them, a gap under the search field. */}
+            <CommandGroup className={cn('p-0', field && 'pt-1')}>
+              {shown?.map((c) => (
+                <CommandItem
+                  key={c.value}
+                  value={c.value}
+                  keywords={[c.label, c.hint ?? '']}
+                  title={c.depth !== undefined ? c.value : undefined}
+                  style={c.depth && !typed ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
+                  onSelect={() => onToggle(c.value)}
+                >
+                  <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
+                  {c.tone && <ToneMark tone={c.tone} />}
+                  {c.type && <TypeMark type={c.type} />}
+                  {c.depth && typed ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{c.label}</span>
+                      <span className="break-words text-muted-foreground">{c.value.split('\\').slice(0, -1).join('\\')}</span>
+                    </span>
+                  ) : (
                     <span className="truncate">{c.label}</span>
-                    <span className="text-xs break-words text-muted-foreground">{c.value.split('\\').slice(0, -1).join('\\')}</span>
-                  </span>
-                ) : (
-                  <span className="truncate">{c.label}</span>
-                )}
-                <CommandShortcut className="shrink-0 tracking-normal">{c.hint}</CommandShortcut>
-              </CommandItem>
-            ))}
-            {searched && <MoreRow search={search} count={shown?.length ?? 0} />}
+                  )}
+                  <CommandShortcut className="shrink-0 tracking-normal text-sm">{c.hint}</CommandShortcut>
+                </CommandItem>
+              ))}
+              {searched && <MoreRow search={search} count={shown?.length ?? 0} />}
+            </CommandGroup>
           </>
         )}
       </CommandList>

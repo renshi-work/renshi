@@ -64,11 +64,18 @@ export const parentsOf = (f: Filters) => (f.parent ?? []).map(Number).filter((n)
 /** The words of a search, without the signs WIQL's full-text search would read as its own. */
 export const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
 
-/** Each word, or a word starting with it, in titles and descriptions. */
-export const says = (text: string) => both(...wordsOf(text).map((w) => either(`[System.Title] CONTAINS WORDS ${value(`${w}*`)}`, `[System.Description] CONTAINS WORDS ${value(`${w}*`)}`)))
-
-/** `#123` or `123` typed in the search: the work item itself. */
+/** `#123` or `123` typed in a search: the work item itself. */
 export const itemId = (text: string) => {
   const found = /^#?(\d{1,9})$/.exec(text.trim())
   return found ? Number(found[1]) : undefined
+}
+
+/**
+ * What a search matches: each word, or a word starting with it, in titles and descriptions. An id (`123`, `#123`) also
+ * finds that work item, so every search takes a name or an id.
+ */
+export const says = (text: string) => {
+  const id = itemId(text)
+  const words = both(...wordsOf(text).map((w) => either(`[System.Title] CONTAINS WORDS ${value(`${w}*`)}`, `[System.Description] CONTAINS WORDS ${value(`${w}*`)}`)))
+  return id ? either(`[System.Id] = ${id}`, words) : words
 }
