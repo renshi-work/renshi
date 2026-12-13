@@ -293,7 +293,7 @@ export const ado: AdoData = {
   people: (project, scope, ask = {}) => searchPeople(scope, [project], ask),
   tags: (project, ask = {}) => searchTags([project], ask),
   development: (links) => read.development(links),
-  savedQueries: (scope) => read.savedQueries(scope),
+  savedQueries: (scope, ask = {}) => read.savedQueries(scope, ask),
   planning: (scope) => read.planning(scope),
   toSprint: (item, planning, sprint) => read.setIteration(item, sprint?.path ?? planning.backlog),
   rank: (item, scope, between) => read.rank(item, scope, between),

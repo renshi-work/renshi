@@ -1,10 +1,15 @@
-import { Fragment, useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import {
   AppToolbar,
   AppToolbarSpacer,
   Button,
   cn,
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
   ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
@@ -14,13 +19,14 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -32,7 +38,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from '@renshi/ui'
-import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
+import { addAppView, removeAppView, renameAppView, useAppViews, useRefresh } from '@renshi/app'
 import {
   AlignJustifyIcon,
   BellIcon,
@@ -55,7 +61,8 @@ import {
 } from 'lucide-react'
 import { ado } from './data'
 import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, sectionsOf, viewPath } from './listing'
-import { attempt } from './parts'
+import { MoreRow, SearchEmpty } from './parts'
+import { useSearch } from './search'
 import { useApp } from './shared'
 import type { Column, Grouping, SavedQuery, View } from './types'
 
@@ -396,51 +403,112 @@ const KINDS: { name: string; icon: ReactNode; view: Partial<View> }[] = [
 /** What a view starts from, said in its edited filters (a search of every work item says nothing). */
 export const sourceOf = (view: View, queryName?: string) => (view.base === 'query' ? (queryName ?? 'Saved query') : view.base === 'all' ? undefined : KINDS.find((k) => k.view.base === view.base)?.name)
 
-/** New view: what it starts from, or a saved query. `children`: its button, the + of the tabs' row by default. */
+/**
+ * New view: from scratch (every work item, its filters picked next), from a template, or from a saved query, searched in
+ * Azure DevOps as the user types (the first ones until then, every one after Load all). `children`: its button, the +
+ * of the tabs' row by default.
+ */
 export function NewViewMenu({ onNew, children }: { onNew: (view: Partial<View>) => void; children?: ReactNode }) {
   const { scope = [] } = useApp()
+  const refresh = useRefresh()
   const [open, setOpen] = useState(false)
-  const [queries, setQueries] = useState<SavedQuery[]>([])
-  useEffect(() => {
-    if (open && scope.length) void attempt(() => ado.savedQueries(scope)).then((found) => found.value && setQueries(found.value))
-    // Asked again each time the menu opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  const { found, error, search } = useSearch(JSON.stringify(['saved-queries', scope, refresh]), (ask) => ado.savedQueries(scope, ask), { lazy: true })
+  const queries = found?.items ?? []
+  const typed = search.text.trim().toLowerCase()
+  const kinds = KINDS.filter((k) => k.name.toLowerCase().includes(typed))
   const folders = [...new Set(queries.map((q) => q.folder))]
   const many = new Set(queries.map((q) => q.project)).size > 1
+  const pick = (view: Partial<View>) => {
+    setOpen(false)
+    search.setText('')
+    onNew(view)
+  }
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (o) search.open()
+        else search.setText('')
+      }}
+    >
+      <PopoverTrigger asChild>
         {children ?? (
           <Button size="icon-sm" variant="ghost" aria-label="New view" className="text-muted-foreground">
             <PlusIcon />
           </Button>
         )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 w-72" onCloseAutoFocus={onMenuClosed}>
-        <DropdownMenuLabel className="text-sm">New view</DropdownMenuLabel>
-        {KINDS.map((k) => (
-          <DropdownMenuItem key={k.name} onSelect={() => onNew({ name: k.name, ...k.view })}>
-            {k.icon}
-            {k.name}
-          </DropdownMenuItem>
-        ))}
-        {folders.map((folder) => (
-          <Fragment key={folder}>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-sm">{folder || 'Saved queries'}</DropdownMenuLabel>
-            {queries
-              .filter((q) => q.folder === folder)
-              .map((q) => (
-                <DropdownMenuItem key={`${q.project}:${q.id}`} onSelect={() => onNew({ name: q.name, base: 'query', adoQuery: { id: q.id, project: q.project } })}>
-                  <ListFilterIcon />
-                  <span className="truncate">{q.name}</span>
-                  {many && <span className="ml-auto truncate pl-2 text-muted-foreground">{q.project}</span>}
-                </DropdownMenuItem>
-              ))}
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-0" onCloseAutoFocus={onMenuClosed}>
+        <Command shouldFilter={false}>
+          <CommandInput placeholder="Search saved queries" value={search.text} onValueChange={search.setText} />
+          <CommandList className="max-h-96">
+            {!typed && (
+              <CommandGroup>
+                <CommandItem value="@scratch" onSelect={() => pick({})}>
+                  <PlusIcon />
+                  Start from scratch
+                </CommandItem>
+              </CommandGroup>
+            )}
+            {!!kinds.length && (
+              <CommandGroup heading="Start from template" className={HEADING}>
+                {kinds.map((k) => (
+                  <CommandItem key={k.name} value={`@${k.name}`} onSelect={() => pick({ name: k.name, ...k.view })}>
+                    {k.icon}
+                    {k.name}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {folders.map((folder) => (
+              <CommandGroup key={folder} heading={folder || 'Saved queries'} className={HEADING}>
+                {queries
+                  .filter((q) => q.folder === folder)
+                  .map((q) => (
+                    <Tooltip key={`${q.project}:${q.id}`}>
+                      <TooltipTrigger asChild>
+                        <CommandItem value={`${q.project}:${q.id}`} onSelect={() => pick({ name: q.name, base: 'query', adoQuery: { id: q.id, project: q.project } })}>
+                          <ListFilterIcon />
+                          <span className="max-w-1/2 shrink-0 truncate">{q.name}</span>
+                          <QueryPlace query={q} project={many} />
+                        </CommandItem>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" className="max-w-96 text-sm">
+                        {[many && q.project, q.folder, q.place, q.name].filter(Boolean).join(' / ')}
+                      </TooltipContent>
+                    </Tooltip>
+                  ))}
+              </CommandGroup>
+            ))}
+            <CommandGroup>
+              <SearchEmpty search={search} error={error} count={queries.length} />
+              <MoreRow search={search} count={queries.length} />
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   )
 }
+
+/**
+ * Where a saved query is, which tells apart those of one name: its last two folders ("…" before them when there are
+ * more), the last one whole, and its project among several. The whole path shows on hover.
+ */
+function QueryPlace({ query, project }: { query: SavedQuery; project: boolean }) {
+  const folders = query.place?.split(' / ') ?? []
+  const last = folders.at(-1)
+  const before = [...(folders.length > 2 ? ['…'] : []), ...folders.slice(-2, -1)]
+  if (!last && !project) return null
+  return (
+    <span className="ml-auto flex min-w-0 justify-end pl-2 text-muted-foreground">
+      {!!before.length && <span className="truncate">{before.join(' / ')}&nbsp;/&nbsp;</span>}
+      {last && <span className="max-w-full shrink-0 truncate">{last}</span>}
+      {project && <span className="shrink-0">{last ? ` · ${query.project}` : query.project}</span>}
+    </span>
+  )
+}
+
+/** A group's heading, the size of every word of the app. */
+const HEADING = '**:[[cmdk-group-heading]]:text-sm'

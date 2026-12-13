@@ -13,6 +13,8 @@ import {
   type ItemDetail,
   type ItemRef,
   type ItemType,
+  type ChoiceAsk,
+  type Found,
   type Page,
   type Person,
   type Planning,
@@ -30,6 +32,8 @@ import {
 
 /** A list loads this many rows at first, the rest with "Load more". */
 export const FIRST = 50
+/** The saved queries a menu lists before Load all, or a search. */
+const QUERIES = 15
 /** What one WIQL question may find: past it, the list says so and the search narrows it. */
 export const MOST = 1000
 const BATCH = 200
@@ -664,17 +668,37 @@ export function workItems(client: Client) {
       return [...new Map(found.filter((p) => p.name && p.unique).map((p) => [p.unique.toLowerCase(), p])).values()]
     },
 
-    async savedQueries(scope: Scope[]): Promise<SavedQuery[]> {
+    /**
+     * The saved queries of the projects (My Queries, Shared Queries, by their top folder): the first ones, those whose
+     * name has `ask.text` (Azure DevOps' search), or (`ask.all`) every one two folders deep, or every match.
+     */
+    async savedQueries(scope: Scope[], ask: ChoiceAsk = {}): Promise<Found<SavedQuery>> {
       const projects = [...new Set(scope.map((s) => s.project))]
+      const text = ask.text?.trim()
+      if (text) {
+        const found = await each(projects, async (project) => {
+          const r = await get(`/${enc(project)}/_apis/wit/queries?$filter=${enc(text)}&$top=${ask.all ? 200 : QUERIES}&$expand=minimal`).catch(() => null)
+          const items: SavedQuery[] = (r?.value ?? []).filter((q: any) => !q.isFolder && q.id).map((q: any) => toSavedQuery(q, project))
+          return { items, more: !!r?.hasMore }
+        })
+        return { items: found.flatMap((f) => f.items), complete: !found.some((f) => f.more) }
+      }
       const found = await each(projects, async (project) => {
         const roots: any[] = (await get(`/${enc(project)}/_apis/wit/queries?$depth=2&$expand=minimal`).catch(() => null))?.value ?? []
-        const flat = (node: any, folder: string): SavedQuery[] =>
-          node.isFolder ? (node.children ?? []).flatMap((c: any) => flat(c, folder || node.name)) : node.id ? [{ id: node.id, name: node.name, project, folder }] : []
+        const flat = (node: any, top: string): SavedQuery[] => (node.isFolder ? (node.children ?? []).flatMap((c: any) => flat(c, top || node.name)) : node.id ? [toSavedQuery(node, project, top)] : [])
         return roots.flatMap((r) => flat(r, ''))
       })
-      return found.flat()
+      const all = found.flat()
+      return { items: ask.all ? all : all.slice(0, QUERIES), complete: !!ask.all || all.length <= QUERIES, total: all.length }
     }
   }
+}
+
+/** A saved query as Azure DevOps lists it: its path (`Shared Queries/Team A/Backlog`) says its folders; else `top`, the folder it was found in. */
+function toSavedQuery(q: any, project: string, top = ''): SavedQuery {
+  const parts = String(q.path ?? '').split('/')
+  const place = parts.slice(1, -1).join(' / ')
+  return { id: String(q.id), name: String(q.name), project, folder: parts.length > 1 ? parts[0] : top, ...(place && { place }) }
 }
 
 /** Graph's people's ids until their own is asked (`realId`). */

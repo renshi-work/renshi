@@ -294,7 +294,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   const open = useOpenItem(view.name, [])
 
   const { adoQuery } = view
-  const queries = useQuery(async () => (adoQuery ? ado.savedQueries(scope) : []), [adoQuery?.id, JSON.stringify(scope)], { key: 'saved-queries', fresh: 5 * 60_000 })
+  const queries = useQuery(async () => (adoQuery ? (await ado.savedQueries(scope, { all: true })).items : []), [adoQuery?.id, JSON.stringify(scope)], { key: 'saved-queries', fresh: 5 * 60_000 })
 
   useEffect(() => void setTitle(view.name), [view.name])
   // The tab counts what it keeps, whatever is filtered now.

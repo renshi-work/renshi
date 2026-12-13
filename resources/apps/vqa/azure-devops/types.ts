@@ -179,7 +179,10 @@ export interface SavedQuery {
   id: string
   name: string
   project: string
+  /** Its top folder: My Queries, Shared Queries. */
   folder: string
+  /** The folders it is in under that one, `/` between them: what tells apart queries of the same name. */
+  place?: string
 }
 
 // ---- one work item ----
@@ -304,7 +307,8 @@ export interface AdoData {
   /** The tags used in a project: the first ones, those containing `ask.text`, or (`ask.all`) every one. */
   tags(project: string, ask?: ChoiceAsk): Promise<Found<string>>
   development(links: DevLink[]): Promise<Record<string, DevStatus>>
-  savedQueries(scope: Scope[]): Promise<SavedQuery[]>
+  /** The first ones, those whose name has `ask.text`, or (`ask.all`) every one. */
+  savedQueries(scope: Scope[], ask?: ChoiceAsk): Promise<Found<SavedQuery>>
   planning(scope: Scope): Promise<Planning>
   /** Into a sprint, or the team's backlog (`null`). */
   toSprint(item: WorkItem, planning: Planning, sprint: Sprint | null): Promise<void>
