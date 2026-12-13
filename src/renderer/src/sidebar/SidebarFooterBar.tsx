@@ -8,9 +8,9 @@ import { ICON_BUTTON } from '@/sidebar/SidebarViewsRow'
 import type { SettingsPageId } from '@/settings/page-ids'
 
 /**
- * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear and a
- * quiet Feedback button (Send feedback; only in a build that can send it) on the left, and on the right the update
- * button once an update is ready. Nothing else lives down here: Notifications and the views are in `SidebarViewsRow`, at
+ * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear and
+ * Send feedback as a speech bubble (only in a build that can send it) on the left, and on the right the update button
+ * once an update is ready. Nothing else lives down here: Notifications and the views are in `SidebarViewsRow`, at
  * the top.
  */
 export function SidebarFooterBar({
@@ -41,9 +41,8 @@ export function SidebarFooterBar({
           <SettingsIcon />
         </Button>
         {onFeedback && (
-          <Button variant="sidebar" size="sm" className={ICON_BUTTON} onClick={onFeedback}>
-            <MessageSquareIcon data-icon="inline-start" />
-            Feedback
+          <Button variant="sidebar" size="icon-sm" title="Send feedback" aria-label="Send feedback" className={ICON_BUTTON} onClick={onFeedback}>
+            <MessageSquareIcon />
           </Button>
         )}
         <UpdateButton className="ml-auto" />
