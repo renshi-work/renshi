@@ -1,19 +1,18 @@
 import { useNavigate } from 'react-router'
-import { Button, Field, FieldLabel, RadioGroup, RadioGroupItem, Skeleton, StatusDot } from '@renshi/ui'
+import { useState } from 'react'
+import { Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Field, FieldLabel, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, Skeleton, Spinner, StatusDot } from '@renshi/ui'
 import { useEmbedded, useQuery, useStored } from '@renshi/app'
-import { CheckIcon, ChevronDownIcon, PlusIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
 import { NAME_STYLES, type NameStyle } from './names'
-import { attempt, Picker, Trouble, useNameStyle, usePersonName } from './parts'
-import type { Person, Scope } from './types'
-
-/** With more projects than this, only the picked ones show, the others behind a search. */
-const FEW = 12
+import { attempt, Trouble, useNameStyle, usePersonName } from './parts'
+import type { Person, Project, Scope } from './types'
 
 /**
- * The projects the lists cover and, for each, the team whose sprints and backlog they show: asked once, when Azure
- * DevOps is installed, with the projects of the user's recent work and their default teams; then the page Renshi shows
- * under Settings → Azure DevOps, with how people's names read. Saved with useStored, so the open pages follow at once.
+ * The teams the lists cover, each in its project (several in one project if need be): their projects' work items, each
+ * team's sprints and backlog. Asked once, when Azure DevOps is installed, with the projects of the user's recent work and
+ * their default teams; then the page Renshi shows under Settings → Azure DevOps, with how people's names read. Saved
+ * with useStored, so the open pages follow at once.
  */
 export function AdoSettings() {
   const navigate = useNavigate()
@@ -44,15 +43,7 @@ export function AdoSettings() {
 
   const { me, projects, first } = data.value
   const picked = saved.length ? saved : first
-  const has = (name: string) => picked.some((s) => s.project === name)
-  // The lists need at least one.
-  const toggle = async (name: string) => {
-    if (has(name)) return picked.length > 1 && setSaved(picked.filter((s) => s.project !== name))
-    const team = await ado.defaultTeam(name).catch(() => `${name} Team`)
-    setSaved([...picked, { project: name, team }])
-  }
-  const shown = projects.length > FEW ? projects.filter((p) => has(p.name)) : projects
-  const rest = projects.length - shown.length
+  const same = (a: Scope, b: Scope) => a.project === b.project && a.team === b.team
 
   return (
     <div className="flex max-w-xl flex-col gap-4 p-4">
@@ -61,44 +52,29 @@ export function AdoSettings() {
         Connected to dev.azure.com/{me.org} as {me.name}
       </span>
       <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-        <h3 className="font-medium text-muted-foreground">Projects</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {shown.map((p) => {
-            const on = has(p.name)
-            return (
-              <Button key={p.id} size="sm" variant={on ? 'secondary' : 'outline'} aria-pressed={on} className="max-w-full font-normal text-sm" onClick={() => void toggle(p.name)}>
-                {on && <CheckIcon data-icon="inline-start" />}
-                <span className="truncate">{p.name}</span>
-              </Button>
-            )
-          })}
-          {rest > 0 && (
-            <Picker
-              options={projects.map((p) => ({ value: p.name, label: p.name }))}
-              value={picked.map((s) => s.project)}
-              multi
-              onChange={(names) => {
-                const changed = names.find((n) => !has(n)) ?? picked.find((s) => !names.includes(s.project))?.project
-                if (changed) void toggle(changed)
-              }}
-              placeholder="Search projects"
-            >
-              <Button size="sm" variant="outline" className="font-normal text-sm" aria-label={`${rest} more projects`}>
-                <PlusIcon data-icon="inline-start" />
-                {rest}
-              </Button>
-            </Picker>
-          )}
+        <div className="flex flex-col gap-0.5">
+          <h3 className="font-medium text-muted-foreground">Teams</h3>
+          <p className="text-muted-foreground">The lists show the work items of their projects, and each team's sprints and backlog.</p>
         </div>
+        {picked.length > 0 && (
+          <ul className="flex flex-col">
+            {picked.map((s) => (
+              <li key={`${s.project}:${s.team}`} className="flex h-8 min-w-0 items-center gap-1.5 text-sm">
+                <span className="max-w-1/2 shrink-0 truncate text-muted-foreground">{s.project}</span>
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{s.team}</span>
+                {/* The lists need at least one. */}
+                {picked.length > 1 && (
+                  <Button size="icon-sm" variant="ghost" className="ml-auto shrink-0 text-muted-foreground" aria-label={`Remove ${s.team} (${s.project})`} onClick={() => setSaved(picked.filter((x) => !same(x, s)))}>
+                    <XIcon />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <AddTeam projects={projects} picked={picked} onAdd={(s) => setSaved([...picked, s])} />
       </div>
-      {picked.length > 0 && (
-        <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-          <h3 className="font-medium text-muted-foreground">Teams: their sprints and backlog</h3>
-          {picked.map((s) => (
-            <TeamRow key={s.project} scope={s} onChange={(team) => setSaved(picked.map((x) => (x.project === s.project ? { ...x, team } : x)))} />
-          ))}
-        </div>
-      )}
       <NamesCard me={me} />
       {!embedded && (
         <Button
@@ -116,26 +92,105 @@ export function AdoSettings() {
   )
 }
 
-function TeamRow({ scope, onChange }: { scope: Scope; onChange: (team: string) => void }) {
-  const teams = useQuery(() => ado.teams(scope.project), [scope.project], { key: 'teams', fresh: 10 * 60_000 })
-  const names = teams.data?.map((t) => t.name) ?? []
-  // A project can have dozens of teams: a searchable list rather than a select.
+/**
+ * Add a team: its project first, then one of the project's teams (its default team on top). A project can have dozens
+ * of teams, and an organization dozens of projects: both are searched. Backspace in an empty search goes back.
+ */
+function AddTeam({ projects, picked, onAdd }: { projects: Project[]; picked: Scope[]; onAdd: (scope: Scope) => void }) {
+  const [open, setOpen] = useState(false)
+  const [project, setProject] = useState<string>()
+  const [text, setText] = useState('')
+  const teams = useQuery(
+    async () => {
+      if (!project) return undefined
+      const [all, first] = await Promise.all([ado.teams(project), ado.defaultTeam(project).catch(() => '')])
+      const names = all.map((t) => t.name).sort((a, b) => Number(b === first) - Number(a === first) || a.localeCompare(b))
+      return { project, names, first }
+    },
+    [project],
+    { key: 'project-teams', fresh: 10 * 60_000 }
+  )
+  const listed = teams.data?.project === project ? teams.data : undefined
+  const go = (to?: string) => {
+    setProject(to)
+    setText('')
+  }
+
   return (
-    <div className="flex items-center gap-3 text-sm">
-      <span className="w-40 shrink-0 truncate">{scope.project}</span>
-      <Picker
-        options={(names.includes(scope.team) ? names : [scope.team, ...names]).map((n) => ({ value: n, label: n }))}
-        value={[scope.team]}
-        onChange={([team]) => team && team !== scope.team && onChange(team)}
-        placeholder="Search teams"
-        wide
-      >
-        <Button size="sm" variant="outline" className="min-w-0 flex-1 justify-between font-normal text-sm" disabled={!teams.data} aria-label={`Team for ${scope.project}`}>
-          <span className="truncate">{scope.team}</span>
-          <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (!o) go(undefined)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className="self-start font-normal text-sm">
+          <PlusIcon data-icon="inline-start" />
+          Add a team
         </Button>
-      </Picker>
-    </div>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 p-0" align="start">
+        <Command
+          key={project ?? ''}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && !text && project) go(undefined)
+          }}
+        >
+          {project && (
+            <Button size="sm" variant="ghost" className="m-1 mb-0 justify-start self-start font-normal text-sm text-muted-foreground" onClick={() => go(undefined)}>
+              <ChevronLeftIcon data-icon="inline-start" />
+              <span className="truncate">{project}</span>
+            </Button>
+          )}
+          {/* Kept in the search when the list turns to the project's teams. */}
+          <CommandInput autoFocus placeholder={project ? 'Search teams' : 'Search projects'} value={text} onValueChange={setText} />
+          <CommandList>
+            {!project ? (
+              <CommandGroup>
+                <CommandEmpty>No results</CommandEmpty>
+                {projects.map((p) => (
+                  <CommandItem key={p.id} value={p.name} onSelect={() => go(p.name)}>
+                    <span className="truncate">{p.name}</span>
+                    <ChevronRightIcon className="ml-auto text-muted-foreground" />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : listed ? (
+              <CommandGroup>
+                <CommandEmpty>No results</CommandEmpty>
+                {listed.names.map((team) => {
+                  const added = picked.some((s) => s.project === project && s.team === team)
+                  return (
+                    <CommandItem
+                      key={team}
+                      value={team}
+                      disabled={added}
+                      data-checked={added}
+                      onSelect={() => {
+                        onAdd({ project, team })
+                        setOpen(false)
+                        go(undefined)
+                      }}
+                    >
+                      <span className="flex-1 truncate">{team}</span>
+                      {team === listed.first && <span className="shrink-0 text-muted-foreground">Default</span>}
+                    </CommandItem>
+                  )
+                })}
+              </CommandGroup>
+            ) : teams.error ? (
+              <p className="p-2 text-sm text-muted-foreground">{teams.error}</p>
+            ) : (
+              <div className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
+                <Spinner className="size-3.5" />
+                Loading teams
+              </div>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   )
 }
 

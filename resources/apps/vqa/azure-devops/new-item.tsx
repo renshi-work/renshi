@@ -23,7 +23,7 @@ import { ado } from './data'
 import { itemPath } from './items'
 import { asAdoError, Said } from './parts'
 import { useApp } from './shared'
-import type { AdoError } from './types'
+import type { AdoError, Scope } from './types'
 
 /** The types a new work item most often is, the process' word for a story first. */
 const LIKELY = ['User Story', 'Product Backlog Item', 'Requirement', 'Issue', 'Bug', 'Task']
@@ -35,7 +35,7 @@ const LIKELY = ['User Story', 'Product Backlog Item', 'Requirement', 'Issue', 'B
 export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; project?: string; onCreated: () => void }) {
   const { scope = [], me } = useApp()
   const navigate = useNavigate()
-  const [picked, setPicked] = useState<string>()
+  const [picked, setPicked] = useState<Scope>()
   const [type, setType] = useState<string>()
   const [title, setTitle] = useState('')
   const [repro, setRepro] = useState('')
@@ -43,7 +43,9 @@ export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<AdoError>()
 
-  const team = scope.find((s) => s.project === (picked ?? project)) ?? scope[0]
+  // A project can be there with several teams: the team decides the area and iteration.
+  const team = (picked && scope.find((s) => s.project === picked.project && s.team === picked.team)) ?? scope.find((s) => s.project === project) ?? scope[0]
+  const shared = (p: string) => scope.filter((s) => s.project === p).length > 1
   const types = useQuery(async () => (open && team ? (await ado.types(team.project)).filter((t) => !t.disabled) : []), [open, team?.project], { key: 'types', fresh: 10 * 60_000 })
   const plan = useQuery(async () => (open && team ? ado.planning(team) : undefined), [open, team?.project, team?.team], { key: 'planning', fresh: 5 * 60_000 })
   const names = (types.data ?? []).map((t) => t.name)
@@ -100,10 +102,10 @@ export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open
               {scope.length > 1 && (
                 <Field className="min-w-0 flex-1 gap-1.5">
                   <FieldLabel htmlFor="new-project">Project</FieldLabel>
-                  <NativeSelect id="new-project" className="w-full" value={team?.project ?? ''} onChange={(e) => setPicked(e.target.value)}>
-                    {scope.map((s) => (
-                      <NativeSelectOption key={s.project} value={s.project}>
-                        {s.project}
+                  <NativeSelect id="new-project" className="w-full" value={team ? String(scope.indexOf(team)) : ''} onChange={(e) => setPicked(scope[Number(e.target.value)])}>
+                    {scope.map((s, i) => (
+                      <NativeSelectOption key={`${s.project}:${s.team}`} value={String(i)}>
+                        {shared(s.project) ? `${s.project} › ${s.team}` : s.project}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
