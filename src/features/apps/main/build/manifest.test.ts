@@ -89,10 +89,11 @@ describe('checkManifest', () => {
     ])
   })
 
-  it("finds nothing wrong in Linear's and Jira's", () => {
+  it('finds nothing wrong in the included apps', () => {
     expect(included('linear').problems).toEqual([])
     expect(included('jira').problems).toEqual([])
     expect(included('odoo').problems).toEqual([])
+    expect(included('azure-devops').problems).toEqual([])
   })
 
   it('refuses a manifest with problems when strict', () => {

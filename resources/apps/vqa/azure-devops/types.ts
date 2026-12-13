@@ -1,0 +1,277 @@
+/** What the app's parts share: Azure Boards' things as the app uses them, whatever each process calls them. */
+
+/** Azure DevOps' state categories. Removed items are left out of the lists. */
+export type Category = 'Proposed' | 'InProgress' | 'Resolved' | 'Completed' | 'Removed'
+/** How a state reads: not started, under way, done. */
+export type Tone = 'todo' | 'doing' | 'done'
+export interface State {
+  name: string
+  category: Category
+}
+export const toneOf = (category: Category): Tone => (category === 'Proposed' ? 'todo' : category === 'InProgress' || category === 'Resolved' ? 'doing' : 'done')
+export const isDone = (state: State) => toneOf(state.category) === 'done'
+
+export interface Person {
+  /** Azure DevOps' id of the identity. */
+  id: string
+  name: string
+  /** Its unique name (an email, mostly): what WIQL and the fields take. */
+  unique: string
+}
+export interface Project {
+  id: string
+  name: string
+}
+export interface Team {
+  id: string
+  name: string
+}
+/** A project the lists cover, and the team whose sprints and backlog they show. */
+export interface Scope {
+  project: string
+  team: string
+}
+
+export interface ItemType {
+  /** The process' own word ("User Story", "Product Backlog Item"). */
+  name: string
+  kind: 'bug' | 'story' | 'feature' | 'epic' | 'task' | 'issue' | 'test' | 'other'
+}
+/** A work item type of a project, with its states in the process' order. */
+export interface TypeInfo extends ItemType {
+  states: State[]
+  disabled: boolean
+}
+export interface Sprint {
+  id: string
+  name: string
+  /** As `System.IterationPath` says it. */
+  path: string
+  start?: string
+  end?: string
+  timeFrame: 'past' | 'current' | 'future'
+  project: string
+  team: string
+}
+
+export interface WorkItem {
+  id: number
+  rev: number
+  project: string
+  title: string
+  type: ItemType
+  state: State
+  assignee: Person | null
+  createdBy: Person | null
+  area: string
+  iteration: string
+  tags: string[]
+  parent?: number
+  /** Story points, effort or size: the process' effort field. */
+  effort?: number
+  priority?: number
+  created: string
+  changed: string
+}
+
+// ---- filters and views ----
+
+export type Facet = 'project' | 'type' | 'state' | 'assignee' | 'area' | 'iteration' | 'tag' | 'creator'
+/**
+ * Values by facet: project, type, state and tag = name; area and iteration = path (iteration also `@current`); assignee
+ * and creator = unique name, `me`, or (assignee) `none`. An absent or empty facet filters nothing.
+ */
+export type Filters = Partial<Record<Facet, string[]>>
+export interface Choice {
+  value: string
+  label: string
+  /** Quiet text at the end of the row ("6 days left", a project's name). */
+  hint?: string
+  tone?: Tone
+}
+
+/** What a list shows: assigned to me, the current sprint, the team's backlog, a search, or a query saved in Azure DevOps. */
+export type Base = 'mine' | 'sprint' | 'backlog' | 'all' | 'query'
+export interface Query {
+  base: Base
+  text: string
+  filters: Filters
+  /** base `query`: the saved query's id, and its project. */
+  adoQuery?: { id: string; project: string }
+}
+/** A tab of the app. The four default ones have the ids `mine`, `sprint`, `backlog` and `all`, and cannot be deleted. */
+export interface View extends Query {
+  id: string
+  name: string
+  layout: 'columns' | 'list'
+  /** Tells of work items that enter it. */
+  notify: boolean
+  position: number
+}
+
+// ---- lists ----
+
+export interface SprintLoad {
+  /** The current sprint of each team on screen. */
+  sprints: Sprint[]
+  /** Work items per tone in each sprint, filters aside (by sprint path). */
+  progress: Record<string, Record<Tone, number>>
+  items: WorkItem[]
+}
+/** A section of the backlog: the current sprint, a coming one, or the rest. */
+export interface BacklogGroup {
+  id: string
+  project: string
+  team: string
+  /** Absent: the rest of the backlog. */
+  sprint?: Sprint
+  items: WorkItem[]
+  total: number
+  /** Ids still to load, with `more`. */
+  next?: string
+}
+/** What a team plans in: its current and coming sprints, and the backlog's own iteration. */
+export interface Planning {
+  project: string
+  team: string
+  sprints: Sprint[]
+  backlog: string
+  /** The team's area and iteration for a new work item. */
+  area: string
+  iteration: string
+}
+/** Where a work item goes among the others of its sprint or backlog. */
+export type Rank = { before: number } | { after: number } | 'top' | 'bottom'
+export interface Page {
+  items: WorkItem[]
+  /** The ids found and not loaded yet. */
+  next?: string
+}
+export interface SavedQuery {
+  id: string
+  name: string
+  project: string
+  folder: string
+}
+
+// ---- one work item ----
+
+export interface Attachment {
+  id: string
+  name: string
+  size?: number
+  /** Authenticated address: shown through `fetchDataUrl`. */
+  url: string
+}
+export interface ItemRef {
+  id: number
+  title?: string
+  /** The work item itself, when the user may see it. */
+  item?: WorkItem
+}
+export interface DevLink {
+  kind: 'pr' | 'commit' | 'branch' | 'build' | 'other'
+  /** As Azure DevOps names the link. */
+  label: string
+  /** vstfs address: `development` reads what it points at. */
+  artifact: string
+  /** Its page in Azure DevOps, when the app can tell. */
+  url?: string
+  name: string
+}
+export interface DevStatus {
+  title?: string
+  status?: 'active' | 'completed' | 'abandoned' | 'draft'
+}
+export interface FieldValue {
+  ref: string
+  name: string
+  value: string
+  person?: Person
+}
+export interface ItemDetail extends WorkItem {
+  url: string
+  /** HTML, as Azure DevOps keeps it. */
+  description?: string
+  /** What to check first: a bug's repro steps and system info, a story's acceptance criteria (HTML). */
+  brief?: { kind: 'steps' | 'criteria'; html: string; info?: string }
+  severity?: string
+  /** Other fields that hold a value, under the process' labels. */
+  fields: FieldValue[]
+  parentRef?: ItemRef
+  children: ItemRef[]
+  related: (ItemRef & { label: string })[]
+  dev: DevLink[]
+  attachments: Attachment[]
+  comments: number
+}
+export interface Comment {
+  id: number
+  who: Person | null
+  at: string
+  edited?: string
+  /** HTML. */
+  html: string
+}
+export interface Change {
+  id: number
+  who: Person | null
+  at: string
+  field: string
+  from?: string
+  to?: string
+}
+
+/** Anything that went wrong with Azure DevOps. `message` is the plain sentence, `said` Azure DevOps' own words. */
+export class AdoError extends Error {
+  constructor(
+    readonly kind: 'auth' | 'missing' | 'offline' | 'refused' | 'busy' | 'other',
+    message: string,
+    readonly said: string[] = []
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * `ado` of ./data, for the pages. Every call throws an AdoError. `scope` everywhere = the projects and teams picked on the
+ * settings page: what a query without a project filter covers.
+ */
+export interface AdoData {
+  me(): Promise<Person & { org: string }>
+  projects(): Promise<Project[]>
+  teams(project: string): Promise<Team[]>
+  defaultTeam(project: string): Promise<string>
+  /** Projects with the user's recent work: picked the first time. */
+  recentProjects(): Promise<string[]>
+  types(project: string): Promise<TypeInfo[]>
+  choices(facet: Facet, query: Query, scope: Scope[]): Promise<Choice[]>
+  sprint(query: Query, scope: Scope[]): Promise<SprintLoad>
+  backlog(query: Query, scope: Scope[]): Promise<BacklogGroup[]>
+  backlogMore(group: BacklogGroup): Promise<Page>
+  /** Bases `mine`, `all` and `query`. */
+  search(query: Query, scope: Scope[], next?: string): Promise<Page>
+  count(view: View, scope: Scope[]): Promise<number | undefined>
+  byIds(ids: number[]): Promise<WorkItem[]>
+  item(id: number): Promise<ItemDetail>
+  /** The states its type may take, in the process' order. */
+  states(item: WorkItem): Promise<State[]>
+  setState(item: WorkItem, state: string): Promise<void>
+  assign(item: WorkItem, person: Person | null): Promise<void>
+  setTags(item: WorkItem, tags: string[]): Promise<void>
+  /** Its latest comments, then older ones with `next`. Newest first. */
+  comments(item: WorkItem, next?: string): Promise<{ comments: Comment[]; next?: string }>
+  /** `text` as typed; `mentioned` the people it names with @. */
+  comment(item: WorkItem, text: string, mentioned: Person[]): Promise<void>
+  history(item: WorkItem): Promise<Change[]>
+  /** The project's people: its teams' members. */
+  people(project: string): Promise<Person[]>
+  development(links: DevLink[]): Promise<Record<string, DevStatus>>
+  savedQueries(scope: Scope[]): Promise<SavedQuery[]>
+  planning(scope: Scope): Promise<Planning>
+  /** Into a sprint, or the team's backlog (`null`). */
+  toSprint(item: WorkItem, planning: Planning, sprint: Sprint | null): Promise<void>
+  /** Between two others in the team's order. */
+  rank(item: WorkItem, scope: Scope, between: { previous?: number; next?: number }): Promise<void>
+  create(project: string, type: string, title: string, fields: { area?: string; iteration?: string; repro?: string; assignee?: Person }): Promise<number>
+}

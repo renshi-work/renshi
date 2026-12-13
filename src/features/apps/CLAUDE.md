@@ -100,3 +100,7 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
   or a module adding `/mcp`; elsewhere its Connector tab says "No MCP server at this address". Odoo lists only the
   tools its administrator exposes.
+- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`; every request goes to
+  `https://dev.azure.com/{{ADO_ORG}}/…` with `Basic {{basic:ADO_ORG:ADO_PAT}}` (Azure DevOps ignores the user part).
+  `/settings` keeps each project's team (sprints, backlog). Writes are JSON Patch, their text never carrying `{{`. No
+  connector: Microsoft's remote MCP server signs in with Entra ID only.

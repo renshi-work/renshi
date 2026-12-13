@@ -1,0 +1,62 @@
+import type { Filters } from './types'
+
+/** Azure DevOps' query language (WIQL), written here only: nobody types or sees it. */
+
+/** A value in quotes: whatever it holds, it stays a value. */
+export const value = (text: string) => `'${text.replace(/'/g, "''").replace(/[\r\n\t]+/g, ' ')}'`
+
+export const isIn = (field: string, values: (string | number)[]) => `[${field}] IN (${values.map((v) => (typeof v === 'number' ? v : value(v))).join(', ')})`
+export const isNotIn = (field: string, values: (string | number)[]) => `[${field}] NOT IN (${values.map((v) => (typeof v === 'number' ? v : value(v))).join(', ')})`
+export const both = (...clauses: (string | false | undefined)[]) => {
+  const some = clauses.filter(Boolean) as string[]
+  return some.length > 1 ? some.map((c) => `(${c})`).join(' AND ') : some.join('')
+}
+export const either = (...clauses: (string | false | undefined)[]) => {
+  const some = clauses.filter(Boolean) as string[]
+  return some.length > 1 ? `(${some.join(' OR ')})` : some.join('')
+}
+export const under = (field: string, paths: string[]) => either(...paths.map((p) => `[${field}] UNDER ${value(p)}`))
+
+/** Ids to read, oldest change last. */
+export const select = (where: string, order = '[System.ChangedDate] DESC') => `SELECT [System.Id] FROM WorkItems WHERE ${where || '[System.Id] > 0'} ORDER BY ${order}`
+
+const person = (field: string, values: string[] | undefined) =>
+  values?.length
+    ? either(
+        values.includes('me') && `[${field}] = @Me`,
+        values.includes('none') && `[${field}] = ''`,
+        values.some((v) => v !== 'me' && v !== 'none') &&
+          isIn(
+            field,
+            values.filter((v) => v !== 'me' && v !== 'none')
+          )
+      )
+    : undefined
+
+/** A list's filters. `current`: the current sprints' paths, what `@current` stands for (several teams, several sprints). */
+export function filtered(f: Filters, current: string[] = []): string {
+  const sprints = f.iteration?.flatMap((v) => (v === '@current' ? current : [v]))
+  return both(
+    !!f.project?.length && isIn('System.TeamProject', f.project),
+    !!f.type?.length && isIn('System.WorkItemType', f.type),
+    !!f.state?.length && isIn('System.State', f.state),
+    person('System.AssignedTo', f.assignee),
+    person('System.CreatedBy', f.creator),
+    !!f.area?.length && under('System.AreaPath', f.area),
+    // `@current` with no sprint matches nothing.
+    !!f.iteration?.length && (sprints?.length ? under('System.IterationPath', sprints) : '[System.Id] < 0'),
+    !!f.tag?.length && either(...f.tag.map((t) => `[System.Tags] CONTAINS ${value(t)}`))
+  )
+}
+
+/** The words of a search, without the signs WIQL's full-text search would read as its own. */
+export const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
+
+/** Each word, or a word starting with it, in titles and descriptions. */
+export const says = (text: string) => both(...wordsOf(text).map((w) => either(`[System.Title] CONTAINS WORDS ${value(`${w}*`)}`, `[System.Description] CONTAINS WORDS ${value(`${w}*`)}`)))
+
+/** `#123` or `123` typed in the search: the work item itself. */
+export const itemId = (text: string) => {
+  const found = /^#?(\d{1,9})$/.exec(text.trim())
+  return found ? Number(found[1]) : undefined
+}

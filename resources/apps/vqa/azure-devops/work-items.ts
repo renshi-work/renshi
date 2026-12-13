@@ -1,0 +1,588 @@
+import { enc, type Client, type Op } from './client'
+import { both, either, filtered, isIn, isNotIn, says, select, under, value } from './wiql'
+import {
+  AdoError,
+  type BacklogGroup,
+  type Category,
+  type Change,
+  type Comment,
+  type DevLink,
+  type DevStatus,
+  type FieldValue,
+  type ItemDetail,
+  type ItemRef,
+  type ItemType,
+  type Page,
+  type Person,
+  type Planning,
+  type Query,
+  type SavedQuery,
+  type Scope,
+  type Sprint,
+  type State,
+  type TypeInfo,
+  type WorkItem
+} from './types'
+
+/** Reading and writing work items: the pages (data.ts) and the background check (news.ts) share it. */
+
+/** A list loads this many rows at first, the rest with "Load more". */
+export const FIRST = 50
+/** What one WIQL question may find: past it, the list says so and the search narrows it. */
+export const MOST = 1000
+const BATCH = 200
+const COMMENTS = '7.1-preview.4'
+
+const MINUTE = 60_000
+
+/** "Project\Iteration\Sprint 1" or "\Project\Iteration\Sprint 1" (a classification node's) → "Project\Sprint 1". */
+export const pathOf = (path: string) => path.replace(/^\\+/, '').replace(/^([^\\]+)\\(?:Iteration|Area)(?=\\|$)/, '$1')
+
+export const toPerson = (p: any): Person | null =>
+  p && typeof p === 'object' && (p.uniqueName || p.id) ? { id: String(p.id ?? p.uniqueName), name: p.displayName ?? p.uniqueName, unique: p.uniqueName ?? p.displayName ?? '' } : null
+
+const KINDS: [RegExp, ItemType['kind']][] = [
+  [/bug|defect/i, 'bug'],
+  [/epic/i, 'epic'],
+  [/feature/i, 'feature'],
+  [/story|backlog item|requirement/i, 'story'],
+  [/task/i, 'task'],
+  [/issue|impediment/i, 'issue'],
+  [/test/i, 'test']
+]
+export const toType = (name: string): ItemType => ({ name, kind: KINDS.find(([test]) => test.test(name))?.[1] ?? 'other' })
+
+const CATEGORIES: Category[] = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
+const toCategory = (c: string): Category => CATEGORIES.find((x) => x.toLowerCase() === String(c).toLowerCase()) ?? 'InProgress'
+
+const EFFORT = ['Microsoft.VSTS.Scheduling.StoryPoints', 'Microsoft.VSTS.Scheduling.Effort', 'Microsoft.VSTS.Scheduling.Size']
+const ROW_FIELDS = [
+  'System.Id',
+  'System.Rev',
+  'System.TeamProject',
+  'System.Title',
+  'System.WorkItemType',
+  'System.State',
+  'System.AssignedTo',
+  'System.CreatedBy',
+  'System.AreaPath',
+  'System.IterationPath',
+  'System.Tags',
+  'System.Parent',
+  'System.CreatedDate',
+  'System.ChangedDate',
+  'Microsoft.VSTS.Common.Priority',
+  ...EFFORT
+]
+
+/** Fields the item page shows apart, or that say nothing to a reader. */
+const SHOWN = new Set([
+  ...ROW_FIELDS,
+  'System.Description',
+  'System.History',
+  'System.Reason',
+  'System.CommentCount',
+  'System.ChangedBy',
+  'System.AuthorizedAs',
+  'System.AuthorizedDate',
+  'System.RevisedDate',
+  'System.Watermark',
+  'System.BoardColumn',
+  'System.BoardColumnDone',
+  'System.BoardLane',
+  'System.AreaId',
+  'System.IterationId',
+  'System.NodeName',
+  'System.AreaLevel1',
+  'System.TeamProject',
+  'System.PersonId',
+  'Microsoft.VSTS.TCM.ReproSteps',
+  'Microsoft.VSTS.TCM.SystemInfo',
+  'Microsoft.VSTS.Common.AcceptanceCriteria',
+  'Microsoft.VSTS.Common.Severity',
+  'Microsoft.VSTS.Common.StackRank',
+  'Microsoft.VSTS.Common.BacklogPriority',
+  'Microsoft.VSTS.Common.StateChangeDate',
+  'Microsoft.VSTS.Common.ActivatedDate',
+  'Microsoft.VSTS.Common.ActivatedBy',
+  'Microsoft.VSTS.Common.ResolvedDate',
+  'Microsoft.VSTS.Common.ResolvedBy',
+  'Microsoft.VSTS.Common.ClosedDate',
+  'Microsoft.VSTS.Common.ClosedBy',
+  'Microsoft.VSTS.TCM.Steps',
+  'Microsoft.VSTS.TCM.Parameters',
+  'Microsoft.VSTS.TCM.LocalDataSource'
+])
+
+/** Changes History leaves out: Azure DevOps' own bookkeeping. */
+const QUIET = /^(System\.(Rev|ChangedDate|ChangedBy|AuthorizedDate|AuthorizedAs|RevisedDate|Watermark|PersonId|AreaId|IterationId|NodeName|AreaLevel\d|IterationLevel\d|CommentCount|History|BoardColumnDone|TeamProject|Id)|Microsoft\.VSTS\.Common\.(StateChangeDate|StackRank|BacklogPriority|ActivatedDate|ResolvedDate|ClosedDate)|WEF_.*)$/
+
+export type WorkItems = ReturnType<typeof workItems>
+
+export function workItems(client: Client) {
+  const { get, post, patch } = client
+
+  // ---- answers kept a while: what rarely changes ----
+
+  const kept = new Map<string, { at: number; value: Promise<any> }>()
+  function memo<T>(key: string, minutes: number, load: () => Promise<T>): Promise<T> {
+    const old = kept.get(key)
+    if (old && Date.now() - old.at < minutes * MINUTE) return old.value
+    const value = load()
+    kept.set(key, { at: Date.now(), value })
+    value.catch(() => kept.get(key)?.value === value && kept.delete(key))
+    return value
+  }
+
+  /** `fn` over each, four at a time. */
+  async function each<T, R>(list: T[], fn: (t: T) => Promise<R>): Promise<R[]> {
+    const out: R[] = new Array(list.length)
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(4, list.length) }, async () => {
+        while (next < list.length) {
+          const at = next++
+          out[at] = await fn(list[at])
+        }
+      })
+    )
+    return out
+  }
+
+  /** The organization's fields: their labels, and which exist (a process may lack story points). */
+  const fields = () =>
+    memo('fields', 30, async () => {
+      const all: any[] = (await get('/_apis/wit/fields')).value ?? []
+      return new Map<string, { name: string; type: string }>(all.map((f) => [f.referenceName, { name: f.name, type: String(f.type ?? '') }]))
+    })
+
+  const types = (project: string) =>
+    memo(`types:${project}`, 10, async (): Promise<TypeInfo[]> => {
+      const all: any[] = (await get(`/${enc(project)}/_apis/wit/workitemtypes`)).value ?? []
+      return all.map((t) => ({ ...toType(t.name), disabled: !!t.isDisabled, states: (t.states ?? []).map((s: any) => ({ name: s.name, category: toCategory(s.category) })) }))
+    })
+
+  const stateOf = (all: TypeInfo[], type: string, name: string): State => all.find((t) => t.name === type)?.states.find((s) => s.name === name) ?? { name, category: 'InProgress' }
+
+  /** The process' order and effort fields. */
+  const process = (project: string) =>
+    memo(`process:${project}`, 30, async () => {
+      const config = await get(`/${enc(project)}/_apis/work/processconfiguration`).catch(() => null)
+      const tf = config?.typeFields ?? {}
+      return { order: (tf.Order?.referenceName as string) ?? 'Microsoft.VSTS.Common.StackRank', effort: tf.Effort?.referenceName as string | undefined }
+    })
+
+  /** The states that mean done (or removed) in these projects, by name. */
+  async function doneStates(projects: string[], removedOnly = false): Promise<string[]> {
+    const all = (await each(projects, types)).flat()
+    return [...new Set(all.flatMap((t) => t.states.filter((s) => s.category === 'Removed' || (!removedOnly && s.category === 'Completed')).map((s) => s.name)))]
+  }
+
+  // ---- teams ----
+
+  const teamPath = (s: Scope) => `/${enc(s.project)}/${enc(s.team)}`
+
+  const teamSettings = (s: Scope) => memo(`settings:${s.project}:${s.team}`, 10, () => get(`${teamPath(s)}/_apis/work/teamsettings`))
+
+  /** The team's areas, as a WIQL clause. */
+  const teamAreas = (s: Scope) =>
+    memo(`areas:${s.project}:${s.team}`, 10, async () => {
+      const tf = await get(`${teamPath(s)}/_apis/work/teamsettings/teamfieldvalues`)
+      const field: string = tf.field?.referenceName ?? 'System.AreaPath'
+      const values: any[] = tf.values ?? []
+      const clause = either(...values.map((v) => (field === 'System.AreaPath' && v.includeChildren ? under(field, [v.value]) : `[${field}] = ${value(v.value)}`)))
+      return { clause, default: String(tf.defaultValue ?? values[0]?.value ?? s.project) }
+    })
+
+  const sprints = (s: Scope) =>
+    memo(`sprints:${s.project}:${s.team}`, 5, async (): Promise<Sprint[]> => {
+      const all: any[] = (await get(`${teamPath(s)}/_apis/work/teamsettings/iterations`)).value ?? []
+      return all.map((i) => ({
+        id: String(i.id),
+        name: i.name,
+        path: pathOf(i.path ?? i.name),
+        start: i.attributes?.startDate ?? undefined,
+        end: i.attributes?.finishDate ?? undefined,
+        timeFrame: i.attributes?.timeFrame === 'current' ? 'current' : i.attributes?.timeFrame === 'future' ? 'future' : 'past',
+        project: s.project,
+        team: s.team
+      }))
+    })
+
+  async function planning(s: Scope): Promise<Planning> {
+    const [settings, areas, all] = await Promise.all([teamSettings(s), teamAreas(s), sprints(s)])
+    // Under the project's name, as System.IterationPath says it, whatever form the settings give.
+    const inProject = (node: any) => {
+      const path = pathOf(node?.path || node?.name || s.project)
+      return path === s.project || path.startsWith(`${s.project}\\`) ? path : `${s.project}\\${path}`
+    }
+    const backlog = inProject(settings.backlogIteration)
+    const current = all.find((x) => x.timeFrame === 'current')
+    const iteration = /current/i.test(settings.defaultIterationMacro ?? '') && current ? current.path : settings.defaultIteration ? inProject(settings.defaultIteration) : backlog
+    return { project: s.project, team: s.team, sprints: all.filter((x) => x.timeFrame !== 'past'), backlog, area: pathOf(areas.default), iteration }
+  }
+
+  // ---- questions ----
+
+  /** The ids WIQL finds, at most `top`. `team`: the team the question is asked as (its @CurrentIteration). */
+  async function wiql(query: string, top = MOST, team?: Scope): Promise<number[]> {
+    const found = await post(`${team ? teamPath(team) : ''}/_apis/wit/wiql?$top=${top}&timePrecision=true`, { query })
+    return ids(found)
+  }
+  const ids = (found: any): number[] => [...new Set<number>([...(found?.workItems ?? []).map((w: any) => w.id), ...(found?.workItemRelations ?? []).flatMap((r: any) => (r.target ? [r.target.id] : []))])]
+
+  /** A query saved in Azure DevOps, run by its id. */
+  const savedQuery = async (q: { id: string; project: string }) => ids(await get(`/${enc(q.project)}/_apis/wit/wiql/${enc(q.id)}?$top=${MOST}`))
+
+  /** These fields of these work items, in their order; those the user may not see are left out. */
+  async function raw(list: number[], wanted: string[]): Promise<any[]> {
+    if (!list.length) return []
+    const known = await fields()
+    const asked = wanted.filter((f) => known.has(f))
+    const chunks = Array.from({ length: Math.ceil(list.length / BATCH) }, (_, n) => list.slice(n * BATCH, (n + 1) * BATCH))
+    const found = (await each(chunks, async (chunk) => (await post('/_apis/wit/workitemsbatch', { ids: chunk, fields: asked, errorPolicy: 'omit' })).value ?? [])).flat()
+    const byId = new Map(found.filter(Boolean).map((w: any) => [w.id, w]))
+    return list.flatMap((id) => byId.get(id) ?? [])
+  }
+
+  async function toItems(found: any[]): Promise<WorkItem[]> {
+    const projects = [...new Set(found.map((w) => String(w.fields['System.TeamProject'])))]
+    const known = new Map(await each(projects, async (p) => [p, await types(p).catch(() => [])] as const))
+    const efforts = new Map(await each(projects, async (p) => [p, (await process(p).catch(() => null))?.effort] as const))
+    return found.map((w) => toItem(w, known.get(String(w.fields['System.TeamProject'])) ?? [], efforts.get(String(w.fields['System.TeamProject']))))
+  }
+
+  function toItem(w: any, known: TypeInfo[], effortField?: string): WorkItem {
+    const f = w.fields
+    const effort = [effortField, ...EFFORT].flatMap((ref) => (ref && typeof f[ref] === 'number' ? [f[ref] as number] : []))[0]
+    return {
+      id: w.id,
+      rev: w.rev ?? f['System.Rev'],
+      project: f['System.TeamProject'],
+      title: f['System.Title'] ?? '',
+      type: toType(f['System.WorkItemType']),
+      state: stateOf(known, f['System.WorkItemType'], f['System.State']),
+      assignee: toPerson(f['System.AssignedTo']),
+      createdBy: toPerson(f['System.CreatedBy']),
+      area: f['System.AreaPath'] ?? '',
+      iteration: f['System.IterationPath'] ?? '',
+      tags: tagsOf(f['System.Tags']),
+      ...(typeof f['System.Parent'] === 'number' && { parent: f['System.Parent'] }),
+      ...(effort !== undefined && { effort }),
+      ...(typeof f['Microsoft.VSTS.Common.Priority'] === 'number' && { priority: f['Microsoft.VSTS.Common.Priority'] }),
+      created: f['System.CreatedDate'],
+      changed: f['System.ChangedDate']
+    }
+  }
+
+  const load = async (list: number[]) => toItems(await raw(list, ROW_FIELDS))
+
+  /** The first rows of what was found, the rest to load with `more`. */
+  async function page(found: number[], size = FIRST): Promise<Page> {
+    const rest = found.slice(size)
+    return { items: await load(found.slice(0, size)), ...(rest.length && { next: rest.join(',') }) }
+  }
+  const more = (next: string, size = FIRST) => page(next.split(',').map(Number), size)
+
+  /** The projects a query covers: those its filter names, else the scope's. */
+  const projectsOf = (q: Query, scope: Scope[]) => (q.filters.project?.length ? q.filters.project : scope.map((s) => s.project))
+  const scopeOf = (q: Query, scope: Scope[]) => (q.filters.project?.length ? scope.filter((s) => q.filters.project!.includes(s.project)) : scope)
+
+  /** The current sprints' paths of the teams on screen: what `@current` stands for. */
+  const currentPaths = async (scope: Scope[]) => (await each(scope, (s) => sprints(s).catch(() => []))).flat().filter((s) => s.timeFrame === 'current').map((s) => s.path)
+
+  /** The WIQL of a list that is a search (bases `mine` and `all`), or undefined when it covers no project. */
+  async function searchWiql(q: Query, scope: Scope[]): Promise<string | undefined> {
+    const projects = projectsOf(q, scope)
+    if (!projects.length) return undefined
+    const stated = !!q.filters.state?.length
+    const hidden = stated ? [] : await doneStates(projects, q.base !== 'mine')
+    return both(
+      isIn('System.TeamProject', projects),
+      q.base === 'mine' && '[System.AssignedTo] = @Me',
+      hidden.length > 0 && isNotIn('System.State', hidden),
+      filtered({ ...q.filters, project: undefined }, q.filters.iteration?.includes('@current') ? await currentPaths(scope) : []),
+      says(q.text)
+    )
+  }
+
+  /** A team's current sprint and the question of its work items: `where` with the list's filters, `whole` without. */
+  async function sprintWiql(q: Query, s: Scope) {
+    const sprint = (await sprints(s)).find((x) => x.timeFrame === 'current')
+    const picked = q.filters.iteration?.filter((v) => v !== '@current') ?? []
+    if (!sprint || (picked.length && !picked.includes(sprint.path))) return undefined
+    const [areas, removed, { order }] = await Promise.all([teamAreas(s), doneStates([s.project], true), process(s.project)])
+    const whole = both(`[System.TeamProject] = ${value(s.project)}`, `[System.IterationPath] = ${value(sprint.path)}`, areas.clause, removed.length > 0 && isNotIn('System.State', removed))
+    const where = both(whole, filtered({ ...q.filters, project: undefined, iteration: undefined }), says(q.text))
+    return { sprint, whole, where, order: `[${order}] ASC, [System.Id] ASC` }
+  }
+
+  /** A team's backlog: its requirements (and bugs, when the team tracks them so) nobody finished, in the team's order. */
+  async function backlogWiql(q: Query, s: Scope) {
+    const [settings, areas, plan, { order }, hidden] = await Promise.all([teamSettings(s), teamAreas(s), planning(s), process(s.project), doneStates([s.project])])
+    const bugs = settings.bugsBehavior === 'asRequirements'
+    const where = both(
+      `[System.TeamProject] = ${value(s.project)}`,
+      either(`[System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'`, bugs && `[System.WorkItemType] IN GROUP 'Microsoft.BugCategory'`),
+      hidden.length > 0 && isNotIn('System.State', hidden),
+      areas.clause,
+      under('System.IterationPath', [plan.backlog]),
+      filtered({ ...q.filters, project: undefined, iteration: undefined }),
+      says(q.text)
+    )
+    return { where, order: `[${order}] ASC, [System.Id] ASC` }
+  }
+
+  /** The ids a view holds, as its tab would list them (the background check's question). */
+  async function viewIds(q: Query, scope: Scope[]): Promise<{ question: string; ids: number[] }> {
+    if (q.base === 'query') return { question: JSON.stringify(q.adoQuery ?? null), ids: q.adoQuery ? await savedQuery(q.adoQuery) : [] }
+    if (q.base === 'sprint' || q.base === 'backlog') {
+      const asked = await each(scopeOf(q, scope), async (s) => {
+        const w = q.base === 'sprint' ? await sprintWiql(q, s) : await backlogWiql(q, s)
+        return w ? { question: w.where, ids: await wiql(select(w.where, w.order), MOST, s) } : { question: '', ids: [] }
+      })
+      return { question: asked.map((a) => a.question).join('\n'), ids: asked.flatMap((a) => a.ids) }
+    }
+    const where = await searchWiql(q, scope)
+    return { question: where ?? '', ids: where ? await wiql(select(where), MOST) : [] }
+  }
+
+  // ---- one work item ----
+
+  async function item(id: number): Promise<ItemDetail> {
+    const w = await get(`/_apis/wit/workitems/${id}?$expand=all`)
+    const [base] = await toItems([w])
+    const f = w.fields
+    const known = await fields()
+    const rels: any[] = w.relations ?? []
+    const idOf = (url: string) => Number(/\/workItems\/(\d+)$/i.exec(url)?.[1])
+    const parentId = rels.filter((r) => r.rel === 'System.LinkTypes.Hierarchy-Reverse').map((r) => idOf(r.url))[0]
+    const childIds = rels.filter((r) => r.rel === 'System.LinkTypes.Hierarchy-Forward').map((r) => idOf(r.url))
+    const relatedLinks = rels.filter((r) => /^(System\.LinkTypes|Microsoft\.VSTS)\./.test(r.rel) && !r.rel.startsWith('System.LinkTypes.Hierarchy') && /\/workItems\/\d+$/i.test(r.url))
+    const linked = await load([...new Set([parentId, ...childIds, ...relatedLinks.map((r) => idOf(r.url))].filter((n) => Number.isFinite(n)))]).catch(() => [])
+    const ref = (n: number): ItemRef => {
+      const found = linked.find((x) => x.id === n)
+      return { id: n, ...(found && { title: found.title, item: found }) }
+    }
+    const org = (await client.me()).org
+    const bug = base.type.kind === 'bug'
+    const html = (ref: string) => (typeof f[ref] === 'string' && f[ref].trim() ? (f[ref] as string) : undefined)
+    const steps = html('Microsoft.VSTS.TCM.ReproSteps')
+    const criteria = html('Microsoft.VSTS.Common.AcceptanceCriteria')
+    const info = html('Microsoft.VSTS.TCM.SystemInfo')
+    const brief = bug && (steps || info) ? { kind: 'steps' as const, html: steps ?? '', ...(info && { info }) } : criteria ? { kind: 'criteria' as const, html: criteria } : undefined
+
+    const shown: FieldValue[] = Object.entries<any>(f).flatMap(([ref, v]): FieldValue[] => {
+      if (SHOWN.has(ref) || ref.startsWith('WEF_') || v === null || v === '' || v === undefined) return []
+      const def = known.get(ref)
+      if (!def || def.type === 'html' || def.type === 'history' || def.type === 'treePath') return []
+      const person = toPerson(v)
+      if (person && typeof v === 'object') return [{ ref, name: def.name, value: person.name, person }]
+      if (typeof v === 'object') return []
+      const text = def.type === 'dateTime' ? new Date(v).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : String(v)
+      return [{ ref, name: def.name, value: text }]
+    })
+    return {
+      ...base,
+      url: w._links?.html?.href ?? `https://dev.azure.com/${enc(org)}/${enc(base.project)}/_workitems/edit/${id}`,
+      ...(html('System.Description') && { description: html('System.Description') }),
+      ...(brief && { brief }),
+      ...(f['Microsoft.VSTS.Common.Severity'] && { severity: String(f['Microsoft.VSTS.Common.Severity']) }),
+      fields: shown,
+      ...(Number.isFinite(parentId) && { parentRef: ref(parentId) }),
+      children: childIds.filter(Number.isFinite).map(ref),
+      related: relatedLinks.map((r) => ({ ...ref(idOf(r.url)), label: r.attributes?.name ?? 'Related' })),
+      dev: rels.filter((r) => r.rel === 'ArtifactLink').map((r) => devLink(r, org, base.project)),
+      attachments: rels
+        .filter((r) => r.rel === 'AttachedFile')
+        .map((r) => ({ id: String(r.url).split('/').pop() ?? r.url, name: r.attributes?.name ?? 'File', size: r.attributes?.resourceSize, url: r.url })),
+      comments: Number(f['System.CommentCount'] ?? 0)
+    }
+  }
+
+  /** What a development link points at, and its status: a pull request's, a commit's message. */
+  async function development(links: DevLink[]): Promise<Record<string, DevStatus>> {
+    const out: Record<string, DevStatus> = {}
+    await each(links, async (l) => {
+      const [project, repo, id] = gitParts(l.artifact)
+      if (!project || !repo || !id) return
+      if (l.kind === 'pr') {
+        const pr = await get(`/${enc(project)}/_apis/git/repositories/${enc(repo)}/pullrequests/${enc(id)}`).catch(() => null)
+        if (pr) out[l.artifact] = { title: pr.title, status: pr.isDraft && pr.status === 'active' ? 'draft' : pr.status }
+      } else if (l.kind === 'commit') {
+        const commit = await get(`/${enc(project)}/_apis/git/repositories/${enc(repo)}/commits/${enc(id)}`).catch(() => null)
+        if (commit) out[l.artifact] = { title: String(commit.comment ?? '').split('\n')[0] }
+      }
+    })
+    return out
+  }
+
+  async function comments(item: WorkItem, next?: string): Promise<{ comments: Comment[]; next?: string }> {
+    const page = await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/comments?$top=50&order=desc${next ? `&continuationToken=${enc(next)}` : ''}`, { version: COMMENTS })
+    const list: any[] = page.comments ?? []
+    return {
+      comments: list.filter((c) => !c.isDeleted).map((c) => ({ id: c.id, who: toPerson(c.createdBy), at: c.createdDate, ...(c.modifiedDate && c.modifiedDate !== c.createdDate && { edited: c.modifiedDate }), html: c.text ?? '' })),
+      ...(page.continuationToken && { next: String(page.continuationToken) })
+    }
+  }
+
+  async function history(item: WorkItem): Promise<Change[]> {
+    const known = await fields()
+    const updates: any[] = []
+    for (let skip = 0; skip < 2000; skip += 200) {
+      const page: any[] = (await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/updates?$top=200&$skip=${skip}`)).value ?? []
+      updates.push(...page)
+      if (page.length < 200) break
+    }
+    const said = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : typeof v === 'object' ? (toPerson(v)?.name ?? undefined) : String(v))
+    return updates.flatMap((u) => {
+      const at = u.fields?.['System.ChangedDate']?.newValue ?? u.revisedDate
+      const who = toPerson(u.revisedBy)
+      return Object.entries<any>(u.fields ?? {}).flatMap(([ref, change]): Change[] => {
+        if (QUIET.test(ref)) return []
+        const def = known.get(ref)
+        const plain = def?.type !== 'html'
+        return [{ id: u.id * 1000 + Object.keys(u.fields).indexOf(ref), who, at, field: def?.name ?? ref, ...(plain && { from: said(change.oldValue), to: said(change.newValue) }) }]
+      })
+    })
+  }
+
+  // ---- writes ----
+
+  /** Every change of a work item is a JSON Patch; Azure DevOps' rule errors come back in its words. */
+  const write = (id: number, ops: Op[]) => patch(`/_apis/wit/workitems/${id}`, ops)
+
+  return {
+    memo,
+    each,
+    fields,
+    types,
+    process,
+    doneStates,
+    teamSettings,
+    teamAreas,
+    sprints,
+    planning,
+    wiql,
+    savedQuery,
+    raw,
+    toItems,
+    load,
+    page,
+    more,
+    projectsOf,
+    scopeOf,
+    currentPaths,
+    searchWiql,
+    sprintWiql,
+    backlogWiql,
+    viewIds,
+    item,
+    development,
+    comments,
+    history,
+    write,
+
+    /** The team backlog of each team on screen: its current sprint, its coming ones, then the rest, in the team's order. */
+    async backlog(q: Query, scope: Scope[]): Promise<BacklogGroup[]> {
+      const groups = await each(scopeOf(q, scope), async (s): Promise<BacklogGroup[]> => {
+        const [{ where, order }, plan] = await Promise.all([backlogWiql(q, s), planning(s)])
+        const found = await wiql(select(where, order), MOST, s)
+        const all = await raw(found, ['System.IterationPath'])
+        const at = new Map(all.map((w) => [w.id as number, String(w.fields['System.IterationPath'])]))
+        const shown = plan.sprints.filter((x) => x.timeFrame === 'current' || x.timeFrame === 'future')
+        const sections = [...shown.map((sprint) => ({ sprint, ids: found.filter((id) => at.get(id) === sprint.path) })), { sprint: undefined, ids: found.filter((id) => !shown.some((x) => x.path === at.get(id))) }]
+        return each(sections, async ({ sprint, ids: inIt }) => ({
+          id: `${s.project}:${s.team}:${sprint?.id ?? 'rest'}`,
+          project: s.project,
+          team: s.team,
+          ...(sprint && { sprint }),
+          ...(await page(inIt, 100)),
+          total: inIt.length
+        }))
+      })
+      return groups.flat()
+    },
+
+    async setState(item: WorkItem, state: string) {
+      await write(item.id, [{ op: 'add', path: '/fields/System.State', value: state }])
+    },
+    async assign(item: WorkItem, person: Person | null) {
+      await write(item.id, [{ op: 'add', path: '/fields/System.AssignedTo', value: person?.unique ?? '' }])
+    },
+    async setTags(item: WorkItem, tags: string[]) {
+      await write(item.id, [{ op: 'add', path: '/fields/System.Tags', value: tags.join('; ') }])
+    },
+    async setIteration(item: WorkItem, path: string) {
+      await write(item.id, [{ op: 'add', path: '/fields/System.IterationPath', value: path }])
+    },
+    /** Between two others in the team's order (Azure DevOps works out the rank). */
+    async rank(item: WorkItem, s: Scope, between: { previous?: number; next?: number }) {
+      await patch(`${teamPath(s)}/_apis/work/workitemsorder`, { ids: [item.id], parentId: 0, previousId: between.previous ?? 0, nextId: between.next ?? 0, iterationPath: '' }, { version: '7.1-preview.1' })
+    },
+    async comment(item: WorkItem, html: string) {
+      await post(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/comments`, { text: html }, { version: COMMENTS })
+    },
+    async create(project: string, type: string, ops: Op[]): Promise<number> {
+      const made = await patch(`/${enc(project)}/_apis/wit/workitems/${enc(`$${type}`)}`, ops)
+      if (typeof made?.id !== 'number') throw new AdoError('other', 'Azure DevOps did not say which work item it made')
+      return made.id
+    },
+
+    async people(project: string): Promise<Person[]> {
+      return memo(`people:${project}`, 10, async () => {
+        const teams: any[] = (await get(`/_apis/projects/${enc(project)}/teams?$top=100`)).value ?? []
+        const members = (await each(teams.slice(0, 20), async (t) => ((await get(`/_apis/projects/${enc(project)}/teams/${enc(t.id)}/members?$top=500`).catch(() => null))?.value ?? []) as any[])).flat()
+        const byId = new Map<string, Person>()
+        for (const m of members) {
+          const p = !m.identity?.isContainer && toPerson(m.identity)
+          if (p) byId.set(p.id, p)
+        }
+        return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+      })
+    },
+
+    async savedQueries(scope: Scope[]): Promise<SavedQuery[]> {
+      const projects = [...new Set(scope.map((s) => s.project))]
+      const found = await each(projects, async (project) => {
+        const roots: any[] = (await get(`/${enc(project)}/_apis/wit/queries?$depth=2&$expand=minimal`).catch(() => null))?.value ?? []
+        const flat = (node: any, folder: string): SavedQuery[] =>
+          node.isFolder ? (node.children ?? []).flatMap((c: any) => flat(c, folder || node.name)) : node.id ? [{ id: node.id, name: node.name, project, folder }] : []
+        return roots.flatMap((r) => flat(r, ''))
+      })
+      return found.flat()
+    }
+  }
+}
+
+const tagsOf = (tags: unknown) =>
+  typeof tags === 'string'
+    ? tags
+        .split(';')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : []
+
+/** A git artifact's project, repository and the rest (a pull request's id, a commit, a branch). */
+function gitParts(artifact: string): string[] {
+  const at = /^vstfs:\/\/\/Git\/\w+\/(.+)$/i.exec(artifact)
+  if (!at) return []
+  const parts = decodeURIComponent(at[1]).split('/')
+  return [parts[0], parts[1], parts.slice(2).join('/')]
+}
+
+function devLink(r: any, org: string, project: string): DevLink {
+  const artifact = String(r.url)
+  const label = String(r.attributes?.name ?? 'Link')
+  const base = `https://dev.azure.com/${encodeURIComponent(org)}`
+  const [p, repo, rest] = gitParts(artifact)
+  if (/\/Git\/PullRequestId\//i.test(artifact)) return { kind: 'pr', label, artifact, name: `Pull request ${rest}`, ...(org && { url: `${base}/${p}/_git/${repo}/pullrequest/${rest}` }) }
+  if (/\/Git\/Commit\//i.test(artifact)) return { kind: 'commit', label, artifact, name: rest.slice(0, 8), ...(org && { url: `${base}/${p}/_git/${repo}/commit/${rest}` }) }
+  if (/\/Git\/Ref\//i.test(artifact)) {
+    const branch = rest.replace(/^GB/, '')
+    return { kind: 'branch', label, artifact, name: branch, ...(org && { url: `${base}/${p}/_git/${repo}?version=GB${encodeURIComponent(branch)}` }) }
+  }
+  const build = /\/Build\/Build\/(\d+)$/i.exec(artifact)
+  if (build) return { kind: 'build', label, artifact, name: `Build ${build[1]}`, ...(org && { url: `${base}/${encodeURIComponent(project)}/_build/results?buildId=${build[1]}` }) }
+  return { kind: 'other', label, artifact, name: label }
+}
