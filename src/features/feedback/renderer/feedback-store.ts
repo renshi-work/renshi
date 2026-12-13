@@ -1,6 +1,6 @@
 import type { ChatId } from '../../../shared/core/ids'
-import { entryKind } from '../../../shared/core/feedback'
-import type { ChatShare, FeedbackEntry, FeedbackKind, FeedbackReport, KeptDraft, ShotEdit } from '../shared'
+import type { FeedbackEntry } from '../../../shared/core/feedback'
+import type { ChatShare, FeedbackReport, KeptDraft, RecordingAccess, ShotEdit } from '../shared'
 import { createStore, useStore } from '@/lib/store'
 import type { Clip } from './recording'
 
@@ -16,12 +16,19 @@ export interface Shot {
   edit?: ShotEdit
 }
 
+/**
+ * A Start recording that did not record: macOS's leave missing (`denied`) or given since launch so Renshi must
+ * restart (`relaunch`), shown as steps; or what failed, shown as is.
+ */
+export type RecordProblem = { access: Exclude<RecordingAccess, 'granted'> } | { failed: string }
+
+/** The leave is missing: the steps say to turn it on. */
+export const leaveMissing = (problem: RecordProblem | null): boolean => !!problem && 'access' in problem && problem.access === 'denied'
+
 export interface FeedbackDraft {
   /** A new one per opening (the diagnostics are read again for it). */
   id: number
   entry: FeedbackEntry
-  /** A bug or an idea, from the entry (`entryKind`): only Sentry's tag, the form is the same. */
-  kind: FeedbackKind
   /** The error it was opened from ("Report this…"). */
   error?: string
   message: string
@@ -31,11 +38,8 @@ export interface FeedbackDraft {
   shots: Shot[]
   /** The recording of the window, at most one; sent when there is one. */
   clip: Clip | null
-  /**
-   * Why the last Start recording did not record: macOS's leave missing (`permission`), given since launch so Renshi
-   * must restart (`relaunch`), or what failed.
-   */
-  recordProblem: 'permission' | 'relaunch' | string | null
+  /** Why the last Start recording did not record: macOS's leave (`RecordingAccess`), or what failed. */
+  recordProblem: RecordProblem | null
   /** "App logs" in the report (the recent errors and the app log): in at first, its × takes it out. */
   logs: boolean
   /** How much of the chat on screen goes; null: none (the start). */
@@ -72,7 +76,6 @@ export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
   return {
     id: nextDraft++,
     entry,
-    kind: entryKind(entry),
     error,
     message: '',
     email: null,
@@ -101,12 +104,11 @@ export const canSend = (draft: FeedbackDraft) => !!draft.message.trim() || !!dra
 export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | null): FeedbackReport {
   return {
     entry: draft.entry,
-    kind: draft.kind,
     message: draft.message.trim(),
     ...(email.trim() ? { email: email.trim() } : {}),
     screenshots: draft.shots.map((s) => s.png),
     ...(draft.clip ? { recording: { data: draft.clip.data, type: draft.clip.type } } : {}),
-    activity: draft.logs,
+    logs: draft.logs,
     ...(draft.chat !== null && chatId ? { chat: { chatId, turns: draft.chat } } : {}),
     ...(draft.error ? { error: draft.error } : {})
   }

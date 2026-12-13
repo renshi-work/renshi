@@ -1,4 +1,4 @@
-import type { FeedbackDiagnostics, RecentError } from './types'
+import type { ChatShare, FeedbackDiagnostics, RecentError } from './types'
 
 /**
  * The words of what is sent, written once: main's attachments and tags (`feedbackAttachments`, `agentTags`) and the
@@ -11,7 +11,7 @@ export function agentsLine(d: FeedbackDiagnostics): string | null {
 }
 
 /**
- * Everything Sentry receives with any report, whatever is ticked (its SDK's contexts, telemetry/index.ts's tags and
+ * Everything Sentry receives with any report, whatever is in it (its SDK's contexts, telemetry/index.ts's tags and
  * user): Preview's "Always sent". `name` is `Settings.userName`.
  */
 export function alwaysSentText(d: FeedbackDiagnostics, name: string | undefined): string {
@@ -50,7 +50,7 @@ export function logLinesText(lines: string[]): string {
 export const chatTraceNote = 'What the agent did at each step, with what it sent and what came back (folder names hidden, long results shortened)'
 
 /** "Last 3 of 12 messages", "All 12 messages", "The 1 message" (one per message the user sent, with what followed). */
-export function turnsLabel(turns: number | 'all', total: number): string {
+export function turnsLabel(turns: ChatShare, total: number): string {
   if (turns === 'all' || turns >= total) return total === 1 ? 'The 1 message' : `All ${total} messages`
   return `Last ${turns} of ${total} message${total === 1 ? '' : 's'}`
 }

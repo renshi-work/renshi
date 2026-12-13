@@ -6,8 +6,8 @@ with Sentry (`useFeedbackAvailable`, from `system.telemetry`'s `crashReports`): 
 crash reports: `src/main/telemetry/CLAUDE.md`. Not built on `dev-feedback`: that one only exists in `pnpm dev` and
 writes notes for Claude Code; this one goes to the Renshi team from installed builds.
 
-- Nothing tells a maintainer by itself: the Sentry project needs an alert on new User Feedback (filter `kind:bug` for
-  bugs), set up in Sentry, not in this repo.
+- Nothing tells a maintainer by itself: the Sentry project needs an alert on new User Feedback, set up in Sentry,
+  not in this repo.
 
 ## Behaviour
 
@@ -16,8 +16,8 @@ writes notes for Claude Code; this one goes to the Renshi team from installed bu
   Feedback, the palette's two commands (`palette-bug`, `palette-feedback`; all the `send-feedback` command), "Report
   this…" beside Retry on a failed turn and on an error toast (`showError`, through `setErrorReport`). No prompt
   after a crash: the user reports it from any of these.
-- One form for a bug or an idea (decided 2026-12-13): `FeedbackKind` is only the `kind` tag, from the entry
-  (`entryKind`), not asked.
+- One form for a bug or an idea, and no bug/idea tag in Sentry (decided 2026-12-13): only the `entry` tag says
+  where it was opened.
 - The form opens at once, nothing captured (decided 2026-12-13), but from "Report this…" (`turn-error`,
   `error-toast`): the error may be gone by the time the user takes a picture, so the window is captured first
   (overlays gone, two frames), a screenshot like the others. A capture is main's `capturePage` of the window and
@@ -72,10 +72,10 @@ writes notes for Claude Code; this one goes to the Renshi team from installed bu
   hand-over's), `redact` (core's `redactPaths`), `send` (core's `sendFeedback`: core owns Sentry),
   `track('feedback_sent')` (counts and flags only). Attachments: `screenshot-<n>.png`, `errors.txt` and `log.txt`
   (App logs, each only when not empty), `chat.md` (and its trace: `chatAgent` names the agent and model), only what is in the report, and
-  `error.txt`; the installed agents as `agent.<name>` tags (`agentTags`); the system is Sentry's own contexts. The
+  `error.txt` (redacted too); the installed agents as `agent.<name>` tags (`agentTags`); the system is Sentry's own contexts. The
   diagnostics sent are those the dialog showed.
 - `renderer/`: `FeedbackHost` (App mounts it with the chat on screen), `openFeedback`, `useFeedbackAvailable`. The
   draft lives in `feedback-store.ts` (`reportOf` builds what goes to main), the steps in `flow.ts`; `FeedbackDialog`
   holds the form, the tiles in `Tiles.tsx` and one file each (`ShotTiles`, `RecordingTile`, `LogsTile`, `ChatTile`), then `FeedbackPreview`.
 - Tests (Node): the handlers on fake hosts (capture layers, installed agents, turns cut, what is sent, the trace and its
-  preview, refusals), the turns as spans (`chat-trace.test.ts`), the recording gate, the draft's report and kind.
+  preview, refusals), the turns as spans (`chat-trace.test.ts`), the recording gate, the draft's report.

@@ -15,7 +15,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   Checked by sending to a local stand-in for Sentry and reading the envelope.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
-- Renshi sends the Renshi team no conversations, but for a chat the user ticks in Send feedback. The LangSmith traces
+- Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback. The LangSmith traces
   of the agent's work were removed on 2026-12-10: a key built into the app is readable by anyone, and strangers'
   conversations need an opt-in first. Bringing them back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and
   redact.ts, is in git history).
@@ -29,7 +29,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts);
   `redactUrls` cuts web addresses to scheme and host. Prompt text an error quotes stays: the user sees it before sending.
 - Send feedback (`src/features/feedback/CLAUDE.md`) is a separate channel: the user writes it, sees every item (the
-  screenshots, a recording of the window, the log and errors, a chat's turns only when ticked; the system, agents and
+  screenshots, a recording of the window, the log and errors, a chat's turns only when added; the system, agents and
   name always, listed in Preview) and sends it; `sendFeedback` is Sentry's `captureFeedback`, with
   `Settings.feedbackEmail` as its email only, never Sentry's user. It waits for Sentry's answer 5 s plus 1 s a MB
   attached (a minute at most) before calling the report queued.

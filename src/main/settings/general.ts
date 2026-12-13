@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path'
 import type { Settings } from '../../shared/app-settings'
 import type { ToolId } from '../../shared/core/agents'
 import { PROVIDER_IDS } from '../../features/agents/shared'
-import { looksLikeEmail } from '../../shared/core/feedback'
+import { looksLikeEmail } from '../../features/feedback/shared'
 
 /**
  * Settings that are the user's alone (the agent never writes them: access.ts), so not `PREFERENCES`:

@@ -1,9 +1,10 @@
-import type { ChatShare, FeedbackEntry, KeptDraft } from '../shared'
+import type { FeedbackEntry } from '../../../shared/core/feedback'
+import type { ChatShare, KeptDraft } from '../shared'
 import type { ScreenshotSave } from '../../captures/shared'
 import { overlayOpen } from '@/hooks/use-overlay-open'
 import { composeCapture, pngDataUrl } from './capture'
 import { feedbackClient } from './client'
-import { feedbackStore, keptOf, newDraft, setPhase, updateDraft, type Shot } from './feedback-store'
+import { feedbackStore, keptOf, leaveMissing, newDraft, setPhase, updateDraft, type Shot } from './feedback-store'
 import { MAX_RECORDING_MS, RecordingRefused, WindowRecording } from './recording'
 import { errorMessage } from '@/lib/errors'
 import { isMac } from '@/lib/platform'
@@ -113,15 +114,15 @@ export async function startRecording() {
     access = await feedbackClient.prepareRecording()
   } catch (err) {
     // Not a missing leave: the steps to one would not help.
-    return updateDraft((d) => ({ ...d, recordProblem: errorMessage(err) }))
+    return updateDraft((d) => ({ ...d, recordProblem: { failed: errorMessage(err) } }))
   }
-  if (access !== 'granted') return updateDraft((d) => ({ ...d, recordProblem: access === 'relaunch' ? 'relaunch' : 'permission' }))
+  if (access !== 'granted') return updateDraft((d) => ({ ...d, recordProblem: { access } }))
   feedbackStore.set((s) => ({ ...s, phase: 'recording', recordingSince: null }))
   await settle()
   try {
     recording = await WindowRecording.start(() => void stopRecording())
   } catch (err) {
-    updateDraft((d) => ({ ...d, recordProblem: err instanceof RecordingRefused && isMac ? 'permission' : errorMessage(err) }))
+    updateDraft((d) => ({ ...d, recordProblem: err instanceof RecordingRefused && isMac ? { access: 'denied' } : { failed: errorMessage(err) } }))
     setPhase('form')
     return
   }
@@ -204,8 +205,8 @@ function draftOf(kept: KeptDraft) {
  * restart once it is on (macOS lets Renshi use it only then), or clears the row when it already works.
  */
 export async function recheckRecordingAccess() {
-  if (feedbackStore.get().draft?.recordProblem !== 'permission') return
+  if (!leaveMissing(feedbackStore.get().draft?.recordProblem ?? null)) return
   const access = await feedbackClient.recordingAccess().catch(() => 'denied' as const)
   if (access === 'denied') return
-  updateDraft((d) => (d.recordProblem === 'permission' ? { ...d, recordProblem: access === 'relaunch' ? 'relaunch' : null } : d))
+  updateDraft((d) => (leaveMissing(d.recordProblem) ? { ...d, recordProblem: access === 'relaunch' ? { access } : null } : d))
 }

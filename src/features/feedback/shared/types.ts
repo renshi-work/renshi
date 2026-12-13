@@ -1,8 +1,7 @@
 import type { ChatId } from '../../../shared/core/ids'
-import type { FeedbackEntry, FeedbackKind } from '../../../shared/core/feedback'
+import type { FeedbackEntry } from '../../../shared/core/feedback'
 import type { ScreenshotMark } from '../../captures/shared'
 
-export type { FeedbackEntry, FeedbackKind }
 
 /** An error the app logged lately (main's app log, paths redacted). */
 export interface RecentError {
@@ -74,8 +73,6 @@ export interface FeedbackRecording {
 /** What the user sends. */
 export interface FeedbackReport {
   entry: FeedbackEntry
-  /** A bug or an idea, from where it was opened (`entryKind`; the `kind` tag): the form is the same for both. */
-  kind: FeedbackKind
   message: string
   email?: string
   /** Flattened PNGs (marks and blur baked in). Never an editor's source picture. */
@@ -83,7 +80,7 @@ export interface FeedbackReport {
   /** The window as it moved (`recording.mp4`, `.webm` where MP4 cannot be made), when there is a clip. */
   recording?: FeedbackRecording
   /** "Logs": the recent errors and the app log (`errors.txt`, `log.txt`). */
-  activity: boolean
+  logs: boolean
   /** The conversation's last `turns` turns (or all), when its tile is in the report. */
   chat?: { chatId: ChatId; turns: ChatShare }
   /** The error it was opened from ("Report this…"): always sent with it. */
@@ -155,7 +152,7 @@ export interface FeedbackSend {
   email?: string
   /** Where it was sent from (`FeedbackEntry`): Sentry's `source` and the `entry` tag. */
   source: string
-  /** The kind and the installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
+  /** The installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
   tags: Record<string, string>
   attachments: FeedbackAttachment[]
   /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when it is in the report. */

@@ -62,11 +62,10 @@ function setup(patch: Partial<FeedbackHandlersDeps> = {}) {
 
 const REPORT: FeedbackReport = {
   entry: 'sidebar',
-  kind: 'idea',
   message: '  The page went blank  ',
   email: ' ana@example.com ',
   screenshots: [new Uint8Array([9])],
-  activity: true
+  logs: true
 }
 
 describe('feedback handlers', () => {
@@ -122,16 +121,15 @@ describe('feedback handlers', () => {
     expect(sent.email).toBe('ana@example.com')
     expect(sent.source).toBe('sidebar')
     expect(sent.attachments.map((a) => a.filename)).toEqual(['screenshot-1.png', 'errors.txt', 'log.txt', 'chat.md', 'error.txt'])
-    expect(sent.tags).toEqual({ kind: 'idea', 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5', conversation: sent.trace?.conversationId })
+    expect(sent.tags).toEqual({ 'agent.claude-code': '2.1.0', 'agent.copilot': '1.0.122', 'agent.deepseek': '0.2.2-rc.5', conversation: sent.trace?.conversationId })
     expect(sent.attachments.find((a) => a.filename === 'chat.md')?.data).toBe('# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n')
     expect(sent.attachments.find((a) => a.filename === 'log.txt')?.data).toBe('line one')
     expect(deps.track).toHaveBeenCalledWith('feedback_sent', {
       entry: 'sidebar',
-      kind: 'idea',
-      screenshots: 1,
+          screenshots: 1,
       recording: false,
-      chat_turns: 1,
-      activity: true,
+      chat: '1',
+      logs: true,
       error: true,
       email: true,
       queued: false
@@ -170,6 +168,13 @@ describe('feedback handlers', () => {
     const { handlers, deps } = setup()
     await handlers.send({ ...REPORT, message: '', error: 'Agent crashed' })
     expect(vi.mocked(deps.send).mock.calls[0][0].message).toBe('(No message: see error.txt.)')
+  })
+
+  it('hides the folders in the error it sends', async () => {
+    const { handlers, deps } = setup()
+    await handlers.send({ ...REPORT, error: 'ENOENT: /Users/ana/app/config.json' })
+    const sent = vi.mocked(deps.send).mock.calls[0][0]
+    expect(sent.attachments.find((a) => a.filename === 'error.txt')?.data).toBe('ENOENT: ~/app/config.json')
   })
 
   it('passes on a refusal to send', async () => {
@@ -235,22 +240,22 @@ describe('feedbackAttachments', () => {
   const diagnostics = { system: { app: '1', os: 'Linux', arch: 'x64', locale: 'fr' }, agents: [{ name: 'Codex' }], errors: [], log: [] }
 
   it('sends nothing but the words when every row is off', () => {
-    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: false }, diagnostics, null)).toEqual([])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], logs: false }, diagnostics, null)).toEqual([])
   })
 
   it('sends the errors and the log as Logs, each only when it holds something', () => {
     const logs = { ...diagnostics, errors: [{ at: 0, source: 'main', message: 'boom' }], log: ['started'] }
-    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, logs, null)
+    const files = feedbackAttachments({ ...REPORT, screenshots: [], logs: true }, logs, null)
     expect(files.map((f) => [f.filename, f.data])).toEqual([
       ['errors.txt', '1970-01-01T00:00:00.000Z main\nboom'],
       ['log.txt', 'started']
     ])
-    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, { ...logs, errors: [] }, null).map((f) => f.filename)).toEqual(['log.txt'])
-    expect(feedbackAttachments({ ...REPORT, screenshots: [], activity: true }, diagnostics, null)).toEqual([])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], logs: true }, { ...logs, errors: [] }, null).map((f) => f.filename)).toEqual(['log.txt'])
+    expect(feedbackAttachments({ ...REPORT, screenshots: [], logs: true }, diagnostics, null)).toEqual([])
   })
 
   it('always sends the error it was opened from', () => {
-    const files = feedbackAttachments({ ...REPORT, screenshots: [], activity: false, error: 'Agent crashed' }, diagnostics, null)
+    const files = feedbackAttachments({ ...REPORT, screenshots: [], logs: false, error: 'Agent crashed' }, diagnostics, null)
     expect(files).toEqual([{ filename: 'error.txt', data: 'Agent crashed', contentType: 'text/plain' }])
   })
 

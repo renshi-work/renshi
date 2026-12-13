@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FeedbackEntry } from '../../../shared/core/feedback'
 import { canSend, newDraft, reportOf, type FeedbackDraft } from './feedback-store'
 
 const CHAT = 'c1' as ChatId
@@ -34,11 +33,10 @@ describe('a feedback draft', () => {
     const d = draft({ error: 'boom', shots: [], logs: false })
     expect(reportOf(d, ' ana@example.com ', CHAT)).toEqual({
       entry: 'sidebar',
-      kind: 'idea',
       message: 'It froze',
       email: 'ana@example.com',
       screenshots: [],
-      activity: false,
+      logs: false,
       error: 'boom'
     })
   })
@@ -53,11 +51,6 @@ describe('a feedback draft', () => {
     expect(reportOf(d, '', CHAT).chat).toEqual({ chatId: CHAT, turns: 3 })
     expect(reportOf(d, '', null).chat).toBeUndefined()
     expect(reportOf(draft(), '', CHAT).chat).toBeUndefined()
-  })
-
-  it('is tagged a bug from a bug entry or an error, an idea otherwise', () => {
-    expect(['menu-bug', 'palette-bug', 'turn-error', 'error-toast'].map((e) => newDraft(e as FeedbackEntry).kind)).toEqual(['bug', 'bug', 'bug', 'bug'])
-    expect(['menu-feedback', 'palette-feedback', 'sidebar'].map((e) => newDraft(e as FeedbackEntry).kind)).toEqual(['idea', 'idea', 'idea'])
   })
 
   it('can be sent with words, or about an error without them', () => {

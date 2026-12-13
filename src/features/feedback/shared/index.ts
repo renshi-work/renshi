@@ -3,6 +3,7 @@ import type { ChatShare, ChatTurnsText, FeedbackDiagnostics, FeedbackReport, Kep
 import type { ChatId } from '../../../shared/core/ids'
 
 export type * from './types'
+export { looksLikeEmail } from './email'
 export { agentTags, alwaysSentText, chatTraceNote, errorsText, hasLogs, logLinesText, turnsLabel } from './format'
 
 /** What Send feedback asks of main: `window.api.feedback`. */

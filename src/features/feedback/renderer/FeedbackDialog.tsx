@@ -2,8 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeftIcon, CameraIcon, EyeIcon, ScrollTextIcon, TriangleAlertIcon, VideoIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
-import { looksLikeEmail } from '../../../shared/core/feedback'
-import { hasLogs, type FeedbackDiagnostics } from '../shared'
+import { hasLogs, looksLikeEmail, type FeedbackDiagnostics } from '../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
@@ -180,8 +179,9 @@ function Form({
 }) {
   // App logs only when there is something to send.
   const logs = diagnostics && hasLogs(diagnostics) ? diagnostics : null
-  const blocked = draft.recordProblem === 'permission' || draft.recordProblem === 'relaunch'
-  const failed = !blocked && draft.recordProblem
+  const problem = draft.recordProblem
+  const access = problem && 'access' in problem ? problem.access : null
+  const failed = problem && 'failed' in problem ? problem.failed : null
   return (
     <FieldGroup className="gap-3">
       <Field>
@@ -210,7 +210,7 @@ function Form({
         {logs && !draft.logs && <AddTile icon={<ScrollTextIcon />} label="Add app logs" onClick={() => setLogs(true)} />}
         {chat && draft.chat === null && <AddChatTile chat={chat} />}
       </div>
-      {blocked && !draft.clip && <AccessSteps allowed={draft.recordProblem === 'relaunch'} />}
+      {access && !draft.clip && <AccessSteps allowed={access === 'relaunch'} />}
       {failed && <p className="text-xs text-destructive">{failed}</p>}
       <Field data-invalid={emailBad || undefined}>
         <FieldLabel htmlFor="feedback-email" className="sr-only">

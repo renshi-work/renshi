@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
-import { agentTags, errorsText, logLinesText, turnsLabel, type ChatTurnsText, type FeedbackAttachment, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type FeedbackSend, type SendResult } from '../shared'
+import { agentTags, errorsText, logLinesText, turnsLabel, type ChatShare, type ChatTurnsText, type FeedbackAttachment, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type FeedbackSend, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
 import { countTurns, lastTurns, userLines } from './chat-text'
 import { chatTrace, compactTimeline, traceText, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
@@ -42,7 +42,7 @@ type ConversationDeps = Pick<FeedbackHandlersDeps, 'chatItems' | 'chatAgent' | '
  * "Conversation" as sent, read once: `chat.md` (a heading with how much, then the turns), the same turns as a trace,
  * and how many turns the chat has. The dialog shows the first two; Send sends them.
  */
-function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now: number): { markdown: string; trace: FeedbackTrace; total: number; sent: TranscriptItem[] } {
+function conversation(deps: ConversationDeps, chatId: ChatId, last: ChatShare, now: number): { markdown: string; trace: FeedbackTrace; total: number; sent: TranscriptItem[] } {
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
   const sent = lastTurns(items, last)
@@ -52,7 +52,7 @@ function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'al
 }
 
 /** "Conversation" as the dialog shows it: exactly what Send sends (`chat.md`, and the calls its trace adds). */
-export function chatTurnsText(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now = Date.now()): ChatTurnsText {
+export function chatTurnsText(deps: ConversationDeps, chatId: ChatId, last: ChatShare, now = Date.now()): ChatTurnsText {
   const { markdown, trace, total, sent } = conversation(deps, chatId, last, now)
   return { text: markdown, trace: traceText(trace), total, messages: userLines(sent).map(deps.redact) }
 }
@@ -66,8 +66,8 @@ export function feedbackAttachments(report: FeedbackReport, diagnostics: Feedbac
     .slice(0, MAX_SCREENSHOTS)
     .map((png, i) => ({ filename: `screenshot-${i + 1}.png`, data: png, contentType: 'image/png' }))
   // Logs: each file only when it holds something, as the dialog shows it.
-  if (report.activity && diagnostics.errors.length) files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
-  if (report.activity && diagnostics.log.length) files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
+  if (report.logs && diagnostics.errors.length) files.push({ filename: 'errors.txt', data: errorsText(diagnostics.errors), contentType: 'text/plain' })
+  if (report.logs && diagnostics.log.length) files.push({ filename: 'log.txt', data: logLinesText(diagnostics.log), contentType: 'text/plain' })
   if (report.recording) {
     const { data, type } = report.recording
     files.push({ filename: `recording.${type === 'video/webm' ? 'webm' : 'mp4'}`, data, contentType: type })
@@ -108,18 +108,17 @@ export function feedbackHandlers(deps: FeedbackHandlersDeps): Handlers<FeedbackC
         email,
         source: report.entry,
         // `conversation`: the id to look the trace up by in Sentry's Explore → Agents → Conversations.
-        // `kind`: bug or idea, to triage by and for an alert on new bugs (../CLAUDE.md).
-        tags: { kind: report.kind, ...agentTags(diagnostics), ...(chat ? { conversation: chat.trace.conversationId } : {}) },
-        attachments: feedbackAttachments(report, diagnostics, chat?.markdown ?? null),
+        tags: { ...agentTags(diagnostics), ...(chat ? { conversation: chat.trace.conversationId } : {}) },
+        // The error's folders hidden like the log's and the chat's (the form shows it as the user saw it).
+        attachments: feedbackAttachments({ ...report, error: report.error && deps.redact(report.error) }, diagnostics, chat?.markdown ?? null),
         ...(chat ? { trace: chat.trace } : {})
       })
       deps.track('feedback_sent', {
         entry: report.entry,
-        kind: report.kind,
         screenshots: Math.min(report.screenshots.length, MAX_SCREENSHOTS),
         recording: !!report.recording,
-        chat_turns: !report.chat ? 0 : report.chat.turns === 'all' ? -1 : report.chat.turns,
-        activity: report.activity,
+        chat: !report.chat ? 'none' : String(report.chat.turns),
+        logs: report.logs,
         error: !!report.error,
         email: !!email,
         queued: result.queued
