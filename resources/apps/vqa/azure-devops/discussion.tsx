@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Kbd,
   RichTextEditor,
   Skeleton,
   Spinner,
@@ -201,6 +202,9 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
   )
 }
 
+/** The comment box's send shortcut, written as Renshi writes ⌘↵ (Ctrl+Enter off macOS). */
+const SEND = /Mac/.test(navigator.userAgent) ? { label: '⌘↵', aria: 'Meta+Enter' } : { label: 'Ctrl+Enter', aria: 'Control+Enter' }
+
 /** How many people the "@" menu lists. */
 const MENTIONED = 20
 
@@ -292,9 +296,10 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Button size="sm" className="ml-auto text-sm" disabled={busy || !html} onClick={() => void send()}>
+        <Button size="sm" className="ml-auto text-sm" disabled={busy || !html} aria-keyshortcuts={SEND.aria} onClick={() => void send()}>
           {busy && <Spinner data-icon="inline-start" />}
           Comment
+          {!busy && <Kbd>{SEND.label}</Kbd>}
         </Button>
       </div>
     </div>
