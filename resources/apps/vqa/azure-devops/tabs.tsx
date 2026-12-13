@@ -100,7 +100,7 @@ export function ViewTabs({
       {narrow ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="min-w-0">
+            <Button size="sm" variant="outline" className="min-w-0 text-sm">
               <span className="truncate">{nameOf(view)}</span>
               <ChevronDownIcon data-icon="inline-end" />
             </Button>
@@ -129,7 +129,7 @@ export function ViewTabs({
                         <TabsTrigger value={v.id}>
                           {v.adoQuery && <ListFilterIcon className="size-3.5" />}
                           {nameOf(v)}
-                          {!isDefault(v) && counts[v.id] !== undefined && <span className="text-xs font-normal text-muted-foreground tabular-nums">{counts[v.id]}</span>}
+                          {!isDefault(v) && counts[v.id] !== undefined && <span className="font-normal text-muted-foreground tabular-nums">{counts[v.id]}</span>}
                           {v.notify && <BellIcon aria-label="Notifies" className="size-3 text-muted-foreground" />}
                         </TabsTrigger>
                       </span>
@@ -175,13 +175,13 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label={narrow ? `${label}: ${shown}` : undefined} className="font-normal">
+        <Button size="sm" variant="ghost" aria-label={narrow ? `${label}: ${shown}` : undefined} className="font-normal text-sm">
           {!narrow && <span className="text-muted-foreground">{label}</span>}
           {shown}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-sm">{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(g) => pick(g as Grouping)}>
           {choices.map((g) => (
             <DropdownMenuRadioItem key={g} value={g}>
@@ -306,14 +306,14 @@ function NewViewMenu({ onNew }: { onNew: (view: Partial<View>) => void }) {
         {folders.map((folder) => (
           <Fragment key={folder}>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>{folder || 'Saved queries'}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-sm">{folder || 'Saved queries'}</DropdownMenuLabel>
             {queries
               .filter((q) => q.folder === folder)
               .map((q) => (
                 <DropdownMenuItem key={`${q.project}:${q.id}`} onSelect={() => onNew({ name: q.name, base: 'query', adoQuery: { id: q.id, project: q.project } })}>
                   <ListFilterIcon />
                   <span className="truncate">{q.name}</span>
-                  {many && <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{q.project}</span>}
+                  {many && <span className="ml-auto truncate pl-2 text-muted-foreground">{q.project}</span>}
                 </DropdownMenuItem>
               ))}
           </Fragment>

@@ -122,7 +122,7 @@ export function FilterBar({
         />
       </InputGroup>
       {adoQuery && (
-        <Button size="sm" variant="secondary" className="pointer-events-none font-normal" tabIndex={-1}>
+        <Button size="sm" variant="secondary" className="pointer-events-none font-normal text-sm" tabIndex={-1}>
           <ListFilterIcon data-icon="inline-start" />
           <span className="max-w-64 truncate">{adoQuery}</span>
         </Button>
@@ -132,7 +132,7 @@ export function FilterBar({
         const text = labels.join(', ')
         return (
           <ButtonGroup key={f}>
-            <Button size="sm" variant="secondary" className="gap-1.5 pr-1 font-normal" onClick={() => setFacet(f)}>
+            <Button size="sm" variant="secondary" className="gap-1.5 pr-1 font-normal text-sm" onClick={() => setFacet(f)}>
               <span className="text-muted-foreground">{FACETS[f]}</span>
               <span className={cn('truncate', narrow ? 'max-w-36' : 'max-w-64')}>{labels.length > 1 && text.length > 16 ? `${labels[0]} +${labels.length - 1}` : text}</span>
             </Button>
@@ -144,7 +144,7 @@ export function FilterBar({
       })}
       <Popover open={!!facet} onOpenChange={(open) => setFacet(open ? (facets.includes('state') ? 'state' : facets[0]) : null)}>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="font-normal text-muted-foreground">
+          <Button size="sm" variant="outline" className="font-normal text-muted-foreground text-sm">
             <PlusIcon data-icon="inline-start" />
             Filter
           </Button>
@@ -152,9 +152,9 @@ export function FilterBar({
         <PopoverContent align="start" collisionPadding={8} className="w-104 max-w-(--radix-popover-content-available-width) flex-row gap-0 p-0">
           <div className="flex w-32 shrink-0 flex-col border-r p-1">
             {facets.map((f) => (
-              <Button key={f} size="sm" variant="ghost" aria-pressed={f === facet} className={cn('justify-start font-normal', f === facet && 'bg-muted')} onClick={() => setFacet(f)}>
+              <Button key={f} size="sm" variant="ghost" aria-pressed={f === facet} className={cn('text-sm justify-start font-normal', f === facet && 'bg-muted')} onClick={() => setFacet(f)}>
                 {FACETS[f]}
-                {!!query.filters[f]?.length && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{query.filters[f].length}</span>}
+                {!!query.filters[f]?.length && <span className="ml-auto text-muted-foreground tabular-nums">{query.filters[f].length}</span>}
               </Button>
             ))}
           </div>
@@ -174,10 +174,10 @@ export function FilterBar({
       </Popover>
       {changed && (
         <div className="ml-auto flex gap-1.5">
-          <Button size="sm" variant="ghost" className="font-normal text-muted-foreground" onClick={() => onSaveAs(name())}>
+          <Button size="sm" variant="ghost" className="font-normal text-muted-foreground text-sm" onClick={() => onSaveAs(name())}>
             Save as new view
           </Button>
-          <Button size="sm" variant="outline" onClick={onSave}>
+          <Button size="sm" variant="outline" onClick={onSave} className="text-sm">
             Save
           </Button>
         </div>
@@ -323,7 +323,7 @@ export function SprintBar({ load, narrow }: { load: SprintLoad; narrow: boolean 
   if (!sprints.length) return null
   const several = sprints.length > 1
   return (
-    <AppToolbar className="scrollbar-none gap-6 overflow-x-auto text-xs">
+    <AppToolbar className="scrollbar-none gap-6 overflow-x-auto">
       {sprints.map((s: Sprint) => {
         const counts = load.progress[s.path] ?? { todo: 0, doing: 0, done: 0 }
         const all = counts.todo + counts.doing + counts.done

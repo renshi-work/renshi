@@ -190,7 +190,7 @@ export function ViewPage() {
             <EmptyTitle>No project picked</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
-            <Button size="sm" variant="outline" onClick={() => void navigate('/settings')}>
+            <Button size="sm" variant="outline" className="text-sm" onClick={() => void navigate('/settings')}>
               Choose projects
             </Button>
           </EmptyContent>
@@ -289,7 +289,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
         }}
         onNew={create}
         extra={
-          <Button size="sm" variant="ghost" aria-label={narrow ? 'New work item' : undefined} onClick={() => setCreating(true)}>
+          <Button size="sm" variant="ghost" aria-label={narrow ? 'New work item' : undefined} className="text-sm" onClick={() => setCreating(true)}>
             <PlusIcon data-icon={narrow ? undefined : 'inline-start'} />
             {!narrow && 'New work item'}
           </Button>
@@ -361,7 +361,7 @@ function Nothing({ view, query, onClear }: { view: View; query: Query; onClear: 
       </EmptyHeader>
       {match && (
         <EmptyContent>
-          <Button size="sm" variant="outline" onClick={onClear}>
+          <Button size="sm" variant="outline" onClick={onClear} className="text-sm">
             Clear filters
           </Button>
         </EmptyContent>

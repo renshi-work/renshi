@@ -195,7 +195,7 @@ function Items({ kit: K, item, ranked }: { kit: Kit; item: WorkItem; ranked?: Ra
 /** The team's current and coming sprints, then Backlog; the work item's own ticked. */
 function SprintItems({ kit: K, item, planning, onPick }: { kit: Kit; item: WorkItem; planning: Planning; onPick: (sprint: Sprint | null) => void }) {
   const current = planning.sprints.find((s) => s.path === item.iteration)
-  const mark = (on: boolean, hint?: string) => (on ? <CheckIcon className="ml-auto" /> : <span className="ml-auto pl-3 text-xs text-muted-foreground">{hint}</span>)
+  const mark = (on: boolean, hint?: string) => (on ? <CheckIcon className="ml-auto" /> : <span className="ml-auto pl-3 text-muted-foreground">{hint}</span>)
   return (
     <K.Sub>
       <K.SubTrigger>

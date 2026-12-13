@@ -56,17 +56,17 @@ export function AdoSettings() {
 
   return (
     <div className="flex max-w-xl flex-col gap-4 p-4">
-      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="flex items-center gap-2 text-muted-foreground">
         <StatusDot status="idle" />
         Connected to dev.azure.com/{me.org} as {me.name}
       </span>
       <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-        <h3 className="text-xs font-medium text-muted-foreground">Projects</h3>
+        <h3 className="font-medium text-muted-foreground">Projects</h3>
         <div className="flex flex-wrap gap-1.5">
           {shown.map((p) => {
             const on = has(p.name)
             return (
-              <Button key={p.id} size="sm" variant={on ? 'secondary' : 'outline'} aria-pressed={on} className="max-w-full font-normal" onClick={() => void toggle(p.name)}>
+              <Button key={p.id} size="sm" variant={on ? 'secondary' : 'outline'} aria-pressed={on} className="max-w-full font-normal text-sm" onClick={() => void toggle(p.name)}>
                 {on && <CheckIcon data-icon="inline-start" />}
                 <span className="truncate">{p.name}</span>
               </Button>
@@ -83,7 +83,7 @@ export function AdoSettings() {
               }}
               placeholder="Search projects"
             >
-              <Button size="sm" variant="outline" className="font-normal" aria-label={`${rest} more projects`}>
+              <Button size="sm" variant="outline" className="font-normal text-sm" aria-label={`${rest} more projects`}>
                 <PlusIcon data-icon="inline-start" />
                 {rest}
               </Button>
@@ -93,7 +93,7 @@ export function AdoSettings() {
       </div>
       {picked.length > 0 && (
         <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-          <h3 className="text-xs font-medium text-muted-foreground">Teams: their sprints and backlog</h3>
+          <h3 className="font-medium text-muted-foreground">Teams: their sprints and backlog</h3>
           {picked.map((s) => (
             <TeamRow key={s.project} scope={s} onChange={(team) => setSaved(picked.map((x) => (x.project === s.project ? { ...x, team } : x)))} />
           ))}
@@ -130,7 +130,7 @@ function TeamRow({ scope, onChange }: { scope: Scope; onChange: (team: string) =
         placeholder="Search teams"
         wide
       >
-        <Button size="sm" variant="outline" className="min-w-0 flex-1 justify-between font-normal" disabled={!teams.data} aria-label={`Team for ${scope.project}`}>
+        <Button size="sm" variant="outline" className="min-w-0 flex-1 justify-between font-normal text-sm" disabled={!teams.data} aria-label={`Team for ${scope.project}`}>
           <span className="truncate">{scope.team}</span>
           <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
         </Button>
@@ -150,7 +150,7 @@ function NamesCard({ me }: { me: Person }) {
   const same = yours.provider === yours.custom
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-      <h3 className="text-xs font-medium text-muted-foreground">Display of names</h3>
+      <h3 className="font-medium text-muted-foreground">Display of names</h3>
       <RadioGroup value={style === 'custom' ? 'custom' : 'provider'} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
         {NAME_STYLES.map((s) => (
           <Field key={s.style} orientation="horizontal">

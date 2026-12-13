@@ -76,7 +76,7 @@ export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>New work item</DialogTitle>
+          <DialogTitle className="text-sm">New work item</DialogTitle>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
@@ -127,7 +127,7 @@ export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open
               </FieldLabel>
             </Field>
             {plan.data && (
-              <span className="truncate text-xs text-muted-foreground">
+              <span className="truncate text-muted-foreground">
                 {plan.data.area} · {plan.data.iteration}
               </span>
             )}

@@ -142,7 +142,7 @@ export function ItemPage() {
           )}
           {item && <Crumb item={item} comments={shownComments?.comments} />}
           {from && index >= 0 && (
-            <span className="ml-auto hidden shrink-0 pl-2 text-xs text-muted-foreground tabular-nums @lg:inline">
+            <span className="ml-auto hidden shrink-0 pl-2 text-muted-foreground tabular-nums @lg:inline">
               {index + 1} / {from.ids.length} in {from.name}
             </span>
           )}
@@ -184,7 +184,7 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
   return (
     <>
       {chat ? (
-        <Button size="sm" onClick={() => attachToChat(shared)}>
+        <Button size="sm" className="text-sm" onClick={() => attachToChat(shared)}>
           <PaperclipIcon data-icon="inline-start" />
           Attach to chat
         </Button>
@@ -192,14 +192,14 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
         <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm">
+              <Button size="sm" className="text-sm">
                 <PlayIcon data-icon="inline-start" />
                 Start session
                 <ChevronDownIcon data-icon="inline-end" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>New session on #{item.id}</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-sm">New session on #{item.id}</DropdownMenuLabel>
               {STARTS[item.type.kind === 'bug' ? 'bug' : 'other'].map(([name, prompt]) => (
                 <DropdownMenuItem key={name} onSelect={() => void startSession(shared, { prompt })}>
                   <PlayIcon />
@@ -236,7 +236,7 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
 function Crumb({ item, comments }: { item: ItemDetail; comments?: Comments }) {
   const navigate = useNavigate()
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
       <span className="max-w-40 shrink-0 truncate">{item.project}</span>
       <ChevronRightIcon className="size-3 shrink-0" />
       {item.parentRef && (
@@ -261,7 +261,7 @@ function Crumb({ item, comments }: { item: ItemDetail; comments?: Comments }) {
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex min-w-0 flex-col gap-2">
-    <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+    <h3 className="font-medium text-muted-foreground">{title}</h3>
     {children}
   </section>
 )
@@ -280,9 +280,9 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
             {trouble}
             <header className="flex flex-col gap-2">
               <ItemContextMenu item={item}>
-                <h2 className="self-start text-base font-semibold wrap-break-word">{item.title}</h2>
+                <h2 className="self-start font-semibold wrap-break-word">{item.title}</h2>
               </ItemContextMenu>
-              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-muted-foreground">
                 <StateButton item={item} />
                 <Assignee item={item} />
                 {item.priority !== undefined && <span>Priority {item.priority}</span>}
@@ -294,7 +294,7 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
                 {brief.html ? <Html html={brief.html} /> : <span className="text-sm text-muted-foreground">No repro steps</span>}
                 {brief.info && (
                   <div className="flex flex-col gap-1 pt-1">
-                    <span className="text-xs text-muted-foreground">System info</span>
+                    <span className="text-muted-foreground">System info</span>
                     <Html html={brief.info} />
                   </div>
                 )}
@@ -366,7 +366,7 @@ function Assignee({ item }: { item: ItemDetail }) {
       error={error}
       placeholder="Assign to…"
     >
-      <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground">
+      <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground text-sm">
         <PersonMark person={item.assignee} />
         <span className="max-w-48 truncate" title={item.assignee?.name}>
           {item.assignee ? show(item.assignee) : 'Unassigned'}
@@ -383,11 +383,11 @@ function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
   const row = (
     <button type="button" className="flex h-8 items-center gap-2.5 px-2.5 text-left text-sm hover:bg-muted/50" onClick={() => void navigate(itemPath(ref_.id))}>
       {it && <TypeMark type={it.type} className="size-3.5" />}
-      <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{ref_.id}</span>
-      {label && <span className="shrink-0 text-xs text-muted-foreground">{label}</span>}
+      <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{ref_.id}</span>
+      {label && <span className="shrink-0 text-muted-foreground">{label}</span>}
       <span className="truncate">{ref_.title ?? 'Not visible to you'}</span>
       {it && (
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
           <StateMark state={it.state} />
           <span className="hidden @md:inline">{it.state.name}</span>
         </span>
@@ -441,7 +441,7 @@ function Panel({ item }: { item: ItemDetail }) {
           <Development links={item.dev} />
         </PanelSection>
       )}
-      <div className="flex flex-col gap-2 border-t pt-3.5 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-2 border-t pt-3.5 text-muted-foreground">
         <span>
           Created {when(item.created)} · Updated {when(item.changed)}
         </span>
@@ -452,7 +452,7 @@ function Panel({ item }: { item: ItemDetail }) {
 
 const PanelSection = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex min-w-0 flex-col gap-1.5">
-    <h3 className="text-xs font-medium">{title}</h3>
+    <h3 className="font-medium">{title}</h3>
     {children}
   </section>
 )
@@ -515,7 +515,7 @@ function Tags({ item }: { item: ItemDetail }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       {item.tags.map((t) => (
-        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal">
+        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal text-sm">
           {t}
           <Button
             size="icon-xs"
@@ -541,7 +541,7 @@ function Tags({ item }: { item: ItemDetail }) {
         error={error}
         placeholder="Find or add a tag"
       >
-        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground">
+        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground text-sm">
           <PlusIcon data-icon="inline-start" />
           Add tag
         </Button>
@@ -578,10 +578,10 @@ function Development({ links }: { links: DevLink[] }) {
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate">{status?.title ?? l.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{status?.title ? `${l.label} · ${l.name}` : l.label}</span>
+              <span className="truncate text-muted-foreground">{status?.title ? `${l.label} · ${l.name}` : l.label}</span>
             </span>
             {badge && (
-              <Badge variant={badge.variant} className="shrink-0 font-normal">
+              <Badge variant={badge.variant} className="shrink-0 font-normal text-sm">
                 {badge.label}
               </Badge>
             )}
@@ -603,7 +603,7 @@ function Attachments({ files }: { files: Attachment[] }) {
           key={f.id}
           type="button"
           title={f.name}
-          className="relative flex h-20 w-28 flex-col overflow-hidden rounded-lg border bg-muted text-xs text-muted-foreground hover:text-foreground"
+          className="relative flex h-20 w-28 flex-col overflow-hidden rounded-lg border bg-muted text-muted-foreground hover:text-foreground"
           onClick={() => openUrl(`${f.url}?fileName=${encodeURIComponent(f.name)}&download=false`)}
         >
           <span className="flex min-h-0 flex-1 items-center justify-center self-stretch">{isPicture(f) ? <Thumb file={f} /> : <FileIcon className="size-5" />}</span>

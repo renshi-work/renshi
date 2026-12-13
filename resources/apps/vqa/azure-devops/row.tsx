@@ -71,7 +71,7 @@ export function ItemRow({
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
         <TypeMark type={item.type} />
-        <span className="w-14 shrink-0 truncate font-mono text-xs text-muted-foreground tabular-nums">{item.id}</span>
+        <span className="w-14 shrink-0 truncate font-mono text-muted-foreground tabular-nums">{item.id}</span>
         <ItemContent className="min-w-0">
           <ItemTitle className="block w-full min-w-0 truncate font-normal">{item.title}</ItemTitle>
         </ItemContent>
@@ -79,12 +79,12 @@ export function ItemRow({
           <SessionsMark linked={sessions.get(String(item.id))} small={narrow} />
           {!narrow &&
             item.tags.slice(0, 2).map((t) => (
-              <Badge key={t} variant="outline" className="max-w-32 font-normal text-muted-foreground">
+              <Badge key={t} variant="outline" className="max-w-32 font-normal text-muted-foreground text-sm">
                 <span className="truncate">{t}</span>
               </Badge>
             ))}
           {state && (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label={narrow ? item.state.name : undefined}>
+            <span className="flex items-center gap-1.5 text-muted-foreground" aria-label={narrow ? item.state.name : undefined}>
               <StateMark state={item.state} />
               {!narrow && <span className="max-w-32 truncate">{item.state.name}</span>}
             </span>
@@ -102,5 +102,5 @@ export function ItemRow({
 }
 
 const RowFact = ({ className, children }: { className: string; children: ReactNode }) => (
-  <span className={cn('shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums', className)}>{children}</span>
+  <span className={cn('shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums', className)}>{children}</span>
 )

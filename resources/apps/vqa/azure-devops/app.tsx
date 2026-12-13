@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from 'react-router'
+import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { ItemPage } from './item'
 import { AdoSettings } from './settings'
 import { AdoShell, ViewPage } from './shell'
@@ -11,13 +11,23 @@ import { AdoShell, ViewPage } from './shell'
  *   /settings          the projects and teams to list, shown by Renshi under Settings → Azure DevOps (the manifest's "settings")
  */
 export const routes: RouteObject[] = [
-  { path: '/', element: <Navigate to="/views/mine" replace /> },
-  { path: '/settings', element: <AdoSettings /> },
   {
-    element: <AdoShell />,
+    // One size for every word of the app; weight and color tell headings, ids and hints apart.
+    element: (
+      <div className="contents text-sm">
+        <Outlet />
+      </div>
+    ),
     children: [
-      { path: '/views/:id', element: <ViewPage /> },
-      { path: '/items/:id', element: <ItemPage /> }
+      { path: '/', element: <Navigate to="/views/mine" replace /> },
+      { path: '/settings', element: <AdoSettings /> },
+      {
+        element: <AdoShell />,
+        children: [
+          { path: '/views/:id', element: <ViewPage /> },
+          { path: '/items/:id', element: <ItemPage /> }
+        ]
+      }
     ]
   }
 ]

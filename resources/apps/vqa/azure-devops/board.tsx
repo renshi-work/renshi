@@ -105,7 +105,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
     }
   }
   const laneHead = (lane: ItemGroup, folding?: { folded: boolean; fold: () => void }) => (
-    <div className="flex h-8 max-w-xl min-w-0 items-center gap-2 text-xs font-medium whitespace-nowrap text-muted-foreground">
+    <div className="flex h-8 max-w-xl min-w-0 items-center gap-2 font-medium whitespace-nowrap text-muted-foreground">
       {folding && (
         <Button size="icon-xs" variant="ghost" aria-label={folding.folded ? 'Show lane' : 'Fold lane'} aria-expanded={!folding.folded} onClick={folding.fold}>
           <ChevronRightIcon className={cn('transition-transform', !folding.folded && 'rotate-90')} />
@@ -131,7 +131,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
       <>
         <ToggleGroup type="single" size="sm" variant="outline" value={shown?.name} onValueChange={(v) => v && setPicked(v)} className="scrollbar-none w-full shrink-0 overflow-x-auto border-b px-3 py-2">
           {all.map((c) => (
-            <ToggleGroupItem key={c.name} value={c.name} className="font-normal">
+            <ToggleGroupItem key={c.name} value={c.name} className="font-normal text-sm">
               {c.name}
               <span className="text-muted-foreground tabular-nums">{c.items.length}</span>
             </ToggleGroupItem>
@@ -174,7 +174,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
                 <button
                   key={column.name}
                   aria-label={`Show ${column.name}`}
-                  className={cn(look, 'flex w-9 shrink-0 flex-col items-center gap-2.5 py-2.5 text-xs text-muted-foreground hover:text-foreground')}
+                  className={cn(look, 'flex w-9 shrink-0 flex-col items-center gap-2.5 py-2.5 text-muted-foreground hover:text-foreground')}
                   onClick={fold}
                   {...props}
                 >
@@ -206,7 +206,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
           {all.map((column) => {
             const { folded, fold } = foldOf(column)
             return folded ? (
-              <Button key={column.name} size="sm" variant="ghost" aria-label={`Show ${column.name}`} title={column.name} className="w-9 shrink-0 bg-muted/50 px-0 font-normal text-muted-foreground tabular-nums" onClick={fold}>
+              <Button key={column.name} size="sm" variant="ghost" aria-label={`Show ${column.name}`} title={column.name} className="w-9 shrink-0 bg-muted/50 px-0 font-normal text-muted-foreground tabular-nums text-sm" onClick={fold}>
                 {column.items.length}
               </Button>
             ) : (
@@ -228,7 +228,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
                     const { look, props } = target(lane, column)
                     const cards = cell(lane, column)
                     return foldOf(column).folded ? (
-                      <div key={column.name} className={cn(look, 'flex w-9 shrink-0 justify-center py-2 text-xs text-muted-foreground tabular-nums')} {...props}>
+                      <div key={column.name} className={cn(look, 'flex w-9 shrink-0 justify-center py-2 text-muted-foreground tabular-nums')} {...props}>
                         {cards.length || ''}
                       </div>
                     ) : (
@@ -268,7 +268,7 @@ function inTreeOrder(lanes: ItemGroup[], items: WorkItem[], parentOf: (id: numbe
 
 /** A column's name and count, which fold it. */
 const ColumnName = ({ column, onFold }: { column: { name: string; items: WorkItem[] }; onFold: () => void }) => (
-  <Button size="sm" variant="ghost" aria-label={`Fold ${column.name}`} className="h-8 w-full justify-start gap-2" onClick={onFold}>
+  <Button size="sm" variant="ghost" aria-label={`Fold ${column.name}`} className="h-8 w-full justify-start gap-2 text-sm" onClick={onFold}>
     <span className="truncate">{column.name}</span>
     <span className="font-normal text-muted-foreground tabular-nums">{column.items.length}</span>
   </Button>
@@ -304,8 +304,8 @@ function ItemCard({ item, lifted, onOpen, onLift, onDrop }: { item: WorkItem; li
       >
         <div className="flex items-center gap-1.5">
           <TypeMark type={item.type} />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground tabular-nums">{item.id}</span>
-          {item.effort !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{item.effort}</span>}
+          <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground tabular-nums">{item.id}</span>
+          {item.effort !== undefined && <span className="text-muted-foreground tabular-nums">{item.effort}</span>}
           <PersonMark person={item.assignee} />
         </div>
         <span className="line-clamp-3 leading-snug">{item.title}</span>

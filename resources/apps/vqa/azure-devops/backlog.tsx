@@ -179,7 +179,7 @@ export function Backlog({ name, query, groups, onChange, narrow }: { name: strin
               {many && <span className="font-normal text-muted-foreground">{group.team}</span>}
               <span className="truncate">{group.sprint?.name ?? 'Backlog'}</span>
             </button>
-            {current && <Badge variant="info">Current</Badge>}
+            {current && <Badge variant="info" className="text-sm">Current</Badge>}
             <span className="min-w-0 truncate font-normal text-muted-foreground tabular-nums">{facts(group)}</span>
             {group.sprint && <span className="ml-auto shrink-0 font-normal text-muted-foreground tabular-nums">{counts(group)}</span>}
           </>

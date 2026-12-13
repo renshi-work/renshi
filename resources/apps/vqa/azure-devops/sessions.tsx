@@ -82,10 +82,10 @@ export function SessionsSection({ item, linked }: { item: WorkItem; linked: Sess
     >
       {linked.map((s) => (
         <div key={s.id} className="group flex items-center gap-1">
-          <Button size="sm" variant="ghost" className="-ml-2.5 min-w-0 flex-1 justify-start font-normal" onClick={() => openSession(s.id)}>
+          <Button size="sm" variant="ghost" className="-ml-2.5 min-w-0 flex-1 justify-start font-normal text-sm" onClick={() => openSession(s.id)}>
             <Dot session={s} />
             <span className="truncate">{s.title}</span>
-            <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-xs text-muted-foreground">{projects.find((p) => p.path === s.project)?.name}</span>
+            <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-muted-foreground">{projects.find((p) => p.path === s.project)?.name}</span>
           </Button>
           <Button
             size="icon-xs"

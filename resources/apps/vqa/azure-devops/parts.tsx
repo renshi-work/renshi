@@ -170,13 +170,13 @@ export function Trouble({ error, onRetry, stale, className }: { error: AdoError;
         {error.kind === 'auth' ? (
           // While the app is being built, its header above has Change key.
           !currentProject && (
-            <Button size="sm" variant="outline" onClick={() => openAppSettings()}>
+            <Button size="sm" variant="outline" className="text-sm" onClick={() => openAppSettings()}>
               {never ? 'Add token' : 'Change token'}
             </Button>
           )
         ) : (
           onRetry && (
-            <Button size="sm" variant="outline" onClick={onRetry}>
+            <Button size="sm" variant="outline" onClick={onRetry} className="text-sm">
               Try again
             </Button>
           )
@@ -188,7 +188,7 @@ export function Trouble({ error, onRetry, stale, className }: { error: AdoError;
 
 /** Azure DevOps' own words, under ours. */
 export const Said = ({ lines, className }: { lines: string[]; className?: string }) =>
-  lines.length > 0 && <span className={cn('font-mono text-xs wrap-anywhere text-muted-foreground', className)}>Azure DevOps said: {lines.join(' ')}</span>
+  lines.length > 0 && <span className={cn('font-mono wrap-anywhere text-muted-foreground', className)}>Azure DevOps said: {lines.join(' ')}</span>
 
 export type Option = { value: string; label: string; icon?: ReactNode }
 

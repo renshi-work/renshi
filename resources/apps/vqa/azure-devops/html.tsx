@@ -17,15 +17,15 @@ const BLOCKS: Record<string, string> = {
   ul: 'my-1.5 list-disc pl-5',
   ol: 'my-1.5 list-decimal pl-5',
   li: 'my-0.5',
-  pre: 'my-2 overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-xs whitespace-pre',
-  h1: 'mt-3 mb-1.5 text-base font-semibold first:mt-0',
-  h2: 'mt-3 mb-1.5 text-base font-semibold first:mt-0',
+  pre: 'my-2 overflow-x-auto rounded-md bg-muted p-2.5 font-mono whitespace-pre',
+  h1: 'mt-3 mb-1.5 font-semibold first:mt-0',
+  h2: 'mt-3 mb-1.5 font-semibold first:mt-0',
   h3: 'mt-3 mb-1 text-sm font-semibold first:mt-0',
   h4: 'mt-2 mb-1 text-sm font-semibold first:mt-0',
   h5: 'mt-2 mb-1 text-sm font-medium first:mt-0',
   h6: 'mt-2 mb-1 text-sm font-medium first:mt-0',
   hr: 'my-3 border-border',
-  table: 'my-2 w-full border-collapse text-xs',
+  table: 'my-2 w-full border-collapse',
   thead: '',
   tbody: '',
   tr: 'border-b',
@@ -41,10 +41,10 @@ const INLINE: Record<string, string> = {
   s: 'line-through',
   del: 'line-through',
   strike: 'line-through',
-  code: 'rounded bg-muted px-1 py-px font-mono text-xs',
+  code: 'rounded bg-muted px-1 py-px font-mono',
   span: '',
   font: '',
-  small: 'text-xs',
+  small: '',
   sub: '',
   sup: '',
   mark: 'rounded-sm bg-warning/25 px-0.5'
@@ -116,7 +116,7 @@ function Picture({ src, alt }: { src: string; alt: string }) {
   const shown = useQuery(() => picture(src), [src], { key: 'picture', fresh: 30 * 60_000 })
   if (shown.data) return <img src={shown.data} alt={alt} className="my-1.5 max-h-96 max-w-full rounded-md border" />
   if (shown.loading) return <Skeleton className="my-1.5 h-24 w-40" />
-  return <span className="rounded-sm bg-muted px-1 text-xs text-muted-foreground">{alt ? `Picture: ${alt}` : 'Picture'}</span>
+  return <span className="rounded-sm bg-muted px-1 text-muted-foreground">{alt ? `Picture: ${alt}` : 'Picture'}</span>
 }
 
 /** `html` as React elements. */

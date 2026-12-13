@@ -67,7 +67,7 @@ export function StateButton({ item, small }: { item: WorkItem; small?: boolean }
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuLabel>Move to</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-sm">Move to</DropdownMenuLabel>
           <StateItems item={item} states={states} onPick={(s) => void set(item, s)} Item={DropdownMenuItem} />
         </DropdownMenuContent>
       </DropdownMenu>

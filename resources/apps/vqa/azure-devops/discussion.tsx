@@ -74,13 +74,13 @@ export function Discussion({
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">Activity</h3>
+        <h3 className="font-medium text-muted-foreground">Activity</h3>
         <Tabs value={tab} onValueChange={(v) => setChosen(v as Tab)} className="ml-auto">
           <TabsList>
-            <TabsTrigger size="sm" value="discussion">
+            <TabsTrigger value="discussion">
               Discussion
             </TabsTrigger>
-            <TabsTrigger size="sm" value="history">
+            <TabsTrigger value="history">
               History
             </TabsTrigger>
           </TabsList>
@@ -91,7 +91,7 @@ export function Discussion({
       ) : (
         <div className="flex flex-col gap-4">
           {next && (
-            <Button size="sm" variant="ghost" className="self-start text-muted-foreground" disabled={loading} onClick={() => void loadOlder()}>
+            <Button size="sm" variant="ghost" className="self-start text-muted-foreground text-sm" disabled={loading} onClick={() => void loadOlder()}>
               {loading && <Spinner data-icon="inline-start" />}
               Load older comments
             </Button>
@@ -137,7 +137,7 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
               <span className="truncate font-medium" title={comment.who?.name}>
                 {comment.who ? show(comment.who) : 'Someone'}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
+              <span className="shrink-0 text-muted-foreground">
                 {said(comment.at)}
                 {comment.edited && ' (edited)'}
               </span>
@@ -246,12 +246,12 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
           error={error}
           placeholder="Mention someone"
         >
-          <Button size="sm" variant="ghost" className="text-muted-foreground">
+          <Button size="sm" variant="ghost" className="text-muted-foreground text-sm">
             <AtSignIcon data-icon="inline-start" />
             Mention
           </Button>
         </Picker>
-        <Button size="sm" className="ml-auto" disabled={busy || !draft.text.trim()} onClick={() => void send()}>
+        <Button size="sm" className="ml-auto text-sm" disabled={busy || !draft.text.trim()} onClick={() => void send()}>
           {busy && <Spinner data-icon="inline-start" />}
           Comment
         </Button>
@@ -290,7 +290,7 @@ function History({ item }: { item: ItemDetail }) {
               <span className="truncate font-medium" title={group[0].who?.name}>
                 {group[0].who ? show(group[0].who) : 'Someone'}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">{said(group[0].at)}</span>
+              <span className="shrink-0 text-muted-foreground">{said(group[0].at)}</span>
             </div>
             {group.map((c) => {
               const from = c.persons?.from ? show(c.persons.from) : c.from

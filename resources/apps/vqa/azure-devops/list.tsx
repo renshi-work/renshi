@@ -52,7 +52,7 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
 
   return sections.map((s) => (
     <section key={s.id} className="flex flex-col" {...s.attrs}>
-      {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
+      {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
       {s.items.map((i) => (
         <Fragment key={i.id}>
           {s.tree?.above(i)}
@@ -60,7 +60,7 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
         </Fragment>
       ))}
       {!s.items.length && s.empty}
-      {s.foot && <div className="flex items-center gap-3 p-3 text-xs text-muted-foreground">{s.foot}</div>}
+      {s.foot && <div className="flex items-center gap-3 p-3 text-muted-foreground">{s.foot}</div>}
     </section>
   ))
 }
@@ -305,7 +305,7 @@ export function LoadMore({ load }: { load: () => Promise<void> }) {
     setBusy(false)
   }
   return (
-    <Button size="sm" variant="outline" disabled={busy} onClick={() => void more()}>
+    <Button size="sm" variant="outline" disabled={busy} className="text-sm" onClick={() => void more()}>
       {busy && <Spinner data-icon="inline-start" />}
       Load more
     </Button>
