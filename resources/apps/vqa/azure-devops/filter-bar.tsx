@@ -133,7 +133,7 @@ export function FilterBar({
         const text = labels.join(', ')
         return (
           <ButtonGroup key={f}>
-            <Button size="sm" variant="secondary" className="gap-1.5 pr-1 font-normal text-sm" onClick={() => setFacet(f)}>
+            <Button size="sm" variant="secondary" className="gap-1.5 font-normal text-sm" onClick={() => setFacet(f)}>
               <span className="text-muted-foreground">{FACETS[f]}</span>
               <span className={cn('truncate', narrow ? 'max-w-36' : 'max-w-64')}>{labels.length > 1 && text.length > 16 ? `${labels[0]} +${labels.length - 1}` : text}</span>
             </Button>
