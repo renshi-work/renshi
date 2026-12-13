@@ -17,11 +17,14 @@ import {
   TabsList,
   TabsTrigger,
   toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   type RichTextEditorHandle
 } from '@renshi/ui'
 import { attachToChat, AttachToChatMenuItem, draggable, openUrl, useQuery, useStored } from '@renshi/app'
 import { format, isToday } from 'date-fns'
-import { AtSignIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIcon } from 'lucide-react'
+import { ArrowDownNarrowWideIcon, ArrowUpNarrowWideIcon, AtSignIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIcon } from 'lucide-react'
 import { ado, picture } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
@@ -31,6 +34,7 @@ import { useApp } from './shared'
 import type { AdoError, Change, Comment, ItemDetail } from './types'
 
 type Tab = 'discussion' | 'history'
+type Order = 'newest' | 'oldest'
 
 /** What is being written, by work item: going to another one and back keeps it. */
 const drafts = new Map<number, string>()
@@ -39,8 +43,9 @@ const drafts = new Map<number, string>()
 const said = (at: string) => (isToday(new Date(at)) ? `Today, ${format(new Date(at), 'HH:mm')}` : when(at))
 
 /**
- * A work item's Discussion (comments, oldest first, the newest last above the box; older ones on demand) and History
- * (field changes, newest first). `first`: the latest comments, loaded with the page. `?comment=` outlines one.
+ * A work item's Discussion and History (field changes, newest first). The discussion reads newest first, the box on top
+ * and older comments on demand at the end, or oldest first, the box last: a button turns it, kept. `first`: the latest
+ * comments, loaded with the page. `?comment=` outlines one.
  */
 export function Discussion({
   item,
@@ -54,12 +59,16 @@ export function Discussion({
   reload: () => void
 }) {
   const [chosen, setChosen] = useStored<Tab>('activity', 'discussion')
+  const [order, setOrder] = useStored<Order>('discussion-order', 'newest')
+  const newest = order === 'newest'
   // A comment the page was opened on is in the discussion, whatever the tab.
   const tab: Tab = marked ? 'discussion' : chosen
   const [older, setOlder] = useState<{ comments: Comment[]; next?: string }>()
   const [loading, setLoading] = useState(false)
   const next = older ? older.next : first?.next
-  const comments = [...(first?.comments ?? []), ...(older?.comments ?? []).filter((c) => !first?.comments.some((f) => f.id === c.id))].reverse()
+  // Azure DevOps gives them newest first.
+  const latest = [...(first?.comments ?? []), ...(older?.comments ?? []).filter((c) => !first?.comments.some((f) => f.id === c.id))]
+  const comments = newest ? latest : latest.reverse()
 
   const loadOlder = async () => {
     setLoading(true)
@@ -72,11 +81,28 @@ export function Discussion({
     setLoading(false)
   }
 
+  const more = next && (
+    <Button size="sm" variant="ghost" className="self-start text-muted-foreground text-sm" disabled={loading} onClick={() => void loadOlder()}>
+      {loading && <Spinner data-icon="inline-start" />}
+      Load older comments
+    </Button>
+  )
+
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-2">
         <h3 className="font-medium text-muted-foreground">Activity</h3>
-        <Tabs value={tab} onValueChange={(v) => setChosen(v as Tab)} className="ml-auto">
+        {tab === 'discussion' && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-xs" variant="ghost" className="ml-auto text-muted-foreground" aria-label={newest ? 'Newest first' : 'Oldest first'} onClick={() => setOrder(newest ? 'oldest' : 'newest')}>
+                {newest ? <ArrowDownNarrowWideIcon /> : <ArrowUpNarrowWideIcon />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="text-sm">{newest ? 'Newest first' : 'Oldest first'}</TooltipContent>
+          </Tooltip>
+        )}
+        <Tabs value={tab} onValueChange={(v) => setChosen(v as Tab)} className={cn(tab !== 'discussion' && 'ml-auto')}>
           <TabsList>
             <TabsTrigger value="discussion">
               Discussion
@@ -91,12 +117,8 @@ export function Discussion({
         <History item={item} />
       ) : (
         <div className="flex flex-col gap-4">
-          {next && (
-            <Button size="sm" variant="ghost" className="self-start text-muted-foreground text-sm" disabled={loading} onClick={() => void loadOlder()}>
-              {loading && <Spinner data-icon="inline-start" />}
-              Load older comments
-            </Button>
-          )}
+          {newest && <Box item={item} onSent={reload} />}
+          {!newest && more}
           {!first && (
             <div className="flex flex-col gap-3">
               <Skeleton className="h-4 w-48" />
@@ -107,7 +129,8 @@ export function Discussion({
           {comments.map((c) => (
             <CommentRow key={c.id} item={item} comment={c} marked={String(c.id) === marked} />
           ))}
-          <Box item={item} onSent={reload} />
+          {newest && more}
+          {!newest && <Box item={item} onSent={reload} />}
         </div>
       )}
     </section>
