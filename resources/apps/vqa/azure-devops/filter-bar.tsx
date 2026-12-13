@@ -23,7 +23,7 @@ import { useRefresh } from '@renshi/app'
 import { ListFilterIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
 import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, sprintDates, sprintLeft, valueName } from './listing'
-import { MoreRow, SearchEmpty, ToneMark } from './parts'
+import { MoreRow, SearchEmpty, ToneMark, usePersonName } from './parts'
 import { useSearch } from './search'
 import { useApp } from './shared'
 import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope, Sprint, SprintLoad, Tone } from './types'
@@ -86,7 +86,8 @@ export function FilterBar({
   const facets = facetsOf(query)
   const active = activeFacets(query.filters)
   const names = useNames(query)
-  const label = (f: Facet, value: string) => valueName(f, value, names(f))
+  const show = useChoiceLabel()
+  const label = (f: Facet, value: string) => show(f, valueName(f, value, names(f)))
   const set = (f: Facet, values: string[]) => {
     const filters = { ...query.filters, [f]: values }
     // The areas and sprints picked were those of the projects before.
@@ -198,16 +199,18 @@ const inTree = (value: string, search: string, keywords?: string[]) => {
 
 function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Query; picked: string[]; onToggle: (value: string) => void }) {
   const { scope, keyOf } = useChoiceKey(query)
+  const show = useChoiceLabel()
   // People and tags: searched in Azure DevOps once typing pauses, the first ones listed until Load all. The others: loaded once, searched here.
   const searched = SEARCHED_FACETS.includes(facet)
   const { found, error, search } = useSearch(keyOf(facet), (ask) => askChoices(facet, query, scope, ask), { typed: searched })
   const choices = found?.items
   const typed = search.text
   // What is picked stays at the top while nothing is typed, even when it is not among the first ones.
-  const shown: Choice[] | undefined =
+  const listed: Choice[] | undefined =
     searched && choices && !typed.trim()
       ? [...picked.filter((v) => !choices.some((c) => c.value === v)).map((v) => ({ value: v, label: valueName(facet, v, namesOf(facet)) })), ...choices]
       : choices
+  const shown = listed?.map((c) => ({ ...c, label: show(facet, c.label) }))
   // A tree indents its rows; a search loses the parents, so its rows say them under their name.
   const tree = !!choices?.some((c) => c.depth !== undefined)
   return (
@@ -254,6 +257,12 @@ function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Quer
       </CommandList>
     </Command>
   )
+}
+
+/** A choice's label as it reads: people's names as the settings say. */
+function useChoiceLabel() {
+  const show = usePersonName()
+  return (facet: Facet, label: string) => (facet === 'assignee' || facet === 'creator' ? show(label) : label)
 }
 
 /** The names of every value met, by filter: a person is only a unique name in the path. */

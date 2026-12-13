@@ -23,10 +23,11 @@ import {
   PopoverTrigger,
   Spinner
 } from '@renshi/ui'
-import { currentProject, openAppSettings } from '@renshi/app'
+import { currentProject, openAppSettings, useStored } from '@renshi/app'
 import { format, isThisYear, isToday } from 'date-fns'
 import { BookmarkIcon, BugIcon, CircleUserIcon, ClipboardCheckIcon, CrownIcon, DiamondIcon, ListIcon, SearchIcon, SquareCheckIcon, TriangleAlertIcon, TrophyIcon, ZapIcon } from 'lucide-react'
 import { NOT_CONNECTED } from './client'
+import { initials, personName, type NameStyle } from './names'
 import type { Search } from './search'
 import { AdoError, toneOf, type ItemType, type Person, type State } from './types'
 
@@ -72,20 +73,22 @@ export const StateMark = ({ state, className }: { state: Pick<State, 'category'>
 /** The same for a choice of the filters, which only knows its tone. */
 export const ToneMark = ({ tone }: { tone: keyof typeof TONES }) => <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full border-2', TONES[tone])} />
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => [...w][0])
-    .filter((_, i, all) => i === 0 || i === all.length - 1)
-    .join('')
-    .toUpperCase()
+/** How people's names read, picked on the settings page: [style, set]. Without the company until then. */
+export const useNameStyle = () => useStored<NameStyle>('names', 'short')
+
+/** A person's name as the settings say it should read. */
+export function usePersonName(): (name: string) => string {
+  const [style] = useNameStyle()
+  return (name) => personName(name, style)
+}
 
 export function PersonMark({ person, className }: { person: Person | null | undefined; className?: string }) {
+  const show = usePersonName()
   if (!person) return <CircleUserIcon aria-label="Unassigned" className={cn('size-5 shrink-0 text-muted-foreground/60', className)} />
+  const name = show(person.name)
   return (
-    <Avatar aria-label={person.name} className={cn('size-5 shrink-0', className)}>
-      <AvatarFallback className="text-xs font-medium tracking-tighter text-foreground">{initials(person.name)}</AvatarFallback>
+    <Avatar aria-label={name} className={cn('size-5 shrink-0', className)}>
+      <AvatarFallback className="text-xs font-medium tracking-tighter text-foreground">{initials(personName(name, 'short'))}</AvatarFallback>
     </Avatar>
   )
 }

@@ -233,6 +233,8 @@ export interface Change {
   field: string
   from?: string
   to?: string
+  /** `from` and `to` are people's names. */
+  people?: boolean
 }
 
 /** Anything that went wrong with Azure DevOps. `message` is the plain sentence, `said` Azure DevOps' own words. */

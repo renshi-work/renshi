@@ -24,7 +24,7 @@ import { AtSignIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIc
 import { ado } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
-import { asAdoError, Picker, PersonMark, Said, Trouble, when } from './parts'
+import { asAdoError, Picker, PersonMark, Said, Trouble, usePersonName, when } from './parts'
 import { useSearch } from './search'
 import { useApp } from './shared'
 import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
@@ -114,6 +114,7 @@ export function Discussion({
 }
 
 function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comment; marked: boolean }) {
+  const show = usePersonName()
   const [menu, setMenu] = useState(false)
   const shared = commentItem(item, comment)
   const link = `${item.url.split('#')[0]}#${comment.id}`
@@ -133,7 +134,9 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {/* Its first line is the handle that drags it onto a chat, so its words can still be selected. */}
             <div className="flex h-5 cursor-grab items-center gap-2 text-sm" {...draggable(shared)}>
-              <span className="truncate font-medium">{comment.who?.name ?? 'Someone'}</span>
+              <span className="truncate font-medium" title={comment.who?.name}>
+                {comment.who ? show(comment.who.name) : 'Someone'}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {said(comment.at)}
                 {comment.edited && ' (edited)'}
@@ -177,6 +180,7 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
 
 /** The comment box: @ picks a person of the project, who is mentioned (and told by Azure DevOps). ⌘↵ sends. */
 function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
+  const show = usePersonName()
   const [draft, setDraft] = useState(() => drafts.get(item.id) ?? { text: '', mentioned: [] })
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<AdoError>()
@@ -188,8 +192,10 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
     drafts.set(item.id, next)
   }
   const mention = (unique: string) => {
-    const p = people?.find((x) => x.unique === unique)
-    if (!p) return
+    const found = people?.find((x) => x.unique === unique)
+    if (!found) return
+    // Named as it reads here, in the box and in the comment.
+    const p = { ...found, name: show(found.name) }
     const space = draft.text && !/\s$/.test(draft.text) ? ' ' : ''
     keep({ text: `${draft.text}${space}@${p.name} `, mentioned: [...draft.mentioned.filter((m) => m.id !== p.id), p] })
     document.querySelector<HTMLTextAreaElement>('[data-comment-box]')?.focus()
@@ -233,7 +239,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
       )}
       <div className="flex items-center gap-2">
         <Picker
-          options={(people ?? []).map((p) => ({ value: p.unique, label: p.name }))}
+          options={(people ?? []).map((p) => ({ value: p.unique, label: show(p.name) }))}
           value={[]}
           onChange={([unique]) => mention(unique)}
           search={search}
@@ -256,6 +262,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
 
 /** Field changes, newest first, a person's changes at one time together. */
 function History({ item }: { item: ItemDetail }) {
+  const show = usePersonName()
   const changes = useQuery(() => ado.history(item), [item.id, item.rev], { key: 'history' })
   if (changes.error) return <Trouble error={asAdoError(changes.error)} onRetry={changes.reload} />
   if (!changes.data)
@@ -280,15 +287,20 @@ function History({ item }: { item: ItemDetail }) {
           <PersonMark person={group[0].who} className="mt-px size-6" />
           <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">{group[0].who?.name ?? 'Someone'}</span>
+              <span className="truncate font-medium" title={group[0].who?.name}>
+                {group[0].who ? show(group[0].who.name) : 'Someone'}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">{said(group[0].at)}</span>
             </div>
-            {group.map((c) => (
-              <span key={c.id} className="wrap-break-word text-muted-foreground">
-                <span className="text-foreground">{c.field}</span>
-                {c.from === undefined && c.to === undefined ? ' changed' : c.from === undefined ? ` set to ${c.to}` : c.to === undefined ? ` cleared (was ${c.from})` : `: ${c.from} → ${c.to}`}
-              </span>
-            ))}
+            {group.map((c) => {
+              const [from, to] = [c.from, c.to].map((v) => (v !== undefined && c.people ? show(v) : v))
+              return (
+                <span key={c.id} className="wrap-break-word text-muted-foreground">
+                  <span className="text-foreground">{c.field}</span>
+                  {from === undefined && to === undefined ? ' changed' : from === undefined ? ` set to ${to}` : to === undefined ? ` cleared (was ${from})` : `: ${from} → ${to}`}
+                </span>
+              )
+            })}
           </div>
         </div>
       ))}

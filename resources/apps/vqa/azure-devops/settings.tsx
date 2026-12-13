@@ -1,9 +1,10 @@
 import { useNavigate } from 'react-router'
-import { Button, Skeleton, StatusDot } from '@renshi/ui'
+import { Button, Field, FieldLabel, RadioGroup, RadioGroupItem, Skeleton, StatusDot } from '@renshi/ui'
 import { useEmbedded, useQuery, useStored } from '@renshi/app'
 import { CheckIcon, ChevronDownIcon, PlusIcon } from 'lucide-react'
 import { ado } from './data'
-import { attempt, Picker, Trouble } from './parts'
+import { NAME_STYLES, personName, type NameStyle } from './names'
+import { attempt, Picker, Trouble, useNameStyle } from './parts'
 import type { Scope } from './types'
 
 /** With more projects than this, only the picked ones show, the others behind a search. */
@@ -12,7 +13,7 @@ const FEW = 12
 /**
  * The projects the lists cover and, for each, the team whose sprints and backlog they show: asked once, when Azure
  * DevOps is installed, with the projects of the user's recent work and their default teams; then the page Renshi shows
- * under Settings → Azure DevOps. Saved with useStored, so the open pages follow at once.
+ * under Settings → Azure DevOps, with how people's names read. Saved with useStored, so the open pages follow at once.
  */
 export function AdoSettings() {
   const navigate = useNavigate()
@@ -98,6 +99,7 @@ export function AdoSettings() {
           ))}
         </div>
       )}
+      <NamesCard me={me.name} />
       {!embedded && (
         <Button
           className="self-end"
@@ -133,6 +135,27 @@ function TeamRow({ scope, onChange }: { scope: Scope; onChange: (team: string) =
           <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
         </Button>
       </Picker>
+    </div>
+  )
+}
+
+/** How people's names read everywhere in the app, each way shown on the user's own name. */
+function NamesCard({ me }: { me: string }) {
+  const [style, setStyle] = useNameStyle()
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
+      <h3 className="text-xs font-medium text-muted-foreground">People&apos;s names</h3>
+      <RadioGroup value={style} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
+        {NAME_STYLES.map((s) => (
+          <Field key={s.style} orientation="horizontal">
+            <RadioGroupItem value={s.style} id={`names-${s.style}`} />
+            <FieldLabel htmlFor={`names-${s.style}`} className="min-w-0 font-normal">
+              {s.label}
+              <span className="truncate text-muted-foreground">{personName(me, s.style)}</span>
+            </FieldLabel>
+          </Field>
+        ))}
+      </RadioGroup>
     </div>
   )
 }

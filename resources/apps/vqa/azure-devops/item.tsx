@@ -37,7 +37,7 @@ import { Html } from './html'
 import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
 import { ItemContextMenu, ItemMenuItems } from './menu'
-import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, when, type ItemLinkState } from './parts'
+import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, usePersonName, when, type ItemLinkState } from './parts'
 import { useSearch } from './search'
 import { SessionsSection } from './sessions'
 import { undoable, useApp } from './shared'
@@ -330,6 +330,7 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
 /** Who has it: a click picks another of the project's people, or no one. */
 function Assignee({ item }: { item: ItemDetail }) {
   const { me, patch, scope = [] } = useApp()
+  const show = usePersonName()
   const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
   const typed = search.text.trim()
   // Me first, then who has it now (both while they match what was typed), then the people Azure DevOps found.
@@ -342,7 +343,7 @@ function Assignee({ item }: { item: ItemDetail }) {
     patch(item.id, { assignee: to })
     ado.assign(item, to).then(
       () =>
-        undoable(to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : to.name}` : `#${item.id} is unassigned`, async () => {
+        undoable(to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : show(to.name)}` : `#${item.id} is unassigned`, async () => {
           patch(item.id, { assignee: was })
           await ado.assign(item, was)
         }),
@@ -356,7 +357,7 @@ function Assignee({ item }: { item: ItemDetail }) {
   return (
     <Picker
       options={[
-        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${p.name} (me)` : p.name, icon: <PersonMark person={p} /> })),
+        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${show(p.name)} (me)` : show(p.name), icon: <PersonMark person={p} /> })),
         ...(fits(typed, 'Unassigned', 'No one') ? [{ value: 'none', label: 'Unassigned', icon: <PersonMark person={null} /> }] : [])
       ]}
       value={item.assignee ? [item.assignee.unique] : ['none']}
@@ -367,7 +368,9 @@ function Assignee({ item }: { item: ItemDetail }) {
     >
       <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground">
         <PersonMark person={item.assignee} />
-        <span className="max-w-48 truncate">{item.assignee?.name ?? 'Unassigned'}</span>
+        <span className="max-w-48 truncate" title={item.assignee?.name}>
+          {item.assignee ? show(item.assignee.name) : 'Unassigned'}
+        </span>
       </Button>
     </Picker>
   )
@@ -467,12 +470,15 @@ function Rows({ rows }: { rows: Row[] }) {
   )
 }
 
-const Who = ({ person }: { person: Person }) => (
-  <span className="inline-flex items-center gap-2">
-    <PersonMark person={person} />
-    {person.name}
-  </span>
-)
+function Who({ person }: { person: Person }) {
+  const show = usePersonName()
+  return (
+    <span className="inline-flex items-center gap-2" title={person.name}>
+      <PersonMark person={person} />
+      {show(person.name)}
+    </span>
+  )
+}
 
 /** The row that adds what was typed as a new tag. */
 const NEW_TAG = '\u0000new'

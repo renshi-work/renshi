@@ -3,6 +3,7 @@ import type { drizzle } from 'drizzle-orm/node-sqlite'
 import { enc, type Client } from './client'
 import { htmlToText, itemKey, itemPath, shorten, workItemItem } from './items'
 import { memory, news, told } from './schema'
+import { personName, type NameStyle } from './names'
 import { select } from './wiql'
 import { toPerson, type WorkItems } from './work-items'
 import type { Person, Scope, View, WorkItem } from './types'
@@ -67,11 +68,11 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
     return (await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/updates?$top=50&$skip=${skip}`)).value ?? []
   }
 
-  async function eventsOf(item: WorkItem, me: Person, since: number, mentioned: boolean): Promise<Event[]> {
+  async function eventsOf(item: WorkItem, me: Person, since: number, mentioned: boolean, names: NameStyle): Promise<Event[]> {
     const events: Event[] = []
     const tell = (kind: Kind, id: string, by: any, when: string | undefined, text: string, comment?: number) => {
       const at = Date.parse(when ?? '')
-      if (at > since && !isMe(by, me)) events.push({ id, itemId: item.id, kind, at, text: `${toPerson(by)?.name ?? 'Someone'} ${text}`, ...(comment && { comment }) })
+      if (at > since && !isMe(by, me)) events.push({ id, itemId: item.id, kind, at, text: `${personName(toPerson(by)?.name ?? 'Someone', names)} ${text}`, ...(comment && { comment }) })
     }
     const mine = item.assignee?.id === me.id || item.createdBy?.id === me.id
     const mention = new RegExp(`data-vss-mention="version:2\\.0,${me.id.replace(/[^\w-]/g, '')}"`, 'i')
@@ -93,7 +94,7 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
   }
 
   /** The notifications as they stand now, for views that tell of new work items and the projects they cover. */
-  return async function check(views: View[], scope: Scope[]) {
+  return async function check(views: View[], scope: Scope[], names: NameStyle) {
     // Asked for real: a token that expired would otherwise look like an organization where nothing happens.
     const me = await client.me(true)
     const who = `${me.org} ${me.id}`
@@ -119,7 +120,7 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
       ])
       const loaded = await read.load([...new Set([...own, ...named])].slice(0, READ))
       for (const item of loaded) items.set(item.id, item)
-      events.push(...(await read.each(loaded, (i) => eventsOf(i, me, Math.max(since, after), named.includes(i.id)))).flat())
+      events.push(...(await read.each(loaded, (i) => eventsOf(i, me, Math.max(since, after), named.includes(i.id), names))).flat())
     }
 
     const holds: Place['views'] = {}

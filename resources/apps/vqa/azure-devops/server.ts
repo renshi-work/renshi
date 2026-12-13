@@ -3,6 +3,7 @@ import { and, desc, eq, notInArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { adoClient, NO_ORG } from './client'
 import { newsCheck } from './news'
+import type { NameStyle } from './names'
 import { views as savedViews, workItemSessions } from './schema'
 import { workItems } from './work-items'
 import { AdoError, type Scope, type View } from './types'
@@ -84,14 +85,15 @@ export const notificationQuick = ['start-session']
 const client = adoClient(fetch)
 const check = newsCheck(db, client, workItems(client))
 
-/** The projects and teams picked on the settings page (useStored). Its table is there once a page saved something. */
-function scope(): Scope[] {
+/** What the settings page saved (useStored). Its table is there once a page saved something. */
+function stored<T>(name: string, initial: T): T {
   const kept = db.get<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE name = 'vqa_kv'`)
-  const row = kept && db.get<{ value: string }>(sql`SELECT value FROM vqa_kv WHERE key = 'scope'`)
-  return row ? JSON.parse(row.value) : []
+  const row = kept && db.get<{ value: string }>(sql`SELECT value FROM vqa_kv WHERE key = ${name}`)
+  return row ? JSON.parse(row.value) : initial
 }
 
 export const background = {
   every: '1m',
-  run: async () => notifications.sync(await check((await views()).filter((v) => v.notify), scope()))
+  // The projects and teams the lists cover; how people's names read (parts.tsx, useNameStyle).
+  run: async () => notifications.sync(await check((await views()).filter((v) => v.notify), stored<Scope[]>('scope', []), stored<NameStyle>('names', 'short')))
 }
