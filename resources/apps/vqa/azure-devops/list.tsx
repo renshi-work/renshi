@@ -23,11 +23,16 @@ export interface Section {
   place?: (item: WorkItem) => RowPlace
   /** In place of the rows when it has none. */
   empty?: ReactNode
-  /**
-   * A hierarchy: how deep each row is, the parents the list lacks heading the rows under them (`end`: those last, all
-   * under them folded), and each row's chevron.
-   */
-  tree?: { depth: (item: WorkItem) => number; above: (item: WorkItem) => ReactNode; end?: ReactNode; fold: (item: WorkItem) => RowFold }
+  /** A hierarchy: its rows in order, the parents the list lacks among them, in place of `items`' rows. */
+  tree?: TreeLine[]
+}
+
+/** A row of a hierarchy: one of the list's work items, or a parent the list lacks (`item` once read), with its chevron. */
+export interface TreeLine {
+  id: number
+  depth: number
+  item?: WorkItem
+  fold: RowFold
 }
 
 /**
@@ -37,7 +42,9 @@ export interface Section {
 export function ItemList({ name, sections, state, end = 'date', narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; narrow: boolean }) {
   const { focus, setFocus } = useApp()
   const embedded = useEmbedded()
-  const ids = sections.flatMap((s) => s.items.map((i) => i.id))
+  // A parent the list lacks is a row like the others: the arrows reach it, Enter opens it.
+  const lines = (s: Section): (Partial<TreeLine> & { id: number })[] => s.tree ?? s.items.map((i) => ({ id: i.id, item: i }))
+  const ids = sections.flatMap((s) => lines(s).map((l) => l.id))
   const open = useOpenItem(name, ids)
 
   useEffect(() => {
@@ -50,13 +57,12 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
       else if (e.key === 'Enter' && at >= 0) open(ids[at])
       else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && at >= 0) openMenuOf(ids[at])
       else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && at >= 0) {
-        const section = sections.find((s) => s.items.some((i) => i.id === ids[at]))
-        const item = section?.items.find((i) => i.id === ids[at])
-        const fold = item && section?.tree?.fold(item)
-        if (!item || !section?.tree) return
+        const line = sections.flatMap((s) => s.tree ?? []).find((l) => l.id === ids[at])
+        if (!line) return
+        const { fold, item } = line
         if (e.key === 'ArrowRight') fold?.folded && fold.onFold()
         else if (fold && !fold.folded) fold.onFold()
-        else if (item.parent !== undefined && ids.includes(item.parent)) setFocus(item.parent)
+        else if (item?.parent !== undefined && ids.includes(item.parent)) setFocus(item.parent)
       } else return
       e.preventDefault()
     }
@@ -68,17 +74,30 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
   return sections.map((s) => (
     <section key={s.id} className="flex flex-col" {...s.attrs}>
       {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
-      {s.items.map((i) => (
-        <Fragment key={i.id}>
-          {s.tree?.above(i)}
-          <ItemRow item={i} state={s.state ?? state} end={end} narrow={narrow} onOpen={() => open(i.id)} place={s.place?.(i)} depth={s.tree?.depth(i)} fold={s.tree?.fold(i)} />
-        </Fragment>
-      ))}
-      {s.tree?.end}
+      {lines(s).map((l) =>
+        l.item ? (
+          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} narrow={narrow} onOpen={() => open(l.id)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
+        ) : (
+          <UnreadRow key={l.id} id={l.id} depth={l.depth ?? 0} fold={l.fold ?? null} />
+        )
+      )}
       {!s.items.length && s.empty}
       {s.foot && <div className="flex items-center gap-3 p-3 text-muted-foreground">{s.foot}</div>}
     </section>
   ))
+}
+
+/** A parent the list lacks, not read (yet, or not the user's to see): its id, in the rows' columns. */
+function UnreadRow({ id, depth, fold }: { id: number; depth: number; fold: RowFold }) {
+  const focused = useApp().focus === id
+  return (
+    <div data-item={id} aria-current={focused || undefined} className={cn('flex min-h-9 shrink-0 items-center gap-2 border-b border-border/60 py-1 pr-3 text-muted-foreground', focused && 'bg-muted/50')} style={{ paddingInlineStart: indent(depth) }}>
+      {fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={`work item ${id}`} /> : <FoldSpace />}
+      <span className="size-4 shrink-0" />
+      <span className="w-14 shrink-0 truncate font-mono tabular-nums">{id}</span>
+      <span className="truncate">Work item {id}</span>
+    </div>
+  )
 }
 
 /** The highlighted row's menu, as a right-click on it would open it. */
@@ -128,10 +147,7 @@ export function GroupedList({ view, name, items, group, hierarchy, foot, narrow 
     </>
   )
   const asTree = (rows: TreeRow[], section: string): Pick<Section, 'items' | 'tree'> => {
-    const depths = new Map<number, number>()
-    const heads = new Map<number, TreeRow[]>()
-    const folding = new Map<number, RowFold>()
-    let waiting: TreeRow[] = []
+    const tree: TreeLine[] = []
     // Below a folded row, until one as high as it.
     let foldedAt = Infinity
     for (const [n, row] of rows.entries()) {
@@ -139,34 +155,10 @@ export function GroupedList({ view, name, items, group, hierarchy, foot, narrow 
       foldedAt = Infinity
       const fold = (rows[n + 1]?.depth ?? -1) > row.depth ? foldOf(`${section}:${row.id}`) : null
       if (fold?.folded) foldedAt = row.depth
-      folding.set(row.id, fold)
-      if (!row.item) {
-        waiting.push(row)
-        continue
-      }
-      depths.set(row.id, row.depth)
-      if (waiting.length) heads.set(row.id, waiting)
-      waiting = []
+      tree.push({ id: row.id, depth: row.depth, item: row.item ?? parentOf(row.id), fold })
     }
-    const ghost = (row: TreeRow) => {
-      const fold = folding.get(row.id)
-      return (
-        <div key={row.id} className="flex h-8 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/40 pr-3 font-medium whitespace-nowrap text-muted-foreground" style={{ paddingInlineStart: indent(row.depth) }}>
-          {fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={parentOf(row.id)?.title ?? `work item ${row.id}`} /> : <FoldSpace />}
-          {label({ key: String(row.id), items: [], parent: row.id }, row.count)}
-        </div>
-      )
-    }
-    const shown = new Set(depths.keys())
-    return {
-      items: rows.flatMap((r) => (r.item && shown.has(r.id) ? r.item : [])),
-      tree: {
-        depth: (item) => depths.get(item.id) ?? 0,
-        above: (item) => heads.get(item.id)?.map(ghost),
-        end: waiting.length > 0 && waiting.map(ghost),
-        fold: (item) => folding.get(item.id) ?? null
-      }
-    }
+    const shown = new Set(tree.map((l) => l.id))
+    return { items: rows.flatMap((r) => (r.item && shown.has(r.id) ? r.item : [])), tree }
   }
   /** A group: its heading folds it. */
   const grouped = (id: string, head: ReactNode, content: () => Pick<Section, 'items' | 'tree'>): Section => {
