@@ -1,5 +1,5 @@
 import { enc, type Client, type Op } from './client'
-import { isMarkdown, mentionedIds, readMarkdown } from './markdown'
+import { editableMarkdown, isMarkdown, mentionedIds } from './markdown'
 import { both, descendants, either, filtered, isIn, isNotIn, parentsOf, says, select, under, value } from './wiql'
 import {
   AdoError,
@@ -9,6 +9,8 @@ import {
   type Comment,
   type DevLink,
   type DevStatus,
+  type FieldInput,
+  type FieldKind,
   type FieldValue,
   type ItemDetail,
   type ItemRef,
@@ -24,6 +26,7 @@ import {
   type Scope,
   type Sprint,
   type State,
+  type TextField,
   type TypeInfo,
   type WorkItem
 } from './types'
@@ -81,8 +84,42 @@ const ROW_FIELDS = [
   ...EFFORT
 ]
 
+const REPRO = 'Microsoft.VSTS.TCM.ReproSteps'
+const SYSTEM_INFO = 'Microsoft.VSTS.TCM.SystemInfo'
+const CRITERIA = 'Microsoft.VSTS.Common.AcceptanceCriteria'
+const DESCRIPTION = 'System.Description'
 /** The rich text fields the item page shows: HTML, or Markdown where Azure DevOps' Markdown editor wrote them. */
-const RICH = ['System.Description', 'Microsoft.VSTS.TCM.ReproSteps', 'Microsoft.VSTS.Common.AcceptanceCriteria', 'Microsoft.VSTS.TCM.SystemInfo']
+const RICH = [DESCRIPTION, REPRO, CRITERIA, SYSTEM_INFO]
+
+/** A field of the organization, as `/_apis/wit/fields` says it. */
+interface FieldDef {
+  name: string
+  type: string
+  readOnly: boolean
+  identity: boolean
+}
+
+/** How the item page edits a field of this definition. */
+function kindOf(def: FieldDef): FieldKind {
+  if (def.readOnly || def.type === 'guid') return 'readOnly'
+  if (def.identity || def.type === 'identity') return 'person'
+  if (def.type === 'integer' || def.type === 'picklistInteger') return 'integer'
+  if (def.type === 'double' || def.type === 'picklistDouble') return 'number'
+  if (def.type === 'dateTime') return 'date'
+  if (def.type === 'boolean') return 'boolean'
+  if (def.type === 'plainText') return 'longText'
+  return 'text'
+}
+
+const TEXT_NAMES: Record<string, string> = { [REPRO]: 'Repro steps', [SYSTEM_INFO]: 'System info', [CRITERIA]: 'Acceptance criteria', [DESCRIPTION]: 'Description' }
+/**
+ * The rich text fields of the page, in its order: a bug's repro steps come first; a story's description says what it is,
+ * so it comes before its acceptance criteria. `main`: shown empty too, when the type has them.
+ */
+const TEXTS = {
+  bug: { order: [REPRO, SYSTEM_INFO, CRITERIA, DESCRIPTION], main: [REPRO] },
+  other: { order: [DESCRIPTION, CRITERIA, REPRO, SYSTEM_INFO], main: [DESCRIPTION, CRITERIA] }
+}
 
 /** Fields the item page shows apart, or that say nothing to a reader. */
 const SHOWN = new Set([
@@ -102,7 +139,6 @@ const SHOWN = new Set([
   'System.AreaId',
   'System.IterationId',
   'System.NodeName',
-  'System.AreaLevel1',
   'System.TeamProject',
   'System.PersonId',
   'Microsoft.VSTS.TCM.ReproSteps',
@@ -122,6 +158,9 @@ const SHOWN = new Set([
   'Microsoft.VSTS.TCM.Parameters',
   'Microsoft.VSTS.TCM.LocalDataSource'
 ])
+
+/** The area and iteration paths cut into levels: what the Area and Iteration rows already say. */
+const LEVELS = /^System\.(Area|Iteration)Level\d+$/
 
 /** Changes History leaves out: Azure DevOps' own bookkeeping. */
 const QUIET = /^(System\.(Rev|ChangedDate|ChangedBy|AuthorizedDate|AuthorizedAs|RevisedDate|Watermark|PersonId|AreaId|IterationId|NodeName|AreaLevel\d|IterationLevel\d|CommentCount|History|BoardColumnDone|TeamProject|Id)|Microsoft\.VSTS\.Common\.(StateChangeDate|StackRank|BacklogPriority|ActivatedDate|ResolvedDate|ClosedDate)|WEF_.*)$/
@@ -162,7 +201,14 @@ export function workItems(client: Client) {
   const fields = () =>
     memo('fields', 30, async () => {
       const all: any[] = (await get('/_apis/wit/fields')).value ?? []
-      return new Map<string, { name: string; type: string }>(all.map((f) => [f.referenceName, { name: f.name, type: String(f.type ?? '') }]))
+      return new Map<string, FieldDef>(all.map((f) => [f.referenceName, { name: f.name, type: String(f.type ?? ''), readOnly: !!f.readOnly, identity: !!f.isIdentity }]))
+    })
+
+  /** A work item type's fields, by reference name, with the values a picklist may take (in the process' order). */
+  const typeFields = (project: string, type: string) =>
+    memo(`type-fields:${project}:${type}`, 10, async () => {
+      const all: any[] = (await get(`/${enc(project)}/_apis/wit/workitemtypes/${enc(type)}/fields?$expand=allowedValues`)).value ?? []
+      return new Map<string, { allowed: string[] }>(all.map((f) => [f.referenceName, { allowed: (f.allowedValues ?? []).filter((v: unknown) => typeof v === 'string' || typeof v === 'number').map(String) }]))
     })
 
   const types = (project: string) =>
@@ -180,6 +226,27 @@ export function workItems(client: Client) {
       const tf = config?.typeFields ?? {}
       return { order: (tf.Order?.referenceName as string) ?? 'Microsoft.VSTS.Common.StackRank', effort: tf.Effort?.referenceName as string | undefined }
     })
+
+  /**
+   * The fields a type's form in Azure DevOps lets one edit: on its layout, shown, not read-only. The others (a date a
+   * rule sets, a field left off the form) are read there, not edited. Undefined when Azure DevOps does not say (a
+   * process the processes API does not know): then every field Azure DevOps does not set itself is edited.
+   */
+  const editable = (project: string, type: string): Promise<Set<string> | undefined> =>
+    memo(`editable:${project}:${type}`, 10, async () => {
+      const process = (await get(`/_apis/projects/${enc(project)}?includeCapabilities=true`)).capabilities?.processTemplate?.templateTypeId
+      if (!process) return undefined
+      const wits: any[] = (await get(`/_apis/work/processes/${enc(process)}/workitemtypes`)).value ?? []
+      const wit = wits.find((t) => t.name === type)?.referenceName
+      if (!wit) return undefined
+      const layout = await get(`/_apis/work/processes/${enc(process)}/workitemtypes/${enc(wit)}/layout`)
+      const shown = (x: any) => x.visible !== false
+      const controls: any[] = [
+        ...(layout.systemControls ?? []),
+        ...(layout.pages ?? []).filter(shown).flatMap((p: any) => (p.sections ?? []).flatMap((s: any) => (s.groups ?? []).filter(shown).flatMap((g: any) => g.controls ?? [])))
+      ]
+      return new Set(controls.filter((c) => shown(c) && !c.readOnly && !c.isContribution && typeof c.id === 'string').map((c) => c.id as string))
+    }).catch(() => undefined)
 
   /** The states that mean done (or removed) in these projects, by name. */
   async function doneStates(projects: string[], removedOnly = false): Promise<string[]> {
@@ -388,34 +455,45 @@ export function workItems(client: Client) {
     const org = (await client.me()).org
     const bug = base.type.kind === 'bug'
     const field = (ref: string) => (typeof f[ref] === 'string' && f[ref].trim() ? (f[ref] as string) : undefined)
-    const markdown = RICH.filter((ref) => field(ref) && isMarkdown(w.multilineFieldsFormat, ref))
-    const names = await mentionNames(markdown.flatMap((ref) => mentionedIds(field(ref) ?? '')))
+    const markdown = RICH.filter((ref) => isMarkdown(w.multilineFieldsFormat, ref))
+    const [names, own, effortRef, onForm] = await Promise.all([
+      mentionNames(markdown.flatMap((ref) => mentionedIds(field(ref) ?? ''))),
+      typeFields(base.project, base.type.name).catch(() => new Map<string, { allowed: string[] }>()),
+      process(base.project).then((p) => p.effort).catch(() => undefined),
+      editable(base.project, base.type.name)
+    ])
     const rich = (ref: string): RichText | undefined => {
       const said = field(ref)
-      return said === undefined ? undefined : markdown.includes(ref) ? { markdown: readMarkdown(said, names) } : { html: said }
+      return said === undefined ? undefined : markdown.includes(ref) ? { markdown: editableMarkdown(said, names) } : { html: said }
     }
-    const steps = rich('Microsoft.VSTS.TCM.ReproSteps')
-    const criteria = rich('Microsoft.VSTS.Common.AcceptanceCriteria')
-    const info = rich('Microsoft.VSTS.TCM.SystemInfo')
-    const description = rich('System.Description')
-    const brief = bug && (steps || info) ? { kind: 'steps' as const, ...(steps && { text: steps }), ...(info && { info }) } : criteria ? { kind: 'criteria' as const, text: criteria } : undefined
+    // A type Azure DevOps did not describe (no answer) shows what it holds and its main fields.
+    const has = (ref: string) => !own.size || own.has(ref)
+    const { order, main } = TEXTS[bug ? 'bug' : 'other']
+    const texts: TextField[] = order.flatMap((ref) => {
+      const text = rich(ref)
+      return text || (main.includes(ref) && has(ref)) ? [{ ref, name: TEXT_NAMES[ref], ...(text && { text }), format: markdown.includes(ref) ? ('markdown' as const) : ('html' as const) }] : []
+    })
+    const effort = [effortRef, ...EFFORT].find((ref) => ref && (own.size ? own.has(ref) : typeof f[ref] === 'number'))
 
     const shown: FieldValue[] = Object.entries<any>(f).flatMap(([ref, v]): FieldValue[] => {
-      if (SHOWN.has(ref) || ref.startsWith('WEF_') || v === null || v === '' || v === undefined) return []
+      if (SHOWN.has(ref) || LEVELS.test(ref) || ref.startsWith('WEF_') || v === null || v === '' || v === undefined) return []
       const def = known.get(ref)
       if (!def || def.type === 'html' || def.type === 'history' || def.type === 'treePath') return []
+      const kind = onForm && !onForm.has(ref) ? 'readOnly' : kindOf(def)
       const person = toPerson(v)
-      if (person && typeof v === 'object') return [{ ref, name: def.name, value: person.name, person }]
+      if (person && typeof v === 'object') return [{ ref, name: def.name, value: person.name, person, kind, raw: person.unique }]
       if (typeof v === 'object') return []
       const text = def.type === 'dateTime' ? new Date(v).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : String(v)
-      return [{ ref, name: def.name, value: text }]
+      return [{ ref, name: def.name, value: text, kind, raw: String(v) }]
     })
+    const allowed = Object.fromEntries([...own].filter(([, t]) => t.allowed.length > 0).map(([ref, t]) => [ref, t.allowed]))
     return {
       ...base,
       url: w._links?.html?.href ?? `https://dev.azure.com/${enc(org)}/${enc(base.project)}/_workitems/edit/${id}`,
-      ...(description && { description }),
-      ...(brief && { brief }),
+      texts,
       ...(f['Microsoft.VSTS.Common.Severity'] && { severity: String(f['Microsoft.VSTS.Common.Severity']) }),
+      allowed,
+      ...(effort && { effortField: { ref: effort, name: known.get(effort)?.name ?? 'Effort' } }),
       fields: shown,
       ...(Number.isFinite(parentId) && { parentRef: ref(parentId) }),
       children: childIds.filter(Number.isFinite).map(ref),
@@ -598,6 +676,26 @@ export function workItems(client: Client) {
     },
     async setTags(item: WorkItem, tags: string[]) {
       await write(item.id, [{ op: 'add', path: '/fields/System.Tags', value: tags.join('; ') }])
+    },
+    /** Fields by reference name (null empties one); a rich text field in `markdown` stays Markdown. */
+    async update(item: WorkItem, values: Record<string, FieldInput>, markdown: string[] = []) {
+      const ops: Op[] = Object.entries(values).flatMap(([ref, value]): Op[] => [
+        value === null ? { op: 'remove', path: `/fields/${ref}` } : { op: 'add', path: `/fields/${ref}`, value },
+        ...(markdown.includes(ref) && value !== null ? [{ op: 'add' as const, path: `/multilineFieldsFormat/${ref}`, value: 'Markdown' }] : [])
+      ])
+      await write(item.id, ops)
+    },
+    /** Its parent link replaced, at the revision it was read at (another change in between: Azure DevOps refuses). */
+    async setParent(item: WorkItem, parent: number | null) {
+      const w = await get(`/_apis/wit/workitems/${item.id}?$expand=relations`)
+      const rels: any[] = w.relations ?? []
+      const at = rels.findIndex((r) => r.rel === 'System.LinkTypes.Hierarchy-Reverse')
+      const org = (await client.me()).org
+      await write(item.id, [
+        { op: 'test', path: '/rev', value: w.rev },
+        ...(at >= 0 ? [{ op: 'remove' as const, path: `/relations/${at}` }] : []),
+        ...(parent ? [{ op: 'add' as const, path: '/relations/-', value: { rel: 'System.LinkTypes.Hierarchy-Reverse', url: `https://dev.azure.com/${enc(org)}/_apis/wit/workItems/${parent}` } }] : [])
+      ])
     },
     async setIteration(item: WorkItem, path: string) {
       await write(item.id, [{ op: 'add', path: '/fields/System.IterationPath', value: path }])

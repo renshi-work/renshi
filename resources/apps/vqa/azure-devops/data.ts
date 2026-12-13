@@ -264,6 +264,9 @@ export const ado: AdoData = {
   setState: (item, state) => read.setState(item, state),
   assign: (item, person) => read.assign(item, person),
   setTags: (item, tags) => read.setTags(item, tags),
+  update: (item, values, markdown) => read.update(item, values, markdown),
+  setParent: (item, parent) => read.setParent(item, parent),
+  paths: (project, kind) => tree(project, kind),
   comments: (item, next) => read.comments(item, next),
   // Someone found among the organization's people is named by their id there, asked now.
   comment: async (item, text, mentioned) => read.comment(item, commentHtml(text, await Promise.all(mentioned.map(read.realId)))),

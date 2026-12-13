@@ -207,20 +207,47 @@ export interface DevStatus {
   title?: string
   status?: 'active' | 'completed' | 'abandoned' | 'draft'
 }
+/** A value written to a field. */
+export type FieldInput = string | number | boolean | null
+/** How the item page edits a field: `readOnly` for those Azure DevOps sets itself. */
+export type FieldKind = 'text' | 'longText' | 'integer' | 'number' | 'date' | 'boolean' | 'person' | 'readOnly'
 export interface FieldValue {
   ref: string
   name: string
+  /** As it reads. */
   value: string
   person?: Person
+  kind: FieldKind
+  /** As Azure DevOps holds it, what its editor starts from: a number, `true`, a date's ISO time, a person's unique name. */
+  raw: string
 }
-/** A rich text field: HTML, or Markdown where Azure DevOps' Markdown editor wrote it (`markdown.ts`). */
-export type RichText = { html: string } | { markdown: string }
+/**
+ * A rich text field: HTML, or Markdown where Azure DevOps' Markdown editor wrote it (`markdown.ts`), as the item page's
+ * editor reads it: mentions as `@Name`, and who each name is.
+ */
+export type RichText = { html: string } | { markdown: MarkdownSource }
+export interface MarkdownSource {
+  text: string
+  /** [name as written, identity id]. */
+  mentions: [string, string][]
+}
+/** A rich text field of the item page, empty or not. */
+export interface TextField {
+  ref: string
+  name: string
+  text?: RichText
+  /** What it is written in: Markdown once Azure DevOps' Markdown editor wrote it. */
+  format: 'html' | 'markdown'
+}
 export interface ItemDetail extends WorkItem {
   url: string
-  description?: RichText
-  /** What to check first: a bug's repro steps and system info, a story's acceptance criteria. */
-  brief?: { kind: 'steps' | 'criteria'; text?: RichText; info?: RichText }
+  /** Its rich text fields, in the page's order: those that hold something, and those its type is about (a bug's repro steps). */
+  texts: TextField[]
   severity?: string
+  /** The values its type's picklists may take (priority, severity, …), by reference name, in the process' order. */
+  allowed: Record<string, string[]>
+  /** The process' effort field (story points, effort, size), when its type has it. */
+  effortField?: { ref: string; name: string }
   /** Other fields that hold a value, under the process' labels. */
   fields: FieldValue[]
   parentRef?: ItemRef
@@ -286,6 +313,12 @@ export interface AdoData {
   setState(item: WorkItem, state: string): Promise<void>
   assign(item: WorkItem, person: Person | null): Promise<void>
   setTags(item: WorkItem, tags: string[]): Promise<void>
+  /** Sets fields, by reference name; null empties one. `markdown`: the rich text fields written in Markdown. */
+  update(item: WorkItem, values: Record<string, FieldInput>, markdown?: string[]): Promise<void>
+  /** Under another parent, or none. */
+  setParent(item: WorkItem, parent: number | null): Promise<void>
+  /** A project's areas or iterations, as `System.AreaPath` and `System.IterationPath` say them, as a tree. */
+  paths(project: string, kind: 'area' | 'iteration'): Promise<Choice[]>
   /** Its latest comments, then older ones with `next`. Newest first. */
   comments(item: WorkItem, next?: string): Promise<{ comments: Comment[]; next?: string }>
   /** `text` as typed; `mentioned` the people it names with @. */

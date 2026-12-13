@@ -1,18 +1,15 @@
 import { decodeEntities } from './items'
+import type { MarkdownSource } from './types'
 
 /**
  * Azure DevOps' Markdown fields. A rich text field is Markdown when the work item's `multilineFieldsFormat` says so (its
  * Markdown editor), else HTML. Azure DevOps keeps that Markdown HTML-escaped (`&quot;`, `&gt;`, even in code) and its
- * people mentions as `@<id>`: `readMarkdown` gives it as written, mentions by name. A page draws it in parts
- * (`markdownParts`): a picture on its own line is Azure DevOps' attachment, fetched signed in between the text's parts,
- * and each line break stays one, as Azure DevOps shows it (plain Markdown would join the lines into one paragraph).
+ * people mentions as `@<id>`; it shows each line break as one. `editableMarkdown` gives it to the item page's editor
+ * (`@renshi/ui`'s RichTextEditor) as written, mentions by name and line breaks hard; `writeMarkdown` gives it back.
  */
 
 /** A person mentioned: `@<6E1F…>`. */
 const MENTION = /@<([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})>/gi
-/** A picture: `![alt](address "title")`. */
-const PICTURE = /!\[([^\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)/g
-const ALONE = new RegExp(`^\\s*${PICTURE.source}\\s*$`)
 const FENCE = /^\s*(```|~~~)/
 
 /** Whether a field of the work item is Markdown, by its `multilineFieldsFormat`. */
@@ -21,36 +18,47 @@ export const isMarkdown = (formats: unknown, ref: string) => /^markdown$/i.test(
 /** The ids of the people the Markdown mentions, lower case. */
 export const mentionedIds = (markdown: string) => [...decodeEntities(markdown).matchAll(MENTION)].map((m) => m[1].toLowerCase())
 
-/** The Markdown as written, each mention named from `names` (by lower-case id). */
-export const readMarkdown = (markdown: string, names: Map<string, string> = new Map()) =>
-  decodeEntities(markdown).replace(MENTION, (_, id: string) => `**@${names.get(id.toLowerCase()) ?? 'someone'}**`)
-
-export type MarkdownPart = { markdown: string } | { picture: string; alt: string }
-
 /**
- * The Markdown cut at the pictures on a line of their own (outside code); a picture within text becomes a link to it,
- * and a line ends in a hard break (two spaces) so that the next one starts below it.
+ * The Markdown as its editor reads it: each mention as `@Name` and who it is, for `writeMarkdown` (someone Azure DevOps
+ * did not name is "someone", "someone 2"…: `@<id>` would read as an HTML tag), and each line ending in a hard break, as
+ * Azure DevOps shows it.
  */
-export function markdownParts(markdown: string): MarkdownPart[] {
-  const parts: MarkdownPart[] = []
-  let text: string[] = []
-  let code = false
-  const flush = () => {
-    if (text.join('').trim()) parts.push({ markdown: text.join('\n') })
-    text = []
-  }
-  for (const line of markdown.split('\n')) {
-    const fence = FENCE.test(line)
-    if (fence) code = !code
-    const picture = !code && ALONE.exec(line)
-    if (!picture) {
-      const written = line.replace(PICTURE, (_, alt: string, address: string) => `[${alt.trim() || 'Picture'}](${address})`)
-      text.push(code || fence ? line : written.trim() ? `${written.trimEnd()}  ` : written)
-      continue
-    }
-    flush()
-    parts.push({ picture: picture[2], alt: picture[1].trim() })
-  }
-  flush()
-  return parts
+export function editableMarkdown(markdown: string, names: Map<string, string> = new Map()): MarkdownSource {
+  const mentions = new Map<string, string>()
+  const byId = new Map<string, string>()
+  const text = decodeEntities(markdown).replace(MENTION, (_, id: string) => {
+    const known = byId.get(id.toLowerCase())
+    if (known) return `@${known}`
+    let name = names.get(id.toLowerCase()) ?? 'someone'
+    for (let n = 2; mentions.has(name) && mentions.get(name) !== id; n++) name = `${names.get(id.toLowerCase()) ?? 'someone'} ${n}`
+    mentions.set(name, id)
+    byId.set(id.toLowerCase(), name)
+    return `@${name}`
+  })
+  return { text: hardBreaks(text), mentions: [...mentions] }
 }
+
+/** Each line of text (outside code) ending in a hard break, unless it ends one already. */
+function hardBreaks(markdown: string): string {
+  let code = false
+  return markdown
+    .split('\n')
+    .map((line) => {
+      const fence = FENCE.test(line)
+      if (fence) code = !code
+      if (code || fence || !line.trim() || / {2}$|\\$/.test(line)) return line
+      return `${line.trimEnd()}  `
+    })
+    .join('\n')
+}
+
+/** What the editor holds, as Azure DevOps keeps it: each `@Name` it still has as the mention it was. */
+export function writeMarkdown({ text, mentions }: MarkdownSource): string {
+  // The longest names first: "@Ann Lee" before "@Ann".
+  const sorted = [...mentions].sort((a, b) => b[0].length - a[0].length)
+  return sorted.reduce((out, [name, id]) => out.replace(new RegExp(`@${literally(name)}(?![\\p{L}\\p{N}])`, 'gu'), `@<${id}>`), text)
+}
+
+/** Text that a RegExp matches as it is. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+

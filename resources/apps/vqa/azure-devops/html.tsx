@@ -1,16 +1,13 @@
 import { createElement, Fragment, useMemo, type ReactNode } from 'react'
-import { cn, MarkdownContent, Skeleton } from '@renshi/ui'
+import { cn, Skeleton } from '@renshi/ui'
 import { openUrl, useQuery } from '@renshi/app'
 import { picture } from './data'
-import { markdownParts } from './markdown'
-import type { RichText } from './types'
 
 /**
- * Azure DevOps' rich text (a description, repro steps, acceptance criteria, a comment) drawn as it is, read only. HTML
+ * Azure DevOps' HTML (a comment; the item page's texts are in an editor, edit.tsx) drawn as it is, read only. HTML
  * never goes in as HTML: it is parsed, and only known tags become React elements; scripts, styles, frames, forms, event
  * attributes and other addresses than http(s) and mailto are left out. Pictures are Azure DevOps' attachments, fetched
- * signed in (`picture`); any other is named, not shown. Mentions (`data-vss-mention`) are drawn as names. A field
- * written in Markdown (`markdown.ts`) is drawn by `MarkdownContent`, its pictures between its parts.
+ * signed in (`picture`); any other is named, not shown. Mentions (`data-vss-mention`) are drawn as names.
  */
 
 const BLOCKS: Record<string, string> = {
@@ -131,17 +128,3 @@ export function Html({ html, className }: { html: string; className?: string }) 
   return <div className={cn('min-w-0 text-sm leading-relaxed wrap-break-word', className)}>{nodes}</div>
 }
 
-/** A rich text field, HTML or Markdown. */
-export function Rich({ text, className }: { text: RichText; className?: string }) {
-  return 'html' in text ? <Html html={text.html} className={className} /> : <Markdown markdown={text.markdown} className={className} />
-}
-
-/** Markdown with Azure DevOps' pictures between its parts, fetched signed in as in HTML. */
-function Markdown({ markdown, className }: { markdown: string; className?: string }) {
-  const parts = useMemo(() => markdownParts(markdown), [markdown])
-  return (
-    <div className={cn('min-w-0 text-sm leading-relaxed wrap-break-word', className)}>
-      {parts.map((part, i) => ('picture' in part ? <Picture key={i} src={part.picture} alt={part.alt} /> : <MarkdownContent key={i} text={part.markdown} />))}
-    </div>
-  )
-}

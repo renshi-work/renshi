@@ -26,8 +26,8 @@ export function htmlToText(html: string | undefined): string {
     .trim()
 }
 
-/** A rich text field as plain text: Markdown as it is. */
-export const richToText = (text: RichText | undefined): string => (!text ? '' : 'html' in text ? htmlToText(text.html) : text.markdown.trim())
+/** A rich text field as plain text: Markdown as it is, people by name. */
+export const richToText = (text: RichText | undefined): string => (!text ? '' : 'html' in text ? htmlToText(text.html) : text.markdown.text.trim())
 
 /** `&quot;`, `&#39;` and the like as the characters they stand for. */
 export const decodeEntities = (text: string) =>
@@ -64,11 +64,8 @@ export function workItemItem(item: WorkItem, detail?: ItemDetail, comments: Comm
     ...(detail?.fields ?? []).map((f) => `${f.name}: ${f.value}`)
   ]
   // What to check first, then the rest: the start of it is what the pill's card shows.
-  const brief = detail?.brief
   const text = [
-    brief && section(brief.kind === 'criteria' ? 'Acceptance criteria' : 'Repro steps', richToText(brief.text)),
-    brief?.info && section('System info', richToText(brief.info)),
-    detail?.description && section('Description', richToText(detail.description)),
+    ...(detail?.texts ?? []).map((t) => section(t.name, richToText(t.text))),
     section('Facts', facts.filter(Boolean).join('\n')),
     detail && section('Children', detail.children.map((c) => `- #${c.id} ${c.title ?? ''}`.trimEnd()).join('\n')),
     detail && section('Related', detail.related.map((r) => `- ${r.label} #${r.id} ${r.title ?? ''}`.trimEnd()).join('\n')),

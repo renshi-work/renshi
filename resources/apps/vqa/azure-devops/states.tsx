@@ -50,8 +50,8 @@ export function useSetState() {
 
 const stop = (e: MouseEvent) => e.stopPropagation()
 
-/** The state, as a button: opens the states its type may take. `small`: on a card. */
-export function StateButton({ item, small }: { item: WorkItem; small?: boolean }) {
+/** The state, as a button: opens the states its type may take. `small`: on a card; `flat`: a value of the item page's sidebar. */
+export function StateButton({ item, small, flat }: { item: WorkItem; small?: boolean; flat?: boolean }) {
   const [open, setOpen] = useState(false)
   const states = useStates(item, open)
   const set = useSetState()
@@ -60,10 +60,10 @@ export function StateButton({ item, small }: { item: WorkItem; small?: boolean }
     <span className="inline-flex max-w-full min-w-0" onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button size={small ? 'xs' : 'sm'} variant="outline" className={cn('max-w-full min-w-0', small && 'font-normal')}>
+          <Button size={small ? 'xs' : 'sm'} variant={flat ? 'ghost' : 'outline'} className={cn('max-w-full min-w-0', small && 'font-normal', flat && '-mx-2 justify-start font-normal text-sm')}>
             <StateMark state={item.state} />
             <span className="truncate">{item.state.name}</span>
-            {!small && <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />}
+            {!small && !flat && <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">

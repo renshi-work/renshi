@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   AppToolbar,
@@ -31,17 +31,18 @@ import {
   RocketIcon,
   XIcon
 } from 'lucide-react'
-import { ado, fits, picture } from './data'
+import { ado, picture } from './data'
 import { Discussion } from './discussion'
-import { Rich } from './html'
+import { InlineText, RichField } from './edit'
+import { Details, useWrite, type Write } from './fields'
 import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
+import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
-import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, usePersonName, when, type ItemLinkState } from './parts'
+import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, when, type ItemLinkState } from './parts'
 import { useSearch } from './search'
 import { undoable, useApp } from './shared'
-import { StateButton } from './states'
-import type { Attachment, DevLink, DevStatus, ItemDetail, ItemRef, Person } from './types'
+import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
 
 /** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
 const STARTS = {
@@ -150,12 +151,15 @@ export function ItemPage() {
       </AppToolbar>
       {item ? (
         <Page
+          // Each work item's own editors: what one had typed never shows on the next.
+          key={item.id}
           item={item}
           comments={shownComments}
           reload={() => {
             load.reload()
             comments.reload()
           }}
+          reloadItem={load.reload}
           trouble={error && <Trouble error={error} stale={last.at} onRetry={load.reload} />}
         />
       ) : error ? (
@@ -265,43 +269,86 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
   </section>
 )
 
-/** Ordered for someone who must check the work. One column when the pane is narrow. */
-function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?: { comments: NonNullable<Comments>; next?: string }; reload: () => void; trouble?: ReactNode }) {
+/** The sidebar's width: narrower than this, the page is one column, the sidebar's fields under the title. */
+const WIDE = 768
+
+/** Whether the element is at least `width` wide, followed as it changes. */
+function useWide(width: number) {
+  const [wide, setWide] = useState(true)
+  const observer = useRef<ResizeObserver>(undefined)
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      observer.current?.disconnect()
+      if (!el) return
+      observer.current = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= width))
+      observer.current.observe(el)
+    },
+    [width]
+  )
+  return [wide, ref] as const
+}
+
+/**
+ * Ordered for someone who must check the work: the title and the texts, the files, the children and the related work
+ * items, then the discussion; the fields in the sidebar. Everything shown is edited in place (edit.tsx, fields.tsx).
+ * One column when the pane is narrow, the fields under the title.
+ */
+function Page({
+  item,
+  comments,
+  reload,
+  reloadItem,
+  trouble
+}: {
+  item: ItemDetail
+  comments?: { comments: NonNullable<Comments>; next?: string }
+  reload: () => void
+  reloadItem: () => void
+  trouble?: ReactNode
+}) {
   const marked = useSearchParams()[0].get('comment')
-  const { brief, description, attachments } = item
+  const [wide, measured] = useWide(WIDE)
+  const write = useWrite(item, reloadItem)
+  const sidebar = <Panel write={write} />
 
   return (
-    <div className="@container min-h-0 flex-1">
-      <div className="flex h-full flex-col overflow-y-auto @3xl:flex-row @3xl:overflow-hidden">
-        <div className="min-w-0 p-4 @3xl:flex-1 @3xl:overflow-y-auto @3xl:px-7 @3xl:pt-5 @3xl:pb-10">
+    <div ref={measured} className="min-h-0 flex-1">
+      <div className={cn('flex h-full', wide ? 'flex-row overflow-hidden' : 'flex-col overflow-y-auto')}>
+        <div className={cn('min-w-0', wide ? 'flex-1 overflow-y-auto px-7 pt-5 pb-10' : 'p-4')}>
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {trouble}
-            <header className="flex flex-col gap-2">
-              <ItemContextMenu item={item}>
-                <h2 className="self-start font-semibold wrap-break-word">{item.title}</h2>
-              </ItemContextMenu>
-              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-muted-foreground">
-                <StateButton item={item} />
-                <Assignee item={item} />
-                {item.priority !== undefined && <span>Priority {item.priority}</span>}
-                {item.severity && <span>{item.severity}</span>}
-              </div>
+            <header className="flex flex-col">
+              <InlineText
+                label="Title"
+                value={item.title}
+                className="font-semibold"
+                onSave={async (title) => {
+                  if (!title.trim()) throw new AdoError('other', 'A work item needs a title')
+                  await write.apply(write.fields({ 'System.Title': title.trim() }, { title: title.trim() }))
+                }}
+              />
             </header>
-            {brief && (
-              <Section title={brief.kind === 'criteria' ? 'Acceptance criteria' : 'Repro steps'}>
-                {brief.text ? <Rich text={brief.text} /> : <span className="text-sm text-muted-foreground">No repro steps</span>}
-                {brief.info && (
-                  <div className="flex flex-col gap-1 pt-1">
-                    <span className="text-muted-foreground">System info</span>
-                    <Rich text={brief.info} />
-                  </div>
-                )}
-              </Section>
-            )}
-            {(description || !brief) && <Section title="Description">{description ? <Rich text={description} /> : <span className="text-sm text-muted-foreground">No description</span>}</Section>}
-            {attachments.length > 0 && (
+            {!wide && <div className="flex flex-col gap-6 border-b pb-5">{sidebar}</div>}
+            {item.texts.map((t) => (
+              <RichField
+                key={t.ref}
+                title={t.name}
+                text={t.text}
+                markdown={t.format === 'markdown'}
+                placeholder={`Add ${t.name.toLowerCase()}`}
+                onSave={async (value) => {
+                  const source = t.text && 'markdown' in t.text ? t.text.markdown : { text: '', mentions: [] }
+                  const markdown = t.format === 'markdown'
+                  const saved = markdown ? writeMarkdown({ ...source, text: value }) : value
+                  const text = !value.trim() ? undefined : markdown ? { markdown: { ...source, text: value } } : { html: value }
+                  const texts = item.texts.map((x) => (x.ref === t.ref ? { ...x, text } : x))
+                  await write.apply(write.fields({ [t.ref]: saved.trim() ? saved : null }, { texts }, markdown ? [t.ref] : []))
+                }}
+              />
+            ))}
+            {item.attachments.length > 0 && (
               <Section title="Attachments">
-                <Attachments files={attachments} />
+                <Attachments files={item.attachments} />
               </Section>
             )}
             {item.children.length > 0 && (
@@ -313,63 +360,21 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
                 </div>
               </Section>
             )}
+            {item.related.length > 0 && (
+              <Section title="Related">
+                <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
+                  {item.related.map((r) => (
+                    <Related key={`${r.label}${r.id}`} ref_={r} label={r.label} />
+                  ))}
+                </div>
+              </Section>
+            )}
             <Discussion key={item.id} item={item} first={comments} marked={marked} reload={reload} />
           </div>
         </div>
-        <aside className="flex flex-col gap-6 border-t px-4 pt-5 pb-7 @3xl:w-76 @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l @3xl:px-5">
-          <Panel item={item} />
-        </aside>
+        {wide && <aside className="flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-5 pb-7">{sidebar}</aside>}
       </div>
     </div>
-  )
-}
-
-/** Who has it: a click picks another of the project's people, or no one. */
-function Assignee({ item }: { item: ItemDetail }) {
-  const { me, patch, scope = [] } = useApp()
-  const show = usePersonName()
-  const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
-  const typed = search.text.trim()
-  // Me first, then who has it now (both while they match what was typed), then the people Azure DevOps found.
-  const ours = [...(me ? [me] : []), ...(item.assignee ? [item.assignee] : [])].filter((p) => fits(typed, p.name, p.unique))
-  const all = [...ours, ...(found?.items ?? []).filter((p) => !ours.some((o) => o.unique.toLowerCase() === p.unique.toLowerCase()))]
-  const assign = (unique: string) => {
-    const to = unique === 'none' ? null : (all.find((p) => p.unique === unique) ?? null)
-    const was = item.assignee
-    if ((to?.id ?? null) === (was?.id ?? null)) return
-    patch(item.id, { assignee: to })
-    ado.assign(item, to).then(
-      () =>
-        undoable(to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : show(to)}` : `#${item.id} is unassigned`, async () => {
-          patch(item.id, { assignee: was })
-          await ado.assign(item, was)
-        }),
-      (error: unknown) => {
-        patch(item.id, { assignee: was })
-        const said = sayRefused(error)
-        toast.error(said.message, { description: said.description })
-      }
-    )
-  }
-  return (
-    <Picker
-      options={[
-        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${show(p)} (me)` : show(p), icon: <PersonMark person={p} /> })),
-        ...(fits(typed, 'Unassigned', 'No one') ? [{ value: 'none', label: 'Unassigned', icon: <PersonMark person={null} /> }] : [])
-      ]}
-      value={item.assignee ? [item.assignee.unique] : ['none']}
-      onChange={([v]) => v && assign(v)}
-      search={search}
-      error={error}
-      placeholder="Assign to…"
-    >
-      <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground text-sm">
-        <PersonMark person={item.assignee} />
-        <span className="max-w-48 truncate" title={item.assignee?.name}>
-          {item.assignee ? show(item.assignee) : 'Unassigned'}
-        </span>
-      </Button>
-    </Picker>
   )
 }
 
@@ -395,44 +400,15 @@ function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
   return it ? <ItemContextMenu item={it}>{row}</ItemContextMenu> : row
 }
 
-type Row = { name: string; value: ReactNode }
-
-/** The fields that hold a value, label on the left, then the links and the development. Dates are one quiet line at the bottom. */
-function Panel({ item }: { item: ItemDetail }) {
-  const navigate = useNavigate()
-  const details = ([
-    item.effort !== undefined && { name: 'Effort', value: item.effort },
-    { name: 'Area', value: item.area },
-    { name: 'Iteration', value: item.iteration },
-    item.createdBy && { name: 'Created by', value: <Who person={item.createdBy} /> },
-    item.parentRef && {
-      name: 'Parent',
-      value: (
-        <button type="button" className="text-left hover:underline" onClick={() => item.parentRef && void navigate(itemPath(item.parentRef.id))}>
-          {item.parentRef.title ?? `#${item.parentRef.id}`}
-        </button>
-      )
-    },
-    ...item.fields.map((f) => ({ name: f.name, value: f.person ? <Who person={f.person} /> : f.value }))
-  ] as (Row | false | null | undefined)[]).filter((r): r is Row => !!r)
-
+/** The fields, then the tags and the development. Dates are one quiet line at the bottom. */
+function Panel({ write }: { write: Write }) {
+  const { item } = write
   return (
     <>
-      <PanelSection title="Details">
-        <Rows rows={details} />
-      </PanelSection>
+      <Details write={write} />
       <PanelSection title="Tags">
         <Tags item={item} />
       </PanelSection>
-      {item.related.length > 0 && (
-        <PanelSection title="Related">
-          <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
-            {item.related.map((r) => (
-              <Related key={`${r.label}${r.id}`} ref_={r} label={r.label} />
-            ))}
-          </div>
-        </PanelSection>
-      )}
       {item.dev.length > 0 && (
         <PanelSection title="Development">
           <Development links={item.dev} />
@@ -453,29 +429,6 @@ const PanelSection = ({ title, children }: { title: string; children: ReactNode 
     {children}
   </section>
 )
-
-function Rows({ rows }: { rows: Row[] }) {
-  return (
-    <dl className="flex flex-col text-sm">
-      {rows.map((r, i) => (
-        <div key={i} className="flex gap-3 py-1.5">
-          <dt className="w-26 shrink-0 wrap-break-word text-muted-foreground">{r.name}</dt>
-          <dd className="max-h-40 min-w-0 flex-1 overflow-y-auto wrap-anywhere whitespace-pre-line">{r.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function Who({ person }: { person: Person }) {
-  const show = usePersonName()
-  return (
-    <span className="inline-flex items-center gap-2" title={person.name}>
-      <PersonMark person={person} />
-      {show(person)}
-    </span>
-  )
-}
 
 /** The row that adds what was typed as a new tag. */
 const NEW_TAG = '\u0000new'
