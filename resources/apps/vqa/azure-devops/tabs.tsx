@@ -29,7 +29,7 @@ import {
   ToggleGroupItem
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
-import { AlignJustifyIcon, BellIcon, Settings2Icon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { AlignJustifyIcon, BellIcon, SlidersHorizontalIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { ado } from './data'
 import { canGroup, GROUPS, hasColumns, isDefault, lanesOf, sectionsOf } from './listing'
 import { attempt } from './parts'
@@ -219,7 +219,7 @@ function ColumnsMenu({ view }: { view: View }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="icon-sm" variant="ghost" aria-label="Columns" title="Columns">
-          <Settings2Icon />
+          <SlidersHorizontalIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
