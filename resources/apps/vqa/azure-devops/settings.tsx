@@ -3,9 +3,9 @@ import { Button, Field, FieldLabel, RadioGroup, RadioGroupItem, Skeleton, Status
 import { useEmbedded, useQuery, useStored } from '@renshi/app'
 import { CheckIcon, ChevronDownIcon, PlusIcon } from 'lucide-react'
 import { ado } from './data'
-import { NAME_STYLES, personName, type NameStyle } from './names'
-import { attempt, Picker, Trouble, useNameStyle } from './parts'
-import type { Scope } from './types'
+import { NAME_STYLES, type NameStyle } from './names'
+import { attempt, Picker, Trouble, useNameStyle, usePersonName } from './parts'
+import type { Person, Scope } from './types'
 
 /** With more projects than this, only the picked ones show, the others behind a search. */
 const FEW = 12
@@ -99,7 +99,7 @@ export function AdoSettings() {
           ))}
         </div>
       )}
-      <NamesCard me={me.name} />
+      <NamesCard me={me} />
       {!embedded && (
         <Button
           className="self-end"
@@ -140,18 +140,23 @@ function TeamRow({ scope, onChange }: { scope: Scope; onChange: (team: string) =
 }
 
 /** How people's names read everywhere in the app, each way shown on the user's own name. */
-function NamesCard({ me }: { me: string }) {
+function NamesCard({ me }: { me: Person }) {
   const [style, setStyle] = useNameStyle()
+  const theirs = usePersonName('provider')
+  const example: Record<NameStyle, string> = { provider: theirs(me), custom: me.name }
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
-      <h3 className="text-xs font-medium text-muted-foreground">People&apos;s names</h3>
-      <RadioGroup value={style} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-xs font-medium text-muted-foreground">People&apos;s names</h3>
+        <p className="text-xs text-muted-foreground">Azure DevOps keeps two for each person: their own, and the one its pages show, which may add their company.</p>
+      </div>
+      <RadioGroup value={style === 'custom' ? 'custom' : 'provider'} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
         {NAME_STYLES.map((s) => (
           <Field key={s.style} orientation="horizontal">
             <RadioGroupItem value={s.style} id={`names-${s.style}`} />
             <FieldLabel htmlFor={`names-${s.style}`} className="min-w-0 font-normal">
               {s.label}
-              <span className="truncate text-muted-foreground">{personName(me, s.style)}</span>
+              <span className="truncate text-muted-foreground">{example[s.style]}</span>
             </FieldLabel>
           </Field>
         ))}

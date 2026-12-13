@@ -442,8 +442,8 @@ export function workItems(client: Client) {
         if (QUIET.test(ref)) return []
         const def = known.get(ref)
         const plain = def?.type !== 'html'
-        const people = [change.oldValue, change.newValue].some((v) => v && typeof v === 'object' && toPerson(v))
-        return [{ id: u.id * 1000 + Object.keys(u.fields).indexOf(ref), who, at, field: def?.name ?? ref, ...(plain && { from: said(change.oldValue), to: said(change.newValue) }), ...(people && { people }) }]
+        const [from, to] = [change.oldValue, change.newValue].map((v) => (v && typeof v === 'object' ? toPerson(v) : null))
+        return [{ id: u.id * 1000 + Object.keys(u.fields).indexOf(ref), who, at, field: def?.name ?? ref, ...(plain && { from: said(change.oldValue), to: said(change.newValue) }), ...((from || to) && { persons: { from, to } }) }]
       })
     })
   }

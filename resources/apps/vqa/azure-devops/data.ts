@@ -103,7 +103,7 @@ async function peopleChoices(facet: Facet, query: Query, scope: Scope[], ask: Ch
   return {
     items: [
       ...(fits(text, 'Me', me.name, me.unique) ? [{ value: 'me', label: 'Me' }] : []),
-      ...found.items.filter((p) => p.unique !== me.unique).map((p) => ({ value: p.unique, label: p.name })),
+      ...found.items.filter((p) => p.unique !== me.unique).map((p) => ({ value: p.unique, label: p.name, person: p })),
       ...(facet === 'assignee' && fits(text, 'No one', 'Unassigned') ? [{ value: 'none', label: 'No one' }] : [])
     ],
     complete: found.complete

@@ -343,7 +343,7 @@ function Assignee({ item }: { item: ItemDetail }) {
     patch(item.id, { assignee: to })
     ado.assign(item, to).then(
       () =>
-        undoable(to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : show(to.name)}` : `#${item.id} is unassigned`, async () => {
+        undoable(to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : show(to)}` : `#${item.id} is unassigned`, async () => {
           patch(item.id, { assignee: was })
           await ado.assign(item, was)
         }),
@@ -357,7 +357,7 @@ function Assignee({ item }: { item: ItemDetail }) {
   return (
     <Picker
       options={[
-        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${show(p.name)} (me)` : show(p.name), icon: <PersonMark person={p} /> })),
+        ...all.map((p) => ({ value: p.unique, label: p.id === me?.id ? `${show(p)} (me)` : show(p), icon: <PersonMark person={p} /> })),
         ...(fits(typed, 'Unassigned', 'No one') ? [{ value: 'none', label: 'Unassigned', icon: <PersonMark person={null} /> }] : [])
       ]}
       value={item.assignee ? [item.assignee.unique] : ['none']}
@@ -369,7 +369,7 @@ function Assignee({ item }: { item: ItemDetail }) {
       <Button size="sm" variant="ghost" className="-ml-1 font-normal text-muted-foreground">
         <PersonMark person={item.assignee} />
         <span className="max-w-48 truncate" title={item.assignee?.name}>
-          {item.assignee ? show(item.assignee.name) : 'Unassigned'}
+          {item.assignee ? show(item.assignee) : 'Unassigned'}
         </span>
       </Button>
     </Picker>
@@ -475,7 +475,7 @@ function Who({ person }: { person: Person }) {
   return (
     <span className="inline-flex items-center gap-2" title={person.name}>
       <PersonMark person={person} />
-      {show(person.name)}
+      {show(person)}
     </span>
   )
 }

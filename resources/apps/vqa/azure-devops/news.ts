@@ -3,7 +3,7 @@ import type { drizzle } from 'drizzle-orm/node-sqlite'
 import { enc, type Client } from './client'
 import { htmlToText, itemKey, itemPath, shorten, workItemItem } from './items'
 import { memory, news, told } from './schema'
-import { personName, type NameStyle } from './names'
+import type { NameStyle } from './names'
 import { select } from './wiql'
 import { toPerson, type WorkItems } from './work-items'
 import type { Person, Scope, View, WorkItem } from './types'
@@ -28,6 +28,8 @@ interface Event {
   kind: Kind
   at: number
   text: string
+  /** Who did it: the text says it after their name. */
+  by?: Person | null
   comment?: number
 }
 
@@ -52,7 +54,7 @@ interface Place {
   views: Record<string, { question: string; ids: number[] }>
 }
 
-export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: WorkItems) {
+export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: WorkItems, ownNames: (ids: string[]) => Promise<Record<string, string>>) {
   const { get } = client
 
   async function place(): Promise<Place | undefined> {
@@ -68,11 +70,11 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
     return (await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/updates?$top=50&$skip=${skip}`)).value ?? []
   }
 
-  async function eventsOf(item: WorkItem, me: Person, since: number, mentioned: boolean, names: NameStyle): Promise<Event[]> {
+  async function eventsOf(item: WorkItem, me: Person, since: number, mentioned: boolean): Promise<Event[]> {
     const events: Event[] = []
     const tell = (kind: Kind, id: string, by: any, when: string | undefined, text: string, comment?: number) => {
       const at = Date.parse(when ?? '')
-      if (at > since && !isMe(by, me)) events.push({ id, itemId: item.id, kind, at, text: `${personName(toPerson(by)?.name ?? 'Someone', names)} ${text}`, ...(comment && { comment }) })
+      if (at > since && !isMe(by, me)) events.push({ id, itemId: item.id, kind, at, text, by: toPerson(by), ...(comment && { comment }) })
     }
     const mine = item.assignee?.id === me.id || item.createdBy?.id === me.id
     const mention = new RegExp(`data-vss-mention="version:2\\.0,${me.id.replace(/[^\w-]/g, '')}"`, 'i')
@@ -120,7 +122,7 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
       ])
       const loaded = await read.load([...new Set([...own, ...named])].slice(0, READ))
       for (const item of loaded) items.set(item.id, item)
-      events.push(...(await read.each(loaded, (i) => eventsOf(i, me, Math.max(since, after), named.includes(i.id), names))).flat())
+      events.push(...(await read.each(loaded, (i) => eventsOf(i, me, Math.max(since, after), named.includes(i.id)))).flat())
     }
 
     const holds: Place['views'] = {}
@@ -144,11 +146,14 @@ export function newsCheck(db: ReturnType<typeof drizzle>, client: Client, read: 
     const fresh = new Map<number, Event[]>()
     for (const e of events) if (!before.has(e.id)) fresh.set(e.itemId, [...(fresh.get(e.itemId) ?? []), e])
 
+    // Who did it, named as the settings say.
+    const theirs = names === 'custom' ? {} : await ownNames([...fresh.values()].flat().flatMap((e) => (e.by ? [e.by.id] : [])))
+    const said = (e: Event): Event => (e.by === undefined ? e : { ...e, text: `${e.by ? theirs[e.by.id] || e.by.name : 'Someone'} ${e.text}` })
     let detailed = 0
     for (const [itemId, happened] of fresh) {
       const item = items.get(itemId)
       if (!item) continue
-      const notification = await row(item, happened, detailed++ < DETAILED, me.org)
+      const notification = await row(item, happened.map(said), detailed++ < DETAILED, me.org)
       await db.insert(news).values({ itemId: String(itemId), at: notification.at, notification }).onConflictDoUpdate({ target: news.itemId, set: { at: notification.at, notification } })
       await db.insert(told).values(happened.map((e) => ({ event: e.id, at: now }))).onConflictDoNothing()
     }

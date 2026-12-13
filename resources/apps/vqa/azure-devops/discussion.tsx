@@ -135,7 +135,7 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
             {/* Its first line is the handle that drags it onto a chat, so its words can still be selected. */}
             <div className="flex h-5 cursor-grab items-center gap-2 text-sm" {...draggable(shared)}>
               <span className="truncate font-medium" title={comment.who?.name}>
-                {comment.who ? show(comment.who.name) : 'Someone'}
+                {comment.who ? show(comment.who) : 'Someone'}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {said(comment.at)}
@@ -195,7 +195,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
     const found = people?.find((x) => x.unique === unique)
     if (!found) return
     // Named as it reads here, in the box and in the comment.
-    const p = { ...found, name: show(found.name) }
+    const p = { ...found, name: show(found) }
     const space = draft.text && !/\s$/.test(draft.text) ? ' ' : ''
     keep({ text: `${draft.text}${space}@${p.name} `, mentioned: [...draft.mentioned.filter((m) => m.id !== p.id), p] })
     document.querySelector<HTMLTextAreaElement>('[data-comment-box]')?.focus()
@@ -239,7 +239,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
       )}
       <div className="flex items-center gap-2">
         <Picker
-          options={(people ?? []).map((p) => ({ value: p.unique, label: show(p.name) }))}
+          options={(people ?? []).map((p) => ({ value: p.unique, label: show(p) }))}
           value={[]}
           onChange={([unique]) => mention(unique)}
           search={search}
@@ -288,12 +288,13 @@ function History({ item }: { item: ItemDetail }) {
           <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
             <div className="flex items-center gap-2">
               <span className="truncate font-medium" title={group[0].who?.name}>
-                {group[0].who ? show(group[0].who.name) : 'Someone'}
+                {group[0].who ? show(group[0].who) : 'Someone'}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">{said(group[0].at)}</span>
             </div>
             {group.map((c) => {
-              const [from, to] = [c.from, c.to].map((v) => (v !== undefined && c.people ? show(v) : v))
+              const from = c.persons?.from ? show(c.persons.from) : c.from
+              const to = c.persons?.to ? show(c.persons.to) : c.to
               return (
                 <span key={c.id} className="wrap-break-word text-muted-foreground">
                   <span className="text-foreground">{c.field}</span>

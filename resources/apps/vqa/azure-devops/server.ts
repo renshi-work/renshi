@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { adoClient, NO_ORG } from './client'
 import { newsCheck } from './news'
 import type { NameStyle } from './names'
+import { ownNames } from './people'
 import { views as savedViews, workItemSessions } from './schema'
 import { workItems } from './work-items'
 import { AdoError, type Scope, type View } from './types'
@@ -83,7 +84,11 @@ export { notificationKinds } from './news'
 export const notificationQuick = ['start-session']
 
 const client = adoClient(fetch)
-const check = newsCheck(db, client, workItems(client))
+const names = ownNames(db, client)
+const check = newsCheck(db, client, workItems(client), names)
+
+/** People's own names by identity id (people.ts): those asked, or (none asked) every one kept. */
+export const peopleNames = (ids: string[]) => names(ids)
 
 /** What the settings page saved (useStored). Its table is there once a page saved something. */
 function stored<T>(name: string, initial: T): T {
@@ -95,5 +100,5 @@ function stored<T>(name: string, initial: T): T {
 export const background = {
   every: '1m',
   // The projects and teams the lists cover; how people's names read (parts.tsx, useNameStyle).
-  run: async () => notifications.sync(await check((await views()).filter((v) => v.notify), stored<Scope[]>('scope', []), stored<NameStyle>('names', 'short')))
+  run: async () => notifications.sync(await check((await views()).filter((v) => v.notify), stored<Scope[]>('scope', []), stored<NameStyle>('names', 'provider')))
 }

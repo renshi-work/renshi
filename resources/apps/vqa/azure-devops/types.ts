@@ -85,6 +85,8 @@ export type Filters = Partial<Record<Facet, string[]>>
 export interface Choice {
   value: string
   label: string
+  /** Assigned to, Created by: the person. */
+  person?: Person
   /** Quiet text at the end of the row ("6 days left", a project's name). */
   hint?: string
   tone?: Tone
@@ -233,8 +235,8 @@ export interface Change {
   field: string
   from?: string
   to?: string
-  /** `from` and `to` are people's names. */
-  people?: boolean
+  /** When `from` and `to` are people's: who they are. */
+  persons?: { from: Person | null; to: Person | null }
 }
 
 /** Anything that went wrong with Azure DevOps. `message` is the plain sentence, `said` Azure DevOps' own words. */

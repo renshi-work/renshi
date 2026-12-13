@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -23,11 +23,11 @@ import {
   PopoverTrigger,
   Spinner
 } from '@renshi/ui'
-import { currentProject, openAppSettings, useStored } from '@renshi/app'
+import { currentProject, openAppSettings, server, useStored } from '@renshi/app'
 import { format, isThisYear, isToday } from 'date-fns'
 import { BookmarkIcon, BugIcon, CircleUserIcon, ClipboardCheckIcon, CrownIcon, DiamondIcon, ListIcon, SearchIcon, SquareCheckIcon, TriangleAlertIcon, TrophyIcon, ZapIcon } from 'lucide-react'
 import { NOT_CONNECTED } from './client'
-import { initials, personName, type NameStyle } from './names'
+import { initials, type NameStyle } from './names'
 import type { Search } from './search'
 import { AdoError, toneOf, type ItemType, type Person, type State } from './types'
 
@@ -73,22 +73,66 @@ export const StateMark = ({ state, className }: { state: Pick<State, 'category'>
 /** The same for a choice of the filters, which only knows its tone. */
 export const ToneMark = ({ tone }: { tone: keyof typeof TONES }) => <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full border-2', TONES[tone])} />
 
-/** How people's names read, picked on the settings page: [style, set]. Without the company until then. */
-export const useNameStyle = () => useStored<NameStyle>('names', 'short')
+/** How people's names read, picked on the settings page: [style, set]. Their own name until then. */
+export const useNameStyle = () => useStored<NameStyle>('names', 'provider')
 
-/** A person's name as the settings say it should read. */
-export function usePersonName(): (name: string) => string {
-  const [style] = useNameStyle()
-  return (name) => personName(name, style)
+/** People's own names by identity id ('' for none), as server.ts keeps them (people.ts). */
+const own = new Map<string, string>()
+const listening = new Set<() => void>()
+const queued = new Set<string>()
+let waiting: ReturnType<typeof setTimeout> | undefined
+let kept: Promise<void> | undefined
+const told = (found: Record<string, string>, ids: string[] = Object.keys(found)) => {
+  for (const id of ids) own.set(id, found[id] ?? '')
+  for (const listen of listening) listen()
+}
+// Every name kept, once: the lists that come back at launch read right away.
+const readKept = () => (kept ??= (server.peopleNames([]) as Promise<Record<string, string>>).then(told, () => undefined))
+/** The names of the people on screen, asked together once rendering pauses. */
+function ask(id: string) {
+  if (own.has(id) || queued.has(id)) return
+  queued.add(id)
+  waiting ??= setTimeout(() => {
+    waiting = undefined
+    const ids = [...queued]
+    queued.clear()
+    void readKept()
+      .then(() => ids.filter((i) => !own.has(i)))
+      .then(async (left) => {
+        if (left.length) told(await (server.peopleNames(left) as Promise<Record<string, string>>), left)
+      })
+      // Out of reach: Azure DevOps' name stays.
+      .catch(() => told({}, ids))
+  }, 30)
+}
+
+/** A person's name as the settings say (or as `style` says). Their own name shows once Azure DevOps gave it. */
+export function usePersonName(style?: NameStyle): (person: Person) => string {
+  const [saved] = useNameStyle()
+  const theirs = (style ?? saved) !== 'custom'
+  const [, update] = useState(0)
+  useEffect(() => {
+    if (!theirs) return
+    const wake = () => update((n) => n + 1)
+    listening.add(wake)
+    void readKept()
+    return () => void listening.delete(wake)
+  }, [theirs])
+  return (person) => {
+    if (!theirs) return person.name
+    const name = own.get(person.id)
+    if (name === undefined) ask(person.id)
+    return name || person.name
+  }
 }
 
 export function PersonMark({ person, className }: { person: Person | null | undefined; className?: string }) {
   const show = usePersonName()
   if (!person) return <CircleUserIcon aria-label="Unassigned" className={cn('size-5 shrink-0 text-muted-foreground/60', className)} />
-  const name = show(person.name)
+  const name = show(person)
   return (
     <Avatar aria-label={name} className={cn('size-5 shrink-0', className)}>
-      <AvatarFallback className="text-xs font-medium tracking-tighter text-foreground">{initials(personName(name, 'short'))}</AvatarFallback>
+      <AvatarFallback className="text-xs font-medium tracking-tighter text-foreground">{initials(name)}</AvatarFallback>
     </Avatar>
   )
 }
