@@ -127,7 +127,7 @@ export function ItemPage() {
   })
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <AppToolbar>
         <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
           {from && index >= 0 && (
@@ -313,8 +313,8 @@ function Page({
 
   return (
     <div ref={measured} className="min-h-0 flex-1">
-      <div className={cn('flex h-full', wide ? 'flex-row overflow-hidden' : 'flex-col overflow-y-auto')}>
-        <div className={cn('min-w-0', wide ? 'flex-1 overflow-y-auto px-7 pt-5 pb-10' : 'p-4')}>
+      <div className={cn('flex h-full', wide ? 'flex-row overflow-hidden' : 'scrollbar-none flex-col overflow-y-auto')}>
+        <div className={cn('min-w-0', wide ? 'scrollbar-none flex-1 overflow-y-auto px-7 pt-5 pb-10' : 'p-4')}>
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {trouble}
             <header className="flex flex-col">
@@ -372,7 +372,7 @@ function Page({
             <Discussion key={item.id} item={item} first={comments} marked={marked} reload={reload} />
           </div>
         </div>
-        {wide && <aside className="flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-5 pb-7">{sidebar}</aside>}
+        {wide && <aside className="scrollbar-none flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-5 pb-7">{sidebar}</aside>}
       </div>
     </div>
   )

@@ -338,7 +338,7 @@
   }
 }
 
-/* A row that scrolls sideways without a scrollbar eating its height (the Artifacts strip, the workspace's fixed tabs). */
+/* Scrolls without a visible scrollbar: rows that scroll sideways (the Artifacts strip, the workspace's fixed tabs), the Azure DevOps work item page. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {
