@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { Button, cn, Spinner, toast } from '@renshi/ui'
 import { useEmbedded, useStored } from '@renshi/app'
+import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
-import { groupItems, indent, itemTree, narrowed, shortcutKey, type ItemGroup, type TreeRow } from './listing'
+import { ancestorsOf, groupItems, indent, narrowed, shortcutKey, treeLines, type ItemGroup, type TreeRow } from './listing'
 import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './parts'
-import { ItemRow, type RowEnd, type RowPlace } from './row'
+import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
 import { useApp, useOpenItem } from './shared'
 import type { Grouping, Page, Query, WorkItem } from './types'
 
@@ -22,11 +23,17 @@ export interface Section {
   place?: (item: WorkItem) => RowPlace
   /** In place of the rows when it has none. */
   empty?: ReactNode
-  /** A hierarchy: how deep each row is, and the parents the list lacks, heading the rows under them. */
-  tree?: { depth: (item: WorkItem) => number; above: (item: WorkItem) => ReactNode }
+  /**
+   * A hierarchy: how deep each row is, the parents the list lacks heading the rows under them (`end`: those last, all
+   * under them folded), and each row's chevron.
+   */
+  tree?: { depth: (item: WorkItem) => number; above: (item: WorkItem) => ReactNode; end?: ReactNode; fold: (item: WorkItem) => RowFold }
 }
 
-/** Rows under their headings. ↑ ↓ (j k) move, Enter opens, Shift+F10 or the menu key opens the row's menu. */
+/**
+ * Rows under their headings. ↑ ↓ (j k) move, Enter opens, Shift+F10 or the menu key opens the row's menu. In a
+ * hierarchy, → expands the row, ← collapses it, or goes up to its parent.
+ */
 export function ItemList({ name, sections, state, end = 'date', narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; narrow: boolean }) {
   const { focus, setFocus } = useApp()
   const embedded = useEmbedded()
@@ -42,7 +49,15 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
       else if (e.key === 'ArrowUp' || e.key === 'k') setFocus(ids[Math.max(at - 1, 0)])
       else if (e.key === 'Enter' && at >= 0) open(ids[at])
       else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && at >= 0) openMenuOf(ids[at])
-      else return
+      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && at >= 0) {
+        const section = sections.find((s) => s.items.some((i) => i.id === ids[at]))
+        const item = section?.items.find((i) => i.id === ids[at])
+        const fold = item && section?.tree?.fold(item)
+        if (!item || !section?.tree) return
+        if (e.key === 'ArrowRight') fold?.folded && fold.onFold()
+        else if (fold && !fold.folded) fold.onFold()
+        else if (item.parent !== undefined && ids.includes(item.parent)) setFocus(item.parent)
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -56,9 +71,10 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
       {s.items.map((i) => (
         <Fragment key={i.id}>
           {s.tree?.above(i)}
-          <ItemRow item={i} state={s.state ?? state} end={end} narrow={narrow} onOpen={() => open(i.id)} place={s.place?.(i)} depth={s.tree?.depth(i)} />
+          <ItemRow item={i} state={s.state ?? state} end={end} narrow={narrow} onOpen={() => open(i.id)} place={s.place?.(i)} depth={s.tree?.depth(i)} fold={s.tree?.fold(i)} />
         </Fragment>
       ))}
+      {s.tree?.end}
       {!s.items.length && s.empty}
       {s.foot && <div className="flex items-center gap-3 p-3 text-muted-foreground">{s.foot}</div>}
     </section>
@@ -81,63 +97,111 @@ export function useScrollToFocus(focus: number | undefined) {
 
 export const HeadFact = ({ children }: { children: ReactNode }) => <span className="truncate font-normal tabular-nums">{children}</span>
 
-/** A view's work items in groups (by state, parent, type or person), or (`none`) in one list. */
-export function GroupedList({ name, items, group, foot, narrow }: { name: string; items: WorkItem[]; group: Grouping; foot?: ReactNode; narrow: boolean }) {
-  const parentOf = useParents(group === 'parent' ? items : [])
+/**
+ * A view's work items in groups (by state, type or person), or (`none`) in one list; with `hierarchy`, each group's rows
+ * under their parents, the ancestors it lacks as headings. Each group, and each row of a tree with rows under it, folds
+ * (kept per view and grouping).
+ */
+export function GroupedList({ view, name, items, group, hierarchy, foot, narrow }: { view: string; name: string; items: WorkItem[]; group: Exclude<Grouping, 'parent'>; hierarchy: boolean; foot?: ReactNode; narrow: boolean }) {
+  const parentOf = useParents(hierarchy ? items : [])
   const open = useOpenItem(name, [])
-  if (group === 'none') return <ItemList name={name} sections={[{ id: 'all', items, foot }]} state narrow={narrow} />
-  if (group === 'parent') {
-    const trees = itemTree(items, parentOf)
-    const sections = trees.map((t, n): Section => {
-      const depths = new Map<number, number>()
-      const heads = new Map<number, TreeRow[]>()
-      let waiting: TreeRow[] = []
-      for (const row of t.rows) {
-        if (!row.item) {
-          waiting.push(row)
-          continue
-        }
-        depths.set(row.id, row.depth)
-        if (waiting.length) heads.set(row.id, waiting)
-        waiting = []
+  // Only what is folded is kept: unfolded is the default.
+  const [folds, setFolds] = useStored<Record<string, boolean>>('folds', {})
+  const foldOf = (id: string): NonNullable<RowFold> => {
+    const key = `${view}:list:${group}:${id}`
+    const folded = !!folds[key]
+    return {
+      folded,
+      onFold: () => {
+        const next = { ...folds }
+        if (folded) delete next[key]
+        else next[key] = true
+        setFolds(next)
       }
-      return {
-        id: String(t.root),
-        head: (
-          <>
-            <GroupLabel group={{ key: String(t.root), items: [], parent: t.root }} parentOf={parentOf} onOpen={open} />
-            <HeadFact>{t.count}</HeadFact>
-          </>
-        ),
-        items: t.rows.flatMap((r) => r.item ?? []),
-        foot: n === trees.length - 1 && foot,
-        tree: {
-          depth: (item) => depths.get(item.id) ?? 0,
-          above: (item) =>
-            heads.get(item.id)?.map((row) => (
-              <div key={row.id} className="flex h-8 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/40 pr-3 text-xs font-medium whitespace-nowrap text-muted-foreground" style={{ paddingInlineStart: indent(row.depth) }}>
-                <GroupLabel group={{ key: String(row.id), items: [], parent: row.id }} parentOf={parentOf} onOpen={open} />
-                <HeadFact>{row.count}</HeadFact>
-              </div>
-            ))
-        }
-      }
-    })
-    return <ItemList name={name} sections={sections} state narrow={narrow} />
+    }
   }
-  const groups = groupItems(items, group)
-  const sections = groups.map((g, n) => ({
-    id: g.key,
-    head: (
-      <>
-        <GroupLabel group={g} parentOf={parentOf} onOpen={open} />
-        <HeadFact>{g.items.length}</HeadFact>
-      </>
-    ),
-    items: g.items,
-    foot: n === groups.length - 1 && foot
-  }))
+
+  const label = (g: ItemGroup, count: number) => (
+    <>
+      <GroupLabel group={g} parentOf={parentOf} onOpen={open} />
+      <HeadFact>{count}</HeadFact>
+    </>
+  )
+  const asTree = (rows: TreeRow[], section: string): Pick<Section, 'items' | 'tree'> => {
+    const depths = new Map<number, number>()
+    const heads = new Map<number, TreeRow[]>()
+    const folding = new Map<number, RowFold>()
+    let waiting: TreeRow[] = []
+    // Below a folded row, until one as high as it.
+    let foldedAt = Infinity
+    for (const [n, row] of rows.entries()) {
+      if (row.depth > foldedAt) continue
+      foldedAt = Infinity
+      const fold = (rows[n + 1]?.depth ?? -1) > row.depth ? foldOf(`${section}:${row.id}`) : null
+      if (fold?.folded) foldedAt = row.depth
+      folding.set(row.id, fold)
+      if (!row.item) {
+        waiting.push(row)
+        continue
+      }
+      depths.set(row.id, row.depth)
+      if (waiting.length) heads.set(row.id, waiting)
+      waiting = []
+    }
+    const ghost = (row: TreeRow) => {
+      const fold = folding.get(row.id)
+      return (
+        <div key={row.id} className="flex h-8 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/40 pr-3 font-medium whitespace-nowrap text-muted-foreground" style={{ paddingInlineStart: indent(row.depth) }}>
+          {fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={parentOf(row.id)?.title ?? `work item ${row.id}`} /> : <FoldSpace />}
+          {label({ key: String(row.id), items: [], parent: row.id }, row.count)}
+        </div>
+      )
+    }
+    const shown = new Set(depths.keys())
+    return {
+      items: rows.flatMap((r) => (r.item && shown.has(r.id) ? r.item : [])),
+      tree: {
+        depth: (item) => depths.get(item.id) ?? 0,
+        above: (item) => heads.get(item.id)?.map(ghost),
+        end: waiting.length > 0 && waiting.map(ghost),
+        fold: (item) => folding.get(item.id) ?? null
+      }
+    }
+  }
+  /** A group: its heading folds it. */
+  const grouped = (id: string, head: ReactNode, content: () => Pick<Section, 'items' | 'tree'>): Section => {
+    const fold = foldOf(id)
+    return {
+      id,
+      head: (
+        <>
+          <FoldButton folded={fold.folded} onFold={fold.onFold} name="group" />
+          {head}
+        </>
+      ),
+      ...(fold.folded ? { items: [] } : content())
+    }
+  }
+
+  const sections: Section[] =
+    group === 'none'
+      ? [{ id: 'all', ...(hierarchy ? asTree(treeLines(items, parentOf), 'all') : { items }) }]
+      : groupItems(items, group).map((g) => grouped(g.key, label(g, g.items.length), () => (hierarchy ? asTree(treeLines(g.items, parentOf), g.key) : { items: g.items })))
+  const last = sections.at(-1)
+  if (last) last.foot = foot
   return <ItemList name={name} sections={sections} state={group !== 'state'} narrow={narrow} />
+}
+
+/** A work item's ancestors, the topmost first, each opening it: what a parent's group or lane is part of. */
+export function Ancestors({ id, parentOf, onOpen }: { id: number; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void }) {
+  return ancestorsOf(id, parentOf).map((a) => (
+    <Fragment key={a.id}>
+      <button type="button" title={`Open ${a.type.name} ${a.id}`} className="max-w-40 truncate rounded-sm font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onOpen(a.id)}>
+        {a.title}
+      </button>
+      <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
+    </Fragment>
+  ))
 }
 
 /** What a group's heading says: its state, its parent (whose title opens it), its type, or its person. */

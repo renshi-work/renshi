@@ -4,8 +4,8 @@ import { draggable, useStored } from '@renshi/app'
 import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
-import { COLUMNS, groupItems, itemTree, lanesOf, type ItemGroup } from './listing'
-import { GroupLabel, useParents, useScrollToFocus } from './list'
+import { COLUMNS, groupItems, inTreeOrder, lanesOf, type ItemGroup } from './listing'
+import { Ancestors, GroupLabel, useParents, useScrollToFocus } from './list'
 import { ItemContextMenu } from './menu'
 import { attempt, PersonMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
@@ -111,15 +111,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
           <ChevronRightIcon className={cn('transition-transform', !folding.folded && 'rotate-90')} />
         </Button>
       )}
-      {typeof lane.parent === 'number' &&
-        ancestorsOf(lane.parent, parentOf).map((a) => (
-          <Fragment key={a.id}>
-            <button type="button" title={`Open ${a.type.name} ${a.id}`} className="max-w-40 truncate rounded-sm font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => open(a.id)}>
-              {a.title}
-            </button>
-            <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
-          </Fragment>
-        ))}
+      {typeof lane.parent === 'number' && <Ancestors id={lane.parent} parentOf={parentOf} onOpen={open} />}
       <GroupLabel group={lane} parentOf={parentOf} onOpen={open} />
       <span className="font-normal tabular-nums">{lane.items.length}</span>
     </div>
@@ -245,25 +237,6 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
       </div>
     </div>
   )
-}
-
-/** A work item's ancestors, the topmost first, as far as they were read. */
-function ancestorsOf(id: number, parentOf: (id: number) => WorkItem | undefined): WorkItem[] {
-  const out: WorkItem[] = []
-  for (let up = parentOf(id)?.parent; up !== undefined && !out.some((a) => a.id === up) && up !== id; ) {
-    const found = parentOf(up)
-    if (!found) break
-    out.unshift(found)
-    up = found.parent
-  }
-  return out
-}
-
-/** Lanes by parent in the hierarchy's order: a sub-feature's lane after its feature's, those with no parent last. */
-function inTreeOrder(lanes: ItemGroup[], items: WorkItem[], parentOf: (id: number) => WorkItem | undefined): ItemGroup[] {
-  const order = itemTree(items, parentOf).flatMap((t) => [t.root, ...t.rows.map((r) => r.id)])
-  const at = (lane: ItemGroup) => (lane.parent === 'none' ? Infinity : order.indexOf(lane.parent!))
-  return [...lanes].sort((a, b) => at(a) - at(b))
 }
 
 /** A column's name and count, which fold it. */

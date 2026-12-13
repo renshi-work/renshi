@@ -126,6 +126,8 @@ export interface View extends Query {
   name: string
   layout: 'columns' | 'list'
   group: Grouping
+  /** A list's rows under their parents, at any depth, in whatever group (a board's lanes and the backlog: never). */
+  hierarchy: boolean
   /** Tells of work items that enter it. */
   notify: boolean
   position: number

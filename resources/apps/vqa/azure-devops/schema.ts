@@ -14,6 +14,8 @@ export const views = sqliteTable('views', {
   layout: text('layout').$type<'columns' | 'list'>().notNull(),
   /** The sections of the list, the lanes of the board. */
   group: text('group').$type<Grouping>().notNull().default('state'),
+  /** The list's rows under their parents. */
+  hierarchy: integer('hierarchy', { mode: 'boolean' }).notNull().default(false),
   notify: integer('notify', { mode: 'boolean' }).notNull(),
   position: integer('position').notNull()
 })

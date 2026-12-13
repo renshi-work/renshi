@@ -81,12 +81,17 @@ export const isDefault = (view: View) => ['mine', 'sprint', 'backlog', 'all'].in
 
 // ---- groups ----
 
-/** The choices of Group by. A board's columns are the states: there it groups in lanes, and State means none. */
+/**
+ * The choices of Group by. A board's columns are the states: there it groups in lanes, and State means none. Parent
+ * is a board's lanes only: a list shows its hierarchy instead (Show hierarchy), and there Parent means none.
+ */
 export const GROUPS: Record<Grouping, string> = { state: 'State', parent: 'Parent', type: 'Type', assignee: 'Assigned to', none: 'None' }
 /** The backlog is ranked, in its sprints: it groups nothing else. */
 export const canGroup = (view: View) => view.base !== 'backlog'
 /** What a board's lanes are: none when it groups by state. */
 export const lanesOf = (group: Grouping): Exclude<Grouping, 'state'> => (group === 'state' ? 'none' : group)
+/** What a list's sections are: none when it groups by parent (a board's lanes). */
+export const sectionsOf = (group: Grouping): Exclude<Grouping, 'parent'> => (group === 'parent' ? 'none' : group)
 
 // Work under way first: that is what a list is opened for.
 const TONE_ORDER: Tone[] = ['doing', 'todo', 'done']
@@ -106,7 +111,7 @@ export interface ItemGroup {
 }
 
 /** How far a row of a hierarchy is from the left, by its depth. */
-export const indent = (depth: number) => `${0.75 + depth * 1.25}rem`
+export const indent = (depth: number) => `${0.75 + depth * 1.75}rem`
 
 /** A line of a hierarchy: a work item of the list, or (no `item`) a parent the list lacks, heading what is under it. */
 export interface TreeRow {
@@ -159,6 +164,43 @@ export function itemTree(items: WorkItem[], parentOf: (id: number) => WorkItem |
     ...lacked.map((root) => ({ root, count: count.get(root)!, rows: rows(children.get(root), 0) })),
     ...(loose.length ? [{ root: 'none' as const, count: loose.reduce((sum, id) => sum + count.get(id)!, 0), rows: rows(loose, 0) }] : [])
   ]
+}
+
+/**
+ * One list's work items as the hierarchy, with no headings: each ancestor the list lacks is a line (no `item`) at the
+ * top, what is under it below. Each top in the order the list meets its work items, those with no parent among them.
+ */
+export function treeLines(items: WorkItem[], parentOf: (id: number) => WorkItem | undefined): TreeRow[] {
+  const at = new Map(items.map((i, n) => [i.id, n]))
+  const tops: TreeRow[][] = []
+  for (const t of itemTree(items, parentOf)) {
+    if (t.root !== 'none') tops.push([{ id: t.root, depth: 0, count: t.count }, ...t.rows.map((r) => ({ ...r, depth: r.depth + 1 }))])
+    else for (const r of t.rows) r.depth ? tops.at(-1)!.push(r) : tops.push([r])
+  }
+  const first = (rows: TreeRow[]) => Math.min(...rows.map((r) => at.get(r.id) ?? Infinity))
+  return tops
+    .map((rows) => ({ rows, first: first(rows) }))
+    .sort((a, b) => a.first - b.first)
+    .flatMap((t) => t.rows)
+}
+
+/** A work item's ancestors, the topmost first, as far as they were read. */
+export function ancestorsOf(id: number, parentOf: (id: number) => WorkItem | undefined): WorkItem[] {
+  const out: WorkItem[] = []
+  for (let up = parentOf(id)?.parent; up !== undefined && !out.some((a) => a.id === up) && up !== id; ) {
+    const found = parentOf(up)
+    if (!found) break
+    out.unshift(found)
+    up = found.parent
+  }
+  return out
+}
+
+/** Groups by parent in the hierarchy's order: a sub-feature's after its feature's, those with no parent last. */
+export function inTreeOrder(groups: ItemGroup[], items: WorkItem[], parentOf: (id: number) => WorkItem | undefined): ItemGroup[] {
+  const order = itemTree(items, parentOf).flatMap((t) => [t.root, ...t.rows.map((r) => r.id)])
+  const at = (group: ItemGroup) => (group.parent === 'none' ? Infinity : order.indexOf(group.parent!))
+  return [...groups].sort((a, b) => at(a) - at(b))
 }
 
 /**

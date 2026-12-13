@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { Badge, cn, Item, ItemActions, ItemContent, ItemTitle } from '@renshi/ui'
+import { Badge, Button, cn, Item, ItemActions, ItemContent, ItemTitle } from '@renshi/ui'
 import { draggable } from '@renshi/app'
 import { format } from 'date-fns'
+import { ChevronRightIcon } from 'lucide-react'
 import { workItemItem } from './items'
 import { ItemContextMenu, type Ranked } from './menu'
 import { PersonMark, StateMark, TypeMark } from './parts'
@@ -25,7 +26,29 @@ export interface RowPlace {
   onDrop?: () => void
 }
 
-/** `depth`: in a hierarchy, how far below the top it is (indented). */
+/** A row's or a heading's chevron: what is under it shown or folded. */
+export const FoldButton = ({ folded, onFold, name }: { folded: boolean; onFold: () => void; name: string }) => (
+  <Button
+    size="icon-xs"
+    variant="ghost"
+    className="size-5 shrink-0"
+    aria-label={`${folded ? 'Expand' : 'Collapse'} ${name}`}
+    aria-expanded={!folded}
+    onClick={(e) => {
+      e.stopPropagation()
+      onFold()
+    }}
+  >
+    <ChevronRightIcon className={cn('transition-transform', !folded && 'rotate-90')} />
+  </Button>
+)
+/** Where a fold button would be, on a row with nothing under it, so the rows of a tree line up. */
+export const FoldSpace = () => <span aria-hidden className="size-5 shrink-0" />
+
+/** In a hierarchy, what is under a row: shown or folded; `null`: nothing. */
+export type RowFold = { folded: boolean; onFold: () => void } | null
+
+/** `depth`: in a hierarchy, how far below the top it is (indented); `fold`: there, its chevron. */
 export function ItemRow({
   item,
   state,
@@ -33,7 +56,8 @@ export function ItemRow({
   narrow,
   onOpen,
   place = {},
-  depth
+  depth,
+  fold
 }: {
   item: WorkItem
   state?: boolean
@@ -42,6 +66,7 @@ export function ItemRow({
   onOpen: () => void
   place?: RowPlace
   depth?: number
+  fold?: RowFold
 }) {
   const { sessions, focus } = useApp()
   const focused = focus === item.id
@@ -70,6 +95,7 @@ export function ItemRow({
         onClick={onOpen}
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
+        {fold !== undefined && (fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={item.title} /> : <FoldSpace />)}
         <TypeMark type={item.type} />
         <span className="w-14 shrink-0 truncate font-mono text-muted-foreground tabular-nums">{item.id}</span>
         <ItemContent className="min-w-0">

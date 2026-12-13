@@ -12,6 +12,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -28,9 +29,9 @@ import {
   ToggleGroupItem
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
-import { AlignJustifyIcon, BellIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { AlignJustifyIcon, BellIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { ado } from './data'
-import { canGroup, GROUPS, hasColumns, isDefault, lanesOf } from './listing'
+import { canGroup, GROUPS, hasColumns, isDefault, lanesOf, sectionsOf } from './listing'
 import { attempt } from './parts'
 import { useApp } from './shared'
 import type { Grouping, SavedQuery, View } from './types'
@@ -162,14 +163,17 @@ export function ViewTabs({
 
 /**
  * Group by: the list's sections, or the board's lanes. The board's columns are the states, so there State is no lanes,
- * and picking None keeps the list's grouping by state.
+ * and picking None keeps the list's grouping by state. A list shows, or not, its rows under their parents, in whatever
+ * group, so Parent is the board's only (its cards cannot nest), and picking None in the list keeps the lanes by parent.
  */
 function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
   const { saveView } = useApp()
   const board = hasColumns(view) && view.layout === 'columns'
-  const value: Grouping = board ? lanesOf(view.group) : view.group
-  const choices = (Object.keys(GROUPS) as Grouping[]).filter((g) => (board ? g !== 'state' : true))
-  const pick = (g: Grouping) => saveView({ ...view, group: board && g === 'none' ? (view.group === 'none' ? 'none' : 'state') : g })
+  const value: Grouping = board ? lanesOf(view.group) : sectionsOf(view.group)
+  const choices = (Object.keys(GROUPS) as Grouping[]).filter((g) => g !== (board ? 'state' : 'parent'))
+  // None keeps what only the other layout shows: the list's states, the board's parents.
+  const kept = board ? (view.group === 'none' ? 'none' : 'state') : view.group === 'parent' && hasColumns(view) ? 'parent' : 'none'
+  const pick = (g: Grouping) => saveView({ ...view, group: g === 'none' ? kept : g })
   const label = board ? 'Lanes' : 'Group by'
   const shown = GROUPS[value]
   return (
@@ -178,6 +182,7 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
         <Button size="sm" variant="ghost" aria-label={narrow ? `${label}: ${shown}` : undefined} className="font-normal text-sm">
           {!narrow && <span className="text-muted-foreground">{label}</span>}
           {shown}
+          {!board && view.hierarchy && <ListTreeIcon aria-label="Hierarchy" className="text-muted-foreground" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
@@ -189,6 +194,14 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {!board && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem checked={view.hierarchy} onCheckedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
+              Show hierarchy
+            </DropdownMenuCheckboxItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

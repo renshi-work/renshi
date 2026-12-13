@@ -8,7 +8,7 @@ import { Board } from './board'
 import { ado } from './data'
 import { FilterBar, SprintBar } from './filter-bar'
 import { AllItems, GroupedList, LoadMore } from './list'
-import { hasColumns, isDefault, narrowed, queryKey, querySearch, readQuery } from './listing'
+import { hasColumns, isDefault, narrowed, queryKey, querySearch, readQuery, sectionsOf } from './listing'
 import { NewItemDialog } from './new-item'
 import { asAdoError, attempt, Trouble } from './parts'
 import { useItemSessions } from './sessions'
@@ -141,7 +141,7 @@ function useCounts(views: View[] | undefined, scope: Scope[] | undefined): Pick<
 
 /** Below it the tabs become a menu and the board one column (a session's workspace). */
 const NARROW = 640
-/** What a view in groups or columns loads before "Load more": groups need most of their work items. */
+/** What a view in groups, columns or a hierarchy loads before "Load more": each needs most of its work items. */
 const FULL = 200
 
 /** What a tab loaded, by what it lists, and the query it answers: while another one loads, this list stays. */
@@ -156,7 +156,7 @@ async function load(view: View, query: Query, scope: Scope[]): Promise<Loaded> {
   if (query.base === 'sprint') return { query, sprint: await ado.sprint(query, scope) }
   if (query.base === 'backlog') return { query, backlog: await ado.backlog(query, scope) }
   const page = await ado.search(query, scope)
-  while ((hasColumns(view) || view.group !== 'none') && page.next && page.items.length < FULL) {
+  while ((hasColumns(view) || sectionsOf(view.group) !== 'none' || view.hierarchy) && page.next && page.items.length < FULL) {
     const more = await ado.search(query, scope, page.next)
     page.items.push(...more.items)
     page.next = more.next
@@ -239,7 +239,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   }, [own, counts, view.id])
 
   const create = (made: Partial<View>) => {
-    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', notify: false, name: 'New view', ...made, id: crypto.randomUUID().slice(0, 8), position: views.length }
+    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, notify: false, name: 'New view', ...made, id: crypto.randomUUID().slice(0, 8), position: views.length }
     saveView(next)
     setNaming({ id: next.id, empty: !made.base })
     void navigate(viewPath(next), { replace: true })
@@ -273,8 +273,8 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     if (sprint && !sprint.sprints.length) return <NoSprint />
     if (!items.length) return <Nothing view={view} query={shown} onClear={clear} />
     if (columns) return <Board view={view.id} name={view.name} items={items} group={view.group} narrow={narrow} />
-    if (view.id === 'all' && view.group === 'none') return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts.all} foot={foot} narrow={narrow} />
-    return <GroupedList name={view.name} items={items} group={view.group} foot={foot} narrow={narrow} />
+    if (view.id === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts.all} foot={foot} narrow={narrow} />
+    return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} narrow={narrow} />
   }
 
   return (
@@ -315,7 +315,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           void navigate({ search: '' }, { replace: true })
           toast.success(`${view.name} saved`)
         }}
-        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: query.text, filters: query.filters, layout: view.layout, group: view.group })}
+        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: query.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy })}
       />
       {sprint && <SprintBar load={withMoves(sprint, patched)} narrow={narrow} />}
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
