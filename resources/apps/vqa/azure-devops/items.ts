@@ -1,4 +1,4 @@
-import type { Comment, ItemDetail, WorkItem } from './types'
+import type { Comment, ItemDetail, RichText, WorkItem } from './types'
 
 /** What the pages and server.ts hand to chats and sessions: no `@renshi/app` nor the pages' packages here. */
 
@@ -11,21 +11,29 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 /** Azure DevOps' HTML as plain text with markdown's lists and line breaks, for the agent and for notifications. */
 export function htmlToText(html: string | undefined): string {
   if (!html) return ''
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '\n- ')
-    .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, '[picture: $1]')
-    .replace(/<img[^>]*>/gi, '[picture]')
-    .replace(/<\/(p|div|h\d|tr|ul|ol|blockquote|pre)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (all, code: string) =>
-      code[0] === '#' ? String.fromCodePoint(code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1))) : (ENTITIES[code.toLowerCase()] ?? all)
-    )
+  return decodeEntities(
+    html
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '\n- ')
+      .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, '[picture: $1]')
+      .replace(/<img[^>]*>/gi, '[picture]')
+      .replace(/<\/(p|div|h\d|tr|ul|ol|blockquote|pre)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+  )
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
+
+/** A rich text field as plain text: Markdown as it is. */
+export const richToText = (text: RichText | undefined): string => (!text ? '' : 'html' in text ? htmlToText(text.html) : text.markdown.trim())
+
+/** `&quot;`, `&#39;` and the like as the characters they stand for. */
+export const decodeEntities = (text: string) =>
+  text.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (all, code: string) =>
+    code[0] === '#' ? String.fromCodePoint(code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1))) : (ENTITIES[code.toLowerCase()] ?? all)
+  )
 
 /** One line of it, at most `max` characters. */
 export function shorten(text: string, max: number): string {
@@ -58,9 +66,9 @@ export function workItemItem(item: WorkItem, detail?: ItemDetail, comments: Comm
   // What to check first, then the rest: the start of it is what the pill's card shows.
   const brief = detail?.brief
   const text = [
-    brief && section(brief.kind === 'criteria' ? 'Acceptance criteria' : 'Repro steps', htmlToText(brief.html)),
-    brief?.info && section('System info', htmlToText(brief.info)),
-    detail?.description && section('Description', htmlToText(detail.description)),
+    brief && section(brief.kind === 'criteria' ? 'Acceptance criteria' : 'Repro steps', richToText(brief.text)),
+    brief?.info && section('System info', richToText(brief.info)),
+    detail?.description && section('Description', richToText(detail.description)),
     section('Facts', facts.filter(Boolean).join('\n')),
     detail && section('Children', detail.children.map((c) => `- #${c.id} ${c.title ?? ''}`.trimEnd()).join('\n')),
     detail && section('Related', detail.related.map((r) => `- ${r.label} #${r.id} ${r.title ?? ''}`.trimEnd()).join('\n')),

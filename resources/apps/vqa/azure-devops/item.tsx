@@ -33,7 +33,7 @@ import {
 } from 'lucide-react'
 import { ado, fits, picture } from './data'
 import { Discussion } from './discussion'
-import { Html } from './html'
+import { Rich } from './html'
 import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
 import { ItemContextMenu, ItemMenuItems } from './menu'
@@ -291,16 +291,16 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
             </header>
             {brief && (
               <Section title={brief.kind === 'criteria' ? 'Acceptance criteria' : 'Repro steps'}>
-                {brief.html ? <Html html={brief.html} /> : <span className="text-sm text-muted-foreground">No repro steps</span>}
+                {brief.text ? <Rich text={brief.text} /> : <span className="text-sm text-muted-foreground">No repro steps</span>}
                 {brief.info && (
                   <div className="flex flex-col gap-1 pt-1">
                     <span className="text-muted-foreground">System info</span>
-                    <Html html={brief.info} />
+                    <Rich text={brief.info} />
                   </div>
                 )}
               </Section>
             )}
-            {(description || !brief) && <Section title="Description">{description ? <Html html={description} /> : <span className="text-sm text-muted-foreground">No description</span>}</Section>}
+            {(description || !brief) && <Section title="Description">{description ? <Rich text={description} /> : <span className="text-sm text-muted-foreground">No description</span>}</Section>}
             {attachments.length > 0 && (
               <Section title="Attachments">
                 <Attachments files={attachments} />

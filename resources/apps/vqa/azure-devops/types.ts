@@ -217,12 +217,13 @@ export interface FieldValue {
   value: string
   person?: Person
 }
+/** A rich text field: HTML, or Markdown where Azure DevOps' Markdown editor wrote it (`markdown.ts`). */
+export type RichText = { html: string } | { markdown: string }
 export interface ItemDetail extends WorkItem {
   url: string
-  /** HTML, as Azure DevOps keeps it. */
-  description?: string
-  /** What to check first: a bug's repro steps and system info, a story's acceptance criteria (HTML). */
-  brief?: { kind: 'steps' | 'criteria'; html: string; info?: string }
+  description?: RichText
+  /** What to check first: a bug's repro steps and system info, a story's acceptance criteria. */
+  brief?: { kind: 'steps' | 'criteria'; text?: RichText; info?: RichText }
   severity?: string
   /** Other fields that hold a value, under the process' labels. */
   fields: FieldValue[]
@@ -238,7 +239,7 @@ export interface Comment {
   who: Person | null
   at: string
   edited?: string
-  /** HTML. */
+  /** HTML (a Markdown comment as Azure DevOps draws it). */
   html: string
 }
 export interface Change {

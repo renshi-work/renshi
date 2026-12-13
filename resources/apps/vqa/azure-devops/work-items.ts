@@ -1,4 +1,5 @@
 import { enc, type Client, type Op } from './client'
+import { isMarkdown, mentionedIds, readMarkdown } from './markdown'
 import { both, descendants, either, filtered, isIn, isNotIn, parentsOf, says, select, under, value } from './wiql'
 import {
   AdoError,
@@ -16,6 +17,7 @@ import {
   type Person,
   type Planning,
   type Query,
+  type RichText,
   type SavedQuery,
   type Scope,
   type Sprint,
@@ -74,6 +76,9 @@ const ROW_FIELDS = [
   'Microsoft.VSTS.Common.Priority',
   ...EFFORT
 ]
+
+/** The rich text fields the item page shows: HTML, or Markdown where Azure DevOps' Markdown editor wrote them. */
+const RICH = ['System.Description', 'Microsoft.VSTS.TCM.ReproSteps', 'Microsoft.VSTS.Common.AcceptanceCriteria', 'Microsoft.VSTS.TCM.SystemInfo']
 
 /** Fields the item page shows apart, or that say nothing to a reader. */
 const SHOWN = new Set([
@@ -390,11 +395,18 @@ export function workItems(client: Client) {
     }
     const org = (await client.me()).org
     const bug = base.type.kind === 'bug'
-    const html = (ref: string) => (typeof f[ref] === 'string' && f[ref].trim() ? (f[ref] as string) : undefined)
-    const steps = html('Microsoft.VSTS.TCM.ReproSteps')
-    const criteria = html('Microsoft.VSTS.Common.AcceptanceCriteria')
-    const info = html('Microsoft.VSTS.TCM.SystemInfo')
-    const brief = bug && (steps || info) ? { kind: 'steps' as const, html: steps ?? '', ...(info && { info }) } : criteria ? { kind: 'criteria' as const, html: criteria } : undefined
+    const field = (ref: string) => (typeof f[ref] === 'string' && f[ref].trim() ? (f[ref] as string) : undefined)
+    const markdown = RICH.filter((ref) => field(ref) && isMarkdown(w.multilineFieldsFormat, ref))
+    const names = await mentionNames(markdown.flatMap((ref) => mentionedIds(field(ref) ?? '')))
+    const rich = (ref: string): RichText | undefined => {
+      const said = field(ref)
+      return said === undefined ? undefined : markdown.includes(ref) ? { markdown: readMarkdown(said, names) } : { html: said }
+    }
+    const steps = rich('Microsoft.VSTS.TCM.ReproSteps')
+    const criteria = rich('Microsoft.VSTS.Common.AcceptanceCriteria')
+    const info = rich('Microsoft.VSTS.TCM.SystemInfo')
+    const description = rich('System.Description')
+    const brief = bug && (steps || info) ? { kind: 'steps' as const, ...(steps && { text: steps }), ...(info && { info }) } : criteria ? { kind: 'criteria' as const, text: criteria } : undefined
 
     const shown: FieldValue[] = Object.entries<any>(f).flatMap(([ref, v]): FieldValue[] => {
       if (SHOWN.has(ref) || ref.startsWith('WEF_') || v === null || v === '' || v === undefined) return []
@@ -409,7 +421,7 @@ export function workItems(client: Client) {
     return {
       ...base,
       url: w._links?.html?.href ?? `https://dev.azure.com/${enc(org)}/${enc(base.project)}/_workitems/edit/${id}`,
-      ...(html('System.Description') && { description: html('System.Description') }),
+      ...(description && { description }),
       ...(brief && { brief }),
       ...(f['Microsoft.VSTS.Common.Severity'] && { severity: String(f['Microsoft.VSTS.Common.Severity']) }),
       fields: shown,
@@ -442,10 +454,13 @@ export function workItems(client: Client) {
   }
 
   async function comments(item: WorkItem, next?: string): Promise<{ comments: Comment[]; next?: string }> {
-    const page = await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/comments?$top=50&order=desc${next ? `&continuationToken=${enc(next)}` : ''}`, { version: COMMENTS })
+    // A Markdown comment comes as Azure DevOps draws it too (`renderedText`), its mentions as HTML's.
+    const page = await get(`/${enc(item.project)}/_apis/wit/workItems/${item.id}/comments?$top=50&order=desc&$expand=renderedText${next ? `&continuationToken=${enc(next)}` : ''}`, {
+      version: COMMENTS
+    })
     const list: any[] = page.comments ?? []
     return {
-      comments: list.filter((c) => !c.isDeleted).map((c) => ({ id: c.id, who: toPerson(c.createdBy), at: c.createdDate, ...(c.modifiedDate && c.modifiedDate !== c.createdDate && { edited: c.modifiedDate }), html: c.text ?? '' })),
+      comments: list.filter((c) => !c.isDeleted).map((c) => ({ id: c.id, who: toPerson(c.createdBy), at: c.createdDate, ...(c.modifiedDate && c.modifiedDate !== c.createdDate && { edited: c.modifiedDate }), html: (c.format === 'markdown' && c.renderedText) || c.text || '' })),
       ...(page.continuationToken && { next: String(page.continuationToken) })
     }
   }
@@ -499,6 +514,14 @@ export function workItems(client: Client) {
     const key = await memo(`id:${p.id}`, 60, () => get(`/_apis/graph/storagekeys/${enc(p.id.slice(GRAPH.length))}`, { host: 'vssps', version: '7.1-preview.1' }))
     if (!key?.value) throw new AdoError('missing', `Azure DevOps did not find ${p.name}`)
     return { ...p, id: String(key.value) }
+  }
+
+  /** The names of the people Markdown mentions (`@<id>`), by lower-case id; those not found are left out. */
+  async function mentionNames(ids: string[]): Promise<Map<string, string>> {
+    const asked = [...new Set(ids)]
+    if (!asked.length) return new Map()
+    const found: any[] = (await get(`/_apis/identities?identityIds=${asked.map(enc).join(',')}&queryMembership=None`, { host: 'vssps' }).catch(() => null))?.value ?? []
+    return new Map(found.filter((i) => i?.id && (i.customDisplayName || i.providerDisplayName)).map((i) => [String(i.id).toLowerCase(), String(i.customDisplayName || i.providerDisplayName)]))
   }
 
   /**
