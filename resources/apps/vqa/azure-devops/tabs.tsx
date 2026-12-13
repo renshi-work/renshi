@@ -25,11 +25,12 @@ import {
   TabsList,
   TabsTrigger,
   toast,
+  Toggle,
   ToggleGroup,
   ToggleGroupItem
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
-import { AlignJustifyIcon, BellIcon, SlidersHorizontalIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { AlignJustifyIcon, BellIcon, GroupIcon, SlidersHorizontalIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { ado } from './data'
 import { canGroup, GROUPS, hasColumns, isDefault, lanesOf, sectionsOf } from './listing'
 import { attempt } from './parts'
@@ -58,6 +59,7 @@ export function ViewTabs({
   extra?: ReactNode
 }) {
   const { views = [], saveView, orderViews, counts } = useApp()
+  const board = hasColumns(view) && view.layout === 'columns'
   const placed = usePlaced()
   const navigate = useNavigate()
   const [over, setOver] = useState<string>()
@@ -146,8 +148,13 @@ export function ViewTabs({
       {!narrow && <NewViewMenu onNew={onNew} />}
       <AppToolbarSpacer />
       {extra}
-      {canGroup(view) && <GroupMenu view={view} narrow={narrow} />}
-      {!(hasColumns(view) && view.layout === 'columns') && <ColumnsMenu view={view} />}
+      {canGroup(view) && !board && (
+        <Toggle size="sm" className="w-7 px-0" aria-label="Show hierarchy" title="Show hierarchy" pressed={view.hierarchy} onPressedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
+          <ListTreeIcon />
+        </Toggle>
+      )}
+      {canGroup(view) && <GroupMenu view={view} />}
+      {!board && <ColumnsMenu view={view} />}
       {hasColumns(view) && (
         <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
           <ToggleGroupItem value="list" aria-label="List">
@@ -165,9 +172,10 @@ export function ViewTabs({
 /**
  * Group by: the list's sections, or the board's lanes. The board's columns are the states, so there State is no lanes,
  * and picking None keeps the list's grouping by state. A list shows, or not, its rows under their parents, in whatever
- * group, so Parent is the board's only (its cards cannot nest), and picking None in the list keeps the lanes by parent.
+ * group (the toggle beside it), so Parent is the board's only (its cards cannot nest), and picking None in the list keeps
+ * the lanes by parent.
  */
-function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
+function GroupMenu({ view }: { view: View }) {
   const { saveView } = useApp()
   const board = hasColumns(view) && view.layout === 'columns'
   const value: Grouping = board ? lanesOf(view.group) : sectionsOf(view.group)
@@ -177,13 +185,14 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
   const pick = (g: Grouping) => saveView({ ...view, group: g === 'none' ? kept : g })
   const label = board ? 'Lanes' : 'Group by'
   const shown = GROUPS[value]
+  // Grouped, the button says by what (on a narrow page too: it is short); not, it is the icon alone.
+  const grouped = value !== 'none'
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label={narrow ? `${label}: ${shown}` : undefined} className="font-normal text-sm">
-          {!narrow && <span className="text-muted-foreground">{label}</span>}
-          {shown}
-          {!board && view.hierarchy && <ListTreeIcon aria-label="Hierarchy" className="text-muted-foreground" />}
+        <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} title={`${label}: ${shown}`} className="font-normal text-sm">
+          <GroupIcon data-icon={grouped ? 'inline-start' : undefined} />
+          {grouped && shown}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
@@ -195,14 +204,6 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        {!board && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={view.hierarchy} onCheckedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
-              Show hierarchy
-            </DropdownMenuCheckboxItem>
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
