@@ -23,7 +23,7 @@ import { useRefresh } from '@renshi/app'
 import { ListFilterIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
 import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, sprintDates, sprintLeft, valueName } from './listing'
-import { MoreRow, SearchEmpty, ToneMark, usePersonName } from './parts'
+import { MoreRow, SearchEmpty, ToneMark, TypeMark, usePersonName } from './parts'
 import { useSearch } from './search'
 import { useApp } from './shared'
 import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope, Sprint, SprintLoad, Tone } from './types'
@@ -217,7 +217,7 @@ function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Quer
     <Command shouldFilter={!searched} className="h-auto min-w-0 flex-1" filter={tree ? inTree : undefined}>
       {/* Short lists only need its arrow keys. */}
       <div className={cn(!searched && !(choices && choices.length > LONG) && 'sr-only')}>
-        <CommandInput autoFocus placeholder={searched ? `Search ${FACETS[facet].toLowerCase()}` : FACETS[facet]} value={typed} onValueChange={search.setText} />
+        <CommandInput autoFocus placeholder={facet === 'parent' ? 'Search titles or type an ID' : searched ? `Search ${FACETS[facet].toLowerCase()}` : FACETS[facet]} value={typed} onValueChange={search.setText} />
       </div>
       <CommandList className="max-h-72">
         {!shown && !error ? (
@@ -240,6 +240,7 @@ function Choices({ facet, query, picked, onToggle }: { facet: Facet; query: Quer
               >
                 <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
                 {c.tone && <ToneMark tone={c.tone} />}
+                {c.type && <TypeMark type={c.type} />}
                 {c.depth && typed ? (
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">{c.label}</span>

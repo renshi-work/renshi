@@ -1,9 +1,9 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { sprintLeft } from './listing'
-import { itemId, select } from './wiql'
+import { both, isIn, isNotIn, itemId, says, select } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
-import { AdoError, toneOf, type AdoData, type Category, type Choice, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
+import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
 
 /** Everything the pages ask Azure DevOps. */
 
@@ -38,8 +38,11 @@ function commentHtml(text: string, mentioned: Person[]): string {
   return `<div>${html.replace(/\r?\n/g, '<br>')}</div>`
 }
 
-/** Whether a loaded work item passes a list's filters and words: for saved queries, whose question is Azure DevOps'. */
-function passes(item: WorkItem, q: Query, me: Person): boolean {
+/**
+ * Whether a loaded work item passes a list's filters and words: for saved queries, whose question is Azure DevOps'.
+ * `family`: the ids under the parents picked.
+ */
+function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): boolean {
   const f = q.filters
   const person = (values: string[] | undefined, p: Person | null) =>
     !values?.length || values.some((v) => (v === 'me' ? p?.id === me.id || p?.unique === me.unique : v === 'none' ? !p : p?.unique === v))
@@ -48,6 +51,7 @@ function passes(item: WorkItem, q: Query, me: Person): boolean {
     (!f.project?.length || f.project.includes(item.project)) &&
     (!f.type?.length || f.type.includes(item.type.name)) &&
     (!f.state?.length || f.state.includes(item.state.name)) &&
+    (!f.parent?.length || family.has(item.id)) &&
     person(f.assignee, item.assignee) &&
     person(f.creator, item.createdBy) &&
     (!f.area?.length || f.area.some((a) => item.area === a || item.area.startsWith(`${a}\\`))) &&
@@ -120,6 +124,34 @@ async function searchTags(projects: string[], ask: ChoiceAsk): Promise<Found<str
   return { items: ask.all ? found : found.slice(0, SOME), complete: !!ask.all || found.length <= SOME, total: found.length }
 }
 
+/** Parents listed first: what holds the most. */
+const LEVELS: ItemType['kind'][] = ['epic', 'feature', 'story', 'issue']
+
+/**
+ * Parents. Nothing typed: the epics and features nobody finished, latest change first. Words: those, and stories, in
+ * any state but removed. An id: that work item, whatever its type.
+ */
+async function parentChoices(projects: string[], ask: ChoiceAsk): Promise<Found<Choice>> {
+  const typed = ask.text?.trim() ?? ''
+  const id = itemId(typed)
+  let found: number[]
+  if (id) found = [id]
+  else {
+    const kinds = LEVELS.slice(0, typed ? 4 : 2)
+    const types = (await read.each(projects, read.types)).flat().filter((t) => !t.disabled && kinds.includes(t.kind))
+    if (!types.length) return { items: [], complete: true }
+    const hidden = await read.doneStates(projects, !!typed)
+    const where = both(isIn('System.TeamProject', projects), isIn('System.WorkItemType', [...new Set(types.map((t) => t.name))]), hidden.length > 0 && isNotIn('System.State', hidden), says(typed))
+    found = await read.wiql(select(where), ask.all ? MOST : SOME + 1)
+  }
+  const items = (await read.load(found.slice(0, ask.all ? MOST : SOME))).sort((a, b) => LEVELS.indexOf(a.type.kind) - LEVELS.indexOf(b.type.kind))
+  const many = projects.length > 1
+  return {
+    items: items.map((i) => ({ value: String(i.id), label: i.title || `#${i.id}`, hint: many ? `${i.project} ${i.id}` : String(i.id), type: i.type })),
+    complete: !!ask.all || found.length <= SOME
+  }
+}
+
 export const ado: AdoData = {
   me: () => client.me(),
 
@@ -159,6 +191,7 @@ export const ado: AdoData = {
       )
     }
     if (facet === 'assignee' || facet === 'creator') return peopleChoices(facet, query, scope, ask)
+    if (facet === 'parent') return parentChoices(projects, ask)
     if (facet === 'area') {
       const trees = await read.each(projects, (p) => get(`/${enc(p)}/_apis/wit/classificationnodes/Areas?$depth=4`).catch(() => null))
       return whole(
@@ -211,9 +244,8 @@ export const ado: AdoData = {
     if (id) return { items: await read.load([id]) }
     if (query.base === 'query') {
       if (!query.adoQuery) return { items: [] }
-      const found = (await read.savedQuery(query.adoQuery)).slice(0, WHOLE)
-      const me = await client.me()
-      return { items: (await read.load(found)).filter((i) => passes(i, query, me)) }
+      const [found, me, family] = await Promise.all([read.savedQuery(query.adoQuery), client.me(), read.familyOf(query)])
+      return { items: (await read.load(found.slice(0, WHOLE))).filter((i) => passes(i, query, me, new Set(family))) }
     }
     const where = await read.searchWiql(query, scope)
     if (!where) return { items: [] }

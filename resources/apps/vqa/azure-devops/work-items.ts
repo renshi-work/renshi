@@ -1,5 +1,5 @@
 import { enc, type Client, type Op } from './client'
-import { both, either, filtered, isIn, isNotIn, says, select, under, value } from './wiql'
+import { both, descendants, either, filtered, isIn, isNotIn, parentsOf, says, select, under, value } from './wiql'
 import {
   AdoError,
   type BacklogGroup,
@@ -288,38 +288,58 @@ export function workItems(client: Client) {
   const projectsOf = (q: Query, scope: Scope[]) => (q.filters.project?.length ? q.filters.project : scope.map((s) => s.project))
   const scopeOf = (q: Query, scope: Scope[]) => (q.filters.project?.length ? scope.filter((s) => q.filters.project!.includes(s.project)) : scope)
 
+  /**
+   * The work items under these, at every depth, these left out. Kept a minute: each list and its count ask it. The
+   * link query answers each link as a source and its target; the parents themselves come with no source.
+   */
+  const family = (parents: number[]) =>
+    memo(`family:${[...parents].sort((a, b) => a - b).join()}`, 1, async (): Promise<number[]> => {
+      if (!parents.length) return []
+      const found = await post(`/_apis/wit/wiql?$top=${MOST}`, { query: descendants(parents) })
+      return [...new Set<number>((found?.workItemRelations ?? []).flatMap((r: any) => (r.source && r.target ? [r.target.id] : [])))]
+    })
+  /**
+   * What a list's Parent filter stands for. `stable`: the parents' own ids, so the question a view asks (the background
+   * check's) stays the same when a child is added.
+   */
+  const familyOf = (q: Query, stable = false) => (stable ? Promise.resolve(parentsOf(q.filters)) : family(parentsOf(q.filters)))
+
   /** The current sprints' paths of the teams on screen: what `@current` stands for. */
   const currentPaths = async (scope: Scope[]) => (await each(scope, (s) => sprints(s).catch(() => []))).flat().filter((s) => s.timeFrame === 'current').map((s) => s.path)
 
   /** The WIQL of a list that is a search (bases `mine` and `all`), or undefined when it covers no project. */
-  async function searchWiql(q: Query, scope: Scope[]): Promise<string | undefined> {
+  async function searchWiql(q: Query, scope: Scope[], stable = false): Promise<string | undefined> {
     const projects = projectsOf(q, scope)
     if (!projects.length) return undefined
     const stated = !!q.filters.state?.length
-    const hidden = stated ? [] : await doneStates(projects, q.base !== 'mine')
+    const [hidden, current, kin] = await Promise.all([
+      stated ? [] : doneStates(projects, q.base !== 'mine'),
+      q.filters.iteration?.includes('@current') ? currentPaths(scope) : [],
+      familyOf(q, stable)
+    ])
     return both(
       isIn('System.TeamProject', projects),
       q.base === 'mine' && '[System.AssignedTo] = @Me',
       hidden.length > 0 && isNotIn('System.State', hidden),
-      filtered({ ...q.filters, project: undefined }, q.filters.iteration?.includes('@current') ? await currentPaths(scope) : []),
+      filtered({ ...q.filters, project: undefined }, current, kin),
       says(q.text)
     )
   }
 
   /** A team's current sprint and the question of its work items: `where` with the list's filters, `whole` without. */
-  async function sprintWiql(q: Query, s: Scope) {
+  async function sprintWiql(q: Query, s: Scope, stable = false) {
     const sprint = (await sprints(s)).find((x) => x.timeFrame === 'current')
     const picked = q.filters.iteration?.filter((v) => v !== '@current') ?? []
     if (!sprint || (picked.length && !picked.includes(sprint.path))) return undefined
-    const [areas, removed, { order }] = await Promise.all([teamAreas(s), doneStates([s.project], true), process(s.project)])
+    const [areas, removed, { order }, kin] = await Promise.all([teamAreas(s), doneStates([s.project], true), process(s.project), familyOf(q, stable)])
     const whole = both(`[System.TeamProject] = ${value(s.project)}`, `[System.IterationPath] = ${value(sprint.path)}`, areas.clause, removed.length > 0 && isNotIn('System.State', removed))
-    const where = both(whole, filtered({ ...q.filters, project: undefined, iteration: undefined }), says(q.text))
+    const where = both(whole, filtered({ ...q.filters, project: undefined, iteration: undefined }, [], kin), says(q.text))
     return { sprint, whole, where, order: `[${order}] ASC, [System.Id] ASC` }
   }
 
   /** A team's backlog: its requirements (and bugs, when the team tracks them so) nobody finished, in the team's order. */
-  async function backlogWiql(q: Query, s: Scope) {
-    const [settings, areas, plan, { order }, hidden] = await Promise.all([teamSettings(s), teamAreas(s), planning(s), process(s.project), doneStates([s.project])])
+  async function backlogWiql(q: Query, s: Scope, stable = false) {
+    const [settings, areas, plan, { order }, hidden, kin] = await Promise.all([teamSettings(s), teamAreas(s), planning(s), process(s.project), doneStates([s.project]), familyOf(q, stable)])
     const bugs = settings.bugsBehavior === 'asRequirements'
     const where = both(
       `[System.TeamProject] = ${value(s.project)}`,
@@ -327,24 +347,28 @@ export function workItems(client: Client) {
       hidden.length > 0 && isNotIn('System.State', hidden),
       areas.clause,
       under('System.IterationPath', [plan.backlog]),
-      filtered({ ...q.filters, project: undefined, iteration: undefined }),
+      filtered({ ...q.filters, project: undefined, iteration: undefined }, [], kin),
       says(q.text)
     )
     return { where, order: `[${order}] ASC, [System.Id] ASC` }
   }
 
-  /** The ids a view holds, as its tab would list them (the background check's question). */
+  /**
+   * The ids a view holds, as its tab would list them (the background check's question). The question names the parents
+   * picked, not what is under them: a child added since is news, not another question.
+   */
   async function viewIds(q: Query, scope: Scope[]): Promise<{ question: string; ids: number[] }> {
     if (q.base === 'query') return { question: JSON.stringify(q.adoQuery ?? null), ids: q.adoQuery ? await savedQuery(q.adoQuery) : [] }
     if (q.base === 'sprint' || q.base === 'backlog') {
       const asked = await each(scopeOf(q, scope), async (s) => {
-        const w = q.base === 'sprint' ? await sprintWiql(q, s) : await backlogWiql(q, s)
-        return w ? { question: w.where, ids: await wiql(select(w.where, w.order), MOST, s) } : { question: '', ids: [] }
+        const ask = (stable: boolean) => (q.base === 'sprint' ? sprintWiql(q, s, stable) : backlogWiql(q, s, stable))
+        const [w, said] = await Promise.all([ask(false), ask(true)])
+        return w && said ? { question: said.where, ids: await wiql(select(w.where, w.order), MOST, s) } : { question: '', ids: [] }
       })
       return { question: asked.map((a) => a.question).join('\n'), ids: asked.flatMap((a) => a.ids) }
     }
-    const where = await searchWiql(q, scope)
-    return { question: where ?? '', ids: where ? await wiql(select(where), MOST) : [] }
+    const [where, said] = await Promise.all([searchWiql(q, scope), searchWiql(q, scope, true)])
+    return { question: said ?? '', ids: where ? await wiql(select(where), MOST) : [] }
   }
 
   // ---- one work item ----
@@ -474,6 +498,8 @@ export function workItems(client: Client) {
     projectsOf,
     scopeOf,
     currentPaths,
+    family,
+    familyOf,
     searchWiql,
     sprintWiql,
     backlogWiql,

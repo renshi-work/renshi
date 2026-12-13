@@ -1,6 +1,6 @@
 Your team's Azure Boards work items, one click from a session.
 
-- What is assigned to you, the current sprint as a board, the team's backlog in its order, and every work item of your projects, each tab with its own filters, plus your saved queries.
+- What is assigned to you, the current sprint as a board, the team's backlog in its order, and every work item of your projects, each tab with its own filters (everything under a feature or an epic among them) and its own groups (by state, parent, type or person; lanes on a board), plus your saved queries.
 - A work item's page puts what to check first: a bug's steps to reproduce, a story's acceptance criteria. Then its fields, links, branches and pull requests, attachments, discussion and history.
 - Change a state, assign, comment and mention people, edit tags, move work between sprints, rank the backlog by dragging, and create work items, without leaving Renshi.
 - Start a session on any work item, or drag it into a chat. The sessions working on it show on its row.

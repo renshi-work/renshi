@@ -30,10 +30,10 @@ import {
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
 import { AlignJustifyIcon, BellIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { ado } from './data'
-import { hasColumns, isDefault } from './listing'
+import { canGroup, GROUPS, hasColumns, isDefault, lanesOf } from './listing'
 import { attempt } from './parts'
 import { useApp } from './shared'
-import type { SavedQuery, View } from './types'
+import type { Grouping, SavedQuery, View } from './types'
 
 const TAB_DRAG = 'application/x-ado-tab'
 export const viewPath = (view: { id: string }) => `/views/${view.id}`
@@ -145,6 +145,7 @@ export function ViewTabs({
       {!narrow && <NewViewMenu onNew={onNew} />}
       <AppToolbarSpacer />
       {extra}
+      {canGroup(view) && <GroupMenu view={view} narrow={narrow} />}
       {hasColumns(view) && (
         <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
           <ToggleGroupItem value="list" aria-label="List">
@@ -156,6 +157,40 @@ export function ViewTabs({
         </ToggleGroup>
       )}
     </AppToolbar>
+  )
+}
+
+/**
+ * Group by: the list's sections, or the board's lanes. The board's columns are the states, so there State is no lanes,
+ * and picking None keeps the list's grouping by state.
+ */
+function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
+  const { saveView } = useApp()
+  const board = hasColumns(view) && view.layout === 'columns'
+  const value: Grouping = board ? lanesOf(view.group) : view.group
+  const choices = (Object.keys(GROUPS) as Grouping[]).filter((g) => (board ? g !== 'state' : true))
+  const pick = (g: Grouping) => saveView({ ...view, group: board && g === 'none' ? (view.group === 'none' ? 'none' : 'state') : g })
+  const label = board ? 'Lanes' : 'Group by'
+  const shown = GROUPS[value]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="ghost" aria-label={narrow ? `${label}: ${shown}` : undefined} className="font-normal">
+          {!narrow && <span className="text-muted-foreground">{label}</span>}
+          {shown}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={(g) => pick(g as Grouping)}>
+          {choices.map((g) => (
+            <DropdownMenuRadioItem key={g} value={g}>
+              {GROUPS[g]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

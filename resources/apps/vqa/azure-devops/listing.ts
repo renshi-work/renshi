@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, format, isSameMonth } from 'date-fns'
-import { toneOf, type Choice, type Facet, type Filters, type Query, type Sprint, type State, type Tone, type View, type WorkItem } from './types'
+import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sprint, type State, type Tone, type View, type WorkItem } from './types'
 
 /**
  * A view is a tab: what it keeps is in the app's database (server.ts), what the user changed on it since is in its
@@ -14,6 +14,7 @@ export const FACETS: Record<Facet, string> = {
   project: 'Project',
   type: 'Type',
   state: 'State',
+  parent: 'Parent',
   assignee: 'Assigned to',
   area: 'Area',
   iteration: 'Iteration',
@@ -25,8 +26,8 @@ const FACET_KEYS = Object.keys(FACETS) as Facet[]
 /** The backlog is what nobody finished, the sprint tab one sprint: those would say nothing there. */
 export const facetsOf = (q: Query) => FACET_KEYS.filter((f) => !(q.base === 'backlog' && (f === 'iteration' || f === 'state')) && !(q.base === 'mine' && f === 'assignee'))
 
-/** Filters whose choices may be thousands (people, tags): searched in Azure DevOps as the user types, the first ones listed until Load all. */
-export const SEARCHED_FACETS: Facet[] = ['assignee', 'creator', 'tag']
+/** Filters whose choices may be thousands (parents, people, tags): searched in Azure DevOps as the user types, the first ones listed until Load all. */
+export const SEARCHED_FACETS: Facet[] = ['parent', 'assignee', 'creator', 'tag']
 
 export const activeFacets = (filters: Filters) => FACET_KEYS.filter((f) => filters[f]?.length)
 
@@ -69,6 +70,7 @@ export function valueName(facet: Facet, value: string, choices: Choice[] | undef
   if (isNamed(facet, value)) return WORDS[`${facet}:${value}`] ?? value
   // A path reads by its last part.
   if (facet === 'area' || facet === 'iteration') return choices?.find((c) => c.value === value)?.label.split('\\').pop() ?? value.split('\\').pop() ?? value
+  if (facet === 'parent') return choices?.find((c) => c.value === value)?.label ?? `#${value}`
   if (!choices) return value.split('@')[0]
   return choices.find((c) => c.value === value)?.label ?? value
 }
@@ -77,27 +79,117 @@ export function valueName(facet: Facet, value: string, choices: Choice[] | undef
 export const hasColumns = (view: View) => view.base !== 'backlog' && view.id !== 'all'
 export const isDefault = (view: View) => ['mine', 'sprint', 'backlog', 'all'].includes(view.id)
 
+// ---- groups ----
+
+/** The choices of Group by. A board's columns are the states: there it groups in lanes, and State means none. */
+export const GROUPS: Record<Grouping, string> = { state: 'State', parent: 'Parent', type: 'Type', assignee: 'Assigned to', none: 'None' }
+/** The backlog is ranked, in its sprints: it groups nothing else. */
+export const canGroup = (view: View) => view.base !== 'backlog'
+/** What a board's lanes are: none when it groups by state. */
+export const lanesOf = (group: Grouping): Exclude<Grouping, 'state'> => (group === 'state' ? 'none' : group)
+
 // Work under way first: that is what a list is opened for.
 const TONE_ORDER: Tone[] = ['doing', 'todo', 'done']
+const CATS = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
+// The biggest work first, as Azure DevOps' backlogs go: epics hold features, which hold stories.
+const KIND_ORDER: ItemType['kind'][] = ['epic', 'feature', 'story', 'issue', 'bug', 'task', 'test', 'other']
 
-export interface StateGroup {
-  state: State
+/** Work items with something in common: a state, a parent (`none`: none), a type, a person (`null`: no one). */
+export interface ItemGroup {
+  key: string
   items: WorkItem[]
+  state?: State
+  /** By parent: its id, or `none`. */
+  parent?: number | 'none'
+  type?: ItemType
+  person?: Person | null
 }
 
-/** The work items by state name (each process may have its own "Active"), work under way first. */
-export function listGroups(items: WorkItem[]): StateGroup[] {
-  const groups = new Map<string, StateGroup>()
-  for (const item of items) {
-    const group = groups.get(item.state.name) ?? { state: item.state, items: [] }
-    group.items.push(item)
-    groups.set(item.state.name, group)
+/** How far a row of a hierarchy is from the left, by its depth. */
+export const indent = (depth: number) => `${0.75 + depth * 1.25}rem`
+
+/** A line of a hierarchy: a work item of the list, or (no `item`) a parent the list lacks, heading what is under it. */
+export interface TreeRow {
+  id: number
+  /** 0 under the tree's heading. */
+  depth: number
+  item?: WorkItem
+  /** The list's work items under it, itself included. */
+  count: number
+}
+/** Everything under one ancestor the list lacks (`root`), or (`none`) the list's work items with no parent known, and theirs. */
+export interface Tree {
+  root: number | 'none'
+  count: number
+  rows: TreeRow[]
+}
+
+/**
+ * The list's work items as Azure DevOps' hierarchy: under its topmost known ancestor, each one below its parent, at
+ * whatever depth (features, sub-features, then stories). The parents the list lacks head what is under them. Each
+ * level in the order the list meets its work items; the trees with no parent last. `parentOf`: the parents read so far.
+ */
+export function itemTree(items: WorkItem[], parentOf: (id: number) => WorkItem | undefined): Tree[] {
+  const listed = new Map(items.map((i) => [i.id, i]))
+  const children = new Map<number | 'none', number[]>()
+  const first = new Map<number, number>()
+  const count = new Map<number, number>()
+  for (const [n, item] of items.entries()) {
+    // Up from the work item to the first ancestor whose parent is not known.
+    const path = new Set<number>()
+    for (let id: number | undefined = item.id; id !== undefined && !path.has(id); ) {
+      path.add(id)
+      if (!first.has(id)) {
+        const up = (listed.get(id) ?? parentOf(id))?.parent
+        const under = up !== undefined && !path.has(up) ? up : 'none'
+        children.set(under, [...(children.get(under) ?? []), id])
+      }
+      first.set(id, Math.min(first.get(id) ?? n, n))
+      count.set(id, (count.get(id) ?? 0) + 1)
+      id = (listed.get(id) ?? parentOf(id))?.parent
+    }
   }
-  const CATS = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
-  return [...groups.values()].sort(
-    (a, b) =>
-      TONE_ORDER.indexOf(toneOf(a.state.category)) - TONE_ORDER.indexOf(toneOf(b.state.category)) || CATS.indexOf(a.state.category) - CATS.indexOf(b.state.category) || a.state.name.localeCompare(b.state.name)
-  )
+  const byFirst = (ids: number[] = []) => [...ids].sort((a, b) => first.get(a)! - first.get(b)!)
+  const rows = (ids: number[] | undefined, depth: number): TreeRow[] =>
+    byFirst(ids).flatMap((id) => [{ id, depth, item: listed.get(id), count: count.get(id)! }, ...rows(children.get(id), depth + 1)])
+  const tops = byFirst(children.get('none'))
+  const lacked = tops.filter((id) => !listed.has(id))
+  const loose = tops.filter((id) => listed.has(id))
+  return [
+    ...lacked.map((root) => ({ root, count: count.get(root)!, rows: rows(children.get(root), 0) })),
+    ...(loose.length ? [{ root: 'none' as const, count: loose.reduce((sum, id) => sum + count.get(id)!, 0), rows: rows(loose, 0) }] : [])
+  ]
+}
+
+/**
+ * Work items in groups, each in the list's order. By state name (each process may have its own "Active"), work under
+ * way first; by parent, in the order the list meets them, those with none last; by type, epics first; by person,
+ * by name, no one last.
+ */
+export function groupItems(items: WorkItem[], by: Exclude<Grouping, 'none'>): ItemGroup[] {
+  const groups = new Map<string, ItemGroup>()
+  for (const item of items) {
+    const [key, group]: [string, Omit<ItemGroup, 'items' | 'key'>] =
+      by === 'state'
+        ? [item.state.name, { state: item.state }]
+        : by === 'parent'
+          ? [String(item.parent ?? 'none'), { parent: item.parent ?? 'none' }]
+          : by === 'type'
+            ? [item.type.name, { type: item.type }]
+            : [item.assignee?.unique ?? '', { person: item.assignee }]
+    const found = groups.get(key) ?? { key, items: [], ...group }
+    found.items.push(item)
+    groups.set(key, found)
+  }
+  const all = [...groups.values()]
+  if (by === 'state')
+    return all.sort(
+      (a, b) =>
+        TONE_ORDER.indexOf(toneOf(a.state!.category)) - TONE_ORDER.indexOf(toneOf(b.state!.category)) || CATS.indexOf(a.state!.category) - CATS.indexOf(b.state!.category) || a.state!.name.localeCompare(b.state!.name)
+    )
+  if (by === 'parent') return [...all.filter((g) => g.parent !== 'none'), ...all.filter((g) => g.parent === 'none')]
+  if (by === 'type') return all.sort((a, b) => KIND_ORDER.indexOf(a.type!.kind) - KIND_ORDER.indexOf(b.type!.kind) || a.type!.name.localeCompare(b.type!.name))
+  return all.sort((a, b) => Number(!a.person) - Number(!b.person) || (a.person?.name ?? '').localeCompare(b.person?.name ?? ''))
 }
 
 /** The board's columns: Azure DevOps' state categories, Resolved only when some state has it. */

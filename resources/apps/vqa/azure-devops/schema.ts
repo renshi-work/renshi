@@ -1,5 +1,5 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { Base, Filters } from './types'
+import type { Base, Filters, Grouping } from './types'
 
 /** The app's tabs. */
 export const views = sqliteTable('views', {
@@ -12,6 +12,8 @@ export const views = sqliteTable('views', {
   /** base `query`: the saved query's id and project. */
   adoQuery: text('ado_query', { mode: 'json' }).$type<{ id: string; project: string }>(),
   layout: text('layout').$type<'columns' | 'list'>().notNull(),
+  /** The sections of the list, the lanes of the board. */
+  group: text('group').$type<Grouping>().notNull().default('state'),
   notify: integer('notify', { mode: 'boolean' }).notNull(),
   position: integer('position').notNull()
 })

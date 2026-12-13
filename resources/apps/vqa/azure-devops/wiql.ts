@@ -33,13 +33,18 @@ const person = (field: string, values: string[] | undefined) =>
       )
     : undefined
 
-/** A list's filters. `current`: the current sprints' paths, what `@current` stands for (several teams, several sprints). */
-export function filtered(f: Filters, current: string[] = []): string {
+/**
+ * A list's filters. `current`: the current sprints' paths, what `@current` stands for (several teams, several sprints).
+ * `family`: the ids under the parents picked (`descendants`).
+ */
+export function filtered(f: Filters, current: string[] = [], family: number[] = []): string {
   const sprints = f.iteration?.flatMap((v) => (v === '@current' ? current : [v]))
   return both(
     !!f.project?.length && isIn('System.TeamProject', f.project),
     !!f.type?.length && isIn('System.WorkItemType', f.type),
     !!f.state?.length && isIn('System.State', f.state),
+    // A parent with no child matches nothing.
+    !!f.parent?.length && (family.length ? isIn('System.Id', family) : '[System.Id] < 0'),
     person('System.AssignedTo', f.assignee),
     person('System.CreatedBy', f.creator),
     !!f.area?.length && under('System.AreaPath', f.area),
@@ -48,6 +53,13 @@ export function filtered(f: Filters, current: string[] = []): string {
     !!f.tag?.length && either(...f.tag.map((t) => `[System.Tags] CONTAINS ${value(t)}`))
   )
 }
+
+/** The work items under these ones, children and theirs, down to the last: a tree query (which takes no ORDER BY). */
+export const descendants = (ids: number[]) =>
+  `SELECT [System.Id] FROM WorkItemLinks WHERE ([Source].[System.Id] IN (${ids.join(', ')})) AND ([System.Links.LinkType] = 'System.LinkTypes.Hierarchy-Forward') MODE (Recursive)`
+
+/** The parents a list's filter picks, by id. */
+export const parentsOf = (f: Filters) => (f.parent ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0)
 
 /** The words of a search, without the signs WIQL's full-text search would read as its own. */
 export const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []

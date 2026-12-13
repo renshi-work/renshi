@@ -76,10 +76,11 @@ export interface WorkItem {
 
 // ---- filters and views ----
 
-export type Facet = 'project' | 'type' | 'state' | 'assignee' | 'area' | 'iteration' | 'tag' | 'creator'
+export type Facet = 'project' | 'type' | 'state' | 'parent' | 'assignee' | 'area' | 'iteration' | 'tag' | 'creator'
 /**
- * Values by facet: project, type, state and tag = name; area and iteration = path (iteration also `@current`); assignee
- * and creator = unique name, `me`, or (assignee) `none`. An absent or empty facet filters nothing.
+ * Values by facet: project, type, state and tag = name; parent = a work item's id (what lists its children, theirs, and
+ * so on down, not itself); area and iteration = path (iteration also `@current`); assignee and creator = unique name,
+ * `me`, or (assignee) `none`. An absent or empty facet filters nothing.
  */
 export type Filters = Partial<Record<Facet, string[]>>
 export interface Choice {
@@ -90,6 +91,8 @@ export interface Choice {
   /** Quiet text at the end of the row ("6 days left", a project's name). */
   hint?: string
   tone?: Tone
+  /** A work item's (parent): its type's mark. */
+  type?: ItemType
   /** In a tree (areas): how deep. The row indents and reads by its last part; its value is the whole path, whose parents show under it while searching. */
   depth?: number
 }
@@ -114,11 +117,15 @@ export interface Query {
   /** base `query`: the saved query's id, and its project. */
   adoQuery?: { id: string; project: string }
 }
+/** What a list's sections are, or a board's lanes (its columns being the states): `none`, one list, no lanes. */
+export type Grouping = 'state' | 'parent' | 'type' | 'assignee' | 'none'
+
 /** A tab of the app. The four default ones have the ids `mine`, `sprint`, `backlog` and `all`, and cannot be deleted. */
 export interface View extends Query {
   id: string
   name: string
   layout: 'columns' | 'list'
+  group: Grouping
   /** Tells of work items that enter it. */
   notify: boolean
   position: number
@@ -289,7 +296,6 @@ export interface AdoData {
   people(project: string, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Person>>
   /** The tags used in a project: the first ones, those containing `ask.text`, or (`ask.all`) every one. */
   tags(project: string, ask?: ChoiceAsk): Promise<Found<string>>
-
   development(links: DevLink[]): Promise<Record<string, DevStatus>>
   savedQueries(scope: Scope[]): Promise<SavedQuery[]>
   planning(scope: Scope): Promise<Planning>

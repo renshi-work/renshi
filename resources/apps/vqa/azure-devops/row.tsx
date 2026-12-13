@@ -6,6 +6,7 @@ import { workItemItem } from './items'
 import { ItemContextMenu, type Ranked } from './menu'
 import { PersonMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
+import { indent } from './listing'
 import { useApp } from './shared'
 import type { WorkItem } from './types'
 
@@ -24,7 +25,24 @@ export interface RowPlace {
   onDrop?: () => void
 }
 
-export function ItemRow({ item, state, end, narrow, onOpen, place = {} }: { item: WorkItem; state?: boolean; end: RowEnd; narrow: boolean; onOpen: () => void; place?: RowPlace }) {
+/** `depth`: in a hierarchy, how far below the top it is (indented). */
+export function ItemRow({
+  item,
+  state,
+  end,
+  narrow,
+  onOpen,
+  place = {},
+  depth
+}: {
+  item: WorkItem
+  state?: boolean
+  end: RowEnd
+  narrow: boolean
+  onOpen: () => void
+  place?: RowPlace
+  depth?: number
+}) {
   const { sessions, focus } = useApp()
   const focused = focus === item.id
   // Dragged onto a chat's message box, the work item becomes an attachment there.
@@ -48,6 +66,7 @@ export function ItemRow({ item, state, end, narrow, onOpen, place = {} }: { item
           place.onDrop?.()
         }}
         className={cn('relative min-h-9 cursor-default flex-nowrap rounded-none border-b-border/60 px-3 py-1 hover:bg-muted/50', place.lifted && 'opacity-40')}
+        style={depth ? { paddingInlineStart: indent(depth) } : undefined}
         onClick={onOpen}
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
