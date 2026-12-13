@@ -57,7 +57,7 @@ const TYPES = { bug: BugIcon, story: BookmarkIcon, task: SquareCheckIcon, featur
 
 export function TypeMark({ type, className }: { type: ItemType; className?: string }) {
   const Icon = TYPES[type.kind]
-  return <Icon aria-label={type.name} className={cn('size-4 shrink-0 text-muted-foreground', type.kind === 'bug' && 'text-destructive', type.kind === 'issue' && 'text-warning', className)} />
+  return <Icon aria-label={type.name} className={cn('size-4 shrink-0 text-muted-foreground', className)} />
 }
 
 const TONES = {
