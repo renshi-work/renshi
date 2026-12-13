@@ -46,6 +46,7 @@ A page is a column: its `AppToolbar` (when it has controls), then its `ViewLayou
 - `StatusDot status="idle" | "running" | "waiting" | "error" | "off"`: a session's state (from `useLinkedSessions`).
 - `Progress value={0..100}`.
 - `MarkdownContent text`: a ticket's description in markdown.
+- `RichTextEditor value format="html" | "markdown" onChange onBlur placeholder imageSrc linkAttributes` (SDK 1.2): a ticket's description edited as formatted text, like Renshi's Notes; `onChange` gives the text back in the same format. `value` is read once (new `key` to start again). Save from `onChange` after a pause and on `onBlur`: no Save button.
 - `Separator orientation="horizontal" | "vertical"`.
 - `Collapsible open onOpenChange` + `CollapsibleTrigger asChild` + `CollapsibleContent`: a group that folds (put a `ChevronRightIcon` in the trigger, `rotate-90` when open).
 

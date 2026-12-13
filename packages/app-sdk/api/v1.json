@@ -1,5 +1,5 @@
 {
-  "sdk": "1.1.0",
+  "sdk": "1.2.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },
@@ -263,6 +263,7 @@
       "ResizableHandle",
       "ResizablePanel",
       "ResizablePanelGroup",
+      "RichTextEditor",
       "ScrollArea",
       "ScrollBar",
       "Select",

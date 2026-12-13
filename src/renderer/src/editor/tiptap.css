@@ -14,6 +14,18 @@
   line-height: 1.7;
   color: var(--foreground);
   caret-color: var(--foreground);
+  /* A field among others (an app's RichTextEditor): the page's own size, headings by weight only. */
+  &.note-compact {
+    font-size: inherit;
+    line-height: 1.6;
+    & h1,
+    & h2,
+    & h3 {
+      font-size: inherit;
+      margin-top: 0.8em;
+      margin-bottom: 0;
+    }
+  }
   & > * + * {
     margin-top: calc(var(--spacing) * 1);
   }

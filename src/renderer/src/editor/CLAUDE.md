@@ -1,6 +1,6 @@
 # The TipTap editor stack
 
-Core, entry `@/editor`; Notes and markdown artifacts both use it.
+Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`src/features/apps/frame/kit/`) use it.
 
 - `NoteEditor` is TipTap v3 (StarterKit + task list + table + placeholder; markdown mode for artifacts): markdown
   shortcuts, `NoteSlashMenu` (the "/" block menu; blocks and the `SlashCommand` suggestion extension in
@@ -15,4 +15,6 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   `NoteEditor`'s `imageSrc` (the file keeps `src` as written). Without a node for images, TipTap left their alt text
   loose in the document, which crashed it. `MarkdownParagraph` replaces StarterKit's paragraph in every mode; its one
   change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
+- HTML mode (an app's text) has `MarkdownImage` too, for `<img>`; `compact` drops the Notes tab's room below the
+  text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button; ⌘-click opens links.

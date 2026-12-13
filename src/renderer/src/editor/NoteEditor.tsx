@@ -19,16 +19,20 @@ import { cn } from '@/lib/utils'
 // Stable: the drag handle re-registers its plugin when this changes.
 const HANDLE_POSITION = { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(6)] }
 
-const placeholder = ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
-  if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
-  return editor.isEmpty ? 'Write anything, or press “/” for blocks…' : 'Press “/” for blocks'
-}
+/** What an empty block says: `empty`, when given, in an empty editor. */
+const placeholderOf =
+  (empty?: string) =>
+  ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
+    if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
+    return editor.isEmpty ? (empty ?? 'Write anything, or press “/” for blocks…') : 'Press “/” for blocks'
+  }
 
 /**
  * A Notion-like block editor: markdown shortcuts as you type (#, -, [], >, ```, **bold**…),
  * "/" to pick a block, a toolbar over selected text, and a handle beside each block to drag it
  * or add one under it. The Notes tab feeds it JSON; artifact documents feed it markdown
- * (`contentType: 'markdown'`, read back with `editor.getMarkdown()`) and add their own plugins.
+ * (`contentType: 'markdown'`, read back with `editor.getMarkdown()`) and add their own plugins; an app's
+ * `RichTextEditor` (features/apps) feeds it HTML or markdown, `compact` (as tall as its text).
  * Calls `onChange` after every edit the user makes; never for content set from outside.
  */
 export function NoteEditor({
@@ -38,13 +42,15 @@ export function NoteEditor({
   imageSrc,
   editable = true,
   autofocus = 'end',
+  placeholder,
+  compact,
   className,
   onChange,
   onComment,
   onReady
 }: {
   content: JSONContent | string | undefined
-  contentType?: 'json' | 'markdown'
+  contentType?: 'json' | 'markdown' | 'html'
   /** Extra TipTap extensions (decoration plugins…), read once when the editor is created. */
   extensions?: Extensions
   /** Where a markdown image loads from, by its `src` as written (relative paths need a base). */
@@ -52,6 +58,10 @@ export function NoteEditor({
   /** False while someone else writes the file: the text can still be selected and commented. */
   editable?: boolean
   autofocus?: boolean | 'start' | 'end'
+  /** What an empty editor says. */
+  placeholder?: string
+  /** As tall as its text, for a field among others (the Notes tab's leaves room below the last line). */
+  compact?: boolean
   className?: string
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
@@ -84,10 +94,11 @@ export function NoteEditor({
         TableRow,
         TableHeader,
         TableCell,
-        Placeholder.configure({ placeholder, includeChildren: true }),
+        Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle }),
         FindHighlights,
-        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
+        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } })] : []),
+        ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })]),
         ...(onComment
           ? [
               Extension.create({
@@ -111,7 +122,7 @@ export function NoteEditor({
       editable,
       autofocus,
       editorProps: {
-        attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
+        attributes: { class: cn('note-prose outline-none', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
         // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
@@ -188,7 +199,7 @@ export function NoteEditor({
           </div>
         </DragHandle>
       )}
-      <EditorContent editor={editor} className={cn('relative min-h-full', className)} />
+      <EditorContent editor={editor} className={cn('relative', !compact && 'min-h-full', className)} />
       <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>

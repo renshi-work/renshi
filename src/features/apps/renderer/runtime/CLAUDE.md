@@ -12,7 +12,8 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `satisfies` the interfaces, and `packages/app-sdk/api/v1.json` lists each module's runtime names. Tests
   (`surfaceProblems`, `app-modules.test.ts`, `build/sdk.test.ts`) hold Renshi's modules and the d.ts equal to it. A new
   name: add it there and in the d.ts, raise the minor. Dropping one needs a major and a new `api/v<major>.json`.
-- `@renshi/ui` = `app-kit.ts`: every component of `@renshi/design` plus MarkdownContent, StatusDot, cn, `toast`, `ViewLayout`
+- `@renshi/ui` = `app-kit.ts`: every component of `@renshi/design` plus MarkdownContent, RichTextEditor (SDK 1.2: `NoteEditor` on
+  the app's HTML or Markdown, TipTap loaded on first use), StatusDot, cn, `toast`, `ViewLayout`
   and `AppToolbar` (+ `AppToolbarSpacer`): the app's own optional row under Renshi's, never a back arrow or refresh (Renshi's
   row has them).
 - `@renshi/app` (and its POC name `@renshi/inbox`) = `frame/runtime/app-runtime.ts`: fetch through main, `useQuery`
