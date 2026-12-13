@@ -199,6 +199,8 @@ export interface RichTextEditorProps {
   linkAttributes?: string[]
   /** "@" opens a menu of the people `mentions.search` finds; picking one puts its mention where "@" was. Read once. */
   mentions?: RichTextMentions
+  /** false: no handle beside the hovered block (dragging it, + adding one below), for a box too narrow for it. */
+  blockHandle?: boolean
   /** The editor, once it shows: to put something where the caret is (a mention picked from a menu). */
   onReady?: (editor: RichTextEditorHandle) => void
   className?: string

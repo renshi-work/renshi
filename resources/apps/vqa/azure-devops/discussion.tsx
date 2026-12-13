@@ -280,6 +280,8 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
           placeholder="Add a comment"
           imageSrc={(src: string) => picture(src).catch(() => src)}
           mentions={mentions}
+          // The box's border is where the handle would sit.
+          blockHandle={false}
           onChange={keep}
         />
       </div>

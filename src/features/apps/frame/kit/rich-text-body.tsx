@@ -31,6 +31,7 @@ export default function RichTextBody({
   imageSrc,
   linkAttributes,
   mentions,
+  blockHandle,
   onReady,
   className
 }: Omit<RichTextEditorProps, 'imageSrc'> & { imageSrc: (src: string) => string }) {
@@ -51,6 +52,7 @@ export default function RichTextBody({
       autofocus={autoFocus ? 'end' : false}
       placeholder={placeholder}
       mentions={mentions}
+      blockHandle={blockHandle}
       compact
       className={className}
       onChange={(editor) => onChange(read(editor))}

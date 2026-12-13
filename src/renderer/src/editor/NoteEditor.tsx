@@ -49,6 +49,7 @@ export function NoteEditor({
   className,
   onChange,
   mentions,
+  blockHandle = true,
   onComment,
   onReady
 }: {
@@ -68,6 +69,8 @@ export function NoteEditor({
   className?: string
   /** "@" opens a menu of who `search` finds; outside markdown a mention is one piece (`selector`). Read once: given or not. */
   mentions?: NoteMentions
+  /** The handle beside the hovered block (drag it, + adds one below); false for a box too small for it. */
+  blockHandle?: boolean
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
@@ -186,7 +189,7 @@ export function NoteEditor({
 
   return (
     <>
-      {editable && (
+      {editable && blockHandle && (
         <DragHandle
           editor={editor}
           computePositionConfig={HANDLE_POSITION}
