@@ -289,8 +289,8 @@ function useWide(width: number) {
 }
 
 /**
- * Ordered for someone who must check the work: the title and the texts, the files, the children and the related work
- * items, then the discussion; the fields in the sidebar. Everything shown is edited in place (edit.tsx, fields.tsx).
+ * Ordered for someone who must check the work: the title and the texts, the files, the parent, the children and the
+ * related work items, then the discussion; the fields in the sidebar. Everything shown is edited in place (edit.tsx, fields.tsx).
  * One column when the pane is narrow, the fields under the title.
  */
 function Page({
@@ -351,6 +351,13 @@ function Page({
                 <Attachments files={item.attachments} />
               </Section>
             )}
+            {item.parentRef && (
+              <Section title="Parent">
+                <div className="flex flex-col overflow-hidden rounded-lg border">
+                  <Related ref_={item.parentRef} />
+                </div>
+              </Section>
+            )}
             {item.children.length > 0 && (
               <Section title="Children">
                 <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
@@ -378,7 +385,7 @@ function Page({
   )
 }
 
-/** A child or a related work item: its type, id, title, state and who has it. */
+/** The parent, a child or a related work item: its type, id, title, state and who has it. */
 function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
   const navigate = useNavigate()
   const it = ref_.item
