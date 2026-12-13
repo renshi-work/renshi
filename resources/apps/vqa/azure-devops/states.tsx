@@ -26,16 +26,18 @@ export function useLoaded<T>(load: () => Promise<T>, key: string, wanted = true)
 export const useStates = (item: WorkItem, wanted = true) => useLoaded(() => ado.states(item), `${item.project}:${item.type.name}`, wanted)
 
 /**
- * Changes a work item's state: at once on every page, then in Azure DevOps; Undo puts it back. A refusal (a rule of the
- * process: a field it needs, a state it does not allow from here) is said in Azure DevOps' words.
+ * Changes a work item's state: at once on every page, then in Azure DevOps; Undo puts it back (none when `quiet`: the
+ * item page's sidebar, where a change says nothing). A refusal (a rule of the process: a field it needs, a state it does
+ * not allow from here) is said in Azure DevOps' words.
  */
-export function useSetState() {
+export function useSetState(quiet = false) {
   const { patch } = useApp()
   return async (item: WorkItem, state: State) => {
     if (state.name === item.state.name) return
     patch(item.id, { state })
     try {
       await ado.setState(item, state.name)
+      if (quiet) return
       undoable(`#${item.id} is now ${state.name}`, async () => {
         patch(item.id, { state: item.state })
         await ado.setState(item, item.state.name)
@@ -51,10 +53,10 @@ export function useSetState() {
 const stop = (e: MouseEvent) => e.stopPropagation()
 
 /** The state, as a button: opens the states its type may take. `small`: on a card; `flat`: a value of the item page's sidebar. */
-export function StateButton({ item, small, flat }: { item: WorkItem; small?: boolean; flat?: boolean }) {
+export function StateButton({ item, small, flat = false }: { item: WorkItem; small?: boolean; flat?: boolean }) {
   const [open, setOpen] = useState(false)
   const states = useStates(item, open)
-  const set = useSetState()
+  const set = useSetState(flat)
   return (
     // What happens in the menu stays off the card around it (its click opens the work item).
     <span className="inline-flex max-w-full min-w-0" onClick={stop} onKeyDown={(e) => e.stopPropagation()}>

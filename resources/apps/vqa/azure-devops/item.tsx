@@ -41,7 +41,7 @@ import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
 import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
 import { useSearch } from './search'
-import { undoable, useApp } from './shared'
+import { useApp } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
 
 /** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
@@ -432,27 +432,20 @@ const NEW_TAG = '\u0000new'
 function Tags({ item }: { item: ItemDetail }) {
   const { patch } = useApp()
   const { found, error, search } = useSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
-  const set = (tags: string[], said: string) => {
+  const set = (tags: string[]) => {
     const was = item.tags
     patch(item.id, { tags })
-    ado.setTags(item, tags).then(
-      () =>
-        undoable(said, async () => {
-          patch(item.id, { tags: was })
-          await ado.setTags(item, was)
-        }),
-      (error: unknown) => {
-        patch(item.id, { tags: was })
-        const e = sayRefused(error)
-        toast.error(e.message, { description: e.description })
-      }
-    )
+    ado.setTags(item, tags).catch((error: unknown) => {
+      patch(item.id, { tags: was })
+      const e = sayRefused(error)
+      toast.error(e.message, { description: e.description })
+    })
   }
   const typed = search.text.trim().replace(/;/g, ',')
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
   const has = (tag: string) => item.tags.some((t) => same(t, tag))
   const add = (tag: string) => {
-    if (tag && !has(tag)) set([...item.tags, tag], `Tagged ${tag}`)
+    if (tag && !has(tag)) set([...item.tags, tag])
   }
   // The project's tag of that name first, whatever its case: "frontend" picks "Frontend" rather than adding another.
   const existing = (found?.items ?? []).filter((t) => !has(t)).sort((a, b) => Number(same(b, typed)) - Number(same(a, typed)))
@@ -467,12 +460,7 @@ function Tags({ item }: { item: ItemDetail }) {
             variant="ghost"
             aria-label={`Remove ${t}`}
             className="size-4"
-            onClick={() =>
-              set(
-                item.tags.filter((x) => x !== t),
-                `Removed ${t}`
-              )
-            }
+            onClick={() => set(item.tags.filter((x) => x !== t))}
           >
             <XIcon className="size-3" />
           </Button>

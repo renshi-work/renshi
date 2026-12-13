@@ -1,34 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, cn, RichTextEditor, toast } from '@renshi/ui'
+import { cn, RichTextEditor, toast } from '@renshi/ui'
 import { picture } from './data'
-import { asAdoError, sayRefused } from './parts'
-import type { AdoError, RichText } from './types'
+import { sayRefused } from './parts'
+import type { RichText } from './types'
 
 /**
  * Editing a work item in place, with no Save button: what is typed is saved a moment after the last key, and at once
- * when the field is left or the page goes (`useAutoSave`). Each field says whether it is saving, or why it could not.
+ * when the field is left or the page goes (`useAutoSave`). A save says nothing; one Azure DevOps refuses is said on a
+ * toast, with Try again.
  */
-
-export type Saving = { state: 'idle' | 'saving' | 'saved' } | { state: 'failed'; error: AdoError }
 
 /** How long typing pauses before what was typed is saved. */
 const PAUSE = 1000
-/** How long "Saved" stays. */
-const SAID = 2000
 
 /**
  * A draft of `value` that saves itself: `delay` after the last change, at once on `flush`, and when the field goes.
- * Saves go one after another. A failed one keeps the draft, says why, and `flush` tries it again. While the field is not
- * being edited (`setEditing`) and nothing waits to be saved, the draft follows `value` (a later revision of the work item).
+ * Saves go one after another. A failed one keeps the draft and says why on a toast, whose Try again (or the next `flush`)
+ * tries it again. While the field is not being edited (`setEditing`) and nothing waits to be saved, the draft follows
+ * `value` (a later revision of the work item).
  */
 export function useAutoSave(value: string, save: (value: string) => Promise<void>, delay = PAUSE) {
   const [draft, setDraft] = useState(value)
-  const [saving, setSaving] = useState<Saving>({ state: 'idle' })
   const pending = useRef<string | null>(null)
   const saved = useRef(value)
   const editing = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const said = useRef<ReturnType<typeof setTimeout>>(undefined)
   const queue = useRef(Promise.resolve())
   const latest = useRef(save)
   latest.current = save
@@ -39,27 +35,21 @@ export function useAutoSave(value: string, save: (value: string) => Promise<void
     setDraft(value)
   }, [value])
 
-  const flush = useCallback(() => {
+  const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current)
     const next = pending.current
     if (next === null) return queue.current
     pending.current = null
     queue.current = queue.current.then(async () => {
-      if (next === saved.current) return setSaving({ state: 'idle' })
-      clearTimeout(said.current)
-      setSaving({ state: 'saving' })
+      if (next === saved.current) return
       try {
         await latest.current(next)
         saved.current = next
-        if (pending.current !== null) return
-        setSaving({ state: 'saved' })
-        said.current = setTimeout(() => setSaving({ state: 'idle' }), SAID)
       } catch (error) {
         // What was typed since stays the draft; else this one, for the next try.
         pending.current ??= next
-        setSaving({ state: 'failed', error: asAdoError(error) })
         const e = sayRefused(error)
-        toast.error(e.message, { description: e.description })
+        toast.error(e.message, { description: e.description, action: { label: 'Try again', onClick: () => void flush() } })
       }
     })
     return queue.current
@@ -70,7 +60,6 @@ export function useAutoSave(value: string, save: (value: string) => Promise<void
 
   return {
     draft,
-    saving,
     flush,
     change: (next: string) => {
       setDraft(next)
@@ -82,20 +71,6 @@ export function useAutoSave(value: string, save: (value: string) => Promise<void
       editing.current = on
     }
   }
-}
-
-/** Where a field's save is: nothing while all is saved, then "Saved" a moment; Try again when Azure DevOps refused it. */
-export function SaveState({ saving, onRetry, className }: { saving: Saving; onRetry: () => void; className?: string }) {
-  if (saving.state === 'idle') return null
-  if (saving.state !== 'failed') return <span className={cn('shrink-0 text-muted-foreground', className)}>{saving.state === 'saving' ? 'Saving…' : 'Saved'}</span>
-  return (
-    <span className={cn('flex shrink-0 items-center gap-1 text-destructive', className)} title={[saving.error.message, ...saving.error.said].join(' ')}>
-      Not saved
-      <Button size="xs" variant="ghost" className="text-sm" onClick={onRetry}>
-        Try again
-      </Button>
-    </span>
-  )
 }
 
 /** What a text field looks like until it is hovered or edited: the words alone, aligned with the text around. */
@@ -136,7 +111,7 @@ export function InlineText({
   }
   return (
     // As wide as the text around, plus the room its border and padding take.
-    <div className="-mx-2 flex min-w-0 flex-col gap-0.5">
+    <div className="-mx-2 flex min-w-0 flex-col">
       <textarea
         aria-label={label}
         rows={1}
@@ -149,7 +124,6 @@ export function InlineText({
         onBlur={leave}
         onKeyDown={keys}
       />
-      <SaveState saving={auto.saving} onRetry={() => void auto.flush()} className="px-2" />
     </div>
   )
 }
@@ -177,10 +151,7 @@ export function RichField({
   const auto = useAutoSave(value, onSave)
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-h-6 items-center gap-2">
-        <h3 className="font-medium text-muted-foreground">{title}</h3>
-        <SaveState saving={auto.saving} onRetry={() => void auto.flush()} className="ml-auto" />
-      </div>
+      <h3 className="font-medium text-muted-foreground">{title}</h3>
       <RichTextEditor
         value={value}
         format={markdown ? 'markdown' : 'html'}

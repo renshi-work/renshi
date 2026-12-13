@@ -8,13 +8,13 @@ import { InlineText } from './edit'
 import { itemPath } from './items'
 import { Picker, PersonMark, sayRefused, TypeMark, usePersonName, when } from './parts'
 import { useSearch } from './search'
-import { undoable, useApp } from './shared'
+import { useApp } from './shared'
 import { StateButton, useLoaded } from './states'
 import { AdoError, type FieldInput, type FieldValue, type ItemDetail, type Person } from './types'
 
 /**
- * The item page's sidebar: the work item's fields, each edited where it reads. A pick from a menu is saved at once (a
- * toast offers Undo); typed text is saved by itself (edit.tsx).
+ * The item page's sidebar: the work item's fields, each edited where it reads. A pick from a menu is saved at once,
+ * typed text by itself (edit.tsx); neither says so, only a refusal is said, on a toast.
  */
 
 const PRIORITY = 'Microsoft.VSTS.Common.Priority'
@@ -57,15 +57,12 @@ export function useWrite(item: ItemDetail, reload: () => void) {
     apply,
     /** Fields by reference name (null empties one). */
     fields: (values: Record<string, FieldInput>, shown: Partial<ItemDetail>, markdown?: string[]): Change => ({ run: () => ado.update(item, values, markdown), shown }),
-    /** A pick from a menu: said on a toast with Undo; a refusal in Azure DevOps' words. */
-    pick: (said: string, change: Change, undo: Change) =>
-      void apply(change).then(
-        () => undoable(said, () => apply(undo)),
-        (error: unknown) => {
-          const e = sayRefused(error)
-          toast.error(e.message, { description: e.description })
-        }
-      )
+    /** A pick from a menu: shown at once and saved quietly; a refusal is said on a toast, in Azure DevOps' words. */
+    pick: (change: Change) =>
+      void apply(change).catch((error: unknown) => {
+        const e = sayRefused(error)
+        toast.error(e.message, { description: e.description })
+      })
   }
 }
 
@@ -85,7 +82,6 @@ type Row = { name: string; value: ReactNode }
 /** The fields, each label beside or above its value: state, who has it and the planning first, then the rest of what it holds. */
 export function Details({ write }: { write: Write }) {
   const { item } = write
-  const show = usePersonName()
   // A field emptied here keeps its row while the page is open: Azure DevOps leaves it out once it holds nothing.
   const seen = useRef(new Map<string, FieldValue>())
   for (const f of item.fields) seen.current.set(f.ref, f)
@@ -100,8 +96,7 @@ export function Details({ write }: { write: Write }) {
       options={options}
       onPick={(v) => {
         const to = v === null ? null : toValue(v)
-        const was = value === undefined ? null : toValue(value)
-        write.pick(v === null ? `${name} emptied` : `${name} is now ${v}`, write.fields({ [ref]: to }, shown(to)), write.fields({ [ref]: was }, shown(was)))
+        write.pick(write.fields({ [ref]: to }, shown(to)))
       }}
     />
   )
@@ -139,7 +134,7 @@ export function Details({ write }: { write: Write }) {
     item.createdBy && { name: 'Created by', value: <Who person={item.createdBy} /> },
     { name: 'Created', value: <When date={item.created} /> },
     { name: 'Updated', value: <When date={item.changed} /> },
-    ...others.map((f) => ({ name: f.name, value: <FieldEditor write={write} field={f} show={show} /> }))
+    ...others.map((f) => ({ name: f.name, value: <FieldEditor write={write} field={f} /> }))
   ] as (Row | false | null | undefined)[]).filter((r): r is Row => !!r)
 
   return (
@@ -156,7 +151,7 @@ export function Details({ write }: { write: Write }) {
 }
 
 /** One of the other fields, edited as its kind says. */
-function FieldEditor({ write, field: f, show }: { write: Write; field: FieldValue; show: (p: Person) => string }) {
+function FieldEditor({ write, field: f }: { write: Write; field: FieldValue }) {
   const { item } = write
   const allowed = item.allowed[f.ref]
   if (f.kind === 'readOnly') return <span className="wrap-anywhere whitespace-pre-line">{f.person ? <Who person={f.person} /> : f.value}</span>
@@ -168,9 +163,8 @@ function FieldEditor({ write, field: f, show }: { write: Write; field: FieldValu
         person={f.person ?? null}
         empty="No one"
         onPick={(to) => {
-          const was = f.person ?? null
-          const shown = (p: Person | null) => ({ fields: withField(item, f.ref, { person: p ?? undefined, value: p?.name ?? '', raw: p?.unique ?? '' }) })
-          write.pick(to ? `${f.name} is now ${show(to)}` : `${f.name} emptied`, write.fields({ [f.ref]: to?.unique ?? null }, shown(to)), write.fields({ [f.ref]: was?.unique ?? null }, shown(was)))
+          const shown = { fields: withField(item, f.ref, { person: to ?? undefined, value: to?.name ?? '', raw: to?.unique ?? '' }) }
+          write.pick(write.fields({ [f.ref]: to?.unique ?? null }, shown))
         }}
       />
     )
@@ -184,13 +178,7 @@ function FieldEditor({ write, field: f, show }: { write: Write; field: FieldValu
         name={f.name}
         value={current}
         options={options}
-        onPick={(v) =>
-          write.pick(
-            v === null ? `${f.name} emptied` : `${f.name} is now ${v}`,
-            write.fields({ [f.ref]: v === null ? null : toValue(v) }, shown(v)),
-            write.fields({ [f.ref]: current === undefined ? null : toValue(current) }, shown(current ?? null))
-          )
-        }
+        onPick={(v) => write.pick(write.fields({ [f.ref]: v === null ? null : toValue(v) }, shown(v)))}
       />
     )
   }
@@ -237,7 +225,7 @@ function DateValue({ write, field: f }: { write: Write; field: FieldValue }) {
   const pick = (to: Date | undefined) => {
     setOpen(false)
     const iso = to ? to.toISOString() : null
-    write.pick(to ? `${f.name} is now ${format(to, 'MMM d, yyyy')}` : `${f.name} emptied`, write.fields({ [f.ref]: iso }, shown(iso)), write.fields({ [f.ref]: f.raw || null }, shown(f.raw || null)))
+    write.pick(write.fields({ [f.ref]: iso }, shown(iso)))
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -263,18 +251,12 @@ function DateValue({ write, field: f }: { write: Write; field: FieldValue }) {
 /** Who has it: me first, then the project's people. */
 function Assignee({ write }: { write: Write }) {
   const { item } = write
-  const { me } = useApp()
-  const show = usePersonName()
   return (
     <PersonValue
       project={item.project}
       person={item.assignee}
       empty="Unassigned"
-      onPick={(to) => {
-        const was = item.assignee
-        const said = to ? `#${item.id} assigned to ${to.id === me?.id ? 'you' : show(to)}` : `#${item.id} is unassigned`
-        write.pick(said, { run: () => ado.assign(item, to), shown: { assignee: to } }, { run: () => ado.assign(item, was), shown: { assignee: was } })
-      }}
+      onPick={(to) => write.pick({ run: () => ado.assign(item, to), shown: { assignee: to } })}
     />
   )
 }
@@ -328,7 +310,7 @@ function PathValue({ write, kind }: { write: Write; kind: 'area' | 'iteration' }
       value={[value]}
       onOpen={() => setWanted(true)}
       error={paths?.error?.message ?? (!paths ? 'Loading…' : undefined)}
-      onChange={([to]) => to && to !== value && write.pick(`#${item.id} ${name.toLowerCase()} is now ${to}`, write.fields({ [ref]: to }, shown(to)), write.fields({ [ref]: value }, shown(value)))}
+      onChange={([to]) => to && to !== value && write.pick(write.fields({ [ref]: to }, shown(to)))}
       placeholder={`${name}…`}
     >
       <Button size="sm" variant="ghost" className={VALUE} title={value}>
@@ -354,7 +336,7 @@ function ParentValue({ write }: { write: Write }) {
     const id = v === NONE ? null : Number(v)
     if (id === (parent?.id ?? null)) return
     const title = found?.items.find((c) => c.value === v)?.label
-    write.pick(id ? `#${item.id} is now under #${id}` : `#${item.id} has no parent now`, to(id, title), to(parent?.id ?? null, parent?.title))
+    write.pick(to(id, title))
   }
   return (
     <div className="group/parent flex min-w-0 items-center gap-1">
