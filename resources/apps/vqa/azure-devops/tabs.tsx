@@ -29,12 +29,12 @@ import {
   ToggleGroupItem
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews } from '@renshi/app'
-import { AlignJustifyIcon, BellIcon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { AlignJustifyIcon, BellIcon, Settings2Icon, ChevronDownIcon, Columns3Icon, ListFilterIcon, ListTreeIcon, PanelLeftIcon, PanelRightIcon, PencilLineIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { ado } from './data'
 import { canGroup, GROUPS, hasColumns, isDefault, lanesOf, sectionsOf } from './listing'
 import { attempt } from './parts'
 import { useApp } from './shared'
-import type { Grouping, SavedQuery, View } from './types'
+import type { Column, Grouping, SavedQuery, View } from './types'
 
 const TAB_DRAG = 'application/x-ado-tab'
 export const viewPath = (view: { id: string }) => `/views/${view.id}`
@@ -147,6 +147,7 @@ export function ViewTabs({
       <AppToolbarSpacer />
       {extra}
       {canGroup(view) && <GroupMenu view={view} narrow={narrow} />}
+      {!(hasColumns(view) && view.layout === 'columns') && <ColumnsMenu view={view} narrow={narrow} />}
       {hasColumns(view) && (
         <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
           <ToggleGroupItem value="list" aria-label="List">
@@ -202,6 +203,33 @@ function GroupMenu({ view, narrow }: { view: View; narrow: boolean }) {
             </DropdownMenuCheckboxItem>
           </>
         )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
+
+/** The columns a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change. */
+function ColumnsMenu({ view, narrow }: { view: View; narrow: boolean }) {
+  const { saveView } = useApp()
+  const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
+  const show = (c: Column, shown: boolean) => saveView({ ...view, hidden: shown ? view.hidden.filter((h) => h !== c) : [...view.hidden, c] })
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="ghost" aria-label={narrow ? 'Columns' : undefined} className="font-normal text-sm">
+          <Settings2Icon data-icon={narrow ? undefined : 'inline-start'} />
+          {!narrow && 'Columns'}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuLabel className="text-sm">Columns</DropdownMenuLabel>
+        {offered.map((c) => (
+          <DropdownMenuCheckboxItem key={c} checked={!view.hidden.includes(c)} onCheckedChange={(shown) => show(c, shown)} onSelect={(e) => e.preventDefault()}>
+            {COLUMNS[c]}
+          </DropdownMenuCheckboxItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -239,7 +239,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   }, [own, counts, view.id])
 
   const create = (made: Partial<View>) => {
-    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, notify: false, name: 'New view', ...made, id: crypto.randomUUID().slice(0, 8), position: views.length }
+    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, name: 'New view', ...made, id: crypto.randomUUID().slice(0, 8), position: views.length }
     saveView(next)
     setNaming({ id: next.id, empty: !made.base })
     void navigate(viewPath(next), { replace: true })
@@ -265,7 +265,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   const content = () => {
     if (backlog)
       return backlog.some((g) => g.items.length) ? (
-        <Backlog name={view.name} query={shown} groups={backlog.map((g) => ({ ...g, items: g.items.map(patched) }))} onChange={(groups) => list.extend({ query, backlog: groups })} narrow={narrow} />
+        <Backlog name={view.name} query={shown} groups={backlog.map((g) => ({ ...g, items: g.items.map(patched) }))} onChange={(groups) => list.extend({ query, backlog: groups })} hidden={view.hidden} narrow={narrow} />
       ) : (
         <Nothing view={view} query={shown} onClear={clear} />
       )
@@ -273,8 +273,8 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     if (sprint && !sprint.sprints.length) return <NoSprint />
     if (!items.length) return <Nothing view={view} query={shown} onClear={clear} />
     if (columns) return <Board view={view.id} name={view.name} items={items} group={view.group} narrow={narrow} />
-    if (view.id === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts.all} foot={foot} narrow={narrow} />
-    return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} narrow={narrow} />
+    if (view.id === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts.all} foot={foot} hidden={view.hidden} narrow={narrow} />
+    return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} hidden={view.hidden} narrow={narrow} />
   }
 
   return (
@@ -315,7 +315,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           void navigate({ search: '' }, { replace: true })
           toast.success(`${view.name} saved`)
         }}
-        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: query.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy })}
+        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: query.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden })}
       />
       {sprint && <SprintBar load={withMoves(sprint, patched)} narrow={narrow} />}
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}

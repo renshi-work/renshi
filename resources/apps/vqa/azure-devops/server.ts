@@ -18,7 +18,7 @@ const DEFAULTS: View[] = [
   { id: 'sprint', name: 'Current sprint', base: 'sprint', layout: 'columns' },
   { id: 'backlog', name: 'Backlog', base: 'backlog', layout: 'list' },
   { id: 'all', name: 'All work items', base: 'all', layout: 'list', group: 'none' }
-].map((v, position) => ({ group: 'state', hierarchy: false, ...v, text: '', filters: {}, notify: false, position }) as View)
+].map((v, position) => ({ group: 'state', hierarchy: false, hidden: [], ...v, text: '', filters: {}, notify: false, position }) as View)
 
 export async function views(): Promise<View[]> {
   const read = () => db.select().from(savedViews).orderBy(savedViews.position)

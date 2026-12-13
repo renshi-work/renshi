@@ -9,7 +9,7 @@ import { PersonMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { indent } from './listing'
 import { useApp } from './shared'
-import type { WorkItem } from './types'
+import type { Column, WorkItem } from './types'
 
 /** What ends the rows of a list: each work item's last change, or its effort. */
 export type RowEnd = 'date' | 'effort'
@@ -48,11 +48,12 @@ export const FoldSpace = () => <span aria-hidden className="size-5 shrink-0" />
 /** In a hierarchy, what is under a row: shown or folded; `null`: nothing. */
 export type RowFold = { folded: boolean; onFold: () => void } | null
 
-/** `depth`: in a hierarchy, how far below the top it is (indented); `fold`: there, its chevron. */
+/** `hidden`: the columns the view leaves out; `depth`: in a hierarchy, how far below the top it is (indented); `fold`: there, its chevron. */
 export function ItemRow({
   item,
   state,
   end,
+  hidden = [],
   narrow,
   onOpen,
   place = {},
@@ -62,6 +63,7 @@ export function ItemRow({
   item: WorkItem
   state?: boolean
   end: RowEnd
+  hidden?: Column[]
   narrow: boolean
   onOpen: () => void
   place?: RowPlace
@@ -70,6 +72,7 @@ export function ItemRow({
 }) {
   const { sessions, focus } = useApp()
   const focused = focus === item.id
+  const shows = (c: Column) => !hidden.includes(c)
   // Dragged onto a chat's message box, the work item becomes an attachment there.
   const toChat = draggable(workItemItem(item))
   return (
@@ -102,25 +105,24 @@ export function ItemRow({
           <ItemTitle className="block w-full min-w-0 truncate font-normal">{item.title}</ItemTitle>
         </ItemContent>
         <ItemActions className="gap-2">
-          <SessionsMark linked={sessions.get(String(item.id))} small={narrow} />
+          {shows('sessions') && <SessionsMark linked={sessions.get(String(item.id))} small={narrow} />}
           {!narrow &&
+            shows('tags') &&
             item.tags.slice(0, 2).map((t) => (
               <Badge key={t} variant="outline" className="max-w-32 font-normal text-muted-foreground text-sm">
                 <span className="truncate">{t}</span>
               </Badge>
             ))}
-          {state && (
+          {state && shows('state') && (
             <span className="flex items-center gap-1.5 text-muted-foreground" aria-label={narrow ? item.state.name : undefined}>
               <StateMark state={item.state} />
               {!narrow && <span className="max-w-32 truncate">{item.state.name}</span>}
             </span>
           )}
-          <PersonMark person={item.assignee} />
-          {end === 'effort' ? (
-            <RowFact className="w-6">{item.effort ?? '–'}</RowFact>
-          ) : (
-            !narrow && <RowFact className="w-11">{format(new Date(item.changed), 'MMM d')}</RowFact>
-          )}
+          {shows('assignee') && <PersonMark person={item.assignee} />}
+          {end === 'effort'
+            ? shows('effort') && <RowFact className="w-6">{item.effort ?? '–'}</RowFact>
+            : !narrow && shows('changed') && <RowFact className="w-11">{format(new Date(item.changed), 'MMM d')}</RowFact>}
         </ItemActions>
       </Item>
     </ItemContextMenu>

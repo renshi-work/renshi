@@ -7,7 +7,7 @@ import { ancestorsOf, groupItems, indent, narrowed, shortcutKey, treeLines, type
 import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './parts'
 import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
 import { useApp, useOpenItem } from './shared'
-import type { Grouping, Page, Query, WorkItem } from './types'
+import type { Column, Grouping, Page, Query, WorkItem } from './types'
 
 /** A part of a list: a state, a sprint, what was opened lately. */
 export interface Section {
@@ -39,7 +39,7 @@ export interface TreeLine {
  * Rows under their headings. ↑ ↓ (j k) move, Enter opens, Shift+F10 or the menu key opens the row's menu. In a
  * hierarchy, → expands the row, ← collapses it, or goes up to its parent.
  */
-export function ItemList({ name, sections, state, end = 'date', narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; narrow: boolean }) {
+export function ItemList({ name, sections, state, end = 'date', hidden = [], narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; hidden?: Column[]; narrow: boolean }) {
   const { focus, setFocus } = useApp()
   const embedded = useEmbedded()
   // A parent the list lacks is a row like the others: the arrows reach it, Enter opens it.
@@ -76,7 +76,7 @@ export function ItemList({ name, sections, state, end = 'date', narrow }: { name
       {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
       {lines(s).map((l) =>
         l.item ? (
-          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} narrow={narrow} onOpen={() => open(l.id)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
+          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} hidden={hidden} narrow={narrow} onOpen={() => open(l.id)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
         ) : (
           <UnreadRow key={l.id} id={l.id} depth={l.depth ?? 0} fold={l.fold ?? null} />
         )
@@ -121,7 +121,7 @@ export const HeadFact = ({ children }: { children: ReactNode }) => <span classNa
  * under their parents, the ancestors it lacks as headings. Each group, and each row of a tree with rows under it, folds
  * (kept per view and grouping).
  */
-export function GroupedList({ view, name, items, group, hierarchy, foot, narrow }: { view: string; name: string; items: WorkItem[]; group: Exclude<Grouping, 'parent'>; hierarchy: boolean; foot?: ReactNode; narrow: boolean }) {
+export function GroupedList({ view, name, items, group, hierarchy, foot, hidden, narrow }: { view: string; name: string; items: WorkItem[]; group: Exclude<Grouping, 'parent'>; hierarchy: boolean; foot?: ReactNode; hidden: Column[]; narrow: boolean }) {
   const parentOf = useParents(hierarchy ? items : [])
   const open = useOpenItem(name, [])
   // Only what is folded is kept: unfolded is the default.
@@ -181,7 +181,7 @@ export function GroupedList({ view, name, items, group, hierarchy, foot, narrow 
       : groupItems(items, group).map((g) => grouped(g.key, label(g, g.items.length), () => (hierarchy ? asTree(treeLines(g.items, parentOf), g.key) : { items: g.items })))
   const last = sections.at(-1)
   if (last) last.foot = foot
-  return <ItemList name={name} sections={sections} state={group !== 'state'} narrow={narrow} />
+  return <ItemList name={name} sections={sections} state={group !== 'state'} hidden={hidden} narrow={narrow} />
 }
 
 /** A work item's ancestors, the topmost first, each opening it: what a parent's group or lane is part of. */
@@ -296,7 +296,7 @@ export function useParents(items: WorkItem[]): (id: number) => WorkItem | undefi
 }
 
 /** All work items: what was opened lately, then everything; or what a search finds. */
-export function AllItems({ name, query, page, total, foot, narrow }: { name: string; query: Query; page: Page; total?: number; foot?: ReactNode; narrow: boolean }) {
+export function AllItems({ name, query, page, total, foot, hidden, narrow }: { name: string; query: Query; page: Page; total?: number; foot?: ReactNode; hidden: Column[]; narrow: boolean }) {
   const { patched } = useApp()
   const plain = !narrowed(query) && !query.filters.project?.length
   const lately = useLately(plain).map(patched)
@@ -329,7 +329,7 @@ export function AllItems({ name, query, page, total, foot, narrow }: { name: str
           foot
         }
       ]
-  return <ItemList name={name} sections={sections} state narrow={narrow} />
+  return <ItemList name={name} sections={sections} state hidden={hidden} narrow={narrow} />
 }
 
 /** The work items opened last, four of them. */

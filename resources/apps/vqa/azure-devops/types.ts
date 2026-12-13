@@ -119,6 +119,8 @@ export interface Query {
 }
 /** What a list's sections are, or a board's lanes (its columns being the states): `none`, one list, no lanes. */
 export type Grouping = 'state' | 'parent' | 'type' | 'assignee' | 'none'
+/** What a list's rows show after the title: the sessions on it, its tags, state, assignee, last change or effort. */
+export type Column = 'sessions' | 'tags' | 'state' | 'assignee' | 'changed' | 'effort'
 
 /** A tab of the app. The four default ones have the ids `mine`, `sprint`, `backlog` and `all`, and cannot be deleted. */
 export interface View extends Query {
@@ -128,6 +130,8 @@ export interface View extends Query {
   group: Grouping
   /** A list's rows under their parents, at any depth, in whatever group (a board's lanes and the backlog: never). */
   hierarchy: boolean
+  /** The columns its list leaves out (so one Renshi adds later shows). */
+  hidden: Column[]
   /** Tells of work items that enter it. */
   notify: boolean
   position: number
