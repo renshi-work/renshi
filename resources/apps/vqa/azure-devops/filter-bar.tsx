@@ -34,7 +34,7 @@ const PAUSE = 350
 /** A list of choices longer than this gets a search. */
 const LONG = 10
 
-/** The one bar of every tab: search, the filters as chips, and Save once something changed. */
+/** The one bar of every tab: search, the filters as chips, and Save once a filter changed (a search alone is not saved). */
 export function FilterBar({
   query,
   changed,
@@ -100,7 +100,7 @@ export function FilterBar({
   }
   const name = () => {
     const said = active.filter((f) => f !== 'project').flatMap((f) => query.filters[f]!.map((v) => label(f, v)))
-    const words = [typed.trim(), ...said].filter(Boolean).slice(0, 2)
+    const words = said.slice(0, 2)
     return (words.length ? words : (query.filters.project ?? [])).join(' · ') || 'New view'
   }
 

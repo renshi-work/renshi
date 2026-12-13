@@ -211,6 +211,8 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
 
   const query = readQuery(view, search)
   const changed = querySearch(view, query) !== ''
+  // A search finds something in the tab and leaves it as it was: only other filters are the tab's to save.
+  const edited = querySearch(view, { ...query, text: view.text }) !== ''
   /** Refines this page: the same entry in the history, a new query. */
   const setQuery = (next: Partial<Query>) => void navigate({ search: querySearch(view, { ...query, ...next }) }, { replace: true })
   const list = useList<Loaded>(view.id, JSON.stringify([view.id, queryKey(query), scope]), !changed, () => load(view, query, scope))
@@ -297,7 +299,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
       />
       <FilterBar
         query={query}
-        changed={changed}
+        changed={edited}
         narrow={narrow}
         waiting={list.waiting}
         adoQuery={adoQuery && (queries.data?.find((q) => q.id === adoQuery.id)?.name ?? 'Saved query')}
@@ -311,11 +313,12 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           else if (items?.length === 1 && !list.waiting && text.trim() === query.text) open(items[0].id)
         }}
         onSave={() => {
-          saveView({ ...view, text: query.text, filters: query.filters })
-          void navigate({ search: '' }, { replace: true })
+          const saved = { ...view, filters: query.filters }
+          saveView(saved)
+          void navigate({ search: querySearch(saved, query) }, { replace: true })
           toast.success(`${view.name} saved`)
         }}
-        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: query.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden })}
+        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden })}
       />
       {sprint && <SprintBar load={withMoves(sprint, patched)} narrow={narrow} />}
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
