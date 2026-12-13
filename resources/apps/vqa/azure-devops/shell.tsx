@@ -6,7 +6,7 @@ import { CheckIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { Backlog } from './backlog'
 import { Board } from './board'
 import { ado } from './data'
-import { FilterBar, SprintBar } from './filter-bar'
+import { FilterBar } from './filter-bar'
 import { AllItems, GroupedList, LoadMore } from './list'
 import { findView, freeName, hasColumns, narrowed, queryKey, querySearch, readQuery, sectionsOf, viewPath } from './listing'
 import { NewItemDialog } from './new-item'
@@ -14,7 +14,7 @@ import { asAdoError, attempt, Trouble } from './parts'
 import { useItemSessions } from './sessions'
 import { AppContext, useApp, useList, useOpenItem, type AppShared } from './shared'
 import { NewViewMenu, sourceOf, ViewTabs } from './tabs'
-import type { BacklogGroup, Facet, Page, Query, Scope, SprintLoad, View, WorkItem } from './types'
+import type { BacklogGroup, Facet, Page, Query, Scope, View, WorkItem } from './types'
 import { itemId } from './wiql'
 
 const save = (change: Promise<unknown>) => void change.catch((e: unknown) => toast.error(asAdoError(e).message))
@@ -147,13 +147,11 @@ const FULL = 200
 /** What a tab loaded, by what it lists, and the query it answers: while another one loads, this list stays. */
 interface Loaded {
   query: Query
-  sprint?: SprintLoad
   backlog?: BacklogGroup[]
   page?: Page
 }
 
 async function load(view: View, query: Query, scope: Scope[]): Promise<Loaded> {
-  if (query.base === 'sprint') return { query, sprint: await ado.sprint(query, scope) }
   if (query.base === 'backlog') return { query, backlog: await ado.backlog(query, scope) }
   const page = await ado.search(query, scope)
   while ((hasColumns(view) || sectionsOf(view.group) !== 'none' || view.hierarchy) && page.next && page.items.length < FULL) {
@@ -285,12 +283,8 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   /** Refines this page: the same entry in the history, a new query. */
   const setQuery = (next: Partial<Query>) => void navigate({ search: querySearch(view, { ...query, ...next }) }, { replace: true })
   const list = useList<Loaded>(view.id, JSON.stringify([view.id, queryKey(query), scope]), !changed, () => load(view, query, scope))
-  const { query: shown = query, sprint, backlog, page } = list.value ?? {}
-  // A work item moved out of the sprint from its menu leaves the sprint's lists.
-  const items = (sprint ?? page)?.items.flatMap((i) => {
-    const now = patched(i)
-    return sprint && !sprint.sprints.some((s) => s.path === now.iteration) ? [] : [now]
-  })
+  const { query: shown = query, backlog, page } = list.value ?? {}
+  const items = page?.items.map(patched)
   const open = useOpenItem(view.name, [])
 
   const { adoQuery } = view
@@ -298,7 +292,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
 
   useEffect(() => void setTitle(view.name), [view.name])
   // The tab counts what it keeps, whatever is filtered now.
-  const held = sprint ? sprint.items.length : page && !page.next ? page.items.length : undefined
+  const held = page && !page.next ? page.items.length : undefined
   useEffect(() => {
     if (!changed && !list.waiting && held !== undefined) counted(view.id, held)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -351,7 +345,6 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
         <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
       )
     if (!items) return <Loading />
-    if (sprint && !sprint.sprints.length) return <NoSprint />
     if (!items.length) return <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
     if (columns) return <Board view={view.id} name={view.name} items={items} group={view.group} narrow={narrow} />
     if (view.base === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts[view.id]} foot={foot} hidden={view.hidden} narrow={narrow} />
@@ -405,7 +398,6 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
         onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden }, false)}
         onDone={doneEditing}
       />
-      {sprint && <SprintBar load={withMoves(sprint, patched)} narrow={narrow} />}
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
       {!(list.error && !list.value) && (
         <div key={view.id} className={columns ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
@@ -417,28 +409,11 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   )
 }
 
-/** The sprints' progress with the work items moved since they loaded. */
-function withMoves(load: SprintLoad, patched: (i: WorkItem) => WorkItem): SprintLoad {
-  const progress = structuredClone(load.progress)
-  const tone = (i: WorkItem) => (i.state.category === 'Proposed' ? 'todo' : i.state.category === 'Completed' || i.state.category === 'Removed' ? 'done' : 'doing')
-  for (const item of load.items) {
-    const now = tone(patched(item))
-    const was = tone(item)
-    const counts = progress[item.iteration]
-    if (now === was || !counts) continue
-    counts[was]--
-    counts[now]++
-  }
-  return { ...load, progress }
-}
-
 /** An empty list: Clear filters when what was added to the view (or, editing, any filter) left nothing. */
 function Nothing({ view, query, editing, onClear }: { view: View; query: Query; editing: boolean; onClear: () => void }) {
   const text = query.text.trim()
   const match = editing ? narrowed(query) : querySearch(view, query) !== ''
   const said: Partial<Record<View['base'], string>> = {
-    mine: 'Nothing assigned to you matches',
-    sprint: 'Nothing in this sprint matches',
     backlog: 'Nothing in the backlog matches',
     all: text ? `No work item matches “${text}”` : 'No work item matches'
   }
@@ -458,14 +433,6 @@ function Nothing({ view, query, editing, onClear }: { view: View; query: Query; 
     </Empty>
   )
 }
-
-const NoSprint = () => (
-  <Empty>
-    <EmptyHeader>
-      <EmptyTitle>No current sprint</EmptyTitle>
-    </EmptyHeader>
-  </Empty>
-)
 
 const Loading = () => (
   <div className="flex flex-col gap-4 px-3 py-4">

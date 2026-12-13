@@ -35,14 +35,16 @@ const person = (field: string, values: string[] | undefined) =>
 
 /**
  * A list's filters. `current`: the current sprints' paths, what `@current` stands for (several teams, several sprints).
- * `family`: the ids under the parents picked (`descendants`).
+ * `family`: the ids under the parents picked (`descendants`). `done`: the states that mean done, what `@open` leaves out.
  */
-export function filtered(f: Filters, current: string[] = [], family: number[] = []): string {
+export function filtered(f: Filters, current: string[] = [], family: number[] = [], done: string[] = []): string {
   const sprints = f.iteration?.flatMap((v) => (v === '@current' ? current : [v]))
+  const states = f.state?.filter((v) => v !== '@open') ?? []
   return both(
     !!f.project?.length && isIn('System.TeamProject', f.project),
     !!f.type?.length && isIn('System.WorkItemType', f.type),
-    !!f.state?.length && isIn('System.State', f.state),
+    !!f.state?.length &&
+      either(states.length > 0 && isIn('System.State', states), f.state.includes('@open') && (done.length ? isNotIn('System.State', done) : '[System.Id] > 0')),
     // A parent with no child matches nothing.
     !!f.parent?.length && (family.length ? isIn('System.Id', family) : '[System.Id] < 0'),
     person('System.AssignedTo', f.assignee),

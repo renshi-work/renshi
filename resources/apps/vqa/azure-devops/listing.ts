@@ -23,8 +23,8 @@ export const FACETS: Record<Facet, string> = {
 }
 const FACET_KEYS = Object.keys(FACETS) as Facet[]
 
-/** The backlog is what nobody finished, the sprint tab one sprint: those would say nothing there. */
-export const facetsOf = (q: Query) => FACET_KEYS.filter((f) => !(q.base === 'backlog' && (f === 'iteration' || f === 'state')) && !(q.base === 'mine' && f === 'assignee'))
+/** The backlog is what nobody finished, outside the sprints: those would say nothing there. */
+export const facetsOf = (q: Query) => FACET_KEYS.filter((f) => !(q.base === 'backlog' && (f === 'iteration' || f === 'state')))
 
 /** Filters whose choices may be thousands (parents, people, tags): searched in Azure DevOps as the user types, the first ones listed until Load all. */
 export const SEARCHED_FACETS: Facet[] = ['parent', 'assignee', 'creator', 'tag']
@@ -63,7 +63,7 @@ export function querySearch(view: View, q: Query): string {
 /** Whether a filter or a word narrows the list, the projects aside: they say where to look. */
 export const narrowed = (q: Query) => !!q.text.trim() || activeFacets(q.filters).some((f) => f !== 'project')
 
-const WORDS: Record<string, string> = { 'assignee:me': 'Me', 'assignee:none': 'No one', 'creator:me': 'Me', 'iteration:@current': 'Current sprint' }
+const WORDS: Record<string, string> = { 'assignee:me': 'Me', 'assignee:none': 'No one', 'creator:me': 'Me', 'iteration:@current': 'Current sprint', 'state:@open': 'Not done' }
 /** Values that say what they are; people are unique names, named by Azure DevOps' choices. */
 export const isNamed = (facet: Facet, value: string) => ['project', 'type', 'state', 'tag'].includes(facet) || `${facet}:${value}` in WORDS
 export function valueName(facet: Facet, value: string, choices: Choice[] | undefined): string {

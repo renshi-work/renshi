@@ -19,7 +19,7 @@ export async function picture(url: string): Promise<string> {
 }
 
 const ORDER: Category[] = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
-/** Most a sprint or a saved query loads at once. */
+/** Most a saved query loads at once. */
 const WHOLE = 500
 /** How many people or tags a list shows until Load all: thousands take long to arrive and to draw. */
 const SOME = 50
@@ -49,7 +49,7 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
   return (
     (!f.project?.length || f.project.includes(item.project)) &&
     (!f.type?.length || f.type.includes(item.type.name)) &&
-    (!f.state?.length || f.state.includes(item.state.name)) &&
+    (!f.state?.length || f.state.includes(item.state.name) || (f.state.includes('@open') && item.state.category !== 'Completed' && item.state.category !== 'Removed')) &&
     (!f.parent?.length || family.has(item.id)) &&
     person(f.assignee, item.assignee) &&
     person(f.creator, item.createdBy) &&
@@ -60,9 +60,18 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
   )
 }
 
-/** A classification tree's paths (areas), as `System.AreaPath` says them. */
+/** A classification tree's paths (areas, iterations), as `System.AreaPath` and `System.IterationPath` say them. */
 const paths = (node: any): string[] =>
   node ? [pathOf(node.path ?? node.name), ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))).flatMap(paths)] : []
+
+/** A project's areas or iterations as choices, each under its parent. */
+const tree = (project: string, kind: 'area' | 'iteration') =>
+  read.memo(`${kind}s:${project}`, 5, async (): Promise<Choice[]> =>
+    paths(await get(`/${enc(project)}/_apis/wit/classificationnodes/${kind === 'area' ? 'Areas' : 'Iterations'}?$depth=6`)).map((path) => {
+      const parts = path.split('\\')
+      return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
+    })
+  )
 
 /**
  * Whether every word of `text` starts a word of `said` (a name, an address), in any order and case: "vin" and
@@ -202,21 +211,14 @@ export const ado: AdoData = {
     if (facet === 'state') {
       const byName = new Map<string, Category>()
       for (const t of (await read.each(projects, read.types)).flat()) for (const s of t.states) if (s.category !== 'Removed' && !byName.has(s.name)) byName.set(s.name, s.category)
-      return whole(
-        [...byName].sort((a, b) => ORDER.indexOf(a[1]) - ORDER.indexOf(b[1])).map(([name, category]) => ({ value: name, label: name, tone: toneOf(category) as Tone }))
-      )
+      return whole([
+        { value: '@open', label: 'Not done' },
+        ...[...byName].sort((a, b) => ORDER.indexOf(a[1]) - ORDER.indexOf(b[1])).map(([name, category]) => ({ value: name, label: name, tone: toneOf(category) as Tone }))
+      ])
     }
     if (facet === 'assignee' || facet === 'creator') return peopleChoices(facet, query, scope, ask)
     if (facet === 'parent') return parentChoices(projects, ask)
-    if (facet === 'area') {
-      const trees = await read.each(projects, (p) => get(`/${enc(p)}/_apis/wit/classificationnodes/Areas?$depth=4`).catch(() => null))
-      return whole(
-        trees.flatMap(paths).map((path) => {
-          const parts = path.split('\\')
-          return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
-        })
-      )
-    }
+    if (facet === 'area') return whole((await read.each(projects, (p) => tree(p, 'area').catch(() => []))).flat())
     if (facet === 'iteration') {
       const sprints = (await read.each(read.scopeOf(query, scope), (s) => read.sprints(s).catch(() => [] as Sprint[]))).flat()
       const seen = new Set<string>()
@@ -226,29 +228,6 @@ export const ado: AdoData = {
     }
     const tags = await searchTags(projects, ask)
     return { ...tags, items: tags.items.map((name) => ({ value: name, label: name })) }
-  },
-
-  async sprint(query, scope) {
-    const loads = await read.each(read.scopeOf(query, scope), async (s) => {
-      const w = await read.sprintWiql(query, s)
-      if (!w) return undefined
-      const found = await read.wiql(select(w.where, w.order), WHOLE, s)
-      const all = w.where === w.whole ? found : await read.wiql(select(w.whole), WHOLE, s)
-      return { sprint: w.sprint, found, all }
-    })
-    const shown = loads.filter((l): l is NonNullable<typeof l> => !!l)
-    const items = await read.load(shown.flatMap((l) => l.found))
-    const everything = new Map(items.map((i) => [i.id, i]))
-    for (const i of await read.load([...new Set(shown.flatMap((l) => l.all))].filter((id) => !everything.has(id)))) everything.set(i.id, i)
-    const progress: Record<string, Record<Tone, number>> = {}
-    for (const l of shown) {
-      const counts = (progress[l.sprint.path] = { todo: 0, doing: 0, done: 0 })
-      for (const id of l.all) {
-        const it = everything.get(id)
-        if (it) counts[toneOf(it.state.category)]++
-      }
-    }
-    return { sprints: shown.map((l) => l.sprint), progress, items }
   },
 
   backlog: (query, scope) => read.backlog(query, scope),
@@ -269,7 +248,6 @@ export const ado: AdoData = {
   },
 
   async count(view, scope) {
-    if (view.base === 'sprint') return (await ado.sprint(view, scope)).items.length
     if (view.base === 'backlog') return (await ado.backlog(view, scope)).reduce((n, g) => n + g.total, 0)
     if (view.base === 'query') return (await ado.search(view, scope)).items.length
     const where = await read.searchWiql(view, scope)

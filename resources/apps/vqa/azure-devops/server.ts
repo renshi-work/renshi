@@ -14,7 +14,7 @@ const db = drizzle({ client: sqlite })
 // ---- the tabs ----
 
 /** The first launch's one view, a start: the user changes it, or deletes it, like any of theirs. */
-const STARTER: View = { id: 'mine', name: 'Assigned to me', base: 'mine', layout: 'list', group: 'state', hierarchy: false, hidden: [], text: '', filters: {}, notify: false, position: 0 }
+const STARTER: View = { id: 'mine', name: 'Assigned to me', base: 'all', layout: 'list', group: 'state', hierarchy: false, hidden: [], text: '', filters: { assignee: ['me'], state: ['@open'] }, notify: false, position: 0 }
 
 export async function views(): Promise<View[]> {
   const read = () => db.select().from(savedViews).orderBy(savedViews.position)

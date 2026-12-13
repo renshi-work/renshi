@@ -393,15 +393,15 @@ function NameInput({ name, onDone }: { name: string; onDone: (name: string) => v
   )
 }
 
-/** What a new view starts from: what the four tabs every team needs list. Its filters come after. */
+/** Views every team needs, made of filters like any (the backlog aside: the team's order is no filter). */
 const KINDS: { name: string; icon: ReactNode; view: Partial<View> }[] = [
-  { name: 'Assigned to me', icon: <CircleUserIcon />, view: { base: 'mine' } },
-  { name: 'Current sprint', icon: <IterationCwIcon />, view: { base: 'sprint', layout: 'columns' } },
+  { name: 'Assigned to me', icon: <CircleUserIcon />, view: { filters: { assignee: ['me'], state: ['@open'] } } },
+  { name: 'Current sprint', icon: <IterationCwIcon />, view: { filters: { iteration: ['@current'] }, layout: 'columns' } },
   { name: 'Backlog', icon: <ListOrderedIcon />, view: { base: 'backlog' } },
-  { name: 'All work items', icon: <LayersIcon />, view: { base: 'all', group: 'none' } }
+  { name: 'All work items', icon: <LayersIcon />, view: { group: 'none' } }
 ]
-/** What a view starts from, said in its edited filters (a search of every work item says nothing). */
-export const sourceOf = (view: View, queryName?: string) => (view.base === 'query' ? (queryName ?? 'Saved query') : view.base === 'all' ? undefined : KINDS.find((k) => k.view.base === view.base)?.name)
+/** What a view lists that no filter says, shown while it is edited: the backlog, or the saved query it runs. */
+export const sourceOf = (view: View, queryName?: string) => (view.base === 'query' ? (queryName ?? 'Saved query') : view.base === 'backlog' ? 'Backlog' : undefined)
 
 /**
  * New view: from scratch (every work item, its filters picked next), from a template, or from a saved query, searched in

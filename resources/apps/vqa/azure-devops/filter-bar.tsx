@@ -21,13 +21,13 @@ import {
   Spinner
 } from '@renshi/ui'
 import { useRefresh } from '@renshi/app'
-import { ListFilterIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ListFilterIcon, ListOrderedIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
-import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, sprintDates, sprintLeft, valueName } from './listing'
+import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, valueName } from './listing'
 import { MoreRow, SearchEmpty, ToneMark, TypeMark, usePersonName } from './parts'
 import { useSearch } from './search'
 import { useApp } from './shared'
-import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope, Sprint, SprintLoad, Tone } from './types'
+import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope } from './types'
 
 /** Whether two filters' values are the same, in whatever order; none and no filter are the same. */
 const sameValues = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((v) => b.includes(v))
@@ -67,7 +67,7 @@ export function FilterBar({
   editing: boolean
   narrow: boolean
   waiting: boolean
-  /** What the view starts from, said while editing: the saved query it runs, by name, Current sprint… */
+  /** What the view lists that its filters do not say, shown while editing (not a filter): the backlog, a saved query by name. */
   source?: string
   /** The filter whose choices are open. */
   facet: Facet | null
@@ -134,10 +134,10 @@ export function FilterBar({
   return (
     <AppToolbar className="scrollbar-none gap-1.5 overflow-x-auto border-b-0">
       {editing && source && (
-        <Button size="sm" variant="secondary" className="pointer-events-none shrink-0 font-normal text-sm" tabIndex={-1}>
-          {view.adoQuery && <ListFilterIcon data-icon="inline-start" />}
+        <span className="flex shrink-0 items-center gap-1.5 pr-1.5 text-muted-foreground">
+          {view.adoQuery ? <ListFilterIcon className="size-3.5" /> : <ListOrderedIcon className="size-3.5" />}
           <span className="max-w-64 truncate">{source}</span>
-        </Button>
+        </span>
       )}
       {!editing && (
         <InputGroup ref={fit.search} className={cn('h-7', narrow ? (fit.count ? 'w-28 shrink-0' : 'min-w-28 flex-1') : 'w-48 shrink-0')}>
@@ -423,43 +423,4 @@ function useNames(query: Query) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asks.map(({ f, ask }) => keyOf(f, ask)).join()])
   return namesOf
-}
-
-const TONES: [Tone, string][] = [
-  ['done', 'bg-success'],
-  ['doing', 'bg-info'],
-  ['todo', 'bg-muted-foreground/60']
-]
-
-/** How far each sprint on screen is. */
-export function SprintBar({ load, narrow }: { load: SprintLoad; narrow: boolean }) {
-  const { sprints } = load
-  if (!sprints.length) return null
-  const several = sprints.length > 1
-  return (
-    <AppToolbar className="scrollbar-none gap-6 overflow-x-auto">
-      {sprints.map((s: Sprint) => {
-        const counts = load.progress[s.path] ?? { todo: 0, doing: 0, done: 0 }
-        const all = counts.todo + counts.doing + counts.done
-        const facts = [!several && sprintDates(s), sprintLeft(s)].filter(Boolean).join(' · ')
-        return (
-          <div key={`${s.project}:${s.team}:${s.id}`} className="flex min-w-fit flex-1 items-center gap-2.5 whitespace-nowrap">
-            <span className="font-medium">
-              {several && <span className="font-normal text-muted-foreground">{s.team} </span>}
-              {s.name}
-            </span>
-            {!narrow && sprints.length < 3 && <span className="text-muted-foreground">{facts}</span>}
-            <span className="flex h-1.5 min-w-16 flex-1 gap-px overflow-hidden rounded-full">
-              {TONES.map(([tone, color]) => (
-                <span key={tone} className={cn('min-w-0', color)} style={{ flexGrow: counts[tone] }} />
-              ))}
-            </span>
-            <span className="text-muted-foreground tabular-nums" aria-label={`${counts.done} of ${all} done`}>
-              {several || narrow ? `${counts.done}/${all}` : `${counts.done} of ${all} done`}
-            </span>
-          </div>
-        )
-      })}
-    </AppToolbar>
-  )
 }

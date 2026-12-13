@@ -78,9 +78,9 @@ export interface WorkItem {
 
 export type Facet = 'project' | 'type' | 'state' | 'parent' | 'assignee' | 'area' | 'iteration' | 'tag' | 'creator'
 /**
- * Values by facet: project, type, state and tag = name; parent = a work item's id (what lists its children, theirs, and
- * so on down, not itself); area and iteration = path (iteration also `@current`); assignee and creator = unique name,
- * `me`, or (assignee) `none`. An absent or empty facet filters nothing.
+ * Values by facet: project, type, state and tag = name (state also `@open`, what nobody finished); parent = a work
+ * item's id (what lists its children, theirs, and so on down, not itself); area and iteration = path (iteration also
+ * `@current`); assignee and creator = unique name, `me`, or (assignee) `none`. An absent or empty facet filters nothing.
  */
 export type Filters = Partial<Record<Facet, string[]>>
 export interface Choice {
@@ -108,8 +108,8 @@ export interface Found<T> {
   total?: number
 }
 
-/** What a list shows: assigned to me, the current sprint, the team's backlog, a search, or a query saved in Azure DevOps. */
-export type Base = 'mine' | 'sprint' | 'backlog' | 'all' | 'query'
+/** What a list shows: work items by its filters, the team's backlog (in the team's order), or a query saved in Azure DevOps. */
+export type Base = 'all' | 'backlog' | 'query'
 export interface Query {
   base: Base
   text: string
@@ -139,13 +139,6 @@ export interface View extends Query {
 
 // ---- lists ----
 
-export interface SprintLoad {
-  /** The current sprint of each team on screen. */
-  sprints: Sprint[]
-  /** Work items per tone in each sprint, filters aside (by sprint path). */
-  progress: Record<string, Record<Tone, number>>
-  items: WorkItem[]
-}
 /** A section of the backlog: the current sprint, a coming one, or the rest. */
 export interface BacklogGroup {
   id: string
@@ -281,10 +274,9 @@ export interface AdoData {
   types(project: string): Promise<TypeInfo[]>
   /** People and tags: the first ones, those matching `ask.text`, or (`ask.all`) every one. The other filters: all of them. */
   choices(facet: Facet, query: Query, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Choice>>
-  sprint(query: Query, scope: Scope[]): Promise<SprintLoad>
   backlog(query: Query, scope: Scope[]): Promise<BacklogGroup[]>
   backlogMore(group: BacklogGroup): Promise<Page>
-  /** Bases `mine`, `all` and `query`. */
+  /** Bases `all` and `query`. */
   search(query: Query, scope: Scope[], next?: string): Promise<Page>
   count(view: View, scope: Scope[]): Promise<number | undefined>
   byIds(ids: number[]): Promise<WorkItem[]>
