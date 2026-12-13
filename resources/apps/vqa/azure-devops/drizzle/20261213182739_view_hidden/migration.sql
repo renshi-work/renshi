@@ -1,1 +1,0 @@
-ALTER TABLE `views` ADD `hidden` text DEFAULT '[]' NOT NULL;

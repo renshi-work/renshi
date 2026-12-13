@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "2dc46466-395e-4405-96e1-fcef93bd3310",
+  "id": "689be685-6512-41e4-a810-134ba055f57e",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -163,6 +163,36 @@
       "notNull": true,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "views",
+      "name": "group",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'state'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "views",
+      "name": "hierarchy",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "views",
+      "name": "hidden",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
       "generated": null,
       "entityType": "columns"
     },

@@ -22,6 +22,9 @@ CREATE TABLE `views` (
 	`filters` text NOT NULL,
 	`ado_query` text,
 	`layout` text NOT NULL,
+	`group` text DEFAULT 'state' NOT NULL,
+	`hierarchy` integer DEFAULT false NOT NULL,
+	`hidden` text DEFAULT '[]' NOT NULL,
 	`notify` integer NOT NULL,
 	`position` integer NOT NULL
 );
