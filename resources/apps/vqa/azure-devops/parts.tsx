@@ -131,8 +131,8 @@ export function PersonMark({ person, className }: { person: Person | null | unde
   if (!person) return <CircleUserIcon aria-label="Unassigned" className={cn('size-5 shrink-0 text-muted-foreground/60', className)} />
   const name = show(person)
   return (
-    <Avatar aria-label={name} className={cn('size-5 shrink-0', className)}>
-      <AvatarFallback className="text-xs font-medium tracking-tighter text-foreground">{initials(name)}</AvatarFallback>
+    <Avatar aria-label={name} className={cn('size-5 shrink-0 after:hidden', className)}>
+      <AvatarFallback className="text-2xs font-medium tracking-tight text-foreground">{initials(name)}</AvatarFallback>
     </Avatar>
   )
 }
