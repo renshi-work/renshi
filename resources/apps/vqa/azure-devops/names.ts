@@ -6,6 +6,7 @@
 /** `provider` their own name (`providerDisplayName`), `custom` as Azure DevOps shows it (`customDisplayName`). */
 export type NameStyle = 'provider' | 'custom'
 
+/** In the settings, each way reads as the user's own name in it; these words only when both are the same. */
 export const NAME_STYLES: { style: NameStyle; label: string }[] = [
   { style: 'provider', label: 'Their own name' },
   { style: 'custom', label: 'As Azure DevOps shows it' }

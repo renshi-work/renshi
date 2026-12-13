@@ -139,24 +139,27 @@ function TeamRow({ scope, onChange }: { scope: Scope; onChange: (team: string) =
   )
 }
 
-/** How people's names read everywhere in the app, each way shown on the user's own name. */
+/**
+ * How people's names read everywhere in the app. Each way is shown as the user's own name reads in it: what Azure DevOps
+ * keeps in each differs between organizations. When the two are the same for the user, the ways are said in words.
+ */
 function NamesCard({ me }: { me: Person }) {
   const [style, setStyle] = useNameStyle()
   const theirs = usePersonName('provider')
-  const example: Record<NameStyle, string> = { provider: theirs(me), custom: me.name }
+  const yours: Record<NameStyle, string> = { provider: theirs(me), custom: me.name }
+  const same = yours.provider === yours.custom
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border bg-card px-3.5 py-3">
       <div className="flex flex-col gap-0.5">
         <h3 className="text-xs font-medium text-muted-foreground">People&apos;s names</h3>
-        <p className="text-xs text-muted-foreground">Azure DevOps keeps two for each person: their own, and the one its pages show, which may add their company.</p>
+        <p className="text-xs text-muted-foreground">Azure DevOps keeps two names for each person.{same ? '' : ' Here are yours.'}</p>
       </div>
       <RadioGroup value={style === 'custom' ? 'custom' : 'provider'} onValueChange={(v) => setStyle(v as NameStyle)} className="gap-2.5">
         {NAME_STYLES.map((s) => (
           <Field key={s.style} orientation="horizontal">
             <RadioGroupItem value={s.style} id={`names-${s.style}`} />
             <FieldLabel htmlFor={`names-${s.style}`} className="min-w-0 font-normal">
-              {s.label}
-              <span className="truncate text-muted-foreground">{example[s.style]}</span>
+              <span className="truncate">{same ? s.label : yours[s.style]}</span>
             </FieldLabel>
           </Field>
         ))}
