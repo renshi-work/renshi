@@ -5,7 +5,7 @@ import { adoClient, NO_ORG } from './client'
 import { newsCheck } from './news'
 import type { NameStyle } from './names'
 import { ownNames } from './people'
-import { views as savedViews, workItemSessions } from './schema'
+import { memory, views as savedViews, workItemSessions } from './schema'
 import { workItems } from './work-items'
 import { AdoError, type Scope, type View } from './types'
 
@@ -13,18 +13,17 @@ const db = drizzle({ client: sqlite })
 
 // ---- the tabs ----
 
-const DEFAULTS: View[] = [
-  { id: 'mine', name: 'Assigned to me', base: 'mine', layout: 'list' },
-  { id: 'sprint', name: 'Current sprint', base: 'sprint', layout: 'columns' },
-  { id: 'backlog', name: 'Backlog', base: 'backlog', layout: 'list' },
-  { id: 'all', name: 'All work items', base: 'all', layout: 'list', group: 'none' }
-].map((v, position) => ({ group: 'state', hierarchy: false, hidden: [], ...v, text: '', filters: {}, notify: false, position }) as View)
+/** The first launch's one view, a start: the user changes it, or deletes it, like any of theirs. */
+const STARTER: View = { id: 'mine', name: 'Assigned to me', base: 'mine', layout: 'list', group: 'state', hierarchy: false, hidden: [], text: '', filters: {}, notify: false, position: 0 }
 
 export async function views(): Promise<View[]> {
   const read = () => db.select().from(savedViews).orderBy(savedViews.position)
   let all = await read()
-  if (!all.length) {
-    await db.insert(savedViews).values(DEFAULTS).onConflictDoNothing()
+  // Once: a user who deleted every view gets none back.
+  const started = (await db.select().from(memory).where(eq(memory.name, 'views-started')))[0]
+  if (!started) {
+    if (!all.length) await db.insert(savedViews).values(STARTER).onConflictDoNothing()
+    await db.insert(memory).values({ name: 'views-started', value: true }).onConflictDoNothing()
     all = await read()
   }
   return all.map(({ adoQuery, ...v }) => ({ ...v, ...(adoQuery && { adoQuery }) }))
@@ -36,7 +35,7 @@ export async function saveView(view: View) {
 }
 
 export async function removeView(id: string) {
-  if (!DEFAULTS.some((v) => v.id === id)) await db.delete(savedViews).where(eq(savedViews.id, id))
+  await db.delete(savedViews).where(eq(savedViews.id, id))
 }
 
 export async function orderViews(ids: string[]) {

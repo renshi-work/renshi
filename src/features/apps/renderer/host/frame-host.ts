@@ -280,7 +280,7 @@ export class AppFrameHost {
         if (this.source.kind === 'installation') ui.onAddView?.(op.view)
         return
       case 'renameView':
-        return calls.renameView(op.view, op.name)
+        return calls.renameView(op.view, op.name, op.path)
       case 'removeView':
         return calls.removeView(op.view)
       case 'openAppSettings':

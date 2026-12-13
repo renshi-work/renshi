@@ -126,10 +126,11 @@ export function appActions(source: AppSource, builtIn?: string) {
       actions?.start(item ? [appObject(item, source)] : [], options) ?? Promise.resolve(undefined),
     openSession: (id: string) => actions?.open(id),
     attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source), chat as ChatId | undefined),
-    renameView: async (id: string, name: string) => {
+    /** `path`: the page it shows moved (its app's link to it changed with its name). */
+    renameView: async (id: string, name: string, path?: string) => {
       if (!installationId || !name.trim()) return
       const view = (await settingsClient.get()).apps.find((a) => a.id === installationId)?.views.find((v) => v.id === id)
-      if (view) await applySettings({ type: 'app.view.save', installation: installationId, view: { ...view, name } })
+      if (view) await applySettings({ type: 'app.view.save', installation: installationId, view: { ...view, name, ...(path && { path }) } })
     },
     removeView: async (id: string) => {
       if (installationId) await applySettings({ type: 'app.view.remove', installation: installationId, view: id })

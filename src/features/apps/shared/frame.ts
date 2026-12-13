@@ -103,7 +103,7 @@ export const FRAME_OPS = {
   openSession: z.object({ session: text(200) }),
   attach: z.object({ item, chat: text(200).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
-  renameView: z.object({ view: text(200), name: text(200) }),
+  renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
   openUrl: z.object({ url: text(64_000) }),

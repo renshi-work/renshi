@@ -3,11 +3,11 @@ import { toneOf, type Choice, type Facet, type Filters, type Grouping, type Item
 
 /**
  * A view is a tab: what it keeps is in the app's database (server.ts), what the user changed on it since is in its
- * path, so a page reached with Back, or added to the sidebar, shows the same list:
+ * path, so a page reached with Back, or added to the sidebar, shows the same list. Its path is its name:
  *
- *   /views/sprint                              as saved
- *   /views/sprint?filter=assignee:me           other filters in place of the tab's (repeated; `filter=` alone = none)
- *   /views/sprint?q=login                      other words in place of the tab's
+ *   /views/my-sprint                           as saved
+ *   /views/my-sprint?filter=assignee:me        other filters in place of the tab's (repeated; `filter=` alone = none)
+ *   /views/my-sprint?q=login                   other words in place of the tab's
  */
 
 export const FACETS: Record<Facet, string> = {
@@ -75,9 +75,32 @@ export function valueName(facet: Facet, value: string, choices: Choice[] | undef
   return choices.find((c) => c.value === value)?.label ?? value
 }
 
-/** List or columns: what is grouped by state. The backlog is ranked and All work items is a search: they stay lists. */
-export const hasColumns = (view: View) => view.base !== 'backlog' && view.id !== 'all'
-export const isDefault = (view: View) => ['mine', 'sprint', 'backlog', 'all'].includes(view.id)
+/** List or columns: what is grouped by state. The backlog is ranked: it stays a list. */
+export const hasColumns = (view: View) => view.base !== 'backlog'
+
+// ---- views by name ----
+
+/** A name as a path: "Bugs to check (web)" is `bugs-to-check-web`. Empty when it has no letter or digit. */
+export const slugOf = (name: string) =>
+  name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+/** What a view's path says: its name, else (a name of signs only) its id. */
+export const viewSlug = (view: Pick<View, 'id' | 'name'>) => slugOf(view.name) || view.id
+export const viewPath = (view: Pick<View, 'id' | 'name'>) => `/views/${encodeURIComponent(viewSlug(view))}`
+/** The view a path names: by its name, else by its id (a link made before views were named in their path). */
+export const findView = (views: View[], slug: string) => views.find((v) => viewSlug(v) === slug) ?? views.find((v) => v.id === slug)
+/** Whether another view has the name, as its path reads: two views never share a path. */
+export const nameTaken = (views: View[], name: string, except?: string) => !!slugOf(name) && views.some((v) => v.id !== except && viewSlug(v) === slugOf(name))
+/** The name, or with a number after it when another view has it: "Backlog 2". */
+export function freeName(views: View[], name: string): string {
+  let n = 1
+  while (nameTaken(views, n === 1 ? name : `${name} ${n}`)) n++
+  return n === 1 ? name : `${name} ${n}`
+}
 
 // ---- groups ----
 

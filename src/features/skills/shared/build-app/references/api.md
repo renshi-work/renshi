@@ -189,7 +189,7 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - The installation's views (the pages the user put in the sidebar or in the sessions). In a preview there are none, and these do nothing:
   - `useAppViews()` → `{ id, name, place, project?, path }[]`: `place` is `'sidebar'` or `'sessions'`, `path` the page it opens.
   - `addAppView({ name, path, place? })`: opens Renshi's Add view dialog, filled in; the user adds the view. Not on the `/settings` page nor in Notifications.
-  - `renameAppView(id, name)`, `removeAppView(id)`.
+  - `renameAppView(id, name, path?)` (`path` when the page's own path changed with its name), `removeAppView(id)`.
 - `openAppSettings()`: the installation's page in Settings, where the user changes its keys (for a "Change token" button on a refused request). Nothing in a preview.
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.

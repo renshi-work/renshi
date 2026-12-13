@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
 import { db, server, setCount, setTitle, useData, useEmbedded, useQuery, useRefresh, useStored } from '@renshi/app'
 import { CheckIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { Backlog } from './backlog'
@@ -8,12 +8,12 @@ import { Board } from './board'
 import { ado } from './data'
 import { FilterBar, SprintBar } from './filter-bar'
 import { AllItems, GroupedList, LoadMore } from './list'
-import { hasColumns, isDefault, narrowed, queryKey, querySearch, readQuery, sectionsOf } from './listing'
+import { findView, freeName, hasColumns, narrowed, queryKey, querySearch, readQuery, sectionsOf, viewPath } from './listing'
 import { NewItemDialog } from './new-item'
 import { asAdoError, attempt, Trouble } from './parts'
 import { useItemSessions } from './sessions'
 import { AppContext, useApp, useList, useOpenItem, type AppShared } from './shared'
-import { viewPath, ViewTabs } from './tabs'
+import { NewViewMenu, sourceOf, ViewTabs } from './tabs'
 import type { BacklogGroup, Facet, Page, Query, Scope, SprintLoad, View, WorkItem } from './types'
 import { itemId } from './wiql'
 
@@ -111,12 +111,12 @@ function usePatches(): Pick<AppShared, 'patch' | 'patched'> {
   }
 }
 
-/** How many work items each of the user's own views holds, Assigned to me and All work items. */
+/** How many work items each view holds. */
 function useCounts(views: View[] | undefined, scope: Scope[] | undefined): Pick<AppShared, 'counts' | 'counted'> {
   const refresh = useRefresh()
   const [counts, setCounts] = useState<AppShared['counts']>({})
   const counted = (view: string, count: number) => setCounts((all) => (all[view] === count ? all : { ...all, [view]: count }))
-  const own = (views ?? []).filter((v) => !isDefault(v) || v.id === 'all' || v.id === 'mine')
+  const own = views ?? []
   const key = JSON.stringify([own.map((v) => [v.id, queryKey(v)]), scope, refresh])
   const asked = useRef(new Set<string>())
   useEffect(() => {
@@ -164,9 +164,50 @@ async function load(view: View, query: Query, scope: Scope[]): Promise<Loaded> {
   return { query, page }
 }
 
-/** `/views/:id`: the tabs, the search and filters, then the view's work items. */
+/** What a new view's page does first: its name typed in its tab, then (`edit`) its filters picked. */
+interface Created {
+  created?: { edit: boolean; empty: boolean }
+}
+
+/** Makes a view, its name free (`freeName`), and opens it. */
+function useNewView() {
+  const { views = [], saveView } = useApp()
+  const navigate = useNavigate()
+  return (made: Partial<View>, edit = true) => {
+    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, ...made, name: freeName(views, made.name ?? 'New view'), id: crypto.randomUUID().slice(0, 8), position: views.length }
+    saveView(next)
+    const empty = next.base === 'all' && !Object.values(next.filters).some((v) => v?.length)
+    void navigate(viewPath(next), { replace: true, state: { created: { edit, empty } } satisfies Created })
+  }
+}
+
+/** `/`: the first view, or (the user deleted every one) a way to make one. */
+export function FirstView() {
+  const { views } = useApp()
+  const create = useNewView()
+  if (!views) return null
+  if (views.length) return <Navigate to={viewPath(views[0])} replace />
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>No views</EmptyTitle>
+        <EmptyDescription>A view lists the work items you choose: yours, a sprint, the backlog, or any filter.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <NewViewMenu onNew={create}>
+          <Button size="sm" variant="outline" className="text-sm">
+            <PlusIcon data-icon="inline-start" />
+            New view
+          </Button>
+        </NewViewMenu>
+      </EmptyContent>
+    </Empty>
+  )
+}
+
+/** `/views/:slug`: the tabs, the search and filters, then the view's work items. */
 export function ViewPage() {
-  const { id } = useParams()
+  const { slug = '' } = useParams()
   const { views, scope, noScope } = useApp()
   const navigate = useNavigate()
   const [root, setRoot] = useState<HTMLElement | null>(null)
@@ -178,8 +219,16 @@ export function ViewPage() {
     return () => observer.disconnect()
   }, [root])
 
-  const view = views?.find((v) => v.id === id)
-  if (views && !view) return <Navigate to="/views/mine" replace />
+  // Renamed, the view shows until the path follows its name.
+  const { search } = useLocation()
+  const [last, setLast] = useState<string>()
+  const found = views && findView(views, slug)
+  if (found && found.id !== last) setLast(found.id)
+  const view = found ?? views?.find((v) => v.id === last)
+  useEffect(() => {
+    if (view && !found) void navigate(viewPath(view) + search, { replace: true })
+  }, [view, found, navigate, search])
+  if (views && !view) return <Navigate to="/" replace />
   return (
     <div ref={setRoot} className="flex min-h-0 flex-1 flex-col">
       {noScope && <Trouble error={noScope.error} onRetry={noScope.retry} className="m-3 w-auto" />}
@@ -201,13 +250,33 @@ export function ViewPage() {
 }
 
 function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narrow: boolean }) {
-  const { views = [], saveView, patched, counts, counted } = useApp()
-  const { search } = useLocation()
+  const { saveView, patched, counts, counted } = useApp()
+  const location = useLocation()
+  const { search } = location
   const navigate = useNavigate()
+  const newView = useNewView()
   const [facet, setFacet] = useState<Facet | null>(null)
   const [creating, setCreating] = useState(false)
   // A new view is named, then its first filter picked.
   const [naming, setNaming] = useState<{ id: string; empty?: boolean }>()
+  // The view whose own filters show, to change them; out of it they are the view's, unseen (only what changed since shows).
+  const [editing, setEditing] = useState<string>()
+  const [shownId, setShownId] = useState(view.id)
+  if (shownId !== view.id) {
+    setShownId(view.id)
+    if (editing !== view.id) setEditing(undefined)
+  }
+  const isEditing = editing === view.id
+  // A view just made: its name, then its filters.
+  const created = (location.state as Created | null)?.created
+  useEffect(() => {
+    if (!created) return
+    setNaming({ id: view.id, empty: created.empty })
+    if (created.edit) setEditing(view.id)
+    void navigate({ search }, { replace: true, state: null })
+    // Once per view made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [created])
 
   const query = readQuery(view, search)
   const changed = querySearch(view, query) !== ''
@@ -227,26 +296,36 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   const { adoQuery } = view
   const queries = useQuery(async () => (adoQuery ? ado.savedQueries(scope) : []), [adoQuery?.id, JSON.stringify(scope)], { key: 'saved-queries', fresh: 5 * 60_000 })
 
-  const own = !isDefault(view)
   useEffect(() => void setTitle(view.name), [view.name])
   // The tab counts what it keeps, whatever is filtered now.
   const held = sprint ? sprint.items.length : page && !page.next ? page.items.length : undefined
   useEffect(() => {
-    if ((own || view.id === 'mine') && !changed && !list.waiting && held !== undefined) counted(view.id, held)
+    if (!changed && !list.waiting && held !== undefined) counted(view.id, held)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [own, changed, list.waiting, held, view.id])
-  // What waits for the user: their own view's work items, else what is assigned to them and not done.
+  }, [changed, list.waiting, held, view.id])
+  // What waits for the user: the view's work items.
   useEffect(() => {
-    setCount(own ? counts[view.id] : counts.mine)
-  }, [own, counts, view.id])
+    setCount(counts[view.id])
+  }, [counts, view.id])
 
-  const create = (made: Partial<View>) => {
-    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, name: 'New view', ...made, id: crypto.randomUUID().slice(0, 8), position: views.length }
-    saveView(next)
-    setNaming({ id: next.id, empty: !made.base })
-    void navigate(viewPath(next), { replace: true })
+  // Out of editing, clearing goes back to the view's own filters; editing, it leaves none but the projects.
+  const clear = () => (isEditing ? setQuery({ text: '', filters: { project: query.filters.project } }) : void navigate({ search: '' }, { replace: true }))
+  /** Its own filters, on screen to change; what changed on it since stays, the search goes (it is never saved). */
+  const edit = (v: View) => {
+    setFacet(null)
+    setEditing(v.id)
+    if (v.id !== view.id) void navigate(viewPath(v), { replace: true })
+    else setQuery({ text: view.text })
   }
-  const clear = () => setQuery({ text: '', filters: { project: query.filters.project } })
+  const doneEditing = (keep: boolean) => {
+    setFacet(null)
+    setEditing(undefined)
+    if (keep && changed) {
+      saveView({ ...view, filters: query.filters })
+      toast.success(`${view.name} saved`)
+    }
+    void navigate({ search: '' }, { replace: true })
+  }
 
   const more = page?.next && (
     <LoadMore
@@ -269,13 +348,13 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
       return backlog.some((g) => g.items.length) ? (
         <Backlog name={view.name} query={shown} groups={backlog.map((g) => ({ ...g, items: g.items.map(patched) }))} onChange={(groups) => list.extend({ query, backlog: groups })} hidden={view.hidden} narrow={narrow} />
       ) : (
-        <Nothing view={view} query={shown} onClear={clear} />
+        <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
       )
     if (!items) return <Loading />
     if (sprint && !sprint.sprints.length) return <NoSprint />
-    if (!items.length) return <Nothing view={view} query={shown} onClear={clear} />
+    if (!items.length) return <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
     if (columns) return <Board view={view.id} name={view.name} items={items} group={view.group} narrow={narrow} />
-    if (view.id === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts.all} foot={foot} hidden={view.hidden} narrow={narrow} />
+    if (view.base === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts[view.id]} foot={foot} hidden={view.hidden} narrow={narrow} />
     return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} hidden={view.hidden} narrow={narrow} />
   }
 
@@ -289,7 +368,10 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           if (!id && naming?.empty) setFacet('state')
           setNaming(id ? { id } : undefined)
         }}
-        onNew={create}
+        onNew={newView}
+        editing={isEditing}
+        onEdit={edit}
+        onCancelEdit={() => doneEditing(false)}
         extra={
           <Button size="sm" variant="ghost" aria-label={narrow ? 'New work item' : undefined} className="text-sm" onClick={() => setCreating(true)}>
             <PlusIcon data-icon={narrow ? undefined : 'inline-start'} />
@@ -298,11 +380,13 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
         }
       />
       <FilterBar
+        view={view}
         query={query}
         changed={edited}
+        editing={isEditing}
         narrow={narrow}
         waiting={list.waiting}
-        adoQuery={adoQuery && (queries.data?.find((q) => q.id === adoQuery.id)?.name ?? 'Saved query')}
+        source={sourceOf(view, adoQuery && queries.data?.find((q) => q.id === adoQuery.id)?.name)}
         facet={facet}
         setFacet={setFacet}
         onText={(text) => setQuery({ text })}
@@ -318,7 +402,8 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           void navigate({ search: querySearch(saved, query) }, { replace: true })
           toast.success(`${view.name} saved`)
         }}
-        onSaveAs={(name) => create({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden })}
+        onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden }, false)}
+        onDone={doneEditing}
       />
       {sprint && <SprintBar load={withMoves(sprint, patched)} narrow={narrow} />}
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
@@ -347,10 +432,11 @@ function withMoves(load: SprintLoad, patched: (i: WorkItem) => WorkItem): Sprint
   return { ...load, progress }
 }
 
-function Nothing({ view, query, onClear }: { view: View; query: Query; onClear: () => void }) {
+/** An empty list: Clear filters when what was added to the view (or, editing, any filter) left nothing. */
+function Nothing({ view, query, editing, onClear }: { view: View; query: Query; editing: boolean; onClear: () => void }) {
   const text = query.text.trim()
-  const match = narrowed(query) && (!isDefault(view) ? text !== '' : true)
-  const said: Record<string, string> = {
+  const match = editing ? narrowed(query) : querySearch(view, query) !== ''
+  const said: Partial<Record<View['base'], string>> = {
     mine: 'Nothing assigned to you matches',
     sprint: 'Nothing in this sprint matches',
     backlog: 'Nothing in the backlog matches',
@@ -360,7 +446,7 @@ function Nothing({ view, query, onClear }: { view: View; query: Query; onClear: 
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">{match ? <SearchIcon /> : <CheckIcon />}</EmptyMedia>
-        <EmptyTitle>{match ? (said[view.id] ?? `Nothing in ${view.name} matches`) : view.id === 'mine' ? 'Nothing assigned to you' : `Nothing in ${view.name}`}</EmptyTitle>
+        <EmptyTitle>{match ? (said[view.base] ?? `Nothing in ${view.name} matches`) : `Nothing in ${view.name}`}</EmptyTitle>
       </EmptyHeader>
       {match && (
         <EmptyContent>

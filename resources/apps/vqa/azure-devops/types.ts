@@ -122,7 +122,7 @@ export type Grouping = 'state' | 'parent' | 'type' | 'assignee' | 'none'
 /** What a list's rows show after the title: the sessions on it, its tags, state, assignee, last change or effort. */
 export type Column = 'sessions' | 'tags' | 'state' | 'assignee' | 'changed' | 'effort'
 
-/** A tab of the app. The four default ones have the ids `mine`, `sprint`, `backlog` and `all`, and cannot be deleted. */
+/** A tab of the app: the user's, every one (the first launch makes one, Assigned to me). Its name is its path: no two share one. */
 export interface View extends Query {
   id: string
   name: string

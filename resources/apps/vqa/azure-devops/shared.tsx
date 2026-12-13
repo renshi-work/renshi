@@ -23,7 +23,7 @@ export interface AppShared {
   saveView: (view: View) => void
   removeView: (view: View) => void
   orderViews: (ids: string[]) => void
-  /** How many work items the user's own views (and Assigned to me) hold. */
+  /** How many work items each view holds. */
   counts: Record<string, number | undefined>
   counted: (view: string, count: number) => void
   /** The highlighted row, by id: Back from a work item lands on it. */
