@@ -88,6 +88,8 @@ export interface Choice {
   /** Quiet text at the end of the row ("6 days left", a project's name). */
   hint?: string
   tone?: Tone
+  /** In a tree (areas): how deep. The row indents and reads by its last part; its value is the whole path, whose parents show under it while searching. */
+  depth?: number
 }
 
 /** What a list shows: assigned to me, the current sprint, the team's backlog, a search, or a query saved in Azure DevOps. */

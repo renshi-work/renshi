@@ -186,12 +186,26 @@ export function FilterBar({
   )
 }
 
+/**
+ * A tree's search: every word somewhere in the path, those found in the row's own name first. cmdk's own matches letters
+ * in order anywhere, which a long path almost always has.
+ */
+const inTree = (value: string, search: string, keywords?: string[]) => {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const name = (keywords?.[0] ?? '').toLowerCase()
+  if (!words.every((w) => value.toLowerCase().includes(w))) return 0
+  return words.every((w) => name.includes(w)) ? 1 : 0.5
+}
+
 function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; choices?: Choice[]; error?: string; picked: string[]; onToggle: (value: string) => void }) {
+  // A tree indents its rows; a search loses the parents, so its rows say them under their name.
+  const [search, setSearch] = useState('')
+  const tree = !!choices?.some((c) => c.depth !== undefined)
   return (
-    <Command className="h-auto min-w-0 flex-1">
+    <Command className="h-auto min-w-0 flex-1" filter={tree ? inTree : undefined}>
       {/* Short lists only need its arrow keys. */}
       <div className={cn(!(choices && choices.length > LONG) && 'sr-only')}>
-        <CommandInput autoFocus placeholder={FACETS[facet]} />
+        <CommandInput autoFocus placeholder={FACETS[facet]} value={search} onValueChange={setSearch} />
       </div>
       <CommandList className="max-h-72">
         {error ? (
@@ -206,10 +220,24 @@ function Choices({ facet, choices, error, picked, onToggle }: { facet: Facet; ch
           <>
             <CommandEmpty>No match</CommandEmpty>
             {choices.map((c) => (
-              <CommandItem key={c.value} value={c.value} keywords={[c.label, c.hint ?? '']} onSelect={() => onToggle(c.value)}>
+              <CommandItem
+                key={c.value}
+                value={c.value}
+                keywords={[c.label, c.hint ?? '']}
+                title={c.depth !== undefined ? c.value : undefined}
+                style={c.depth && !search ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
+                onSelect={() => onToggle(c.value)}
+              >
                 <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
                 {c.tone && <ToneMark tone={c.tone} />}
-                <span className="truncate">{c.label}</span>
+                {c.depth && search ? (
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{c.label}</span>
+                    <span className="text-xs break-words text-muted-foreground">{c.value.split('\\').slice(0, -1).join('\\')}</span>
+                  </span>
+                ) : (
+                  <span className="truncate">{c.label}</span>
+                )}
                 <CommandShortcut className="shrink-0 tracking-normal">{c.hint}</CommandShortcut>
               </CommandItem>
             ))}

@@ -53,7 +53,8 @@ function passes(item: WorkItem, q: Query, me: Person): boolean {
 }
 
 /** A classification tree's paths (areas), as `System.AreaPath` says them. */
-const paths = (node: any): string[] => (node ? [pathOf(node.path ?? node.name), ...(node.children ?? []).flatMap(paths)] : [])
+const paths = (node: any): string[] =>
+  node ? [pathOf(node.path ?? node.name), ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))).flatMap(paths)] : []
 
 export const ado: AdoData = {
   me: () => client.me(),
@@ -104,7 +105,10 @@ export const ado: AdoData = {
     }
     if (facet === 'area') {
       const trees = await read.each(projects, (p) => get(`/${enc(p)}/_apis/wit/classificationnodes/Areas?$depth=4`).catch(() => null))
-      return trees.flatMap(paths).map((path) => ({ value: path, label: path }))
+      return trees.flatMap(paths).map((path) => {
+        const parts = path.split('\\')
+        return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
+      })
     }
     if (facet === 'iteration') {
       const sprints = (await read.each(read.scopeOf(query, scope), (s) => read.sprints(s).catch(() => [] as Sprint[]))).flat()
