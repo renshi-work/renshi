@@ -197,9 +197,34 @@ export interface RichTextEditorProps {
   imageSrc?: (src: string) => string | Promise<string>
   /** Attributes of a link kept as written (a mention's id, `data-…`); others are dropped. */
   linkAttributes?: string[]
+  /** "@" opens a menu of the people `mentions.search` finds; picking one puts its mention where "@" was. Read once. */
+  mentions?: RichTextMentions
   /** The editor, once it shows: to put something where the caret is (a mention picked from a menu). */
   onReady?: (editor: RichTextEditorHandle) => void
   className?: string
+}
+
+/** Someone "@" can mention, as the app's search found them. */
+export interface RichTextMention {
+  /** The app's id for them, unique in the list. */
+  id: string
+  /** Their name, as the menu (and usually the mention) shows it. */
+  label: string
+  /** A quieter second line: an address. */
+  detail?: string
+}
+
+/** What "@" does in a RichTextEditor: the app searches its people and writes the mention in its own markup. */
+export interface RichTextMentions {
+  /** Who matches what follows "@" ('' right after it), asked after a short pause. A rejection's message shows in the menu. */
+  search: (query: string) => Promise<RichTextMention[]>
+  /** The HTML that replaces "@query" once one is picked (also with `format: 'markdown'`). A rejection leaves the text as typed. */
+  insert: (mention: RichTextMention) => string | Promise<string>
+  /**
+   * `format: 'html'`: the element a mention is (`a[data-vss-mention]`), in `value` and in what `insert` gives. The editor
+   * shows it as a name the caret steps over and Backspace removes whole, and writes it back as it came.
+   */
+  selector?: string
 }
 
 /** What an app may do to its RichTextEditor besides the user's typing. */

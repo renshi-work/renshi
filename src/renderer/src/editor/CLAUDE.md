@@ -19,4 +19,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
 - `onChange` is the user's edits only: a transaction that changed the document, not one whose appended transactions
   merely tidied the text as loaded (TipTap's own `update` fires for those, and owners save on change).
+- `mentions` (`mentions.ts`): "@" opens `NoteMentionMenu` with what the owner's `search` finds (async, debounced, by
+  `@tiptap/suggestion`); the pick is replaced by the owner's `insert` HTML. Outside markdown, `selector` makes `MentionNode`:
+  that element, an atom kept with its tag, attributes and text. Both menus are a `CaretMenu`.
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button; ⌘-click opens links.

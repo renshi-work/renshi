@@ -20,18 +20,17 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  type RichTextEditorHandle
+  type RichTextMentions
 } from '@renshi/ui'
 import { attachToChat, AttachToChatMenuItem, draggable, openUrl, useQuery, useStored } from '@renshi/app'
 import { format, isToday } from 'date-fns'
-import { ArrowDownNarrowWideIcon, ArrowUpNarrowWideIcon, AtSignIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIcon } from 'lucide-react'
+import { ArrowDownNarrowWideIcon, ArrowUpNarrowWideIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PaperclipIcon } from 'lucide-react'
 import { ado, picture } from './data'
 import { Html } from './html'
 import { commentItem } from './items'
-import { asAdoError, Picker, PersonMark, Said, Trouble, usePersonName, when } from './parts'
-import { useSearch } from './search'
+import { asAdoError, PersonMark, Said, Trouble, usePersonName, when } from './parts'
 import { useApp } from './shared'
-import type { AdoError, Change, Comment, ItemDetail } from './types'
+import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
 
 type Tab = 'discussion' | 'history'
 type Order = 'newest' | 'oldest'
@@ -202,35 +201,51 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
   )
 }
 
+/** How many people the "@" menu lists. */
+const MENTIONED = 20
+
 /**
- * The comment box: Renshi's editor, formatted text as the work item's fields (edit.tsx), sent as HTML. Mention picks a
- * person of the project, put where the caret is as Azure DevOps' mention (it tells them). ⌘↵ sends.
+ * The comment box: Renshi's editor, formatted text as the work item's fields (edit.tsx), sent as HTML. "@" picks a
+ * person of the project, put there as Azure DevOps' mention (it tells them), one piece in the editor. ⌘↵ sends.
  */
 function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
   const show = usePersonName()
   const [html, setHtml] = useState(() => drafts.get(item.id) ?? '')
   // Each comment sent starts a new, empty editor.
   const [sent, setSent] = useState(0)
-  const editor = useRef<RichTextEditorHandle>(undefined)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<AdoError>()
   const { scope = [] } = useApp()
-  const { found, error, search } = useSearch(`people:${item.project}:${JSON.stringify(scope)}`, (ask) => ado.people(item.project, scope, ask), { lazy: true })
-  const people = found?.items
   const keep = (next: string) => {
     setHtml(next)
     if (next) drafts.set(item.id, next)
     else drafts.delete(item.id)
   }
-  const mention = async (unique: string) => {
-    const person = people?.find((x) => x.unique === unique)
-    if (!person) return
+  /** Azure DevOps' mention of someone, named as they read here; a refusal is told (the text stays as typed). */
+  const markup = async (person: Person) => {
     try {
-      // Named as it reads here.
-      editor.current?.insert(await ado.mention(person, show(person)))
+      return await ado.mention(person, show(person))
     } catch (e) {
       toast.error(asAdoError(e).message)
+      throw e
     }
+  }
+  // Those the "@" menu last listed, by unique name: what it picks is one of them.
+  const listed = useRef(new Map<string, Person>())
+  const mentions: RichTextMentions = {
+    search: async (text) => {
+      const found = await ado.people(item.project, scope, { text }).catch((e: unknown) => {
+        throw new Error(asAdoError(e).message)
+      })
+      const some = found.items.slice(0, MENTIONED)
+      listed.current = new Map(some.map((p) => [p.unique, p]))
+      return some.map((p) => ({ id: p.unique, label: show(p), detail: p.unique }))
+    },
+    insert: ({ id }) => {
+      const person = listed.current.get(id)
+      return person ? markup(person) : Promise.reject(new Error('Not listed'))
+    },
+    selector: 'a[data-vss-mention]'
   }
   const send = async () => {
     if (!html || busy) return
@@ -264,11 +279,8 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
           format="html"
           placeholder="Add a comment"
           imageSrc={(src: string) => picture(src).catch(() => src)}
-          linkAttributes={['data-vss-mention']}
+          mentions={mentions}
           onChange={keep}
-          onReady={(handle: RichTextEditorHandle) => {
-            editor.current = handle
-          }}
         />
       </div>
       {refused && (
@@ -278,19 +290,6 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Picker
-          options={(people ?? []).map((p) => ({ value: p.unique, label: show(p) }))}
-          value={[]}
-          onChange={([unique]) => void mention(unique)}
-          search={search}
-          error={error}
-          placeholder="Mention someone"
-        >
-          <Button size="sm" variant="ghost" className="text-muted-foreground text-sm">
-            <AtSignIcon data-icon="inline-start" />
-            Mention
-          </Button>
-        </Picker>
         <Button size="sm" className="ml-auto text-sm" disabled={busy || !html} onClick={() => void send()}>
           {busy && <Spinner data-icon="inline-start" />}
           Comment

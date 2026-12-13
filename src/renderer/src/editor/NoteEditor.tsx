@@ -11,7 +11,9 @@ import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
+import { createLatest, MentionCommand, MentionNode, type MentionMenuProps, type NoteMentions } from './mentions'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
+import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { cn } from '@/lib/utils'
@@ -46,6 +48,7 @@ export function NoteEditor({
   compact,
   className,
   onChange,
+  mentions,
   onComment,
   onReady
 }: {
@@ -63,6 +66,8 @@ export function NoteEditor({
   /** As tall as its text, for a field among others (the Notes tab's leaves room below the last line). */
   compact?: boolean
   className?: string
+  /** "@" opens a menu of who `search` finds; outside markdown a mention is one piece (`selector`). Read once: given or not. */
+  mentions?: NoteMentions
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
@@ -71,11 +76,16 @@ export function NoteEditor({
 }) {
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
+  const [mention, setMention] = useState<MentionMenuProps | null>(null)
+  const [mentionKeys] = useState(createKeyRelay)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
   // The callbacks the editor's extensions see; kept current without re-creating the editor.
   const callbacks = useRef({ onChange, onComment, onReady })
+  // The mentions' search and insert as last given, read by the "@" extension at each use.
+  const [latestMentions] = useState(() => createLatest(mentions))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
+    latestMentions.set(mentions)
   })
 
   const editor = useEditor(
@@ -99,6 +109,13 @@ export function NoteEditor({
         FindHighlights,
         ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } })] : []),
         ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })]),
+        ...(mentions
+          ? [
+              MentionCommand.configure({ mentions: latestMentions.get, onChange: setMention, onKeyDown: mentionKeys.handle }),
+              // Markdown has no element to keep: there a mention is the HTML `insert` gives, read as the editor reads it.
+              ...(contentType !== 'markdown' && mentions.selector ? [MentionNode.configure({ selector: mentions.selector })] : [])
+            ]
+          : []),
         ...(onComment
           ? [
               Extension.create({
@@ -207,6 +224,7 @@ export function NoteEditor({
       <EditorContent editor={editor} className={cn('relative', !compact && 'min-h-full', className)} />
       <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
+      {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>
   )
 }
