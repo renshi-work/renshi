@@ -131,7 +131,12 @@ export function NoteEditor({
           return true
         }
       },
-      onUpdate: ({ editor: e }) => callbacks.current.onChange(e)
+      // An edit is a transaction that changed the document. TipTap also says "update" when only a plugin's appended
+      // transaction did (a trailing paragraph after a list, a table made whole), on a transaction that changed nothing:
+      // the text as loaded, tidied, which an owner saving on change would write back unasked.
+      onUpdate: ({ editor: e, transaction }) => {
+        if (transaction.docChanged) callbacks.current.onChange(e)
+      }
     },
     // Created once: later prop changes reach it through the refs and the effects below.
     []

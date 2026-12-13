@@ -17,4 +17,6 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
 - HTML mode (an app's text) has `MarkdownImage` too, for `<img>`; `compact` drops the Notes tab's room below the
   text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
+- `onChange` is the user's edits only: a transaction that changed the document, not one whose appended transactions
+  merely tidied the text as loaded (TipTap's own `update` fires for those, and owners save on change).
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button; ⌘-click opens links.
