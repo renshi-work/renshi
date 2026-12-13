@@ -39,7 +39,7 @@ import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
 import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
-import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, when, type ItemLinkState } from './parts'
+import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
 import { useSearch } from './search'
 import { undoable, useApp } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
@@ -400,7 +400,7 @@ function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
   return it ? <ItemContextMenu item={it}>{row}</ItemContextMenu> : row
 }
 
-/** The fields, then the tags and the development. Dates are one quiet line at the bottom. */
+/** The fields, then the tags and the development. */
 function Panel({ write }: { write: Write }) {
   const { item } = write
   return (
@@ -414,11 +414,6 @@ function Panel({ write }: { write: Write }) {
           <Development links={item.dev} />
         </PanelSection>
       )}
-      <div className="flex flex-col gap-2 border-t pt-3.5 text-muted-foreground">
-        <span>
-          Created {when(item.created)} · Updated {when(item.changed)}
-        </span>
-      </div>
     </>
   )
 }

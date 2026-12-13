@@ -2,10 +2,11 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Calendar, Popover, PopoverContent, PopoverTrigger, toast } from '@renshi/ui'
 import { format } from 'date-fns'
+import { PencilIcon } from 'lucide-react'
 import { ado, fits } from './data'
 import { InlineText } from './edit'
 import { itemPath } from './items'
-import { Picker, PersonMark, sayRefused, TypeMark, usePersonName } from './parts'
+import { Picker, PersonMark, sayRefused, TypeMark, usePersonName, when } from './parts'
 import { useSearch } from './search'
 import { undoable, useApp } from './shared'
 import { StateButton, useLoaded } from './states'
@@ -81,7 +82,7 @@ function numberOf(text: string, name: string, integer: boolean): number | null {
 
 type Row = { name: string; value: ReactNode }
 
-/** The fields, label on the left: state, who has it and the planning first, then the rest of what it holds. */
+/** The fields, each label beside or above its value: state, who has it and the planning first, then the rest of what it holds. */
 export function Details({ write }: { write: Write }) {
   const { item } = write
   const show = usePersonName()
@@ -136,14 +137,17 @@ export function Details({ write }: { write: Write }) {
     { name: 'Iteration', value: <PathValue write={write} kind="iteration" /> },
     { name: 'Parent', value: <ParentValue write={write} /> },
     item.createdBy && { name: 'Created by', value: <Who person={item.createdBy} /> },
+    { name: 'Created', value: <When date={item.created} /> },
+    { name: 'Updated', value: <When date={item.changed} /> },
     ...others.map((f) => ({ name: f.name, value: <FieldEditor write={write} field={f} show={show} /> }))
   ] as (Row | false | null | undefined)[]).filter((r): r is Row => !!r)
 
   return (
-    <dl className="flex flex-col">
+    // Side by side once the values have room beside their labels; narrower (the sidebar), each value under its label.
+    <dl className="@container flex flex-col">
       {rows.map((r) => (
-        <div key={r.name} className="flex min-h-8 items-start gap-3 py-0.5">
-          <dt className="w-26 shrink-0 pt-1.5 wrap-break-word text-muted-foreground">{r.name}</dt>
+        <div key={r.name} className="flex flex-col py-1 @sm:min-h-8 @sm:flex-row @sm:items-start @sm:gap-3 @sm:py-0.5">
+          <dt className="wrap-break-word text-muted-foreground @sm:w-26 @sm:shrink-0 @sm:pt-1.5">{r.name}</dt>
           <dd className="flex min-h-7 min-w-0 flex-1 flex-col justify-center">{r.value}</dd>
         </div>
       ))}
@@ -334,7 +338,7 @@ function PathValue({ write, kind }: { write: Write; kind: 'area' | 'iteration' }
   )
 }
 
-/** Its parent: a work item of the project found by its words or id, or none. Its title opens it. */
+/** Its parent: a work item of the project found by its words or id, or none. Its title opens it; the pencil beside it changes it. */
 function ParentValue({ write }: { write: Write }) {
   const { item } = write
   const { scope = [] } = useApp()
@@ -353,19 +357,39 @@ function ParentValue({ write }: { write: Write }) {
     write.pick(id ? `#${item.id} is now under #${id}` : `#${item.id} has no parent now`, to(id, title), to(parent?.id ?? null, parent?.title))
   }
   return (
-    <div className="flex min-w-0 items-center">
+    <div className="group/parent flex min-w-0 items-center gap-1">
       {parent && (
-        <Button size="sm" variant="ghost" className={`${VALUE} hover:underline`} onClick={() => void navigate(itemPath(parent.id))}>
+        <Button size="sm" variant="ghost" className={`${VALUE} shrink hover:underline`} title={parent.title} onClick={() => void navigate(itemPath(parent.id))}>
+          {parent.item && <TypeMark type={parent.item.type} />}
           <span className="truncate">{parent.title ?? `#${parent.id}`}</span>
         </Button>
       )}
       <Picker options={options} value={parent ? [String(parent.id)] : []} onChange={([v]) => v && pick(v)} search={search} error={error} placeholder="Find a work item by its words or id" align="end">
-        <Button size="sm" variant="ghost" className={parent ? 'ml-auto shrink-0 px-2 font-normal text-sm text-muted-foreground' : VALUE}>
-          <span className="truncate text-muted-foreground">{parent ? 'Change' : 'None'}</span>
-        </Button>
+        {parent ? (
+          // Out of the title's way until the row is hovered.
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Change parent"
+            title="Change parent"
+            className="ml-auto text-muted-foreground opacity-0 group-hover/parent:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          >
+            <PencilIcon />
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" className={VALUE}>
+            <span className="truncate text-muted-foreground">None</span>
+          </Button>
+        )}
       </Picker>
     </div>
   )
+}
+
+/** A date Azure DevOps keeps, read only: short, the full date and time on hover. */
+function When({ date }: { date: string }) {
+  const d = new Date(date)
+  return <span title={Number.isNaN(d.getTime()) ? undefined : format(d, 'PPPp')}>{when(date)}</span>
 }
 
 export function Who({ person }: { person: Person }) {
