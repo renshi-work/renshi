@@ -41,17 +41,8 @@ export interface FeedbackDiagnostics {
  */
 export type RecordingAccess = 'granted' | 'denied' | 'relaunch'
 
-/**
- * The rows of "Include", each on or off: only what is both optional and the user's (the system and the agents are always
- * sent, like what Sentry adds by itself; the error a report is about goes with it).
- */
-export interface FeedbackRows {
-  screenshot: boolean
-  recording: boolean
-  /** "Logs": the recent errors and the app log. */
-  activity: boolean
-  chat: boolean
-}
+/** How much of the conversation goes: the last `n` of the user's messages (each with what followed), or all of them. */
+export type ChatShare = number | 'all'
 
 /** A screenshot's last edit (its area and marks), to edit it again. */
 export interface ShotEdit {
@@ -66,14 +57,12 @@ export interface ShotEdit {
  */
 export interface KeptDraft {
   entry: FeedbackEntry
-  /** Absent in a draft an earlier version kept: the entry's kind then. */
-  kind?: FeedbackKind
   error?: string
   message: string
   email: string | null
   shots: { png: Uint8Array; original: string; edit?: ShotEdit }[]
-  rows: FeedbackRows
-  turns: number | 'all'
+  logs: boolean
+  chat: ChatShare | null
 }
 
 /** A recording of the window: Renshi's window only, never the rest of the screen; no sound. */
@@ -85,18 +74,18 @@ export interface FeedbackRecording {
 /** What the user sends. */
 export interface FeedbackReport {
   entry: FeedbackEntry
-  /** A bug or an idea, as the user chose (the `kind` tag). */
+  /** A bug or an idea, from where it was opened (`entryKind`; the `kind` tag): the form is the same for both. */
   kind: FeedbackKind
   message: string
   email?: string
-  /** Flattened PNGs (marks and blur baked in), none when the Screenshot row is off. Never an editor's source picture. */
+  /** Flattened PNGs (marks and blur baked in). Never an editor's source picture. */
   screenshots: Uint8Array[]
-  /** The window as it moved (`recording.mp4`, `.webm` where MP4 cannot be made), when the Recording row is on. */
+  /** The window as it moved (`recording.mp4`, `.webm` where MP4 cannot be made), when there is a clip. */
   recording?: FeedbackRecording
   /** "Logs": the recent errors and the app log (`errors.txt`, `log.txt`). */
   activity: boolean
-  /** The conversation's last `turns` turns (or all), when the row is on. */
-  chat?: { chatId: ChatId; turns: number | 'all' }
+  /** The conversation's last `turns` turns (or all), when its tile is in the report. */
+  chat?: { chatId: ChatId; turns: ChatShare }
   /** The error it was opened from ("Report this…"): always sent with it. */
   error?: string
 }
@@ -132,6 +121,8 @@ export interface ChatTurnsText {
   /** What each tool call received and returned, as the trace sends it; empty without a call. */
   trace: string
   total: number
+  /** The user's messages in these turns, oldest first, one line each (paths redacted): the dialog's choices quote them. */
+  messages: string[]
 }
 
 /** One span of a feedback's conversation: times in seconds since the epoch; `error` sets an error status with that message. */
@@ -167,6 +158,6 @@ export interface FeedbackSend {
   /** The kind and the installed agents (`agentTags`): always sent, like the system Sentry adds by itself. */
   tags: Record<string, string>
   attachments: FeedbackAttachment[]
-  /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when that row is on. */
+  /** "Conversation" as spans in the feedback's own trace (beside `chat.md`), when it is in the report. */
   trace?: FeedbackTrace
 }

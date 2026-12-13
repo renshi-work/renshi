@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { TranscriptItem } from '../../../shared/core/transcript'
 import { agentTags, errorsText, logLinesText, turnsLabel, type ChatTurnsText, type FeedbackAttachment, type FeedbackCalls, type FeedbackDiagnostics, type FeedbackReport, type FeedbackSend, type SendResult } from '../shared'
 import { captureWindow, type CaptureHost } from './capture'
-import { countTurns, lastTurns } from './chat-text'
+import { countTurns, lastTurns, userLines } from './chat-text'
 import { chatTrace, traceText, type ChatTraceOptions, type FeedbackTrace } from './chat-trace'
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
 import { keptDrafts } from './kept-draft'
@@ -42,19 +42,19 @@ type ConversationDeps = Pick<FeedbackHandlersDeps, 'chatItems' | 'chatAgent' | '
  * "Conversation" as sent, read once: `chat.md` (a heading with how much, then the turns), the same turns as a trace,
  * and how many turns the chat has. The dialog shows the first two; Send sends them.
  */
-function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now: number): { markdown: string; trace: FeedbackTrace; total: number } {
+function conversation(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now: number): { markdown: string; trace: FeedbackTrace; total: number; sent: TranscriptItem[] } {
   const items = deps.chatItems(chatId)
   const total = countTurns(items)
   const sent = lastTurns(items, last)
   const trace = chatTrace(sent, { conversationId: `fb_${randomUUID()}`, ...deps.chatAgent(chatId), redact: deps.redact, attachmentTitle: deps.attachmentTitle, now })
   const markdown = deps.redact(`# Conversation: ${turnsLabel(last, total).toLowerCase()}\n${deps.chatMarkdown(sent)}\n`)
-  return { markdown, trace, total }
+  return { markdown, trace, total, sent }
 }
 
 /** "Conversation" as the dialog shows it: exactly what Send sends (`chat.md`, and the calls its trace adds). */
 export function chatTurnsText(deps: ConversationDeps, chatId: ChatId, last: number | 'all', now = Date.now()): ChatTurnsText {
-  const { markdown, trace, total } = conversation(deps, chatId, last, now)
-  return { text: markdown, trace: traceText(trace), total }
+  const { markdown, trace, total, sent } = conversation(deps, chatId, last, now)
+  return { text: markdown, trace: traceText(trace), total, messages: userLines(sent).map(deps.redact) }
 }
 
 /**

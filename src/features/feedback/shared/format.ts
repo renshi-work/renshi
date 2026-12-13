@@ -47,7 +47,7 @@ export function logLinesText(lines: string[]): string {
 }
 
 /** What "Conversation" sends besides `chat.md` (main's `chatTrace`): the heading of the tool calls shown under the turns. */
-export const chatTraceNote = 'Also sent as a trace: what each tool call received and returned (folder names hidden, long ones cut)'
+export const chatTraceNote = 'What the agent did at each step, with what it sent and what came back (folder names hidden, long results shortened)'
 
 /** "Last 3 of 12 messages", "All 12 messages", "The 1 message" (one per message the user sent, with what followed). */
 export function turnsLabel(turns: number | 'all', total: number): string {

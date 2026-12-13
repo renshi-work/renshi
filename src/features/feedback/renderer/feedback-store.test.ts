@@ -18,8 +18,9 @@ const CLIP = { data: new Uint8Array([5]), type: 'video/mp4' as const, url: 'blob
 const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({ ...newDraft('sidebar'), message: ' It froze ', shots: [shot(1), shot(2)], ...patch })
 
 describe('a feedback draft', () => {
-  it('starts with every row on but Recording and Conversation', () => {
-    expect(newDraft('sidebar').rows).toEqual({ screenshot: true, recording: false, activity: true, chat: false })
+  it('starts with only the app logs in it', () => {
+    const fresh = newDraft('sidebar')
+    expect([fresh.shots, fresh.clip, fresh.logs, fresh.chat]).toEqual([[], null, true, null])
   })
 
   it('sends only the flattened pictures, never the original or the marks', () => {
@@ -29,8 +30,8 @@ describe('a feedback draft', () => {
     expect(report).not.toHaveProperty('email')
   })
 
-  it('leaves out the rows that are off, never the error it is about', () => {
-    const d = draft({ error: 'boom', clip: CLIP, rows: { screenshot: false, recording: false, activity: false, chat: false } })
+  it('leaves out what was removed, never the error it is about', () => {
+    const d = draft({ error: 'boom', shots: [], logs: false })
     expect(reportOf(d, ' ana@example.com ', CHAT)).toEqual({
       entry: 'sidebar',
       kind: 'idea',
@@ -42,20 +43,19 @@ describe('a feedback draft', () => {
     })
   })
 
-  it('sends of the recording only its bytes and type, when its row is on', () => {
-    const rows = { ...newDraft('sidebar').rows, recording: true }
-    expect(reportOf(draft({ clip: CLIP, rows }), '', null).recording).toEqual({ data: CLIP.data, type: 'video/mp4' })
-    expect(reportOf(draft({ clip: CLIP }), '', null)).not.toHaveProperty('recording')
-    expect(reportOf(draft({ rows }), '', null)).not.toHaveProperty('recording')
+  it('sends of the recording only its bytes and type, when there is one', () => {
+    expect(reportOf(draft({ clip: CLIP }), '', null).recording).toEqual({ data: CLIP.data, type: 'video/mp4' })
+    expect(reportOf(draft(), '', null)).not.toHaveProperty('recording')
   })
 
-  it('sends the chat only when its row is on and a chat is on screen', () => {
-    const d = draft({ turns: 3, rows: { ...newDraft('sidebar').rows, chat: true } })
+  it('sends the chat only when it was added and a chat is on screen', () => {
+    const d = draft({ chat: 3 })
     expect(reportOf(d, '', CHAT).chat).toEqual({ chatId: CHAT, turns: 3 })
     expect(reportOf(d, '', null).chat).toBeUndefined()
+    expect(reportOf(draft(), '', CHAT).chat).toBeUndefined()
   })
 
-  it('starts as a bug from a bug entry or an error, as an idea otherwise', () => {
+  it('is tagged a bug from a bug entry or an error, an idea otherwise', () => {
     expect(['menu-bug', 'palette-bug', 'turn-error', 'error-toast'].map((e) => newDraft(e as FeedbackEntry).kind)).toEqual(['bug', 'bug', 'bug', 'bug'])
     expect(['menu-feedback', 'palette-feedback', 'sidebar'].map((e) => newDraft(e as FeedbackEntry).kind)).toEqual(['idea', 'idea', 'idea'])
   })

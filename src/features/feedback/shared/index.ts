@@ -1,5 +1,5 @@
 import { defineContract } from '../../../shared/ipc-contract'
-import type { ChatTurnsText, FeedbackDiagnostics, FeedbackReport, KeptDraft, RecordingAccess, SendResult, WindowCapture } from './types'
+import type { ChatShare, ChatTurnsText, FeedbackDiagnostics, FeedbackReport, KeptDraft, RecordingAccess, SendResult, WindowCapture } from './types'
 import type { ChatId } from '../../../shared/core/ids'
 
 export type * from './types'
@@ -12,10 +12,10 @@ export interface FeedbackCalls {
   /** The system, installed agents, recent errors and log lines (paths redacted); what `send` sends. */
   diagnostics(): Promise<FeedbackDiagnostics>
   /**
-   * A chat's last `last` turns (or all) as sent, paths redacted (the "Conversation" row's eye, Preview): the Markdown
+   * A chat's last `last` turns (or all) as sent, paths redacted (Preview; `chatTurns(id, 1)` for the count alone): the Markdown
    * of `chat.md`, the tool calls' input and output its trace adds, and how many turns the chat has.
    */
-  chatTurns(chatId: ChatId, last: number | 'all'): Promise<ChatTurnsText>
+  chatTurns(chatId: ChatId, last: ChatShare): Promise<ChatTurnsText>
   /**
    * Readies a recording of the window: the OS's leave first (macOS asks once), then lets the window's next
    * `getDisplayMedia` record the window itself, when `granted`.

@@ -1,17 +1,17 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeftIcon, BugIcon, EyeIcon, FileXIcon, ImageOffIcon, LightbulbIcon, TriangleAlertIcon, VideoOffIcon } from 'lucide-react'
+import { ArrowLeftIcon, CameraIcon, EyeIcon, ScrollTextIcon, TriangleAlertIcon, VideoIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { looksLikeEmail } from '../../../shared/core/feedback'
-import { hasLogs, type FeedbackDiagnostics, type FeedbackKind } from '../shared'
+import { hasLogs, type FeedbackDiagnostics } from '../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@renshi/design/components/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { Textarea } from '@renshi/design/components/textarea'
-import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import { ignore, report } from '@/lib/report'
@@ -19,14 +19,14 @@ import { ButtonShortcut } from '@/components/ButtonShortcut'
 import { ariaShortcut } from '@/lib/shortcuts'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { feedbackClient } from './client'
-import { canSend, reportOf, setPhase, updateDraft, useFeedback, type FeedbackDraft, type FeedbackRows } from './feedback-store'
-import { closeFeedback } from './flow'
-import { Absent, Eye, ItemRow, SentText } from './ItemRow'
-import { ChatText, ChatTurns } from './ChatRow'
+import { canSend, reportOf, setPhase, updateDraft, useFeedback, type FeedbackDraft } from './feedback-store'
+import { closeFeedback, MAX_SHOTS, setLogs, startRecording, takeScreenshot } from './flow'
+import { AddChatTile, ChatTile } from './ChatTile'
 import { FeedbackPreview, type ChatOnScreen } from './FeedbackPreview'
-import { Logs } from './LogsRow'
-import { Recording } from './RecordingRow'
-import { Shots } from './ShotsRow'
+import { LogsTile } from './LogsTile'
+import { AccessSteps, ClipTile } from './RecordingTile'
+import { ShotTiles } from './ShotTiles'
+import { AddTile, SentText, TILE_GRID } from './Tiles'
 
 /** The form and its Preview: one dialog for every entry point. */
 export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
@@ -35,16 +35,16 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
   const settings = useSettings()
   // Each answer is kept with the opening (and chat) it was read for: a new opening shows none of the last one's.
   const [read, setRead] = useState<{ draft: number; diagnostics: FeedbackDiagnostics } | null>(null)
-  const [turns, setTurns] = useState<{ key: string; total: number } | null>(null)
+  const [turns, setTurns] = useState<{ key: string; total: number; recent: string[] } | null>(null)
   const [failure, setFailure] = useState<{ draft: number; text: string } | null>(null)
   const [sending, setSending] = useState(false)
   const draftId = draft?.id
   const turnsKey = `${draftId}:${chatId}`
   const diagnostics = read && read.draft === draftId ? read.diagnostics : null
-  const turnCount = turns?.key === turnsKey ? turns.total : 0
+  const turnsRead = turns?.key === turnsKey ? turns : null
   const error = failure && failure.draft === draftId ? failure.text : ''
 
-  // Read once per opening: what the eyes show is what main sends.
+  // Read once per opening: what the tiles and Preview show is what main sends.
   useEffect(() => {
     if (!draftId) return
     let live = true
@@ -56,7 +56,8 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
   useEffect(() => {
     if (!draftId || !chatId) return
     let live = true
-    feedbackClient.chatTurns(chatId, 1).then((r) => live && setTurns({ key: `${draftId}:${chatId}`, total: r.total }), ignore)
+    // The last 3 turns: the count, and the user's messages the choices quote.
+    feedbackClient.chatTurns(chatId, 3).then((r) => live && setTurns({ key: `${draftId}:${chatId}`, total: r.total, recent: r.messages }), ignore)
     return () => {
       live = false
     }
@@ -68,7 +69,7 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
   const name = settings.userName?.trim() || undefined
   const emailBad = !!email.trim() && !looksLikeEmail(email.trim())
   // "Conversation" only with a chat on screen that has a turn.
-  const chat = chatId && turnCount > 0 ? { id: chatId, total: turnCount } : null
+  const chat = chatId && turnsRead && turnsRead.total > 0 ? { id: chatId, total: turnsRead.total, recent: turnsRead.recent } : null
   const sendable = canSend(draft) && !emailBad && !sending
 
   const send = async () => {
@@ -111,7 +112,7 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !sending && closeFeedback()}>
-      <DialogContent className="flex max-h-[calc(100vh-4rem)] flex-col sm:max-w-2xl" onKeyDown={keyDown}>
+      <DialogContent className="flex max-h-[calc(100vh-4rem)] flex-col sm:max-w-xl" onKeyDown={keyDown}>
         {phase === 'preview' ? (
           <>
             <DialogHeader className="flex-row items-center gap-2">
@@ -119,19 +120,19 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
                 <ArrowLeftIcon />
               </Button>
               <DialogTitle>Preview</DialogTitle>
-              <DialogDescription>Exactly what we’ll receive, nothing else.</DialogDescription>
+              <DialogDescription className="sr-only">Exactly what we’ll receive, nothing else.</DialogDescription>
             </DialogHeader>
             <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-              <FeedbackPreview draft={draft} email={email} name={name} diagnostics={diagnostics} chat={chat} />
+              <FeedbackPreview draft={draft} name={name} diagnostics={diagnostics} chat={chat} />
             </div>
           </>
         ) : (
           <>
             <DialogHeader>
               <DialogTitle>Send feedback</DialogTitle>
-              <DialogDescription className="sr-only">Tell the Renshi team about a bug or an idea, and choose what goes with it.</DialogDescription>
+              <DialogDescription className="sr-only">Tell the Renshi team about a problem or an idea, and add what helps.</DialogDescription>
             </DialogHeader>
-            <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+            <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 py-1 pb-3">
               <Form draft={draft} email={email} emailBad={emailBad} diagnostics={diagnostics} chat={chat} />
             </div>
           </>
@@ -144,11 +145,11 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
         )}
         <DialogFooter>
           {phase === 'preview' ? (
-            <Button variant="outline" onClick={() => setPhase('form')}>
+            <Button variant="ghost" className="sm:mr-auto" onClick={() => setPhase('form')}>
               Back
             </Button>
           ) : (
-            <Button variant="outline" onClick={() => setPhase('preview')}>
+            <Button variant="ghost" className="sm:mr-auto" onClick={() => setPhase('preview')}>
               <EyeIcon data-icon="inline-start" />
               Preview
             </Button>
@@ -160,11 +161,9 @@ export function FeedbackDialog({ chatId }: { chatId: ChatId | null }) {
   )
 }
 
-const setRow = (row: keyof FeedbackRows, on: boolean) => updateDraft((d) => ({ ...d, rows: { ...d.rows, [row]: on } }))
-
 /**
- * Bug or idea, the error it is about, the message, "Include" (only what is optional: the screenshots, Logs, Conversation) and the
- * email. What is always sent is in Preview.
+ * The message (from "Report this…", the error it is about on top), then the tiles: what is in the report, then what can
+ * be added. Then the email. What is always sent is in Preview.
  */
 function Form({
   draft,
@@ -179,88 +178,49 @@ function Form({
   diagnostics: FeedbackDiagnostics | null
   chat: ChatOnScreen | null
 }) {
-  const { rows } = draft
-  const reading = 'Reading…'
-  // The tiles only when there is something to show: without, the row says so in one line.
+  // App logs only when there is something to send.
   const logs = diagnostics && hasLogs(diagnostics) ? diagnostics : null
+  const blocked = draft.recordProblem === 'permission' || draft.recordProblem === 'relaunch'
+  const failed = !blocked && draft.recordProblem
   return (
-    <FieldGroup className="gap-4">
-      <KindChoice kind={draft.kind} />
-      {draft.error && <ReportedError error={draft.error} />}
+    <FieldGroup className="gap-3">
       <Field>
-        <FieldLabel htmlFor="feedback-message">Your message</FieldLabel>
+        <FieldLabel htmlFor="feedback-message" className="sr-only">
+          Your message
+        </FieldLabel>
+        {draft.error && <ReportedError error={draft.error} />}
         <Textarea
           id="feedback-message"
           autoFocus
-          rows={3}
+          rows={4}
           maxLength={5000}
+          className="resize-none"
           value={draft.message}
-          placeholder={
-            draft.error
-              ? 'What were you doing when this happened? A sentence is enough.'
-              : draft.kind === 'bug'
-                ? 'What went wrong, and what did you expect? A sentence is enough.'
-                : 'What would make Renshi better for you? A sentence is enough.'
-          }
+          placeholder={draft.error ? 'What were you doing when this happened?' : 'What happened, or what would make Renshi better?'}
           onChange={(e) => updateDraft((d) => ({ ...d, message: e.target.value }))}
         />
       </Field>
-      {/* Not a Field: its checkbox dims when anything in the Field is disabled (an eye, the − button). */}
-      <div role="group" aria-labelledby="feedback-include" className="flex flex-col gap-2">
-        <FieldTitle id="feedback-include">Include</FieldTitle>
-        <div className="divide-y rounded-lg border">
-          <ItemRow
-            id="screenshot"
-            label={draft.shots.length > 1 ? 'Screenshots' : 'Screenshot'}
-            on={rows.screenshot}
-            onChange={(on) => setRow('screenshot', on)}
-            value={null}
-            off={<Absent icon={<ImageOffIcon className="size-4" />}>No screenshot</Absent>}
-          >
-            <Shots shots={draft.shots} />
-          </ItemRow>
-          <ItemRow
-            id="recording"
-            label="Recording"
-            on={rows.recording}
-            onChange={(on) => setRow('recording', on)}
-            value={null}
-            off={<Absent icon={<VideoOffIcon className="size-4" />}>No recording</Absent>}
-          >
-            <Recording clip={draft.clip} problem={draft.recordProblem} />
-          </ItemRow>
-          <ItemRow
-            id="activity"
-            label="Logs"
-            on={rows.activity}
-            onChange={(on) => setRow('activity', on)}
-            value={diagnostics ? 'Nothing logged, no errors' : reading}
-            off={logs && <Absent icon={<FileXIcon className="size-4" />}>No logs</Absent>}
-          >
-            {logs && <Logs diagnostics={logs} />}
-          </ItemRow>
-          {chat && (
-            <ItemRow
-              id="chat"
-              label="Conversation"
-              on={rows.chat}
-              onChange={(on) => setRow('chat', on)}
-              content={() => <ChatText chatId={chat.id} turns={draft.turns} />}
-            >
-              <ChatTurns turns={draft.turns} total={chat.total} />
-            </ItemRow>
-          )}
-        </div>
+      <div role="group" aria-label="Attachments" className={TILE_GRID}>
+        <ShotTiles shots={draft.shots} />
+        {draft.clip && <ClipTile clip={draft.clip} />}
+        {logs && draft.logs && <LogsTile diagnostics={logs} />}
+        {chat && draft.chat !== null && <ChatTile chat={chat} share={draft.chat} />}
+        {draft.shots.length < MAX_SHOTS && <AddTile icon={<CameraIcon />} label="Take screenshot" onClick={takeScreenshot} />}
+        {!draft.clip && <AddTile icon={<VideoIcon />} label="Start recording" onClick={() => void startRecording()} />}
+        {logs && !draft.logs && <AddTile icon={<ScrollTextIcon />} label="Add app logs" onClick={() => setLogs(true)} />}
+        {chat && draft.chat === null && <AddChatTile chat={chat} />}
       </div>
+      {blocked && !draft.clip && <AccessSteps allowed={draft.recordProblem === 'relaunch'} />}
+      {failed && <p className="text-xs text-destructive">{failed}</p>}
       <Field data-invalid={emailBad || undefined}>
-        <FieldLabel htmlFor="feedback-email">
-          Email <span className="font-normal text-muted-foreground">(optional)</span>
+        <FieldLabel htmlFor="feedback-email" className="sr-only">
+          Email
         </FieldLabel>
         <Input
           id="feedback-email"
           type="email"
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder="Email, if you’d like a reply"
           value={email}
           aria-invalid={emailBad || undefined}
           onChange={(e) => updateDraft((d) => ({ ...d, email: e.target.value }))}
@@ -271,43 +231,22 @@ function Form({
   )
 }
 
-/** The error a "Report this…" is about: always sent, so shown without a checkbox. */
+/** The error a "Report this…" is about, on top of the message: always sent, so no ×; See all shows it whole. */
 function ReportedError({ error }: { error: string }) {
-  const label = 'The error you’re reporting'
   return (
-    <Field>
-      <FieldTitle>{label}</FieldTitle>
-      <div className="flex items-center gap-2.5 rounded-lg border px-3 py-2">
-        <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
-        <div className="min-w-0 flex-1 truncate font-mono text-xs">{error.split('\n')[0]}</div>
-        <Eye label={label} content={() => <SentText text={error} />} />
-      </div>
-    </Field>
-  )
-}
-
-/** Bug or idea: picked from the entry, changed here (Sentry's `kind` tag). */
-function KindChoice({ kind }: { kind: FeedbackKind }) {
-  return (
-    <Field>
-      <FieldTitle id="feedback-kind">This is</FieldTitle>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        aria-labelledby="feedback-kind"
-        value={kind}
-        onValueChange={(v) => (v === 'bug' || v === 'idea') && updateDraft((d) => ({ ...d, kind: v }))}
-      >
-        <ToggleGroupItem value="bug">
-          <BugIcon data-icon="inline-start" />
-          A bug
-        </ToggleGroupItem>
-        <ToggleGroupItem value="idea">
-          <LightbulbIcon data-icon="inline-start" />
-          An idea
-        </ToggleGroupItem>
-      </ToggleGroup>
-    </Field>
+    <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs">
+      <TriangleAlertIcon className="size-3.5 shrink-0 text-destructive" />
+      <span className="min-w-0 flex-1 truncate">{error.split('\n')[0]}</span>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="link" size="xs" className="h-auto p-0">
+            See all
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="max-h-80 w-md overflow-auto">
+          <SentText text={error} />
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }

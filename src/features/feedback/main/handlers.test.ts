@@ -89,7 +89,8 @@ describe('feedback handlers', () => {
 
   it('cuts the chat at the n-th user message from the end, or keeps it all', async () => {
     const { handlers } = setup()
-    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n', trace: '', total: 3 })
+    expect(await handlers.chatTurns(CHAT, 1)).toEqual({ text: '# Conversation: last 1 of 3 messages\nuser 4\nassistant 5\n', trace: '', total: 3, messages: ['user 4'] })
+    expect((await handlers.chatTurns(CHAT, 2)).messages).toEqual(['user 2', 'user 4'])
     expect((await handlers.chatTurns(CHAT, 2)).text).toContain('user 2\nassistant 3\nuser 4')
     expect((await handlers.chatTurns(CHAT, 'all')).text).toBe('# Conversation: all 3 messages\nuser 0\nassistant 1\nuser 2\nassistant 3\nuser 4\nassistant 5\n')
     expect((await handlers.chatTurns(CHAT, 9)).text).toContain('all 3 messages')

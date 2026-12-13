@@ -1,10 +1,8 @@
 import type { ChatId } from '../../../shared/core/ids'
 import { entryKind } from '../../../shared/core/feedback'
-import type { FeedbackEntry, FeedbackKind, FeedbackReport, FeedbackRows, KeptDraft, ShotEdit } from '../shared'
+import type { ChatShare, FeedbackEntry, FeedbackKind, FeedbackReport, KeptDraft, ShotEdit } from '../shared'
 import { createStore, useStore } from '@/lib/store'
 import type { Clip } from './recording'
-
-export type { FeedbackRows }
 
 /** A screenshot of the draft: the picture sent (`png`, marks and blur baked in) and what re-editing starts from. */
 export interface Shot {
@@ -22,29 +20,31 @@ export interface FeedbackDraft {
   /** A new one per opening (the diagnostics are read again for it). */
   id: number
   entry: FeedbackEntry
-  /** A bug or an idea: from the entry at first (`entryKind`), then as the user picks. */
+  /** A bug or an idea, from the entry (`entryKind`): only Sentry's tag, the form is the same. */
   kind: FeedbackKind
   /** The error it was opened from ("Report this…"). */
   error?: string
   message: string
   /** Null until the user types: the dialog shows the saved address. */
   email: string | null
+  /** Sent, all of them: a screenshot leaves the report by being removed. */
   shots: Shot[]
-  /** The recording of the window, at most one. */
+  /** The recording of the window, at most one; sent when there is one. */
   clip: Clip | null
   /**
    * Why the last Start recording did not record: macOS's leave missing (`permission`), given since launch so Renshi
    * must restart (`relaunch`), or what failed.
    */
   recordProblem: 'permission' | 'relaunch' | string | null
-  rows: FeedbackRows
-  /** How many of the chat's last turns "Conversation" sends. */
-  turns: number | 'all'
+  /** "App logs" in the report (the recent errors and the app log): in at first, its × takes it out. */
+  logs: boolean
+  /** How much of the chat on screen goes; null: none (the start). */
+  chat: ChatShare | null
 }
 
 /**
  * Where Send feedback is: `capturing` (the window being captured, nothing of ours on screen), `form` / `preview` (the
- * dialog), `taking` (the dialog stepped aside, the capture bar up: Take another), `recording` (the dialog stepped aside,
+ * dialog), `taking` (the dialog stepped aside, the capture bar up: Take screenshot), `recording` (the dialog stepped aside,
  * the window recorded, the bar's Stop up), `editing` (a screenshot in the editor).
  */
 export type FeedbackPhase = 'closed' | 'capturing' | 'form' | 'preview' | 'taking' | 'recording' | 'editing'
@@ -65,8 +65,8 @@ export const useFeedback = <T>(select: (state: FeedbackState) => T): T => useSto
 let nextDraft = 1
 
 /**
- * A fresh draft: every row on but "Recording" (an opt-in: ticked, it offers Start recording) and "Conversation" (an
- * opt-in: it holds the user's messages).
+ * A fresh draft: nothing in it but the app logs (decided 2026-12-13: what makes a bug fixable, shown as a tile the user
+ * removes in one press). Screenshots and the recording are made by the user, the conversation added by them.
  */
 export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
   return {
@@ -79,8 +79,8 @@ export function newDraft(entry: FeedbackEntry, error?: string): FeedbackDraft {
     shots: [],
     clip: null,
     recordProblem: null,
-    rows: { screenshot: true, recording: false, activity: true, chat: false },
-    turns: 1
+    logs: true,
+    chat: null
   }
 }
 
@@ -95,20 +95,19 @@ export const setPhase = (phase: FeedbackPhase, editing: string | null = null) =>
 export const canSend = (draft: FeedbackDraft) => !!draft.message.trim() || !!draft.error
 
 /**
- * What goes to main: only the rows that are on, of each screenshot only its flattened picture (never `original`
- * or the marks), of the recording only its bytes. "Conversation" only with a chat on screen; the error always.
+ * What goes to main: what is in the draft, of each screenshot only its flattened picture (never `original` or the
+ * marks), of the recording only its bytes. "Conversation" only with a chat on screen; the error always.
  */
 export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | null): FeedbackReport {
-  const { rows } = draft
   return {
     entry: draft.entry,
     kind: draft.kind,
     message: draft.message.trim(),
     ...(email.trim() ? { email: email.trim() } : {}),
-    screenshots: rows.screenshot ? draft.shots.map((s) => s.png) : [],
-    ...(rows.recording && draft.clip ? { recording: { data: draft.clip.data, type: draft.clip.type } } : {}),
-    activity: rows.activity,
-    ...(rows.chat && chatId ? { chat: { chatId, turns: draft.turns } } : {}),
+    screenshots: draft.shots.map((s) => s.png),
+    ...(draft.clip ? { recording: { data: draft.clip.data, type: draft.clip.type } } : {}),
+    activity: draft.logs,
+    ...(draft.chat !== null && chatId ? { chat: { chatId, turns: draft.chat } } : {}),
     ...(draft.error ? { error: draft.error } : {})
   }
 }
@@ -117,12 +116,11 @@ export function reportOf(draft: FeedbackDraft, email: string, chatId: ChatId | n
 export function keptOf(draft: FeedbackDraft): KeptDraft {
   return {
     entry: draft.entry,
-    kind: draft.kind,
     ...(draft.error ? { error: draft.error } : {}),
     message: draft.message,
     email: draft.email,
     shots: draft.shots.map((s) => ({ png: s.png, original: s.original, ...(s.edit ? { edit: s.edit } : {}) })),
-    rows: draft.rows,
-    turns: draft.turns
+    logs: draft.logs,
+    chat: draft.chat
   }
 }

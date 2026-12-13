@@ -11,8 +11,8 @@ const DRAFT: KeptDraft = {
   message: 'It froze',
   email: null,
   shots: [{ png: new Uint8Array([1, 2, 3]), original: 'data:image/png;base64,AA==' }],
-  rows: { screenshot: true, recording: true, activity: true, chat: false },
-  turns: 1
+  logs: true,
+  chat: null
 }
 
 const file = () => join(tmpdir(), `renshi-kept-${randomUUID()}.bin`)

@@ -8,7 +8,7 @@ import { useTelemetryScope } from '@/hooks/use-telemetry-scope'
 import { cn } from '@/lib/utils'
 import { useFeedback } from './feedback-store'
 import { FeedbackDialog } from './FeedbackDialog'
-import { cancelRecording, cancelTake, captureAnother, reopenKeptDraft, saveEdit, stopEditing, stopRecording } from './flow'
+import { cancelRecording, cancelTake, captureScreenshot, reopenKeptDraft, saveEdit, stopEditing, stopRecording } from './flow'
 import { clipTime, MAX_RECORDING_MS } from './recording'
 
 /** Whether this build can send feedback (it has Sentry): every entry point hides without it. */
@@ -17,7 +17,7 @@ export function useFeedbackAvailable(): boolean {
 }
 
 /**
- * Send feedback, mounted once by App: the dialog, the bars of Take another and Record, and the screenshot editor, each
+ * Send feedback, mounted once by App: the dialog, the bars of Take screenshot and Start recording, and the screenshot editor, each
  * in its phase, and the draft kept across a restart. `chatId`: the chat on screen ("Conversation").
  */
 export function FeedbackHost({ chatId }: { chatId: ChatId | null }) {
@@ -97,12 +97,12 @@ function Bar({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Take another: Capture when the screen is set up. */
+/** Take screenshot: Capture when the screen is set up. */
 function CaptureBar() {
   return (
-    <Bar label="Take another screenshot">
+    <Bar label="Take a screenshot">
       <CameraIcon className="size-4 text-muted-foreground" />
-      <Button size="sm" autoFocus onClick={() => void captureAnother()}>
+      <Button size="sm" autoFocus onClick={() => void captureScreenshot()}>
         Capture
       </Button>
       <Button variant="ghost" size="sm" onClick={cancelTake}>

@@ -1,4 +1,4 @@
-import type { FeedbackEntry, KeptDraft } from '../shared'
+import type { ChatShare, FeedbackEntry, KeptDraft } from '../shared'
 import type { ScreenshotSave } from '../../captures/shared'
 import { overlayOpen } from '@/hooks/use-overlay-open'
 import { composeCapture, pngDataUrl } from './capture'
@@ -36,12 +36,19 @@ async function captureShot(): Promise<Shot | null> {
   }
 }
 
+/** "Report this…" on a failed turn or an error toast: the error may be gone by the time the user takes a picture. */
+const capturesAtOpen = (entry: FeedbackEntry) => entry === 'turn-error' || entry === 'error-toast'
+
 /**
- * Opens Send feedback from `entry`: captures the window first (so the screenshot shows the problem, not the dialog),
- * then the form.
+ * Opens Send feedback from `entry`: the form at once, the user takes the screenshots they want. From "Report this…",
+ * the window is captured first (so the screenshot shows the error, not the dialog), removable like any other.
  */
 export async function openFeedback(entry: FeedbackEntry, error?: string) {
   if (feedbackStore.get().phase !== 'closed') return
+  if (!capturesAtOpen(entry)) {
+    feedbackStore.set({ phase: 'form', draft: newDraft(entry, error), editing: null, recordingSince: null })
+    return
+  }
   feedbackStore.set({ phase: 'capturing', draft: newDraft(entry, error), editing: null, recordingSince: null })
   // A toast's "Report this…": the toast leaves first, so the screenshot shows what it was about.
   if (entry === 'error-toast') await new Promise((resolve) => setTimeout(resolve, 400))
@@ -63,17 +70,16 @@ export function closeFeedback() {
   feedbackStore.set({ phase: 'closed', draft: null, editing: null, recordingSince: null })
 }
 
-/** Take another: the dialog steps aside for the capture bar; the draft stays. */
-export const takeAnother = () => setPhase('taking')
+/** Take screenshot: the dialog steps aside for the capture bar, so the user sets up what to show; the draft stays. */
+export const takeScreenshot = () => setPhase('taking')
 export const cancelTake = () => setPhase('form')
 
 /** The capture bar's Capture: the bar goes first, so it is not in the picture. */
-export async function captureAnother() {
+export async function captureScreenshot() {
   setPhase('capturing')
   await settle()
   const shot = await captureShot()
-  if (shot)
-    updateDraft((d) => ({ ...d, shots: [...d.shots, shot].slice(0, MAX_SHOTS), rows: { ...d.rows, screenshot: true } }))
+  if (shot) updateDraft((d) => ({ ...d, shots: [...d.shots, shot].slice(0, MAX_SHOTS) }))
   setPhase('form')
 }
 
@@ -125,7 +131,7 @@ export async function startRecording() {
   limit = setTimeout(() => void stopRecording(), MAX_RECORDING_MS)
 }
 
-/** Stop: the clip replaces the last one, its row on; back to the form. */
+/** Stop: the clip replaces the last one; back to the form. */
 export async function stopRecording() {
   const rec = recording
   if (!rec) return
@@ -135,7 +141,7 @@ export async function stopRecording() {
   if (clip)
     updateDraft((d) => {
       if (d.clip) URL.revokeObjectURL(d.clip.url)
-      return { ...d, clip, recordProblem: null, rows: { ...d.rows, recording: true } }
+      return { ...d, clip, recordProblem: null }
     })
   if (feedbackStore.get().phase === 'recording') setPhase('form')
 }
@@ -147,6 +153,12 @@ export function cancelRecording() {
   clearTimeout(limit)
   if (feedbackStore.get().phase === 'recording') setPhase('form')
 }
+
+/** In or out of the report: the app logs (their tile's ×, Add app logs). */
+export const setLogs = (logs: boolean) => updateDraft((d) => ({ ...d, logs }))
+
+/** How much of the conversation goes, or none. */
+export const setChat = (chat: ChatShare | null) => updateDraft((d) => ({ ...d, chat }))
 
 export function removeClip() {
   updateDraft((d) => {
@@ -184,12 +196,11 @@ export async function reopenKeptDraft() {
 
 function draftOf(kept: KeptDraft) {
   const shots = kept.shots.map((s): Shot => ({ ...s, id: `shot-${++shotId}`, url: pngDataUrl(s.png) }))
-  const fresh = newDraft(kept.entry, kept.error)
-  return { ...fresh, kind: kept.kind ?? fresh.kind, message: kept.message, email: kept.email, shots, rows: kept.rows, turns: kept.turns }
+  return { ...newDraft(kept.entry, kept.error), message: kept.message, email: kept.email, shots, logs: kept.logs, chat: kept.chat }
 }
 
 /**
- * Back from System Settings (the window focused again) with the Recording row saying to turn the leave on: says to
+ * Back from System Settings (the window focused again) with the steps saying to turn the leave on: says to
  * restart once it is on (macOS lets Renshi use it only then), or clears the row when it already works.
  */
 export async function recheckRecordingAccess() {
