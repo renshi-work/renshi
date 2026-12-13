@@ -39,7 +39,6 @@ import { shortcutKey } from './listing'
 import { ItemContextMenu, ItemMenuItems } from './menu'
 import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, usePersonName, when, type ItemLinkState } from './parts'
 import { useSearch } from './search'
-import { SessionsSection } from './sessions'
 import { undoable, useApp } from './shared'
 import { StateButton } from './states'
 import type { Attachment, DevLink, DevStatus, ItemDetail, ItemRef, Person } from './types'
@@ -269,7 +268,6 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 /** Ordered for someone who must check the work. One column when the pane is narrow. */
 function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?: { comments: NonNullable<Comments>; next?: string }; reload: () => void; trouble?: ReactNode }) {
   const marked = useSearchParams()[0].get('comment')
-  const linked = useApp().sessions.get(String(item.id)) ?? []
   const { brief, description, attachments } = item
 
   return (
@@ -319,7 +317,6 @@ function Page({ item, comments, reload, trouble }: { item: ItemDetail; comments?
           </div>
         </div>
         <aside className="flex flex-col gap-6 border-t px-4 pt-5 pb-7 @3xl:w-76 @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l @3xl:px-5">
-          <SessionsSection item={item} linked={linked} />
           <Panel item={item} />
         </aside>
       </div>

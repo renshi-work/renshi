@@ -1,5 +1,5 @@
 import { fetch, notifications, sessions, sqlite } from '@renshi/server'
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm'
+import { desc, eq, notInArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { adoClient, NO_ORG } from './client'
 import { newsCheck } from './news'
@@ -57,10 +57,6 @@ export async function linkSession(itemId: string, sessionId: string) {
 
 /** Renshi: a session is on a work item, started on it or given it in a message, wherever that was. Only work items have a key. */
 export const onSession = (item: { id?: string; key?: string }, session: { id: string }) => item.id && item.key && linkSession(item.id, session.id)
-
-export async function unlinkSession(itemId: string, sessionId: string) {
-  await db.delete(workItemSessions).where(and(eq(workItemSessions.itemId, itemId), eq(workItemSessions.sessionId, sessionId)))
-}
 
 // ---- the organization and token ----
 

@@ -1,9 +1,6 @@
 import type { MouseEvent } from 'react'
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, StatusDot, toast, ViewLayoutSection } from '@renshi/ui'
-import { openSession, server, useData, useProjects, useSessions } from '@renshi/app'
-import { PlusIcon, XIcon } from 'lucide-react'
-import { Picker } from './parts'
-import type { WorkItem } from './types'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, StatusDot } from '@renshi/ui'
+import { openSession, server, useData, useSessions } from '@renshi/app'
 
 export type Session = ReturnType<typeof useSessions>[number]
 
@@ -18,8 +15,6 @@ export function useItemSessions(): Map<string, Session[]> {
   }
   return byItem
 }
-
-const run = (change: Promise<unknown>) => change.catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))
 
 /** As in Renshi's sidebar: green when it finished and was not looked at yet, else grey. */
 const Dot = ({ session }: { session: Session }) => <StatusDot status={session.status === 'idle' && !session.unread ? 'off' : session.status} />
@@ -57,47 +52,5 @@ export function SessionsMark({ linked, small }: { linked: Session[] | undefined;
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** On the work item's page: its sessions, and + to link others. */
-export function SessionsSection({ item, linked }: { item: WorkItem; linked: Session[] }) {
-  const sessions = useSessions()
-  const projects = useProjects()
-  const ids = linked.map((s) => s.id)
-  const change = (next: string[]) => {
-    for (const id of next) if (!ids.includes(id)) void run(server.linkSession(String(item.id), id))
-    for (const id of ids) if (!next.includes(id)) void run(server.unlinkSession(String(item.id), id))
-  }
-  return (
-    <ViewLayoutSection
-      title="Sessions"
-      action={
-        <Picker options={sessions.map((s) => ({ value: s.id, label: s.title, icon: <Dot session={s} /> }))} value={ids} multi onChange={change} placeholder="Link session…" align="end">
-          <Button size="icon-xs" variant="ghost" aria-label="Link session">
-            <PlusIcon />
-          </Button>
-        </Picker>
-      }
-    >
-      {linked.map((s) => (
-        <div key={s.id} className="group flex items-center gap-1">
-          <Button size="sm" variant="ghost" className="-ml-2.5 min-w-0 flex-1 justify-start font-normal text-sm" onClick={() => openSession(s.id)}>
-            <Dot session={s} />
-            <span className="truncate">{s.title}</span>
-            <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-muted-foreground">{projects.find((p) => p.path === s.project)?.name}</span>
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={`Unlink ${s.title}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={() => void run(server.unlinkSession(String(item.id), s.id))}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
-    </ViewLayoutSection>
   )
 }
