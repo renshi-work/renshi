@@ -170,3 +170,21 @@ export function browserFindEffect(command: FindCommand, shown: Target | null): B
   if (query) return [{ type: 'find-step', id: shown.id, query, step: command.offset > 0 ? 'next' : 'previous' }]
   return [{ type: 'find', id: shown.id }]
 }
+
+/** What may want an Esc before full screen does: the browser panel's state when it was pressed. */
+export interface EscapeContext {
+  /** Something already took it (the find bar, the screenshot editor, a menu). */
+  defaultPrevented: boolean
+  /** A menu, dialog or popover is open (core's `useOverlayOpen`). */
+  overlay: boolean
+  /** The focus is in a text field (the address bar, find): Esc is the field's. */
+  textField: boolean
+  picking: boolean
+  shot: boolean
+  history: boolean
+}
+
+/** Esc leaves full screen only when nothing else wants it. With the focus in the page the renderer never sees it. */
+export function escapeLeavesFullScreen(c: EscapeContext): boolean {
+  return !c.defaultPrevented && !c.overlay && !c.textField && !c.picking && !c.shot && !c.history
+}

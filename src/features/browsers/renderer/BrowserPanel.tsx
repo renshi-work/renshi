@@ -66,6 +66,7 @@ import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
 import { browsersClient } from './client'
+import { escapeLeavesFullScreen } from './strip'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
@@ -483,6 +484,24 @@ export function BrowserPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findRequested])
   useEffect(() => focusFindField(), [findShown, focusFindField])
+
+  // Esc leaves full screen while nothing else wants it (`escapeLeavesFullScreen`); in the page the page keeps it.
+  const escapeLeaves = useRef<(e: KeyboardEvent) => boolean>(() => false)
+  useEffect(() => {
+    escapeLeaves.current = (e) => {
+      const target = e.target instanceof HTMLElement ? e.target : null
+      const textField = !!target && (target.isContentEditable || !!target.closest('input, textarea, select'))
+      return escapeLeavesFullScreen({ defaultPrevented: e.defaultPrevented, overlay: overlayOpen, textField, picking, shot: !!shot, history: historyOpen })
+    }
+  })
+  useEffect(() => {
+    if (!fullScreen || !onToggleFullScreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.repeat && escapeLeaves.current(e)) onToggleFullScreen()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullScreen, onToggleFullScreen])
 
   const errorRow = error && (
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">

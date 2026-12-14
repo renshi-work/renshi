@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { BrowserState, SessionBrowser } from '../shared'
 import { inIdentityOrder, type BrowserChat, type WorkspaceBrowser } from './browsers'
-import { type WaitingOn, browserCommandEffect, browserFindEffect, browserRequestEffect, browserWaiting, pickBrowser } from './strip'
+import { type WaitingOn, browserCommandEffect, escapeLeavesFullScreen, browserFindEffect, browserRequestEffect, browserWaiting, pickBrowser } from './strip'
 
 const id = (s: string) => s as BrowserId
 const chatId = (s: string) => s as ChatId
@@ -144,6 +144,16 @@ describe('browser full screen', () => {
       { type: 'full-screen', id: id('b') }
     ])
     expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown: null, picked: undefined })).toEqual([])
+  })
+})
+
+describe('escapeLeavesFullScreen', () => {
+  const rest = { defaultPrevented: false, overlay: false, textField: false, picking: false, shot: false, history: false }
+  it('leaves when nothing else wants Esc', () => expect(escapeLeavesFullScreen(rest)).toBe(true))
+  it('stays for anything that takes Esc first', () => {
+    for (const key of ['defaultPrevented', 'overlay', 'textField', 'picking', 'shot', 'history'] as const) {
+      expect(escapeLeavesFullScreen({ ...rest, [key]: true })).toBe(false)
+    }
   })
 })
 
