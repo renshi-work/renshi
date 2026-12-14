@@ -60,6 +60,7 @@ import {
   Trash2Icon
 } from 'lucide-react'
 import { ado } from './data'
+import { Finder } from './finder'
 import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, sectionsOf, viewPath } from './listing'
 import { MoreRow, SearchEmpty } from './parts'
 import { useSearch } from './search'
@@ -215,6 +216,7 @@ export function ViewTabs({
         </ToggleGroup>
       )}
       <EditViewButton view={view} editing={editing} onEdit={() => onEdit(view)} onCancel={onCancelEdit} />
+      <Finder />
     </AppToolbar>
   )
 }
@@ -275,7 +277,7 @@ function EditViewButton({ view, editing, onEdit, onCancel }: { view: View; editi
 }
 
 /** A toolbar button's name, shown at once on hover (a `title` waits a second or more). */
-const Tip = ({ label, children }: { label: string; children: ReactNode }) => (
+export const Tip = ({ label, children }: { label: string; children: ReactNode }) => (
   <Tooltip>
     <TooltipTrigger asChild>{children}</TooltipTrigger>
     <TooltipContent className="text-sm">{label}</TooltipContent>

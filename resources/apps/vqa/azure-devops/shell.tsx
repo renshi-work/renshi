@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
 import { db, server, setCount, setTitle, useData, useEmbedded, useQuery, useRefresh, useStored } from '@renshi/app'
-import { CheckIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { CheckIcon, PlusIcon, SearchIcon, SquarePenIcon } from 'lucide-react'
 import { Backlog } from './backlog'
 import { Board } from './board'
 import { ado } from './data'
 import { FilterBar } from './filter-bar'
 import { AllItems, GroupedList, LoadMore } from './list'
-import { findView, freeName, hasColumns, narrowed, queryKey, querySearch, readQuery, sectionsOf, viewPath } from './listing'
+import { findView, hasColumns, narrowed, queryKey, querySearch, readQuery, sectionsOf, viewPath } from './listing'
 import { NewItemDialog } from './new-item'
 import { asAdoError, attempt, Trouble } from './parts'
 import { useItemSessions } from './sessions'
-import { AppContext, useApp, useList, useOpenItem, type AppShared } from './shared'
-import { NewViewMenu, sourceOf, ViewTabs } from './tabs'
+import { AppContext, useApp, useList, useNewView, useOpenItem, type AppShared, type Created } from './shared'
+import { NewViewMenu, sourceOf, Tip, ViewTabs } from './tabs'
 import type { BacklogGroup, Facet, Page, Query, Scope, View, WorkItem } from './types'
 import { itemId } from './wiql'
 
@@ -160,23 +160,6 @@ async function load(view: View, query: Query, scope: Scope[]): Promise<Loaded> {
     page.next = more.next
   }
   return { query, page }
-}
-
-/** What a new view's page does first: its name typed in its tab, then (`edit`) its filters picked. */
-interface Created {
-  created?: { edit: boolean; empty: boolean }
-}
-
-/** Makes a view, its name free (`freeName`), and opens it. */
-function useNewView() {
-  const { views = [], saveView } = useApp()
-  const navigate = useNavigate()
-  return (made: Partial<View>, edit = true) => {
-    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, ...made, name: freeName(views, made.name ?? 'New view'), id: crypto.randomUUID().slice(0, 8), position: views.length }
-    saveView(next)
-    const empty = next.base === 'all' && !Object.values(next.filters).some((v) => v?.length)
-    void navigate(viewPath(next), { replace: true, state: { created: { edit, empty } } satisfies Created })
-  }
 }
 
 /** `/`: the first view, or (the user deleted every one) a way to make one. */
@@ -366,10 +349,11 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
         onEdit={edit}
         onCancelEdit={() => doneEditing(false)}
         extra={
-          <Button size="sm" variant="ghost" aria-label={narrow ? 'New work item' : undefined} className="text-sm" onClick={() => setCreating(true)}>
-            <PlusIcon data-icon={narrow ? undefined : 'inline-start'} />
-            {!narrow && 'New work item'}
-          </Button>
+          <Tip label="New work item">
+            <Button size="icon-sm" variant="ghost" aria-label="New work item" onClick={() => setCreating(true)}>
+              <SquarePenIcon />
+            </Button>
+          </Tip>
         }
       />
       <FilterBar
