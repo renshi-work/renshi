@@ -52,10 +52,14 @@ function claudeStream() {
     }
   })
 
+  // The mode the SDK started it in (`--permission-mode`), as the real CLI reports it.
+  const modeAt = args.indexOf('--permission-mode')
+  const permissionMode = (modeAt >= 0 && args[modeAt + 1]) || 'default'
+
   async function answer(message) {
     if (!started) {
       started = true
-      say({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model: 'fake', permissionMode: 'default', tools: [], mcp_servers: [], slash_commands: [], terminal_slash_commands: [], apiKeySource: 'none' })
+      say({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model: 'fake', permissionMode, tools: [], mcp_servers: [], slash_commands: [], terminal_slash_commands: [], apiKeySource: 'none' })
     }
     const content = message.message?.content
     const text = typeof content === 'string' ? content : (content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
