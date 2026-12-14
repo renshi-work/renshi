@@ -18,6 +18,7 @@ import { parsePreviewTabLink } from '../../../features/apps/shared'
 import { useArtifactReveal } from '@/lib/artifact-reveal'
 import { SettingsLinkChip } from '@/settings/SettingsLinkChip'
 import { useHighlightedCode } from '@/hooks/use-highlighted-code'
+import { RAW_HTML_PLUGINS } from '@/lib/markdown-html'
 import { cn } from '@/lib/utils'
 
 const REMARK_PLUGINS = [remarkGfm]
@@ -31,19 +32,24 @@ const urlTransform = (url: string) => (isSettingsLink(url) || parsePreviewTabLin
  * an app being built's tab. An image is a link to it
  * (its alt text, else its address) unless `images`: an agent's answer must not fetch a URL a prompt injection wrote
  * (the address can carry the user's data). Apps and the Marketplace's READMEs, written by the app's author, pass it.
+ * Raw HTML shows as text unless `html`: then a sanitised subset renders (`RAW_HTML_PLUGINS`), for files the user
+ * opens (Files), never an agent's answer; its images still follow `images`.
  * Memoized: react-markdown parses on every render, so it renders again only when its props change.
  */
 export const MarkdownContent = memo(function MarkdownContent({
   text,
   onOpenInApp,
   className,
-  images = false
+  images = false,
+  html = false
 }: {
   text: string
   onOpenInApp?: (href: string) => void
   className?: string
   /** Show images (`<img>`, fetched at once). Only for text the user or an app's author wrote, never an agent's. */
   images?: boolean
+  /** Render raw HTML, sanitised (GitHub's subset). Only for files the user opens. */
+  html?: boolean
 }) {
   // The components stay the same across renders: a new `a` each time would remount every link,
   // closing a settings chip's popover (or a link's card) as soon as anything re-renders the chat.
@@ -86,7 +92,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   }, [hasApp, images])
   return (
     <div className={cn('chat-prose min-w-0', className)}>
-      <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={components}>
+      <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={html ? RAW_HTML_PLUGINS : undefined} urlTransform={urlTransform} components={components}>
         {text}
       </Markdown>
     </div>
