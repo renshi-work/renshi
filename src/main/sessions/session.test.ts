@@ -25,7 +25,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
-vi.mock('../telemetry', () => ({ track: () => {} }))
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('../telemetry', () => ({ track }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
@@ -37,7 +38,7 @@ vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await imp
 const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<string | null>>(async () => null) }))
 vi.mock('../projects/worktrees', async (importOriginal) => ({ ...(await importOriginal<object>()), nameBranch: renameBranch }))
 
-const { Session } = await import('./session')
+const { Session, sendFirstMessage } = await import('./session')
 const { nodeGit } = await import('../../features/changes/main')
 const { flushSessions } = await import('./store')
 const { notesFiles } = await import('../../features/notes/main')
@@ -128,6 +129,21 @@ afterEach(() => {
 afterAll(() => {
   flushSessions()
   rmSync(root, { recursive: true, force: true })
+})
+
+describe('a new chat\'s first message', () => {
+  it('is counted as first_message once the chat accepts it, and not when it refuses it or there is none', async () => {
+    track.mockClear()
+    const send = vi.fn(async () => {})
+    await sendFirstMessage({ send }, { prompt: ' Check the login ' })
+    expect(send).toHaveBeenCalledWith([{ text: 'Check the login' }])
+    expect(track.mock.calls).toEqual([['message_sent', { source: 'first_message' }]])
+    track.mockClear()
+    await sendFirstMessage({ send }, { prompt: '  ' })
+    send.mockRejectedValueOnce(new Error('Write a message or attach something first.'))
+    await expect(sendFirstMessage({ send }, { prompt: 'Hi' })).rejects.toThrow('Write a message')
+    expect(track).not.toHaveBeenCalled()
+  })
 })
 
 describe('opening chats', () => {

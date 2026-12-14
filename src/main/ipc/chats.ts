@@ -1,4 +1,4 @@
-import { MESSAGE_SOURCES, type ChatsCalls } from '../../shared/contracts/chats'
+import { messageSentProperties, type ChatsCalls } from '../../shared/contracts/chats'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
@@ -71,7 +71,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
       // Counted once the chat accepts it (it rejects only a message that never went out); a source outside the list (it
       // comes from the renderer, smoke calls without one) is left out, like older versions.
       return target.send(typeof message === 'string' ? [{ text: message }] : message).then(() => {
-        deps.track('message_sent', source && MESSAGE_SOURCES.includes(source) ? { source } : undefined)
+        deps.track('message_sent', messageSentProperties(source))
       })
     },
     interrupt: (chatId) => chat(chatId).interrupt(),

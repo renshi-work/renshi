@@ -74,10 +74,12 @@ describe('chatsHandlers', () => {
   it('sends parts as they are and a string as one text part, counting each message with its source', async () => {
     const { handlers, deps, chat } = handlersWith()
     await handlers.send(A, 'Looks good', 'branch_action')
+    await handlers.send(A, 'Fix it', 'app_start')
     await handlers.send(A, [{ text: 'See ' }, { artifactId: 'x1' }], 'composer')
-    expect(vi.mocked(chat(A).send).mock.calls).toEqual([[[{ text: 'Looks good' }]], [[{ text: 'See ' }, { artifactId: 'x1' }]]])
+    expect(vi.mocked(chat(A).send).mock.calls).toEqual([[[{ text: 'Looks good' }]], [[{ text: 'Fix it' }]], [[{ text: 'See ' }, { artifactId: 'x1' }]]])
     expect(vi.mocked(deps.track).mock.calls).toEqual([
       ['message_sent', { source: 'branch_action' }],
+      ['message_sent', { source: 'app_start' }],
       ['message_sent', { source: 'composer' }]
     ])
   })

@@ -286,12 +286,12 @@ describe('quickStart', () => {
     const { starter, calls, drafts } = setup()
     await starter.quickStart(P1, { appItems: [ITEM], prompt: 'Fix it', send: true })
     await settle()
-    expect(calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'session_start'])
+    expect(calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_start'])
     expect(drafts.size).toBe(0)
     const bare = setup()
     await bare.starter.quickStart(P1, { appItems: [ITEM], prompt: '', send: true })
     await settle()
-    expect(bare.calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }], 'session_start'])
+    expect(bare.calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }], 'app_start'])
   })
 
   it('the agent not ready: the error screen with Try again', async () => {

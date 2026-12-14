@@ -5,10 +5,17 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../co
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../core/transcript'
 import { defineContract } from '../ipc-contract'
 
-/** Where a sent message comes from, carried by the `message_sent` event: the message box (and its queue), a session's
- *  first message, a branch status button's prompt, or an app shared from the publish or include dialog. */
-export const MESSAGE_SOURCES = ['composer', 'session_start', 'branch_action', 'app_share'] as const
+/**
+ * Where a sent message comes from, carried by the `message_sent` event: the message box (and its queue), a new session's
+ * or chat's first message (sent by main), an app starting a session on its items, a branch status button's prompt, or an
+ * app shared from the publish or include dialog.
+ */
+export const MESSAGE_SOURCES = ['composer', 'first_message', 'app_start', 'branch_action', 'app_share'] as const
 export type MessageSource = (typeof MESSAGE_SOURCES)[number]
+
+/** `message_sent`'s properties: the source when it is one of the list (it may come from the renderer), else none. */
+export const messageSentProperties = (source: unknown): { source: MessageSource } | undefined =>
+  MESSAGE_SOURCES.includes(source as MessageSource) ? { source: source as MessageSource } : undefined
 
 /** A session's chats: their messages, settings, tabs and queue: `window.api.chats`. Chat ids are unique across sessions. */
 export interface ChatsCalls {

@@ -177,7 +177,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
         const parts = [...pills, { text: ` ${message.prompt}` }]
         // Not awaited: the turn (and a new copy's setup) may take a while; the session opens on it at once.
         if (message.send)
-          void ports.clients.chats.send(chatId, message.prompt ? parts : pills, 'session_start').catch((err) => console.error('Start session:', err))
+          void ports.clients.chats.send(chatId, message.prompt ? parts : pills, 'app_start').catch((err) => console.error('Start session:', err))
         else if (!ports.drafts.has(chatId))
           ports.drafts.set(
             chatId,
