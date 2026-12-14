@@ -71,7 +71,8 @@ The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.
 - Any text of the chat's own transcript can be quoted: answers, notes, the user's messages, tool and subagent rows,
   each marked by `quoteMark` (`data-transcript-item` / `data-transcript-source` / `data-tool`); buttons, pills and
   `data-quote-skip` never count (`transcript-quote.ts`: `rangeText` reads a laid-out copy with `innerText`).
-- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" above it (`data-overlay-ignore`,
+- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" at its caret (`caretRef`: above the
+  first line when selected upward, below the last otherwise; `data-overlay-ignore`,
   so Renshi's browser stays live; or ⌘⌥C, `COMMENT_SELECTION_KEYS`, a document listener, not a menu accelerator), then
   `QuoteCommentForm` (`CommentQuote` + `CommentField`, shared with artifact comments): a comment is required, "Add to
   message" ⌘↵, Esc / Cancel drop it. The passage is painted meanwhile with `::highlight(renshi-quote)` (`paintQuote`).

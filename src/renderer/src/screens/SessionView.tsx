@@ -53,8 +53,12 @@ const DEFAULT_SPLIT: Layout = { chat: 38, workspace: 62 }
 const COLLAPSED_LAYOUT: Layout = { chat: 100, workspace: 0 }
 /** How long collapsing or restoring the workspace takes to move the handle (none under reduced motion, see the panel classes). */
 const SWITCH_MS = 180
-/** Below this pane width the inactive chat pills keep only their badge and status. */
+/**
+ * Below this pane width the inactive chat pills keep only their badge and status; also below `CHAT_PILL_WIDTH` a chat,
+ * where shrunk names would be cut to a letter or two.
+ */
 const COMPACT_WIDTH = 420
+const CHAT_PILL_WIDTH = 140
 /** Below this pane width (the transcript's 768 px and twice 48 px) the launcher's rail takes 48 px of the transcript. */
 const RAIL_GAP_WIDTH = 864
 /** Below this one (768 px and twice 192 px) the launcher's list takes 192 px of it. */
@@ -117,7 +121,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     setPaneEl(el)
   }, [])
   const [pillsSlot, setPillsSlot] = useState<HTMLDivElement | null>(null)
-  const compact = useElementBelow(pane, COMPACT_WIDTH)
+  const compact = useElementBelow(pane, Math.max(COMPACT_WIDTH, chats.length * CHAT_PILL_WIDTH))
   const railNarrow = useElementBelow(pane, RAIL_GAP_WIDTH)
   const listNarrow = useElementBelow(pane, LIST_GAP_WIDTH)
   const [pills, dispatchPills] = useWorkspacePills(meta.id)

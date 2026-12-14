@@ -1,0 +1,242 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PermissionMode } from '../../../shared/core/agents'
+import type { Settings } from '../../../shared/app-settings'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import type { SettingsToolsContext } from './context'
+
+/**
+ * The settings server's own tools, called as an agent calls them: the real settings actions run on in-memory settings
+ * (only the store's file is faked), and `approve` stands for the user's answer.
+ */
+
+const store = vi.hoisted(() => ({ settings: undefined as unknown as Settings }))
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
+vi.mock('../../telemetry', () => ({ track: () => {} }))
+vi.mock('../../settings/store', () => ({
+  getSettings: () => store.settings,
+  writeSettings: (patch: Partial<Settings>) => (store.settings = { ...store.settings, ...patch }),
+  onSettingsChange: () => () => {},
+  resetSettings: () => store.settings,
+  settingsFile: () => '/tmp/renshi-test/settings.json',
+  ensureSettingsFile: () => {}
+}))
+vi.mock('../../projects/projects', () => ({ getProject: (path: string) => projects.get(path) }))
+// get_settings reads which agent keys are saved (never their values).
+vi.mock('../../../features/agents/main/host', () => ({
+  agentsHost: () => ({ settings: () => store.settings, secrets: { get: () => null, set: () => {}, ids: () => [], unreadable: () => [] } }),
+  configureAgents: () => {},
+  whenConfigured: () => {}
+}))
+vi.mock('../../platform/git', () => ({ ignoredFiles: async () => null }))
+// The notification center starts workers at load: only its settings rules are needed here.
+vi.mock('../../../features/notifications/main', async () => await import('../../../features/notifications/main/settings'))
+
+const projects = new Map<string, { name: string; path: string; git: boolean }>()
+const { registerSettingsTools } = await import('./index')
+
+const PROJECT = '/work/shop'
+
+interface Harness {
+  call(name: string, args?: Record<string, unknown>): Promise<{ text: string; isError: boolean }>
+  approve: ReturnType<typeof vi.fn>
+}
+
+async function harness({ permissionMode = 'bypass', answer = true, worktree = true }: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean } = {}): Promise<Harness> {
+  const approve = vi.fn(async () => answer)
+  const fail = async (): Promise<never> => {
+    throw new Error('not in this test')
+  }
+  const ctx: SettingsToolsContext = {
+    session: { id: 's1', title: 'S', project: PROJECT, cwd: PROJECT, createdAt: 0, updatedAt: 0, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
+    chat: { permissionMode },
+    signal: new AbortController().signal,
+    approve,
+    navigateIfBlank: () => {},
+    runSetupScript: fail,
+    approveProjectCode: fail
+  }
+  const server = new McpServer({ name: 'settings', version: '0' })
+  registerSettingsTools(server, ctx)
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverSide)
+  const client = new Client({ name: 'agent', version: '0' })
+  await client.connect(clientSide)
+  return {
+    approve,
+    async call(name, args = {}) {
+      const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }>; isError?: boolean }
+      return { text: result.content.map((c) => c.text ?? '').join('\n'), isError: !!result.isError }
+    }
+  }
+}
+
+beforeEach(() => {
+  store.settings = structuredClone(DEFAULT_SETTINGS)
+  projects.clear()
+  projects.set(PROJECT, { name: 'Shop', path: PROJECT, git: true })
+})
+
+describe('set_new_session_folder', () => {
+  it('switches new sessions to the project folder, asked even in a full-access chat', async () => {
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(false)
+    expect(store.settings.projects[PROJECT]?.worktrees).toBe(false)
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'project', change: expect.stringContaining('project folder') })
+    expect(text).toContain('This session stays where it is (a separate copy)')
+    expect(text).toContain('renshi://settings/')
+  })
+
+  it('asks nothing when the value is already the one asked for', async () => {
+    const h = await harness()
+    const { text } = await h.call('set_new_session_folder', { folder: 'separate_copy' })
+    expect(text).toContain('Nothing changed')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses a project that is not a git repository', async () => {
+    projects.set(PROJECT, { name: 'Shop', path: PROJECT, git: false })
+    const h = await harness()
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(true)
+    expect(text).toContain('not a git repository')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('leaves the settings as they were when the user declines', async () => {
+    const h = await harness({ answer: false })
+    const { text, isError } = await h.call('set_new_session_folder', { folder: 'project' })
+    expect(isError).toBe(true)
+    expect(text).toContain('declined')
+    expect(store.settings.projects[PROJECT]?.worktrees).toBeUndefined()
+  })
+
+  it('is no longer USER ONLY in get_project_settings', async () => {
+    const h = await harness()
+    const { text } = await h.call('get_project_settings')
+    expect(text).toContain('## Default for new sessions\n')
+    expect(text).toContain('set_new_session_folder')
+    expect(text).not.toContain('Only the user changes this')
+  })
+})
+
+describe('the settings writer', () => {
+  it('does not ask about a plain project change in a full-access chat, and asks in the others', async () => {
+    const bypass = await harness({ permissionMode: 'bypass' })
+    await bypass.call('set_project_pinned', { pinned: true })
+    expect(bypass.approve).not.toHaveBeenCalled()
+    expect(store.settings.projects[PROJECT]?.pinned).toBe(true)
+
+    const ask = await harness({ permissionMode: 'ask' })
+    await ask.call('set_project_pinned', { pinned: false })
+    expect(ask.approve).toHaveBeenCalledOnce()
+  })
+})
+
+describe('rename_browser_identity', () => {
+  const identity = (id: string, name: string) => ({ id, name, createdAt: 0 })
+
+  it('renames it after asking, as an app-wide change', async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin')] }
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'admin', new_name: '  Ops   admin ' })
+    expect(isError).toBe(false)
+    expect(store.settings.browserIdentities[0].name).toBe('Ops admin')
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Rename the browser identity "Admin" to "Ops admin" (every project)' })
+    expect(text).toContain('identity%3Ai1')
+  })
+
+  it('errors on an unknown identity, without asking', async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin')] }
+    const h = await harness()
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'Customer', new_name: 'Buyer' })
+    expect(isError).toBe(true)
+    expect(text).toContain('No browser identity "Customer"')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it("refuses another identity's name, without asking", async () => {
+    store.settings = { ...store.settings, browserIdentities: [identity('i1', 'Admin'), identity('i2', 'Customer')] }
+    const h = await harness()
+    const { text, isError } = await h.call('rename_browser_identity', { name: 'Admin', new_name: 'customer' })
+    expect(isError).toBe(true)
+    expect(text).toContain('already an identity named "Customer"')
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(store.settings.browserIdentities[0].name).toBe('Admin')
+  })
+})
+
+describe('app notifications', () => {
+  const linear = { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
+
+  it('get_settings shows the Notifications page: the preferences and each app’s switches', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const { text } = await h.call('get_settings', { page: 'notifications' })
+    expect(text).toContain('## Notifications')
+    expect(text).toContain('notifyOnFinish')
+    expect(text).toContain('Linear (vqa/linear): list on, banner off, sound off')
+    expect(text).toMatch(/Saved views: \(none\): USER ONLY/)
+  })
+
+  it('set_app_notifications writes the switches under the app id, after asking', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const { text, isError } = await h.call('set_app_notifications', { app: 'linear', banner: true, sound: false })
+    expect(isError).toBe(false)
+    expect(store.settings.notifications.apps['vqa/linear']).toEqual({ banner: true, sound: false })
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Notifications of Linear (every project): banner on, sound off' })
+    expect(text).toContain('notify-apps')
+  })
+
+  it('errors on an unknown app or no switch, without asking', async () => {
+    store.settings = { ...store.settings, apps: [linear] }
+    const h = await harness()
+    const unknown = await h.call('set_app_notifications', { app: 'Jira', list: false })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.text).toContain('Installed: Linear (vqa/linear)')
+    const none = await h.call('set_app_notifications', { app: 'vqa/linear' })
+    expect(none.isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
+describe('set_view_order', () => {
+  const view = (id: string, name: string) => ({ id, name, place: 'sidebar' as const, path: '/' })
+  const apps = [
+    { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [view('v1', 'Issues'), view('v2', 'Cycles')] },
+    { id: 'inst-2', app: 'vqa/github', name: 'GitHub', createdAt: 0, views: [view('v3', 'Pulls')] }
+  ]
+
+  it('get_settings lists the views under Apps, in their order, and the user-only app settings there', async () => {
+    store.settings = { ...store.settings, apps, viewOrder: ['v3'] }
+    const h = await harness()
+    const { text } = await h.call('get_settings', { page: 'apps' })
+    expect(text).toContain('1. Pulls (id v3, app GitHub, sidebar)\n  2. Issues (id v1, app Linear, sidebar)\n  3. Cycles')
+    expect(text).toMatch(/- apps = .*USER ONLY/)
+    expect(text).toMatch(/- appRepositories = .*USER ONLY/)
+  })
+
+  it('writes the order after asking', async () => {
+    store.settings = { ...store.settings, apps }
+    const h = await harness()
+    const { isError } = await h.call('set_view_order', { views: ['v2', 'v3'] })
+    expect(isError).toBe(false)
+    expect(store.settings.viewOrder).toEqual(['v2', 'v3'])
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Order the app views: Cycles, Pulls (the others follow)' })
+  })
+
+  it('errors on an unknown view, without asking', async () => {
+    store.settings = { ...store.settings, apps }
+    const h = await harness()
+    const { text, isError } = await h.call('set_view_order', { views: ['v1', 'nope'] })
+    expect(isError).toBe(true)
+    expect(text).toContain('No view "nope"')
+    expect(text).toContain('Issues (id v1')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})
