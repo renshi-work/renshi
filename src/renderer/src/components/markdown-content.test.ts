@@ -4,8 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 // The link (its card, favicon and clients) and the settings chip are not what is tested: plain stand-ins.
+// What each link was given as its children: ChatLink reads their text (its card leaves out a URL the words repeat).
+const linkChildren: ReactNode[] = []
 vi.mock('../../../features/links/renderer', () => ({
-  ChatLink: ({ href, children, author }: { href?: string; children: ReactNode; author: string }) => createElement('a', { href, 'data-author': author }, children)
+  ChatLink: ({ href, children, author }: { href?: string; children: ReactNode; author: string }) => {
+    linkChildren.push(children)
+    return createElement('a', { href, 'data-author': author }, children)
+  }
 }))
 vi.mock('@/settings/SettingsLinkChip', () => ({ SettingsLinkChip: ({ children }: { children: ReactNode }) => createElement('span', null, children) }))
 
@@ -70,5 +75,21 @@ describe('MarkdownContent: an image inside a link', () => {
 
   it('an image outside a link is still a link to it', () => {
     expect(render('![CI](https://b.test/x.svg)')).toContain('href="https://b.test/x.svg"')
+  })
+})
+
+describe('MarkdownContent: what a link is given', () => {
+  it('a bare URL and a labelled link reach the link as plain text', () => {
+    linkChildren.length = 0
+    render('<https://a.test> and [site](https://a.test)')
+    expect(linkChildren).toEqual(['https://a.test', 'site'])
+  })
+
+  it('an image inside a settings link is no web link of its own', () => {
+    linkChildren.length = 0
+    const html = render('[![CI](https://b.test/x.svg)](renshi://settings/app/browser)')
+    expect(linkChildren).toEqual([])
+    expect(html).not.toContain('href="https://b.test/x.svg"')
+    expect(html).toContain('CI')
   })
 })

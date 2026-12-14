@@ -64,17 +64,8 @@ export const MarkdownContent = memo(function MarkdownContent({
   const components = useMemo<Components>(() => {
     const open = hasApp ? (url: string) => openInApp.current?.(url) : undefined
     return {
-      a: ({ href, children }) => {
-        const link = parseSettingsLink(href)
-        if (link) return <SettingsLinkChip link={link}>{children}</SettingsLinkChip>
-        const preview = parsePreviewTabLink(href)
-        if (preview) return <PreviewLink {...preview}>{children}</PreviewLink>
-        return (
-          <ChatLink href={href} author="agent" onOpenInApp={open}>
-            <InsideLink.Provider value={true}>{children}</InsideLink.Provider>
-          </ChatLink>
-        )
-      },
+      // Around the whole link, so its children stay plain (ChatLink reads their text) and every kind is covered.
+      a: ({ href, children }) => <InsideLink.Provider value={true}>{markdownLink(href, children, open)}</InsideLink.Provider>,
       pre: ({ children }) => {
         const fence = fencedCode(children)
         return fence ? <FencedCode {...fence} /> : <pre>{children}</pre>
@@ -92,6 +83,19 @@ export const MarkdownContent = memo(function MarkdownContent({
     </div>
   )
 })
+
+/** A link of the text: a settings chip, an app's preview chip, else a web `ChatLink`. */
+function markdownLink(href: string | undefined, children: ReactNode, open?: (url: string) => void) {
+  const link = parseSettingsLink(href)
+  if (link) return <SettingsLinkChip link={link}>{children}</SettingsLinkChip>
+  const preview = parsePreviewTabLink(href)
+  if (preview) return <PreviewLink {...preview}>{children}</PreviewLink>
+  return (
+    <ChatLink href={href} author="agent" onOpenInApp={open}>
+      {children}
+    </ChatLink>
+  )
+}
 
 /** An image not shown: a link to it (its alt text, else its address), or only its words inside another link. */
 function ImageLink({ href, alt, onOpenInApp }: { href?: string; alt?: string; onOpenInApp?: (url: string) => void }) {
