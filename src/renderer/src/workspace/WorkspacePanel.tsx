@@ -28,6 +28,8 @@ import {
   readOpenSession,
   useAgentArtifacts,
   useArtifactComments,
+  parseAttachedKey,
+  useAttachedKey,
   useChatAttached,
   useChatPermissions,
   useOpenBrowsers,
@@ -381,6 +383,9 @@ function OpenWorkspacePanel({
   useEffect(() => sessionChannel.subscribe(meta.id, 'workspace', (request) => workspaceRequest.current(request)), [meta.id])
 
   const attached = useChatAttached(chat.id)
+  // What every chat's next message holds: a browser's row after Stop shows while its recording waits in one.
+  const attachedKey = useAttachedKey()
+  const chatsAttached = useMemo(() => parseAttachedKey(attachedKey), [attachedKey])
   // From every open chat's transcript (their agents share the worktree): the files touched, the attachments sent, and
   // the git keys: a finished call that may write changes the status; a turn's end may have opened a pull request.
   const { touched: touchedKey, sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
@@ -497,7 +502,12 @@ function OpenWorkspacePanel({
         <CloseTerminalDialog terminals={terminals} container={offScreen ? null : panelEl} />
         {browsers.panel && (
           <TabsContent value={browsers.tabValue!} className="flex min-h-0">
-            <BrowserPanel key={browsers.panel.browserId} {...browsers.panel} />
+            <BrowserPanel
+              key={browsers.panel.browserId}
+              {...browsers.panel}
+              chatsAttached={chatsAttached}
+              onViewCapture={(id) => reveal('captures', { id })}
+            />
           </TabsContent>
         )}
         {WORKSPACE_TAB_LIST.filter((entry) => !absent.includes(entry.id)).map(({ id, column, Panel }) => (

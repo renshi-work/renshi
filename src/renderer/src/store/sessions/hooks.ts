@@ -89,6 +89,25 @@ export const useAgentArtifacts = (): NonNullable<SessionData['agentArtifacts']> 
 /** The user's comments on the agent's artifacts in the session on screen. */
 export const useArtifactComments = (): NonNullable<SessionData['comments']> => useStore(sessionStore, (s) => s.open?.comments ?? NONE)
 
+/**
+ * Every loaded chat's attached ids in the session on screen, as one key (a line per chat: its id, a tab, the ids): a
+ * string, so it re-renders only when an attachment comes or goes (`parseAttachedKey`).
+ */
+export const useAttachedKey = (): string =>
+  useStore(sessionStore, (s) =>
+    Object.entries(s.open?.chats ?? {})
+      .map(([id, c]) => `${id}\t${c.attached.join(' ')}`)
+      .join('\n')
+  )
+
+export const parseAttachedKey = (key: string): { id: ChatId; attached: string[] }[] =>
+  key
+    ? key.split('\n').map((line) => {
+        const [id, ids] = line.split('\t')
+        return { id: id as ChatId, attached: ids ? ids.split(' ') : [] }
+      })
+    : []
+
 /** The ids attached to a chat's next message in the session on screen (a streamed item keeps the same array). */
 export const useChatAttached = (id: ChatId): string[] => useStore(sessionStore, (s) => s.open?.chats[id]?.attached ?? NONE)
 
