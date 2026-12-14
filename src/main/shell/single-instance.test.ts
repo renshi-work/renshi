@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { claimSingleInstance } from './single-instance'
+import { claimSingleInstance, openLaunch } from './single-instance'
 
 describe('the single-instance gate', () => {
   it('lets the first instance go on', () => {
@@ -20,5 +20,23 @@ describe('the single-instance gate', () => {
     expect(claimSingleInstance({ mac: true, requestLock, exit })).toBe(true)
     expect(requestLock).not.toHaveBeenCalled()
     expect(exit).not.toHaveBeenCalled()
+  })
+})
+
+describe('the launch order', () => {
+  it('moves the earlier folders before it takes the lock, which lives in the folder a move replaces', () => {
+    const calls: string[] = []
+    const launch = openLaunch({
+      moveLegacyFolders: () => {
+        calls.push('move')
+        return { legacyAppOpen: false }
+      },
+      claim: () => {
+        calls.push('lock')
+        return false
+      }
+    })
+    expect(calls).toEqual(['move', 'lock'])
+    expect(launch).toEqual({ legacyAppOpen: false, primary: false })
   })
 })

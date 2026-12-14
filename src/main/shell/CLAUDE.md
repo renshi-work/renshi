@@ -10,8 +10,9 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   and a hidden menu bar (the menu stays set so accelerators work; off mac the File menu ends with Settings… / Exit and there
   is no Window menu); a title bar reaching the window's right edge (the session bar, a screen's header) ends with `TitleBarSpacer`. Single instance on
   Windows/Linux, `setAppUserModelId` on Windows.
-- A second launch on Windows/Linux exits first thing (`single-instance.ts`, called at the top of `app-identity.ts`):
-  no folder moves, telemetry or window, and `index.ts` stops at `ready` (`primaryInstance`); the running one comes forward.
+- A second launch on Windows/Linux exits in `app-identity.ts`, right after the legacy moves (`single-instance.ts`
+  `openLaunch`: Chromium's lock lives in the data folder a move replaces, so it is taken after): no telemetry, store
+  or window, and `index.ts` stops at `ready` (`primaryInstance`); the running one comes forward.
 - The window's CSP is the `<meta>` in `src/renderer/index.html`: `script-src 'self'` in production (no `blob:`, no
   `'unsafe-inline'`: only Renshi's own scripts run in the window, app pages run in their frames), `frame-src
   renshi-artifact: renshi-app:`; images and media also from the legacy `vqa-artifact:`, still served. `pnpm dev` adds `'unsafe-inline'` for React Refresh (`window-csp.ts` `devWindowHtml`, a
