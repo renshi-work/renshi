@@ -53,6 +53,8 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 - A native view hides whatever is drawn over it: overlays and tooltips follow core's `useOverlayOpen` rule
   (`src/renderer/src/CLAUDE.md`), and every row the panel adds (find, bookmarks bar, pick row) takes its own space
   above the page.
+- The controls everyone knows from a browser (tabs, New tab, Back, Forward, Reload, the site-info icon) carry no
+  tooltip, only an `aria-label`; Renshi's own tools (viewport, comment, screenshot, record, DevTools) keep theirs.
 - The session store stays at version 2: `browsers` is optional in `SessionMeta`.
 
 ## Still outside this folder

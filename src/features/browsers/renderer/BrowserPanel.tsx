@@ -552,13 +552,13 @@ export function BrowserPanel({
         {/* Toolbar: history · address · page tools. Everything below it is covered by the native page view. */}
         <div ref={toolbar} className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
           <div className="flex items-center">
-            <ToolbarButton tooltip="Back" aria-label="Back" disabled={!state?.canGoBack} onClick={() => report(browsersClient.back(browserId), 'Could not go back')}>
+            <ToolbarButton aria-label="Back" disabled={!state?.canGoBack} onClick={() => report(browsersClient.back(browserId), 'Could not go back')}>
               <ChevronLeftIcon />
             </ToolbarButton>
-            <ToolbarButton tooltip="Forward" aria-label="Forward" disabled={!state?.canGoForward} onClick={() => report(browsersClient.forward(browserId), 'Could not go forward')}>
+            <ToolbarButton aria-label="Forward" disabled={!state?.canGoForward} onClick={() => report(browsersClient.forward(browserId), 'Could not go forward')}>
               <ChevronRightIcon />
             </ToolbarButton>
-            <ToolbarButton tooltip="Reload" aria-label="Reload" disabled={!hasPage} onClick={() => report(browsersClient.reload(browserId), 'Could not reload the page')}>
+            <ToolbarButton aria-label="Reload" disabled={!hasPage} onClick={() => report(browsersClient.reload(browserId), 'Could not reload the page')}>
               <RotateCwIcon />
             </ToolbarButton>
           </div>
