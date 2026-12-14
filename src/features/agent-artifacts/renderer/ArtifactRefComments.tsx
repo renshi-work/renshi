@@ -14,8 +14,8 @@ export function ArtifactRefComments({ artifact: ref, onOpen }: { artifact: Artif
   if (!ref.comments.length) return null
   const shown = all ? ref.comments : ref.comments.slice(0, SHOWN)
   return (
-    <div className="flex max-w-md flex-col gap-1 rounded-lg border bg-card/60 px-3 py-2 text-xs">
-      <span className="font-medium">
+    <div className="flex w-full max-w-md min-w-0 flex-col gap-1 rounded-lg border bg-card/60 px-3 py-2 text-xs">
+      <span className="font-medium wrap-break-word">
         {ref.comments.length} comment{ref.comments.length === 1 ? '' : 's'} · <span className="text-muted-foreground">{ref.title}</span>
       </span>
       {shown.map((c) => (
