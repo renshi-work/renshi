@@ -6,7 +6,7 @@ import { chatProfile, draftsTestCases } from '../../../shared/profiles'
 import { sessionArtifactsDir } from '../../../shared/core/session-files'
 import type { Attachable } from '../../../shared/attachables'
 import type { ArtifactRef } from '../../../features/agent-artifacts/shared'
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
@@ -68,6 +68,7 @@ import {
 import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
 import { WorkspaceLauncher } from '@/workspace/WorkspaceLauncher'
+import { enterFullScreen, keepsFullScreen, leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { projectEnvironments } from '../../../shared/core/environments'
 
 /**
@@ -186,6 +187,17 @@ function OpenWorkspacePanel({
     onSettings
   })
   const shownBrowser = browsers.shown
+  // The browser's full screen (`full-screen.ts`): whatever needs another part of the app (another pill or none, another
+  // chat; another session or screen unmounts this) ends it first.
+  const fullScreen = useFullScreen(meta.id)
+  const fullScreenBrowser = !pills.hidden && shownBrowser ? shownBrowser.id : null
+  useEffect(() => {
+    const hold = readFullScreen()
+    if (hold && !keepsFullScreen(hold, { sessionId: meta.id, shownBrowser: fullScreenBrowser, chatId: chat.id })) leaveFullScreen()
+  }, [meta.id, fullScreenBrowser, chat.id, fullScreen])
+  useEffect(() => () => leaveFullScreen(), [])
+  const toggleFullScreen = (id: BrowserId) =>
+    readFullScreen() ? leaveFullScreen() : enterFullScreen({ sessionId: meta.id, browserId: id, chatId: chat.id })
   const shownTab = target?.kind === 'tab' ? target.tab : null
   /** Shows a fixed tab: its pill, the workspace with it. */
   const showTab = useCallback((next: WorkspaceTab) => open(tabPill(next)), [open])
@@ -488,7 +500,12 @@ function OpenWorkspacePanel({
         <CloseTerminalDialog terminals={terminals} container={offScreen ? null : panelEl} />
         {browsers.panel && (
           <TabsContent value={browsers.tabValue!} className="flex min-h-0">
-            <BrowserPanel key={browsers.panel.browserId} {...browsers.panel} />
+            <BrowserPanel
+              key={browsers.panel.browserId}
+              {...browsers.panel}
+              fullScreen={!!fullScreen}
+              onToggleFullScreen={() => toggleFullScreen(browsers.panel!.browserId)}
+            />
           </TabsContent>
         )}
         {WORKSPACE_TAB_LIST.filter((entry) => !absent.includes(entry.id)).map(({ id, column, Panel }) => (

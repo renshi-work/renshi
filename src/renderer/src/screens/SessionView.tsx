@@ -22,6 +22,7 @@ import { ClosedChatsMenu } from '@/chat/ClosedChatsMenu'
 import { SessionBar } from '@/screens/SessionBar'
 import { WorkspacePanel } from '@/workspace/WorkspacePanel'
 import { launcherGap, tabPill, useWorkspacePills } from '@/workspace/pills'
+import { readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
@@ -121,6 +122,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const railNarrow = useElementBelow(pane, RAIL_GAP_WIDTH)
   const listNarrow = useElementBelow(pane, LIST_GAP_WIDTH)
   const [pills, dispatchPills] = useWorkspacePills(meta.id)
+  const fullScreen = useFullScreen(meta.id) !== null
   const hidden = pills.hidden
   const providers = useProviders()
   const closed = closedChats(meta)
@@ -179,6 +181,11 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const activate = useStableCallback((chatId: ChatId) => {
     if (chatId !== chat.id) report(chatsClient.activate(chatId), 'Could not switch chats')
     setFocusKey((n) => n + 1)
+  })
+  // A capture landed in a chat: shown with the caret in its composer, except in the browser's full screen, which that
+  // would end (it shows when the user leaves).
+  const captured = useStableCallback((chatId: ChatId) => {
+    if (!readFullScreen()) activate(chatId)
   })
   // A chat just opened or reopened: its composer takes the caret once it is on screen (mounted with the key it then had).
   const [focusChat, setFocusChat] = useState<ChatId | null>(null)
@@ -406,12 +413,15 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     <ChatColorsContext.Provider value={chatsShareBrowsers(meta)}>
     <ArtifactRevealContext.Provider value={artifactReveal}>
     <div className="flex min-w-0 flex-1 flex-col">
-    <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide}>
-      <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center gap-1" />
-    </SessionBar>
+    {/* In the browser's full screen the bar steps aside, mounted: the workspace's pills live in its slot. */}
+    <div className={cn('contents', fullScreen && 'hidden')}>
+      <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide}>
+        <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center gap-1" />
+      </SessionBar>
+    </div>
     <ResizablePanelGroup
       orientation="horizontal"
-      className="min-h-0 min-w-0 flex-1"
+      className="min-h-0 min-w-0 flex-1 *:data-full-screen-aside:invisible *:data-full-screen-aside:absolute"
       groupRef={group}
       defaultLayout={initialLayout}
       onLayoutChanged={(layout, info) => {
@@ -434,7 +444,18 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
       }}
     >
       {/* The chat keeps its width in pixels when the window or the sidebar changes; the workspace takes the rest. */}
-      <ResizablePanel id="chat" defaultSize="38%" minSize={360} groupResizeBehavior="preserve-pixel-size" className={cn('flex flex-col', panelClass)}>
+      {/*
+        In the browser's full screen the chat steps aside, mounted (drafts, scroll) and its layout untouched: its content
+        is not displayed and its panel (whose display the library sets inline) leaves the row's flow.
+      */}
+      <ResizablePanel
+        id="chat"
+        defaultSize="38%"
+        minSize={360}
+        groupResizeBehavior="preserve-pixel-size"
+        className={cn('flex flex-col', panelClass, fullScreen && 'hidden')}
+        data-full-screen-aside={fullScreen || undefined}
+      >
         <div ref={paneRef} className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
           {chats.map((c) => {
@@ -473,7 +494,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
-      <ResizableHandle onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
+      <ResizableHandle className={cn(fullScreen && 'invisible absolute')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
       {/* The browser's native view follows its slot through BrowserPanel's ResizeObserver while dragging. */}
       <ResizablePanel
         id="workspace"
@@ -491,7 +512,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           launcherSlot={paneEl}
           onCompose={composeText}
           onShowChat={activate}
-          onCaptured={activate}
+          onCaptured={captured}
           onNewChat={newChat}
           onSettings={onSettings}
         />

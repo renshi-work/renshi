@@ -143,7 +143,9 @@ export function BrowserPanel({
   historyRequested = false,
   onHistoryRequestHandled,
   bookmarkRequested = false,
-  onBookmarkRequestHandled
+  onBookmarkRequestHandled,
+  fullScreen = false,
+  onToggleFullScreen
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -181,6 +183,10 @@ export function BrowserPanel({
   /** Bookmarking the page was asked for (⌘D, the palette). */
   bookmarkRequested?: boolean
   onBookmarkRequestHandled?: () => void
+  /** The browser fills the window (core's `workspace/full-screen.ts`): its tab strip is the window's top bar. */
+  fullScreen?: boolean
+  /** Enters or leaves full screen (the strip's end button). */
+  onToggleFullScreen?: () => void
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -506,6 +512,8 @@ export function BrowserPanel({
           onSelect={(tabId) => report(browsersClient.selectTab(browserId, tabId), 'Could not switch tabs')}
           onClose={(tabId) => report(browsersClient.closeTab(browserId, tabId), 'Could not close the tab')}
           onNew={() => void newTab()}
+          fullScreen={fullScreen}
+          onToggleFullScreen={onToggleFullScreen}
         />
       </div>
       {/* The screenshot editor lies over the toolbar and the page while the native view is hidden. */}

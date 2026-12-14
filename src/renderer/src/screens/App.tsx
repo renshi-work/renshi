@@ -6,6 +6,7 @@ import type { BrowserId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
+import { leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
@@ -115,6 +116,13 @@ export function App() {
 
   // ⌘B reaches both the sidebar's own key handler and the menu accelerator
   // (src/main/shell/menu.ts), depending on which view has focus; act on the first only.
+  // In the browser's full screen the sidebar steps aside: reaching for it (⌘B, the menu) only leaves full screen, and the
+  // pref is never toggled while it is hidden.
+  const browserFullScreen = useFullScreen() !== null
+  const toggleSidebarTo = (value: boolean) => {
+    if (readFullScreen()) return leaveFullScreen()
+    setSidebar(value)
+  }
   const setSidebar = (value: boolean) => {
     const now = performance.now()
     if (now - lastToggle.current < 150) return
@@ -379,7 +387,7 @@ export function App() {
     },
     showApp: (installation) => showApp(installation),
     togglePalette: () => setPaletteOpen((o) => !o),
-    setSidebar,
+    setSidebar: toggleSidebarTo,
     searchSessions: () => {
       setSidebar(true)
       // Settings has its own sidebar: back to where it was opened from, where the field is.
@@ -462,8 +470,8 @@ export function App() {
 
   return (
     <SidebarProvider
-      open={sidebarOpen}
-      onOpenChange={setSidebar}
+      open={sidebarOpen && !browserFullScreen}
+      onOpenChange={toggleSidebarTo}
       className="h-full min-h-0"
     >
       {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (
