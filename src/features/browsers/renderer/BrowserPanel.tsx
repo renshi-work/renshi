@@ -150,7 +150,8 @@ export function BrowserPanel({
   fullScreen = false,
   onToggleFullScreen,
   fullScreenDot,
-  fullScreenDotLabel
+  fullScreenDotLabel,
+  banner
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -195,6 +196,8 @@ export function BrowserPanel({
   /** In full screen, the chat's dot on the exit button (core's), and what it says. */
   fullScreenDot?: ReactNode
   fullScreenDotLabel?: string
+  /** A row right under the toolbar (core's: in full screen, a chat waiting on the user). */
+  banner?: ReactNode
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -774,6 +777,7 @@ export function BrowserPanel({
           </div>
         </div>
 
+        {banner}
         {barShown && (
           <BrowserBookmarksBar
             owner={bookmarkOwner}

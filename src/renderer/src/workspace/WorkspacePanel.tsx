@@ -69,6 +69,8 @@ import {
 import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
 import { WorkspaceLauncher } from '@/workspace/WorkspaceLauncher'
+import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
+import { projectName } from '@/lib/sessions'
 import {
   enterFullScreen,
   fullScreenDot,
@@ -111,6 +113,7 @@ function OpenWorkspacePanel({
   onCompose,
   onShowChat,
   onCaptured,
+  onReviewWaiting,
   onNewChat,
   onSettings
 }: {
@@ -133,6 +136,8 @@ function OpenWorkspacePanel({
   onShowChat: (chatId: ChatId) => void
   /** A comment, screenshot or recording was attached to this chat's next message: it is shown, the caret in its composer. */
   onCaptured: (chatId: ChatId) => void
+  /** Review on the approval row of the browser's full screen: leaves it for that chat's question. */
+  onReviewWaiting: (chatId: ChatId) => void
   /** A capture (or an artifact comment's chip) made for a new chat: a chat tab opens with it attached. */
   onNewChat: (capture: Attachable) => void
   /** Opens a Settings page (a browser's "Identity settings…"). */
@@ -531,6 +536,16 @@ function OpenWorkspacePanel({
               fullScreen={!!fullScreen}
               fullScreenDot={exitDot ? <Dot dot={exitDot} className="absolute top-1 right-1" /> : undefined}
               fullScreenDotLabel={exitDot ? DOTS[exitDot].label : undefined}
+              banner={
+                fullScreen ? (
+                  <ApprovalElsewherePill
+                    waiting={waitingChats}
+                    project={project?.name ?? projectName(meta.project)}
+                    onReview={onReviewWaiting}
+                    className="border-t-0"
+                  />
+                ) : undefined
+              }
               onToggleFullScreen={() => toggleFullScreen(browsers.panel!.browserId)}
             />
           </TabsContent>

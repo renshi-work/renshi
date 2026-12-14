@@ -22,7 +22,7 @@ import { ClosedChatsMenu } from '@/chat/ClosedChatsMenu'
 import { SessionBar } from '@/screens/SessionBar'
 import { WorkspacePanel } from '@/workspace/WorkspacePanel'
 import { launcherGap, tabPill, useWorkspacePills } from '@/workspace/pills'
-import { readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import { leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
@@ -181,6 +181,14 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const activate = useStableCallback((chatId: ChatId) => {
     if (chatId !== chat.id) report(chatsClient.activate(chatId), 'Could not switch chats')
     setFocusKey((n) => n + 1)
+  })
+  // Review on the approval row of the browser's full screen: back to the layout, that chat shown, its question taking
+  // the keyboard (not the message box: the agent waits on the card).
+  const [askFocus, setAskFocus] = useState<{ chat: ChatId; n: number } | null>(null)
+  const reviewFromFullScreen = useStableCallback((chatId: ChatId) => {
+    leaveFullScreen()
+    if (chatId !== chat.id) report(chatsClient.activate(chatId), 'Could not switch chats')
+    setAskFocus((f) => ({ chat: chatId, n: (f?.n ?? 0) + 1 }))
   })
   // A capture landed in a chat: shown with the caret in its composer, except in the browser's full screen, which that
   // would end (it shows when the user leaves).
@@ -470,6 +478,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
                 turnCommand={turnCommand?.chat === c.id ? turnCommand : null}
                 hidden={!active}
                 focusKey={active ? focusKey : 0}
+                askFocusKey={askFocus?.chat === c.id ? askFocus.n : 0}
                 launcherGap={gap}
                 banner={active ? pill('rounded-lg border') : undefined}
                 recordingIn={browsers.filter((b) => b.driver?.id === c.id && b.state?.recording).map((b) => b.id)}
@@ -513,6 +522,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onCompose={composeText}
           onShowChat={activate}
           onCaptured={captured}
+          onReviewWaiting={reviewFromFullScreen}
           onNewChat={newChat}
           onSettings={onSettings}
         />

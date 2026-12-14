@@ -155,6 +155,7 @@ function ChatView({
   turnCommand = null,
   hidden = false,
   focusKey = 0,
+  askFocusKey = 0,
   launcherGap = null,
   banner,
   onOpenInApp,
@@ -184,6 +185,8 @@ function ChatView({
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
   focusKey?: number
+  /** Bumped to give its question or approval the keyboard (Review from the browser's full screen). */
+  askFocusKey?: number
   /** The workspace's launcher over a narrow pane: the transcript leaves it 48 px on the right (its rail), or 192 (its list). */
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
@@ -773,6 +776,7 @@ function ChatView({
             onRespond={ask}
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
+            focusKey={askFocusKey}
           />
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
