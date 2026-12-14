@@ -326,12 +326,12 @@ async function walk(app, win, errors, page) {
   await step('sidebar settle and unsettle', async () => {
     await card.first().hover()
     await (await find(card.first().getByRole('button', { name: 'Settle' }), 'Settle on the hovered card')).click()
-    const group = await find(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
-    if (await win.getByRole('button', { name: 'Undo' }).count()) throw new Error('settling still shows a toast')
-    await group.click()
+    await (await find(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')).click()
     await card.last().hover()
     await (await find(card.last().getByRole('button', { name: 'Unsettle' }), 'Unsettle on the settled card')).click()
     await gone(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
+    // Checked once the round trip is over, so a toast shown after setSettled resolves would be up by now.
+    if (await win.getByRole('button', { name: 'Undo' }).count()) throw new Error('settling still shows a toast')
   })
   await step('sidebar rename in place', async () => {
     await card.locator('button[data-nav]').first().focus()
