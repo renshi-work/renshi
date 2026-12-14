@@ -12,6 +12,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   selected file read-only (`CodeLines`, highlighted under `HIGHLIGHT_LIMIT`; binary and over 1 MB files are not shown),
   its size, "Diff" when it has uncommitted changes (reveals it in Changes) and "Open with the default app". Rows drag
   onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
+- A Markdown file under `HIGHLIGHT_LIMIT` opens formatted (`MarkdownContent` with `html`: raw HTML sanitised, images
+  only links, front matter as a `yaml` block); a header button switches to the source, reset for each file.
 - @ search (`searchProjectFiles`): `git ls-files --cached --others --exclude-standard` of the session's folder, else a
   breadth-first walk (links not followed, at most 20,000 files), plus the folders holding them, then the app
   repository's under its name; `.git`, `.renshi`, `.context`, `node_modules`, `.DS_Store` never offered. A folder's list
@@ -39,8 +41,9 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `renderer/`: `filesTab` (`FilesTabContext` adds the session folder's git `status`, polled by the core), `FileTree`,
   `FileViewer`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
   `use-file-attach` accept it; `Chat.tsx` attaches what lands).
-- Tests (Node): search and labels on a folder outside git, the slice (attach, refusals, listing, reading) and the
-  handlers.
+- `renderer/view.ts`: `canRenderMarkdown`, `markdownPage` (front matter as a code block).
+- Tests (Node): search and labels on a folder outside git, the slice (attach, refusals, listing, reading), the
+  handlers and `view.ts`.
 
 ## Still outside this folder
 
