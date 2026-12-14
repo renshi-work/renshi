@@ -138,6 +138,7 @@ export function BrowserTabStrip({
           </Button>,
           <TooltipContent side="top">
             Full screen
+            <Kbd>{shortcutLabel(SHORTCUTS.browserFullScreen.keys)}</Kbd>
           </TooltipContent>
         )}
       {fullScreen && <TitleBarSpacer className="-mr-2" />}

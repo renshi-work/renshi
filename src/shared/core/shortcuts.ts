@@ -50,6 +50,8 @@ export const SHORTCUTS = {
   showNotes: { label: 'Show notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
   showContext: { label: 'Show context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
   toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
+  // ⌃⌘F / F11 stay the window's own full screen (the View menu); ⌃⇧F is another key than searchSessions' ⌘⇧F.
+  browserFullScreen: { label: 'Browser full screen', keys: keys('ctrl+shift+f', 'shift+f11'), command: { type: 'browser-full-screen' } },
   toggleDevtools: { label: 'Toggle browser DevTools', keys: keys('mod+alt+i', 'mod+shift+i'), command: { type: 'toggle-devtools' } },
   takeScreenshot: { label: 'Take screenshot', keys: 'mod+shift+s', command: { type: 'take-screenshot' } },
   commentElement: { label: 'Comment on an element', keys: 'mod+shift+k', command: { type: 'comment-element' } },

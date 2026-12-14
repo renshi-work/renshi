@@ -124,6 +124,29 @@ describe('browserCommandEffect', () => {
   })
 })
 
+describe('browser full screen', () => {
+  const shown = { id: id('a'), state: state() }
+  const picked = { id: id('b'), state: state() }
+
+  it('from the menu: the browser on screen only', () => {
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown, picked })).toEqual([{ type: 'full-screen', id: id('a') }])
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown: null, picked })).toEqual([])
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown: null, picked: undefined })).toEqual([])
+  })
+
+  it('from the palette: the browser on screen, else the one looked at last, shown first; none without a browser', () => {
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown, picked })).toEqual([
+      { type: 'show', id: id('a') },
+      { type: 'full-screen', id: id('a') }
+    ])
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown: null, picked })).toEqual([
+      { type: 'show', id: id('b') },
+      { type: 'full-screen', id: id('b') }
+    ])
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown: null, picked: undefined })).toEqual([])
+  })
+})
+
 describe('browserRequestEffect', () => {
   const shown = { id: id('a'), state: state() }
   const picked = { id: id('b'), state: state() }

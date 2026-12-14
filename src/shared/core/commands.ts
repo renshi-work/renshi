@@ -80,6 +80,8 @@ export type AppCommand =
   | { type: 'focus-address' }
   /** Bookmarks the page of the browser on screen (or edits its bookmark). */
   | { type: 'bookmark-page' }
+  /** The browser on screen fills the window, or leaves it (the palette's: the browser looked at last, shown first). */
+  | { type: 'browser-full-screen' }
   /** Shows or hides the bookmarks bar (Settings.bookmarksBar). */
   | { type: 'toggle-bookmarks-bar' }
   /** The zoom keys with focus outside a page: the browser on screen when focus is in its panel, else the app. */

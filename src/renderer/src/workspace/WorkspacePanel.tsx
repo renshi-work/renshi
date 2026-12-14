@@ -173,6 +173,9 @@ function OpenWorkspacePanel({
     root.current = el
     setPanelEl(el)
   }, [])
+  /** The strip's button, the shortcut, the menu, the palette: this browser fills the window, or leaves it. */
+  const toggleFullScreen = (id: BrowserId) =>
+    readFullScreen() ? leaveFullScreen() : enterFullScreen({ sessionId: meta.id, browserId: id, chatId: chat.id })
   // The session's browsers (features/browsers): their pills, the one shown, their shortcuts.
   const stripSession = useMemo(() => ({ meta, browsers: browserStates, chats: permissions }), [meta, browserStates, permissions])
   const browsers = useWorkspaceBrowsers({
@@ -184,7 +187,8 @@ function OpenWorkspacePanel({
     shownId: target?.kind === 'browser' ? target.id : null,
     onShow: (id) => open(browserPill(id)),
     onShowChat,
-    onSettings
+    onSettings,
+    onFullScreen: toggleFullScreen
   })
   const shownBrowser = browsers.shown
   // The browser's full screen (`full-screen.ts`): whatever needs another part of the app (another pill or none, another
@@ -196,8 +200,6 @@ function OpenWorkspacePanel({
     if (hold && !keepsFullScreen(hold, { sessionId: meta.id, shownBrowser: fullScreenBrowser, chatId: chat.id })) leaveFullScreen()
   }, [meta.id, fullScreenBrowser, chat.id, fullScreen])
   useEffect(() => () => leaveFullScreen(), [])
-  const toggleFullScreen = (id: BrowserId) =>
-    readFullScreen() ? leaveFullScreen() : enterFullScreen({ sessionId: meta.id, browserId: id, chatId: chat.id })
   const shownTab = target?.kind === 'tab' ? target.tab : null
   /** Shows a fixed tab: its pill, the workspace with it. */
   const showTab = useCallback((next: WorkspaceTab) => open(tabPill(next)), [open])

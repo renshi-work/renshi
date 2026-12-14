@@ -11,6 +11,8 @@ import {
   EllipsisIcon,
   BookmarkIcon,
   HistoryIcon,
+  Maximize2Icon,
+  Minimize2Icon,
   MessageSquarePlusIcon,
   MousePointerClickIcon,
   PrinterIcon,
@@ -731,6 +733,13 @@ export function BrowserPanel({
                     Print…
                     <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.printPage.keys)}</DropdownMenuShortcut>
                   </DropdownMenuItem>
+                  {onToggleFullScreen && (
+                    <DropdownMenuItem onSelect={onToggleFullScreen}>
+                      {fullScreen ? <Minimize2Icon /> : <Maximize2Icon />}
+                      {fullScreen ? 'Exit full screen' : 'Full screen'}
+                      <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.browserFullScreen.keys)}</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   {menu}
                 </DropdownMenuContent>

@@ -650,6 +650,7 @@ function registerIpc() {
       setBounds: (rect) => manager?.browsers.views.setBounds(rect),
       setDevtoolsBounds: (rect) => manager?.browsers.views.setDevtoolsBounds(rect),
       setHidden: (hidden) => manager?.browsers.views.setHidden(hidden),
+      setFullScreen: (on) => manager?.browsers.setFullScreen(on),
       snapshot: async (browser, target) => (manager ? manager.browsers.views.snapshot(browser?.tabsIfOpen, target) : null),
       clearIdentity: (id) => sessions().browsers.clearIdentity(id),
       track

@@ -6,7 +6,7 @@ import type { BrowserId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
-import { leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
@@ -181,6 +181,8 @@ export function App() {
     [sessions],
   )
   useEffect(() => setViewSessions(appSessions), [appSessions])
+  // Main checks the Browser menu's Full Screen while the browser fills the window.
+  useEffect(() => onFullScreenChange((on) => browsersClient.setFullScreen(on)), [])
   useEffect(() => setViewProjects(projects), [projects])
   // Apps' pages in their own frame open on a spare booted at idle (features/apps renderer/host/spare-frames.ts).
   useSpareAppFrames()

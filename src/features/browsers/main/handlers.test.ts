@@ -18,6 +18,7 @@ function setup() {
     setBounds: vi.fn(),
     setDevtoolsBounds: vi.fn(),
     setHidden: vi.fn(),
+    setFullScreen: vi.fn(),
     snapshot: vi.fn(async () => null),
     clearIdentity: vi.fn(async () => {}),
     track: vi.fn()

@@ -19,6 +19,8 @@ export interface BrowsersHandlersDeps {
   setBounds(rect: Rect | null): void
   setDevtoolsBounds(rect: Rect | null): void
   setHidden(hidden: boolean): void
+  /** The renderer's full screen began or ended (the menu's check). */
+  setFullScreen(on: boolean): void
   /** A picture of a browser's page or DevTools while its view is hidden. */
   snapshot(browser: WorkspaceBrowser | undefined, target?: 'page' | 'devtools'): Promise<string | null>
   /** Signs an identity out in every session. */
@@ -62,6 +64,10 @@ export function browsersHandlers(deps: BrowsersHandlersDeps): Handlers<BrowsersC
     setBounds: (rect) => deps.setBounds(rect),
     setHidden: (hidden) => deps.setHidden(hidden),
     setDevtoolsBounds: (rect) => deps.setDevtoolsBounds(rect),
+    setFullScreen(on) {
+      deps.setFullScreen(on)
+      if (on) deps.track('browser_full_screen', {})
+    },
     snapshot: (id, target) => deps.snapshot(deps.find(id)?.browser, target),
     devtools: (id, open) => act(id, (tab) => tab.setDevtools(open)),
     newTab(id, url, background) {
