@@ -63,7 +63,7 @@ import { projectLocation } from '../../../features/onboarding/renderer'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
 import { chatProfile, draftsTestCases, sessionHasReport } from '../../../shared/profiles'
 import { providerName } from '../../../features/agents/shared'
-import { orderedSessions, projectName, sidebarSessions } from '@/lib/sessions'
+import { projectName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import type { PaletteCommand } from '@/commands/dispatch'
 import { SETTINGS_PAGES } from '@/settings/pages'
@@ -111,7 +111,7 @@ export function CommandPalette({
 }) {
   const settings = useSettings()
   // ⌘1…⌘9: the sidebar's first nine cards.
-  const shortcutOf = new Map(orderedSessions(sessions, project).slice(0, 9).map((s, i) => [s.id, i + 1]))
+  const shortcutOf = sessionShortcuts(sessions, project)
   const activeChatMeta = active ? activeChat(active) : null
   const canDraft = !!active && !!activeChatMeta && canDraftTestCases(settings, active.project) && draftsTestCases(chatProfile(settings, activeChatMeta))
   const openInApps = useOpenInApps()

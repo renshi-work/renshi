@@ -1,7 +1,7 @@
 # Sidebar
 
 The app sidebar, after T3 Code's: a list of what needs the user, not a folder tree. Decided in the "Renshi Sidebar
-Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed.
+Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed at rest (⌘1–9 show in the slot only while ⌘ / Ctrl is held: `useKeyHints`, `sessionShortcuts`).
 
 - `AppSidebar`: the title-bar row (the hide toggle), `SidebarViewsRow` (the Notifications bell, then every view
   placed in the sidebar as its app's logo, each named in a tooltip after 0.1 s; it wraps, no overflow menu; drag or ⌥← ⌥→ reorders), then one line: the

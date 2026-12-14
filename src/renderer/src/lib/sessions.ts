@@ -62,6 +62,11 @@ export function orderedSessions(sessions: SessionMeta[], project: string | null 
   return [...list, ...working]
 }
 
+/** ⌘1…⌘9: the first nine of `orderedSessions`, each session id with its digit. */
+export function sessionShortcuts(sessions: SessionMeta[], project: string | null = null): Map<string, number> {
+  return new Map(orderedSessions(sessions, project).slice(0, 9).map((s, i) => [s.id, i + 1]))
+}
+
 /** Project paths, most recently used first, then projects without sessions. */
 export function recentProjects(sessions: Pick<SessionMeta, 'project' | 'updatedAt'>[], projects: Project[]): string[] {
   const used = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt).map((s) => s.project)
