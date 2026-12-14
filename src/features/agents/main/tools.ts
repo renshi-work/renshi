@@ -21,7 +21,7 @@ import { connectionProblem, savedSecrets } from './connections'
 import { userOnlyField } from './settings'
 
 /** The agents' tools of the agent's `settings` server, in their registration order (core's access.ts lists them). */
-export const AGENT_TOOLS = ['set_default_models', 'set_agent_connection'] as const
+export const AGENT_TOOLS = ['set_default_models', 'set_agent_connection', 'set_agent_models'] as const
 
 export type AgentToolName = (typeof AGENT_TOOLS)[number]
 
@@ -113,6 +113,24 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
       )
     }
   )
+
+  tool(
+    'set_agent_models',
+    `Set the model ids an agent (${agentList()}) offers with a gateway or cloud connection that takes a list of its own (get_settings says which, with "set_agent_models" on its Models line): ids only, never a key or an address. Replaces the list; an empty list clears it (then any model id goes). Applies to the model pickers and new chats. The user approves it first.`,
+    {
+      agent: z.enum(AGENTS),
+      models: z.array(z.string()).describe('The whole list of model ids, e.g. ["gpt-5.2", "o4-mini"]'),
+      method: z.string().optional().describe("A connection id, as get_settings lists them; default: the agent's current one")
+    },
+    async ({ agent, models, method }) => {
+      const id = method ?? activeConnection(host.settings().connections, agent).def.id
+      const def = CONNECTIONS[agent].find((c) => c.id === id)
+      const clean = [...new Set(models.map((m) => m.trim()).filter(Boolean))]
+      const change = `${AGENT_NAMES[agent]}'s models with ${def?.label ?? id}: ${clean.length ? clean.join(', ') : 'cleared (any model id goes)'}`
+      await write({ tool: 'set_agent_models', scope: 'app', change, action: { type: 'agent-models', provider: agent, method: id, models: clean } })
+      return text(`${change}. Settings: ${agentLink(agent)}`)
+    }
+  )
 }
 
 /** An agent's tab in Settings → Agents, at its sign-in and API keys. */
@@ -144,7 +162,8 @@ export function agentSettingsLines(settings: Settings): { models: string[]; agen
       agents.push(`  - ${field.label} (${field.key}): ${value}${userOnlyField(field) ? ', USER ONLY' : ''}${field.optional ? ', optional' : ''}`)
     }
     agents.push(`- Other connections (set_agent_connection): ${CONNECTIONS[provider].filter((c) => c.id !== def.id).map((c) => `${c.id} (${c.label}; fields ${c.fields.map((f) => `${f.key}${userOnlyField(f) ? '*' : ''}`).join(', ') || 'none'})`).join('; ')}. * = entered by the user`)
-    agents.push(`- Models: ${offered?.join(', ') ?? 'any id the user lists'}; efforts ${EFFORTS[provider].join(', ')}`)
+    const ownList = def.models === 'custom' || def.models === 'catalog+custom' ? ' (set_agent_models)' : ''
+    agents.push(`- Models${ownList}: ${offered?.join(', ') ?? 'any id'}; efforts ${EFFORTS[provider].join(', ')}`)
   }
   return { models, agents }
 }

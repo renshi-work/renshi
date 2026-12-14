@@ -14,7 +14,7 @@ describe('the first-launch screen', () => {
   })
 
   it('goes from every key brought over straight to the old app, under the result', () => {
-    expect(afterBringOver({ outcome: 'done', brought: 3, left: [] }, launch())).toEqual({ kind: 'old-app', title: '3 keys brought over', then: null })
+    expect(afterBringOver({ outcome: 'done', brought: 3, left: [] }, launch())).toEqual({ kind: 'old-app', title: '3 keys copied', then: null })
     expect(afterBringOver({ outcome: 'done', brought: 3, left: [] }, launch({ oldApp: false }))).toEqual({ kind: 'brought', brought: 3 })
     expect(afterBringOver({ outcome: 'partial', brought: 2, left: [linear] }, launch())).toEqual({ kind: 'partial', brought: 2, left: [linear] })
     expect(afterBringOver({ outcome: 'failed', brought: 0, left: [claude, linear] }, launch())).toEqual({ kind: 'failed', left: [claude, linear] })

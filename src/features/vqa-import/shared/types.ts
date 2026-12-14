@@ -23,7 +23,7 @@ export interface FirstLaunch {
   oldApp: boolean
 }
 
-/** How "Bring over" went: every key, some (`left` names the rest), or none (denied, no keychain item, not vQA's keys). */
+/** How "Copy to Renshi" (the bring-over) went: every key, some (`left` names the rest), or none (denied, no keychain item, not vQA's keys). */
 export interface BringOverResult {
   outcome: 'done' | 'partial' | 'failed'
   brought: number
@@ -32,7 +32,7 @@ export interface BringOverResult {
 
 /**
  * The saved keys Renshi cannot decrypt, by store: agents' ids `provider:connection:field`, apps' `<holder id>:<NAME>`.
- * Settings shows them as "Enter again"; on macOS `canBringOver` offers "Bring over from vQA" there too.
+ * Settings shows them as "Enter again"; on macOS `canBringOver` offers "Copy from vQA" there too.
  */
 export interface UnreadableKeys {
   agents: string[]
