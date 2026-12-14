@@ -78,7 +78,8 @@ export type PillsAction =
   /** A pill dragged before or after another. */
   | { type: 'reorder'; key: PillKey; target: PillKey; side: 'before' | 'after' }
   /** The agent opened these (`newAgentItems`): their pills, the last one shown, the workspace too unless `userHid`. */
-  | { type: 'agentOpened'; keys: PillKey[]; seen: ReadonlySet<PillKey> }
+  /** `hold`: the browser's full screen holds the screen: the pills join, nothing is shown or opened. */
+  | { type: 'agentOpened'; keys: PillKey[]; seen: ReadonlySet<PillKey>; hold?: boolean }
   /** The session's browsers, in bar order: new ones get a pill at the end (not shown), gone ones close. */
   | { type: 'syncBrowsers'; ids: readonly (BrowserId | string)[] }
   /** Tabs the session does not have (and, when given, the app views it still has): other pills close. */
@@ -144,6 +145,7 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
       const last = action.keys.at(-1)
       const order = [...state.order, ...action.keys.filter((k, i) => !state.order.includes(k) && action.keys.indexOf(k) === i)]
       if (last === undefined) return { ...state, seen: action.seen }
+      if (action.hold) return { ...state, order, seen: action.seen }
       return { ...state, order, seen: action.seen, shown: last, hidden: state.userHid ? state.hidden : false }
     }
     case 'syncBrowsers': {

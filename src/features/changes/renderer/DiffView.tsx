@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { cn } from '@/lib/utils'
 import { parseDiff } from './lib'
 
@@ -10,15 +9,16 @@ export function DiffView({ diff }: { diff: string }) {
   if (!lines.length) return <p className="p-4 text-xs text-muted-foreground">No textual changes.</p>
 
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="min-w-max py-1 font-mono text-xs/5">
+    // A plain scroller: Radix ScrollArea lays its content out as a table, which keeps long lines from wrapping.
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="py-1 font-mono text-xs/5">
         {lines.map((line, i) =>
           line.kind === 'hunk' ? (
-            <div key={i} className="bg-muted/50 px-3 text-muted-foreground">
+            <div key={i} className="bg-muted/50 px-3 wrap-break-word whitespace-pre-wrap text-muted-foreground">
               {line.text}
             </div>
           ) : line.kind === 'note' ? (
-            <div key={i} className="px-3 text-muted-foreground italic">
+            <div key={i} className="px-3 wrap-break-word whitespace-pre-wrap text-muted-foreground italic">
               {line.text}
             </div>
           ) : (
@@ -41,11 +41,12 @@ export function DiffView({ diff }: { diff: string }) {
               >
                 {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}
               </span>
-              <span className="pr-4 whitespace-pre">{line.text}</span>
+              {/* Long lines wrap under their own start, the numbers stay on the first row. */}
+              <span className="min-w-0 flex-1 pr-4 wrap-break-word whitespace-pre-wrap">{line.text}</span>
             </div>
           )
         )}
       </div>
-    </ScrollArea>
+    </div>
   )
 }

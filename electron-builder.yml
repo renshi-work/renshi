@@ -20,6 +20,9 @@ files:
   - '!node_modules/@microsoft/copilot-sdk-*/**'
   - '!node_modules/@tailwindcss/**'
   - '!node_modules/lightningcss*/**'
+  # The Sentry CLI (FSL-1.1): only @sentry/node's build-time bundler plugins require it; the
+  # crash reporter never loads it.
+  - '!node_modules/sentry/**'
   # node-pty's sources and build inputs; only lib/ and the compiled addon are loaded.
   - '!node_modules/node-pty/{src,deps,scripts,typings}/**'
   - '!node_modules/node-pty/binding.gyp'

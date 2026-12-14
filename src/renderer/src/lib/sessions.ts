@@ -1,5 +1,5 @@
 import type { Project } from '../../../shared/core/projects'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import { lastActivity, sessionLook, workingSince } from '@/lib/session-card'
 
 export function projectName(path: string): string {
@@ -40,7 +40,7 @@ export function sidebarSessions(
   { project, query }: { project: string | null; query: string }
 ): SidebarSessions {
   const names = new Map(projects.map((p) => [p.path, p.name]))
-  const matches = (s: SessionMeta) => matchesQuery([s.title, names.get(s.project) ?? projectName(s.project), s.worktree?.branch ?? ''].join('\n'), query)
+  const matches = (s: SessionMeta) => matchesQuery([s.title, names.get(s.project) ?? projectName(s.project), (s.worktree ? worktreeBranch(s.worktree) : '')].join('\n'), query)
   const groups: SidebarSessions = { list: [], working: [], settled: [] }
   for (const s of sessions) {
     if ((project && s.project !== project) || !matches(s)) continue

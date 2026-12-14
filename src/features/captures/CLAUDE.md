@@ -17,6 +17,9 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
   and frames over CDP; `renderer/recorder.ts` encodes the screencast frames (the contract's `frame` event) to H.264
   with WebCodecs into a fragmented MP4 (`renderer/mp4.ts`: Chromium's MP4 MediaRecorder holds it all until Stop),
   else WebM with MediaRecorder.
+- The screencast leaves the mouse pointer out: the recorder follows the view's `before-mouse-event` (iframes
+  included), places it on the frame (`pointerInFrame`, the frame's metadata) and sends it at most every 33 ms (the
+  contract's `pointer` event, null off the page); the encoder draws the page, then an arrow (`renderer/pointer.ts`).
 - The step listener runs in an isolated world of every frame (cross-origin iframes through `Target.setAutoAttach`) and
   records every press (clicks into fields, presses the page swallows, double/right-clicks, drags), typed text before
   the next press or key, Tab/arrows/shortcuts (repeats merged as "×n"), and flushes the focused field's text on stop;
@@ -47,7 +50,8 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
 ## Seams
 
 - `shared/`: the types, the shared kinds, `captureTitle` / `isCapture`, and the IPC contract `capturesContract`
-  (`window.api.captures`); its `frame { browserId, jpeg }` event on `app:event` was the `recording:frame` channel.
+  (`window.api.captures`); its `frame { browserId, jpeg }` event on `app:event` was the `recording:frame` channel;
+  `pointer { browserId, at }` places the arrow on the frames (`RecordingPointer`).
 - A recording's video streams to disk: the renderer sends each fragment (about 2 s; `recordingChunk`, in order), main
   appends it to `video.part`, and `stopRecording(browserId, { ext } | null)` renames it (kept when the encoder is
   gone); `recordStop` from an app may still pass the whole file as `{ data, ext }`.
@@ -62,16 +66,18 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
     tab's and the open tabs' `TabCaptures`.
 - `main/session-captures.ts`: `SessionCaptures` (`session.captures`, a session slice) on a `CapturesHost` (the capture
   kinds' view of the Attachables ledger with `require` / `wasSent` / `replace` / `folder`, `browser(id)`, `chat(id)`
-  (slot, running), `chatOnScreen()`, a `PngCodec` (`electronPngs` = `nativeImage` in the app), `frame`). It keeps each
-  browser's pick, frozen page and recording chat (`recordingFor`, read by `WorkspaceBrowser` for its state).
+  (slot, running), `chatOnScreen()`, a `PngCodec` (`electronPngs` = `nativeImage` in the app), `frame`, `pointer`).
+  It keeps each browser's pick, frozen page and recording chat (`recordingFor`, read by `WorkspaceBrowser` for its
+  state).
   `main/write.ts` writes the files; `main/handlers.ts` `capturesHandlers` (and the `capture_added` telemetry).
 - `renderer/`: the `capturesTab` entry, the three renderer kinds, `AnnotationDialog`, `ScreenshotEditor`,
   `startRecording` / `stopRecording`, `formatDuration`, `capturesClient`.
 - The recorder takes only the sessions it auto-attached (under the page or its own iframes, never a `page`): the
   agent's browser attaches the page itself on the same debugger, and stopping a recording must not detach it.
 - Tests (Node): the MP4 fragments, mark geometry, mark sanitizing, the recorder on a fake lease (key repeats,
-  echoes, double-click, flush on stop, page errors, others' sessions left alone), the slice on a fake host in a temp
-  folder (new file names on update, a sent screenshot becomes a new one, targets, refusals) and the handlers.
+  echoes, double-click, flush on stop, page errors, others' sessions left alone, the throttled pointer), the arrow,
+  the slice on a fake host in a temp folder (new file names on update, a sent screenshot becomes a new one, targets,
+  refusals) and the handlers.
 
 ## Still outside this folder
 

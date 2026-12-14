@@ -26,6 +26,7 @@ import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { WORKSPACE_PILL_DRAG_TYPE } from '@/lib/workspace'
 import { LaunchItemIcon, launchItemKeys, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
+import { DOTS, Dot } from '@/workspace/PillDot'
 import { pillTarget, workspaceDot, type PillDot, type PillKey, type PillsAction, type PillsState, type TabDot } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { WORKSPACE_TAB_ICONS } from '@/workspace/tabs'
@@ -283,19 +284,6 @@ export function WorkspacePills({
       </div>
     </>
   )
-}
-
-/** Each dot's colour (pulsing while something is at work) and what it says, on a pill and on the toggle. */
-const DOTS: Record<NonNullable<PillDot>, { className: string; label: string }> = {
-  waiting: { className: 'bg-warning', label: 'waiting for an approval' },
-  working: { className: 'animate-pulse bg-agent', label: 'working' },
-  new: { className: 'bg-info', label: 'something new' },
-  running: { className: 'bg-success', label: 'something running in a shell' }
-}
-
-/** A pill's dot (`DOTS`); its words go in the pill's or the toggle's accessible name. */
-function Dot({ dot, className }: { dot: NonNullable<PillDot>; className?: string }) {
-  return <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOTS[dot].className, className)} />
 }
 
 /**

@@ -2,12 +2,39 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { appendFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { WebContents } from 'electron'
-import type { Recording, RecordingIssue, RecordingStep, RecordingStepKind, StepTarget } from '../shared'
+import type { MouseInputEvent, WebContents } from 'electron'
+import type { Recording, RecordingIssue, RecordingPointer, RecordingStep, RecordingStepKind, StepTarget } from '../shared'
 import { errorMessage } from '../../../shared/core/errors'
 
+type MouseListener = (event: unknown, mouse: Pick<MouseInputEvent, 'type' | 'x' | 'y'>) => void
+
 /** The page a recorder listens to: Electron's `WebContents` in the app, a fake in the tests. */
-export type RecordedPage = Pick<WebContents, 'getURL' | 'isDestroyed'>
+export type RecordedPage = Pick<WebContents, 'getURL' | 'isDestroyed'> & {
+  /** Every mouse event over the view (iframes included), in its coordinates: the pointer drawn on the video. */
+  on(event: 'before-mouse-event', listener: MouseListener): unknown
+  off(event: 'before-mouse-event', listener: MouseListener): unknown
+}
+
+/** What a screencast frame shows of the view (CDP `Page.ScreencastFrameMetadata`, in DIP). */
+export interface ScreencastArea {
+  deviceWidth: number
+  deviceHeight: number
+  offsetTop: number
+}
+
+/** The pointer's height on the video, in DIP of the page: the size of the system's arrow. */
+const POINTER_DIP = 20
+/** The pointer goes to the video at most this often (ms), the last position always. */
+const POINTER_MS = 33
+
+/** The mouse at `mouse` (view coordinates) as a place on the screencast frame, or null when it is off the page. */
+export function pointerInFrame(mouse: { x: number; y: number }, area: ScreencastArea): RecordingPointer {
+  const { deviceWidth: w, deviceHeight: h, offsetTop } = area
+  if (!(w > 0 && h > 0)) return null
+  const x = mouse.x / w
+  const y = (mouse.y - offsetTop) / h
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y, size: POINTER_DIP / h }
+}
 
 /**
  * A hold on the tab's debugger, shared with its other users (the browser gives browsers' `debuggerLease`): commands
@@ -428,6 +455,7 @@ interface CdpEventParams {
   sessionId: string
   targetInfo: { type: string }
   data: string
+  metadata: ScreencastArea
   frame: { parentId?: string; url: string }
   url: string
   type: string
@@ -492,6 +520,12 @@ export class BrowserRecorder {
   private videoWrites: Promise<void> = Promise.resolve()
   /** The first bytes of the video, which tell MP4 from WebM when the encoder is gone at stop. */
   private videoHead: Buffer | null = null
+  /** What the last screencast frame shows, to place the pointer on it. */
+  private area: ScreencastArea | null = null
+  /** The mouse's last place in the view (null: it left), and the pointer's throttle. */
+  private mouse: { x: number; y: number } | null = null
+  private pointerSentAt = -Infinity
+  private pointerTimer: NodeJS.Timeout | null = null
 
   constructor(
     private wc: RecordedPage,
@@ -501,7 +535,9 @@ export class BrowserRecorder {
     folder: (id: string, startedAt: number) => string,
     private onFrame: (jpeg: Buffer) => void,
     /** Called whenever the step or issue count changes. */
-    private onProgress: () => void
+    private onProgress: () => void,
+    /** Where the mouse pointer is on the frames, throttled (the renderer draws it on the video). */
+    private onPointer: (at: RecordingPointer) => void = () => {}
   ) {
     this.dir = folder(this.id, this.startedAt)
     mkdirSync(join(this.dir, 'frames'), { recursive: true })
@@ -521,6 +557,7 @@ export class BrowserRecorder {
     if (this.lease || this.stopped) throw new Error('This recording has already started.')
     this.lease = this.openLease()
     this.lease.onEvent(this.onMessage)
+    this.wc.on('before-mouse-event', this.onMouse)
     await Promise.all([this.cdp('Page.enable'), this.cdp('Network.enable')])
     this.scriptId = await this.instrument()
     await this.cdp('Page.startScreencast', { format: 'jpeg', quality: 75, maxWidth: 1920, maxHeight: 1920, everyNthFrame: 1 })
@@ -620,6 +657,7 @@ export class BrowserRecorder {
         this.lastFrame = jpeg
         this.frameSeq++
         this.onFrame(jpeg)
+        this.frameArea(params.metadata)
         break
       }
       case 'Page.frameNavigated':
@@ -664,6 +702,46 @@ export class BrowserRecorder {
         this.requests.delete(params.requestId)
         break
     }
+  }
+
+  private onMouse: MouseListener = (_event, mouse) => {
+    if (this.stopped) return
+    this.mouse = mouse.type === 'mouseLeave' ? null : { x: mouse.x, y: mouse.y }
+    this.schedulePointer()
+  }
+
+  /** A frame showing another area of the view (resized, another viewport) moves the pointer on it. */
+  private frameArea(area: ScreencastArea | undefined) {
+    if (!area) return
+    const before = this.area
+    this.area = { deviceWidth: area.deviceWidth, deviceHeight: area.deviceHeight, offsetTop: area.offsetTop }
+    if (!before || before.deviceWidth !== area.deviceWidth || before.deviceHeight !== area.deviceHeight || before.offsetTop !== area.offsetTop) {
+      this.schedulePointer()
+    }
+  }
+
+  /** Sends the pointer's place now, or once `POINTER_MS` has passed since the last one (then the newest place). */
+  private schedulePointer() {
+    if (this.pointerTimer) return
+    const wait = this.pointerSentAt + POINTER_MS - Date.now()
+    if (wait <= 0) return this.sendPointer()
+    this.pointerTimer = setTimeout(() => {
+      this.pointerTimer = null
+      this.sendPointer()
+    }, wait)
+  }
+
+  private sendPointer() {
+    if (this.stopped || !this.area) return
+    this.pointerSentAt = Date.now()
+    this.onPointer(this.mouse && pointerInFrame(this.mouse, this.area))
+  }
+
+  /** Stops following the mouse. */
+  private unwatchMouse() {
+    if (this.pointerTimer) clearTimeout(this.pointerTimer)
+    this.pointerTimer = null
+    if (!this.wc.isDestroyed()) this.wc.off('before-mouse-event', this.onMouse)
   }
 
   private addNavigation(url: string) {
@@ -777,6 +855,7 @@ export class BrowserRecorder {
     const attached = !this.wc.isDestroyed() && !!lease?.attached
     if (attached) await this.flush()
     this.stopped = true
+    this.unwatchMouse()
     if (attached) await this.detach()
     lease?.release()
     // Steps from the last moments get the final picture.
@@ -818,6 +897,7 @@ export class BrowserRecorder {
   abort() {
     if (this.stopped) return
     this.stopped = true
+    this.unwatchMouse()
     for (const timer of this.frameTimers.values()) clearTimeout(timer)
     this.frameTimers.clear()
     const lease = this.lease

@@ -7,6 +7,7 @@ import {
   CopyIcon,
   GitBranchIcon,
   HistoryIcon,
+  Maximize2Icon,
   StarIcon,
   CameraIcon,
   CircleDotIcon,
@@ -42,7 +43,7 @@ import { preferredOpenInApp } from '../../../features/open-in/shared'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import type { Project } from '../../../shared/core/projects'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import {
   Command,
   CommandDialog,
@@ -214,6 +215,7 @@ export function CommandPalette({
               { label: 'Print page', icon: PrinterIcon, shortcut: SHORTCUTS.printPage.keys, command: { type: 'print-page' }, keywords: ['browser', 'pdf'] },
               { label: 'Browser history', icon: HistoryIcon, shortcut: SHORTCUTS.browserHistory.keys, command: { type: 'browser-history' }, keywords: ['browser', 'visited', 'pages'] },
               { label: 'Bookmark this page', icon: StarIcon, shortcut: SHORTCUTS.bookmarkPage.keys, command: { type: 'bookmark-page' }, keywords: ['browser', 'favorite', 'save', 'pin'] },
+              { label: 'Browser full screen', icon: Maximize2Icon, shortcut: SHORTCUTS.browserFullScreen.keys, command: { type: 'browser-full-screen' }, keywords: ['browser', 'maximize', 'expand', 'window', 'fullscreen'] },
               {
                 label: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar',
                 icon: BookmarkIcon,
@@ -332,7 +334,7 @@ export function CommandPalette({
                 <CommandItem
                   key={s.id}
                   value={`session ${s.id}`}
-                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), s.worktree?.branch ?? 'project folder']}
+                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), (s.worktree ? worktreeBranch(s.worktree) : 'project folder')]}
                   onSelect={run(() => onOpenSession(s.id))}
                 >
                   <SessionStatusIcon meta={s} />

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { ChatMeta } from '../../../shared/core/sessions'
 import { chatClosable } from '../../../shared/chats'
@@ -7,13 +7,15 @@ import { ChatTab } from '@/chat/ChatTab'
 import { useKeyHints } from '@/hooks/use-key-hints'
 import { ariaShortcut } from '@/lib/shortcuts'
 import { pillKeyMove } from '@/lib/pill-keys'
+import { wheelToScroll } from '@/lib/wheel-scroll'
 
 /**
  * The session's open chats as pills on the session bar (from two chats on: `chatBarLayout`), in slot order. A
  * `tablist`: Tab reaches one pill (the one focused last, else the active one), ←/→ (Home/End) move the focus without
- * showing anything, ↵/Space show. Each pill hugs its name; when they do not fit the list scrolls sideways (no
- * scrollbar), the active pill kept in view. The + and Closed chats sit after it, outside the scroller. While ⌘ (Ctrl) is
- * held (`useKeyHints`), the pill ⌃⇥ would show (`nextId`) shows that key.
+ * showing anything, ↵/Space show. Each pill hugs its name; when they do not fit, the inactive pills shrink (their names
+ * truncate, down to badge and status) and the active one keeps its name. Only when even that does not fit does the list
+ * scroll sideways (no scrollbar, a mouse wheel too), the active pill kept in view. The + and Closed chats sit after it,
+ * outside the scroller. While ⌘ (Ctrl) is held (`useKeyHints`), the pill ⌃⇥ would show (`nextId`) shows that key.
  */
 export function ChatTabs({
   chats,
@@ -47,6 +49,21 @@ export function ChatTabs({
       .filter((k) => k !== false)
       .map(ariaShortcut)
       .join(' ') || undefined
+
+  // A mouse wheel scrolls the pills sideways when they overflow. Added by hand: React's onWheel is passive, so it could
+  // not keep the wheel from scrolling anything else.
+  useEffect(() => {
+    const el = list.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      const by = wheelToScroll(e.deltaX, e.deltaY, el.scrollWidth > el.clientWidth)
+      if (by === null) return
+      e.preventDefault()
+      el.scrollLeft += by
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   return (
     <div

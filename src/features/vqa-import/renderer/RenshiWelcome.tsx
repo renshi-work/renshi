@@ -8,7 +8,7 @@ import { ignore } from '@/lib/report'
 import { keysCount, leftLine, type FirstLaunch, type LeftKey } from '../shared'
 import { vqaImportClient } from './client'
 import { closeFirstLaunch, useFirstLaunch, useFirstLaunchPhase } from './stores'
-import { afterBringOver, firstStep, leave, RENAMED, type Step } from './steps'
+import { afterBringOver, COPY_KEYS, firstStep, leave, RENAMED, type Step } from './steps'
 import { settingsPlace, type SettingsPlace } from './settings-place'
 
 /**
@@ -73,8 +73,8 @@ function Steps({ launch, onSettings, onKeysChanged }: { launch: FirstLaunch; onS
   switch (step.kind) {
     case 'keys':
       return (
-        <Frame key="keys" title={RENAMED} line={`${keysCount(launch.keys, 'saved')} to bring over`}>
-          <Main onClick={bringOver}>Bring over</Main>
+        <Frame key="keys" title={RENAMED} line={COPY_KEYS}>
+          <Main onClick={bringOver}>Copy to Renshi</Main>
           <Way onClick={() => go(null)}>Skip</Way>
         </Frame>
       )
@@ -83,27 +83,27 @@ function Steps({ launch, onSettings, onKeysChanged }: { launch: FirstLaunch; onS
         <Frame key="waiting" title={RENAMED} line="Waiting for your permission…">
           <Button disabled className="min-w-42">
             <Spinner data-icon="inline-start" />
-            Bring over
+            Copy to Renshi
           </Button>
           <LateSkip onClick={() => go(null)} />
         </Frame>
       )
     case 'brought':
       return (
-        <Frame key="brought" title={`${keysCount(step.brought)} brought over`}>
+        <Frame key="brought" title={`${keysCount(step.brought)} copied`}>
           <Main onClick={() => go(null)}>Continue</Main>
         </Frame>
       )
     case 'failed':
       return (
-        <Frame key="failed" title="Keys not brought over" line={leftLine(step.left)}>
+        <Frame key="failed" title="Keys not copied" line={leftLine(step.left)}>
           <Main onClick={bringOver}>Try again</Main>
           <Way onClick={() => go(step.left[0] ?? null)}>{enterLabel(step.left)}</Way>
         </Frame>
       )
     case 'partial':
       return (
-        <Frame key="partial" title={`${step.brought} of ${step.brought + step.left.length} keys brought over`} line={leftLine(step.left)}>
+        <Frame key="partial" title={`${step.brought} of ${step.brought + step.left.length} keys copied`} line={leftLine(step.left)}>
           <Main onClick={() => go(step.left[0] ?? null)}>{enterLabel(step.left)}</Main>
           <Way onClick={() => go(null)}>Continue</Way>
         </Frame>

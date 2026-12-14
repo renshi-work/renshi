@@ -54,8 +54,8 @@ export interface ChatSessionHost {
   /** Something every open chat's briefing may show changed: `others` leaves this chat's alone. */
   briefingsChanged(scope: 'all' | 'others'): void
   /**
-   * The project folder now, for a session working there (not in a separate copy: nothing then): what is checked out
-   * and the other sessions with an agent working there, as the briefing names them.
+   * The session's folder now: what is checked out and, in the project folder, the other sessions with an agent working
+   * there (a separate copy is the session's own: none), as the briefing names them.
    */
   folder(): FolderFacts
   /** The agents' changes to the session's working folder, shared by every chat working there (`folder-writes.ts`). */
