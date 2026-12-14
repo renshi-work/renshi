@@ -741,7 +741,11 @@ export class Session {
     if (!getSettings().renameBranches) return this.touch()
     try {
       const branch = await nameBranch(this.meta.cwd, this.meta.project, worktree, this.meta.title)
-      if (branch) worktree.branch = branch
+      if (branch) {
+        worktree.branch = branch
+        // A status read during the rename may have seen the new name first.
+        if (worktree.checkedOut === branch) delete worktree.checkedOut
+      }
     } catch (err) {
       console.warn('Could not rename the branch:', err instanceof Error ? err.message : err)
     }
