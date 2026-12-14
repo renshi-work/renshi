@@ -586,29 +586,34 @@ describe('the branch checked out in a separate copy', () => {
     expect(meta.worktree?.checkedOut).toBe('0123456 (detached)')
   })
 
-  it('is not fooled by a status read that overlaps the rename of the generated branch, whichever name it carries', async () => {
+  it('is not fooled by a status read that overlaps the rename of the generated branch', async () => {
     const { session, meta, head } = copy()
     meta.worktree!.autoNamed = true
     let land: (name: string) => void = () => {}
     renameBranch.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
     const first = session.beforeFirstSend()
-    // Read after git renamed the branch, told before the session knows its new name.
+    // A status read lands after git renamed the branch, before the session knows its new name.
     head('fix-checkout')
-    session.syncCheckedOut('fix-checkout')
+    session.syncCheckedOut()
     expect(meta.worktree?.checkedOut).toBeUndefined()
     land('fix-checkout')
     await first
     expect(meta.worktree).toMatchObject({ branch: 'fix-checkout' })
     expect(meta.worktree?.checkedOut).toBeUndefined()
-    // Read before the rename, told after it: the old name is gone, HEAD says where the copy is.
-    session.syncCheckedOut('fix-login')
+    // One started before the rename lands after it: HEAD says where the copy is.
+    session.syncCheckedOut()
     expect(meta.worktree?.checkedOut).toBeUndefined()
   })
 
-  it('takes the branch the Changes status saw', () => {
-    const { session, meta } = copy()
-    session.syncCheckedOut('from-terminal')
-    expect(meta.worktree?.checkedOut).toBe('from-terminal')
+  it('never brings back a branch from a status read slower than a newer read of HEAD', () => {
+    const { session, meta, head } = copy()
+    head('other')
+    session.turnEnded(meta.chats[0].id)
+    expect(meta.worktree?.checkedOut).toBe('other')
+    // The poll started on `other`, the copy moved to `third`, then the poll's answer lands: HEAD wins.
+    head('third')
+    session.syncCheckedOut()
+    expect(meta.worktree?.checkedOut).toBe('third')
   })
 
   it('says nothing when HEAD did not move, and is read at a turn\'s end and before a message', () => {

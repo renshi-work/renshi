@@ -716,20 +716,16 @@ export class Session {
   // ---- worktree ------------------------------------------------------------
 
   /**
-   * Puts what the separate copy has checked out (`head`, else read from HEAD without running git) in
-   * `worktree.checkedOut`, unset when it is the session's own branch: at each turn's end, before each message and
-   * when the Changes status sees a branch. Saved and shown only when it moved, without bumping the session. Nothing for
-   * a session in the project folder.
+   * Puts what the separate copy has checked out, read from HEAD now (no git run), in `worktree.checkedOut`, unset when
+   * it is the session's own branch: at each turn's end, before each message and after each Changes status read. Never
+   * from what a status read saw: a slow one would bring back a branch left since. Saved and shown only when it moved,
+   * without bumping the session. Nothing for a session in the project folder, nor while its branch is being renamed
+   * (it is read again once the rename lands).
    */
-  syncCheckedOut(head?: string) {
+  syncCheckedOut() {
     const worktree = this.meta.worktree
-    if (!worktree) return
-    // A status read that overlaps the rename (`nameBranch`) may carry either name: HEAD settles it once the rename is done.
-    if (head !== undefined && (this.renaming || head === this.renamedFrom)) {
-      if (this.renaming) return
-      head = undefined
-    }
-    head ??= checkedOut(this.meta.cwd)
+    if (!worktree || this.renaming) return
+    const head = checkedOut(this.meta.cwd)
     if (!head) return
     const next = head === worktree.branch ? undefined : head
     if (next === worktree.checkedOut) return
@@ -738,9 +734,8 @@ export class Session {
     this.changed()
   }
 
-  /** The generated branch's rename is running; the name it had (a status read started before may still carry it). */
+  /** The generated branch's rename is running: HEAD may already have the new name, `worktree.branch` not yet. */
   private renaming = false
-  private renamedFrom?: string
 
   /** Renames a generated branch after the session title, before the agent first runs. */
   private async nameBranch() {
@@ -748,14 +743,10 @@ export class Session {
     if (!worktree?.autoNamed) return
     worktree.autoNamed = false
     if (!getSettings().renameBranches) return this.touch()
-    const from = worktree.branch
     this.renaming = true
     try {
       const branch = await nameBranch(this.meta.cwd, this.meta.project, worktree, this.meta.title)
-      if (branch) {
-        worktree.branch = branch
-        this.renamedFrom = from
-      }
+      if (branch) worktree.branch = branch
     } catch (err) {
       console.warn('Could not rename the branch:', err instanceof Error ? err.message : err)
     } finally {

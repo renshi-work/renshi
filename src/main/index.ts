@@ -622,7 +622,7 @@ function registerIpc() {
       },
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
-      branchSeen: (id, branch) => sessions().find(id)?.syncCheckedOut(branch),
+      branchSeen: (id) => sessions().find(id)?.syncCheckedOut(),
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
     })
   )

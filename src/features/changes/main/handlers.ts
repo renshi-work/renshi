@@ -22,7 +22,8 @@ export interface ChangesHandlersDeps {
   pullRequestSeen?(sessionId: string, state: PullRequestState | null | undefined): void
   /**
    * The branch a status read found checked out ("<sha> (detached)" on a detached HEAD): main's
-   * `Session.syncCheckedOut`, so a checkout made in the Terminal reaches the session's meta within one poll.
+   * `Session.syncCheckedOut`, so a checkout made in the Terminal reaches the session's meta within one poll. A signal
+   * only: the read may be older than another one of HEAD, so main reads HEAD again.
    */
   branchSeen?(sessionId: string, branch: string): void
   /** The session's pull request was merged from the header: main reads its state again (`Session.readPullRequest`). */
