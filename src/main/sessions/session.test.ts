@@ -582,6 +582,12 @@ describe('the branch checked out in a separate copy', () => {
     expect(meta.worktree?.checkedOut).toBe('0123456 (detached)')
   })
 
+  it('takes the branch the Changes status saw', () => {
+    const { session, meta } = copy()
+    session.syncCheckedOut('from-terminal')
+    expect(meta.worktree?.checkedOut).toBe('from-terminal')
+  })
+
   it('says nothing when HEAD did not move, and is read at a turn\'s end and before a message', () => {
     const { session, meta, head, events } = copy()
     session.syncCheckedOut()

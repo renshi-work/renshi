@@ -716,14 +716,15 @@ export class Session {
   // ---- worktree ------------------------------------------------------------
 
   /**
-   * Reads what the separate copy has checked out (HEAD, no git run) into `worktree.checkedOut`, unset when it is the
-   * session's own branch: at each turn's end, before each message and when the Changes status sees a branch. Saved and
-   * shown only when it moved, without bumping the session. Nothing for a session in the project folder.
+   * Puts what the separate copy has checked out (`head`, else read from HEAD without running git) in
+   * `worktree.checkedOut`, unset when it is the session's own branch: at each turn's end, before each message and
+   * when the Changes status sees a branch. Saved and shown only when it moved, without bumping the session. Nothing for
+   * a session in the project folder.
    */
-  syncCheckedOut() {
+  syncCheckedOut(head?: string) {
     const worktree = this.meta.worktree
     if (!worktree) return
-    const head = checkedOut(this.meta.cwd)
+    head ??= checkedOut(this.meta.cwd)
     if (!head) return
     const next = head === worktree.branch ? undefined : head
     if (next === worktree.checkedOut) return
