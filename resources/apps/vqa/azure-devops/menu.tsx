@@ -18,12 +18,13 @@ import {
   toast
 } from '@renshi/ui'
 import { attachToChat, openUrl, startSession, useChatOnScreen } from '@renshi/app'
-import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, RotateCwIcon, Undo2Icon, UserIcon, UserXIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
 import { sprintLeft } from './listing'
 import { sayRefused } from './parts'
-import { undoable, useApp } from './shared'
+import { useApp } from './shared'
+import { remember, UNDO_KEY, undoLast, useUndoable } from './undo'
 import { StateItems, useLoaded, useSetState, useStates } from './states'
 import type { ItemDetail, Planning, Sprint, WorkItem } from './types'
 
@@ -77,6 +78,7 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
   const urlOf = useItemUrl()
   const states = useStates(item)
   const setState = useSetState()
+  const undoable = useUndoable(item.id)
   const team = scope.find((s) => s.project === item.project)
   const planning = useLoaded(() => ado.planning(team!), `${team?.project}:${team?.team}`, !!team)?.value
   // From the work item's page it carries all the page has.
@@ -88,9 +90,13 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
     patch(item.id, { assignee: to })
     ado.assign(item, to).then(
       () =>
-        undoable(to ? `#${item.id} is yours` : `#${item.id} is unassigned`, async () => {
-          patch(item.id, { assignee: was })
-          await ado.assign(item, was)
+        remember({
+          item: item.id,
+          label: to ? 'assign' : 'unassign',
+          undo: async () => {
+            patch(item.id, { assignee: was })
+            await ado.assign(item, was)
+          }
         }),
       (error: unknown) => {
         patch(item.id, { assignee: was })
@@ -100,11 +106,7 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
     )
   }
 
-  const copy = (text: string, said: string) =>
-    void navigator.clipboard.writeText(text).then(
-      () => toast.success(said),
-      () => toast.error('Could not copy')
-    )
+  const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => toast.error('Could not copy'))
 
   return (
     <>
@@ -156,14 +158,21 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
           </K.Item>
         </>
       )}
+      {undoable && (
+        <K.Item onSelect={undoLast}>
+          <Undo2Icon />
+          <span className="truncate">Undo {undoable.label}</span>
+          <K.Shortcut>{UNDO_KEY}</K.Shortcut>
+        </K.Item>
+      )}
       <K.Separator />
-      <K.Item onSelect={() => copy(`#${item.id}`, `Copied #${item.id}`)}>
+      <K.Item onSelect={() => copy(`#${item.id}`)}>
         <CopyIcon />
         Copy ID
       </K.Item>
       {url && (
         <>
-          <K.Item onSelect={() => copy(url, 'Link copied')}>
+          <K.Item onSelect={() => copy(url)}>
             <LinkIcon />
             Copy link
           </K.Item>
@@ -184,9 +193,13 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
     patch(item.id, { iteration: path })
     ado.toSprint(item, plan, to).then(
       () =>
-        undoable(`#${item.id} moved to ${to?.name ?? 'the backlog'}`, async () => {
-          patch(item.id, { iteration: was })
-          await ado.toSprint({ ...item, iteration: path }, { ...plan, backlog: was }, null)
+        remember({
+          item: item.id,
+          label: `move to ${to?.name ?? 'the backlog'}`,
+          undo: async () => {
+            patch(item.id, { iteration: was })
+            await ado.toSprint({ ...item, iteration: path }, { ...plan, backlog: was }, null)
+          }
         }),
       (error: unknown) => {
         patch(item.id, { iteration: was })

@@ -143,10 +143,7 @@ function CommentRow({ item, comment, marked }: { item: ItemDetail; comment: Comm
   const shared = commentItem(item, comment)
   const link = `${item.url.split('#')[0]}#${comment.id}`
   const copy = () =>
-    void navigator.clipboard.writeText(link).then(
-      () => toast.success('Link copied'),
-      () => toast.error('Could not copy')
-    )
+    void navigator.clipboard.writeText(link).catch(() => toast.error('Could not copy'))
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>

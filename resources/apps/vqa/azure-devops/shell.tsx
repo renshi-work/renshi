@@ -15,6 +15,7 @@ import { useItemSessions } from './sessions'
 import { AppContext, useApp, useList, useNewView, useOpenItem, type AppShared, type Created } from './shared'
 import { NewViewMenu, sourceOf, Tip, ViewTabs } from './tabs'
 import type { BacklogGroup, Facet, Page, Query, Scope, View, WorkItem } from './types'
+import { useUndoKey } from './undo'
 import { itemId } from './wiql'
 
 const save = (change: Promise<unknown>) => void change.catch((e: unknown) => toast.error(asAdoError(e).message))
@@ -31,6 +32,7 @@ export function AdoShell() {
   const { patch, patched } = usePatches()
   const [focus, setFocus] = useState<number>()
   const { counts, counted } = useCounts(embedded ? undefined : tabs.views, scope)
+  useUndoKey()
 
   const shared: AppShared = { me: me.data, scope, noScope, patch, patched, sessions, ...tabs, counts, counted, focus, setFocus }
   return (
@@ -299,7 +301,6 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     setEditing(undefined)
     if (keep && changed) {
       saveView({ ...view, filters: query.filters })
-      toast.success(`${view.name} saved`)
     }
     void navigate({ search: '' }, { replace: true })
   }
@@ -377,7 +378,6 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           const saved = { ...view, filters: query.filters }
           saveView(saved)
           void navigate({ search: querySearch(saved, query) }, { replace: true })
-          toast.success(`${view.name} saved`)
         }}
         onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden }, false)}
         onDone={doneEditing}

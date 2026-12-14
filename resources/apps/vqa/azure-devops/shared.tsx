@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { toast } from '@renshi/ui'
 import { useRefresh, useStored } from '@renshi/app'
-import { asAdoError, attempt, type ItemLinkState } from './parts'
+import { attempt, type ItemLinkState } from './parts'
 import { itemPath } from './items'
 import { freeName, viewPath } from './listing'
 import type { useItemSessions } from './sessions'
@@ -146,15 +145,4 @@ export function useLast<T>(value: T | undefined, of: unknown): T | undefined {
   const [last, setLast] = useState<{ of: unknown; value: T }>()
   if (value !== undefined && (last?.value !== value || last?.of !== of)) setLast({ of, value })
   return value ?? (last && last.of === of ? last.value : undefined)
-}
-
-/**
- * The toast after a change made by a drag or from a menu: Undo for six seconds, so nothing asks "are you sure".
- * `undo` puts things back; what Azure DevOps refuses then is said.
- */
-export function undoable(text: string, undo: () => Promise<unknown>) {
-  toast.success(text, {
-    duration: 6000,
-    action: { label: 'Undo', onClick: () => void undo().catch((e: unknown) => toast.error(asAdoError(e).message, { description: asAdoError(e).said.join(' ') || undefined })) }
-  })
 }

@@ -325,14 +325,12 @@ function TabMenu({ view, current, onRename, onEdit }: { view: View; current: boo
   const sidebar = placed.find((p) => p.place === 'sidebar')
   const notify = () => {
     saveView({ ...view, notify: !view.notify })
-    toast.success(view.notify ? 'Notifications off for this view' : `New work items in ${view.name} go to Notifications`)
   }
   const remove = () => {
     const next = views.find((v) => v.id !== view.id)
     if (current) void navigate(next ? viewPath(next) : '/', { replace: true })
     for (const place of placed) removeAppView(place.id)
     removeView(view)
-    toast.success('View deleted')
   }
   const add = (place: 'sidebar' | 'sessions') => addAppView({ name: view.name, path: viewPath(view), place })
   return (

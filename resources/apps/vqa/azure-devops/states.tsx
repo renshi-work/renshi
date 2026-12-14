@@ -3,7 +3,8 @@ import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, Dropdo
 import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { ado } from './data'
 import { attempt, sayRefused, StateMark, type Loaded } from './parts'
-import { undoable, useApp } from './shared'
+import { useApp } from './shared'
+import { remember } from './undo'
 import type { State, WorkItem } from './types'
 
 /** Asked when a menu opens: what it may offer. */
@@ -26,21 +27,24 @@ export function useLoaded<T>(load: () => Promise<T>, key: string, wanted = true)
 export const useStates = (item: WorkItem, wanted = true) => useLoaded(() => ado.states(item), `${item.project}:${item.type.name}`, wanted)
 
 /**
- * Changes a work item's state: at once on every page, then in Azure DevOps; Undo puts it back (none when `quiet`: the
- * item page's sidebar, where a change says nothing). A refusal (a rule of the process: a field it needs, a state it does
- * not allow from here) is said in Azure DevOps' words.
+ * Changes a work item's state: at once on every page, then in Azure DevOps, quietly (the new state shows where it was
+ * picked); Undo puts it back (undo.ts). A refusal (a rule of the process: a field it needs, a state it does not allow
+ * from here) puts it back and is said in Azure DevOps' words.
  */
-export function useSetState(quiet = false) {
+export function useSetState() {
   const { patch } = useApp()
   return async (item: WorkItem, state: State) => {
     if (state.name === item.state.name) return
     patch(item.id, { state })
     try {
       await ado.setState(item, state.name)
-      if (quiet) return
-      undoable(`#${item.id} is now ${state.name}`, async () => {
-        patch(item.id, { state: item.state })
-        await ado.setState(item, item.state.name)
+      remember({
+        item: item.id,
+        label: 'state change',
+        undo: async () => {
+          patch(item.id, { state: item.state })
+          await ado.setState(item, item.state.name)
+        }
       })
     } catch (error) {
       patch(item.id, { state: item.state })
@@ -56,7 +60,7 @@ const stop = (e: MouseEvent) => e.stopPropagation()
 export function StateButton({ item, small, flat = false }: { item: WorkItem; small?: boolean; flat?: boolean }) {
   const [open, setOpen] = useState(false)
   const states = useStates(item, open)
-  const set = useSetState(flat)
+  const set = useSetState()
   return (
     // What happens in the menu stays off the card around it (its click opens the work item).
     <span className="inline-flex max-w-full min-w-0" onClick={stop} onKeyDown={(e) => e.stopPropagation()}>

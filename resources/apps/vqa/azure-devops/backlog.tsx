@@ -6,7 +6,8 @@ import { ado } from './data'
 import { ItemList, LoadMore, type Section } from './list'
 import { narrowed, sprintDates, sprintLeft } from './listing'
 import { attempt, sayRefused } from './parts'
-import { undoable, useApp } from './shared'
+import { useApp } from './shared'
+import { remember } from './undo'
 import type { BacklogGroup, Column, Planning, Query, Rank, Scope, WorkItem } from './types'
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
@@ -31,7 +32,7 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
   const plannings = usePlannings(groups)
   const [lifted, setLifted] = useState<{ item: WorkItem; team: string } | null>(null)
   const [over, setOver] = useState<Over | null>(null)
-  // Undo and Azure DevOps' answers come later: they act on what shows then.
+  // Azure DevOps' answer and Undo come later: they act on what shows then.
   const latest = useRef(groups)
   useLayoutEffect(() => {
     latest.current = groups
@@ -47,7 +48,7 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
     return { previous: others[index - 1]?.id, next: others[index]?.id }
   }
 
-  /** Puts a work item in a section at a rank: here at once, then in Azure DevOps; Undo puts it back. */
+  /** Puts a work item in a section at a rank: here at once, then in Azure DevOps; a refusal or Undo puts it back. */
   function move(item: WorkItem, to: BacklogGroup, at: Rank) {
     const all = latest.current
     const from = groupOf(all, item)
@@ -66,17 +67,21 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
       onChange(placed(latest.current, item, from.id, was))
     }
     // In its own section Azure DevOps is asked for a rank; into another, first for the sprint.
-    const ask = async (into: BacklogGroup, near: { previous?: number; next?: number }, moved: boolean) => {
-      if (moved) await ado.toSprint(item, plan, into.sprint ?? null)
+    const ask = async (into: BacklogGroup, near: { previous?: number; next?: number }) => {
+      if (!same) await ado.toSprint(item, plan, into.sprint ?? null)
       await ado.rank(item, scope, near)
     }
     onChange(placed(all, { ...item, iteration: path }, to.id, index))
     patch(item.id, { iteration: path })
-    ask(to, between(to, item, index), !same).then(
+    ask(to, between(to, item, index)).then(
       () =>
-        undoable(same ? `#${item.id} moved` : `#${item.id} moved to ${to.sprint?.name ?? 'the backlog'}`, async () => {
-          putBack()
-          await ask(from, back, !same)
+        remember({
+          item: item.id,
+          label: same ? 'move' : `move to ${to.sprint?.name ?? 'the backlog'}`,
+          undo: async () => {
+            putBack()
+            await ask(from, back)
+          }
         }),
       (error: unknown) => {
         putBack()
