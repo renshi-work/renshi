@@ -14,6 +14,11 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('starts new chats in Auto, and keeps a stored permission mode', () => {
+    expect(settingsFromFile({}).defaultPermissionMode).toBe('auto')
+    expect(settingsFromFile({ defaultPermissionMode: 'ask' }).defaultPermissionMode).toBe('ask')
+  })
+
   it.each(FIXTURES)('leaves an already loaded file as it is (%s): the migrations run at every launch', (name) => {
     const once = settingsFromFile(fixture(name))
     expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>)).toEqual(once)

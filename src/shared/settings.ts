@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   expandToolCalls: false,
   theme: 'dark',
   defaultProvider: 'claude',
-  defaultPermissionMode: 'ask',
+  defaultPermissionMode: 'auto',
   agents: structuredClone(DEFAULT_AGENTS),
   loadout: LEGACY_LOADOUT.map((provider) => ({ provider, ...DEFAULT_AGENTS[provider] })),
   executables: {},

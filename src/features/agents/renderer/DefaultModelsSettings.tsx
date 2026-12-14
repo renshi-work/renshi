@@ -1,4 +1,5 @@
 import type { PermissionMode } from '../../../shared/core/agents'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { Switch } from '@renshi/design/components/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { AgentModelColumns } from './AgentModelColumns'
@@ -34,7 +35,7 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
         label="Default permissions"
         description="How much the agent may do in the project folder without asking. Browser actions never need approval. Auto is Claude Code only; other agents run it as Auto-accept edits."
       >
-        <Select value={settings.defaultPermissionMode} onValueChange={(v) => saveSettings({ type: 'default-permissions', mode: (v || 'ask') as PermissionMode })}>
+        <Select value={settings.defaultPermissionMode} onValueChange={(v) => saveSettings({ type: 'default-permissions', mode: (v || DEFAULT_SETTINGS.defaultPermissionMode) as PermissionMode })}>
           <SelectTrigger className="w-44">
             <SelectValue />
           </SelectTrigger>
