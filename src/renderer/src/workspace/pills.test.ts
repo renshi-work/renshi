@@ -15,6 +15,7 @@ import {
   pillTarget,
   pillsReducer,
   readPills,
+  recordingsRose,
   subscribePills,
   type PillDot,
   type PillKey,
@@ -176,6 +177,55 @@ describe('pillsReducer', () => {
     const s = run([{ type: 'setLauncherNames', names: true }])
     expect(launcherShowsNames(s, false)).toBe(true)
     expect(run([{ type: 'setLauncherNames', names: undefined }], s).launcherNames).toBeUndefined()
+  })
+})
+
+describe('add (a saved recording puts Captures in the bar)', () => {
+  const add: PillsAction = { type: 'add', key: 'tab:captures' }
+
+  it('puts the pill in the bar without showing it', () => {
+    const s = run([...open('browser:b1'), add])
+    expect(s).toMatchObject({ order: ['browser:b1', 'tab:captures'], shown: 'browser:b1', hidden: false })
+  })
+
+  it('makes it the shown pill only when nothing is shown, and never shows the workspace', () => {
+    expect(run([add])).toMatchObject({ order: ['tab:captures'], shown: 'tab:captures', hidden: true })
+    const hid = run([...open('browser:b1'), { type: 'hide' }, add])
+    expect(hid).toMatchObject({ shown: 'browser:b1', hidden: true, userHid: true })
+  })
+
+  it('adds no second pill', () => {
+    const s = run([...open('tab:captures', 'browser:b1')])
+    expect(pillsReducer(s, add)).toBe(s)
+  })
+
+  it('gives the added pill its new dot, and the hidden workspace’s toggle, when the count rose', () => {
+    const s = run([...open('browser:b1'), { type: 'seenCounts', counts: { captures: 1 } }, { type: 'hide' }, add])
+    const dot = countedTabDot({ working: false, count: 2, seen: s.seenCounts.captures, onScreen: false })
+    expect(dot).toBe('new')
+    expect(workspaceDot(s, (k) => (k === 'tab:captures' ? dot : null))).toBe('new')
+  })
+})
+
+describe('recordingsRose (when a saved recording adds the Captures pill)', () => {
+  it('adds nothing on the first sight of a session', () => {
+    expect(recordingsRose(new Map(), 's1', 3)).toBe(false)
+  })
+
+  it('adds on a rise, not on a fall or the same count', () => {
+    const seen = new Map<string, number>()
+    recordingsRose(seen, 's1', 1)
+    expect(recordingsRose(seen, 's1', 2)).toBe(true)
+    expect(recordingsRose(seen, 's1', 2)).toBe(false)
+    expect(recordingsRose(seen, 's1', 1)).toBe(false)
+  })
+
+  it('adds nothing when switching to another session and back', () => {
+    const seen = new Map<string, number>()
+    recordingsRose(seen, 's1', 2)
+    expect(recordingsRose(seen, 's2', 5)).toBe(false)
+    expect(recordingsRose(seen, 's1', 2)).toBe(false)
+    expect(recordingsRose(seen, 's2', 5)).toBe(false)
   })
 })
 

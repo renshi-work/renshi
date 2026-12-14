@@ -11,7 +11,7 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { useSentUploads } from '../../../features/uploads/renderer'
-import { isCapture } from '../../../features/captures/shared'
+import { isCapture, isRecording } from '../../../features/captures/shared'
 import { isDownload } from '../../../features/downloads/shared'
 import { isTestBatch } from '../../../features/tests/shared'
 import { isUnread } from '../../../features/agent-artifacts/renderer'
@@ -28,6 +28,8 @@ import {
   readOpenSession,
   useAgentArtifacts,
   useArtifactComments,
+  parseAttachedKey,
+  useAttachedKey,
   useChatAttached,
   useChatPermissions,
   useOpenBrowsers,
@@ -58,6 +60,7 @@ import {
   newAgentItems,
   pillTarget,
   readPills,
+  recordingsRose,
   seenCountsPatch,
   tabPill,
   countedTabDot,
@@ -297,6 +300,13 @@ function OpenWorkspacePanel({
     uploads: false,
     batches: artifacts.some((a) => isTestBatch(a) && a.status === 'running')
   }
+  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: its new dot
+  // says where it went. The first count seen of a session is not new.
+  const recordings = artifacts.filter(isRecording).length
+  const recordingsSeen = useRef(new Map<string, number>())
+  useEffect(() => {
+    if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
+  }, [dispatch, meta.id, recordings])
   const countsKey = JSON.stringify(counted)
   // What the user saw: the counts on the first look, the shown tab's while on screen.
   useEffect(() => {
@@ -403,6 +413,9 @@ function OpenWorkspacePanel({
   useEffect(() => sessionChannel.subscribe(meta.id, 'workspace', (request) => workspaceRequest.current(request)), [meta.id])
 
   const attached = useChatAttached(chat.id)
+  // What every chat's next message holds: a browser's row after Stop shows while its recording waits in one.
+  const attachedKey = useAttachedKey()
+  const chatsAttached = useMemo(() => parseAttachedKey(attachedKey), [attachedKey])
   // In full screen, the exit button tells what the hidden chat would: a chat waiting on the user, the agent at work,
   // something new since entering (`newsAfter`: the agent stopped, an attachment, a pill).
   const waitingChats = useWaitingChats()
@@ -532,6 +545,8 @@ function OpenWorkspacePanel({
             <BrowserPanel
               key={browsers.panel.browserId}
               {...browsers.panel}
+              chatsAttached={chatsAttached}
+              onViewCapture={(id) => reveal('captures', { id })}
               fullScreen={!!fullScreen}
               fullScreenDot={exitDot ? <Dot dot={exitDot} className="absolute top-1 right-1" /> : undefined}
               fullScreenDotLabel={exitDot ? DOTS[exitDot].label : undefined}

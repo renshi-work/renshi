@@ -61,7 +61,9 @@ import { applySettings, useSettings } from '@/hooks/use-settings'
 import { bookmarkFor } from './browser-history'
 import { severalChats, useChatTargets } from '@/chat/chat-targets'
 import { errorMessage } from '@/lib/errors'
-import { AnnotationDialog, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import { AnnotationDialog, RecordingSavedRow, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import { markArrived } from '@/chat/composer/arrivals'
+import { clearRecordingNotice, noteRecording, noticeChat, settleRecordingNotice, useRecordingNotice } from './recording-notice'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
@@ -147,6 +149,8 @@ export function BrowserPanel({
   onHistoryRequestHandled,
   bookmarkRequested = false,
   onBookmarkRequestHandled,
+  chatsAttached = [],
+  onViewCapture,
   fullScreen = false,
   onToggleFullScreen,
   fullScreenDot,
@@ -189,6 +193,10 @@ export function BrowserPanel({
   /** Bookmarking the page was asked for (⌘D, the palette). */
   bookmarkRequested?: boolean
   onBookmarkRequestHandled?: () => void
+  /** What each chat's next message holds: the row after Stop shows while its recording waits in one. */
+  chatsAttached?: readonly { id: ChatId; attached: readonly string[] }[]
+  /** Shows a capture in the Captures tab (the row's View in Captures). */
+  onViewCapture?: (id: string) => void
   /** The browser fills the window (core's `workspace/full-screen.ts`): its tab strip is the window's top bar. */
   fullScreen?: boolean
   /** Enters or leaves full screen (the strip's end button). */
@@ -242,6 +250,11 @@ export function BrowserPanel({
       if (recording) {
         // The next step is describing what was recorded: the chip is waiting in the composer.
         const saved = await stopRecording(browserId, target)
+        // The row under the toolbar says where it went, and its chip is ringed as it lands in the message box.
+        if (saved) {
+          noteRecording(browserId, saved)
+          markArrived(saved.id)
+        }
         // By default it goes where main put it: the chat it was started for, or the one on screen once that one closed.
         delivered(saved, target === undefined ? (saved?.capturedIn ?? chatId) : target)
       } else await startRecording(sessionId, browserId, chatId)
@@ -251,6 +264,13 @@ export function BrowserPanel({
       setRecordBusy(false)
     }
   }
+
+  // After Stop, the row saying where the recording went: while it waits in a chat's message box, until dismissed,
+  // viewed, or another recording, pick or screenshot starts here.
+  const notice = useRecordingNotice(browserId)
+  const noticeIn = notice ? noticeChat(notice.recording.id, chatsAttached) : null
+  useEffect(() => settleRecordingNotice(browserId, noticeIn), [browserId, noticeIn])
+  const noticeTo = noticeIn && severalChats(targets) ? (targets.chats.find((c) => c.id === noticeIn) ?? null) : null
 
   // Commenting: the user picks an element in the page, then writes what should change.
   const picking = !!state?.picking
@@ -286,6 +306,11 @@ export function BrowserPanel({
   const shot = capture?.browserId === browserId ? capture.frame : null
   const [shotBusy, setShotBusy] = useState(false)
   const canShoot = hasPage && !recording && !picking && !shotBusy
+  // A recording, a pick or a screenshot starting here ends the row after Stop.
+  const toolStarted = !!recording || picking || !!shot || shotBusy
+  useEffect(() => {
+    if (toolStarted) clearRecordingNotice(browserId)
+  }, [toolStarted, browserId])
   const freeze = () =>
     capturesClient.startScreenshot(browserId).then(
       (frame) => setCapture({ browserId, frame }),
@@ -809,6 +834,18 @@ export function BrowserPanel({
               Cancel
             </Button>
           </div>
+        )}
+        {notice && noticeIn && !shot && (
+          <RecordingSavedRow
+            recording={notice.recording}
+            chat={noticeTo}
+            compact={compact}
+            onView={() => {
+              onViewCapture?.(notice.recording.id)
+              clearRecordingNotice(browserId)
+            }}
+            onDismiss={() => clearRecordingNotice(browserId)}
+          />
         )}
         {!shot && errorRow}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, type ChatData, type ChatId, type SessionData, type SessionMeta, type SessionsState, type StoreEvent } from './reduce'
-import { contextUsageKey, permissionsKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey } from './select'
+import { attachedKey, contextUsageKey, parseAttachedKey, permissionsKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey } from './select'
 
 const A = 'a-1' as ChatId
 const B = 'a-2' as ChatId
@@ -116,5 +116,28 @@ describe('narrow selectors of the session on screen', () => {
     expect(next.chats[1]).not.toBe(last.chats[1])
     expect(next.chats[1].name).toBe('Renamed')
     expect(shareMeta(next, structuredClone(renamed))).toBe(next)
+  })
+})
+
+describe('attachedKey', () => {
+  it('reads back every chat with its attached ids, in order, an empty chat too', () => {
+    const state = opened()
+    state.open!.chats[A] = { ...state.open!.chats[A], attached: ['r2', 'r1'] }
+    expect(parseAttachedKey(attachedKey(state))).toEqual([
+      { id: A, attached: ['r2', 'r1'] },
+      { id: B, attached: [] }
+    ])
+  })
+
+  it('is empty with no session open', () => {
+    expect(attachedKey({ list: [], open: null })).toBe('')
+    expect(parseAttachedKey('')).toEqual([])
+  })
+
+  it('a streamed item leaves it as it was; an attachment changes it', () => {
+    const state = opened()
+    expect(attachedKey(reduce(state, item('i1')))).toBe(attachedKey(state))
+    const next = reduce(state, { type: 'attachables:changed', sessionId: 's1', artifacts: [], attached: { [B]: ['r1'] } } as unknown as StoreEvent)
+    expect(attachedKey(next)).not.toBe(attachedKey(state))
   })
 })

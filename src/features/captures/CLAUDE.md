@@ -26,6 +26,9 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
   each step carries a `StepTarget` shown in the step's fold.
 - A recording goes to the chat on screen when it started (its badge on the Stop button), unless another is picked at
   Stop; that chat closed meanwhile, the one on screen takes it.
+- After Stop, `RecordingSavedRow` under the browser's toolbar (where it went, `recordingFacts`, View in Captures)
+  while the recording waits in a message box; its chip ringed 2 s (core's `chat/composer/arrivals.ts`), the Captures
+  pill added unshown. It ends on Dismiss, View, or a recording, pick or screenshot there. No row when sending stops it.
 - Screenshots (⇧⌘S `SHORTCUTS.takeScreenshot`, menu, palette "Take screenshot") freeze the page (`captureView`, the
   agent's overlay left out); `BrowserPanel` hides the native view and lays `ScreenshotEditor` over its toolbar and
   page. Area / Visible / Full page (`captureFullPage`, CDP beyond the viewport, scaled under 16384 px), the tools and
@@ -81,7 +84,7 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
 
 ## Still outside this folder
 
-`BrowserPanel` (toolbar buttons, the pick row, the editor's place), the "Which chat" split buttons (`AddToChatButton`,
+`BrowserPanel` (toolbar buttons, the pick row, where the row after Stop goes and when: `recording-notice.ts`, the editor's place), the "Which chat" split buttons (`AddToChatButton`,
 `ChatTargetMenu`, `chat/chat-targets`: agent artifacts use them too), `CaptureAttachmentDetails` (every kind's pill card),
 `Session.adoptCaptures` / `NewChatOptions.captures` (any Attachable a new chat adopts), the `browser-comment` event (the
 page menu, browsers), `serveArtifactFile` / `artifactImage` (generic media), and the shortcuts.
