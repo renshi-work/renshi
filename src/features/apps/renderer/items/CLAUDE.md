@@ -11,7 +11,8 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   there with the pill then the app's words in the draft, not sent; with `send` they go at once. Dismissed, it resolves
   to undefined.
 - The picker ("Start session in", `StartSessionPicker`) opens at the button pressed or the menu's corner
-  (`last-press.ts`, so any app's own button works). The likely project comes first, highlighted (`likelyFirst`: where
+  (`last-press.ts`, so any app's own button works); from an app's page (its iframe has the focus: its presses and
+  keys never reach Renshi's window), across the page's top. The likely project comes first, highlighted (`likelyFirst`: where
   the items were worked on last, the session on screen's, the last pick for the same key prefix or app, the latest).
   From 8 projects a Find project field; one project = not asked; none = the ways to add one, the session then starting
   there; `options.project` = the user chose it in the app, not asked.
