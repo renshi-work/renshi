@@ -42,6 +42,7 @@ describe('Settings page registry', () => {
       'general#keep-awake',
       'general#expand-tools',
       'general#your-name',
+      'general#feedback-email',
       'general#data-sent',
       'general#updates',
       'notifications#notify-finish',

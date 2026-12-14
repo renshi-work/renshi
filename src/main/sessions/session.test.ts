@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
-vi.mock('../telemetry', () => ({ track: () => {} }))
+vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
