@@ -314,14 +314,14 @@ function Choices({ facet, query, picked, within, onToggle }: { facet: Facet; que
   const choices = found?.items
   const typed = search.text
   const named = (v: string): Choice => choices?.find((c) => c.value === v) ?? namesOf(facet)?.find((c) => c.value === v) ?? { value: v, label: valueName(facet, v, namesOf(facet)) }
-  // What is picked stays at the top while nothing is typed, even when it is not among the first ones.
-  const listed: Choice[] | undefined = within
-    ? within.map((v) => ({ ...named(v), depth: undefined }))
-    : searched && choices && !typed.trim()
-      ? [...picked.filter((v) => !choices.some((c) => c.value === v)).map(named), ...choices]
-      : choices
+  // What was picked when the list opened comes first while nothing is typed, even when it is not among the first ones,
+  // so none is out of sight. A row checked or unchecked meanwhile stays where it is, under the pointer.
+  const [first] = useState(picked)
+  const all = within ? within.map((v) => ({ ...named(v), depth: undefined })) : choices
+  const top = typed.trim() ? [] : first.filter((v) => !within || within.includes(v))
+  const listed: (Choice & { top?: boolean })[] | undefined = all && [...top.map((v) => ({ ...named(v), top: true })), ...all.filter((c) => !top.includes(c.value))]
   const shown = listed?.map((c) => ({ ...c, label: show(c) }))
-  // A tree indents its rows; a search loses the parents, so its rows say them under their name.
+  // A tree indents its rows; a search loses the parents, and so do the rows on top, so they say them under their name.
   const tree = !within && !!choices?.some((c) => c.depth !== undefined)
   // Short lists only need its arrow keys.
   const field = searched || !!(listed && listed.length > LONG)
@@ -348,13 +348,13 @@ function Choices({ facet, query, picked, within, onToggle }: { facet: Facet; que
                   value={c.value}
                   keywords={[c.label, c.hint ?? '']}
                   title={c.depth !== undefined ? c.value : undefined}
-                  style={c.depth && !typed ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
+                  style={c.depth && !typed && !c.top ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
                   onSelect={() => onToggle(c.value)}
                 >
                   <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
                   {c.tone && <ToneMark tone={c.tone} />}
                   {c.type && <TypeMark type={c.type} />}
-                  {c.depth && typed ? (
+                  {c.depth && (typed || c.top) ? (
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate">{c.label}</span>
                       <span className="break-words text-muted-foreground">{c.value.split('\\').slice(0, -1).join('\\')}</span>
