@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   defaultProvider: 'claude',
   defaultPermissionMode: 'auto',
+  autoPermissionDefault: true,
   agents: structuredClone(DEFAULT_AGENTS),
   loadout: LEGACY_LOADOUT.map((provider) => ({ provider, ...DEFAULT_AGENTS[provider] })),
   executables: {},

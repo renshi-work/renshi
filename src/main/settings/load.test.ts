@@ -14,9 +14,26 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
   })
 
-  it('starts new chats in Auto, and keeps a stored permission mode', () => {
-    expect(settingsFromFile({}).defaultPermissionMode).toBe('auto')
-    expect(settingsFromFile({ defaultPermissionMode: 'ask' }).defaultPermissionMode).toBe('ask')
+  describe('the default permission mode', () => {
+    it('is Auto on a new install', () => {
+      expect(settingsFromFile({})).toMatchObject({ defaultPermissionMode: 'auto', autoPermissionDefault: true })
+    })
+
+    it('moves a file saved before Auto was the default from Ask first to Auto, once', () => {
+      const once = settingsFromFile({ defaultPermissionMode: 'ask' })
+      expect(once).toMatchObject({ defaultPermissionMode: 'auto', autoPermissionDefault: true })
+      expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>).defaultPermissionMode).toBe('auto')
+    })
+
+    it('keeps Ask first chosen after the move', () => {
+      const migrated = settingsFromFile({ defaultPermissionMode: 'ask' })
+      const chosen = JSON.parse(JSON.stringify({ ...migrated, defaultPermissionMode: 'ask' })) as Record<string, unknown>
+      expect(settingsFromFile(chosen).defaultPermissionMode).toBe('ask')
+    })
+
+    it('keeps any other mode saved before', () => {
+      for (const mode of ['acceptEdits', 'bypass'] as const) expect(settingsFromFile({ defaultPermissionMode: mode }).defaultPermissionMode).toBe(mode)
+    })
   })
 
   it.each(FIXTURES)('leaves an already loaded file as it is (%s): the migrations run at every launch', (name) => {
