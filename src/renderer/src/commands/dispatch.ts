@@ -56,6 +56,8 @@ export interface CommandPorts {
   /** The browser whose panel holds the focus. */
   focusedBrowser(): BrowserId | undefined
   focusedEditor(): HistoryEditor | undefined
+  /** Edit › Undo / Redo to the app's page holding the focus: false when none does. */
+  appHistory(action: 'undo' | 'redo'): boolean
 
   /** A blank session in `project`, else the current session's project, else the latest one. */
   newSessionIn(project?: string): void
@@ -105,10 +107,11 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     const id = p.focusedBrowser()
     return void (id ? p.clients.browsers.zoom(id, command.direction) : p.clients.system.zoomApp(command.direction))
   }
-  // Edit › Undo / Redo: a replacement's, right after it, from the find row's fields; else the focused editor's; else
-  // the focused field's own (main's webContents.undo, what the menu role did).
+  // Edit › Undo / Redo: a replacement's, right after it, from the find row's fields; else the app page's holding the
+  // focus (its ⌘Z handlers, else its field's own); else the focused editor's; else the focused field's own (main's
+  // webContents.undo, what the menu role did).
   if (command.type === 'edit-history') {
-    if (p.find.forward(command.action)) return
+    if (p.find.forward(command.action) || p.appHistory(command.action)) return
     const editor = p.focusedEditor()
     if (!editor || editor.isDestroyed) return void p.clients.system.editHistory(command.action)
     if (editor.isEditable) editor[command.action]()

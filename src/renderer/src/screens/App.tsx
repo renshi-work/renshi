@@ -8,7 +8,7 @@ import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
-import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { CommandPalette } from '@/palette/CommandPalette'
@@ -350,6 +350,7 @@ export function App() {
           '[data-browser-id]',
         ) as HTMLElement | null
       )?.dataset.browserId as BrowserId | undefined,
+    appHistory: appEditHistory,
     focusedEditor: () => {
       const editor = (
         document.activeElement?.closest('.ProseMirror') as

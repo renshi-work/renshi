@@ -13,6 +13,7 @@ export { appViewActions, setAppViewActions, setChatOnScreen, type AppOpenedFrom 
 // The host and the views (App's screens, the sidebar, SessionView).
 export { AppHost } from './host/AppHost'
 export { useSpareAppFrames } from './host/spare-frames'
+export { appEditHistory } from './host/frame-place'
 export { AddAsViewButton } from './views/AddAsViewButton'
 export { AppViewHost } from './views/AppViewHost'
 export { AppViewMenuItems } from './views/AppViewMenuItems'

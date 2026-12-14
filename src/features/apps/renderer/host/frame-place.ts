@@ -2,6 +2,7 @@ import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGe
 import type { DropEffect, FrameGeometry, FrameOps } from '../../shared/frame'
 import { isTextField } from '@/chat/composer/ask-keys'
 import { overlayOpen } from '@/hooks/use-overlay-open'
+import { systemClient } from '@/lib/clients'
 import { PageDragOut, relayRenshiDrags, type DragPlace } from './drag-relay'
 import type { AppFrameHost, FrameDrag } from './frame-host'
 import { UserActs, RenshiInput, type FrameFacts } from './user-acts'
@@ -228,6 +229,16 @@ export class FramePlace implements DragPlace {
     ;(field ? this.field : this.frame).dispatchEvent(event)
   }
 
+  /** Edit › Undo / Redo sent down (`editHistory`), not yet answered. */
+  private historyAsked: 'undo' | 'redo' | null = null
+
+  /** The page left Edit › Undo / Redo: the field's own in the frame (webContents' undo), only when Renshi asked. */
+  history(action: 'undo' | 'redo') {
+    if (this.historyAsked !== action) return
+    this.historyAsked = null
+    systemClient.editHistory(action)
+  }
+
   /** Visible to the user, and not where the keyboard already is. */
   private hearsRenshiKeys() {
     return this.shown && !!this.host && document.activeElement !== this.frame && this.frame.checkVisibility()
@@ -262,6 +273,17 @@ export class FramePlace implements DragPlace {
         place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented })
       }
     })
+  }
+
+  /** Edit › Undo / Redo with the focus in a page: false when it is not in one. */
+  static editHistory(action: 'undo' | 'redo'): boolean {
+    for (const place of mounted) {
+      if (document.activeElement !== place.frame || !place.host) continue
+      place.historyAsked = action
+      place.host.post({ type: 'history', action })
+      return true
+    }
+    return false
   }
 
   static pressOutside(e: PointerEvent) {
@@ -310,6 +332,9 @@ function listen() {
     FramePlace.modality(pointer)
   }).observe(root, { attributes: true, attributeFilter: ['data-pointer'] })
 }
+
+/** Edit › Undo / Redo with the focus in an app's page: it goes there (false when the focus is not in one). */
+export const appEditHistory = (action: 'undo' | 'redo') => FramePlace.editHistory(action)
 
 /** The page's own input modality: Renshi's follows. */
 export const pageModality = (pointer: boolean) => document.documentElement.toggleAttribute('data-pointer', pointer)
