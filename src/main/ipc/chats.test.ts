@@ -84,7 +84,7 @@ describe('chatsHandlers', () => {
 
   it('counts a message with no source, or one outside the list, without a source', async () => {
     const { handlers, deps } = handlersWith()
-    await handlers.send(A, 'Hi')
+    await handlers.send(A, 'Hi', undefined as unknown as MessageSource)
     await handlers.send(A, 'Hi', 'https://example.com' as MessageSource)
     expect(vi.mocked(deps.track).mock.calls).toEqual([['message_sent', undefined], ['message_sent', undefined]])
   })
@@ -95,6 +95,23 @@ describe('chatsHandlers', () => {
     expect(() => handlers.send(A, 'Hi', 'composer')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
     expect(deps.track).not.toHaveBeenCalled()
+  })
+
+  it('counts nothing for a message the chat refuses', async () => {
+    const { handlers, deps, chat } = handlersWith()
+    vi.mocked(chat(A).send).mockRejectedValueOnce(new Error('Write a message or attach something first.'))
+    await expect(handlers.send(A, [{ artifactId: 'gone' }], 'composer')).rejects.toThrow('Write a message or attach something first.')
+    expect(deps.track).not.toHaveBeenCalled()
+  })
+
+  it('counts a retry only once the chat accepts it', async () => {
+    const { handlers, deps, chat } = handlersWith()
+    vi.mocked(chat(A).retry).mockRejectedValueOnce(new Error('That message is no longer in this chat.'))
+    await expect(handlers.retry(A, 'i1')).rejects.toThrow('That message is no longer in this chat.')
+    expect(() => handlers.retry('s1-c9' as ChatId, 'i1')).toThrow('That chat is closed or no longer exists.')
+    expect(deps.track).not.toHaveBeenCalled()
+    await handlers.retry(A, 'i1')
+    expect(deps.track).toHaveBeenCalledWith('message_retried')
   })
 
   it('counts nothing for a message to a closed chat', () => {

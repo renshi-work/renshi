@@ -68,9 +68,11 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
     send(chatId, message, source) {
       const target = chat(chatId)
       if (deps.manager().chatSession(chatId).placeChanging) throw new Error('The session is still changing its environment or branch. Send again in a moment.')
-      // Counted once accepted; a source outside the list (it comes from the renderer) is left out, like older versions.
-      deps.track('message_sent', source && MESSAGE_SOURCES.includes(source) ? { source } : undefined)
-      return target.send(typeof message === 'string' ? [{ text: message }] : message)
+      // Counted once the chat accepts it (it rejects only a message that never went out); a source outside the list (it
+      // comes from the renderer, smoke calls without one) is left out, like older versions.
+      return target.send(typeof message === 'string' ? [{ text: message }] : message).then(() => {
+        deps.track('message_sent', source && MESSAGE_SOURCES.includes(source) ? { source } : undefined)
+      })
     },
     interrupt: (chatId) => chat(chatId).interrupt(),
     configure(chatId, options) {
@@ -116,8 +118,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
       return branched.meta
     },
     retry(chatId, itemId) {
-      deps.track('message_retried')
-      return chat(chatId).retry(itemId)
+      return chat(chatId).retry(itemId).then(() => deps.track('message_retried'))
     }
   }
 }

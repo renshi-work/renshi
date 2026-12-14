@@ -13,7 +13,7 @@ export type MessageSource = (typeof MESSAGE_SOURCES)[number]
 /** A session's chats: their messages, settings, tabs and queue: `window.api.chats`. Chat ids are unique across sessions. */
 export interface ChatsCalls {
   /** A string is one text part (the browser's Reply); attached items not in the parts go after them. */
-  send(chatId: ChatId, message: string | MessagePart[], source?: MessageSource): Promise<void>
+  send(chatId: ChatId, message: string | MessagePart[], source: MessageSource): Promise<void>
   interrupt(chatId: ChatId): Promise<void>
   /** Changes a chat's agent, model or permissions; the next message restarts its agent with them. */
   configure(chatId: ChatId, options: ChatOptionsPatch): Promise<void>
