@@ -36,11 +36,11 @@ export const filesDir = (meta: SessionMeta) => join(meta.cwd, ...sessionFilesDir
 export const skillsPluginDir = (meta: Pick<SessionMeta, 'cwd'>) =>
   join(app.getPath('userData'), 'agent-context', createHash('sha256').update(resolve(meta.cwd)).digest('hex').slice(0, 16))
 
-/** The project folder as a chat's agent sees it now: the briefing of a session working there (not in a separate copy). */
+/** The session's folder as a chat's agent sees it now: what is checked out, and who else works in the project folder. */
 export interface FolderFacts {
   /** What is checked out there (a branch, or "<sha> (detached)"); unset outside git. */
   branch?: string
-  /** The other sessions whose agent is running or waiting for an answer in this folder now. */
+  /** The other sessions whose agent is running or waiting for an answer in this folder now (none in a separate copy). */
   peers: { title: string; agent: string }[]
 }
 
@@ -161,7 +161,13 @@ function workspaceSection(meta: SessionMeta, others: ChatMeta[], folder: FolderF
     const rule = others.length
       ? 'This folder is shared with the other agents of this session (see "Other chats in this session"), who may edit files at the same time: do not commit, stash, reset, rebase or switch branches, and do not revert or reformat changes you did not make. The user commits. Do not push or open pull requests unless the user asks.'
       : 'If you write tests or fixes, commit them on this branch; do not push or open pull requests unless the user asks.'
-    return `\n# Workspace\nThis session has its own git worktree at ${meta.cwd}, on branch "${meta.worktree.branch}" created from ${meta.worktree.base}. The user's main checkout is ${meta.project}: read it if useful, but do not change files there. ${rule}\n`
+    // The hash (`Chat.briefingChanged`) is taken without the folder's facts: it falls back to the created branch, so a checkout never restarts the agent.
+    const live = folder.branch ?? meta.worktree.branch
+    const branch =
+      live === meta.worktree.branch
+        ? `on branch "${live}" created from ${meta.worktree.base}`
+        : `on branch "${live}" (the session started on "${meta.worktree.branch}", created from ${meta.worktree.base})`
+    return `\n# Workspace\nThis session has its own git worktree at ${meta.cwd}, ${branch}. The user's main checkout is ${meta.project}: read it if useful, but do not change files there. ${rule}\n`
   }
   const notMine = "- Changes you did not make are the user's or another agent's, including ones that were there before you started. Do not revert or reformat them."
   const lines = folder.branch

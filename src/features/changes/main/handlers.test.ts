@@ -75,4 +75,23 @@ describe('changes handlers', () => {
     await handlers.mergePullRequest('copy', 'squash')
     expect(merged).toEqual(['copy'])
   })
+
+  it('tells main the branch each status read finds, and still returns the status when main fails', async () => {
+    const git = fakeGit()
+    const seen: unknown[] = []
+    const handlers = changesHandlers({ folder, git, branchSeen: (id, branch) => seen.push([id, branch]) })
+    const status = { branch: 'other', ahead: 0, behind: 0, unpushed: 0, files: [] }
+    vi.mocked(git.status).mockResolvedValueOnce(status as never)
+    expect(await handlers.status('copy')).toBe(status)
+    vi.mocked(git.status).mockResolvedValueOnce({ ...status, branch: null, head: 'abcdef0' } as never)
+    await handlers.status('copy')
+    await handlers.status('copy')
+    expect(seen).toEqual([['copy', 'other'], ['copy', 'abcdef0 (detached)']])
+
+    const failing = changesHandlers({ folder, git, branchSeen: () => { throw new Error('gone') } })
+    vi.mocked(git.status).mockResolvedValueOnce(status as never)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await failing.status('copy')).toBe(status)
+    warn.mockRestore()
+  })
 })

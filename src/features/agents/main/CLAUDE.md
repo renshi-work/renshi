@@ -16,8 +16,8 @@ runners keep their SDK imports; nothing else of the app reaches them.
 - `settings.ts`: `loadoutPatch`, `fastModePatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
-  offers) and `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints, Azure resources:
-  `userOnlyField`, refused). `status.ts`: statuses, install, sign-in.
+  offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints, Azure resources:
+  `userOnlyField`, refused), `set_agent_models` (a gateway's model ids). `status.ts`: statuses, install, sign-in.
 
 ## Spawning
 

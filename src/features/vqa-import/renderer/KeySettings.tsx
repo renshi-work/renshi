@@ -6,7 +6,7 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { StatusDot } from '@/components/StatusDot'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { ignore } from '@/lib/report'
-import { keysCount, leftLine } from '../shared'
+import { leftLine } from '../shared'
 import { vqaImportClient } from './client'
 import { useUnreadableKeys } from './stores'
 
@@ -22,8 +22,8 @@ export function EnterAgainBadge() {
 
 /**
  * macOS, while vQA's keychain item is there and a key is to enter again: brings every key over, as the first-launch
- * screen's "Bring over" (macOS asks first). The outcome is a toast; the rows update from the store, and `onBrought`
- * (an agent's status checked again).
+ * screen's "Copy to Renshi" (macOS asks first). A partial or failed outcome is a toast (all copied, none); the rows
+ * update from the store, and `onBrought` (an agent's status checked again).
  */
 export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'default' | 'sm' | 'xs'; onBrought?: () => Promise<void> }) {
   const { canBringOver } = useUnreadableKeys()
@@ -35,10 +35,9 @@ export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'defa
       .bringOver()
       .then((result) => {
         const options = { toasterId: RENSHI_TOASTER }
-        if (result.outcome === 'done') toast.success(`${keysCount(result.brought)} brought over`, options)
-        else if (result.outcome === 'partial')
-          toast.warning(`${result.brought} of ${result.brought + result.left.length} keys brought over`, { ...options, description: leftLine(result.left) })
-        else toast.error('Keys not brought over', options)
+        if (result.outcome === 'partial')
+          toast.warning(`${result.brought} of ${result.brought + result.left.length} keys copied`, { ...options, description: leftLine(result.left) })
+        else if (result.outcome === 'failed') toast.error('Keys not copied', options)
         return onBrought?.()
       })
       .catch(ignore)
@@ -47,7 +46,7 @@ export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'defa
   return (
     <Button variant="outline" size={size} disabled={busy} onClick={bringOver}>
       {busy && <Spinner data-icon="inline-start" />}
-      Bring over from vQA
+      Copy from vQA
     </Button>
   )
 }

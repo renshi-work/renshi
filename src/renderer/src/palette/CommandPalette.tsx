@@ -43,7 +43,7 @@ import { preferredOpenInApp } from '../../../features/open-in/shared'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import type { Project } from '../../../shared/core/projects'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import {
   Command,
   CommandDialog,
@@ -334,7 +334,7 @@ export function CommandPalette({
                 <CommandItem
                   key={s.id}
                   value={`session ${s.id}`}
-                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), s.worktree?.branch ?? 'project folder']}
+                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), (s.worktree ? worktreeBranch(s.worktree) : 'project folder')]}
                   onSelect={run(() => onOpenSession(s.id))}
                 >
                   <SessionStatusIcon meta={s} />
