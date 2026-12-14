@@ -148,7 +148,9 @@ export function BrowserPanel({
   bookmarkRequested = false,
   onBookmarkRequestHandled,
   fullScreen = false,
-  onToggleFullScreen
+  onToggleFullScreen,
+  fullScreenDot,
+  fullScreenDotLabel
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -190,6 +192,9 @@ export function BrowserPanel({
   fullScreen?: boolean
   /** Enters or leaves full screen (the strip's end button). */
   onToggleFullScreen?: () => void
+  /** In full screen, the chat's dot on the exit button (core's), and what it says. */
+  fullScreenDot?: ReactNode
+  fullScreenDotLabel?: string
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -535,6 +540,8 @@ export function BrowserPanel({
           onNew={() => void newTab()}
           fullScreen={fullScreen}
           onToggleFullScreen={onToggleFullScreen}
+          dot={fullScreenDot}
+          dotLabel={fullScreenDotLabel}
         />
       </div>
       {/* The screenshot editor lies over the toolbar and the page while the native view is hidden. */}

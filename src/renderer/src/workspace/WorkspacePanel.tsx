@@ -33,7 +33,8 @@ import {
   useOpenBrowsers,
   useOpenMeta,
   useSessionArtifacts,
-  useSessionStarted
+  useSessionStarted,
+  useWaitingChats
 } from '@/store/sessions/hooks'
 import { useWorkspaceKeys } from '@/workspace/workspace-keys'
 import { isArtifactRef } from '@/lib/artifacts'
@@ -68,7 +69,18 @@ import {
 import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
 import { WorkspaceLauncher } from '@/workspace/WorkspaceLauncher'
-import { enterFullScreen, keepsFullScreen, leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import {
+  enterFullScreen,
+  fullScreenDot,
+  keepsFullScreen,
+  leaveFullScreen,
+  markFullScreenNews,
+  newsAfter,
+  readFullScreen,
+  useFullScreen,
+  type FullScreenWatch
+} from '@/workspace/full-screen'
+import { DOTS, Dot } from '@/workspace/PillDot'
 import { projectEnvironments } from '../../../shared/core/environments'
 
 /**
@@ -310,7 +322,8 @@ function OpenWorkspacePanel({
   useEffect(() => {
     const before = readPills(meta.id).seen
     const { open: opened, seen } = newAgentItems(before, sessionBrowsers ?? [], artifactCount)
-    if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen })
+    // In the browser's full screen it gets its pill but does not take the screen.
+    if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
   // Tree or strip (forced under 500 px), or a lone item; the toggle only where both apply. One choice for Artifacts and Uploads.
   const savedLayout = useListLayout()
@@ -386,6 +399,16 @@ function OpenWorkspacePanel({
   useEffect(() => sessionChannel.subscribe(meta.id, 'workspace', (request) => workspaceRequest.current(request)), [meta.id])
 
   const attached = useChatAttached(chat.id)
+  // In full screen, the exit button tells what the hidden chat would: a chat waiting on the user, the agent at work,
+  // something new since entering (`newsAfter`: the agent stopped, an attachment, a pill).
+  const waitingChats = useWaitingChats()
+  const watch: FullScreenWatch = { running: chat.status === 'running', attached: attached.length, pills: pills.order.length }
+  const watched = useRef(watch)
+  useEffect(() => {
+    if (fullScreen && newsAfter(watched.current, watch)) markFullScreenNews()
+    watched.current = watch
+  })
+  const exitDot = fullScreen && fullScreenDot({ waiting: waitingChats.length > 0, working: watch.running, news: fullScreen.news })
   // From every open chat's transcript (their agents share the worktree): the files touched, the attachments sent, and
   // the git keys: a finished call that may write changes the status; a turn's end may have opened a pull request.
   const { touched: touchedKey, sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
@@ -506,6 +529,8 @@ function OpenWorkspacePanel({
               key={browsers.panel.browserId}
               {...browsers.panel}
               fullScreen={!!fullScreen}
+              fullScreenDot={exitDot ? <Dot dot={exitDot} className="absolute top-1 right-1" /> : undefined}
+              fullScreenDotLabel={exitDot ? DOTS[exitDot].label : undefined}
               onToggleFullScreen={() => toggleFullScreen(browsers.panel!.browserId)}
             />
           </TabsContent>

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { ContextUsage } from '../../../../shared/core/agents'
 import { useStore } from '@/lib/store'
 import type { ChatData, ChatId, SessionData, SessionMeta } from './reduce'
-import { contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingElsewhere, waitingKey, type Waiting } from './select'
+import { contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
 import { sessionStore } from './store'
 
 const NONE: never[] = []
@@ -44,6 +44,16 @@ export function useWaitingElsewhere(): Waiting[] {
   return useMemo(() => {
     const chats = sessionStore.get().open?.chats
     return key && meta && chats ? waitingElsewhere(meta, chats) : NONE
+  }, [key, meta])
+}
+
+/** Every open chat blocked on the user, the active one first (`waitingChats`). */
+export function useWaitingChats(): Waiting[] {
+  const key = useStore(sessionStore, waitingChatsKey)
+  const meta = useOpenMeta()
+  return useMemo(() => {
+    const chats = sessionStore.get().open?.chats
+    return key && meta && chats ? waitingChats(meta, chats) : NONE
   }, [key, meta])
 }
 
