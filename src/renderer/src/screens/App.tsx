@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -443,7 +443,7 @@ export function App() {
               title: meta?.title,
               project: meta?.project,
               branch:
-                meta?.worktree?.branch ?? (meta ? 'project folder' : undefined),
+                meta?.worktree ? worktreeBranch(meta.worktree) : meta ? 'project folder' : undefined,
             }
           : undefined,
       sidebarOpen,

@@ -111,4 +111,16 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     const folder = { branch: 'feature/cart', peers: [{ title: 'Search', agent: 'Claude Code' }] }
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
   })
+
+  it('in a separate copy, names the branch checked out now, and the hash taken without it stays the same', () => {
+    const first = chat(1, QA_PROFILE_ID)
+    const meta = session(first)
+    const workspace = (text: string) => text.split('# Workspace\n')[1].split('\n')[0]
+    expect(workspace(chatBriefing(meta, first, { branch: 'ada/checkout', peers: [] }, connectors))).toContain('on branch "ada/checkout" created from origin/develop.')
+    expect(workspace(chatBriefing(meta, first, { branch: 'fix-login', peers: [] }, connectors))).toContain(
+      'on branch "fix-login" (the session started on "ada/checkout", created from origin/develop).'
+    )
+    const moved = { ...meta, worktree: { ...meta.worktree!, checkedOut: 'fix-login' } }
+    expect(chatBriefing(moved, first, { peers: [] }, connectors)).toBe(chatBriefing(meta, first, { peers: [] }, connectors))
+  })
 })
