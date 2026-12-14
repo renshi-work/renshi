@@ -25,7 +25,7 @@ export function ArtifactRefComments({ artifact: ref, onOpen }: { artifact: Artif
           onClick={onOpen}
           className="flex flex-col gap-0.5 rounded-sm text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <span className="truncate border-l-2 border-warning/60 pl-2 font-mono text-muted-foreground">{anchorLabel(c)}</span>
+          <span className="truncate border-l-2 border-border pl-2 font-mono text-muted-foreground">{anchorLabel(c)}</span>
           <span className="line-clamp-2 pl-2.5">{c.body}</span>
         </button>
       ))}
