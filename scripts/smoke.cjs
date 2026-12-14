@@ -287,8 +287,8 @@ async function walk(app, win, errors, page) {
     await gone(field, 'the palette')
   })
 
-  // The sidebar: its views row and top line, the project chip's menu, the search, a card's Settle (and the toast's
-  // Undo), rename in place, the footer.
+  // The sidebar: its views row and top line, the project chip's menu, the search, a card's Settle (no toast) and its
+  // Unsettle, rename in place, the footer.
   const search = sidebar.getByRole('textbox', { name: 'Search sessions' })
   const card = sidebar.locator('[data-session]')
   await step('sidebar top line', async () => {
@@ -323,11 +323,14 @@ async function walk(app, win, errors, page) {
     await win.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Search sessions', null, { timeout: 5000 })
     await search.press('Escape')
   })
-  await step('sidebar settle and undo', async () => {
+  await step('sidebar settle and unsettle', async () => {
     await card.first().hover()
     await (await find(card.first().getByRole('button', { name: 'Settle' }), 'Settle on the hovered card')).click()
-    await find(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
-    await (await find(win.getByRole('button', { name: 'Undo' }), "the toast's Undo")).click()
+    const group = await find(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
+    if (await win.getByRole('button', { name: 'Undo' }).count()) throw new Error('settling still shows a toast')
+    await group.click()
+    await card.last().hover()
+    await (await find(card.last().getByRole('button', { name: 'Unsettle' }), 'Unsettle on the settled card')).click()
     await gone(sidebar.getByRole('button', { name: /^Settled/ }), 'the Settled group')
   })
   await step('sidebar rename in place', async () => {
