@@ -44,6 +44,11 @@ export interface Settings {
   // New sessions
   defaultProvider: ProviderId
   defaultPermissionMode: PermissionMode
+  /**
+   * Set once Auto became the default: a file saved before it has its "Ask first" moved to Auto once, and a later
+   * "Ask first" is the user's choice, kept.
+   */
+  autoPermissionDefault?: true
   agents: Record<ProviderId, AgentDefaults>
   /**
    * Up to LOADOUT_SIZE models, offered first by the model pickers. The first one is the default
