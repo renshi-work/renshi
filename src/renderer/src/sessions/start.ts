@@ -314,7 +314,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
 
     /**
      * An app's item handed to a chat (Attach to chat): its pill at the end of the message. Into the chat given, else
-     * the one on screen; the session opens on it.
+     * the one on screen; the session opens on it, the caret after the pill, so the user writes on.
      */
     async attachObject(object, target) {
       const chatId = target ?? (ports.onSessionScreen() ? ports.openMeta()?.activeChat : undefined)
@@ -325,6 +325,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
         await ports.clients.apps.attachItem(chatMeta.id, object)
         if (session.id !== ports.activeId()) await ports.open(session.id)
         if (session.activeChat !== chatMeta.id) await ports.clients.chats.activate(chatMeta.id)
+        ports.post(session.id, { kind: 'focus-chat', chat: chatMeta.id })
       } catch (err) {
         console.error('Attach to chat:', err)
       }

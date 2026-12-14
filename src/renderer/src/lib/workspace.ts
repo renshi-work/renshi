@@ -1,5 +1,5 @@
 import type { AppCommand } from '../../../shared/core/commands'
-import type { BrowserId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 
 /** DataTransfer type of a workspace pill dragged along the session bar to reorder the pills. */
@@ -62,8 +62,11 @@ export type WorkspaceRequest =
   | { kind: 'browser-history' }
   | { kind: 'bookmark-page' }
 
-/** What the chat pane is asked to do: text for the active chat's composer, or a chat command (the menu's, the palette's). */
-export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand }
+/**
+ * What the chat pane is asked to do: text for the active chat's composer, a chat command (the menu's, the palette's), or
+ * the caret at the end of a chat's composer once it is on screen (an app's Attach to chat).
+ */
+export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand } | { kind: 'focus-chat'; chat: ChatId }
 
 /** Something the app asks one session's screen to do (GLOSSARY: Session request), posted on `commands/session-channel`. */
 export type SessionRequest = WorkspaceRequest | ChatPaneRequest

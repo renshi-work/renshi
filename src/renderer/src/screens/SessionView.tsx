@@ -307,7 +307,11 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const composeText = (text: string) => setCompose((c) => ({ text, n: (c?.n ?? 0) + 1, chat: chat.id }))
   // The chat pane's session requests (commands/session-channel.ts): the composer's text and the chat commands. They
   // arrive through the subscription below; route them to this render's handlers so they see current state.
-  const runRequest = (request: ChatPaneRequest) => (request.kind === 'compose' ? composeText(request.text) : runCommand(request.command))
+  const runRequest = (request: ChatPaneRequest) => {
+    if (request.kind === 'compose') composeText(request.text)
+    else if (request.kind === 'focus-chat') setFocusChat(request.chat)
+    else runCommand(request.command)
+  }
   const chatPaneRequest = useRef(runRequest)
   useEffect(() => {
     chatPaneRequest.current = runRequest

@@ -100,9 +100,10 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 An item an app hands over (dropped from its page, Attach to chat, Start session) becomes an `AppItem` pill (kind
 `app-item`, one-message like `file-ref`), never listed in a tab, the paperclip or @: the app's logo, the key in mono,
-the title, "· ‹installation›" with several installations; its card is `AppItemAttachmentDetails`; a click opens it in
-its app, else its url. The drop hint reads "Attach ‹key or title›" (`draggedAppObject`, set at drag start). The first
-message's item keys name the chat (`autoChatName`). Its data and prompt: `src/features/apps/CLAUDE.md`.
+the title, "· ‹installation›" if there are several; its card is `AppItemAttachmentDetails`; a click opens it in
+its app, else its url. Attach to chat leaves the caret after it (`focus-chat`). The drop hint reads "Attach ‹key or
+title›" (`draggedAppObject`). The first message's item keys name the chat (`autoChatName`). Its data and prompt:
+`src/features/apps/CLAUDE.md`.
 
 ## Context ring
 
