@@ -143,6 +143,12 @@ describe('opening chats', () => {
     expect(chat.meta.slot).toBe(3)
     expect(meta.activeChat).toBe(chat.id)
   })
+
+  it('starts in Auto by default: Claude Code runs it, Codex runs it as Auto-accept edits', () => {
+    const { session } = open({ chats: 1 })
+    expect(session.createChat({ provider: 'claude' }).meta.permissionMode).toBe('auto')
+    expect(session.createChat({ provider: 'codex' }).meta.permissionMode).toBe('acceptEdits')
+  })
 })
 
 const conversation = (session: InstanceType<typeof Session>, chatId: ChatId) =>
