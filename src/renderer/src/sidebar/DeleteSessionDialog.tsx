@@ -1,4 +1,4 @@
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,7 +36,7 @@ export function DeleteSessionDialog({
                   </>
                 ) : (
                   <>
-                    Commits stay on <code className="font-mono text-xs">{session.worktree.branch}</code>.
+                    Commits stay on <code className="font-mono text-xs">{worktreeBranch(session.worktree)}</code>.
                   </>
                 )}
               </>
