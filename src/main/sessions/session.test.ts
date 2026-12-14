@@ -546,6 +546,55 @@ describe('a pull request', () => {
   })
 })
 
+describe('the branch checked out in a separate copy', () => {
+  /** A session in a separate copy on `fix-login`, whose HEAD the test writes. */
+  function copy() {
+    const opened = open()
+    opened.meta.worktree = { branch: 'fix-login', base: 'origin/main' }
+    mkdirSync(join(opened.meta.cwd, '.git'))
+    const head = (to: string) => writeFileSync(join(opened.meta.cwd, '.git', 'HEAD'), to.startsWith('ref:') || /^[0-9a-f]+$/.test(to) ? `${to}\n` : `ref: refs/heads/${to}\n`)
+    head('fix-login')
+    return { ...opened, head }
+  }
+
+  it('follows a checkout and keeps the branch the session was created with', () => {
+    const { session, meta, head, events } = copy()
+    head('other')
+    session.syncCheckedOut()
+    expect(meta.worktree).toEqual({ branch: 'fix-login', base: 'origin/main', checkedOut: 'other' })
+    expect(events).toContain('sessions.meta')
+    expect(meta.updatedAt).toBe(0)
+  })
+
+  it('forgets it when the session\'s own branch is checked out again', () => {
+    const { session, meta, head } = copy()
+    head('other')
+    session.syncCheckedOut()
+    head('fix-login')
+    session.syncCheckedOut()
+    expect(meta.worktree).toEqual({ branch: 'fix-login', base: 'origin/main' })
+  })
+
+  it('names a detached HEAD by its short sha', () => {
+    const { session, meta, head } = copy()
+    head('0123456789abcdef0123456789abcdef01234567')
+    session.syncCheckedOut()
+    expect(meta.worktree?.checkedOut).toBe('0123456 (detached)')
+  })
+
+  it('says nothing when HEAD did not move, and is read at a turn\'s end and before a message', () => {
+    const { session, meta, head, events } = copy()
+    session.syncCheckedOut()
+    expect(events).toEqual([])
+    head('other')
+    session.turnEnded(meta.chats[0].id)
+    expect(meta.worktree?.checkedOut).toBe('other')
+    head('third')
+    session.beforeSend(meta.chats[0].id, [])
+    expect(meta.worktree?.checkedOut).toBe('third')
+  })
+})
+
 describe('the title', () => {
   /** Claude's answer, given when the test says so. */
   const answer = () => {

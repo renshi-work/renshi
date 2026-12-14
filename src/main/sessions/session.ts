@@ -46,6 +46,7 @@ import {
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
 import { isMac } from '../platform'
+import { checkedOut } from '../platform/git'
 import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
@@ -459,11 +460,13 @@ export class Session {
 
   /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips take their current title and open comments). */
   beforeSend(chatId: ChatId, artifacts: Attachable[]) {
+    this.syncCheckedOut()
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
   /** A chat's turn ended: each slice's `turnEnded` (the agent artifacts' folder is scanned again first), and the pull request is read again. */
   turnEnded(chatId: ChatId) {
+    this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
   }
@@ -711,6 +714,23 @@ export class Session {
   }
 
   // ---- worktree ------------------------------------------------------------
+
+  /**
+   * Reads what the separate copy has checked out (HEAD, no git run) into `worktree.checkedOut`, unset when it is the
+   * session's own branch: at each turn's end, before each message and when the Changes status sees a branch. Saved and
+   * shown only when it moved, without bumping the session. Nothing for a session in the project folder.
+   */
+  syncCheckedOut() {
+    const worktree = this.meta.worktree
+    if (!worktree) return
+    const head = checkedOut(this.meta.cwd)
+    if (!head) return
+    const next = head === worktree.branch ? undefined : head
+    if (next === worktree.checkedOut) return
+    if (next) worktree.checkedOut = next
+    else delete worktree.checkedOut
+    this.changed()
+  }
 
   /** Renames a generated branch after the session title, before the agent first runs. */
   private async nameBranch() {
