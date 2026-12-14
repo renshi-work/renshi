@@ -16,6 +16,8 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 
 ## Events
 
+- Every event carries `app_version`, `build` (`release` when packaged, `dev` in `pnpm dev`; Sentry's `environment` too)
+  and the OS.
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
   the list. `agent_turn_ended` carries agent, model, effort, permissions, profile, connection, outcome, duration, tool
   calls, tokens and cost (each runner's `TurnUsage`: the agents feature).

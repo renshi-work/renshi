@@ -11,7 +11,7 @@ import { getSettings, onSettingsChange } from '../settings'
  * keys (VITE_SENTRY_DSN / VITE_POSTHOG_KEY: the release workflow, or `.env` locally, see `.env.example`);
  * MAIN_VITE_TELEMETRY=1 turns them on in `pnpm dev` too, to check a setup. The user is identified by a random id per install
  * (`userId`) and the name they gave (`Settings.userName`).
- * Events carry the app version and the OS plus the few properties passed to `track`: never
+ * Events carry the app version, the build (`release` or `dev`) and the OS plus the few properties passed to `track`: never
  * prompts, page contents, URLs, paths or credentials.
  */
 
@@ -21,6 +21,9 @@ const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.
 
 /** Release builds, or `pnpm dev` with MAIN_VITE_TELEMETRY=1. */
 export const telemetryActive = () => app.isPackaged || import.meta.env.MAIN_VITE_TELEMETRY === '1'
+
+/** The kind of build an event or crash report comes from, so reports can keep to releases. */
+const buildKind = () => (app.isPackaged ? 'release' : 'dev')
 
 /** Whether crash reports go to Sentry. */
 export const sentryOn = () => !!SENTRY_DSN && telemetryActive()
@@ -75,6 +78,7 @@ export function initTelemetry() {
     Sentry.init({
       dsn: SENTRY_DSN,
       release: `renshi@${app.getVersion()}`,
+      environment: buildKind(),
       // Console lines can quote prompts, pages and paths.
       beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb)
     })
@@ -98,6 +102,7 @@ export function track(event: string, properties: Record<string, string | number 
     properties: {
       ...properties,
       app_version: app.getVersion(),
+      build: buildKind(),
       $os: process.platform,
       os_version: process.getSystemVersion(),
       arch: process.arch
