@@ -180,6 +180,7 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'print-page':
     case 'browser-history':
     case 'bookmark-page':
+    case 'browser-full-screen':
       return p.post({ kind: command.type })
     // The palette's tab and layout requests (no find-field check, unlike the menu's ⌥⌘L).
     case 'show-workspace-tab':

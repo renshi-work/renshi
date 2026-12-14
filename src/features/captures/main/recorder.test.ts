@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BrowserRecorder, type CdpLease, type RecordedPage } from './recorder'
+import { BrowserRecorder, pointerInFrame, type CdpLease, type RecordedPage } from './recorder'
 
 type Listener = (method: string, params: never, sessionId?: string) => void
 
@@ -11,7 +11,14 @@ function fakePage(onEvaluate?: (expression: string, contextId?: number) => void)
   let listener: Listener | undefined
   const sent: [string, Record<string, unknown> | undefined, string | undefined][] = []
   const leases = { taken: 0, released: 0 }
-  const page: RecordedPage = { getURL: () => 'https://shop.test/', isDestroyed: () => false }
+  const mice = new Set<Parameters<RecordedPage['on']>[1]>()
+  const page: RecordedPage = {
+    getURL: () => 'https://shop.test/',
+    isDestroyed: () => false,
+    on: (_event, l) => mice.add(l),
+    off: (_event, l) => mice.delete(l)
+  }
+  const mouse = (type: 'mouseMove' | 'mouseLeave', x = 0, y = 0) => mice.forEach((l) => l({}, { type, x, y }))
   const lease = (): CdpLease => {
     leases.taken++
     return {
@@ -37,7 +44,7 @@ function fakePage(onEvaluate?: (expression: string, contextId?: number) => void)
   const emit = (method: string, params: unknown, sessionId?: string) => listener?.(method, params as never, sessionId)
   const step = (kind: string, text: string, extra: object = {}) =>
     emit('Runtime.bindingCalled', { name: '__renshiRecord', payload: JSON.stringify({ kind, text, url: 'https://shop.test/', ...extra }) })
-  return { page, lease, emit, step, sent, leases }
+  return { page, lease, emit, step, sent, leases, mouse, mice }
 }
 
 let root: string
@@ -151,6 +158,51 @@ describe('BrowserRecorder', () => {
     await recorder.start()
     const recording = await recorder.stop({ data: new Uint8Array([9, 9]), ext: 'mp4' })
     expect([...readFileSync(join(recording.dir, 'video.mp4'))]).toEqual([9, 9])
+  })
+
+  it('sends where the pointer is on the frames, at most every 33 ms and always the last place, until it stops', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const { page, lease, emit, mouse, mice } = fakePage()
+    const pointers: unknown[] = []
+    const recorder = new BrowserRecorder(page, lease, (id) => join(root, id), () => {}, () => {}, (at) => pointers.push(at))
+    await recorder.start()
+    // Before the first frame there is nothing to place it on; the frame then places it.
+    mouse('mouseMove', 100, 50)
+    expect(pointers).toEqual([])
+    emit('Page.screencastFrame', { sessionId: 1, data: '', metadata: { deviceWidth: 400, deviceHeight: 200, offsetTop: 0 } })
+    expect(pointers).toEqual([{ x: 0.25, y: 0.25, size: 0.1 }])
+    vi.advanceTimersByTime(40)
+    mouse('mouseMove', 200, 100)
+    mouse('mouseMove', 300, 100)
+    mouse('mouseMove', 400, 200)
+    expect(pointers).toHaveLength(2)
+    vi.advanceTimersByTime(40)
+    expect(pointers.slice(1)).toEqual([{ x: 0.5, y: 0.5, size: 0.1 }, { x: 1, y: 1, size: 0.1 }])
+    vi.advanceTimersByTime(40)
+    mouse('mouseLeave')
+    expect(pointers.at(-1)).toBeNull()
+    mouse('mouseMove', 10, 10)
+    await recorder.stop(null)
+    vi.advanceTimersByTime(100)
+    expect(pointers).toHaveLength(4)
+    expect(mice.size).toBe(0)
+  })
+
+  it('stops following the mouse when it is aborted', async () => {
+    const { page, lease, mice } = fakePage()
+    const recorder = new BrowserRecorder(page, lease, (id) => join(root, id), () => {}, () => {})
+    await recorder.start()
+    expect(mice.size).toBe(1)
+    recorder.abort()
+    expect(mice.size).toBe(0)
+  })
+
+  it('places the mouse on the frame, below its top offset, and nowhere off the page', () => {
+    const area = { deviceWidth: 390, deviceHeight: 844, offsetTop: 44 }
+    expect(pointerInFrame({ x: 195, y: 44 + 422 }, area)).toEqual({ x: 0.5, y: 0.5, size: 20 / 844 })
+    expect(pointerInFrame({ x: 400, y: 100 }, area)).toBeNull()
+    expect(pointerInFrame({ x: 10, y: 20 }, area)).toBeNull()
+    expect(pointerInFrame({ x: 10, y: 20 }, { deviceWidth: 0, deviceHeight: 0, offsetTop: 0 })).toBeNull()
   })
 
   it('leaves no folder behind when it is aborted', async () => {

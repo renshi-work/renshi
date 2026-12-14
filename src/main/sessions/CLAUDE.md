@@ -18,11 +18,11 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
 - At most `MAX_OPEN_CHATS` = 6 open per session. Closed chats are kept, reopenable and do not count. `slot` is the
   badge number and colour (past 6 the colours cycle). A chat's name comes from its app items' keys, else its first
   message, else "Chat n"; renaming it pins it.
-- `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one; `chat_created` is
-  tracked only when one was created. `closeChat` is refused while the agent runs and for the last open chat; an empty
-  chat is deleted instead of closed, so empty chats never reach Closed chats and their slot is free again. Closing
-  releases the chat's browsers and disposes its runner and MCP transports, pending requests denied. Deleting a chat
-  keeps the session's findings and artifacts. `branchChat`: `src/main/chats/CLAUDE.md`.
+- `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one (only then tracked as
+  `chat_created`). `closeChat` is refused while the agent runs and for the last open chat; an empty chat, or a branch
+  nothing was sent in (`chatUnsentBranch`, draft or not), is deleted instead: never in Closed chats, its slot free
+  again. Closing releases its browsers, disposes its runner and MCP transports and denies pending requests. Deleting
+  one keeps the session's findings and artifacts. `branchChat`: `src/main/chats/CLAUDE.md`.
 - `turnEnded` marks a chat unread when it is not on screen. Notifications read `Session › Chat` when the session has
   several open chats; their click opens that chat. Chat-scoped IPC takes the chat id only, browser-scoped IPC the
   browser id.
@@ -33,7 +33,7 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
 `sessions/<id>/chats/<chatId>.json` (`{ items, attached }`), through `platform/json-file.ts`, debounced per file (a
 refused write retried every 5 s, logged once; a broken file kept aside). New fields are optional: version 2
 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
-`persist:oc-<id>` partition; chats until session browsers got `persist:vqa-<session>-<chat>`, new ones none).
+`persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
 
 ## Blank sessions and moving a session
 
@@ -78,19 +78,19 @@ CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` f
   profile shape: a change restarts every agent process, so update the snapshots only on purpose.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
-  stashes, resets, rebases, switches or creates branches, does not revert changes it did not make and pushes only when
-  asked. Its live facts (branch, other sessions working there: `ChatHost.session.folder`) reach the agent as a "Since your
-  last message" note when they change, without a restart.
+  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. Its live
+  facts (branch, other sessions working there: `ChatHost.session.folder`) reach the agent in a "Since your last
+  message" note when they change (no restart); a separate copy's branch too (`Worktree.checkedOut`,
+  `Session.syncCheckedOut`).
 - Stale briefings: `Session.briefingsChanged` (a chat opened, closed, reopened or deleted; the project's settings
   changed) sets `ChatMeta.briefingStale` on the open chats. The next message compares the briefing (without the live
   folder facts) with the hash the agent last got (`ChatMeta.briefingHash`, `Chat.briefingChanged`): only when it
-  differs is Claude's or Copilot's process restarted (resume), and Codex given the new one as an "# Update from the
-  app" prefix.
+  differs is Claude's or Copilot's process restarted (resume), and Codex given it as an "# Update from the app" prefix.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
   start (`writeSessionContext`): `chat-<slot>.md` (that chat's briefing), `env.md`, `downloads.md`, `playwright/`.
   The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
-  only when their hash changed, so one agent start never pulls files from under another's; other files are the user's.
+  only when their hash changed (no agent start pulls one from under another); others are the user's.
 - Variables: the prompt lists names and descriptions, non-secret values only (`EnvVar.secret` is true unless `false`).
   Secret values go to Playwright MCP's `secrets` option: the agent types the variable's name, results show
   `<secret>NAME</secret>`, generated code uses `process.env['NAME']`. Its output folder is git-ignored.

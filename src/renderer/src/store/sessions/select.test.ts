@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, type ChatData, type ChatId, type SessionData, type SessionMeta, type SessionsState, type StoreEvent } from './reduce'
-import { contextUsageKey, permissionsKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingElsewhere, waitingKey } from './select'
+import { contextUsageKey, permissionsKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey } from './select'
 
 const A = 'a-1' as ChatId
 const B = 'a-2' as ChatId
@@ -47,6 +47,21 @@ describe('narrow selectors of the session on screen', () => {
     expect(waitingElsewhere(asked.open!.meta, asked.open!.chats).map((w) => [w.chat.id, w.request.id])).toEqual([[B, 'p2']])
     const resolved = reduce(asked, { type: 'chats:permissionResolved', sessionId: 's1', chatId: B, requestId: 'p2' } as unknown as StoreEvent)
     expect(waitingKey(resolved)).toBe(waitingKey(state))
+  })
+
+  it('waitingChats lists every waiting chat, the active one first, and leaves Full access approvals out', () => {
+    const state = opened()
+    const both = reduce(reduce(state, permission(B, 'p2')), permission(A, 'p1'))
+    expect(waitingChats(both.open!.meta, both.open!.chats).map((w) => [w.chat.id, w.request.id])).toEqual([
+      [A, 'p1'],
+      [B, 'p2']
+    ])
+    expect(waitingChatsKey(both)).toBe(`${A}:p1|${B}:p2`)
+    both.open!.meta.chats[0].permissionMode = 'bypass'
+    expect(waitingChats(both.open!.meta, both.open!.chats).map((w) => w.chat.id)).toEqual([B])
+    const asked = reduce(both, permission(A, 'p3', { questions: [{ question: 'Which?' }] }))
+    expect(waitingChats(asked.open!.meta, asked.open!.chats).map((w) => w.chat.id)).toEqual([A, B])
+    expect(waitingChatsKey(state)).toBe('')
   })
 
   it('a Full access chat waits only on questions and keys, not approvals', () => {

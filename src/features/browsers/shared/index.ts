@@ -52,6 +52,8 @@ export interface BrowsersCalls {
   setHidden(hidden: boolean): void
   /** Where the DevTools view sits (null while the browser panel shows none). */
   setDevtoolsBounds(rect: Rect | null): void
+  /** The browser on screen fills the window or no longer does (the renderer's full screen): the Browser menu's check. */
+  setFullScreen(on: boolean): void
   /** JPEG data URL of the browser's page (or its DevTools), shown in place of the view while it is hidden. */
   snapshot(browserId: BrowserId, target?: 'page' | 'devtools'): Promise<string | null>
   /** Opens or closes Chrome DevTools for the browser's page. */
@@ -104,6 +106,7 @@ export const browsersContract = defineContract<BrowsersCalls, BrowsersEvents>('b
     setBounds: 'send',
     setHidden: 'send',
     setDevtoolsBounds: 'send',
+    setFullScreen: 'send',
     snapshot: 'invoke',
     devtools: 'invoke',
     newTab: 'invoke',

@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
 import { MentionMenu } from '@/chat/composer/MentionMenu'
@@ -155,6 +156,7 @@ function ChatView({
   turnCommand = null,
   hidden = false,
   focusKey = 0,
+  askFocusKey = 0,
   launcherGap = null,
   banner,
   onOpenInApp,
@@ -184,6 +186,8 @@ function ChatView({
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
   focusKey?: number
+  /** Bumped to give its question or approval the keyboard (Review from the browser's full screen). */
+  askFocusKey?: number
   /** The workspace's launcher over a narrow pane: the transcript leaves it 48 px on the right (its rail), or 192 (its list). */
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
@@ -773,6 +777,7 @@ function ChatView({
             onRespond={ask}
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
+            focusKey={askFocusKey}
           />
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
@@ -809,9 +814,12 @@ function ChatView({
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
-              onClick={(e) => {
-                // Clicking the card's padding focuses the textarea, like a real input would.
-                if (e.target === e.currentTarget) editorRef.current?.commands.focus()
+              onMouseDown={(e) => {
+                // A press anywhere on the card but its controls puts the caret in the box, like a real input would.
+                // Held from the browser so the box never blurs in between (its border would flicker).
+                if (e.button !== 0 || !focusesComposer<Element>(e.target as Element, e.currentTarget)) return
+                e.preventDefault()
+                editorRef.current?.commands.focus()
               }}
             >
               <AttachmentPillContext.Provider value={pills}>

@@ -600,7 +600,10 @@ export interface AppConnectorState {
   agents?: Partial<Record<ProviderId, ConnectorUse>>
   /** When the tools were last listed. */
   listedAt?: number
-  /** Why the last listing failed: `unreachable` (nothing answered), `refused` (the key), or the server's message. */
+  /**
+   * Why the last listing failed: `unreachable` (nothing answered), `refused` (the key), `missing` (no MCP server at the
+   * address: a 404, an Odoo without one; the chats do not get it), or the server's message.
+   */
   error?: string
   /** When the Connector tab was last opened ("New" marks tools added after). */
   seenAt?: number

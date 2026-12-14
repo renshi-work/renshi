@@ -28,7 +28,8 @@ export const WORKSPACE_COMMANDS = [
   'print-page',
   'browser-history',
   'focus-address',
-  'bookmark-page'
+  'bookmark-page',
+  'browser-full-screen'
 ] as const satisfies readonly AppCommand['type'][]
 export type WorkspaceCommand = Extract<AppCommand, { type: (typeof WORKSPACE_COMMANDS)[number] }>
 
@@ -61,6 +62,8 @@ export type WorkspaceRequest =
   /** History over the page, or bookmark the page, of the browser on screen or the one looked at last (the palette). */
   | { kind: 'browser-history' }
   | { kind: 'bookmark-page' }
+  /** Full screen for the browser on screen, or the one looked at last, shown first (the palette). */
+  | { kind: 'browser-full-screen' }
 
 /** What the chat pane is asked to do: text for the active chat's composer, or a chat command (the menu's, the palette's). */
 export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand }

@@ -14,6 +14,7 @@ import {
   autoChatName,
   chatEmpty,
   chatStarted,
+  chatUnsentBranch,
   MAX_OPEN_CHATS,
   neighbourChat,
   NEW_SESSION_TITLE,
@@ -45,6 +46,7 @@ import {
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
 import { isMac } from '../platform'
+import { checkedOut } from '../platform/git'
 import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
@@ -239,7 +241,8 @@ export class Session {
       },
       chatOnScreen: () => this.active.id,
       images: electronPngs,
-      frame: (browserId, jpeg) => manager.events.captures.frame({ browserId, jpeg })
+      frame: (browserId, jpeg) => manager.events.captures.frame({ browserId, jpeg }),
+      pointer: (browserId, at) => manager.events.captures.pointer({ browserId, at })
     })
     this.uploads = new SessionUploads({
       attachables: this.attachables.view('upload', 'upload-ref'),
@@ -458,11 +461,13 @@ export class Session {
 
   /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips take their current title and open comments). */
   beforeSend(chatId: ChatId, artifacts: Attachable[]) {
+    this.syncCheckedOut()
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
   /** A chat's turn ended: each slice's `turnEnded` (the agent artifacts' folder is scanned again first), and the pull request is read again. */
   turnEnded(chatId: ChatId) {
+    this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
   }
@@ -566,6 +571,8 @@ export class Session {
     if (from.profileSnapshot) meta.profileSnapshot = structuredClone(from.profileSnapshot)
     meta.name = branchName(from.name, this.meta.chats.map((c) => c.name))
     meta.autoName = false
+    // Edit on the first message copies nothing: still a branch, so closing it unsent deletes it (`chatUnsentBranch`).
+    meta.branch = { from: from.id, fromName: from.name, items: 0 }
     if (kept.length) {
       const last = kept.at(-1)
       const ref = last?.kind === 'turn-end' ? last.agentRef : undefined
@@ -608,13 +615,14 @@ export class Session {
   /**
    * Closes a chat: agent, browser and downloads go; its conversation, browser data and slot are kept. A chat
    * nothing was said in (`chatEmpty`, and no `draft` in its composer, which only the renderer knows) is deleted
-   * instead, so empty chats never pile up under Closed chats. `deleted` says which, so the renderer drops the draft
-   * exactly when the chat is gone.
+   * instead, so empty chats never pile up under Closed chats; so is a branch nothing was sent in yet
+   * (`chatUnsentBranch`), draft or not: an Edit closed unsent is cancelled. `deleted` says which, so the renderer
+   * drops the draft exactly when the chat is gone.
    */
   async closeChat(chat: Chat, draft: boolean): Promise<{ deleted: boolean }> {
     if (chat.meta.status === 'running') throw new Error('Stop the agent before closing this chat.')
     if (openChats(this.meta).length <= 1) throw new Error('The last chat of a session cannot be closed. Delete the session instead.')
-    if (!draft && chatEmpty(chat.meta, chat.data)) {
+    if ((!draft && chatEmpty(chat.meta, chat.data)) || chatUnsentBranch(chat.meta, chat.data)) {
       await this.deleteChat(chat.id)
       return { deleted: true }
     }
@@ -658,6 +666,8 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    // Its hand-over file, not yet read: a later chat on the same slot would find it.
+    if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()
     this.touch()
     // The one-message items attached to it (uploads, refs) are attached to no chat now.
@@ -706,18 +716,44 @@ export class Session {
 
   // ---- worktree ------------------------------------------------------------
 
+  /**
+   * Puts what the separate copy has checked out, read from HEAD now (no git run), in `worktree.checkedOut`, unset when
+   * it is the session's own branch: at each turn's end, before each message and after each Changes status read. Never
+   * from what a status read saw: a slow one would bring back a branch left since. Saved and shown only when it moved,
+   * without bumping the session. Nothing for a session in the project folder, nor while its branch is being renamed
+   * (it is read again once the rename lands).
+   */
+  syncCheckedOut() {
+    const worktree = this.meta.worktree
+    if (!worktree || this.renaming) return
+    const head = checkedOut(this.meta.cwd)
+    if (!head) return
+    const next = head === worktree.branch ? undefined : head
+    if (next === worktree.checkedOut) return
+    if (next) worktree.checkedOut = next
+    else delete worktree.checkedOut
+    this.changed()
+  }
+
+  /** The generated branch's rename is running: HEAD may already have the new name, `worktree.branch` not yet. */
+  private renaming = false
+
   /** Renames a generated branch after the session title, before the agent first runs. */
   private async nameBranch() {
     const worktree = this.meta.worktree
     if (!worktree?.autoNamed) return
     worktree.autoNamed = false
     if (!getSettings().renameBranches) return this.touch()
+    this.renaming = true
     try {
       const branch = await nameBranch(this.meta.cwd, this.meta.project, worktree, this.meta.title)
       if (branch) worktree.branch = branch
     } catch (err) {
       console.warn('Could not rename the branch:', err instanceof Error ? err.message : err)
+    } finally {
+      this.renaming = false
     }
+    this.syncCheckedOut()
     this.touch()
   }
 
