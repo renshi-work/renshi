@@ -276,6 +276,50 @@ export interface Change {
   persons?: { from: Person | null; to: Person | null }
 }
 
+// ---- the search (the toolbar's lens) ----
+
+/** A passage found: the words Azure DevOps' search matched are `hit`. */
+export type Snippet = { text: string; hit?: boolean }[]
+export interface FoundItem {
+  item: WorkItem
+  /** Where else than its title the words are: the field's name, and the passage. */
+  match?: { field: string; snippet: Snippet }
+}
+export interface FoundItems {
+  items: FoundItem[]
+  /** How many there are in all. */
+  total: number
+  /** The types of every one found, with how many of each. */
+  types: { name: string; count: number }[]
+  /** Where the next page starts, when there is one. */
+  next?: number
+  /** Azure DevOps' search could not answer: titles and descriptions were searched instead. */
+  plain?: boolean
+}
+export interface PullRequest {
+  id: number
+  title: string
+  project: string
+  repo: string
+  status: 'active' | 'draft' | 'completed' | 'abandoned'
+  author: Person | null
+  /** Its branch and the one it merges into, without `refs/heads/`. */
+  branch: string
+  target: string
+  created: string
+  /** Its page in Azure DevOps. */
+  url: string
+}
+export interface WikiPage {
+  title: string
+  /** The pages it is under, `/` between them. */
+  folders: string
+  wiki: string
+  project: string
+  url: string
+  snippet?: Snippet
+}
+
 /** Anything that went wrong with Azure DevOps. `message` is the plain sentence, `said` Azure DevOps' own words. */
 export class AdoError extends Error {
   constructor(
@@ -342,4 +386,8 @@ export interface AdoData {
   /** Between two others in the team's order. */
   rank(item: WorkItem, scope: Scope, between: { previous?: number; next?: number }): Promise<void>
   create(project: string, type: string, title: string, fields: { area?: string; iteration?: string; repro?: string; assignee?: Person }): Promise<number>
+  /** The lens: work items with the words in any field, `types` narrowing them, from `skip` (find.ts). */
+  findItems(text: string, scope: Scope[], types?: string[], skip?: number): Promise<FoundItems>
+  findPullRequests(text: string, scope: Scope[]): Promise<PullRequest[]>
+  findWikiPages(text: string, scope: Scope[]): Promise<WikiPage[]>
 }

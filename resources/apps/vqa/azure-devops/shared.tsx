@@ -4,6 +4,7 @@ import { toast } from '@renshi/ui'
 import { useRefresh, useStored } from '@renshi/app'
 import { asAdoError, attempt, type ItemLinkState } from './parts'
 import { itemPath } from './items'
+import { freeName, viewPath } from './listing'
 import type { useItemSessions } from './sessions'
 import type { AdoError, Person, Scope, View, WorkItem } from './types'
 
@@ -37,6 +38,23 @@ export function useApp(): AppShared {
   const shared = useContext(AppContext)
   if (!shared) throw new Error('useApp outside AdoShell')
   return shared
+}
+
+/** What a new view's page does first: its name typed in its tab, then (`edit`) its filters picked. */
+export interface Created {
+  created?: { edit: boolean; empty: boolean }
+}
+
+/** Makes a view, its name free (`freeName`), and opens it. */
+export function useNewView() {
+  const { views = [], saveView } = useApp()
+  const navigate = useNavigate()
+  return (made: Partial<View>, edit = true) => {
+    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, ...made, name: freeName(views, made.name ?? 'New view'), id: crypto.randomUUID().slice(0, 8), position: views.length }
+    saveView(next)
+    const empty = next.base === 'all' && !Object.values(next.filters).some((v) => v?.length)
+    void navigate(viewPath(next), { replace: true, state: { created: { edit, empty } } satisfies Created })
+  }
 }
 
 /** Opens a work item from a list, which goes along for previous / next. */

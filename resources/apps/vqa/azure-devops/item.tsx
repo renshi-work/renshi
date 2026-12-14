@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 import { ado, picture } from './data'
 import { Discussion } from './discussion'
+import { Finder } from './finder'
 import { InlineText, RichField } from './edit'
 import { Details, useWrite, type Write } from './fields'
 import { itemPath, workItemItem } from './items'
@@ -150,6 +151,7 @@ export function ItemPage() {
           {item && <Crumb item={item} comments={shownComments?.comments} />}
         </div>
         {item && <Actions item={item} comments={shownComments?.comments} />}
+        {!embedded && <Finder />}
       </AppToolbar>
       {item ? (
         <Page

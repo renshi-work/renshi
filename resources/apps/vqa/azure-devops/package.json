@@ -36,7 +36,7 @@
         "label": "Personal access token",
         "service": "Azure DevOps",
         "link": "https://dev.azure.com/_usersSettings/tokens",
-        "description": "Scopes: Work Items (Read & write), Project and Team (Read), Identity (Read), Graph (Read), Code (Read)",
+        "description": "Scopes: Work Items (Read & write), Project and Team (Read), Identity (Read), Graph (Read), Code (Read), Wiki (Read)",
         "hosts": ["https://dev.azure.com", "https://vssps.dev.azure.com", "https://almsearch.dev.azure.com"]
       }
     ]

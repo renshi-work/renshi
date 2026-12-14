@@ -1,5 +1,6 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
+import { finder, fits } from './find'
 import { inSprintOrder, sprintHint } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
@@ -10,6 +11,9 @@ import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemTy
 const client = adoClient(fetch)
 const { get } = client
 const read = workItems(client)
+const find = finder(client, read)
+
+export { fits }
 
 /** A picture attached to a work item or put in its text, as something an <img> can show. Only Azure DevOps' own: it is fetched signed in. */
 export async function picture(url: string): Promise<string> {
@@ -78,18 +82,6 @@ const tree = (project: string, kind: 'area' | 'iteration') =>
       return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
     })
   })
-
-/**
- * Whether every word of `text` starts a word of `said` (a name, an address), in any order and case: "vin" and
- * "vinamra agarwal" fit "AGARWAL Vinamra", "vin" does not fit "Kevin".
- */
-export const fits = (text: string, ...said: string[]) => {
-  const words = said.join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u)
-  return text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .every((typed) => !typed || words.some((w) => w.startsWith(typed)))
-}
 
 /** Every person a list met: a search looks among them too, so it finds at least what the lists showed before. */
 const met = new Map<string, Person>()
@@ -295,5 +287,9 @@ export const ado: AdoData = {
       ...(fields.assignee ? [{ op: 'add' as const, path: '/fields/System.AssignedTo', value: fields.assignee.unique }] : [])
     ]
     return read.create(project, type, ops)
-  }
+  },
+
+  findItems: (text, scope, types, skip) => find.items(text, scope, types, skip),
+  findPullRequests: (text, scope) => find.pullRequests(text, scope),
+  findWikiPages: (text, scope) => find.wikiPages(text, scope)
 }
