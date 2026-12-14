@@ -49,3 +49,26 @@ describe('MarkdownContent: raw HTML', () => {
     expect(html).toContain('badge')
   })
 })
+
+describe('MarkdownContent: an image inside a link', () => {
+  const links = (html: string) => html.match(/<a /g)?.length ?? 0
+
+  it('a linked badge in raw HTML is one link, to its destination', () => {
+    const html = render('<a href="https://a.test"><img src="https://b.test/x.svg" alt="CI"></a>', false, true)
+    expect(links(html)).toBe(1)
+    expect(html).toContain('href="https://a.test"')
+    expect(html).not.toContain('b.test')
+    expect(html).toContain('CI')
+  })
+
+  it('a linked image in Markdown is one link, to its destination', () => {
+    const html = render('[![CI](https://b.test/x.svg)](https://a.test)')
+    expect(links(html)).toBe(1)
+    expect(html).toContain('href="https://a.test"')
+    expect(html).toContain('CI')
+  })
+
+  it('an image outside a link is still a link to it', () => {
+    expect(render('![CI](https://b.test/x.svg)')).toContain('href="https://b.test/x.svg"')
+  })
+})

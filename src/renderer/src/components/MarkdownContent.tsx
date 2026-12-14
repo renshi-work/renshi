@@ -1,4 +1,4 @@
-import { Children, isValidElement, memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ImageIcon } from 'lucide-react'
 import type { Components } from 'react-markdown'
 import Markdown, { defaultUrlTransform } from 'react-markdown'
@@ -22,6 +22,8 @@ import { RAW_HTML_PLUGINS } from '@/lib/markdown-html'
 import { cn } from '@/lib/utils'
 
 const REMARK_PLUGINS = [remarkGfm]
+/** Set inside a link: an image there (a README's badge) is not a second link, nested `<a>`s open both on a click. */
+const InsideLink = createContext(false)
 // The default drops unknown protocols, settings and preview links included.
 const urlTransform = (url: string) => (isSettingsLink(url) || parsePreviewTabLink(url) ? url : defaultUrlTransform(url))
 
@@ -69,7 +71,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         if (preview) return <PreviewLink {...preview}>{children}</PreviewLink>
         return (
           <ChatLink href={href} author="agent" onOpenInApp={open}>
-            {children}
+            <InsideLink.Provider value={true}>{children}</InsideLink.Provider>
           </ChatLink>
         )
       },
@@ -78,15 +80,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         return fence ? <FencedCode {...fence} /> : <pre>{children}</pre>
       },
       ...(!images && {
-        img: ({ src, alt }) => {
-          const href = typeof src === 'string' ? src : undefined
-          return (
-            <ChatLink href={href} author="agent" onOpenInApp={open}>
-              <ImageIcon aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />
-              {alt || href}
-            </ChatLink>
-          )
-        }
+        img: ({ src, alt }) => <ImageLink href={typeof src === 'string' ? src : undefined} alt={alt} onOpenInApp={open} />
       })
     }
   }, [hasApp, images])
@@ -98,6 +92,22 @@ export const MarkdownContent = memo(function MarkdownContent({
     </div>
   )
 })
+
+/** An image not shown: a link to it (its alt text, else its address), or only its words inside another link. */
+function ImageLink({ href, alt, onOpenInApp }: { href?: string; alt?: string; onOpenInApp?: (url: string) => void }) {
+  const label = (
+    <>
+      <ImageIcon aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />
+      {alt || href}
+    </>
+  )
+  if (useContext(InsideLink)) return label
+  return (
+    <ChatLink href={href} author="agent" onOpenInApp={onOpenInApp}>
+      {label}
+    </ChatLink>
+  )
+}
 
 /** A `renshi://preview/…` link: the apps' chip in a session (SessionView gives it), else its words. */
 function PreviewLink({ children, ...link }: { artifactId: string; tab: 'notifications'; children: ReactNode }) {
