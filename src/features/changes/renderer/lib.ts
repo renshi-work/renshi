@@ -1,5 +1,6 @@
 import type { GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
 import { ignore } from '@/lib/report'
+import { worktreeBranch, type Worktree } from '../../../shared/core/sessions'
 
 /** A transcript item as `touchedFiles` reads it (core's `TranscriptItem`; only tool calls count). */
 type ToolCallLike = { kind: string; input?: unknown }
@@ -232,8 +233,8 @@ export function resolveConflictsPrompt(base: string): string {
   return `This branch has merge conflicts with ${base}. Fetch and merge ${base} into this branch, resolve every conflict keeping both sides' intent, make sure it still builds and the tests pass, then commit and push.`
 }
 
-/** The branch git reports for a session's folder ("‹sha› (detached)" on a detached HEAD); the worktree's own until the first status arrives. */
-export function sessionBranch(meta: { worktree?: { branch: string } }, status: GitStatus | null | undefined): string | undefined {
-  if (!status) return meta.worktree?.branch
+/** The branch git reports for a session's folder ("‹sha› (detached)" on a detached HEAD); the one the session last saw checked out until the first status arrives. */
+export function sessionBranch(meta: { worktree?: Worktree }, status: GitStatus | null | undefined): string | undefined {
+  if (!status) return meta.worktree && worktreeBranch(meta.worktree)
   return status.branch ?? (status.head ? `${status.head} (detached)` : undefined)
 }
