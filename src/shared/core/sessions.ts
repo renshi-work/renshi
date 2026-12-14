@@ -10,6 +10,9 @@ import type { BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsag
 import type { BrowserId, ChatId } from './ids'
 import type { AgentProfile } from './profiles'
 import type { PermissionRequest, QueuedMessage, TranscriptItem } from './transcript'
+import type { Worktree } from './worktree'
+
+export { worktreeBranch, type Worktree } from './worktree'
 
 export type SessionStatus = 'idle' | 'running' | 'error'
 
@@ -142,20 +145,6 @@ export interface SessionMeta {
   /** The apps' items in its messages, sent or being written (worked out from its artifacts): apps show the sessions on an item. */
   appItems?: SessionAppItem[]
 }
-
-export interface Worktree {
-  /** The branch Renshi created for the session (renamed after the first message, deleted with the session). */
-  branch: string
-  /** What is checked out in it now, when it is not `branch` (a checkout by the user or the agent): a branch or "<sha> (detached)". */
-  checkedOut?: string
-  /** What the branch was created from, e.g. "origin/main". */
-  base: string
-  /** The branch still has its generated name; it is renamed after the first message. */
-  autoNamed?: boolean
-}
-
-/** The branch a separate copy is on now: what is checked out, else the branch it was created with. */
-export const worktreeBranch = (worktree: Worktree): string => worktree.checkedOut ?? worktree.branch
 
 /** Which environment a session runs against; the name is a snapshot for display. */
 export interface SessionEnvironment {

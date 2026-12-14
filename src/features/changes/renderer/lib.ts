@@ -1,6 +1,6 @@
 import type { GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
 import { ignore } from '@/lib/report'
-import { worktreeBranch, type Worktree } from '../../../shared/core/sessions'
+import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
 
 /** A transcript item as `touchedFiles` reads it (core's `TranscriptItem`; only tool calls count). */
 type ToolCallLike = { kind: string; input?: unknown }

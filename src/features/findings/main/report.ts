@@ -1,6 +1,6 @@
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ChatId } from '../../../shared/core/ids'
-import { worktreeBranch, type Worktree } from '../../../shared/core/sessions'
+import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
 import type { Finding, FindingCounts } from '../shared'
 
 /**
