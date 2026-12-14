@@ -48,6 +48,8 @@ once for the session; `Chat` gives its pickers the chat's state.
 - Activating (`chats.activate`) clears unread in main and leaves the workspace showing what it showed. Keys: ⌃⇥ /
   ⌃⇧⇥ cycle, ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
   `transcript/CLAUDE.md`); the Chat menu lists the chats with Stop agent.
+- While ⌘ / Ctrl is held (`useKeyHints`), the pill ⌃⇥ would show (`neighbourChat`, `nextId`) shows that key at its
+  right edge (after the badge on a compact pill), never changing its width; the pills carry `aria-keyshortcuts`.
 - Drafts live outside React (`drafts` in `chats.ts`, one TipTap document per chat), so opening Settings or another
   session never loses them; `moveDraft` carries one to the chat of a session made again elsewhere.
 - `ApprovalElsewherePill` above the composer: another chat waits on a permission or asks a question ("project /
