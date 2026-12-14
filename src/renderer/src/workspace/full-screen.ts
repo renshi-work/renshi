@@ -14,6 +14,8 @@ export interface FullScreenHold {
   chatId: ChatId
   /** Something the user has not seen happened meanwhile (the agent stopped, a capture, a pill the agent opened). */
   news: boolean
+  /** A capture is going to a new chat (main makes it the active one): that one change of chat is followed, not ended on. */
+  followChat?: boolean
 }
 
 const store = createStore<FullScreenHold | null>(null)
@@ -43,6 +45,21 @@ export function readFullScreen(): FullScreenHold | null {
   return store.get()
 }
 
+/** A capture goes to a new chat, which main makes active: full screen follows that chat instead of ending. */
+export function followNextChat() {
+  const hold = store.get()
+  if (hold && !hold.followChat) store.set({ ...hold, followChat: true })
+}
+
+/** Keeps the hold as `fullScreenAfter` says (null leaves). */
+export function updateFullScreen(view: FullScreenView) {
+  const hold = store.get()
+  if (!hold) return
+  const next = fullScreenAfter(hold, view)
+  if (next === null) set(null)
+  else if (next !== hold) store.set(next)
+}
+
 /** Marks something new while in full screen (the exit button's dot). */
 export function markFullScreenNews() {
   const hold = store.get()
@@ -64,6 +81,18 @@ export interface FullScreenView {
 /** Whatever needs another part of the app ends full screen first: another session, another pill or none, another chat. */
 export function keepsFullScreen(hold: Pick<FullScreenHold, 'sessionId' | 'browserId' | 'chatId'>, view: FullScreenView): boolean {
   return hold.sessionId === view.sessionId && hold.browserId === view.shownBrowser && hold.chatId === view.chatId
+}
+
+/**
+ * The hold after the screen changed: the same one while it keeps (`keepsFullScreen`); following a capture's new chat
+ * (`followChat`), that chat becomes the hold's, marked new; else null (it ends).
+ */
+export function fullScreenAfter(hold: FullScreenHold, view: FullScreenView): FullScreenHold | null {
+  if (keepsFullScreen(hold, view)) return hold
+  if (hold.followChat && hold.sessionId === view.sessionId && hold.browserId === view.shownBrowser) {
+    return { ...hold, chatId: view.chatId, followChat: false, news: true }
+  }
+  return null
 }
 
 export type FullScreenDot = 'waiting' | 'working' | 'new' | null

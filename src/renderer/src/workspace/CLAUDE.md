@@ -24,7 +24,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   leaving write no pref and dispatch nothing to the pills: App hides the sidebar, `SessionView` the bar and the chat
   (mounted; the chat's panel leaves the row's flow, the split untouched), so leaving restores the layout as it was.
 - `keepsFullScreen` ends it when another pill, another chat or no browser shows; leaving the session unmounts it. ⌘B
-  only leaves; a capture stays in its chat (not activated); what the agent opens joins the pills (`agentOpened`'s
+  only leaves; a capture stays in its chat (not activated), and one sent to a new chat is followed (`fullScreenAfter`'s `followChat`: main activates that chat); what the agent opens joins the pills (`agentOpened`'s
   `hold`) without taking the screen.
 - The exit button carries `fullScreenDot` (a waiting chat, the agent at work, `newsAfter`); a waiting chat's
   `ApprovalElsewherePill` sits under the browser's toolbar, its Review leaving for that chat's question. Main mirrors

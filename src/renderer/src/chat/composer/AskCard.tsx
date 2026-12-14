@@ -13,7 +13,7 @@ import { FieldGroup } from '@renshi/design/components/field'
 import { AppKeyFields, useAppKeys, keyRefusedLine, keyWithArticle, keyHostsLine, appsClient } from '../../../../features/apps/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
 import { isPermission, isTextField, permissionKey, pressesOnEnter } from '@/chat/composer/ask-keys'
-import { askFocusAfter, type AskFocus } from './ask-focus'
+import { askFocusAfter, askFocusTake, type AskFocus } from './ask-focus'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { errorMessage } from '@/lib/errors'
@@ -65,12 +65,10 @@ export function AskCard({
   // mounted with does not, and another chat's Review drops a waiting one).
   const asked = useRef<AskFocus>({ key: focusKey, pending: false })
   useEffect(() => {
-    asked.current = askFocusAfter(asked.current, focusKey)
-    if (!asked.current.pending || !active || !request) return
-    const frame = requestAnimationFrame(() => {
-      asked.current = { ...asked.current, pending: false }
-      ref.current?.querySelector<HTMLElement>('[data-ask-default], [data-ask-fields] input')?.focus()
-    })
+    const taken = askFocusTake(askFocusAfter(asked.current, focusKey), { active, request: !!request })
+    asked.current = taken.state
+    if (!taken.focus) return
+    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[data-ask-default], [data-ask-fields] input')?.focus())
     return () => cancelAnimationFrame(frame)
   }, [focusKey, active, request])
   // A permission's keys from outside the card: the transcript, a tool row, nothing focused. Not from a text field (the

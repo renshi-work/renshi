@@ -22,7 +22,7 @@ import { ClosedChatsMenu } from '@/chat/ClosedChatsMenu'
 import { SessionBar } from '@/screens/SessionBar'
 import { WorkspacePanel } from '@/workspace/WorkspacePanel'
 import { launcherGap, tabPill, useWorkspacePills } from '@/workspace/pills'
-import { leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
@@ -225,10 +225,18 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
       return !!state && chatEmpty(c, state)
     })
     if (empty && !capture) return activate(empty.id)
-    if (full && !empty) return setAddNotice(limitNotice)
+    // In the browser's full screen the notice would sit in the hidden chat pane: it ends first.
+    if (full && !empty) {
+      leaveFullScreen()
+      return setAddNotice(limitNotice)
+    }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
     const model = startingModel(settings, providers)
+    // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
+    // instead of ending (it shows when the user leaves).
+    const inFullScreen = !!capture && !!readFullScreen()
+    if (inFullScreen && empty?.id !== chat.id) followNextChat()
     void chatsClient
       .create(meta.id, {
         provider: model.provider,
@@ -240,8 +248,11 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         profile: lastProjectProfile([meta, ...sessions.filter((s) => s.id !== meta.id)], meta.project, settings),
         captures: capture ? [capture.id] : undefined
       })
-      .then(({ meta: created }) => setFocusChat(created.id))
-      .catch((err: unknown) => setAddNotice(errorMessage(err)))
+      .then(({ meta: created }) => !inFullScreen && setFocusChat(created.id))
+      .catch((err: unknown) => {
+        if (inFullScreen) leaveFullScreen()
+        setAddNotice(errorMessage(err))
+      })
   })
   /** New chat from here, Edit: the chat it made is shown with the caret in its composer; at 6 open chats, New chat says why not. */
   const branchChat = useStableCallback((run: () => Promise<ChatMeta>) => {

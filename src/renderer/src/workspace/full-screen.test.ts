@@ -3,6 +3,8 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import {
   enterFullScreen,
   fullScreenDot,
+  followNextChat,
+  fullScreenAfter,
   keepsFullScreen,
   leaveFullScreen,
   markFullScreenNews,
@@ -28,6 +30,23 @@ describe('keepsFullScreen', () => {
     // Another pill, the workspace hidden or the browser gone: no browser on screen.
     expect(keepsFullScreen(hold, { sessionId: 's1', shownBrowser: null, chatId: c1 })).toBe(false)
     expect(keepsFullScreen(hold, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toBe(false)
+  })
+})
+
+describe('fullScreenAfter', () => {
+  const held = { ...hold, news: false }
+  it('keeps the same hold while nothing changed', () => {
+    expect(fullScreenAfter(held, { sessionId: 's1', shownBrowser: b1, chatId: c1 })).toBe(held)
+  })
+  it("ends on another chat, unless it follows a capture's new chat, which becomes its chat, marked new", () => {
+    expect(fullScreenAfter(held, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toBeNull()
+    const following = { ...held, followChat: true }
+    expect(fullScreenAfter(following, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toEqual({ ...held, chatId: c2, news: true, followChat: false })
+  })
+  it('following a chat still ends on another browser or session', () => {
+    const following = { ...held, followChat: true }
+    expect(fullScreenAfter(following, { sessionId: 's1', shownBrowser: null, chatId: c2 })).toBeNull()
+    expect(fullScreenAfter(following, { sessionId: 's2', shownBrowser: b1, chatId: c2 })).toBeNull()
   })
 })
 
@@ -62,6 +81,8 @@ describe('the store', () => {
     expect(readFullScreen()).toEqual({ ...hold, news: false })
     markFullScreenNews()
     expect(readFullScreen()?.news).toBe(true)
+    followNextChat()
+    expect(readFullScreen()?.followChat).toBe(true)
     leaveFullScreen()
     leaveFullScreen()
     expect(readFullScreen()).toBeNull()

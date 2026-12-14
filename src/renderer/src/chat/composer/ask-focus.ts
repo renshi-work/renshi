@@ -14,3 +14,12 @@ export function askFocusAfter(state: AskFocus, key: number): AskFocus {
   if (key === state.key) return state
   return { key, pending: key !== 0 }
 }
+
+/**
+ * The chat is looked at: a waiting ask is used once its chat is shown, and dropped there when no question waits (it
+ * was answered or withdrawn meanwhile), so a later question never takes the keyboard on its own.
+ */
+export function askFocusTake(state: AskFocus, { active, request }: { active: boolean; request: boolean }): { state: AskFocus; focus: boolean } {
+  if (!state.pending || !active) return { state, focus: false }
+  return { state: { ...state, pending: false }, focus: request }
+}

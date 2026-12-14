@@ -74,11 +74,11 @@ import { projectName } from '@/lib/sessions'
 import {
   enterFullScreen,
   fullScreenDot,
-  keepsFullScreen,
   leaveFullScreen,
   markFullScreenNews,
   newsAfter,
   readFullScreen,
+  updateFullScreen,
   useFullScreen,
   type FullScreenWatch
 } from '@/workspace/full-screen'
@@ -213,8 +213,7 @@ function OpenWorkspacePanel({
   const fullScreen = useFullScreen(meta.id)
   const fullScreenBrowser = !pills.hidden && shownBrowser ? shownBrowser.id : null
   useEffect(() => {
-    const hold = readFullScreen()
-    if (hold && !keepsFullScreen(hold, { sessionId: meta.id, shownBrowser: fullScreenBrowser, chatId: chat.id })) leaveFullScreen()
+    updateFullScreen({ sessionId: meta.id, shownBrowser: fullScreenBrowser, chatId: chat.id })
   }, [meta.id, fullScreenBrowser, chat.id, fullScreen])
   useEffect(() => () => leaveFullScreen(), [])
   const shownTab = target?.kind === 'tab' ? target.tab : null
