@@ -5,10 +5,15 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../co
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../core/transcript'
 import { defineContract } from '../ipc-contract'
 
+/** Where a sent message comes from, carried by the `message_sent` event: the message box (and its queue), a session's
+ *  first message, a branch status button's prompt, or an app shared from the publish or include dialog. */
+export const MESSAGE_SOURCES = ['composer', 'session_start', 'branch_action', 'app_share'] as const
+export type MessageSource = (typeof MESSAGE_SOURCES)[number]
+
 /** A session's chats: their messages, settings, tabs and queue: `window.api.chats`. Chat ids are unique across sessions. */
 export interface ChatsCalls {
   /** A string is one text part (the browser's Reply); attached items not in the parts go after them. */
-  send(chatId: ChatId, message: string | MessagePart[]): Promise<void>
+  send(chatId: ChatId, message: string | MessagePart[], source?: MessageSource): Promise<void>
   interrupt(chatId: ChatId): Promise<void>
   /** Changes a chat's agent, model or permissions; the next message restarts its agent with them. */
   configure(chatId: ChatId, options: ChatOptionsPatch): Promise<void>

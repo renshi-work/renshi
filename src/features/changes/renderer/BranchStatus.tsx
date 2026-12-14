@@ -72,7 +72,7 @@ export function BranchStatus({
   // Local work hides the pull request's own state: an open one says so before it.
   const openAside = pr?.state === 'OPEN' && (state.action === 'commit' || state.action === 'push')
 
-  const ask = (prompt: string) => act(() => chatsClient.send(chatId, prompt))
+  const ask = (prompt: string) => act(() => chatsClient.send(chatId, prompt, 'branch_action'))
 
   const action = (() => {
     switch (state.action) {

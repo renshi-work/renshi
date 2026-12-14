@@ -19,6 +19,8 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
   the list. `agent_turn_ended` carries agent, model, effort, permissions, profile, connection, outcome, duration, tool
   calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
+- `message_sent` is counted once main accepts the send and carries its `source` (`MessageSource`: composer,
+  session_start, branch_action, app_share); events with none (older versions) are reported as "unknown".
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
   `custom` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`

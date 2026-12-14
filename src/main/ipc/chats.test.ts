@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { MessageSource } from '../../shared/contracts/chats'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, NewChatOptions } from '../../shared/core/sessions'
 import { chatsHandlers, type ChatHandle, type ChatsHandlersDeps, type ChatsManager } from './chats'
@@ -70,19 +71,36 @@ function handlersWith(patch: Partial<ChatsHandlersDeps<FakeChat>> = {}) {
 }
 
 describe('chatsHandlers', () => {
-  it('sends parts as they are and a string as one text part, counting each message', async () => {
+  it('sends parts as they are and a string as one text part, counting each message with its source', async () => {
     const { handlers, deps, chat } = handlersWith()
-    await handlers.send(A, 'Looks good')
-    await handlers.send(A, [{ text: 'See ' }, { artifactId: 'x1' }])
+    await handlers.send(A, 'Looks good', 'branch_action')
+    await handlers.send(A, [{ text: 'See ' }, { artifactId: 'x1' }], 'composer')
     expect(vi.mocked(chat(A).send).mock.calls).toEqual([[[{ text: 'Looks good' }]], [[{ text: 'See ' }, { artifactId: 'x1' }]]])
-    expect(vi.mocked(deps.track).mock.calls).toEqual([['message_sent'], ['message_sent']])
+    expect(vi.mocked(deps.track).mock.calls).toEqual([
+      ['message_sent', { source: 'branch_action' }],
+      ['message_sent', { source: 'composer' }]
+    ])
   })
 
-  it('refuses a message while the session changes its environment or branch', () => {
-    const { handlers, owner, chat } = handlersWith()
+  it('counts a message with no source, or one outside the list, without a source', async () => {
+    const { handlers, deps } = handlersWith()
+    await handlers.send(A, 'Hi')
+    await handlers.send(A, 'Hi', 'https://example.com' as MessageSource)
+    expect(vi.mocked(deps.track).mock.calls).toEqual([['message_sent', undefined], ['message_sent', undefined]])
+  })
+
+  it('refuses a message while the session changes its environment or branch, counting nothing', () => {
+    const { handlers, deps, owner, chat } = handlersWith()
     owner.placeChanging = true
-    expect(() => handlers.send(A, 'Hi')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
+    expect(() => handlers.send(A, 'Hi', 'composer')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
+    expect(deps.track).not.toHaveBeenCalled()
+  })
+
+  it('counts nothing for a message to a closed chat', () => {
+    const { handlers, deps } = handlersWith()
+    expect(() => handlers.send('s1-c9' as ChatId, 'Hi', 'composer')).toThrow('That chat is closed or no longer exists.')
+    expect(deps.track).not.toHaveBeenCalled()
   })
 
   it('counts a profile change only when the chat switched profiles', async () => {

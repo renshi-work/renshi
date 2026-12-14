@@ -1,4 +1,4 @@
-import type { ChatsCalls } from '../../shared/contracts/chats'
+import { MESSAGE_SOURCES, type ChatsCalls } from '../../shared/contracts/chats'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
@@ -65,10 +65,11 @@ export interface ChatsHandlersDeps<C extends ChatHandle> {
 export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>): Handlers<ChatsCalls> {
   const chat = (id: ChatId) => deps.manager().chat(id)
   return {
-    send(chatId, message) {
-      deps.track('message_sent')
+    send(chatId, message, source) {
       const target = chat(chatId)
       if (deps.manager().chatSession(chatId).placeChanging) throw new Error('The session is still changing its environment or branch. Send again in a moment.')
+      // Counted once accepted; a source outside the list (it comes from the renderer) is left out, like older versions.
+      deps.track('message_sent', source && MESSAGE_SOURCES.includes(source) ? { source } : undefined)
       return target.send(typeof message === 'string' ? [{ text: message }] : message)
     },
     interrupt: (chatId) => chat(chatId).interrupt(),

@@ -662,7 +662,7 @@ function ChatView({
     try {
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
-      await chatsClient.send(chat.id, parts)
+      await chatsClient.send(chat.id, parts, 'composer')
     } catch (err) {
       setError(errorMessage(err))
       resetDraft(editor, doc)
