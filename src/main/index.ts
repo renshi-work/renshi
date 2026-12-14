@@ -1,5 +1,5 @@
-// First: moves the pre-rename data folder before anything opens userData.
-import { launchBlocked, quitIfLegacyAppOpen } from './shell/app-identity'
+// First: a second instance exits, then the pre-rename data folder moves before anything opens userData.
+import { launchBlocked, primaryInstance, quitIfLegacyAppOpen } from './shell/app-identity'
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
@@ -74,8 +74,8 @@ import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
 
-// The earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
-if (!launchBlocked()) initTelemetry()
+// A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
+if (primaryInstance && !launchBlocked()) initTelemetry()
 
 /** What a data file is, in the launch dialog and the crash reports (never its path: a chat's file is named by its id). */
 function dataFileKind(file: string): string {
@@ -677,9 +677,7 @@ function registerIpc() {
   )
 }
 
-// Windows and Linux start a second process on a second launch (macOS reuses the running app):
-// keep one, and bring its window forward instead.
-if (!isMac && !app.requestSingleInstanceLock()) app.quit()
+// A second launch on Windows or Linux exited in shell/app-identity.ts: the running one brings its window forward.
 app.on('second-instance', () => {
   const win = BrowserWindow.getAllWindows()[0]
   if (!win) return
@@ -690,7 +688,7 @@ app.on('second-instance', () => {
 if (isWindows) app.setAppUserModelId('work.renshi.app')
 
 app.whenReady().then(async () => {
-  if (quitIfLegacyAppOpen()) return
+  if (!primaryInstance || quitIfLegacyAppOpen()) return
   setHistoryRoot(join(app.getPath('userData'), 'browser-history'))
   void adoptUserPath()
   // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.
