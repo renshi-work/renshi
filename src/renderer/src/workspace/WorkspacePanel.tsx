@@ -11,7 +11,7 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { useSentUploads } from '../../../features/uploads/renderer'
-import { isCapture } from '../../../features/captures/shared'
+import { isCapture, isRecording } from '../../../features/captures/shared'
 import { isDownload } from '../../../features/downloads/shared'
 import { isTestBatch } from '../../../features/tests/shared'
 import { isUnread } from '../../../features/agent-artifacts/renderer'
@@ -59,6 +59,7 @@ import {
   newAgentItems,
   pillTarget,
   readPills,
+  recordingsRose,
   seenCountsPatch,
   tabPill,
   countedTabDot,
@@ -271,12 +272,10 @@ function OpenWorkspacePanel({
   }
   // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: its new dot
   // says where it went. The first count seen of a session is not new.
-  const recordings = artifacts.filter((a) => a.kind === 'recording').length
+  const recordings = artifacts.filter(isRecording).length
   const recordingsSeen = useRef(new Map<string, number>())
   useEffect(() => {
-    const before = recordingsSeen.current.get(meta.id)
-    recordingsSeen.current.set(meta.id, recordings)
-    if (before !== undefined && recordings > before) dispatch({ type: 'add', key: tabPill('captures') })
+    if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
   }, [dispatch, meta.id, recordings])
   const countsKey = JSON.stringify(counted)
   // What the user saw: the counts on the first look, the shown tab's while on screen.

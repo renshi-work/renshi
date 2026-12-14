@@ -3,7 +3,7 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Annotation, ElementPick, FullPageCapture, Recording, Screenshot, ScreenshotFrame, ScreenshotSave } from './types'
 
 export type * from './types'
-export { annotationSharedKind, captureTitle, isCapture, recordingSharedKind, screenshotSharedKind } from './kind'
+export { annotationSharedKind, captureTitle, isCapture, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
 
 /**
  * A recording's video at stop: `ext` (mp4 or webm) of the chunks the renderer streamed with `recordingChunk`, or, from

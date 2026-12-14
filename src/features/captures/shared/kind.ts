@@ -41,6 +41,7 @@ export const screenshotSharedKind: SharedKind<Screenshot> = {
 }
 
 /** Captured by the user in the browser: what the Captures tab lists (test batches, downloads and uploads have their own tabs). */
+export const isRecording = (a: { kind: string }): a is Recording => a.kind === 'recording'
 export const isCapture = (a: { kind: string }): a is Capture => a.kind === 'recording' || a.kind === 'annotation' || a.kind === 'screenshot'
 
 /** Its name on its pill, its chip, its row and in the message the agent reads (the kind's `title`). */

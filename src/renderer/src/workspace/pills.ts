@@ -193,6 +193,16 @@ export function seenCountsPatch(
   return Object.keys(patch).length ? patch : null
 }
 
+/**
+ * Whether a session's recordings rose since last looked at (a recording saved: the Captures pill is added): `seen`
+ * holds each session's last count, the first one of a session not new. Records `count`.
+ */
+export function recordingsRose(seen: Map<string, number>, sessionId: string, count: number): boolean {
+  const before = seen.get(sessionId)
+  seen.set(sessionId, count)
+  return before !== undefined && count > before
+}
+
 /** A tab pill's dot: something runs there, or it got something while not on screen. */
 export type TabDot = 'working' | 'new' | null
 

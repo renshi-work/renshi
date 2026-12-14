@@ -15,6 +15,7 @@ import {
   pillTarget,
   pillsReducer,
   readPills,
+  recordingsRose,
   subscribePills,
   type PillDot,
   type PillKey,
@@ -194,6 +195,28 @@ describe('add (a saved recording puts Captures in the bar)', () => {
     const dot = countedTabDot({ working: false, count: 2, seen: s.seenCounts.captures, onScreen: false })
     expect(dot).toBe('new')
     expect(workspaceDot(s, (k) => (k === 'tab:captures' ? dot : null))).toBe('new')
+  })
+})
+
+describe('recordingsRose (when a saved recording adds the Captures pill)', () => {
+  it('adds nothing on the first sight of a session', () => {
+    expect(recordingsRose(new Map(), 's1', 3)).toBe(false)
+  })
+
+  it('adds on a rise, not on a fall or the same count', () => {
+    const seen = new Map<string, number>()
+    recordingsRose(seen, 's1', 1)
+    expect(recordingsRose(seen, 's1', 2)).toBe(true)
+    expect(recordingsRose(seen, 's1', 2)).toBe(false)
+    expect(recordingsRose(seen, 's1', 1)).toBe(false)
+  })
+
+  it('adds nothing when switching to another session and back', () => {
+    const seen = new Map<string, number>()
+    recordingsRose(seen, 's1', 2)
+    expect(recordingsRose(seen, 's2', 5)).toBe(false)
+    expect(recordingsRose(seen, 's1', 2)).toBe(false)
+    expect(recordingsRose(seen, 's2', 5)).toBe(false)
   })
 })
 
