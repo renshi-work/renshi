@@ -20,6 +20,21 @@ const REFUSED = 'Azure DevOps no longer accepts this token'
 export const NOT_CONNECTED = 'Azure DevOps is not connected yet'
 const UNREACHABLE = 'Could not reach Azure DevOps'
 export const NO_ORG = 'No such organization in Azure DevOps'
+/** What the Organization field should hold: Renshi puts it in the address as typed, so a whole address there finds nothing. */
+export const ORG_HINT = 'Type only its name, the part after dev.azure.com/'
+/** Refused, and the organization could not be told apart from one that does not exist: either may be wrong. */
+export const UNSURE = 'Azure DevOps did not let this token into this organization: check the organization name, then the token'
+
+/**
+ * The organization's name in an address of it: `https://dev.azure.com/acme/…`, or an older organization's
+ * `https://acme.visualstudio.com/`. '' for any other address.
+ */
+export function orgOf(address: string): string {
+  const url = URL.parse(address)
+  if (!url) return ''
+  if (url.hostname.toLowerCase() === 'dev.azure.com') return decodeURIComponent(url.pathname.split('/').filter(Boolean)[0] ?? '')
+  return /^([\w-]+)\.visualstudio\.com$/i.exec(url.hostname)?.[1] ?? ''
+}
 
 /** A name, an id or a path in an address. It also keeps `{{…}}` in other people's text from being filled in by Renshi. */
 export const enc = encodeURIComponent
@@ -82,18 +97,38 @@ export function adoClient(fetch: Fetch) {
     return { body: await answer(res), next: res.headers.get('x-ms-continuationtoken') ?? undefined }
   }
 
+  /**
+   * Whether the organization exists, asked without the token: Azure DevOps answers its public `resourceAreas` for one
+   * that does, 404 for a name it does not know, 400 for an address typed as the name. Undefined when it says neither.
+   */
+  async function orgExists(): Promise<boolean | undefined> {
+    const res = await fetch(`${ORG}/_apis/resourceAreas`, { headers: { Accept: 'application/json' } }).catch(() => null)
+    return res?.ok ? true : res?.status === 404 || res?.status === 400 ? false : undefined
+  }
+
   /** Whose token it is, and the organization's own name. */
   async function signIn(): Promise<Me> {
-    const data = await call('/_apis/connectionData', { version: null })
+    const data = await call('/_apis/connectionData', { version: null }).catch(async (err: unknown) => {
+      // Azure DevOps may refuse an organization it does not have as it refuses a token: asked again without the token.
+      if (!(err instanceof AdoError) || (err.kind !== 'auth' && err.kind !== 'refused') || err.message === NOT_CONNECTED) throw err
+      const exists = await orgExists()
+      if (exists === false) throw new AdoError('missing', NO_ORG, err.said)
+      throw exists ? err : new AdoError('auth', UNSURE, err.said)
+    })
     const user = data?.authenticatedUser
     const unique = user?.properties?.Account?.$value
     // A token Azure DevOps does not know of answers as for a stranger.
     if (!user?.id || /^0{8}-/.test(user.id) || !unique) throw new AdoError('auth', REFUSED)
-    const mappings: any[] = data.locationServiceData?.accessMappings ?? []
-    const point = (mappings.find((m) => m.moniker === data.locationServiceData?.defaultAccessMappingMoniker) ?? mappings[0])?.accessPoint
-    const org = point ? (URL.parse(point)?.pathname.split('/').filter(Boolean)[0] ?? '') : ''
-    return { id: user.id, name: user.customDisplayName || user.providerDisplayName || unique, unique, org: decodeURIComponent(org) }
+    // The default address first: an older organization's is acme.visualstudio.com, its dev.azure.com/acme another one.
+    const location = data.locationServiceData ?? {}
+    const mappings: any[] = location.accessMappings ?? []
+    const points = [...mappings.filter((m) => m.moniker === location.defaultAccessMappingMoniker), ...mappings].map((m) => String(m?.accessPoint ?? ''))
+    const org = points.map(orgOf).find(Boolean) || (await projectOrg())
+    return { id: user.id, name: user.customDisplayName || user.providerDisplayName || unique, unique, org }
   }
+
+  /** The organization's name as the address of one of its projects says it, when the sign-in's addresses did not. */
+  const projectOrg = async () => orgOf(String((await call('/_apis/projects?$top=1').catch(() => null))?.value?.[0]?.url ?? ''))
 
   let signedIn: { at: number; as: Promise<Me> } | undefined
   function connection(again = false) {

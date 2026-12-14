@@ -4,29 +4,27 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   toast
 } from '@renshi/ui'
 import { attachToChat, openUrl, startSession, useChatOnScreen } from '@renshi/app'
-import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, RotateCwIcon, Undo2Icon, UserIcon, UserXIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
 import { sprintLeft } from './listing'
 import { sayRefused } from './parts'
 import { useApp } from './shared'
-import { remember, UNDO_KEY, undoLast, useUndoable } from './undo'
 import { StateItems, useLoaded, useSetState, useStates } from './states'
 import type { ItemDetail, Planning, Sprint, WorkItem } from './types'
+import { ContextMenuShortcut, DropdownMenuShortcut } from './ui'
 
 /** What a list that ranks its work items (the backlog) does with Move to sprint, Move to top and Move to bottom. */
 export interface Ranked {
@@ -78,7 +76,6 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
   const urlOf = useItemUrl()
   const states = useStates(item)
   const setState = useSetState()
-  const undoable = useUndoable(item.id)
   const team = scope.find((s) => s.project === item.project)
   const planning = useLoaded(() => ado.planning(team!), `${team?.project}:${team?.team}`, !!team)?.value
   // From the work item's page it carries all the page has.
@@ -88,22 +85,11 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
   const assign = (to: WorkItem['assignee']) => {
     const was = item.assignee
     patch(item.id, { assignee: to })
-    ado.assign(item, to).then(
-      () =>
-        remember({
-          item: item.id,
-          label: to ? 'assign' : 'unassign',
-          undo: async () => {
-            patch(item.id, { assignee: was })
-            await ado.assign(item, was)
-          }
-        }),
-      (error: unknown) => {
-        patch(item.id, { assignee: was })
-        const said = sayRefused(error)
-        toast.error(said.message, { description: said.description })
-      }
-    )
+    ado.assign(item, to).catch((error: unknown) => {
+      patch(item.id, { assignee: was })
+      const said = sayRefused(error)
+      toast.error(said.message, { description: said.description })
+    })
   }
 
   const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => toast.error('Could not copy'))
@@ -158,13 +144,6 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
           </K.Item>
         </>
       )}
-      {undoable && (
-        <K.Item onSelect={undoLast}>
-          <Undo2Icon />
-          <span className="truncate">Undo {undoable.label}</span>
-          <K.Shortcut>{UNDO_KEY}</K.Shortcut>
-        </K.Item>
-      )}
       <K.Separator />
       <K.Item onSelect={() => copy(`#${item.id}`)}>
         <CopyIcon />
@@ -191,22 +170,11 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
     if (path === item.iteration) return
     const was = item.iteration
     patch(item.id, { iteration: path })
-    ado.toSprint(item, plan, to).then(
-      () =>
-        remember({
-          item: item.id,
-          label: `move to ${to?.name ?? 'the backlog'}`,
-          undo: async () => {
-            patch(item.id, { iteration: was })
-            await ado.toSprint({ ...item, iteration: path }, { ...plan, backlog: was }, null)
-          }
-        }),
-      (error: unknown) => {
-        patch(item.id, { iteration: was })
-        const said = sayRefused(error)
-        toast.error(`Azure DevOps refused to move #${item.id} to ${to?.name ?? 'the backlog'}.`, { description: said.description })
-      }
-    )
+    ado.toSprint(item, plan, to).catch((error: unknown) => {
+      patch(item.id, { iteration: was })
+      const said = sayRefused(error)
+      toast.error(`Azure DevOps refused to move #${item.id} to ${to?.name ?? 'the backlog'}.`, { description: said.description })
+    })
   }
 }
 

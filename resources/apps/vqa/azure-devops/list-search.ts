@@ -13,7 +13,7 @@ const PAUSE = 250
 const answers = new Map<string, Found<unknown>>()
 
 /** What a picker needs of a searched list (`Picker`'s `search`, `MoreRow`). */
-export interface Search {
+export interface ListSearch {
   text: string
   setText: (text: string) => void
   /** Azure DevOps' answer to what is on screen is on its way. */
@@ -30,7 +30,7 @@ export interface Search {
  * `key` names the list (`load`'s answers depend on nothing else). `lazy`: nothing is asked before `open()`. `typed`:
  * false for a short list, loaded once and searched by the picker itself.
  */
-export function useSearch<T>(key: string, load: (ask: ChoiceAsk) => Promise<Found<T>>, { lazy = false, typed = true } = {}) {
+export function useListSearch<T>(key: string, load: (ask: ChoiceAsk) => Promise<Found<T>>, { lazy = false, typed = true } = {}) {
   const [text, setText] = useState('')
   const [asked, setAsked] = useState('')
   const [all, setAll] = useState(false)
@@ -68,7 +68,7 @@ export function useSearch<T>(key: string, load: (ask: ChoiceAsk) => Promise<Foun
   const found = answer ?? (last.current?.key === key ? last.current.found : undefined)
   const error = failed[id]
 
-  const search: Search = {
+  const search: ListSearch = {
     text,
     setText: (t) => {
       setText(t)

@@ -3,7 +3,10 @@ import { PluginKey } from '@tiptap/pm/state'
 import { Suggestion, type SuggestionProps } from '@tiptap/suggestion'
 import { ignore } from '@/lib/report'
 
-/** Someone (or something) "@" can mention, as its owner's search found them. */
+/**
+ * Someone (or something) "@" can mention, as its owner's search found them. `@renshi/app-sdk`'s `RichTextMention` has the
+ * same shape on purpose: core does not import the SDK, and the kit's RichTextEditor passes an app's straight through.
+ */
 export interface MentionOption {
   id: string
   label: string
@@ -24,7 +27,10 @@ export interface NoteMentions {
 /** The "@" menu's state: the suggestion's, with why the last search failed. */
 export type MentionMenuProps = SuggestionProps<MentionOption, MentionOption> & { failed?: string }
 
-/** A value the editor's extensions read at each use, set again by its owner after each render. */
+/**
+ * A value the editor's extensions read at each use, set again by its owner after each render. Not a ref: an extension
+ * is configured during render, where React's rules forbid handing it a function that reads one.
+ */
 export function createLatest<T>(value: T) {
   let current = value
   return {

@@ -1,7 +1,7 @@
 import { fetch, notifications, sessions, sqlite } from '@renshi/server'
 import { desc, eq, notInArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { adoClient, NO_ORG } from './client'
+import { adoClient, NO_ORG, ORG_HINT, UNSURE } from './client'
 import { newsCheck } from './news'
 import type { NameStyle } from './names'
 import { ownNames } from './people'
@@ -64,11 +64,12 @@ export const onSession = (item: { id?: string; key?: string }, session: { id: st
 export async function checkKeys() {
   try {
     const me = await adoClient(fetch).me()
-    return { ok: true, account: `dev.azure.com/${me.org}`, user: me.name }
+    return { ok: true, ...(me.org && { account: `dev.azure.com/${me.org}` }), user: me.name }
   } catch (err) {
-    if (err instanceof AdoError && err.kind === 'auth') return { ok: false }
-    // The address answers, but no organization is there.
-    if (err instanceof AdoError && err.kind === 'missing') return { ok: false, key: 'ADO_ORG', line: `${NO_ORG}.` }
+    // Refused, and the organization may not exist either: said under the token, naming both.
+    if (err instanceof AdoError && err.kind === 'auth') return err.message === UNSURE ? { ok: false, line: `${UNSURE}.` } : { ok: false }
+    // No organization by that name: often a whole address pasted in, which Renshi puts in the address as it is.
+    if (err instanceof AdoError && err.kind === 'missing') return { ok: false, key: 'ADO_ORG', line: `${NO_ORG}. ${ORG_HINT}.` }
     throw err
   }
 }

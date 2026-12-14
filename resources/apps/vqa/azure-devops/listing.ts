@@ -133,8 +133,12 @@ export interface ItemGroup {
   person?: Person | null
 }
 
-/** How far a row of a hierarchy is from the left, by its depth. */
-export const indent = (depth: number) => `${0.75 + depth * 1.75}rem`
+/**
+ * How far a row of a hierarchy is from the left, by its depth: 1.75rem a level, deeper ones as far as the eighth. Whole
+ * class names, so the app's CSS has them.
+ */
+const INDENTS = ['ps-3', 'ps-10', 'ps-17', 'ps-24', 'ps-31', 'ps-38', 'ps-45', 'ps-52']
+export const indent = (depth: number) => INDENTS[Math.min(Math.max(depth, 0), INDENTS.length - 1)]
 
 /** A line of a hierarchy: a work item of the list, or (no `item`) a parent the list lacks, heading what is under it. */
 export interface TreeRow {
@@ -265,9 +269,9 @@ export const COLUMNS: { category: State['category']; name: string }[] = [
   { category: 'Completed', name: 'Completed' }
 ]
 
-/** A key press the page's shortcuts may take: not typed in a field, no menu or dialog open, no modifier. */
-export function shortcutKey(e: KeyboardEvent): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey) return false
+/** A key press the page's shortcuts may take: not typed in a field, no menu or dialog open, no modifier (⌥ when `alt`). */
+export function shortcutKey(e: KeyboardEvent, { alt = false } = {}): boolean {
+  if (e.metaKey || e.ctrlKey || (e.altKey && !alt)) return false
   const t = e.target as HTMLElement | null
   if (t?.closest(`input, textarea, select, [contenteditable="true"]${e.key === 'Enter' ? ', button, [role="button"]' : ''}`)) return false
   return !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')

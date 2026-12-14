@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { Button, cn, Spinner, toast } from '@renshi/ui'
+import { cn, Spinner, toast } from '@renshi/ui'
 import { useEmbedded, useStored } from '@renshi/app'
 import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
@@ -8,6 +8,7 @@ import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './pa
 import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
 import { useApp, useOpenItem } from './shared'
 import type { Column, Grouping, Page, Query, WorkItem } from './types'
+import { Button } from './ui'
 
 /** A part of a list: a state, a sprint, what was opened lately. */
 export interface Section {
@@ -91,7 +92,7 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
 function UnreadRow({ id, depth, fold }: { id: number; depth: number; fold: RowFold }) {
   const focused = useApp().focus === id
   return (
-    <div data-item={id} aria-current={focused || undefined} className={cn('flex min-h-9 shrink-0 items-center gap-2 border-b border-border/60 py-1 pr-3 text-muted-foreground', focused && 'bg-muted/50')} style={{ paddingInlineStart: indent(depth) }}>
+    <div data-item={id} aria-current={focused || undefined} className={cn('flex min-h-9 shrink-0 items-center gap-2 border-b border-border/60 py-1 pr-3 text-muted-foreground', indent(depth), focused && 'bg-muted/50')}>
       {fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={`work item ${id}`} /> : <FoldSpace />}
       <span className="size-4 shrink-0" />
       <span className="w-14 shrink-0 truncate font-mono tabular-nums">{id}</span>
@@ -361,7 +362,7 @@ export function LoadMore({ load }: { load: () => Promise<void> }) {
     setBusy(false)
   }
   return (
-    <Button size="sm" variant="outline" disabled={busy} className="text-sm" onClick={() => void more()}>
+    <Button size="sm" variant="outline" disabled={busy} onClick={() => void more()}>
       {busy && <Spinner data-icon="inline-start" />}
       Load more
     </Button>

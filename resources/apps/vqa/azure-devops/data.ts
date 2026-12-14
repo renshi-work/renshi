@@ -1,17 +1,17 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
-import { finder, fits } from './find'
+import { fits, toolbarSearch } from './toolbar-search-queries'
 import { inSprintOrder, sprintHint } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
-import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
+import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type PathKind, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
 
 /** Everything the pages ask Azure DevOps. */
 
 const client = adoClient(fetch)
 const { get } = client
 const read = workItems(client)
-const find = finder(client, read)
+const search = toolbarSearch(client, read)
 
 export { fits }
 
@@ -73,9 +73,9 @@ const nodes = (node: any): Node[] =>
  * under its parent; iterations in the order one is picked (`inSprintOrder`), a sprint by its name and dates, one
  * without dates (a year, a quarter) by its whole path.
  */
-const tree = (project: string, kind: 'area' | 'iteration') =>
+const tree = (project: string, kind: PathKind) =>
   read.memo(`${kind}s:${project}`, 5, async (): Promise<Choice[]> => {
-    const all = nodes(await get(`/${enc(project)}/_apis/wit/classificationnodes/${kind === 'area' ? 'Areas' : 'Iterations'}?$depth=6`))
+    const all = nodes(await read.classification(project, kind))
     if (kind === 'iteration') return inSprintOrder(all).map((n) => ({ value: n.path, ...(n.start && n.end ? { label: n.path.split('\\').at(-1)!, hint: sprintHint(n) } : { label: n.path }) }))
     return all.map(({ path }) => {
       const parts = path.split('\\')
@@ -289,7 +289,7 @@ export const ado: AdoData = {
     return read.create(project, type, ops)
   },
 
-  findItems: (text, scope, types, skip) => find.items(text, scope, types, skip),
-  findPullRequests: (text, scope) => find.pullRequests(text, scope),
-  findWikiPages: (text, scope) => find.wikiPages(text, scope)
+  findItems: (text, scope, types, skip) => search.items(text, scope, types, skip),
+  findPullRequests: (text, scope) => search.pullRequests(text, scope),
+  findWikiPages: (text, scope) => search.wikiPages(text, scope)
 }

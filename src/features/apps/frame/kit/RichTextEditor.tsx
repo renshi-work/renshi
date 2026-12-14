@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { RichTextEditorProps } from '@renshi/app-sdk'
 import { Skeleton } from '@renshi/design/components/skeleton'
 import { ignore } from '@/lib/report'
@@ -16,7 +16,7 @@ function picturesOf(value: string, format: RichTextEditorProps['format']): strin
   return [...doc.querySelectorAll('img[src]')].map((img) => img.getAttribute('src') ?? '')
 }
 
-const Waiting = () => createElement(Skeleton, { className: 'h-16 w-full' })
+const Waiting = () => <Skeleton className="h-16 w-full" />
 
 /**
  * `@renshi/ui`'s RichTextEditor (SDK 1.2): Renshi's Notes editor (`@/editor` `NoteEditor`, compact) on an app's HTML or
@@ -42,6 +42,10 @@ export function RichTextEditor(props: RichTextEditorProps) {
     // The text it starts from, read once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  if (!shown) return createElement(Waiting)
-  return createElement(Suspense, { fallback: createElement(Waiting) }, createElement(Body, { ...props, imageSrc: (src: string) => shown.get(src) ?? src }))
+  if (!shown) return <Waiting />
+  return (
+    <Suspense fallback={<Waiting />}>
+      <Body {...props} imageSrc={(src: string) => shown.get(src) ?? src} />
+    </Suspense>
+  )
 }

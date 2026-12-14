@@ -2,21 +2,16 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   AppToolbar,
-  Badge,
-  Button,
   cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   Kbd,
   Skeleton,
   toast,
   Tooltip,
-  TooltipContent,
   TooltipTrigger
 } from '@renshi/ui'
 import { attachToChat, draggable, openUrl, setTitle, startSession, useChatOnScreen, useEmbedded, useQuery, useStored } from '@renshi/app'
@@ -37,7 +32,7 @@ import {
 } from 'lucide-react'
 import { ado, picture } from './data'
 import { Discussion } from './discussion'
-import { Finder } from './finder'
+import { ToolbarSearch } from './toolbar-search'
 import { InlineText, RichField } from './edit'
 import { Details, useWrite, type Write } from './fields'
 import { itemPath, workItemItem } from './items'
@@ -45,9 +40,10 @@ import { shortcutKey } from './listing'
 import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
 import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
-import { useSearch } from './search'
+import { useListSearch } from './list-search'
 import { useApp, useLast } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
+import { Badge, Button, DropdownMenuLabel, DropdownMenuShortcut, TooltipContent } from './ui'
 
 /** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
 const STARTS = {
@@ -151,7 +147,7 @@ export function ItemPage() {
           {item && <Crumb item={item} comments={shownComments?.comments} />}
         </div>
         {item && <Actions item={item} comments={shownComments?.comments} />}
-        {!embedded && <Finder />}
+        {!embedded && <ToolbarSearch />}
       </AppToolbar>
       {item ? (
         <Page
@@ -197,14 +193,14 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
         <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" className="text-sm">
+              <Button size="sm">
                 <PlayIcon data-icon="inline-start" />
                 Start session
                 <ChevronDownIcon data-icon="inline-end" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="text-sm">New session on #{item.id}</DropdownMenuLabel>
+              <DropdownMenuLabel>New session on #{item.id}</DropdownMenuLabel>
               {STARTS[item.type.kind === 'bug' ? 'bug' : 'other'].map(([name, prompt]) => (
                 <DropdownMenuItem key={name} onSelect={() => void startSession(shared, { prompt })}>
                   <PlayIcon />
@@ -250,7 +246,7 @@ function Step({ label, keyName, where, onClick, children }: { label: string; key
           </Button>
         </span>
       </TooltipTrigger>
-      <TooltipContent className="flex flex-col gap-0.5 text-sm">
+      <TooltipContent className="flex flex-col gap-0.5">
         <span>
           {label} <Kbd>{keyName}</Kbd>
         </span>
@@ -463,7 +459,7 @@ const NEW_TAG = '\u0000new'
 /** The tags as chips: × takes one off, + adds one of the project's, or a new one. */
 function Tags({ item }: { item: ItemDetail }) {
   const { patch } = useApp()
-  const { found, error, search } = useSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
+  const { found, error, search } = useListSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
   const set = (tags: string[]) => {
     const was = item.tags
     patch(item.id, { tags })
@@ -485,7 +481,7 @@ function Tags({ item }: { item: ItemDetail }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       {item.tags.map((t) => (
-        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal text-sm">
+        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal">
           {t}
           <Button
             size="icon-xs"
@@ -506,7 +502,7 @@ function Tags({ item }: { item: ItemDetail }) {
         error={error}
         placeholder="Find or add a tag"
       >
-        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground text-sm">
+        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground">
           <PlusIcon data-icon="inline-start" />
           Add tag
         </Button>
@@ -546,7 +542,7 @@ function Development({ links }: { links: DevLink[] }) {
               <span className="truncate text-muted-foreground">{status?.title ? `${l.label} · ${l.name}` : l.label}</span>
             </span>
             {badge && (
-              <Badge variant={badge.variant} className="shrink-0 font-normal text-sm">
+              <Badge variant={badge.variant} className="shrink-0 font-normal">
                 {badge.label}
               </Badge>
             )}

@@ -5,11 +5,9 @@ import {
   AlertTitle,
   Avatar,
   AvatarFallback,
-  Button,
   cn,
   Command,
   CommandEmpty,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -28,8 +26,9 @@ import { format, isThisYear, isToday } from 'date-fns'
 import { BookmarkIcon, BugIcon, CircleUserIcon, ClipboardCheckIcon, CrownIcon, DiamondIcon, ListIcon, SearchIcon, SquareCheckIcon, TriangleAlertIcon, TrophyIcon, ZapIcon } from 'lucide-react'
 import { NOT_CONNECTED } from './client'
 import { initials, type NameStyle } from './names'
-import type { Search } from './search'
+import type { ListSearch } from './list-search'
 import { AdoError, toneOf, type ItemType, type Person, type State } from './types'
+import { Button, CommandGroup } from './ui'
 
 /** The history state of a link to a work item: the list it is opened from, for previous / next. */
 export type ItemLinkState = { list: { name: string; ids: number[] } } | null
@@ -170,13 +169,13 @@ export function Trouble({ error, onRetry, stale, className }: { error: AdoError;
         {error.kind === 'auth' ? (
           // While the app is being built, its header above has Change key.
           !currentProject && (
-            <Button size="sm" variant="outline" className="text-sm" onClick={() => openAppSettings()}>
+            <Button size="sm" variant="outline" onClick={() => openAppSettings()}>
               {never ? 'Add token' : 'Change token'}
             </Button>
           )
         ) : (
           onRetry && (
-            <Button size="sm" variant="outline" onClick={onRetry} className="text-sm">
+            <Button size="sm" variant="outline" onClick={onRetry}>
               Try again
             </Button>
           )
@@ -194,7 +193,7 @@ export const Said = ({ lines, className }: { lines: string[]; className?: string
 export type Option = { value: string; label: string; icon?: ReactNode; hint?: string }
 
 /**
- * A searchable list in a popover. `multi` keeps it open and toggles values. `search` (useSearch): a long list looked up
+ * A searchable list in a popover. `multi` keeps it open and toggles values. `search` (useListSearch): a long list looked up
  * in Azure DevOps as the user types, so `options` are its answer and are not filtered here.
  */
 export function Picker({
@@ -215,7 +214,7 @@ export function Picker({
   multi?: boolean
   onChange: (value: string[]) => void
   onOpen?: () => void
-  search?: Search
+  search?: ListSearch
   /** Why the options could not be listed. */
   error?: string
   placeholder: string
@@ -275,7 +274,7 @@ export function Picker({
 }
 
 /** What an empty list says: why it is empty, or that the answer is on its way. */
-export function SearchEmpty({ search, error, count }: { search?: Search; error?: string; count: number }) {
+export function SearchEmpty({ search, error, count }: { search?: ListSearch; error?: string; count: number }) {
   if (search?.waiting && !count)
     return (
       <div className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
@@ -288,7 +287,7 @@ export function SearchEmpty({ search, error, count }: { search?: Search; error?:
 }
 
 /** The last row of a searched list: Load all while it shows only the first ones, a spinner while an answer comes. */
-export function MoreRow({ search, count }: { search: Search; count: number }) {
+export function MoreRow({ search, count }: { search: ListSearch; count: number }) {
   if (!count || (search.complete && !search.waiting)) return null
   return (
     <CommandItem value="@all" disabled={search.waiting} className="text-muted-foreground" onSelect={search.loadAll}>

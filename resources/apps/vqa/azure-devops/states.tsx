@@ -1,11 +1,11 @@
 import { useEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
-import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Skeleton, toast } from '@renshi/ui'
+import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Skeleton, toast } from '@renshi/ui'
 import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { ado } from './data'
 import { attempt, sayRefused, StateMark, type Loaded } from './parts'
 import { useApp } from './shared'
-import { remember } from './undo'
 import type { State, WorkItem } from './types'
+import { Button, DropdownMenuLabel } from './ui'
 
 /** Asked when a menu opens: what it may offer. */
 export function useLoaded<T>(load: () => Promise<T>, key: string, wanted = true): Loaded<T> | undefined {
@@ -28,8 +28,8 @@ export const useStates = (item: WorkItem, wanted = true) => useLoaded(() => ado.
 
 /**
  * Changes a work item's state: at once on every page, then in Azure DevOps, quietly (the new state shows where it was
- * picked); Undo puts it back (undo.ts). A refusal (a rule of the process: a field it needs, a state it does not allow
- * from here) puts it back and is said in Azure DevOps' words.
+ * picked). A refusal (a rule of the process: a field it needs, a state it does not allow from here) puts it back and
+ * is said in Azure DevOps' words.
  */
 export function useSetState() {
   const { patch } = useApp()
@@ -38,14 +38,6 @@ export function useSetState() {
     patch(item.id, { state })
     try {
       await ado.setState(item, state.name)
-      remember({
-        item: item.id,
-        label: 'state change',
-        undo: async () => {
-          patch(item.id, { state: item.state })
-          await ado.setState(item, item.state.name)
-        }
-      })
     } catch (error) {
       patch(item.id, { state: item.state })
       const said = sayRefused(error)
@@ -66,14 +58,14 @@ export function StateButton({ item, small, flat = false }: { item: WorkItem; sma
     <span className="inline-flex max-w-full min-w-0" onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button size={small ? 'xs' : 'sm'} variant={flat ? 'ghost' : 'outline'} className={cn('max-w-full min-w-0', small && 'font-normal', flat && '-mx-2 justify-start font-normal text-sm')}>
+          <Button size={small ? 'xs' : 'sm'} variant={flat ? 'ghost' : 'outline'} className={cn('max-w-full min-w-0', small && 'font-normal', flat && '-mx-2 justify-start font-normal')}>
             <StateMark state={item.state} />
             <span className="truncate">{item.state.name}</span>
             {!small && !flat && <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuLabel className="text-sm">Move to</DropdownMenuLabel>
+          <DropdownMenuLabel>Move to</DropdownMenuLabel>
           <StateItems item={item} states={states} onPick={(s) => void set(item, s)} Item={DropdownMenuItem} />
         </DropdownMenuContent>
       </DropdownMenu>

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import {
-  Button,
   cn,
   ContextMenu,
   ContextMenuContent,
@@ -19,7 +18,6 @@ import {
   TabsTrigger,
   toast,
   Tooltip,
-  TooltipContent,
   TooltipTrigger,
   type RichTextMentions
 } from '@renshi/ui'
@@ -32,6 +30,7 @@ import { commentItem } from './items'
 import { asAdoError, PersonMark, Said, Trouble, usePersonName, when } from './parts'
 import { useApp, useLast } from './shared'
 import type { AdoError, Change, Comment, ItemDetail, Person } from './types'
+import { Button, TooltipContent } from './ui'
 
 type Tab = 'discussion' | 'history'
 type Order = 'newest' | 'oldest'
@@ -82,7 +81,7 @@ export function Discussion({
   }
 
   const more = next && (
-    <Button size="sm" variant="ghost" className="self-start text-muted-foreground text-sm" disabled={loading} onClick={() => void loadOlder()}>
+    <Button size="sm" variant="ghost" className="self-start text-muted-foreground" disabled={loading} onClick={() => void loadOlder()}>
       {loading && <Spinner data-icon="inline-start" />}
       Load older comments
     </Button>
@@ -99,7 +98,7 @@ export function Discussion({
                 {newest ? <ArrowDownNarrowWideIcon /> : <ArrowUpNarrowWideIcon />}
               </Button>
             </TooltipTrigger>
-            <TooltipContent className="text-sm">{newest ? 'Newest first' : 'Oldest first'}</TooltipContent>
+            <TooltipContent>{newest ? 'Newest first' : 'Oldest first'}</TooltipContent>
           </Tooltip>
         )}
         <Tabs value={tab} onValueChange={(v) => setChosen(v as Tab)} className={cn(tab !== 'discussion' && 'ml-auto')}>
@@ -293,7 +292,7 @@ function Box({ item, onSent }: { item: ItemDetail; onSent: () => void }) {
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Button size="sm" className="ml-auto text-sm" disabled={busy || !html} aria-keyshortcuts={SEND.aria} onClick={() => void send()}>
+        <Button size="sm" className="ml-auto" disabled={busy || !html} aria-keyshortcuts={SEND.aria} onClick={() => void send()}>
           {busy && <Spinner data-icon="inline-start" />}
           Comment
           {!busy && <Kbd>{SEND.label}</Kbd>}

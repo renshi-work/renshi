@@ -1,16 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Button, Calendar, Popover, PopoverContent, PopoverTrigger, toast } from '@renshi/ui'
+import { Calendar, Popover, PopoverContent, PopoverTrigger, toast } from '@renshi/ui'
 import { format } from 'date-fns'
 import { PencilIcon } from 'lucide-react'
 import { ado, fits } from './data'
 import { InlineText } from './edit'
 import { itemPath } from './items'
 import { Picker, PersonMark, sayRefused, TypeMark, usePersonName, when } from './parts'
-import { useSearch } from './search'
+import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import { StateButton, useLoaded } from './states'
-import { AdoError, type FieldInput, type FieldValue, type ItemDetail, type Person } from './types'
+import { AdoError, PATH_KINDS, type FieldInput, type FieldValue, type ItemDetail, type PathKind, type Person } from './types'
+import { Button } from './ui'
 
 /**
  * The item page's sidebar: the work item's fields, each edited where it reads. A pick from a menu is saved at once,
@@ -25,7 +26,7 @@ const PRIORITIES = ['1', '2', '3', '4']
 const NONE = '\u0000none'
 
 /** A value of the sidebar: its words, as a button that opens what it may become. */
-const VALUE = '-mx-2 max-w-full min-w-0 justify-start px-2 font-normal text-sm'
+const VALUE = '-mx-2 max-w-full min-w-0 justify-start px-2 font-normal'
 
 /** A change of the work item: what Azure DevOps is asked, and what every page shows meanwhile. */
 export interface Change {
@@ -238,7 +239,7 @@ function DateValue({ write, field: f }: { write: Write; field: FieldValue }) {
         <Calendar mode="single" selected={day} defaultMonth={day} onSelect={pick} />
         {day && (
           <div className="flex justify-end border-t p-2">
-            <Button size="xs" variant="ghost" className="text-sm" onClick={() => pick(undefined)}>
+            <Button size="xs" variant="ghost" onClick={() => pick(undefined)}>
               Clear
             </Button>
           </div>
@@ -265,7 +266,7 @@ function Assignee({ write }: { write: Write }) {
 function PersonValue({ project, person, empty, onPick }: { project: string; person: Person | null; empty: string; onPick: (person: Person | null) => void }) {
   const { me, scope = [] } = useApp()
   const show = usePersonName()
-  const { found, error, search } = useSearch(`people:${project}:${JSON.stringify(scope)}`, (ask) => ado.people(project, scope, ask), { lazy: true })
+  const { found, error, search } = useListSearch(`people:${project}:${JSON.stringify(scope)}`, (ask) => ado.people(project, scope, ask), { lazy: true })
   const typed = search.text.trim()
   const ours = [...(me ? [me] : []), ...(person ? [person] : [])].filter((p) => fits(typed, p.name, p.unique))
   const all = [...ours, ...(found?.items ?? []).filter((p) => !ours.some((o) => o.unique.toLowerCase() === p.unique.toLowerCase()))]
@@ -296,21 +297,19 @@ function PersonValue({ project, person, empty, onPick }: { project: string; pers
 }
 
 /** Its area or iteration: one of the project's, asked when the menu opens. A sprint shows by its name and dates. */
-function PathValue({ write, kind }: { write: Write; kind: 'area' | 'iteration' }) {
+function PathValue({ write, kind }: { write: Write; kind: PathKind }) {
   const { item } = write
   const [wanted, setWanted] = useState(false)
   const paths = useLoaded(() => ado.paths(item.project, kind), `${kind}:${item.project}`, wanted)
-  const value = kind === 'area' ? item.area : item.iteration
-  const ref = kind === 'area' ? 'System.AreaPath' : 'System.IterationPath'
-  const name = kind === 'area' ? 'Area' : 'Iteration'
-  const shown = (path: string) => (kind === 'area' ? { area: path } : { iteration: path })
+  const value = item[kind]
+  const { name, ref } = PATH_KINDS[kind]
   return (
     <Picker
       options={(paths?.value ?? []).map((c) => ({ value: c.value, label: kind === 'area' ? c.value : c.label, hint: c.hint }))}
       value={[value]}
       onOpen={() => setWanted(true)}
       error={paths?.error?.message ?? (!paths ? 'Loading…' : undefined)}
-      onChange={([to]) => to && to !== value && write.pick(write.fields({ [ref]: to }, shown(to)))}
+      onChange={([to]) => to && to !== value && write.pick(write.fields({ [ref]: to }, { [kind]: to }))}
       placeholder={`${name}…`}
     >
       <Button size="sm" variant="ghost" className={VALUE} title={value}>
@@ -325,7 +324,7 @@ function ParentValue({ write }: { write: Write }) {
   const { item } = write
   const { scope = [] } = useApp()
   const navigate = useNavigate()
-  const { found, error, search } = useSearch(`parents:${item.project}`, (ask) => ado.choices('parent', { base: 'all', text: '', filters: { project: [item.project] } }, scope, ask), { lazy: true })
+  const { found, error, search } = useListSearch(`parents:${item.project}`, (ask) => ado.choices('parent', { base: 'all', text: '', filters: { project: [item.project] } }, scope, ask), { lazy: true })
   const parent = item.parentRef
   const options = [
     ...(found?.items ?? []).filter((c) => c.value !== String(item.id)).map((c) => ({ value: c.value, label: `${c.label} · ${c.hint ?? c.value}`, icon: c.type && <TypeMark type={c.type} /> })),

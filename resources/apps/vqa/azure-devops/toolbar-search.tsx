@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Button, Command, CommandGroup, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, Spinner, ToggleGroup, ToggleGroupItem, Tooltip, TooltipContent, TooltipTrigger } from '@renshi/ui'
+import { Command, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, Spinner, ToggleGroup, Tooltip, TooltipTrigger } from '@renshi/ui'
 import { openUrl, useQuery, useRefresh, useStored } from '@renshi/app'
 import {
   BookOpenTextIcon,
@@ -19,6 +19,7 @@ import { findView, querySearch, shortcutKey, viewPath } from './listing'
 import { asAdoError, PersonMark, StateMark, TypeMark } from './parts'
 import { useApp, useNewView, useOpenItem } from './shared'
 import type { Choice, Filters, FoundItem, FoundItems, Person, PullRequest, Query, Snippet, WikiPage, WorkItem } from './types'
+import { Button, CommandGroup, ToggleGroupItem, TooltipContent } from './ui'
 
 /**
  * The lens at the end of the toolbar (and `/`): one search across the projects the lists cover. Work items by any
@@ -38,10 +39,7 @@ const ALL: Query = { base: 'all', text: '', filters: {} }
 type Only = 'all' | 'items' | 'prs' | 'wiki'
 const ONLY: Record<Only, string> = { all: 'All', items: 'Work items', prs: 'Pull requests', wiki: 'Wiki' }
 
-/** A group's heading, the size of every word of the app. */
-const HEADING = '**:[[cmdk-group-heading]]:text-sm'
-
-export function Finder() {
+export function ToolbarSearch() {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -62,10 +60,10 @@ export function Finder() {
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent className="text-sm">Search · /</TooltipContent>
+        <TooltipContent>Search · /</TooltipContent>
       </Tooltip>
       <PopoverContent align="end" className="w-lg max-w-(--radix-popover-content-available-width) p-0">
-        {open && <FinderPanel onDone={() => setOpen(false)} />}
+        {open && <ToolbarSearchPanel onDone={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
   )
@@ -106,7 +104,7 @@ function useFound<T>(source: string, question: unknown[] | null, load: () => Pro
   return { value: answer ?? last.current, waiting: !!id && answer === undefined && !error, error }
 }
 
-function FinderPanel({ onDone }: { onDone: () => void }) {
+function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
   const { scope = [], views = [], me } = useApp()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -133,7 +131,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
 
   const [recentIds] = useStored<number[]>('recent', [])
   const firstIds = recentIds.slice(0, 5)
-  const recent = useQuery(async () => (firstIds.length ? ado.byIds(firstIds) : []), [firstIds.join()], { key: 'finder-recent', fresh: FRESH })
+  const recent = useQuery(async () => (firstIds.length ? ado.byIds(firstIds) : []), [firstIds.join()], { key: 'toolbar-search-recent', fresh: FRESH })
   const items = useFound('items', has('items') ? [asked, where] : null, () => ado.findItems(asked, scope))
   // A type picked: those of it, the types' counts staying those of every one found.
   const typed = useFound('items', has('items') && types.length ? [asked, where, types] : null, () => ado.findItems(asked, scope, types))
@@ -200,7 +198,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
   if (!asked) {
     if (recent.data?.length)
       groups.push(
-        <CommandGroup key="recent" heading="Recent" className={HEADING}>
+        <CommandGroup key="recent" heading="Recent">
           {recent.data.map((item) => (
             <ItemRow key={item.id} item={item} many={many} onSelect={() => go(() => openItem(item.id))} />
           ))}
@@ -209,7 +207,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
   }
   if (only === 'all' && matchedViews.length)
     groups.push(
-      <CommandGroup key="views" heading="Views" className={HEADING}>
+      <CommandGroup key="views" heading="Views">
         {matchedViews.slice(0, asked ? SOME.places : undefined).map((v) => (
           <CommandItem key={v.id} value={`view:${v.id}`} onSelect={() => go(() => void navigate(viewPath(v)))}>
             {v.adoQuery ? <ListFilterIcon /> : <ListIcon />}
@@ -222,11 +220,11 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
     const shown = foundItems.slice(0, limit(SOME.items))
     const total = shownItems.value?.total
     groups.push(
-      <CommandGroup key="items" heading={counted(shownItems.value?.plain ? 'Work items, by title and description' : 'Work items', total)} className={HEADING}>
+      <CommandGroup key="items" heading={counted(shownItems.value?.plain ? 'Work items, by title and description' : 'Work items', total)}>
         {only === 'items' && !!items.value?.types.length && (
           <ToggleGroup type="multiple" size="sm" variant="outline" spacing={1} className="flex-wrap px-2 py-1" value={types} onValueChange={setTypes} aria-label="Types">
             {items.value.types.map((t) => (
-              <ToggleGroupItem key={t.name} value={t.name} className="text-sm">
+              <ToggleGroupItem key={t.name} value={t.name}>
                 {t.name}
                 <span className="text-muted-foreground tabular-nums">{t.count}</span>
               </ToggleGroupItem>
@@ -252,7 +250,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
     const shown = all.slice(0, limit(SOME.prs))
     if (only === 'prs' || shown.length || prs.error)
       groups.push(
-        <CommandGroup key="prs" heading={counted('Pull requests', all.length)} className={HEADING}>
+        <CommandGroup key="prs" heading={counted('Pull requests', all.length)}>
           {shown.map((pr) => (
             <PullRequestRow key={`${pr.project}:${pr.id}`} pr={pr} many={many} onSelect={() => go(() => openUrl(pr.url))} />
           ))}
@@ -266,7 +264,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
     const shown = all.slice(0, limit(SOME.wiki))
     if (only === 'wiki' || shown.length || wiki.error)
       groups.push(
-        <CommandGroup key="wiki" heading={counted('Wiki pages', all.length)} className={HEADING}>
+        <CommandGroup key="wiki" heading={counted('Wiki pages', all.length)}>
           {shown.map((page) => (
             <WikiRow key={page.url} page={page} many={many} onSelect={() => go(() => openUrl(page.url))} />
           ))}
@@ -279,7 +277,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
     const savedQueries = (queries.value ?? []).slice(0, SOME.places)
     if (savedQueries.length)
       groups.push(
-        <CommandGroup key="queries" heading="Saved queries" className={HEADING}>
+        <CommandGroup key="queries" heading="Saved queries">
           {savedQueries.map((q) => (
             <CommandItem key={`${q.project}:${q.id}`} value={`query:${q.project}:${q.id}`} onSelect={() => go(() => openQuery(q))}>
               <ListFilterIcon />
@@ -291,7 +289,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
       )
     if (matchedSprints.length)
       groups.push(
-        <CommandGroup key="sprints" heading="Sprints" className={HEADING}>
+        <CommandGroup key="sprints" heading="Sprints">
           {matchedSprints.map((s) => (
             <CommandItem key={s.value} value={`sprint:${s.value}`} onSelect={() => go(() => showIn(s.label, { iteration: [s.value] }))}>
               <IterationCwIcon />
@@ -304,7 +302,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
     const persons = (people.value ?? []).slice(0, SOME.places)
     if (persons.length)
       groups.push(
-        <CommandGroup key="people" heading="Assigned to" className={HEADING}>
+        <CommandGroup key="people" heading="Assigned to">
           {persons.map((p) => (
             <PersonRow key={p.value} choice={p} me={me} onSelect={() => go(() => showIn(`Assigned to ${p.label}`, { assignee: [p.value], state: ['@open'] }))} />
           ))}
@@ -318,7 +316,7 @@ function FinderPanel({ onDone }: { onDone: () => void }) {
       <div className="flex items-center gap-2 px-2 pt-1">
         <ToggleGroup type="single" size="sm" spacing={1} value={only} onValueChange={(o) => o && setOnly(o as Only)} aria-label="Search in">
           {(Object.keys(ONLY) as Only[]).map((o) => (
-            <ToggleGroupItem key={o} value={o} className="text-sm">
+            <ToggleGroupItem key={o} value={o}>
               {ONLY[o]}
             </ToggleGroupItem>
           ))}

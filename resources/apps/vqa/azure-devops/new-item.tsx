@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
-  Button,
   Checkbox,
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
   Field,
   FieldGroup,
   FieldLabel,
@@ -24,6 +22,7 @@ import { itemPath } from './items'
 import { asAdoError, Said } from './parts'
 import { useApp } from './shared'
 import type { AdoError, Scope } from './types'
+import { Button, DialogTitle } from './ui'
 
 /** The types a new work item most often is, the process' word for a story first. */
 const LIKELY = ['User Story', 'Product Backlog Item', 'Requirement', 'Issue', 'Bug', 'Task']
@@ -78,7 +77,7 @@ export function NewItemDialog({ open, onOpenChange, project, onCreated }: { open
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-sm">New work item</DialogTitle>
+          <DialogTitle>New work item</DialogTitle>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"

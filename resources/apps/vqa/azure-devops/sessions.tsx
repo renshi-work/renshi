@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, StatusDot } from '@renshi/ui'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, StatusDot } from '@renshi/ui'
 import { openSession, server, useData, useSessions } from '@renshi/app'
+import { Button } from './ui'
 
 export type Session = ReturnType<typeof useSessions>[number]
 

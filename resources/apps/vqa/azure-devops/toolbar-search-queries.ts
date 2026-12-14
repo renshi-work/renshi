@@ -120,7 +120,7 @@ const FIELD_NAMES: Record<string, string> = {
 /** Hits that say nothing the row does not: its title, its id, its type and state. */
 const SHOWN = new Set(['system.title', 'system.id', 'system.workitemtype', 'system.state', 'system.teamproject'])
 
-export function finder(client: Client, read: WorkItems) {
+export function toolbarSearch(client: Client, read: WorkItems) {
   const { get, post } = client
   const projectsOf = (scope: Scope[]) => [...new Set(scope.map((s) => s.project))]
   const base = async () => `https://dev.azure.com/${enc((await client.me()).org)}`

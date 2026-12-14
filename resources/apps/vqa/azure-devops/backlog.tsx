@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { Badge, cn, toast } from '@renshi/ui'
+import { cn, toast } from '@renshi/ui'
 import { useEmbedded, useStored } from '@renshi/app'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
 import { ItemList, LoadMore, type Section } from './list'
-import { narrowed, sprintDates, sprintLeft } from './listing'
+import { narrowed, shortcutKey, sprintDates, sprintLeft } from './listing'
 import { attempt, sayRefused } from './parts'
 import { useApp } from './shared'
-import { remember } from './undo'
 import type { BacklogGroup, Column, Planning, Query, Rank, Scope, WorkItem } from './types'
+import { Badge } from './ui'
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
 const teamOf = (g: { project: string; team: string }) => `${g.project}:${g.team}`
@@ -32,7 +32,7 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
   const plannings = usePlannings(groups)
   const [lifted, setLifted] = useState<{ item: WorkItem; team: string } | null>(null)
   const [over, setOver] = useState<Over | null>(null)
-  // Azure DevOps' answer and Undo come later: they act on what shows then.
+  // Azure DevOps' answer comes later: it acts on what shows then.
   const latest = useRef(groups)
   useLayoutEffect(() => {
     latest.current = groups
@@ -48,7 +48,7 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
     return { previous: others[index - 1]?.id, next: others[index]?.id }
   }
 
-  /** Puts a work item in a section at a rank: here at once, then in Azure DevOps; a refusal or Undo puts it back. */
+  /** Puts a work item in a section at a rank: here at once, then in Azure DevOps; a refusal puts it back. */
   function move(item: WorkItem, to: BacklogGroup, at: Rank) {
     const all = latest.current
     const from = groupOf(all, item)
@@ -60,43 +60,30 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
     if (index === -1 || (from.id === to.id && index === was)) return
     const same = from.id === to.id
     const path = to.sprint?.path ?? plan.backlog
-    const back = between(from, item, was)
 
     const putBack = () => {
       patch(item.id, { iteration: item.iteration })
       onChange(placed(latest.current, item, from.id, was))
     }
     // In its own section Azure DevOps is asked for a rank; into another, first for the sprint.
-    const ask = async (into: BacklogGroup, near: { previous?: number; next?: number }) => {
-      if (!same) await ado.toSprint(item, plan, into.sprint ?? null)
-      await ado.rank(item, scope, near)
+    const ask = async () => {
+      if (!same) await ado.toSprint(item, plan, to.sprint ?? null)
+      await ado.rank(item, scope, between(to, item, index))
     }
     onChange(placed(all, { ...item, iteration: path }, to.id, index))
     patch(item.id, { iteration: path })
-    ask(to, between(to, item, index)).then(
-      () =>
-        remember({
-          item: item.id,
-          label: same ? 'move' : `move to ${to.sprint?.name ?? 'the backlog'}`,
-          undo: async () => {
-            putBack()
-            await ask(from, back)
-          }
-        }),
-      (error: unknown) => {
-        putBack()
-        const said = sayRefused(error)
-        toast.error(same ? `Azure DevOps refused to move #${item.id}.` : `Azure DevOps refused to move #${item.id} to ${to.sprint?.name ?? 'the backlog'}.`, { description: said.description })
-      }
-    )
+    ask().catch((error: unknown) => {
+      putBack()
+      const said = sayRefused(error)
+      toast.error(same ? `Azure DevOps refused to move #${item.id}.` : `Azure DevOps refused to move #${item.id} to ${to.sprint?.name ?? 'the backlog'}.`, { description: said.description })
+    })
   }
 
   // ⌥↑ ⌥↓: the highlighted row one place up or down in its section.
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || focus === undefined) return
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], [role="menu"]')) return
+      if (!e.altKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || focus === undefined || !shortcutKey(e, { alt: true })) return
       const group = latest.current.find((g) => !folds[g.id] && g.items.some((i) => i.id === focus))
       if (!group) return
       const at = group.items.findIndex((i) => i.id === focus)
@@ -184,7 +171,7 @@ export function Backlog({ name, query, groups, onChange, hidden, narrow }: { nam
               {many && <span className="font-normal text-muted-foreground">{group.team}</span>}
               <span className="truncate">{group.sprint?.name ?? 'Backlog'}</span>
             </button>
-            {current && <Badge variant="info" className="text-sm">Current</Badge>}
+            {current && <Badge variant="info">Current</Badge>}
             <span className="min-w-0 truncate font-normal text-muted-foreground tabular-nums">{facts(group)}</span>
             {group.sprint && <span className="ml-auto shrink-0 font-normal text-muted-foreground tabular-nums">{counts(group)}</span>}
           </>

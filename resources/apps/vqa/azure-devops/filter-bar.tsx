@@ -1,16 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AppToolbar,
-  Button,
   ButtonGroup,
   Checkbox,
   cn,
   Command,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandShortcut,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
@@ -25,9 +22,10 @@ import { ListFilterIcon, ListOrderedIcon, PlusIcon, SearchIcon, XIcon } from 'lu
 import { ado } from './data'
 import { activeFacets, FACETS, facetsOf, isNamed, SEARCHED_FACETS, valueName } from './listing'
 import { MoreRow, SearchEmpty, ToneMark, TypeMark, usePersonName } from './parts'
-import { useSearch } from './search'
+import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import type { Choice, ChoiceAsk, Facet, Filters, Found, Query, Scope } from './types'
+import { Button, CommandGroup, CommandShortcut } from './ui'
 
 /** Whether two filters' values are the same, in whatever order; none and no filter are the same. */
 const sameValues = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((v) => b.includes(v))
@@ -166,7 +164,7 @@ export function FilterBar({
             const more = labels.length > 1 && text.length > 16 ? labels.length - 1 : 0
             return (
               <ButtonGroup key={f} className="shrink-0">
-                <Button size="sm" variant="secondary" className="gap-1.5 font-normal text-sm" title={more ? text : undefined} onClick={() => setFacet(f)}>
+                <Button size="sm" variant="secondary" className="gap-1.5 font-normal" title={more ? text : undefined} onClick={() => setFacet(f)}>
                   <span className="text-muted-foreground">{FACETS[f]}</span>
                   <span className={cn('truncate', more ? (narrow ? 'max-w-24' : 'max-w-40') : narrow ? 'max-w-36' : 'max-w-64')}>{more ? labels[0] : text}</span>
                   {!!more && <span className="text-muted-foreground tabular-nums">+{more}</span>}
@@ -182,7 +180,7 @@ export function FilterBar({
             <Button
               size="sm"
               variant="secondary"
-              className="font-normal text-sm tabular-nums"
+              className="font-normal tabular-nums"
               aria-label={`${hidden.length} more filters`}
               title={hidden.map((c) => `${FACETS[c.facet]}: ${c.labels.join(', ')}`).join('\n')}
               onClick={() => hidden.length && setFacet(hidden[0].facet)}
@@ -194,7 +192,7 @@ export function FilterBar({
       )}
       <Popover open={!!facet} onOpenChange={(open) => setFacet(open ? (facets.includes('state') ? 'state' : facets[0]) : null)}>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="font-normal text-muted-foreground text-sm">
+          <Button size="sm" variant="outline" className="font-normal text-muted-foreground">
             <PlusIcon data-icon="inline-start" />
             Filter
           </Button>
@@ -202,7 +200,7 @@ export function FilterBar({
         <PopoverContent align="start" collisionPadding={8} className="w-104 max-w-(--radix-popover-content-available-width) flex-row gap-0 p-0">
           <div className="flex w-32 shrink-0 flex-col border-r p-1">
             {facets.map((f) => (
-              <Button key={f} size="sm" variant="ghost" aria-pressed={f === facet} className={cn('text-sm justify-start font-normal', f === facet && 'bg-muted')} onClick={() => setFacet(f)}>
+              <Button key={f} size="sm" variant="ghost" aria-pressed={f === facet} className={cn('justify-start font-normal', f === facet && 'bg-muted')} onClick={() => setFacet(f)}>
                 {FACETS[f]}
                 {!!added(f).length && <span className="ml-auto text-muted-foreground tabular-nums">{added(f).length}</span>}
               </Button>
@@ -227,20 +225,20 @@ export function FilterBar({
       {!(narrow && !fit.count && !editing) && <div ref={fit.room} className="flex-1" />}
       {editing ? (
         <div className="flex shrink-0 gap-1.5">
-          <Button size="sm" variant="ghost" className="font-normal text-muted-foreground text-sm" onClick={() => onDone(false)}>
+          <Button size="sm" variant="ghost" className="font-normal text-muted-foreground" onClick={() => onDone(false)}>
             Cancel
           </Button>
-          <Button size="sm" onClick={() => onDone(true)} disabled={!changed} className="text-sm">
+          <Button size="sm" onClick={() => onDone(true)} disabled={!changed}>
             Save
           </Button>
         </div>
       ) : (
         changed && (
           <div className="flex shrink-0 gap-1.5">
-            <Button size="sm" variant="ghost" className="font-normal text-muted-foreground text-sm" onClick={() => onSaveAs(name())}>
+            <Button size="sm" variant="ghost" className="font-normal text-muted-foreground" onClick={() => onSaveAs(name())}>
               Save as new view
             </Button>
-            <Button size="sm" variant="outline" onClick={onSave} className="text-sm">
+            <Button size="sm" variant="outline" onClick={onSave}>
               Save
             </Button>
           </div>
@@ -304,13 +302,16 @@ const inTree = (value: string, search: string, keywords?: string[]) => {
   return words.every((w) => name.includes(w)) ? 1 : 0.5
 }
 
+/** A path's depth among a filter's choices (areas, sprints): 1rem a level, deeper ones as far as the eighth. */
+const PATH_INDENTS = ['ps-2', 'ps-6', 'ps-10', 'ps-14', 'ps-18', 'ps-22', 'ps-26', 'ps-30']
+
 /** A filter's choices; `within`: those only (the view's values of it, which a filter added on top narrows). */
 function Choices({ facet, query, picked, within, onToggle }: { facet: Facet; query: Query; picked: string[]; within?: string[]; onToggle: (value: string) => void }) {
   const { scope, keyOf } = useChoiceKey(query)
   const show = useChoiceLabel()
   // People and tags: searched in Azure DevOps once typing pauses, the first ones listed until Load all. The others: loaded once, searched here.
   const searched = !within && SEARCHED_FACETS.includes(facet)
-  const { found, error, search } = useSearch(keyOf(facet), (ask) => askChoices(facet, query, scope, ask), { typed: searched })
+  const { found, error, search } = useListSearch(keyOf(facet), (ask) => askChoices(facet, query, scope, ask), { typed: searched })
   const choices = found?.items
   const typed = search.text
   const named = (v: string): Choice => choices?.find((c) => c.value === v) ?? namesOf(facet)?.find((c) => c.value === v) ?? { value: v, label: valueName(facet, v, namesOf(facet)) }
@@ -348,7 +349,7 @@ function Choices({ facet, query, picked, within, onToggle }: { facet: Facet; que
                   value={c.value}
                   keywords={[c.label, c.hint ?? '']}
                   title={c.depth !== undefined ? c.value : undefined}
-                  style={c.depth && !typed && !c.top ? { paddingInlineStart: `${0.5 + c.depth}rem` } : undefined}
+                  className={c.depth && !typed && !c.top ? PATH_INDENTS[Math.min(c.depth, PATH_INDENTS.length - 1)] : undefined}
                   onSelect={() => onToggle(c.value)}
                 >
                   <Checkbox checked={picked.includes(c.value)} tabIndex={-1} aria-hidden className="pointer-events-none" />
@@ -362,7 +363,7 @@ function Choices({ facet, query, picked, within, onToggle }: { facet: Facet; que
                   ) : (
                     <span className="truncate">{c.label}</span>
                   )}
-                  <CommandShortcut className="shrink-0 tracking-normal text-sm">{c.hint}</CommandShortcut>
+                  <CommandShortcut className="shrink-0 tracking-normal">{c.hint}</CommandShortcut>
                 </CommandItem>
               ))}
               {searched && <MoreRow search={search} count={shown?.length ?? 0} />}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Badge, Button, cn, Item, ItemActions, ItemContent, ItemTitle } from '@renshi/ui'
+import { cn, Item, ItemActions, ItemContent, ItemTitle } from '@renshi/ui'
 import { draggable } from '@renshi/app'
 import { format } from 'date-fns'
 import { ChevronRightIcon } from 'lucide-react'
@@ -10,6 +10,7 @@ import { SessionsMark } from './sessions'
 import { indent } from './listing'
 import { useApp } from './shared'
 import type { Column, WorkItem } from './types'
+import { Badge, Button } from './ui'
 
 /** What ends the rows of a list: each work item's last change, or its effort. */
 export type RowEnd = 'date' | 'effort'
@@ -93,8 +94,7 @@ export function ItemRow({
           toChat.onDragEnd()
           place.onDrop?.()
         }}
-        className={cn('relative min-h-9 cursor-default flex-nowrap rounded-none border-b-border/60 px-3 py-1 hover:bg-muted/50', place.lifted && 'opacity-40')}
-        style={depth ? { paddingInlineStart: indent(depth) } : undefined}
+        className={cn('relative min-h-9 cursor-default flex-nowrap rounded-none border-b-border/60 px-3 py-1 hover:bg-muted/50', !!depth && indent(depth), place.lifted && 'opacity-40')}
         onClick={onOpen}
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
@@ -109,7 +109,7 @@ export function ItemRow({
           {!narrow &&
             shows('tags') &&
             item.tags.slice(0, 2).map((t) => (
-              <Badge key={t} variant="outline" className="max-w-32 font-normal text-muted-foreground text-sm">
+              <Badge key={t} variant="outline" className="max-w-32 font-normal text-muted-foreground">
                 <span className="truncate">{t}</span>
               </Badge>
             ))}

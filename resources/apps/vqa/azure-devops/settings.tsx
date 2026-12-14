@@ -1,12 +1,13 @@
 import { useNavigate } from 'react-router'
 import { useState } from 'react'
-import { Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Field, FieldLabel, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, Skeleton, Spinner, StatusDot } from '@renshi/ui'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, Field, FieldLabel, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, Skeleton, Spinner, StatusDot } from '@renshi/ui'
 import { useEmbedded, useQuery, useStored } from '@renshi/app'
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, XIcon } from 'lucide-react'
 import { ado } from './data'
 import { NAME_STYLES, type NameStyle } from './names'
 import { attempt, Trouble, useNameStyle, usePersonName } from './parts'
 import type { Person, Project, Scope } from './types'
+import { Button, CommandGroup } from './ui'
 
 /**
  * The teams the lists cover, each in its project (several in one project if need be): their projects' work items, each
@@ -125,7 +126,7 @@ function AddTeam({ projects, picked, onAdd }: { projects: Project[]; picked: Sco
       }}
     >
       <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className="self-start font-normal text-sm">
+        <Button size="sm" variant="outline" className="self-start font-normal">
           <PlusIcon data-icon="inline-start" />
           Add a team
         </Button>
@@ -138,7 +139,7 @@ function AddTeam({ projects, picked, onAdd }: { projects: Project[]; picked: Sco
           }}
         >
           {project && (
-            <Button size="sm" variant="ghost" className="m-1 mb-0 justify-start self-start font-normal text-sm text-muted-foreground" onClick={() => go(undefined)}>
+            <Button size="sm" variant="ghost" className="m-1 mb-0 justify-start self-start font-normal text-muted-foreground" onClick={() => go(undefined)}>
               <ChevronLeftIcon data-icon="inline-start" />
               <span className="truncate">{project}</span>
             </Button>

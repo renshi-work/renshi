@@ -3,10 +3,8 @@ import { useNavigate } from 'react-router'
 import {
   AppToolbar,
   AppToolbarSpacer,
-  Button,
   cn,
   Command,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -19,7 +17,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -33,9 +30,7 @@ import {
   toast,
   Toggle,
   ToggleGroup,
-  ToggleGroupItem,
   Tooltip,
-  TooltipContent,
   TooltipTrigger
 } from '@renshi/ui'
 import { addAppView, removeAppView, renameAppView, useAppViews, useRefresh } from '@renshi/app'
@@ -60,12 +55,13 @@ import {
   Trash2Icon
 } from 'lucide-react'
 import { ado } from './data'
-import { Finder } from './finder'
+import { ToolbarSearch } from './toolbar-search'
 import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, sectionsOf, viewPath } from './listing'
 import { MoreRow, SearchEmpty } from './parts'
-import { useSearch } from './search'
+import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import type { Column, Grouping, SavedQuery, View } from './types'
+import { Button, CommandGroup, DropdownMenuLabel, ToggleGroupItem, TooltipContent } from './ui'
 
 const TAB_DRAG = 'application/x-ado-tab'
 
@@ -147,7 +143,7 @@ export function ViewTabs({
       {narrow ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="min-w-0 text-sm">
+            <Button size="sm" variant="outline" className="min-w-0">
               <span className="truncate">{nameOf(view)}</span>
               <ChevronDownIcon data-icon="inline-end" />
             </Button>
@@ -216,7 +212,7 @@ export function ViewTabs({
         </ToggleGroup>
       )}
       <EditViewButton view={view} editing={editing} onEdit={() => onEdit(view)} onCancel={onCancelEdit} />
-      <Finder />
+      <ToolbarSearch />
     </AppToolbar>
   )
 }
@@ -243,14 +239,14 @@ function GroupMenu({ view }: { view: View }) {
     <DropdownMenu>
       <Tip label={`${label}: ${shown}`}>
         <DropdownMenuTrigger asChild>
-          <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} className="font-normal text-sm">
+          <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} className="font-normal">
             <GroupIcon data-icon={grouped ? 'inline-start' : undefined} />
             {grouped && shown}
           </Button>
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel className="text-sm">{label}</DropdownMenuLabel>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(g) => pick(g as Grouping)}>
           {choices.map((g) => (
             <DropdownMenuRadioItem key={g} value={g}>
@@ -280,7 +276,7 @@ function EditViewButton({ view, editing, onEdit, onCancel }: { view: View; editi
 export const Tip = ({ label, children }: { label: string; children: ReactNode }) => (
   <Tooltip>
     <TooltipTrigger asChild>{children}</TooltipTrigger>
-    <TooltipContent className="text-sm">{label}</TooltipContent>
+    <TooltipContent>{label}</TooltipContent>
   </Tooltip>
 )
 
@@ -301,7 +297,7 @@ function ColumnsMenu({ view }: { view: View }) {
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel className="text-sm">Columns</DropdownMenuLabel>
+        <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {offered.map((c) => (
           <DropdownMenuCheckboxItem key={c} checked={!view.hidden.includes(c)} onCheckedChange={(shown) => show(c, shown)} onSelect={(e) => e.preventDefault()}>
             {COLUMNS[c]}
@@ -412,7 +408,7 @@ export function NewViewMenu({ onNew, children }: { onNew: (view: Partial<View>) 
   const { scope = [] } = useApp()
   const refresh = useRefresh()
   const [open, setOpen] = useState(false)
-  const { found, error, search } = useSearch(JSON.stringify(['saved-queries', scope, refresh]), (ask) => ado.savedQueries(scope, ask), { lazy: true })
+  const { found, error, search } = useListSearch(JSON.stringify(['saved-queries', scope, refresh]), (ask) => ado.savedQueries(scope, ask), { lazy: true })
   const queries = found?.items ?? []
   const typed = search.text.trim().toLowerCase()
   const kinds = KINDS.filter((k) => k.name.toLowerCase().includes(typed))
@@ -452,7 +448,7 @@ export function NewViewMenu({ onNew, children }: { onNew: (view: Partial<View>) 
               </CommandGroup>
             )}
             {!!kinds.length && (
-              <CommandGroup heading="Start from template" className={HEADING}>
+              <CommandGroup heading="Start from template">
                 {kinds.map((k) => (
                   <CommandItem key={k.name} value={`@${k.name}`} onSelect={() => pick({ name: k.name, ...k.view })}>
                     {k.icon}
@@ -462,7 +458,7 @@ export function NewViewMenu({ onNew, children }: { onNew: (view: Partial<View>) 
               </CommandGroup>
             )}
             {folders.map((folder) => (
-              <CommandGroup key={folder} heading={folder || 'Saved queries'} className={HEADING}>
+              <CommandGroup key={folder} heading={folder || 'Saved queries'}>
                 {queries
                   .filter((q) => q.folder === folder)
                   .map((q) => (
@@ -474,7 +470,7 @@ export function NewViewMenu({ onNew, children }: { onNew: (view: Partial<View>) 
                           <QueryPlace query={q} project={many} />
                         </CommandItem>
                       </TooltipTrigger>
-                      <TooltipContent side="right" className="max-w-96 text-sm">
+                      <TooltipContent side="right" className="max-w-96">
                         {[many && q.project, q.folder, q.place, q.name].filter(Boolean).join(' / ')}
                       </TooltipContent>
                     </Tooltip>
@@ -510,5 +506,3 @@ function QueryPlace({ query, project }: { query: SavedQuery; project: boolean })
   )
 }
 
-/** A group's heading, the size of every word of the app. */
-const HEADING = '**:[[cmdk-group-heading]]:text-sm'

@@ -83,6 +83,13 @@ export type Facet = 'project' | 'type' | 'state' | 'parent' | 'assignee' | 'area
  * `@current`); assignee and creator = unique name, `me`, or (assignee) `none`. An absent or empty facet filters nothing.
  */
 export type Filters = Partial<Record<Facet, string[]>>
+
+/** A project's two classification trees: what a work item's area or iteration is picked from. */
+export type PathKind = 'area' | 'iteration'
+export const PATH_KINDS: Record<PathKind, { name: string; ref: 'System.AreaPath' | 'System.IterationPath'; tree: 'Areas' | 'Iterations' }> = {
+  area: { name: 'Area', ref: 'System.AreaPath', tree: 'Areas' },
+  iteration: { name: 'Iteration', ref: 'System.IterationPath', tree: 'Iterations' }
+}
 export interface Choice {
   value: string
   label: string
@@ -386,7 +393,7 @@ export interface AdoData {
   /** Between two others in the team's order. */
   rank(item: WorkItem, scope: Scope, between: { previous?: number; next?: number }): Promise<void>
   create(project: string, type: string, title: string, fields: { area?: string; iteration?: string; repro?: string; assignee?: Person }): Promise<number>
-  /** The lens: work items with the words in any field, `types` narrowing them, from `skip` (find.ts). */
+  /** The lens: work items with the words in any field, `types` narrowing them, from `skip` (toolbar-search-queries.ts). */
   findItems(text: string, scope: Scope[], types?: string[], skip?: number): Promise<FoundItems>
   findPullRequests(text: string, scope: Scope[]): Promise<PullRequest[]>
   findWikiPages(text: string, scope: Scope[]): Promise<WikiPage[]>

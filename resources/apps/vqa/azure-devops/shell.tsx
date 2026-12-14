@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
 import { db, server, setCount, setTitle, useData, useEmbedded, useQuery, useRefresh, useStored } from '@renshi/app'
 import { CheckIcon, PlusIcon, SearchIcon, SquarePenIcon } from 'lucide-react'
 import { Backlog } from './backlog'
@@ -15,8 +15,8 @@ import { useItemSessions } from './sessions'
 import { AppContext, useApp, useList, useNewView, useOpenItem, type AppShared, type Created } from './shared'
 import { NewViewMenu, sourceOf, Tip, ViewTabs } from './tabs'
 import type { BacklogGroup, Facet, Page, Query, Scope, View, WorkItem } from './types'
-import { useUndoKey } from './undo'
 import { itemId } from './wiql'
+import { Button } from './ui'
 
 const save = (change: Promise<unknown>) => void change.catch((e: unknown) => toast.error(asAdoError(e).message))
 
@@ -32,7 +32,6 @@ export function AdoShell() {
   const { patch, patched } = usePatches()
   const [focus, setFocus] = useState<number>()
   const { counts, counted } = useCounts(embedded ? undefined : tabs.views, scope)
-  useUndoKey()
 
   const shared: AppShared = { me: me.data, scope, noScope, patch, patched, sessions, ...tabs, counts, counted, focus, setFocus }
   return (
@@ -178,7 +177,7 @@ export function FirstView() {
       </EmptyHeader>
       <EmptyContent>
         <NewViewMenu onNew={create}>
-          <Button size="sm" variant="outline" className="text-sm">
+          <Button size="sm" variant="outline">
             <PlusIcon data-icon="inline-start" />
             New view
           </Button>
@@ -222,7 +221,7 @@ export function ViewPage() {
             <EmptyTitle>No project picked</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
-            <Button size="sm" variant="outline" className="text-sm" onClick={() => void navigate('/settings')}>
+            <Button size="sm" variant="outline" onClick={() => void navigate('/settings')}>
               Choose projects
             </Button>
           </EmptyContent>
@@ -409,7 +408,7 @@ function Nothing({ view, query, editing, onClear }: { view: View; query: Query; 
       </EmptyHeader>
       {match && (
         <EmptyContent>
-          <Button size="sm" variant="outline" onClick={onClear} className="text-sm">
+          <Button size="sm" variant="outline" onClick={onClear}>
             Clear filters
           </Button>
         </EmptyContent>

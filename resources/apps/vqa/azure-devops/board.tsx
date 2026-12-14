@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState, type DragEvent } from 'react'
-import { Button, cn, toast, ToggleGroup, ToggleGroupItem } from '@renshi/ui'
+import { cn, toast, ToggleGroup } from '@renshi/ui'
 import { draggable, useStored } from '@renshi/app'
 import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
@@ -12,6 +12,7 @@ import { SessionsMark } from './sessions'
 import { useApp, useOpenItem } from './shared'
 import { StateButton, useSetState } from './states'
 import type { Category, Grouping, State, WorkItem } from './types'
+import { Button, ToggleGroupItem } from './ui'
 
 /** A card being dragged, and the states its type may take once Azure DevOps has said so. */
 interface Lifted {
@@ -123,7 +124,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
       <>
         <ToggleGroup type="single" size="sm" variant="outline" value={shown?.name} onValueChange={(v) => v && setPicked(v)} className="scrollbar-none w-full shrink-0 overflow-x-auto border-b px-3 py-2">
           {all.map((c) => (
-            <ToggleGroupItem key={c.name} value={c.name} className="font-normal text-sm">
+            <ToggleGroupItem key={c.name} value={c.name} className="font-normal">
               {c.name}
               <span className="text-muted-foreground tabular-nums">{c.items.length}</span>
             </ToggleGroupItem>
@@ -198,7 +199,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
           {all.map((column) => {
             const { folded, fold } = foldOf(column)
             return folded ? (
-              <Button key={column.name} size="sm" variant="ghost" aria-label={`Show ${column.name}`} title={column.name} className="w-9 shrink-0 bg-muted/50 px-0 font-normal text-muted-foreground tabular-nums text-sm" onClick={fold}>
+              <Button key={column.name} size="sm" variant="ghost" aria-label={`Show ${column.name}`} title={column.name} className="w-9 shrink-0 bg-muted/50 px-0 font-normal text-muted-foreground tabular-nums" onClick={fold}>
                 {column.items.length}
               </Button>
             ) : (
@@ -241,7 +242,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
 
 /** A column's name and count, which fold it. */
 const ColumnName = ({ column, onFold }: { column: { name: string; items: WorkItem[] }; onFold: () => void }) => (
-  <Button size="sm" variant="ghost" aria-label={`Fold ${column.name}`} className="h-8 w-full justify-start gap-2 text-sm" onClick={onFold}>
+  <Button size="sm" variant="ghost" aria-label={`Fold ${column.name}`} className="h-8 w-full justify-start gap-2" onClick={onFold}>
     <span className="truncate">{column.name}</span>
     <span className="font-normal text-muted-foreground tabular-nums">{column.items.length}</span>
   </Button>

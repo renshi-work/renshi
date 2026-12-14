@@ -14,7 +14,7 @@ const STALE = 30 * 24 * 60 * 60_000
 /** Identities per request: their ids go in the address. */
 const BATCH = 50
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/** The id of someone listed by Graph (work-items.ts): `graph:` and their descriptor, which the identities API takes too. */
+/** The id of someone listed by Graph (directory.ts): `graph:` and their descriptor, which the identities API takes too. */
 const GRAPH = 'graph:'
 /** Ids by any case; a descriptor's case matters. */
 const keyOf = (id: string) => (id.startsWith(GRAPH) ? id : id.toLowerCase())
