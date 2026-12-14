@@ -352,7 +352,7 @@ export class Chat implements RunnerHost {
     return chatBriefing(this.session, this.meta, this.folderFacts(), this.connectors().servers)
   }
 
-  /** The project folder now, for the briefing of a session working there: its branch and who else works there. */
+  /** The session's folder now, for the briefing: its branch and, in the project folder, who else works there. */
   folderFacts(): FolderFacts {
     return this.host.session.folder()
   }
@@ -889,20 +889,19 @@ export class Chat implements RunnerHost {
     return outgoing.variablesSetNote(before, now)
   }
 
-  /** The project folder as the agent last heard of it (briefing or note), in memory. */
+  /** The folder as the agent last heard of it (briefing or note), in memory. */
   private folderSeen?: FolderFacts
 
   /**
-   * The project folder's Catch-up note (`outgoing.folderNote`), and the facts the next one compares against. The
+   * The folder's Catch-up note (`outgoing.folderNote`), and the facts the next one compares against. The
    * briefing only says how things were when the agent started, and these changes never restart it. `fresh`: a new
    * process, briefed just now.
    */
   private folderNote(fresh: boolean): string {
-    if (this.session.worktree) return ''
     const now = this.folderFacts()
     const before = fresh ? undefined : this.folderSeen
     this.folderSeen = now
-    return outgoing.folderNote(before, now)
+    return outgoing.folderNote(before, now, this.session.worktree ? 'worktree' : 'folder')
   }
 
   /**

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -274,16 +274,6 @@ export function App() {
   // Main reveals the saved report in the file manager.
   const exportReport = (id: string) => report(findingsClient.exportReport(id), 'Could not export the report')
 
-  /** Settles a session; the toast's Undo brings it back. */
-  const settle = async (session: SessionMeta) => {
-    await sessionsClient.setSettled(session.id, true)
-    toast('Session settled', {
-      toasterId: RENSHI_TOASTER,
-      description: session.title,
-      action: { label: 'Undo', onClick: () => report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back') }
-    })
-  }
-
   /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
   const deleteSession = (id: string) => {
     setDeleting((now) => new Set(now).add(id))
@@ -304,7 +294,7 @@ export function App() {
         setSidebar(true)
         return setRenaming(session.id)
       case 'settle':
-        return report(settle(session), 'Could not settle the session')
+        return report(sessionsClient.setSettled(session.id, true), 'Could not settle the session')
       case 'unsettle':
         return report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back')
       case 'toggle-unread':
@@ -443,7 +433,7 @@ export function App() {
               title: meta?.title,
               project: meta?.project,
               branch:
-                meta?.worktree?.branch ?? (meta ? 'project folder' : undefined),
+                meta?.worktree ? worktreeBranch(meta.worktree) : meta ? 'project folder' : undefined,
             }
           : undefined,
       sidebarOpen,

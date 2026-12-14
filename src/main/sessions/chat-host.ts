@@ -30,7 +30,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       briefingsChanged: (scope) => session.briefingsChanged(scope === 'others' ? chat.id : undefined),
       folder: () =>
         session.meta.worktree
-          ? { peers: [] }
+          ? { branch: checkedOut(session.meta.cwd), peers: [] }
           : {
               branch: checkedOut(session.meta.cwd),
               peers: folderPeers(session.meta, manager.list()).map((s) => ({

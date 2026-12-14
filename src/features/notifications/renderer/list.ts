@@ -157,7 +157,6 @@ const objects = (list: AppNotification[]): AppObject[] =>
 export async function attachNotifications(list: AppNotification[], chat: ChatId, name: string) {
   try {
     for (const object of objects(list)) await appsClient.attachItem(chat, object)
-    toast(`Attached to ${name}`, { toasterId: RENSHI_TOASTER })
   } catch {
     toast(`Could not attach ${list.length > 1 ? 'these' : 'this'} to ${name}`, { toasterId: RENSHI_TOASTER })
   }
