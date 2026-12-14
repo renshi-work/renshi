@@ -22,7 +22,7 @@ export function EnterAgainBadge() {
 
 /**
  * macOS, while vQA's keychain item is there and a key is to enter again: brings every key over, as the first-launch
- * screen's "Bring over" (macOS asks first). A partial or failed outcome is a toast (all brought over, none); the rows
+ * screen's "Copy to Renshi" (macOS asks first). A partial or failed outcome is a toast (all copied, none); the rows
  * update from the store, and `onBrought` (an agent's status checked again).
  */
 export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'default' | 'sm' | 'xs'; onBrought?: () => Promise<void> }) {
@@ -36,8 +36,8 @@ export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'defa
       .then((result) => {
         const options = { toasterId: RENSHI_TOASTER }
         if (result.outcome === 'partial')
-          toast.warning(`${result.brought} of ${result.brought + result.left.length} keys brought over`, { ...options, description: leftLine(result.left) })
-        else if (result.outcome === 'failed') toast.error('Keys not brought over', options)
+          toast.warning(`${result.brought} of ${result.brought + result.left.length} keys copied`, { ...options, description: leftLine(result.left) })
+        else if (result.outcome === 'failed') toast.error('Keys not copied', options)
         return onBrought?.()
       })
       .catch(ignore)
@@ -46,7 +46,7 @@ export function BringOverFromVqa({ size = 'default', onBrought }: { size?: 'defa
   return (
     <Button variant="outline" size={size} disabled={busy} onClick={bringOver}>
       {busy && <Spinner data-icon="inline-start" />}
-      Bring over from vQA
+      Copy from vQA
     </Button>
   )
 }
