@@ -110,6 +110,7 @@ export const SETTINGS_ACCESS = {
   // Profiles
   profiles: { userOnly: 'A profile’s instructions and app tools decide what chats’ agents may do: an agent never widens its own powers.' },
   defaultProfile: { userOnly: 'Which profile (instructions and app tools) new chats start with: an agent never widens its own powers.' },
+  autoPermissionDefault: { internal: 'Whether this settings file had its Ask first default moved to Auto once.' },
   starterProfiles: { internal: 'The starter profiles this settings file was given once.' },
   onboarded: { internal: 'Whether the first-launch onboarding was done.' }
 } as const satisfies Record<keyof Settings, AgentAccess>
