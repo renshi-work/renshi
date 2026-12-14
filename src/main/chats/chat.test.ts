@@ -699,6 +699,21 @@ describe('what the host gives the chat', () => {
     await t.chat.send([{ text: 'Second' }])
     expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the folder is now on "feature\/cart"\./)
   })
+
+  it('a separate copy whose branch changed between two messages: the second says so, and the agent is not restarted', async () => {
+    let branch = 'renshi/pay'
+    const t = open({ session: { worktree: { branch: 'renshi/pay', base: 'origin/main' } }, folder: () => ({ branch, peers: [] }) })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    const runner = t.runner()
+    branch = 'fix-login'
+    t.chat.markBriefingStale()
+    expect(t.chat.briefingChanged()).toBe(false)
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runner()).toBe(runner)
+    expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the worktree is now on "fix-login"\./)
+  })
 })
 
 describe('retry', () => {

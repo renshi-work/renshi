@@ -1,4 +1,6 @@
 import type { TranscriptItem } from '../../../../shared/core/transcript'
+import type { ChatBranch } from '../../../../shared/core/sessions'
+import { attachableTitle } from '../../../../shared/attachables'
 import { toolSummary } from '@/chat/transcript/tool-labels'
 import { languageFor } from '@/lib/workspace'
 import { SUBAGENT_TOOLS, toolKind } from '../../../../features/agents/shared'
@@ -428,4 +430,21 @@ export function toolPayload(value: unknown): ToolPayload {
     return { kind: 'fields', fields: Object.entries(parsed).map(([key, v]) => payloadField(key, v, fileLanguage)) }
   }
   return { kind: 'code', text: parsed === undefined ? '' : pretty(parsed), language: 'json' }
+}
+
+/** A user message as words, its attachments as their titles where they were ("check [login.png] again"): what Copy writes. */
+export function userMessageText(item: UserItem): string {
+  const title = (id: string) => {
+    const a = item.artifacts?.find((x) => x.id === id)
+    return a ? `[${attachableTitle(a)}]` : ''
+  }
+  if (!item.parts) return [item.text, ...(item.artifacts ?? []).map((a) => `[${attachableTitle(a)}]`)].filter(Boolean).join(' ')
+  const inline = new Set(item.parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
+  const after = (item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ` [${attachableTitle(a)}]`)
+  return [...item.parts.map((p) => ('text' in p ? p.text : title(p.artifactId))), ...after].join('').trim()
+}
+
+/** The ids of a branch's items copied from the chat it was made from (its first `branch.items`): dimmed in the thread and the turn rail. */
+export function copiedIds(items: TranscriptItem[], branch: ChatBranch | undefined): Set<string> {
+  return new Set(branch ? items.slice(0, branch.items).map((i) => i.id) : [])
 }

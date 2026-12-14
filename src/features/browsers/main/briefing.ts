@@ -61,6 +61,7 @@ ${bookmarksLines(settings, project)}Working in a browser:
 - Read pages with browser_snapshot; take screenshots for visual and layout questions. After each meaningful step, check browser_console_messages and browser_network_requests: errors there are findings even when the UI looks fine.
 - Tool results quote the Playwright code that was run. Keep the useful locators: they are the starting point when the user asks for automated tests.
 - Playwright writes snapshots, screenshots and logs to ${playwrightOutputDir}. Do not commit that folder.
+- To attach a file, click the page's attach control (the file chooser opens for you, not the user), then call browser_file_upload. To put an image inline in an editor (a comment, a description), call browser_paste_files on the editor; if the page ignores the paste, browser_drop on it. Files must be in the session's folder or ${playwrightOutputDir} (the user's captures and uploads and your screenshots already are): copy others there first.
 
 ${downloads}
 `

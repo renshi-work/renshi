@@ -245,7 +245,7 @@ describe('drags out of a page and into it (the relay)', () => {
 
 describe('the page on screen', () => {
   it("gives Renshi's place what the page says about itself, and the page where to be", async () => {
-    const ui = { onRendered: vi.fn(), onLocation: vi.fn(), onOverlay: vi.fn(), onKey: vi.fn(), onLink: vi.fn(), onOpenLink: vi.fn(), grantFocus: vi.fn(() => true) }
+    const ui = { onRendered: vi.fn(), onLocation: vi.fn(), onOverlay: vi.fn(), onKey: vi.fn(), onLink: vi.fn(), onOpenLink: vi.fn(), onStep: vi.fn(), grantFocus: vi.fn(() => true) }
     const { start, raw } = await frame(linear, ui)
     expect(start.geometry).toEqual({ page: [0, 0, 0, 0], size: [800, 600], clip: null })
     raw.postMessage({ op: 'rendered' })
@@ -254,6 +254,10 @@ describe('the page on screen', () => {
     raw.postMessage({ op: 'key', key: 'Escape', code: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, field: true })
     raw.postMessage({ op: 'link', href: 'renshi://settings/skills', watch: true })
     raw.postMessage({ op: 'openLink', href: 'renshi://settings/skills', rect: { x: 5, y: 6, width: 7, height: 8 } })
+    raw.postMessage({ op: 'step', step: -1 })
+    raw.postMessage({ op: 'step', step: 1 })
+    raw.postMessage({ op: 'step', step: 2 })
+    raw.postMessage({ op: 'step', step: 0 })
     expect(await rawAsk(raw, { op: 'focus', id: 7 })).toMatchObject({ ok: true, value: true })
     await tick()
     expect(ui.onRendered).toHaveBeenCalled()
@@ -262,6 +266,7 @@ describe('the page on screen', () => {
     expect(ui.onKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape', field: true }))
     expect(ui.onLink).toHaveBeenCalledWith('renshi://settings/skills', true)
     expect(ui.onOpenLink).toHaveBeenCalledWith('renshi://settings/skills', { x: 5, y: 6, width: 7, height: 8 })
+    expect(ui.onStep.mock.calls).toEqual([[-1], [1]])
   })
 })
 

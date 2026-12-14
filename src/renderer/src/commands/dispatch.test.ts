@@ -171,6 +171,7 @@ const ROWS: Row[] = [
   { name: 'print-page', command: { type: 'print-page' }, menu: [own({ type: 'print-page' })], palette: [['post', { kind: 'print-page' }]] },
   { name: 'browser-history', command: { type: 'browser-history' }, menu: [own({ type: 'browser-history' })], palette: [['post', { kind: 'browser-history' }]] },
   { name: 'bookmark-page', command: { type: 'bookmark-page' }, menu: [own({ type: 'bookmark-page' })], palette: [['post', { kind: 'bookmark-page' }]] },
+  { name: 'browser-full-screen', command: { type: 'browser-full-screen' }, menu: [own({ type: 'browser-full-screen' })], palette: [['post', { kind: 'browser-full-screen' }]] },
   // A workspace tab and the list layout: the menu's are WorkspacePanel's commands (the layout one checks forwardToFind
   // first); the palette's are its own requests (no find check).
   {
@@ -182,6 +183,14 @@ const ROWS: Row[] = [
   { name: 'toggle-list-layout', command: { type: 'toggle-list-layout' }, menu: [own({ type: 'toggle-list-layout' })], palette: [['post', { kind: 'toggle-list-layout' }]] },
   // New chat and Reopen: the chat pane runs the menu's and the palette's the same way.
   { name: 'new-chat', command: { type: 'new-chat' }, menu: [own({ type: 'new-chat' })], palette: [['post', { kind: 'chat', command: { type: 'new-chat' } }]] },
+  // Go to turn, Previous / Next turn: the chat pane hands them to the active chat's turn rail, from either origin.
+  { name: 'go-to-turn', command: { type: 'go-to-turn' }, menu: [own({ type: 'go-to-turn' })], palette: [['post', { kind: 'chat', command: { type: 'go-to-turn' } }]] },
+  {
+    name: 'step-turn',
+    command: { type: 'step-turn', offset: -1 },
+    menu: [own({ type: 'step-turn', offset: -1 })],
+    palette: [['post', { kind: 'chat', command: { type: 'step-turn', offset: -1 } }]]
+  },
   {
     name: 'reopen-chat',
     command: { type: 'reopen-chat', chatId: C2 },

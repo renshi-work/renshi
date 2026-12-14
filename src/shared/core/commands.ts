@@ -40,6 +40,10 @@ export type AppCommand =
   | { type: 'close-chat' }
   /** Activates the next / previous open chat of the active session, by slot. */
   | { type: 'cycle-chat'; offset: 1 | -1 }
+  /** Opens the active chat's list of turns (the turn rail's), the caret in its search. */
+  | { type: 'go-to-turn' }
+  /** Scrolls the active chat's thread to the previous / next message the user sent. */
+  | { type: 'step-turn'; offset: 1 | -1 }
   /** The palette's: the active chat's last finished answer on the clipboard, or in a new chat from there. */
   | { type: 'copy-last-answer' }
   | { type: 'branch-last-answer' }
@@ -77,6 +81,8 @@ export type AppCommand =
   | { type: 'focus-address' }
   /** Bookmarks the page of the browser on screen (or edits its bookmark). */
   | { type: 'bookmark-page' }
+  /** The browser on screen fills the window, or leaves it (the palette's: the browser looked at last, shown first). */
+  | { type: 'browser-full-screen' }
   /** Shows or hides the bookmarks bar (Settings.bookmarksBar). */
   | { type: 'toggle-bookmarks-bar' }
   /** The zoom keys with focus outside a page: the browser on screen when focus is in its panel, else the app. */

@@ -1,0 +1,38 @@
+# Scripts
+
+Build, release and check scripts run with plain Node. `pnpm smoke` (`smoke.cjs`) and `pnpm try` (`try.cjs`) launch the
+built app the same way (`app-launch.cjs`): a throwaway data folder, Playwright's Electron launch, the app's menu, a close
+killed after 5 s.
+
+## Trying a change in the built app: `pnpm try`
+
+`pnpm build`, then `pnpm try path/to/check.cjs [--timeout 120] [--out dir]`. Write the check as a few lines on the kit
+rather than a launch script of your own; keep it out of the repository unless asked (`try-examples/settings.cjs` is the
+example).
+
+```js
+module.exports = async ({ page, shot, video, newSession, openSettings, menu, dump, step }) => {
+  await video.start('flow')                      // ffmpeg x11grab of the window; Linux only, a note elsewhere
+  await step('send a message', async () => {
+    const composer = await newSession()          // the composer of a new session in a throwaway project
+    await composer.fill('Hello')
+    await composer.press('Enter')
+    await page.getByText('A canned reply').first().waitFor()
+    await shot('reply')                          // NN-reply.png in the output folder it prints
+  })
+  await step('Settings → Git', () => openSettings('Git'))
+  await menu('Toggle Terminal', 'View')          // a menu command (a key typed into the page skips the menu)
+  await video.stop()
+}
+```
+
+- The app runs at 1440×900 with fake agent CLIs (`fake-agent.cjs`, first on the PATH and set as Settings → executables):
+  Claude Code and Codex answer any message with one canned reply, Copilot and DeepSeek fail it. Nothing reaches a real
+  agent.
+- To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
+  "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
+- A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
+  visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
+  exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.
+- On Linux without a DISPLAY it starts its own Xvfb (no `xvfb-run` needed: its 640×480 screen is too small for a
+  video). Electron, ffmpeg and Xvfb never outlive the run; never use Playwright's `recordVideo`, it hangs Electron.

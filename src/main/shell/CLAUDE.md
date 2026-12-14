@@ -9,7 +9,10 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   `titleBarOverlay` (OS window controls on the right, colours `WINDOW_FOREGROUND` in `index.ts`, restyled on theme change)
   and a hidden menu bar (the menu stays set so accelerators work; off mac the File menu ends with Settings… / Exit and there
   is no Window menu); a title bar reaching the window's right edge (the session bar, a screen's header) ends with `TitleBarSpacer`. Single instance on
-  Windows/Linux (`requestSingleInstanceLock`), `setAppUserModelId` on Windows.
+  Windows/Linux, `setAppUserModelId` on Windows.
+- A second launch on Windows/Linux exits in `app-identity.ts`, right after the legacy moves (`single-instance.ts`
+  `openLaunch`: Chromium's lock lives in the data folder a move replaces, so it is taken after): no telemetry, store
+  or window, and `index.ts` stops at `ready` (`primaryInstance`); the running one comes forward.
 - The window's CSP is the `<meta>` in `src/renderer/index.html`: `script-src 'self'` in production (no `blob:`, no
   `'unsafe-inline'`: only Renshi's own scripts run in the window, app pages run in their frames), `frame-src
   renshi-artifact: renshi-app:`; images and media also from the legacy `vqa-artifact:`, still served. `pnpm dev` adds `'unsafe-inline'` for React Refresh (`window-csp.ts` `devWindowHtml`, a
@@ -18,6 +21,8 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   its pages and requests (`--disable-web-security`, proxies, `--ignore-certificate-errors`; `--no-sandbox` but on
   Linux, where the AppImage's launcher passes it) before `ready`, and its inspect fuse is off (`electronFuses` in
   `electron-builder.yml`, RunAsNode kept on); unpackaged ones keep theirs for `pnpm smoke`.
+- The window's page load (`window-load.ts` `loadWindowPage`) never stops startup: ignored when the window is gone,
+  retried once, then logged and reported without its path (`loadErrorCode`: the Chromium code only).
 - Secrets on Linux need a desktop keyring (`safeStorage` `basic_text` is refused).
 - Data folder: Electron names it after the app. `app-identity.ts` (imported first in `index.ts`) runs
   `runLegacyMoves` (`legacy-folders.ts`): the latest earlier folder holding app data (`vQA/`, else `Our Conductor/`)

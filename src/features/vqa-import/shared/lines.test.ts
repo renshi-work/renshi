@@ -3,8 +3,7 @@ import { keysCount, leftLine } from './lines'
 
 describe('the first-launch screen lines', () => {
   it('count keys', () => {
-    expect(keysCount(1, 'saved')).toBe('1 saved key')
-    expect(keysCount(3, 'saved')).toBe('3 saved keys')
+    expect(keysCount(1)).toBe('1 key')
     expect(keysCount(2)).toBe('2 keys')
   })
 

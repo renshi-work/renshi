@@ -29,6 +29,8 @@ export class WindowBrowsers {
   readonly views: BrowserViews
   /** The browser the workspace shows, whatever chat is active. */
   private shown: BrowserId | null = null
+  /** The browser on screen fills the window (the renderer's full screen; the Browser menu's check). */
+  fullScreen = false
   /** The identities known when the settings last changed (to tell which ones were deleted). */
   private knownIdentities: Set<string>
 
@@ -63,6 +65,12 @@ export class WindowBrowsers {
       this.host.emitState(browser.sessionId, browser.id, browser.state())
     }
     this.views.layout()
+  }
+
+  setFullScreen(on: boolean) {
+    if (this.fullScreen === on) return
+    this.fullScreen = on
+    this.host.menuChanged()
   }
 
   /** The browser is the one the workspace of the session on screen shows. */

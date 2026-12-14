@@ -1,5 +1,5 @@
-// First: moves the pre-rename data folder before anything opens userData.
-import { launchBlocked, quitIfLegacyAppOpen } from './shell/app-identity'
+// First: a second instance exits, then the pre-rename data folder moves before anything opens userData.
+import { launchBlocked, primaryInstance, quitIfLegacyAppOpen } from './shell/app-identity'
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
@@ -46,6 +46,7 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
+import { loadWindowPage } from './shell/window-load'
 import {
   APP_FRAME_PRIVILEGES,
   APP_FRAME_SCHEME,
@@ -78,8 +79,8 @@ import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
 
-// The earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
-if (!launchBlocked()) {
+// A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
+if (primaryInstance && !launchBlocked()) {
   initTelemetry()
   installAppLog()
 }
@@ -273,8 +274,12 @@ async function createWindow() {
     manager = null
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+  const devServer = process.env.ELECTRON_RENDERER_URL
+  await loadWindowPage(win, {
+    load: () => (devServer ? win.loadURL(devServer) : win.loadFile(join(import.meta.dirname, '../renderer/index.html'))),
+    report: reportError,
+    log: console.error
+  })
 }
 
 /** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
@@ -697,6 +702,7 @@ function registerIpc() {
       },
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
+      branchSeen: (id) => sessions().find(id)?.syncCheckedOut(),
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
     })
   )
@@ -725,6 +731,7 @@ function registerIpc() {
       setBounds: (rect) => manager?.browsers.views.setBounds(rect),
       setDevtoolsBounds: (rect) => manager?.browsers.views.setDevtoolsBounds(rect),
       setHidden: (hidden) => manager?.browsers.views.setHidden(hidden),
+      setFullScreen: (on) => manager?.browsers.setFullScreen(on),
       snapshot: async (browser, target) => (manager ? manager.browsers.views.snapshot(browser?.tabsIfOpen, target) : null),
       clearIdentity: (id) => sessions().browsers.clearIdentity(id),
       track
@@ -752,9 +759,7 @@ function registerIpc() {
   )
 }
 
-// Windows and Linux start a second process on a second launch (macOS reuses the running app):
-// keep one, and bring its window forward instead.
-if (!isMac && !app.requestSingleInstanceLock()) app.quit()
+// A second launch on Windows or Linux exited in shell/app-identity.ts: the running one brings its window forward.
 app.on('second-instance', () => {
   const win = BrowserWindow.getAllWindows()[0]
   if (!win) return
@@ -765,7 +770,7 @@ app.on('second-instance', () => {
 if (isWindows) app.setAppUserModelId('work.renshi.app')
 
 app.whenReady().then(async () => {
-  if (quitIfLegacyAppOpen()) return
+  if (!primaryInstance || quitIfLegacyAppOpen()) return
   setHistoryRoot(join(app.getPath('userData'), 'browser-history'))
   void adoptUserPath()
   // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.

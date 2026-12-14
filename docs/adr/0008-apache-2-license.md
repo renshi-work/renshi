@@ -30,6 +30,6 @@ What follows from it:
   - `@anthropic-ai/claude-agent-sdk` is under Anthropic's own terms (all rights reserved). It is a dependency, not
     part of our source code, so our license does not cover it. The app ships it as it ships any dependency.
   - `lightningcss` (MPL-2.0) only serves the renderer build. `electron-builder.yml` leaves it out of the app.
-  - `sentry` (the Sentry CLI, FSL-1.1) comes in through `@sentry/electron`. It is shipped unchanged and never used
-    by the app. The FSL allows that.
+  - `sentry` (the Sentry CLI, FSL-1.1) comes in through `@sentry/electron` (its build-time bundler plugins). The app
+    never uses it, and `electron-builder.yml` leaves it out of the app.
 - Third-party files copied into this repository keep their own licenses, next to them. `NOTICE` lists them.

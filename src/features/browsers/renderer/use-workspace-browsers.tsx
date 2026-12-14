@@ -63,6 +63,8 @@ export interface WorkspaceBrowsersOptions<C extends StripChat> {
   onShowChat: (chatId: ChatId) => void
   /** Opens a Settings page (a browser's "Identity settings…"). */
   onSettings: (page: 'browser', target: string) => void
+  /** Full screen for this browser, or out of it (the shortcut, the menu, the palette). */
+  onFullScreen?: (id: BrowserId) => void
 }
 
 /**
@@ -80,7 +82,8 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   shownId,
   onShow,
   onShowChat,
-  onSettings
+  onSettings,
+  onFullScreen
 }: WorkspaceBrowsersOptions<C>) {
   type WorkspaceBrowser = WorkspaceBrowserOf<C>
   const { meta } = data
@@ -203,6 +206,9 @@ export function useWorkspaceBrowsers<C extends StripChat>({
           break
         case 'find-step':
           report(browsersClient.find(effect.id, { query: effect.query, step: effect.step }), 'Could not search the page')
+          break
+        case 'full-screen':
+          onFullScreen?.(effect.id)
           break
       }
     }

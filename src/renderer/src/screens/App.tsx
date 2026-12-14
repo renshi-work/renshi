@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
+import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
@@ -116,6 +117,13 @@ export function App() {
 
   // ⌘B reaches both the sidebar's own key handler and the menu accelerator
   // (src/main/shell/menu.ts), depending on which view has focus; act on the first only.
+  // In the browser's full screen the sidebar steps aside: reaching for it (⌘B, the menu) only leaves full screen, and the
+  // pref is never toggled while it is hidden.
+  const browserFullScreen = useFullScreen() !== null
+  const toggleSidebarTo = (value: boolean) => {
+    if (readFullScreen()) return leaveFullScreen()
+    setSidebar(value)
+  }
   const setSidebar = (value: boolean) => {
     const now = performance.now()
     if (now - lastToggle.current < 150) return
@@ -174,6 +182,8 @@ export function App() {
     [sessions],
   )
   useEffect(() => setViewSessions(appSessions), [appSessions])
+  // Main checks the Browser menu's Full Screen while the browser fills the window.
+  useEffect(() => onFullScreenChange((on) => browsersClient.setFullScreen(on)), [])
   useEffect(() => setViewProjects(projects), [projects])
   // Apps' pages in their own frame open on a spare booted at idle (features/apps renderer/host/spare-frames.ts).
   useSpareAppFrames()
@@ -279,16 +289,6 @@ export function App() {
   const feedbackAvailable = useFeedbackAvailable()
   useEffect(() => setErrorReport(feedbackAvailable ? (error) => void openFeedback('error-toast', error) : null), [feedbackAvailable])
 
-  /** Settles a session; the toast's Undo brings it back. */
-  const settle = async (session: SessionMeta) => {
-    await sessionsClient.setSettled(session.id, true)
-    toast('Session settled', {
-      toasterId: RENSHI_TOASTER,
-      description: session.title,
-      action: { label: 'Undo', onClick: () => report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back') }
-    })
-  }
-
   /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
   const deleteSession = (id: string) => {
     setDeleting((now) => new Set(now).add(id))
@@ -306,10 +306,12 @@ export function App() {
       // In place, in the sidebar (shown for it; Settings has its own sidebar, so it closes first).
       case 'rename':
         if (screen.kind === 'settings') closeSettings()
+        // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+        leaveFullScreen()
         setSidebar(true)
         return setRenaming(session.id)
       case 'settle':
-        return report(settle(session), 'Could not settle the session')
+        return report(sessionsClient.setSettled(session.id, true), 'Could not settle the session')
       case 'unsettle':
         return report(sessionsClient.setSettled(session.id, false), 'Could not bring the session back')
       case 'toggle-unread':
@@ -384,8 +386,10 @@ export function App() {
     },
     showApp: (installation) => showApp(installation),
     togglePalette: () => setPaletteOpen((o) => !o),
-    setSidebar,
+    setSidebar: toggleSidebarTo,
     searchSessions: () => {
+      // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+      leaveFullScreen()
       setSidebar(true)
       // Settings has its own sidebar: back to where it was opened from, where the field is.
       if (screen.kind === 'settings') closeSettings()
@@ -449,7 +453,7 @@ export function App() {
               title: meta?.title,
               project: meta?.project,
               branch:
-                meta?.worktree?.branch ?? (meta ? 'project folder' : undefined),
+                meta?.worktree ? worktreeBranch(meta.worktree) : meta ? 'project folder' : undefined,
             }
           : undefined,
       sidebarOpen,
@@ -468,8 +472,8 @@ export function App() {
 
   return (
     <SidebarProvider
-      open={sidebarOpen}
-      onOpenChange={setSidebar}
+      open={sidebarOpen && !browserFullScreen}
+      onOpenChange={toggleSidebarTo}
       className="h-full min-h-0"
     >
       {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (

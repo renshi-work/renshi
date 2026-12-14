@@ -9,11 +9,11 @@ import { QuoteCommentForm } from '@/chat/transcript/QuoteCommentForm'
 import { useTranscriptSelection } from '@/chat/transcript/use-transcript-selection'
 import { isMac } from '@/lib/platform'
 import { ariaShortcut } from '@/lib/shortcuts'
-import { measuredRef, paintQuote, type TranscriptSelection } from '@/chat/transcript/transcript-quote'
+import { caretRef, paintQuote, type TranscriptSelection } from '@/chat/transcript/transcript-quote'
 
 /**
- * Replying to a passage of the chat: a selection in the transcript gets a small "Reply" button just above it
- * (or ⌘⌥C, only while there is one, as in an artifact); Reply turns it into the comment form, the passage painted
+ * Replying to a passage of the chat: a selection in the transcript gets a small "Reply" button at its caret (above
+ * the first line when selected upward, below the last otherwise; or ⌘⌥C, only while there is one, as in an artifact); Reply turns it into the comment form, the passage painted
  * meanwhile (the field takes the focus, and with it the selection). "Add to message" hands the passage and the
  * comment to `onAdd`, which attaches them to the next message; Esc or Cancel drops them, and so does a click elsewhere
  * while nothing is written (with a comment written the form stays). While the chat is not on screen the form is put
@@ -66,7 +66,7 @@ export function TranscriptQuoteMenu({
     setDraft('')
     clearSelection()
   }
-  const anchor = useMemo(() => measuredRef(shown?.range), [shown])
+  const anchor = useMemo(() => caretRef(shown), [shown])
 
   return (
     <Popover open={!!shown} onOpenChange={(open) => !open && close()}>
@@ -74,7 +74,7 @@ export function TranscriptQuoteMenu({
       <PopoverContent
         // Remounted between the button and the form, so `useOverlayOpen` sees the change (it watches <body>'s children).
         key={form ? 'form' : 'button'}
-        side="top"
+        side={shown?.backward ? 'top' : 'bottom'}
         align="center"
         sideOffset={6}
         updatePositionStrategy="always"

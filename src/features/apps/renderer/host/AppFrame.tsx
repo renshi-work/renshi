@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
 import { appKey, type AppSource, type AppView } from '../../shared'
@@ -21,6 +21,7 @@ import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
 import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
+import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
 const NO_VIEWS: AppView[] = []
@@ -145,6 +146,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       onHeight: (height) => mount.current?.place.setHeight(height),
       onKey: (pressed) => mount.current?.place.key(pressed),
       onModality: pageModality,
+      onStep: (step) => history.canGo(step) && host()?.navigate(step),
       onDrag: (drag) => mount.current?.place.drag(drag),
       onDragIn: (effect) => {
         if (mount.current) mount.current.place.inEffect = effect
@@ -278,11 +280,18 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const send = useCallback((href: string, linkState: FrameLinkState | null) => host()?.post({ type: 'link', href, state: linkState }), [])
   const here = useMemo(() => ({ path: moves.path, go: (delta: number) => host()?.navigate(delta) }), [moves.path])
   const home = row.home ?? path
+  /** The mouse's Back / Forward over Renshi's row, not its portals (over the page, the frame tells it: `onStep`). */
+  const sideButton = (e: MouseEvent) => {
+    const step = placeStep(e)
+    if (step === null) return
+    e.preventDefault()
+    if (e.type === 'mouseup' && history.canGo(step)) host()?.navigate(step)
+  }
   const failed = build?.error !== undefined
 
   return (
     // The page's place under Renshi's row, as AppHost's: the whole pane, clipped.
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" onMouseDown={sideButton} onMouseUp={sideButton} onAuxClick={sideButton}>
       <AppLocationContext.Provider value={here}>
         {!row.hidden && !failed && (
           <AppBar

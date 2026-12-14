@@ -87,6 +87,18 @@ beforeEach(() => {
 })
 
 describe('WindowBrowsers', () => {
+  it('keeps the full screen for the menu, telling it only of a change', () => {
+    const { browsers, host } = setup()
+    expect(browsers.fullScreen).toBe(false)
+    browsers.setFullScreen(true)
+    browsers.setFullScreen(true)
+    expect(browsers.fullScreen).toBe(true)
+    expect(host.menuChanged).toHaveBeenCalledTimes(1)
+    browsers.setFullScreen(false)
+    expect(browsers.fullScreen).toBe(false)
+    expect(host.menuChanged).toHaveBeenCalledTimes(2)
+  })
+
   it('shows a browser: raises its page, tells the renderer and the menu, and only it is on screen', () => {
     const { browsers, host, win, a1, a2, asBrowser } = setup()
     browsers.show(a1.id)

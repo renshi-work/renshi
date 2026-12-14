@@ -31,6 +31,10 @@ export const SHORTCUTS = {
   closeChat: { label: 'Close chat', keys: keys('mod+alt+w', 'mod+shift+w'), command: { type: 'close-chat' } },
   nextChat: { label: 'Next chat', keys: 'ctrl+tab', command: { type: 'cycle-chat', offset: 1 } },
   previousChat: { label: 'Previous chat', keys: 'ctrl+shift+tab', command: { type: 'cycle-chat', offset: -1 } },
+  // The active chat's turn rail: its list of turns, and a step to the previous / next message the user sent.
+  goToTurn: { label: 'Go to turn', keys: 'mod+shift+p', command: { type: 'go-to-turn' } },
+  previousTurn: { label: 'Previous turn', keys: 'mod+shift+up', command: { type: 'step-turn', offset: -1 } },
+  nextTurn: { label: 'Next turn', keys: 'mod+shift+down', command: { type: 'step-turn', offset: 1 } },
   // ⇧⌘G is Find previous on macOS (as in VS Code, whose Source Control key ⌃⇧G this takes).
   showChanges: { label: 'Show changes', keys: keys('ctrl+shift+g', 'mod+shift+g'), command: { type: 'show-workspace-tab', tab: 'changes' } },
   showFiles: { label: 'Show files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },
@@ -46,6 +50,8 @@ export const SHORTCUTS = {
   showNotes: { label: 'Show notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
   showContext: { label: 'Show context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
   toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
+  // ⌃⌘F / F11 stay the window's own full screen (the View menu); ⌃⇧F is another key than searchSessions' ⌘⇧F.
+  browserFullScreen: { label: 'Browser full screen', keys: keys('ctrl+shift+f', 'shift+f11'), command: { type: 'browser-full-screen' } },
   toggleDevtools: { label: 'Toggle browser DevTools', keys: keys('mod+alt+i', 'mod+shift+i'), command: { type: 'toggle-devtools' } },
   takeScreenshot: { label: 'Take screenshot', keys: 'mod+shift+s', command: { type: 'take-screenshot' } },
   commentElement: { label: 'Comment on an element', keys: 'mod+shift+k', command: { type: 'comment-element' } },

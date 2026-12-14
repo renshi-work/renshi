@@ -22,6 +22,8 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
   `readJson(file, { fallback, guard })`: a file that will not parse or fails its shape guard is renamed aside to
   `<name>.corrupt-<time>` (newest 3 kept) and `setCorruptListener` hears of it (main's `index.ts` names those found
   at launch, notifications.json included, in one dialog); `cache: true` only logs.
+- Windows locks (`locked.ts`): `retryLocked` runs a sync `fs` call again on EPERM / EACCES / EBUSY (OneDrive or an
+  antivirus holding a folder just made, ≈750 ms at worst); `isLocked` tells such an error.
 - Claude Code on Windows needs `CLAUDE_CODE_GIT_BASH_PATH` (`gitBashPath`).
 - macOS's Screen Recording leave: `screenRecordingAllowedNow` asks from a new `osascript` (the app's own answer
   stays as it was at launch).

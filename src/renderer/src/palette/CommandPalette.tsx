@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react'
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   BellIcon,
   BookmarkIcon,
   BugIcon,
@@ -7,6 +9,7 @@ import {
   CopyIcon,
   GitBranchIcon,
   HistoryIcon,
+  Maximize2Icon,
   StarIcon,
   CameraIcon,
   CircleDotIcon,
@@ -18,6 +21,7 @@ import {
   FolderPlusIcon,
   GlobeIcon,
   LayoutDashboardIcon,
+  ListIcon,
   StoreIcon,
   SparklesIcon,
   MailIcon,
@@ -41,7 +45,7 @@ import { preferredOpenInApp } from '../../../features/open-in/shared'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import type { Project } from '../../../shared/core/projects'
-import type { SessionMeta } from '../../../shared/core/sessions'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import {
   Command,
   CommandDialog,
@@ -145,6 +149,14 @@ export function CommandPalette({
           command: { type: 'branch-last-answer' },
           keywords: ['branch', 'fork', 'tab', 'conversation']
         },
+        // The active chat's turn rail: its list of turns, a step to the previous / next message the user sent.
+        ...(activeChatMeta
+          ? ([
+              { label: SHORTCUTS.goToTurn.label, icon: ListIcon, shortcut: SHORTCUTS.goToTurn.keys, command: SHORTCUTS.goToTurn.command, keywords: ['message', 'jump', 'thread', 'search'] },
+              { label: SHORTCUTS.previousTurn.label, icon: ArrowUpIcon, shortcut: SHORTCUTS.previousTurn.keys, command: SHORTCUTS.previousTurn.command, keywords: ['message', 'scroll', 'thread', 'up'] },
+              { label: SHORTCUTS.nextTurn.label, icon: ArrowDownIcon, shortcut: SHORTCUTS.nextTurn.keys, command: SHORTCUTS.nextTurn.command, keywords: ['message', 'scroll', 'thread', 'down'] }
+            ] satisfies Action[])
+          : []),
         ...closedChats(active).map(
           (c): Action => ({
             label: `Reopen ${c.name}`,
@@ -207,6 +219,7 @@ export function CommandPalette({
               { label: 'Print page', icon: PrinterIcon, shortcut: SHORTCUTS.printPage.keys, command: { type: 'print-page' }, keywords: ['browser', 'pdf'] },
               { label: 'Browser history', icon: HistoryIcon, shortcut: SHORTCUTS.browserHistory.keys, command: { type: 'browser-history' }, keywords: ['browser', 'visited', 'pages'] },
               { label: 'Bookmark this page', icon: StarIcon, shortcut: SHORTCUTS.bookmarkPage.keys, command: { type: 'bookmark-page' }, keywords: ['browser', 'favorite', 'save', 'pin'] },
+              { label: 'Browser full screen', icon: Maximize2Icon, shortcut: SHORTCUTS.browserFullScreen.keys, command: { type: 'browser-full-screen' }, keywords: ['browser', 'maximize', 'expand', 'window', 'fullscreen'] },
               {
                 label: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar',
                 icon: BookmarkIcon,
@@ -338,7 +351,7 @@ export function CommandPalette({
                 <CommandItem
                   key={s.id}
                   value={`session ${s.id}`}
-                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), s.worktree?.branch ?? 'project folder']}
+                  keywords={[s.title, projectName(s.project), ...s.chats.map((c) => providerName(c.provider)), (s.worktree ? worktreeBranch(s.worktree) : 'project folder')]}
                   onSelect={run(() => onOpenSession(s.id))}
                 >
                   <SessionStatusIcon meta={s} />

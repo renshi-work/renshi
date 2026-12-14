@@ -11,6 +11,7 @@ These files hold the Renshi logo and app icons. They are © Neocap SRL, all righ
 the Apache License:
 
 - `build/icon.png` and `build/icon.svg`
+- `docs/images/renshi-logo.svg` and `docs/images/renshi-logo-white.svg`, the logo at the top of the README
 - the logo drawn in `src/renderer/src/components/AppMark.tsx` and `src/renderer/src/components/AppLogo.tsx`
 
 The code in those components is under the Apache License like the rest; only the logo it draws is not.

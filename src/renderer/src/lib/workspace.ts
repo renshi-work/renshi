@@ -9,8 +9,10 @@ export const WORKSPACE_PILL_DRAG_TYPE = 'application/x-renshi-workspace-pill'
 export type BrowserTool = 'comment' | 'screenshot' | 'record'
 
 /** The chat commands the chat pane (SessionView) runs: the menu's, and the palette's on the last answer. */
-export const CHAT_COMMANDS = ['new-chat', 'reopen-chat', 'close-chat', 'cycle-chat', 'copy-last-answer', 'branch-last-answer'] as const satisfies readonly AppCommand['type'][]
+export const CHAT_COMMANDS = ['new-chat', 'reopen-chat', 'close-chat', 'cycle-chat', 'go-to-turn', 'step-turn', 'copy-last-answer', 'branch-last-answer'] as const satisfies readonly AppCommand['type'][]
 export type ChatCommand = Extract<AppCommand, { type: (typeof CHAT_COMMANDS)[number] }>
+/** The chat commands the active chat's turn rail runs (SessionView hands them to its `Chat`). */
+export type TurnCommand = Extract<AppCommand, { type: 'go-to-turn' | 'step-turn' }>
 
 /** The menu's commands the workspace runs itself: its tabs, the list layout, the terminal, the browsers. */
 export const WORKSPACE_COMMANDS = [
@@ -26,7 +28,8 @@ export const WORKSPACE_COMMANDS = [
   'print-page',
   'browser-history',
   'focus-address',
-  'bookmark-page'
+  'bookmark-page',
+  'browser-full-screen'
 ] as const satisfies readonly AppCommand['type'][]
 export type WorkspaceCommand = Extract<AppCommand, { type: (typeof WORKSPACE_COMMANDS)[number] }>
 
@@ -59,6 +62,8 @@ export type WorkspaceRequest =
   /** History over the page, or bookmark the page, of the browser on screen or the one looked at last (the palette). */
   | { kind: 'browser-history' }
   | { kind: 'bookmark-page' }
+  /** Full screen for the browser on screen, or the one looked at last, shown first (the palette). */
+  | { kind: 'browser-full-screen' }
 
 /** What the chat pane is asked to do: text for the active chat's composer, or a chat command (the menu's, the palette's). */
 export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand }

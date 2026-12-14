@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
 import type { AttachablesView } from '../../../main/attachables/kind'
 import { appKey, appOfKey, type AppItem, type AppObject, type SessionAppItem } from '../shared'
+import { retryLocked } from '../../../main/platform'
 import { appItemOrigin, tellAppOfSession } from './apps'
 
 /** What a session gives its apps' items: its ledger's app items, and itself as an app's server.ts sees it. */
@@ -74,7 +75,7 @@ export class SessionAppItems {
   }
 
   private add(chatId: ChatId, item: AppItem) {
-    writeFileSync(join(item.dir, 'item.json'), JSON.stringify(item, null, 2))
+    retryLocked(() => writeFileSync(join(item.dir, 'item.json'), JSON.stringify(item, null, 2)))
     item.capturedIn ??= chatId
     this.host.attachables.add(item, chatId)
     this.host.attachables.changed()

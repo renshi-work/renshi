@@ -67,7 +67,7 @@ The feature's words and rules are in ../CLAUDE.md; the subfolders with rules of 
   index.js, unpacked from the asar) loads the module (Drizzle and date-fns are its own: a confined child reads none of
   Renshi's node_modules), answers calls by path (`server/remote.ts`: functions cross as `{ $fn: path }`) and asks main for
   fetch and notifications; `server/guards.ts` keeps `node:sqlite` writing in the data folder, ATTACH off, sockets
-  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24 only (CI;
+  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24+ (CI;
   locally `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`).
 - Every request an app makes, page or server.ts, goes out from main with the holder's keys filled in (`appFetch`,
   `server/fetch.ts`; `keys/CLAUDE.md`), never to Renshi's own ports, nor a confined preview's (`pageFetchScope`) to this

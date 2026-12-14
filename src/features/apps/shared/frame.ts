@@ -68,6 +68,11 @@ const keyEvent = {
   field: z.boolean().optional()
 }
 
+/** The mouse's side buttons (`MouseEvent.button` 3 and 4): Back (-1) and Forward (1), else null. */
+export function historyStep(button: number): -1 | 1 | null {
+  return button === 3 ? -1 : button === 4 ? 1 : null
+}
+
 /** What a drag carries that Renshi's fields and editors, and pages, read: a selection's text and HTML, a link's address. */
 const dragData = z.object({ text: text(1_000_000).optional(), html: text(2_000_000).optional(), uri: text(64_000).optional() })
 const dropEffect = z.enum(['none', 'copy', 'move', 'link'])
@@ -152,6 +157,8 @@ export const FRAME_OPS = {
   modality: z.object({ pointer: z.boolean() }),
   /** The page's first render (or why it does not run) is on screen: Renshi shows its row and drops its placeholder. */
   rendered: z.object({}),
+  /** The mouse's Back (-1) or Forward (1) over the page: Renshi moves it as its row's Back / Forward do. */
+  step: z.object({ step: z.union([z.literal(-1), z.literal(1)]) }),
   /** The page's router moved. */
   location: z.object({ key: text(200), type: z.enum(['PUSH', 'REPLACE', 'POP']), path: text(8_000), title: text(500).optional() }),
   /** An embedded page links elsewhere in the app: Renshi opens it full window. */

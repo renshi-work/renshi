@@ -18,6 +18,8 @@ import {
   toolTarget,
   turnFolds,
   turnSummary,
+  userMessageText,
+  copiedIds,
   type ToolItem
 } from './transcript'
 
@@ -392,5 +394,20 @@ describe('message actions (design 6f9yMfDJ)', () => {
   it('the live turn is not an answer yet', () => {
     const items = [user('u1'), say('a1', 'First'), end('e1'), user('u2'), say('a2', 'Streaming')]
     expect(lastAnswer(items, true)).toEqual({ text: 'First', upTo: 'e1' })
+  })
+})
+
+describe('userMessageText and copiedIds', () => {
+  it('writes a message with its attachments as titles', () => {
+    const shot = { id: 's1', kind: 'upload', name: 'login.png' } as never
+    expect(userMessageText({ id: 'u', kind: 'user', text: 'Check', ts: 1 })).toBe('Check')
+    const text = userMessageText({ id: 'u', kind: 'user', text: 'Check', ts: 1, artifacts: [shot] })
+    expect(text.startsWith('Check [')).toBe(true)
+  })
+
+  it("lists a branch's first items", () => {
+    const items = [user('u1'), say('a1'), user('u2')]
+    expect([...copiedIds(items, { from: 'c' as never, fromName: 'x', items: 2 })]).toEqual(['u1', 'a1'])
+    expect(copiedIds(items, undefined).size).toBe(0)
   })
 })

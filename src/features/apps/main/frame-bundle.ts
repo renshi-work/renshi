@@ -22,18 +22,22 @@ export const FRAME_SUBSTITUTES: Readonly<Record<string, string>> = {
   'src/renderer/src/lib/artifact-reveal.ts': 'src/features/apps/frame/kit/artifact-reveal.tsx'
 }
 
-const cleanId = (id: string) => id.replace(/[?#].*$/, '')
+/**
+ * A module id as Vite gives it: no query or hash, forward slashes. On Windows Vite's ids are `C:/…` while `resolve`
+ * gives `C:\…`: compared as they come, no module was swapped and the frame read `window.api` (undefined there).
+ */
+export const moduleKey = (id: string) => id.replace(/[?#].*$/, '').replace(/\\/g, '/')
 
 /** Resolves every import as Vite would, then swaps the modules `FRAME_SUBSTITUTES` names. */
-function substitutes(root: string): Plugin {
-  const swap = new Map(Object.entries(FRAME_SUBSTITUTES).map(([from, to]) => [resolve(root, from), resolve(root, to)]))
+export function substitutes(root: string): Plugin {
+  const swap = new Map(Object.entries(FRAME_SUBSTITUTES).map(([from, to]) => [moduleKey(resolve(root, from)), moduleKey(resolve(root, to))]))
   return {
     name: 'renshi:frame-substitutes',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer) return null
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
-      const to = resolved && swap.get(cleanId(resolved.id))
+      const to = resolved && swap.get(moduleKey(resolved.id))
       return to ?? resolved
     }
   }

@@ -10,7 +10,7 @@ bar and every open chat's `Chat`. Main's side is `src/main/chats/` (`Chat`). Rea
 The message box's toolbar (`Chat.tsx`) has two groups that never trade places. Left: attach, profile (a static label
 once the chat started). Right, `ml-auto` and never wrapping: the agent's mark, model, permissions, the context ring,
 Send; nothing there moves at the first message. The card is a `@container`: in a narrow one the profile's and
-permissions' labels hide (`@lg:`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
+permissions' labels hide (`@lg:`). A press on the card outside its controls puts the caret in the box (`composer/composer-focus.ts`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
 once for the session; `Chat` gives its pickers the chat's state.
 
 ## Chat pills
@@ -20,8 +20,10 @@ once for the session; `Chat` gives its pickers the chat's state.
   the chat pane: approvals and the agent's questions are the composer's `AskCard`.
 - One chat has no pill (`chatBarLayout`): a `quiet` "+ New chat" instead. From two, `ChatTabs` (a `tablist`, slot
   order, no reordering), then a + ("New chat"). A pill (`ChatTab`): `ChatBadge`, `ActivityIcon` (none at rest), name
-  (`max-w-48`, bold while unread); active `bg-accent`. Below 420 px inactive pills drop the name and the list scrolls
-  sideways, the active one in view; + and Closed chats stay outside it. No tooltips (`aria-label`s only): a refused
+  (`max-w-48`, bold while unread); active `bg-accent`. When they do not fit they shrink, names truncating, inactive
+  ones first (their × shows over the name on hover); below 420 px, or 140 px a chat, inactive pills drop the name. Only
+  if even that overflows does the list scroll sideways (a mouse wheel too, `wheelToScroll`), the active one in view; +
+  and Closed chats stay outside it. No tooltips (`aria-label`s only): a refused
   New chat shows its reason in a popover on it.
 - Keys: ←/→ move focus (roving tabIndex, `nextPill`), ↵/Space show, ↵ on the active pill or F2 rename in place (also
   a double-click), Delete closes. Close: × on the active or hovered pill, middle-click or ⌥⌘W, at once, without
@@ -46,7 +48,8 @@ once for the session; `Chat` gives its pickers the chat's state.
   items, 6 chats open, types under 16 ms a key and streams without dropped frames; past that, Activity on the
   transcript only, then virtualization.
 - Activating (`chats.activate`) clears unread in main and leaves the workspace showing what it showed. Keys: ⌃⇥ /
-  ⌃⇧⇥ cycle, ⌘⇧T new, ⌥⌘W close; the Chat menu lists the chats with Stop agent.
+  ⌃⇧⇥ cycle, ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
+  `transcript/CLAUDE.md`); the Chat menu lists the chats with Stop agent.
 - Drafts live outside React (`drafts` in `chats.ts`, one TipTap document per chat), so opening Settings or another
   session never loses them; `moveDraft` carries one to the chat of a session made again elsewhere.
 - `ApprovalElsewherePill` above the composer: another chat waits on a permission or asks a question ("project /

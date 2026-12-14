@@ -57,6 +57,8 @@ export interface AppFrameHostUi {
   onHeight?(height: number): void
   onKey?(key: FrameOps['key']): void
   onModality?(pointer: boolean): void
+  /** The mouse's Back / Forward over the page. */
+  onStep?(step: -1 | 1): void
   /** The page's drag (out to Renshi): its item made this frame's app's, never one the page names. */
   onDrag?(drag: FrameDrag): void
   /** What the page's element allows under a drag Renshi relays into it. */
@@ -315,6 +317,8 @@ export class AppFrameHost {
         return linksClient.openIn(op.url, op.app)
       case 'rendered':
         return ui.onRendered?.()
+      case 'step':
+        return ui.onStep?.(op.step)
       case 'location':
         return ui.onLocation?.(op.key, op.type, op.path)
       case 'leave':

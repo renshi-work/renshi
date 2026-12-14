@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
 import { MentionMenu } from '@/chat/composer/MentionMenu'
@@ -42,6 +43,8 @@ import { useSlashCommands } from '@/chat/composer/use-slash-commands'
 import { TranscriptView, type TranscriptAction } from '@/chat/transcript/TranscriptView'
 import { TranscriptQuoteMenu } from '@/chat/transcript/TranscriptQuoteMenu'
 import { RevealContext } from '@/chat/transcript/transcript-quote'
+import type { TurnCommand } from '@/lib/workspace'
+import { TurnRail } from '@/chat/transcript/TurnRail'
 import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/use-transcript-quotes'
 import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
 import { isQuote } from '../../../features/quotes/shared'
@@ -150,8 +153,10 @@ function ChatView({
   agentArtifacts,
   comments,
   compose,
+  turnCommand = null,
   hidden = false,
   focusKey = 0,
+  askFocusKey = 0,
   launcherGap = null,
   banner,
   onOpenInApp,
@@ -175,10 +180,14 @@ function ChatView({
   comments: ArtifactComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
   compose?: { text: string; n: number } | null
+  /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
+  turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
   focusKey?: number
+  /** Bumped to give its question or approval the keyboard (Review from the browser's full screen). */
+  askFocusKey?: number
   /** The workspace's launcher over a narrow pane: the transcript leaves it 48 px on the right (its rail), or 192 (its list). */
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
@@ -458,6 +467,7 @@ function ChatView({
     editor.commands.focus('end')
   })
   // The transcript's callbacks keep their identity (it is memoized) and still call the latest props.
+  const focusComposer = useStableCallback(() => editorRef.current?.commands.focus())
   const openInApp = useStableCallback((href: string) => onOpenInApp?.(href))
   const showChat = useStableCallback((chatId: ChatId) => onShowChat(chatId))
   // Edit's new chat gets its draft from here, mounted or not.
@@ -700,7 +710,7 @@ function ChatView({
         <ScrollOnReveal hidden={hidden} />
         <ScrollerBridge onReady={quotes.setScroller} />
         <MessageScroller className="flex-1">
-          <MessageScrollerViewport className={cn('px-5 pt-4 pb-3', launcherGap === 'rail' && 'pr-12', launcherGap === 'list' && 'pr-48')}>
+          <MessageScrollerViewport className={cn('scrollbar-none px-5 pt-4 pb-3', launcherGap === 'rail' && 'pr-12', launcherGap === 'list' && 'pr-48')}>
             <MessageScrollerContent ref={setTranscript} className="mx-auto w-full max-w-3xl gap-5">
               <TranscriptView
                 chatId={chat.id}
@@ -720,6 +730,7 @@ function ChatView({
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
+          <TurnRail chatId={chat.id} branch={chat.branch} active={!hidden} command={turnCommand} onEscape={focusComposer} />
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
@@ -766,6 +777,7 @@ function ChatView({
             onRespond={ask}
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
+            focusKey={askFocusKey}
           />
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
@@ -802,9 +814,12 @@ function ChatView({
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
-              onClick={(e) => {
-                // Clicking the card's padding focuses the textarea, like a real input would.
-                if (e.target === e.currentTarget) editorRef.current?.commands.focus()
+              onMouseDown={(e) => {
+                // A press anywhere on the card but its controls puts the caret in the box, like a real input would.
+                // Held from the browser so the box never blurs in between (its border would flicker).
+                if (e.button !== 0 || !focusesComposer<Element>(e.target as Element, e.currentTarget)) return
+                e.preventDefault()
+                editorRef.current?.commands.focus()
               }}
             >
               <AttachmentPillContext.Provider value={pills}>

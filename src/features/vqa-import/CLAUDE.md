@@ -15,9 +15,9 @@ over from vQA's keychain item on macOS, and the old vQA app still installed. One
   (`renshi-first-launch.json` in the data folder, written when `firstLaunch` first answers, nothing to do included;
   later launches answer at once, without asking the keychain).
   Never when there is nothing to do, outside the default data folder (`pnpm smoke`'s) or while the app is still named vQA.
-- States (`steps.ts`): macOS "N saved keys to bring over" (Bring over / Skip) → the macOS prompt (spinner; Skip again
+- States (`steps.ts`): macOS "Copy the API keys and secrets you saved in vQA…" (`COPY_KEYS`: neither counted nor named; Copy to Renshi / Skip) → the macOS prompt (spinner; Skip again
   after 10 s, the keys still come over if allowed later) → every key
-  (straight on to the old app under "N keys brought over", else Continue), some ("2 of 3 keys brought over", Enter it
+  (straight on to the old app under "N keys copied", else Continue), some ("2 of 3 keys copied", Enter it
   in Settings / Continue) or none (Try again / Enter them in Settings). No bring-over (Linux, no keychain item): "N keys
   to enter again". The old app ("The old vQA app is still installed", Remove / Keep) comes last; Settings opens after
   it on the first key left (`settingsPlace`). No close button; Escape does nothing.
@@ -50,4 +50,4 @@ over from vQA's keychain item on macOS, and the old vQA app still installed. One
 
 `RENSHI_FIRST_LAUNCH_DEMO=<scenario> pnpm dev` (unpackaged only): `mac`, `mac-partial`, `mac-denied`,
 `mac-no-old-app`, `windows`, `linux` show the screen with pretend keys, keychain and old app (`demo.ts`; nothing is
-written); `settings` keeps the real keys and pretends vQA's item is there (its Bring over reads as refused).
+written); `settings` keeps the real keys and pretends vQA's item is there (its Copy from vQA reads as refused).

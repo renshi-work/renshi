@@ -1,7 +1,7 @@
 {
   "name": "renshi",
   "productName": "Renshi",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Renshi: coding agents (Claude Code, Codex, Copilot, DeepSeek) work on your projects, with a built-in browser.",
@@ -23,7 +23,8 @@
     "dist:linux": "pnpm build && electron-builder --linux --publish never -c.npmRebuild=true",
     "release": "node scripts/dist.mjs --publish always",
     "postinstall": "node scripts/dev-app-name.mjs",
-    "smoke": "node scripts/smoke.cjs"
+    "smoke": "node scripts/smoke.cjs",
+    "try": "node scripts/try.cjs"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.1",

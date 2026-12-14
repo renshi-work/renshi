@@ -15,14 +15,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { useProviders } from './use-providers'
 import { providerName, providerUsable } from '../shared'
 
 /**
  * The agent a session or chat runs on, shown as its mark before the model picker (which only lists this agent's
- * models). Lists the connected agents, plus the one in use when it is not connected any more,
+ * models). Lists the connected agents, each with its mark, plus the one in use when it is not connected any more,
  * then "Add agent…" while some agent is not set up. Once the conversation has started the agent is fixed: the mark
- * alone, in the same place, without a menu.
+ * alone, in the same place, without a menu, its name on hover.
  */
 export function AgentPicker({
   value,
@@ -43,9 +44,19 @@ export function AgentPicker({
   const label = `Agent: ${providerName(value)}`
   if (fixed) {
     return (
-      <span role="img" aria-label={label} className="flex h-6 shrink-0 items-center px-2 text-muted-foreground">
-        <AgentMark provider={value} />
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            role="img"
+            tabIndex={0}
+            aria-label={label}
+            className="flex h-6 shrink-0 items-center rounded-md px-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <AgentMark provider={value} />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{providerName(value)}</TooltipContent>
+      </Tooltip>
     )
   }
   const shown = PROVIDER_IDS.filter((p) => p === value || providerUsable(providers, p))
@@ -65,6 +76,7 @@ export function AgentPicker({
           <DropdownMenuRadioGroup value={value} onValueChange={(p) => p !== value && onChange(p as ProviderId)}>
             {shown.map((p) => (
               <DropdownMenuRadioItem key={p} value={p}>
+                <AgentMark provider={p} />
                 {providerName(p)}
                 <AgentBetaBadge provider={p} />
                 {providers.length > 0 && !providerUsable(providers, p) && (
