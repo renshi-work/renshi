@@ -10,9 +10,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
+  Kbd,
   Skeleton,
-  toast
+  toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from '@renshi/ui'
 import { attachToChat, draggable, openUrl, setTitle, startSession, useChatOnScreen, useEmbedded, useQuery, useStored } from '@renshi/app'
 import {
@@ -25,7 +30,6 @@ import {
   GitCommitHorizontalIcon,
   GitPullRequestIcon,
   MoreHorizontalIcon,
-  PaperclipIcon,
   PlayIcon,
   PlusIcon,
   RocketIcon,
@@ -111,7 +115,8 @@ export function ItemPage() {
   const prev = step(-1)
   const next = step(1)
 
-  // In Notifications the keys are the list's.
+  // In Notifications the keys are the list's. A and S hand the work item over as the ⋯'s Attach to chat and Start session.
+  const chat = useChatOnScreen()
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => {
@@ -119,6 +124,8 @@ export function ItemPage() {
       if (e.key === 'j') next?.()
       else if (e.key === 'k') prev?.()
       else if (e.key === 'Escape') void (from ? navigate(-1) : navigate('/'))
+      else if (e.key === 'a' && item && chat) attachToChat(workItemItem(item, item, shownComments?.comments))
+      else if (e.key === 's' && item) void startSession(workItemItem(item, item, shownComments?.comments))
       else return
       e.preventDefault()
     }
@@ -132,20 +139,15 @@ export function ItemPage() {
         <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
           {from && index >= 0 && (
             <>
-              <Button size="icon-sm" variant="ghost" aria-label="Previous work item" disabled={!prev} onClick={prev}>
+              <Step label="Previous work item" keyName="K" where={`${index + 1} / ${from.ids.length} in ${from.name}`} onClick={prev}>
                 <ChevronUpIcon />
-              </Button>
-              <Button size="icon-sm" variant="ghost" aria-label="Next work item" disabled={!next} onClick={next}>
+              </Step>
+              <Step label="Next work item" keyName="J" where={`${index + 1} / ${from.ids.length} in ${from.name}`} onClick={next}>
                 <ChevronDownIcon />
-              </Button>
+              </Step>
             </>
           )}
           {item && <Crumb item={item} comments={shownComments?.comments} />}
-          {from && index >= 0 && (
-            <span className="ml-auto hidden shrink-0 pl-2 text-muted-foreground tabular-nums @lg:inline">
-              {index + 1} / {from.ids.length} in {from.name}
-            </span>
-          )}
         </div>
         {item && <Actions item={item} comments={shownComments?.comments} />}
       </AppToolbar>
@@ -180,18 +182,16 @@ export function ItemPage() {
 
 type Comments = Parameters<typeof workItemItem>[2]
 
-/** The toolbar's right side: hand the work item to an agent, then the rest, in its menu. */
+/**
+ * The toolbar's right side: Start session (none while a chat is on screen: Attach to chat is in the ⋯, and A), then
+ * the work item's menu.
+ */
 function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) {
   const chat = useChatOnScreen()
   const shared = workItemItem(item, item, comments)
   return (
     <>
-      {chat ? (
-        <Button size="sm" className="text-sm" onClick={() => attachToChat(shared)}>
-          <PaperclipIcon data-icon="inline-start" />
-          Attach to chat
-        </Button>
-      ) : (
+      {!chat && (
         <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -213,6 +213,7 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
               <DropdownMenuItem onSelect={() => void startSession(shared)}>
                 <PlusIcon />
                 Just open a session
+                <DropdownMenuShortcut>S</DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -228,10 +229,32 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <ItemMenuItems item={item} />
+          <ItemMenuItems item={item} shortcuts />
         </DropdownMenuContent>
       </DropdownMenu>
     </>
+  )
+}
+
+/** Previous / next in the list the work item came from; its tooltip says where in that list this one is. */
+function Step({ label, keyName, where, onClick, children }: { label: string; keyName: string; where: string; onClick?: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* A disabled button gets no pointer events: the span keeps the tooltip at the list's ends. */}
+        <span className="inline-flex">
+          <Button size="icon-sm" variant="ghost" aria-label={label} disabled={!onClick} onClick={onClick}>
+            {children}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="flex flex-col gap-0.5 text-sm">
+        <span>
+          {label} <Kbd>{keyName}</Kbd>
+        </span>
+        <span className="tabular-nums opacity-70">{where}</span>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

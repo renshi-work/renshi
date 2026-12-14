@@ -4,12 +4,14 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -50,9 +52,9 @@ export function ItemContextMenu({ item, ranked, children }: { item: WorkItem; ra
   )
 }
 
-/** The same items in a DropdownMenuContent, for a ⋯ (the work item's page). */
-export function ItemMenuItems({ item }: { item: WorkItem }) {
-  return <Items kit={DROPDOWN} item={item} />
+/** The same items in a DropdownMenuContent, for a ⋯. `shortcuts`: the work item's page, where S and A work. */
+export function ItemMenuItems({ item, shortcuts }: { item: WorkItem; shortcuts?: boolean }) {
+  return <Items kit={DROPDOWN} item={item} shortcuts={shortcuts} />
 }
 
 // ---- the items, for a context menu or a dropdown ----
@@ -64,11 +66,12 @@ export interface Kit {
   Sub: ComponentType<{ children?: ReactNode }>
   SubTrigger: ComponentType<{ children?: ReactNode }>
   SubContent: ComponentType<{ className?: string; children?: ReactNode }>
+  Shortcut: ComponentType<{ children?: ReactNode }>
 }
-const CONTEXT: Kit = { Item: ContextMenuItem, Separator: ContextMenuSeparator, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent }
-const DROPDOWN: Kit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent }
+const CONTEXT: Kit = { Item: ContextMenuItem, Separator: ContextMenuSeparator, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Shortcut: ContextMenuShortcut }
+const DROPDOWN: Kit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Shortcut: DropdownMenuShortcut }
 
-function Items({ kit: K, item, ranked }: { kit: Kit; item: WorkItem; ranked?: Ranked }) {
+function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; ranked?: Ranked; shortcuts?: boolean }) {
   const { me, patch, scope = [] } = useApp()
   const chat = useChatOnScreen()
   const urlOf = useItemUrl()
@@ -108,11 +111,13 @@ function Items({ kit: K, item, ranked }: { kit: Kit; item: WorkItem; ranked?: Ra
       <K.Item onSelect={() => void startSession(shared)}>
         <PlayIcon />
         Start session
+        {shortcuts && <K.Shortcut>S</K.Shortcut>}
       </K.Item>
       {chat && (
         <K.Item onSelect={() => attachToChat(shared)}>
           <PaperclipIcon />
           Attach to chat
+          {shortcuts && <K.Shortcut>A</K.Shortcut>}
         </K.Item>
       )}
       <K.Separator />
