@@ -267,6 +267,15 @@ function OpenWorkspacePanel({
     uploads: false,
     batches: artifacts.some((a) => isTestBatch(a) && a.status === 'running')
   }
+  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: its new dot
+  // says where it went. The first count seen of a session is not new.
+  const recordings = artifacts.filter((a) => a.kind === 'recording').length
+  const recordingsSeen = useRef(new Map<string, number>())
+  useEffect(() => {
+    const before = recordingsSeen.current.get(meta.id)
+    recordingsSeen.current.set(meta.id, recordings)
+    if (before !== undefined && recordings > before) dispatch({ type: 'add', key: tabPill('captures') })
+  }, [dispatch, meta.id, recordings])
   const countsKey = JSON.stringify(counted)
   // What the user saw: the counts on the first look, the shown tab's while on screen.
   useEffect(() => {
