@@ -3,6 +3,7 @@ import type { AppSkill } from '../../../features/skills/shared'
 import type { Bookmark, BrowserIdentity, ProjectBrowserIdentity } from '../../../features/browsers/shared'
 import type { ProjectEnvironment, ProjectSettings } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
+import type { NotificationSettings } from '../../../features/notifications/shared'
 import { SKILL_TOOLS } from '../../../features/skills/main'
 import { AGENT_TOOLS } from '../../../features/agents/main'
 import type { PreferenceKey } from '../../settings'
@@ -25,6 +26,8 @@ export const SETTINGS_TOOLS = [
   // App-wide
   'get_settings',
   'change_setting',
+  'set_app_notifications',
+  'set_view_order',
   // Default models and agent connections (features/agents)
   ...AGENT_TOOLS,
   // Skills (features/skills)
@@ -44,8 +47,10 @@ export const SETTINGS_TOOLS = [
   'set_test_config',
   'set_project_avatar',
   'set_project_pinned',
+  'set_new_session_folder',
   'set_browser_identity',
   'set_browser_identity_pages',
+  'rename_browser_identity',
   'set_bookmark',
   'remove_bookmark'
 ] as const
@@ -92,11 +97,12 @@ export const SETTINGS_ACCESS = {
   // Apps
   apps: { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' },
   appRepositories: { userOnly: 'Where apps come from is the user’s choice: their code runs on this computer.' },
-  notifications: { userOnly: 'What apps may interrupt the user with, and the views saved on the Notifications screen.' },
+  /** Field by field: NOTIFICATION_ACCESS. */
+  notifications: tools('set_app_notifications'),
   appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
-  viewOrder: { userOnly: 'The user arranges the views by dragging them.' },
+  viewOrder: tools('set_view_order'),
   // Browser
-  /** Field by field: IDENTITY_ACCESS. Creating one by name is asked as an app-wide change; rename, clear and delete are the user's. */
+  /** Field by field: IDENTITY_ACCESS. Creating one by name and renaming one are asked as app-wide changes; clear and delete are the user's. */
   browserIdentities: tools('set_browser_identity'),
   /** Field by field: BOOKMARK_ACCESS. */
   privateBookmarks: tools('set_bookmark', 'remove_bookmark'),
@@ -115,7 +121,7 @@ export const PROJECT_ACCESS = {
   appRepository: tools('set_app_repository'),
   instructions: tools('set_project_instructions'),
   env: tools('declare_variable'),
-  worktrees: { userOnly: 'Whether new sessions’ agents work in the user’s own project folder or in a separate copy is the user’s call.' },
+  worktrees: tools('set_new_session_folder'),
   startUrl: { internal: 'Deprecated: moved into the default environment on load.' },
   baseBranch: { internal: 'Deprecated: moved into the default environment on load.' },
   setupScript: tools('set_setup_script', 'run_setup_script'),
@@ -128,6 +134,12 @@ export const PROJECT_ACCESS = {
   pinned: tools('set_project_pinned')
 } as const satisfies Record<keyof ProjectSettings, AgentAccess>
 
+/** What apps' notifications do (`Settings.notifications`). */
+export const NOTIFICATION_ACCESS = {
+  apps: tools('set_app_notifications'),
+  views: { userOnly: 'The saved views of the Notifications screen filter by the kinds the running apps declare, which these tools cannot see.' }
+} as const satisfies Record<keyof NotificationSettings, AgentAccess>
+
 export const BOOKMARK_ACCESS = {
   id: { internal: 'Generated.' },
   name: tools('set_bookmark'),
@@ -137,7 +149,7 @@ export const BOOKMARK_ACCESS = {
 
 export const IDENTITY_ACCESS = {
   id: { internal: 'Generated.' },
-  name: { userOnly: 'Renaming an identity is the user’s (Settings → Browser); the agent only creates one by name.' },
+  name: tools('rename_browser_identity'),
   createdAt: { internal: 'Set when it is created.' },
   lastUsedAt: { internal: 'Set when a browser opens on it.' },
   language: tools('set_browser_identity_pages'),
@@ -176,7 +188,7 @@ export const SKILL_ACCESS = {
 export const AGENT_CONNECTION_ACCESS = {
   method: tools('set_agent_connection'),
   values: tools('set_agent_connection'),
-  models: { userOnly: 'The model ids a gateway or cloud account offers: the user lists them in Settings → Agents.' }
+  models: tools('set_agent_models')
 } as const satisfies Record<keyof AgentConnection, AgentAccess>
 
 // The settings marked 'change_setting' are exactly the ones preferences.ts describes.
