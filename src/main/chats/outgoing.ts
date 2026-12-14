@@ -83,14 +83,14 @@ export function variablesSetNote(before: Record<string, string> | undefined, now
 }
 
 /**
- * Catch-up note for a session in the project folder: "Since your last message: the folder is now on develop; “Search
- * facets” (Codex) started working in this folder", when its branch or the other sessions working there changed.
- * `before` undefined (a new process, briefed just now, or the first message) gives no note.
+ * Catch-up note: "Since your last message: the folder is now on develop; “Search facets” (Codex) started working in
+ * this folder", when its branch or the other sessions working there changed; in a separate copy ('worktree'), "the
+ * worktree is now on…". `before` undefined (a new process, briefed just now, or the first message) gives no note.
  */
-export function folderNote(before: FolderFacts | undefined, now: FolderFacts): string {
+export function folderNote(before: FolderFacts | undefined, now: FolderFacts, place: 'folder' | 'worktree' = 'folder'): string {
   if (!before) return ''
   const changes: string[] = []
-  if (now.branch !== before.branch && now.branch) changes.push(`the folder is now on "${now.branch}"`)
+  if (now.branch !== before.branch && now.branch) changes.push(`the ${place} is now on "${now.branch}"`)
   const was = new Set(before.peers.map((p) => p.title))
   const is = new Set(now.peers.map((p) => p.title))
   for (const p of now.peers) if (!was.has(p.title)) changes.push(`"${p.title}" (${p.agent}) started working in this folder`)

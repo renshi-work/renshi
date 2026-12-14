@@ -25,6 +25,8 @@ export interface TranscriptSelection {
   source: QuoteSource
   /** With `source` 'tool': the tool's name. */
   tool?: string
+  /** Selected upward: the caret (the selection's focus) is at its start. */
+  backward: boolean
 }
 
 const elementOf = (node: Node): Element | null => (node instanceof Element ? node : node.parentElement)
@@ -68,7 +70,16 @@ export function transcriptSelection(container: HTMLElement): TranscriptSelection
   const mixed = !end || (end !== start && !start.contains(end) && !end.contains(start) && (kind(end) !== kind(start) || kind(start) === 'tool'))
   const source: QuoteSource = mixed ? 'mixed' : kind(start)
   const tool = source === 'tool' ? start.dataset.tool : undefined
-  return { range: range.cloneRange(), text, itemId: start.dataset.transcriptItem ?? '', source, ...(tool && { tool }) }
+  const backward = isBackward(selection)
+  return { range: range.cloneRange(), text, itemId: start.dataset.transcriptItem ?? '', source, backward, ...(tool && { tool }) }
+}
+
+/** Whether the selection's focus (the caret) comes before its anchor. */
+function isBackward(selection: Selection): boolean {
+  const { anchorNode, focusNode } = selection
+  if (!anchorNode || !focusNode) return false
+  if (anchorNode === focusNode) return selection.focusOffset < selection.anchorOffset
+  return !!(anchorNode.compareDocumentPosition(focusNode) & Node.DOCUMENT_POSITION_PRECEDING)
 }
 
 /** The item's element in the transcript. */
@@ -123,9 +134,32 @@ export function paintedQuote(range: Range): boolean {
   return typeof CSS !== 'undefined' && !!CSS.highlights?.get(QUOTE_HIGHLIGHT)?.has(range)
 }
 
-/** A Radix `virtualRef` on a range or an element (a popover anchored to a passage or a pill). */
-export function measuredRef(target: { getBoundingClientRect(): DOMRect } | null | undefined) {
-  return target ? { current: target } : null
+interface Box {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * Where the caret of a selection is, from its line boxes (`Range.getClientRects`): the first line's left edge when it
+ * was selected upward, the last line's right edge otherwise, as a zero-width box of that line. Null with no line.
+ */
+export function caretRect(rects: readonly Box[], backward: boolean): DOMRect | null {
+  const lines = rects.filter((r) => r.width > 0 && r.height > 0)
+  const line = backward ? lines[0] : lines.at(-1)
+  if (!line) return null
+  const x = backward ? line.left : line.left + line.width
+  const { top, height } = line
+  const rect = { x, y: top, left: x, right: x, top, bottom: top + height, width: 0, height }
+  return { ...rect, toJSON: () => rect }
+}
+
+/** A Radix `virtualRef` at a selection's caret, measured again on every position update (the transcript scrolls). */
+export function caretRef(selection: Pick<TranscriptSelection, 'range' | 'backward'> | null | undefined) {
+  if (!selection) return null
+  const { range, backward } = selection
+  return { current: { getBoundingClientRect: () => caretRect([...range.getClientRects()], backward) ?? range.getBoundingClientRect() } }
 }
 
 // ---- revealing a quoted item -------------------------------------------------

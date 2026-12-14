@@ -261,6 +261,22 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
   )
 
   tool(
+    'set_new_session_folder',
+    "Set where this project's new sessions work by default: in the project folder (the user's own checkout, on whatever branch is checked out there) or in a separate copy (their own folder and branch, a git worktree). Only for git projects. Sessions already open, this one included, stay where they are; the user can still pick the other one when creating a session. The user approves the change first, even in a full-access chat.",
+    { folder: z.enum(['project', 'separate_copy']).describe('"project" (the project folder) or "separate_copy"') },
+    async ({ folder }) => {
+      if (!getProject(project)?.git) throw new Error('This project is not a git repository: its sessions always work in the project folder.')
+      const separateCopy = folder === 'separate_copy'
+      const link = settingsLink({ kind: 'project', row: 'project-worktrees' })
+      const where = separateCopy ? 'in a separate copy (their own folder and branch)' : 'in the project folder (your own checkout, on its current branch)'
+      if ((settingsOf().worktrees !== false) === separateCopy) return text(`New sessions of this project already work ${where}. Nothing changed. Settings: ${link}`)
+      const change = `New sessions of this project work ${where}`
+      await write({ tool: 'set_new_session_folder', scope: 'project', alwaysAsk: true, change, action: { type: 'project.worktrees', project, separateCopy } })
+      return text(`${change}. This session stays where it is (${ctx.session.worktree ? 'a separate copy' : 'the project folder'}). Settings: ${link}`)
+    }
+  )
+
+  tool(
     'set_browser_identity',
     'Make this project use a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer") and say what it is here. An identity of that name already on this computer is used as it is; otherwise it is created (an app-wide change). The user signs in to it themselves, in a browser opened on it. You cannot change whether agents may use it: tell the user, with the link, if it matters. The user approves the change first.',
     {
@@ -317,6 +333,24 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
         action: { type: 'identity.configure', id: identity.id, settings: { language, timeZone: time_zone, colorScheme: appearance } }
       })
       return text(`${change}. Open pages get it on their next load. Settings: ${settingsLink({ kind: 'page', page: 'browser' })}`)
+    }
+  )
+
+  tool(
+    'rename_browser_identity',
+    'Rename a browser identity, in every project (at most 40 characters, not the name of another one). Its sign-ins, pages and bookmarks stay. An app-wide change: the user approves it first.',
+    {
+      name: z.string().describe('The identity\'s current name, e.g. "Admin"'),
+      new_name: z.string().describe('Its new name, e.g. "Ops admin"')
+    },
+    async ({ name, new_name }) => {
+      const wanted = name.replace(/\s+/g, ' ').trim().toLowerCase()
+      const identity = getSettings().browserIdentities.find((i) => i.name.toLowerCase() === wanted)
+      if (!identity) throw new Error(`No browser identity "${name}" on this computer. Identities: ${getSettings().browserIdentities.map((i) => i.name).join(', ') || 'none'}.`)
+      const clean = new_name.replace(/\s+/g, ' ').trim()
+      const change = `Rename the browser identity "${identity.name}" to "${clean}" (every project)`
+      await write({ tool: 'rename_browser_identity', scope: 'app', change, action: { type: 'identity.rename', id: identity.id, name: clean } })
+      return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.id}` })}`)
     }
   )
 
@@ -422,8 +456,8 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
   if (info?.git) {
     lines.push(
       '',
-      '## Default for new sessions (USER ONLY)',
-      `${own.worktrees === false ? 'Project folder' : 'Separate copy'}: where a new session works unless the user picks the other one when creating it. Project folder = the user's own checkout, on whatever branch is checked out; separate copy = its own folder and branch (a git worktree). Only the user changes this. This session works in ${ctx.session.worktree ? 'a separate copy' : 'the project folder'}.`,
+      '## Default for new sessions',
+      `${own.worktrees === false ? 'Project folder' : 'Separate copy'}: where a new session works unless the user picks the other one when creating it. Project folder = the user's own checkout, on whatever branch is checked out; separate copy = its own folder and branch (a git worktree). Change it with set_new_session_folder. This session works in ${ctx.session.worktree ? 'a separate copy' : 'the project folder'}.`,
       `Settings: ${settingsLink({ kind: 'project', row: 'project-worktrees' })}`
     )
   }
@@ -460,6 +494,7 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
   }
   const others = settings.browserIdentities.filter((i) => !identities.some((p) => p.identity === i.id))
   if (others.length) lines.push(`Other identities on this computer: ${others.map((i) => i.name).join(', ')}`)
+  lines.push('Add or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
   lines.push(`Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`)
 
   lines.push('', '## Bookmarks', "Pages kept at hand on the bookmarks bar, per kind of browser and in every project: the Private browsers', then each identity's (set_bookmark, remove_bookmark; an app-wide change).")
