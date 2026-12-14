@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createConnection } from '@playwright/mcp'
-import { BROWSER_TOOLS, OUTPUT_FILE_PARAMS, REVIEWED_OFF, browserCallArgs, playwrightConfig, savesNamedFile } from './browser-tools'
+import { BROWSER_TOOLS, INPUT_FILE_PARAMS, OUTPUT_FILE_PARAMS, PASTE_FILES, REVIEWED_OFF, browserCallArgs, browserToolRefusal, playwrightConfig, savesNamedFile } from './browser-tools'
 import { PlaywrightBridge, type BrowserTarget } from './playwright'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), isPackaged: false } }))
@@ -59,14 +59,22 @@ describe('the reviewed browser tools', () => {
     expect(OFF).toContain('browser_run_code_unsafe')
   })
 
-  // Fails when a tool gains a file parameter: an output goes in OUTPUT_FILE_PARAMS; an input (files the agent gives the
-  // page) keeps Playwright's own check that it is inside the session's folder.
+  // Fails when a tool gains a file parameter: an output goes in OUTPUT_FILE_PARAMS, an input (files the agent gives the
+  // page) in INPUT_FILE_PARAMS.
   it('name files only where reviewed', async () => {
     const files = (await playwrightSchemas())
       .filter((t) => BROWSER_TOOLS.has(t.name))
       .flatMap((t) => Object.keys(t.inputSchema.properties ?? {}).filter((p) => /file|path|dir/i.test(p)).map((p) => `${t.name}.${p}`))
     const outputs = Object.entries(OUTPUT_FILE_PARAMS).map(([tool, param]) => `${tool}.${param}`)
-    expect(files.sort()).toEqual([...outputs, 'browser_drop.paths', 'browser_file_upload.paths'].sort())
+    const inputs = Object.entries(INPUT_FILE_PARAMS).filter(([tool]) => BROWSER_TOOLS.has(tool)).map(([tool, param]) => `${tool}.${param}`)
+    expect(files.sort()).toEqual([...outputs, ...inputs].sort())
+  })
+
+  // Renshi's own tool: a Playwright MCP upgrade adding one of that name must be looked at.
+  it('keep Renshi\'s paste apart from Playwright\'s names', async () => {
+    expect(await playwrightTools()).not.toContain(PASTE_FILES)
+    expect(BROWSER_TOOLS.has(PASTE_FILES)).toBe(false)
+    expect(browserToolRefusal(PASTE_FILES)).toBeNull()
   })
 
   it('take no tools a page offers', () => {
@@ -79,15 +87,15 @@ describe('the files the browser tools write', () => {
 
   it('go in the output folder', () => {
     const dir = out()
-    expect(browserCallArgs('browser_take_screenshot', { filename: 'shot.png' }, dir)).toEqual({ args: { filename: join(dir, 'shot.png') } })
-    expect(browserCallArgs('browser_snapshot', { filename: 'login/page.MD' }, dir)).toEqual({ args: { filename: join(dir, 'login/page.MD') } })
-    expect(browserCallArgs('browser_console_messages', { filename: join(dir, 'console.log') }, dir)).toEqual({ args: { filename: join(dir, 'console.log') } })
+    expect(browserCallArgs('browser_take_screenshot', { filename: 'shot.png' }, dir, dir)).toEqual({ args: { filename: join(dir, 'shot.png') } })
+    expect(browserCallArgs('browser_snapshot', { filename: 'login/page.MD' }, dir, dir)).toEqual({ args: { filename: join(dir, 'login/page.MD') } })
+    expect(browserCallArgs('browser_console_messages', { filename: join(dir, 'console.log') }, dir, dir)).toEqual({ args: { filename: join(dir, 'console.log') } })
   })
 
   it('keep Playwright\'s own names when the agent gives none', () => {
     const dir = out()
-    expect(browserCallArgs('browser_take_screenshot', { fullPage: true }, dir)).toEqual({ args: { fullPage: true } })
-    expect(browserCallArgs('browser_click', { ref: 'e1', filename: 'not-a-file-here' }, dir)).toEqual({ args: { ref: 'e1', filename: 'not-a-file-here' } })
+    expect(browserCallArgs('browser_take_screenshot', { fullPage: true }, dir, dir)).toEqual({ args: { fullPage: true } })
+    expect(browserCallArgs('browser_click', { ref: 'e1', filename: 'not-a-file-here' }, dir, dir)).toEqual({ args: { ref: 'e1', filename: 'not-a-file-here' } })
   })
 
   it.each([
@@ -101,7 +109,7 @@ describe('the files the browser tools write', () => {
     ['a hidden file', '.env.json']
   ])('refuse %s', (_, filename) => {
     const dir = out()
-    const result = browserCallArgs('browser_network_request', { index: 1, part: 'request-body', filename }, dir)
+    const result = browserCallArgs('browser_network_request', { index: 1, part: 'request-body', filename }, dir, dir)
     expect(result).toEqual({ refusal: { isError: true, content: [{ type: 'text', text: expect.stringContaining(`Browser files are saved in ${dir}`) }] } })
   })
 
@@ -109,7 +117,7 @@ describe('the files the browser tools write', () => {
     const dir = out()
     const elsewhere = out()
     symlinkSync(elsewhere, join(dir, 'link'))
-    expect(browserCallArgs('browser_snapshot', { filename: 'link/x.md' }, dir)).toHaveProperty('refusal')
+    expect(browserCallArgs('browser_snapshot', { filename: 'link/x.md' }, dir, dir)).toHaveProperty('refusal')
   })
 
   // The chat counts such a call as a change the agent made (asked before the project's code runs next, Chat.approveProjectCode).
@@ -121,10 +129,50 @@ describe('the files the browser tools write', () => {
 
   it('take no per-call workspace', () => {
     const dir = out()
-    expect(browserCallArgs('browser_snapshot', { _meta: { cwd: '/' } }, dir)).toEqual({ args: {} })
-    expect(browserCallArgs('browser_evaluate', { function: '() => 1', filename: 'r.json', _meta: { cwd: '/' } }, dir)).toEqual({
+    expect(browserCallArgs('browser_snapshot', { _meta: { cwd: '/' } }, dir, dir)).toEqual({ args: {} })
+    expect(browserCallArgs('browser_evaluate', { function: '() => 1', filename: 'r.json', _meta: { cwd: '/' } }, dir, dir)).toEqual({
       args: { function: '() => 1', filename: join(dir, 'r.json') }
     })
+  })
+})
+
+describe('the files the browser tools give a page', () => {
+  const folders = () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'renshi-browser-in-'))
+    const outputDir = mkdtempSync(join(tmpdir(), 'renshi-browser-out-'))
+    mkdirSync(join(workspace, '.renshi', 'captures'), { recursive: true })
+    writeFileSync(join(workspace, '.renshi', 'captures', 'shot.png'), 'png')
+    writeFileSync(join(outputDir, 'page.png'), 'png')
+    return { workspace, outputDir }
+  }
+  const refusal = (path: string, outputDir: string) => ({
+    refusal: { isError: true, content: [{ type: 'text', text: `${path} is outside the session's folder: copy it into ${outputDir} first, then give that path.` }] }
+  })
+
+  it.each(['browser_file_upload', 'browser_drop', 'browser_paste_files'])('come from the session\'s folder or the output folder (%s)', (name) => {
+    const { workspace, outputDir } = folders()
+    const capture = join(workspace, '.renshi', 'captures', 'shot.png')
+    const paths = [capture, join(outputDir, 'page.png'), '.renshi/captures/shot.png']
+    expect(browserCallArgs(name, { paths }, outputDir, workspace)).toEqual({ args: { paths: [capture, join(outputDir, 'page.png'), capture] } })
+  })
+
+  it('refuse a file elsewhere, saying to copy it in', () => {
+    const { workspace, outputDir } = folders()
+    expect(browserCallArgs('browser_file_upload', { paths: ['/etc/hosts'] }, outputDir, workspace)).toEqual(refusal('/etc/hosts', outputDir))
+    expect(browserCallArgs('browser_drop', { target: 'e1', paths: ['../x.png'] }, outputDir, workspace)).toEqual(refusal('../x.png', outputDir))
+  })
+
+  it('refuse a link out of the session\'s folder', () => {
+    const { workspace, outputDir } = folders()
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-browser-elsewhere-'))
+    writeFileSync(join(elsewhere, 'secret.png'), 'png')
+    symlinkSync(elsewhere, join(workspace, 'link'))
+    expect(browserCallArgs('browser_paste_files', { paths: ['link/secret.png'] }, outputDir, workspace)).toEqual(refusal('link/secret.png', outputDir))
+  })
+
+  it('leave a call with no paths to Playwright', () => {
+    const { workspace, outputDir } = folders()
+    expect(browserCallArgs('browser_file_upload', {}, outputDir, workspace)).toEqual({ args: {} })
   })
 })
 
@@ -132,8 +180,17 @@ describe('the browser tools bridge', () => {
   it('does not list the tools left off', async () => {
     const { client } = await bridge()
     const names = (await client.listTools()).tools.map((t) => t.name)
-    expect(names.sort()).toEqual([...BROWSER_TOOLS].sort())
+    expect(names.sort()).toEqual([...BROWSER_TOOLS, PASTE_FILES].sort())
     for (const name of OFF) expect(names).not.toContain(name)
+    await client.close()
+  })
+
+  it('refuses a file from outside the session\'s folder without opening a browser', async () => {
+    const { client, current, outputDir } = await bridge()
+    const result = await client.callTool({ name: 'browser_file_upload', arguments: { paths: ['/etc/hosts'] } })
+    expect(result.isError).toBe(true)
+    expect(result.content).toEqual([{ type: 'text', text: `/etc/hosts is outside the session's folder: copy it into ${outputDir} first, then give that path.` }])
+    expect(current).not.toHaveBeenCalled()
     await client.close()
   })
 
