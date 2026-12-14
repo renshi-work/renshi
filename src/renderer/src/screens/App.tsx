@@ -311,6 +311,8 @@ export function App() {
       // In place, in the sidebar (shown for it; Settings has its own sidebar, so it closes first).
       case 'rename':
         if (screen.kind === 'settings') closeSettings()
+        // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+        leaveFullScreen()
         setSidebar(true)
         return setRenaming(session.id)
       case 'settle':
@@ -391,6 +393,8 @@ export function App() {
     togglePalette: () => setPaletteOpen((o) => !o),
     setSidebar: toggleSidebarTo,
     searchSessions: () => {
+      // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+      leaveFullScreen()
       setSidebar(true)
       // Settings has its own sidebar: back to where it was opened from, where the field is.
       if (screen.kind === 'settings') closeSettings()

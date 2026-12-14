@@ -53,6 +53,16 @@ describe('browsersHandlers', () => {
     warn.mockRestore()
   })
 
+  it('passes the full screen on and counts entering it, not leaving', async () => {
+    const { handlers, deps } = setup()
+    await handlers.setFullScreen(true)
+    await handlers.setFullScreen(false)
+    expect(deps.setFullScreen).toHaveBeenNthCalledWith(1, true)
+    expect(deps.setFullScreen).toHaveBeenNthCalledWith(2, false)
+    expect(deps.track).toHaveBeenCalledTimes(1)
+    expect(deps.track).toHaveBeenCalledWith('browser_full_screen', {})
+  })
+
   it('counts the history view being opened, not each search in it', async () => {
     const { handlers, deps } = setup()
     await handlers.historyVisits(B1, 'project', '', true)
