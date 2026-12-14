@@ -1,6 +1,6 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
-import { sprintLeft } from './listing'
+import { inSprintOrder, sprintHint } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
 import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
@@ -54,18 +54,30 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
   )
 }
 
-/** A classification tree's paths (areas, iterations), as `System.AreaPath` and `System.IterationPath` say them. */
-const paths = (node: any): string[] =>
-  node ? [pathOf(node.path ?? node.name), ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))).flatMap(paths)] : []
+/** A classification tree's nodes (areas, iterations), parents before children, by name ("Sprint 9" before "Sprint 10"). */
+type Node = { path: string; start?: string; end?: string }
+const nodes = (node: any): Node[] =>
+  node
+    ? [
+        { path: pathOf(node.path ?? node.name), start: node.attributes?.startDate ?? undefined, end: node.attributes?.finishDate ?? undefined },
+        ...[...(node.children ?? [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })).flatMap(nodes)
+      ]
+    : []
 
-/** A project's areas or iterations as choices, each under its parent. */
+/**
+ * A project's areas or iterations as choices, as `System.AreaPath` and `System.IterationPath` say them. Areas each
+ * under its parent; iterations in the order one is picked (`inSprintOrder`), a sprint by its name and dates, one
+ * without dates (a year, a quarter) by its whole path.
+ */
 const tree = (project: string, kind: 'area' | 'iteration') =>
-  read.memo(`${kind}s:${project}`, 5, async (): Promise<Choice[]> =>
-    paths(await get(`/${enc(project)}/_apis/wit/classificationnodes/${kind === 'area' ? 'Areas' : 'Iterations'}?$depth=6`)).map((path) => {
+  read.memo(`${kind}s:${project}`, 5, async (): Promise<Choice[]> => {
+    const all = nodes(await get(`/${enc(project)}/_apis/wit/classificationnodes/${kind === 'area' ? 'Areas' : 'Iterations'}?$depth=6`))
+    if (kind === 'iteration') return inSprintOrder(all).map((n) => ({ value: n.path, ...(n.start && n.end ? { label: n.path.split('\\').at(-1)!, hint: sprintHint(n) } : { label: n.path }) }))
+    return all.map(({ path }) => {
       const parts = path.split('\\')
       return { value: path, label: parts.at(-1)!, depth: parts.length - 1 }
     })
-  )
+  })
 
 /**
  * Whether every word of `text` starts a word of `said` (a name, an address), in any order and case: "vin" and
@@ -216,9 +228,9 @@ export const ado: AdoData = {
     if (facet === 'iteration') {
       const sprints = (await read.each(read.scopeOf(query, scope), (s) => read.sprints(s).catch(() => [] as Sprint[]))).flat()
       const seen = new Set<string>()
-      const listed = [...sprints.filter((s) => s.timeFrame !== 'past'), ...sprints.filter((s) => s.timeFrame === 'past').reverse().slice(0, 12)].filter((s) => !seen.has(s.path) && seen.add(s.path))
+      const listed = inSprintOrder(sprints.filter((s) => !seen.has(s.path) && seen.add(s.path)), { older: 12 })
       const many = projects.length > 1
-      return whole([{ value: '@current', label: 'Current sprint' }, ...listed.map((s) => ({ value: s.path, label: many ? `${s.project} ${s.name}` : s.name, hint: sprintLeft(s) }))])
+      return whole([{ value: '@current', label: 'Current sprint' }, ...listed.map((s) => ({ value: s.path, label: many ? `${s.project} ${s.name}` : s.name, hint: sprintHint(s) }))])
     }
     const tags = await searchTags(projects, ask)
     return { ...tags, items: tags.items.map((name) => ({ value: name, label: name })) }

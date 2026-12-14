@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, format, isSameMonth } from 'date-fns'
+import { differenceInCalendarDays, format, isSameMonth, isThisYear, parseISO, startOfDay } from 'date-fns'
 import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sprint, type State, type Tone, type View, type WorkItem } from './types'
 
 /**
@@ -275,17 +275,50 @@ export function shortcutKey(e: KeyboardEvent): boolean {
 
 // ---- sprints in words ----
 
+/**
+ * The day one of a sprint's dates names. Azure DevOps says them at midnight UTC ("2026-12-08T00:00:00Z"): read as an
+ * instant, that is the 7th west of Greenwich.
+ */
+const day = (date: string) => parseISO(date.slice(0, 10))
+
 /** "6 days left", "starts Dec 15". */
 export function sprintLeft(s: Sprint): string | undefined {
-  if (s.timeFrame === 'future') return s.start ? `starts ${format(s.start, 'MMM d')}` : undefined
+  if (s.timeFrame === 'future') return s.start ? `starts ${format(day(s.start), 'MMM d')}` : undefined
   if (!s.end) return undefined
-  const days = differenceInCalendarDays(s.end, new Date())
-  if (days < 0) return `ended ${format(s.end, 'MMM d')}`
+  const days = differenceInCalendarDays(day(s.end), new Date())
+  if (days < 0) return `ended ${format(day(s.end), 'MMM d')}`
   return days === 0 ? 'last day' : `${days} day${days === 1 ? '' : 's'} left`
 }
 
-/** "Dec 1 – 12", "Nov 27 – Dec 10". */
-export function sprintDates(s: Sprint): string | undefined {
+type Dated = { start?: string; end?: string }
+
+const isCurrent = (s: Dated, today: Date) => !!s.start && !!s.end && day(s.start) <= today && today <= day(s.end)
+
+/**
+ * Sprints (iterations) in the order one is picked: the current ones, the one just before, those to come by date, the
+ * older ones newest first (at most `older` of them), then those without dates (a year, a quarter, the project's own).
+ */
+export function inSprintOrder<T extends Dated>(list: T[], { older = Infinity, now = new Date() } = {}): T[] {
+  const today = startOfDay(now)
+  const dated = list.filter((s) => s.start && s.end)
+  const at = (date: string | undefined) => day(date!).getTime()
+  const current = dated.filter((s) => isCurrent(s, today)).sort((a, b) => at(a.start) - at(b.start))
+  const future = dated.filter((s) => day(s.start!) > today).sort((a, b) => at(a.start) - at(b.start))
+  const past = dated.filter((s) => day(s.end!) < today).sort((a, b) => at(b.end) - at(a.end))
+  return [...current, ...past.slice(0, 1), ...future, ...past.slice(1, 1 + older), ...list.filter((s) => !(s.start && s.end))]
+}
+
+/** A sprint's dates, and what is left of the current one: "Dec 8 – 19 · 3 days left", "Dec 22 – Jan 2". */
+export function sprintHint(s: Dated, now = new Date()): string | undefined {
+  const dates = sprintDates(s)
+  if (!dates || !isCurrent(s, startOfDay(now))) return dates
+  const days = differenceInCalendarDays(day(s.end!), now)
+  return `${dates} · ${days === 0 ? 'last day' : `${days} day${days === 1 ? '' : 's'} left`}`
+}
+
+/** "Dec 1 – 12", "Nov 27 – Dec 10", "Dec 1 – 12, 2025" (another year's). */
+export function sprintDates(s: Dated): string | undefined {
   if (!s.start || !s.end) return undefined
-  return `${format(s.start, 'MMM d')} – ${format(s.end, isSameMonth(s.start, s.end) ? 'd' : 'MMM d')}`
+  const [start, end] = [day(s.start), day(s.end)]
+  return `${format(start, 'MMM d')} – ${format(end, isSameMonth(start, end) ? 'd' : 'MMM d')}${isThisYear(end) ? '' : format(end, ', yyyy')}`
 }

@@ -190,7 +190,8 @@ export function Trouble({ error, onRetry, stale, className }: { error: AdoError;
 export const Said = ({ lines, className }: { lines: string[]; className?: string }) =>
   lines.length > 0 && <span className={cn('font-mono wrap-anywhere text-muted-foreground', className)}>Azure DevOps said: {lines.join(' ')}</span>
 
-export type Option = { value: string; label: string; icon?: ReactNode }
+/** `hint`: quiet text under the label (a sprint's dates). */
+export type Option = { value: string; label: string; icon?: ReactNode; hint?: string }
 
 /**
  * A searchable list in a popover. `multi` keeps it open and toggles values. `search` (useSearch): a long list looked up
@@ -245,6 +246,7 @@ export function Picker({
                 <CommandItem
                   key={o.value}
                   value={`${o.label} ${o.value}`}
+                  keywords={o.hint ? [o.hint] : undefined}
                   data-checked={value.includes(o.value)}
                   onSelect={() => {
                     if (multi) return onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])
@@ -253,7 +255,14 @@ export function Picker({
                   }}
                 >
                   {o.icon}
-                  <span className="truncate">{o.label}</span>
+                  {o.hint ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{o.label}</span>
+                      <span className="truncate text-muted-foreground">{o.hint}</span>
+                    </span>
+                  ) : (
+                    <span className="truncate">{o.label}</span>
+                  )}
                 </CommandItem>
               ))}
               {search && <MoreRow search={search} count={options.length} />}

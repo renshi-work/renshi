@@ -295,7 +295,7 @@ function PersonValue({ project, person, empty, onPick }: { project: string; pers
   )
 }
 
-/** Its area or iteration: one of the project's, asked when the menu opens. */
+/** Its area or iteration: one of the project's, asked when the menu opens. A sprint shows by its name and dates. */
 function PathValue({ write, kind }: { write: Write; kind: 'area' | 'iteration' }) {
   const { item } = write
   const [wanted, setWanted] = useState(false)
@@ -306,7 +306,7 @@ function PathValue({ write, kind }: { write: Write; kind: 'area' | 'iteration' }
   const shown = (path: string) => (kind === 'area' ? { area: path } : { iteration: path })
   return (
     <Picker
-      options={(paths?.value ?? []).map((c) => ({ value: c.value, label: c.value }))}
+      options={(paths?.value ?? []).map((c) => ({ value: c.value, label: kind === 'area' ? c.value : c.label, hint: c.hint }))}
       value={[value]}
       onOpen={() => setWanted(true)}
       error={paths?.error?.message ?? (!paths ? 'Loading…' : undefined)}
