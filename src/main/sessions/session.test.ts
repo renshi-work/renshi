@@ -33,6 +33,10 @@ vi.mock('../../features/notifications/main', () => ({}))
 const { titleFromMessage } = vi.hoisted(() => ({ titleFromMessage: vi.fn<(text: string, options?: { provider: string }) => Promise<string | null>>(async () => null) }))
 vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage }))
 
+// The branch's rename after the first message: the test says when it lands and with what name.
+const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<string | null>>(async () => null) }))
+vi.mock('../projects/worktrees', async (importOriginal) => ({ ...(await importOriginal<object>()), nameBranch: renameBranch }))
+
 const { Session } = await import('./session')
 const { nodeGit } = await import('../../features/changes/main')
 const { flushSessions } = await import('./store')
@@ -580,6 +584,25 @@ describe('the branch checked out in a separate copy', () => {
     head('0123456789abcdef0123456789abcdef01234567')
     session.syncCheckedOut()
     expect(meta.worktree?.checkedOut).toBe('0123456 (detached)')
+  })
+
+  it('is not fooled by a status read that overlaps the rename of the generated branch, whichever name it carries', async () => {
+    const { session, meta, head } = copy()
+    meta.worktree!.autoNamed = true
+    let land: (name: string) => void = () => {}
+    renameBranch.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+    const first = session.beforeFirstSend()
+    // Read after git renamed the branch, told before the session knows its new name.
+    head('fix-checkout')
+    session.syncCheckedOut('fix-checkout')
+    expect(meta.worktree?.checkedOut).toBeUndefined()
+    land('fix-checkout')
+    await first
+    expect(meta.worktree).toMatchObject({ branch: 'fix-checkout' })
+    expect(meta.worktree?.checkedOut).toBeUndefined()
+    // Read before the rename, told after it: the old name is gone, HEAD says where the copy is.
+    session.syncCheckedOut('fix-login')
+    expect(meta.worktree?.checkedOut).toBeUndefined()
   })
 
   it('takes the branch the Changes status saw', () => {

@@ -724,6 +724,11 @@ export class Session {
   syncCheckedOut(head?: string) {
     const worktree = this.meta.worktree
     if (!worktree) return
+    // A status read that overlaps the rename (`nameBranch`) may carry either name: HEAD settles it once the rename is done.
+    if (head !== undefined && (this.renaming || head === this.renamedFrom)) {
+      if (this.renaming) return
+      head = undefined
+    }
     head ??= checkedOut(this.meta.cwd)
     if (!head) return
     const next = head === worktree.branch ? undefined : head
@@ -733,22 +738,30 @@ export class Session {
     this.changed()
   }
 
+  /** The generated branch's rename is running; the name it had (a status read started before may still carry it). */
+  private renaming = false
+  private renamedFrom?: string
+
   /** Renames a generated branch after the session title, before the agent first runs. */
   private async nameBranch() {
     const worktree = this.meta.worktree
     if (!worktree?.autoNamed) return
     worktree.autoNamed = false
     if (!getSettings().renameBranches) return this.touch()
+    const from = worktree.branch
+    this.renaming = true
     try {
       const branch = await nameBranch(this.meta.cwd, this.meta.project, worktree, this.meta.title)
       if (branch) {
         worktree.branch = branch
-        // A status read during the rename may have seen the new name first.
-        if (worktree.checkedOut === branch) delete worktree.checkedOut
+        this.renamedFrom = from
       }
     } catch (err) {
       console.warn('Could not rename the branch:', err instanceof Error ? err.message : err)
+    } finally {
+      this.renaming = false
     }
+    this.syncCheckedOut()
     this.touch()
   }
 
