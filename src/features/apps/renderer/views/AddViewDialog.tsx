@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { CheckIcon } from 'lucide-react'
-import { toast } from 'sonner'
 import type { AppInstallation, AppPlace, AppView } from '../../shared'
 import { AppLogo } from '../AppLogo'
 import { Button } from '@renshi/design/components/button'
@@ -13,8 +12,7 @@ import { useAppIcon } from '../use-app-icons'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { useProjects } from '@/hooks/use-projects'
 import { applySettings } from '@/hooks/use-settings'
-import { RENSHI_TOASTER } from '@/lib/toasts'
-import { markJustAdded, pageTitle, placeIcon, placeLabel, viewRowOnScreen, type ViewDraft } from './app-views'
+import { markJustAdded, pageTitle, placeIcon, placeLabel, type ViewDraft } from './app-views'
 
 type Where = Pick<AppView, 'place' | 'project'>
 
@@ -45,8 +43,7 @@ function rememberPlace(where: Where) {
  * "Add view": the page on screen becomes a view of the installation. Name (the page's title, or the
  * name of a view already on this page, else the installation's), then where it shows: Sidebar
  * or Sessions (every session or one project's). Places already showing this page are ticked and
- * cannot be chosen. Nothing is saved before Add view; the new row then lights up where it shows, or
- * a toast says where it went. Scoped to the app's pane (`container`).
+ * cannot be chosen. Nothing is saved before Add view; the new row then lights up where it shows. Scoped to the app's pane (`container`).
  */
 export function AddViewDialog({
   open,
@@ -137,14 +134,6 @@ function AddViewForm({
     rememberPlace(where)
     onDone()
     markJustAdded(view.id)
-    // The new row or tab shows a frame or two after the settings arrive: lit if on screen, else a word of where it went.
-    let frames = 0
-    const look = () => {
-      if (viewRowOnScreen(view.id)) return
-      if (++frames < 20) return void requestAnimationFrame(look)
-      toast(`Added to ${placeLabel(view, projects)}`, { toasterId: RENSHI_TOASTER })
-    }
-    requestAnimationFrame(look)
   }
 
   return (

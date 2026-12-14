@@ -17,7 +17,6 @@ import {
   useRenaming,
   useViewCount,
   viewHistory,
-  viewRowAttribute,
   type ViewRowDrag
 } from './app-views'
 import type { DropSide } from '@/hooks/use-reorder-drag'
@@ -64,7 +63,7 @@ export function AppViewBarButton({
   const count = useViewCount(view.id)
   const label = count === undefined ? name : `${name}, ${countLabel(count)}`
   return (
-    <div {...viewRowAttribute(view.id)} {...(!renaming && drag)} className={cn('relative flex shrink-0', dragging && 'opacity-40')}>
+    <div {...(!renaming && drag)} className={cn('relative flex shrink-0', dragging && 'opacity-40')}>
       {dropSide && (
         <span
           aria-hidden
