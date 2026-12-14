@@ -2,9 +2,24 @@ import { toast } from 'sonner'
 import { errorMessage } from './errors'
 import { RENSHI_TOASTER } from './toasts'
 
-/** A failure the user should know about: a toast on Renshi's own Toaster, titled `title`, with the error's words. */
+/** Opens Send feedback about an error (App sets it while this build can send feedback: features/feedback). */
+let reportAction: ((error: string) => void) | null = null
+export function setErrorReport(action: ((error: string) => void) | null): void {
+  reportAction = action
+}
+
+/**
+ * A failure the user should know about: a toast on Renshi's own Toaster, titled `title`, with the error's words, and
+ * "Report this…" when feedback can be sent.
+ */
 export function showError(title: string, err: unknown): void {
-  toast.error(title, { toasterId: RENSHI_TOASTER, description: errorMessage(err) })
+  const description = errorMessage(err)
+  const send = reportAction
+  toast.error(title, {
+    toasterId: RENSHI_TOASTER,
+    description,
+    ...(send ? { action: { label: 'Report this…', onClick: () => send(`${title}: ${description}`) } } : {})
+  })
 }
 
 /**

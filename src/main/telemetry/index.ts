@@ -5,6 +5,10 @@ import * as Sentry from '@sentry/electron/main'
 import { app } from 'electron'
 import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
+import { AppLog, logText, type RedactRoots } from './app-log'
+import { keptBreadcrumb, scrubEvent, scrubSpan } from './scrub'
+// The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
+import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
@@ -75,9 +79,17 @@ export function initTelemetry() {
     Sentry.init({
       dsn: SENTRY_DSN,
       release: `renshi@${app.getVersion()}`,
-      // Console lines can quote prompts, pages and paths.
-      beforeBreadcrumb: (crumb) => (crumb.category === 'console' ? null : crumb)
+      // No IP address inferred, no URL query or local variable values (they can hold prompts, paths and keys).
+      dataCollection: { userInfo: false, urlQueryParams: false, stackFrameVariables: false },
+      integrations: (defaults) => defaults.filter((i) => !i.name.startsWith('LocalVariables')),
+      // Only Electron's own events, without the pages' URLs (./scrub.ts).
+      beforeBreadcrumb: keptBreadcrumb,
+      // Tracing for one thing only: the conversation a feedback sends (`sendFeedback`). Every other span is dropped.
+      tracesSampler: ({ attributes }) => (attributes?.[FEEDBACK_SPAN] === true ? 1 : 0),
+      beforeSendSpan: scrubSpan
     })
+    // Every event, the feedback and the renderers' included (beforeSend sees errors only).
+    Sentry.addEventProcessor(scrubEvent)
   }
   app.whenReady().then(
     () => {
@@ -115,9 +127,112 @@ export function reportUnreadableFile(kind: string, error: unknown) {
   Sentry.captureMessage('Unreadable data file', { level: 'warning', tags: { file: kind, error: errorClass }, fingerprint: ['unreadable-data-file', kind] })
 }
 
-/** An error main caught and handled (the app goes on, or quits with a message). */
+/** An error main caught and handled (the app goes on, or quits with a message); kept in the app log with its event id. */
 export function reportError(error: unknown) {
-  if (sentryOn()) Sentry.captureException(error)
+  const eventId = sentryOn() ? Sentry.captureException(error) : undefined
+  appLog.error('main', logText(error), eventId)
+}
+
+// ---- the app log (./app-log.ts): local only, sent only by the user in Send feedback ----
+
+let logRoots: () => RedactRoots = () => [{ path: app.getPath('home'), as: '~' }]
+/** Main's and the window's last lines and errors, paths redacted. */
+export const appLog = new AppLog(() => logRoots())
+
+/** The folders the log redacts: the projects' are known to main's composition root only. */
+export function setLogRoots(roots: () => RedactRoots) {
+  logRoots = roots
+}
+
+/**
+ * Feeds the app log: main's console.warn / console.error (still printed), uncaught exceptions and unhandled rejections
+ * (observed, Electron's own handling unchanged), and crashed window or child processes. Once, at startup.
+ */
+export function installAppLog() {
+  const { warn, error } = console
+  console.warn = (...args: unknown[]) => {
+    warn(...args)
+    appLog.line('warn', 'main', args.map(logText).join(' '))
+  }
+  console.error = (...args: unknown[]) => {
+    error(...args)
+    appLog.error('main', args.map(logText).join(' '))
+  }
+  process.on('uncaughtExceptionMonitor', (err) => appLog.error('main', `Uncaught: ${logText(err)}`))
+  process.on('unhandledRejection', (reason) => {
+    error('Unhandled rejection:', reason)
+    appLog.error('main', `Unhandled rejection: ${logText(reason)}`)
+  })
+  app.on('render-process-gone', (_event, _contents, details) => appLog.error('renderer', `A page's process ended: ${details.reason} (exit code ${details.exitCode})`))
+  app.on('child-process-gone', (_event, details) => appLog.error('main', `A ${details.type} process ended: ${details.reason} (exit code ${details.exitCode})`))
+}
+
+/** The attribute that marks a feedback's root span: the only span `tracesSampler` keeps. */
+const FEEDBACK_SPAN = 'renshi.feedback'
+
+/** The spans under `parent`, with their own times (`compactTimeline` brought them up to the feedback's). */
+function startSpans(spans: FeedbackSpan[], parent: Sentry.Span) {
+  for (const s of spans) {
+    const span = Sentry.startInactiveSpan({ name: s.name, op: s.op, startTime: s.start, attributes: s.attributes, parentSpan: parent })
+    if (s.error) span.setStatus({ code: 2, message: s.error })
+    startSpans(s.children, span)
+    span.end(s.end)
+  }
+}
+
+/**
+ * Runs `capture` in a new trace whose root holds the conversation's spans, so the feedback it captures carries that
+ * trace (Sentry's Trace Preview) and Explore → Agents → Conversations shows the conversation. Without one, as is.
+ */
+function inFeedbackTrace(trace: FeedbackSend['trace'], capture: () => string): string {
+  if (!trace?.spans.length) return capture()
+  const now = Date.now() / 1000
+  const start = Math.min(now, ...trace.spans.map((s) => s.start))
+  return Sentry.startNewTrace(() =>
+    Sentry.startSpan({ name: 'feedback conversation', op: 'feedback.conversation', startTime: start, forceTransaction: true, attributes: { [FEEDBACK_SPAN]: true, 'gen_ai.conversation.id': trace.conversationId } }, (root) => {
+      startSpans(trace.spans, root)
+      const id = capture()
+      root.end(Math.max(now, ...trace.spans.map((s) => s.end)))
+      return id
+    })
+  )
+}
+
+/**
+ * Sends user feedback to Sentry (`captureFeedback`) and waits for Sentry's answer to it (5 s, and 1 s more per MB
+ * attached, a recording's upload, up to a minute): `queued` when none came (offline, or the server unreachable:
+ * Sentry's offline store keeps it and sends it later). A refusal (4xx/5xx) throws. `ref` is the event id's first 8
+ * characters. Refuses when Sentry is off.
+ */
+export async function sendFeedback(feedback: FeedbackSend): Promise<{ ref: string; queued: boolean }> {
+  const client = Sentry.getClient()
+  if (!sentryOn() || !client) throw new Error('This build of Renshi cannot send feedback.')
+  let id = ''
+  let stop = () => {}
+  const bytes = feedback.attachments.reduce((sum, a) => sum + (typeof a.data === 'string' ? a.data.length : a.data.byteLength), 0)
+  const wait = Math.min(60_000, 5000 + Math.ceil(bytes / 1_000_000) * 1000)
+  // The offline transport answers a queued envelope with no status: only a status says it arrived.
+  const answer = new Promise<number | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), wait)
+    const off = client.on('afterSendEvent', (event, response) => {
+      if (!id || event.event_id !== id) return
+      clearTimeout(timer)
+      resolve(response?.statusCode ?? null)
+    })
+    stop = () => {
+      clearTimeout(timer)
+      off()
+    }
+  })
+  id = inFeedbackTrace(feedback.trace, () =>
+    Sentry.captureFeedback(
+      { message: feedback.message, email: feedback.email, name: userName(), source: feedback.source, tags: { ...feedback.tags, entry: feedback.source } },
+      { attachments: feedback.attachments }
+    )
+  )
+  const status = await answer.finally(stop)
+  if (status !== null && status >= 400) throw new Error(`The feedback was refused (error ${status}). Try again later.`)
+  return { ref: id.slice(0, 8), queued: status === null }
 }
 
 /** Sends what is queued (before an update restarts the app); a plain quit may drop the last ~10 s. */

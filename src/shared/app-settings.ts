@@ -39,6 +39,11 @@ export interface Settings {
    * briefing) and in Renshi's crash reports and usage data (main/telemetry/index.ts).
    */
   userName?: string
+  /**
+   * Where the Renshi team may reply to feedback (Send feedback, Settings → General). Sent only with feedback, never
+   * set on Sentry's user, so crash reports don't carry it.
+   */
+  feedbackEmail?: string
   // Appearance
   theme: Theme
   // New sessions
@@ -178,6 +183,8 @@ export type SettingsAction =
   | { type: 'project.forget'; project: string }
   /** What the user asked to be called (trimmed; empty forgets it). */
   | { type: 'user.name'; name: string }
+  /** Where the Renshi team replies to feedback (trimmed; empty forgets it). */
+  | { type: 'feedback.email'; email: string }
   /** The first-launch onboarding is done. */
   | { type: 'onboarded' }
   /** A tool's executable: an absolute path, or '' for the one found on the PATH. */

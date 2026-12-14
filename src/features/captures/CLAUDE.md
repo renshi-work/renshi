@@ -35,7 +35,7 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
   their keys, four colours (`mark-*` tokens), Add to chat (⌘↵).
 - Marks are kept in pixels of the picture and sized in CSS pixels of the page (`unit`); numbers are labelled by rank.
   `ScreenshotMarkLayer` draws picture + marks as one SVG and `renderScreenshot` (`renderer/screenshot.ts`) the same on
-  a canvas: keep the two in step. The editor's rules are pure there and tested: hit-testing and geometry, the undo
+  a canvas: keep the two in step (a blur's radius from `blurRadius`: a quarter of a tall area, so big text is hidden). The editor's rules are pure there and tested: hit-testing and geometry, the undo
   history (`markHistory`) and the marks and area while dragging (`draftMarks`, `draftArea`).
 - A saved screenshot keeps its uncropped `source-<v>.png` and `screenshot.json`, whose `edit` lets Captures reopen it
   (Edit in `CaptureView`). It is saved over itself under new file names (so nothing caches the old picture) unless a

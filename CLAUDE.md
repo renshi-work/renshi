@@ -90,6 +90,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
 - `notifications` – what installed apps report; `updates` – the app's own updates.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
+- `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
 - `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
   `FilePreview`) and the path containment every kept file goes through (`keptFile`).
