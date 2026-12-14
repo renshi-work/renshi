@@ -22,6 +22,7 @@ import { ClosedChatsMenu } from '@/chat/ClosedChatsMenu'
 import { SessionBar } from '@/screens/SessionBar'
 import { WorkspacePanel } from '@/workspace/WorkspacePanel'
 import { launcherGap, tabPill, useWorkspacePills } from '@/workspace/pills'
+import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
@@ -125,6 +126,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const railNarrow = useElementBelow(pane, RAIL_GAP_WIDTH)
   const listNarrow = useElementBelow(pane, LIST_GAP_WIDTH)
   const [pills, dispatchPills] = useWorkspacePills(meta.id)
+  const fullScreen = useFullScreen(meta.id) !== null
   const hidden = pills.hidden
   const providers = useProviders()
   const closed = closedChats(meta)
@@ -184,6 +186,19 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     if (chatId !== chat.id) report(chatsClient.activate(chatId), 'Could not switch chats')
     setFocusKey((n) => n + 1)
   })
+  // Review on the approval row of the browser's full screen: back to the layout, that chat shown, its question taking
+  // the keyboard (not the message box: the agent waits on the card).
+  const [askFocus, setAskFocus] = useState<{ chat: ChatId; n: number } | null>(null)
+  const reviewFromFullScreen = useStableCallback((chatId: ChatId) => {
+    leaveFullScreen()
+    if (chatId !== chat.id) report(chatsClient.activate(chatId), 'Could not switch chats')
+    setAskFocus((f) => ({ chat: chatId, n: (f?.n ?? 0) + 1 }))
+  })
+  // A capture landed in a chat: shown with the caret in its composer, except in the browser's full screen, which that
+  // would end (it shows when the user leaves).
+  const captured = useStableCallback((chatId: ChatId) => {
+    if (!readFullScreen()) activate(chatId)
+  })
   // A chat just opened or reopened: its composer takes the caret once it is on screen (mounted with the key it then had).
   const [focusChat, setFocusChat] = useState<ChatId | null>(null)
   const focusLoaded = useChatLoaded(focusChat)
@@ -214,10 +229,18 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
       return !!state && chatEmpty(c, state)
     })
     if (empty && !capture) return activate(empty.id)
-    if (full && !empty) return setAddNotice(limitNotice)
+    // In the browser's full screen the notice would sit in the hidden chat pane: it ends first.
+    if (full && !empty) {
+      leaveFullScreen()
+      return setAddNotice(limitNotice)
+    }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
     const model = startingModel(settings, providers)
+    // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
+    // instead of ending (it shows when the user leaves).
+    const inFullScreen = !!capture && !!readFullScreen()
+    if (inFullScreen && empty?.id !== chat.id) followNextChat()
     void chatsClient
       .create(meta.id, {
         provider: model.provider,
@@ -229,8 +252,11 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         profile: lastProjectProfile([meta, ...sessions.filter((s) => s.id !== meta.id)], meta.project, settings),
         captures: capture ? [capture.id] : undefined
       })
-      .then(({ meta: created }) => setFocusChat(created.id))
-      .catch((err: unknown) => setAddNotice(errorMessage(err)))
+      .then(({ meta: created }) => !inFullScreen && setFocusChat(created.id))
+      .catch((err: unknown) => {
+        if (inFullScreen) leaveFullScreen()
+        setAddNotice(errorMessage(err))
+      })
   })
   /** New chat from here, Edit: the chat it made is shown with the caret in its composer; at 6 open chats, New chat says why not. */
   const branchChat = useStableCallback((run: () => Promise<ChatMeta>) => {
@@ -410,12 +436,15 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     <ChatColorsContext.Provider value={chatsShareBrowsers(meta)}>
     <ArtifactRevealContext.Provider value={artifactReveal}>
     <div className="flex min-w-0 flex-1 flex-col">
-    <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide}>
-      <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center gap-1" />
-    </SessionBar>
+    {/* In the browser's full screen the bar steps aside, mounted: the workspace's pills live in its slot. */}
+    <div className={cn('contents', fullScreen && 'hidden')}>
+      <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide}>
+        <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center gap-1" />
+      </SessionBar>
+    </div>
     <ResizablePanelGroup
       orientation="horizontal"
-      className="min-h-0 min-w-0 flex-1"
+      className="min-h-0 min-w-0 flex-1 *:data-full-screen-aside:invisible *:data-full-screen-aside:absolute"
       groupRef={group}
       defaultLayout={initialLayout}
       onLayoutChanged={(layout, info) => {
@@ -438,7 +467,18 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
       }}
     >
       {/* The chat keeps its width in pixels when the window or the sidebar changes; the workspace takes the rest. */}
-      <ResizablePanel id="chat" defaultSize="38%" minSize={360} groupResizeBehavior="preserve-pixel-size" className={cn('flex flex-col', panelClass)}>
+      {/*
+        In the browser's full screen the chat steps aside, mounted (drafts, scroll) and its layout untouched: its content
+        is not displayed and its panel (whose display the library sets inline) leaves the row's flow.
+      */}
+      <ResizablePanel
+        id="chat"
+        defaultSize="38%"
+        minSize={360}
+        groupResizeBehavior="preserve-pixel-size"
+        className={cn('flex flex-col', panelClass, fullScreen && 'hidden')}
+        data-full-screen-aside={fullScreen || undefined}
+      >
         <div ref={paneRef} className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
           {chats.map((c) => {
@@ -453,6 +493,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
                 turnCommand={turnCommand?.chat === c.id ? turnCommand : null}
                 hidden={!active}
                 focusKey={active ? focusKey : 0}
+                askFocusKey={askFocus?.chat === c.id ? askFocus.n : 0}
                 launcherGap={gap}
                 banner={active ? pill('rounded-lg border') : undefined}
                 recordingIn={browsers.filter((b) => b.driver?.id === c.id && b.state?.recording).map((b) => b.id)}
@@ -477,7 +518,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
-      <ResizableHandle onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
+      <ResizableHandle className={cn(fullScreen && 'invisible absolute')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
       {/* The browser's native view follows its slot through BrowserPanel's ResizeObserver while dragging. */}
       <ResizablePanel
         id="workspace"
@@ -495,7 +536,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           launcherSlot={paneEl}
           onCompose={composeText}
           onShowChat={activate}
-          onCaptured={activate}
+          onCaptured={captured}
+          onReviewWaiting={reviewFromFullScreen}
           onNewChat={newChat}
           onSettings={onSettings}
         />

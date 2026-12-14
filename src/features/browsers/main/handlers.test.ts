@@ -18,6 +18,7 @@ function setup() {
     setBounds: vi.fn(),
     setDevtoolsBounds: vi.fn(),
     setHidden: vi.fn(),
+    setFullScreen: vi.fn(),
     snapshot: vi.fn(async () => null),
     clearIdentity: vi.fn(async () => {}),
     track: vi.fn()
@@ -50,6 +51,16 @@ describe('browsersHandlers', () => {
     await handlers.back(B1)
     expect(warn).toHaveBeenCalledWith('Browser action failed:', 'ERR_FAILED')
     warn.mockRestore()
+  })
+
+  it('passes the full screen on and counts entering it, not leaving', async () => {
+    const { handlers, deps } = setup()
+    await handlers.setFullScreen(true)
+    await handlers.setFullScreen(false)
+    expect(deps.setFullScreen).toHaveBeenNthCalledWith(1, true)
+    expect(deps.setFullScreen).toHaveBeenNthCalledWith(2, false)
+    expect(deps.track).toHaveBeenCalledTimes(1)
+    expect(deps.track).toHaveBeenCalledWith('browser_full_screen', {})
   })
 
   it('counts the history view being opened, not each search in it', async () => {

@@ -164,6 +164,7 @@ const ROWS: Row[] = [
   { name: 'print-page', command: { type: 'print-page' }, menu: [own({ type: 'print-page' })], palette: [['post', { kind: 'print-page' }]] },
   { name: 'browser-history', command: { type: 'browser-history' }, menu: [own({ type: 'browser-history' })], palette: [['post', { kind: 'browser-history' }]] },
   { name: 'bookmark-page', command: { type: 'bookmark-page' }, menu: [own({ type: 'bookmark-page' })], palette: [['post', { kind: 'bookmark-page' }]] },
+  { name: 'browser-full-screen', command: { type: 'browser-full-screen' }, menu: [own({ type: 'browser-full-screen' })], palette: [['post', { kind: 'browser-full-screen' }]] },
   // A workspace tab and the list layout: the menu's are WorkspacePanel's commands (the layout one checks forwardToFind
   // first); the palette's are its own requests (no find check).
   {

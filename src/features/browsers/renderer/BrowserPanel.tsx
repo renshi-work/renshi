@@ -11,6 +11,8 @@ import {
   EllipsisIcon,
   BookmarkIcon,
   HistoryIcon,
+  Maximize2Icon,
+  Minimize2Icon,
   MessageSquarePlusIcon,
   MousePointerClickIcon,
   PrinterIcon,
@@ -66,6 +68,7 @@ import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
 import { browsersClient } from './client'
+import { escapeLeavesFullScreen } from './strip'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
@@ -147,7 +150,12 @@ export function BrowserPanel({
   bookmarkRequested = false,
   onBookmarkRequestHandled,
   chatsAttached = [],
-  onViewCapture
+  onViewCapture,
+  fullScreen = false,
+  onToggleFullScreen,
+  fullScreenDot,
+  fullScreenDotLabel,
+  banner
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -189,6 +197,15 @@ export function BrowserPanel({
   chatsAttached?: readonly { id: ChatId; attached: readonly string[] }[]
   /** Shows a capture in the Captures tab (the row's View in Captures). */
   onViewCapture?: (id: string) => void
+  /** The browser fills the window (core's `workspace/full-screen.ts`): its tab strip is the window's top bar. */
+  fullScreen?: boolean
+  /** Enters or leaves full screen (the strip's end button). */
+  onToggleFullScreen?: () => void
+  /** In full screen, the chat's dot on the exit button (core's), and what it says. */
+  fullScreenDot?: ReactNode
+  fullScreenDotLabel?: string
+  /** A row right under the toolbar (core's: in full screen, a chat waiting on the user). */
+  banner?: ReactNode
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -501,6 +518,24 @@ export function BrowserPanel({
   }, [findRequested])
   useEffect(() => focusFindField(), [findShown, focusFindField])
 
+  // Esc leaves full screen while nothing else wants it (`escapeLeavesFullScreen`); in the page the page keeps it.
+  const escapeLeaves = useRef<(e: KeyboardEvent) => boolean>(() => false)
+  useEffect(() => {
+    escapeLeaves.current = (e) => {
+      const target = e.target instanceof HTMLElement ? e.target : null
+      const textField = !!target && (target.isContentEditable || !!target.closest('input, textarea, select'))
+      return escapeLeavesFullScreen({ defaultPrevented: e.defaultPrevented, overlay: overlayOpen, textField, picking, shot: !!shot, history: historyOpen })
+    }
+  })
+  useEffect(() => {
+    if (!fullScreen || !onToggleFullScreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.repeat && escapeLeaves.current(e)) onToggleFullScreen()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullScreen, onToggleFullScreen])
+
   const errorRow = error && (
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">
       <CircleAlertIcon className="size-3.5 shrink-0" />
@@ -531,6 +566,10 @@ export function BrowserPanel({
           onSelect={(tabId) => report(browsersClient.selectTab(browserId, tabId), 'Could not switch tabs')}
           onClose={(tabId) => report(browsersClient.closeTab(browserId, tabId), 'Could not close the tab')}
           onNew={() => void newTab()}
+          fullScreen={fullScreen}
+          onToggleFullScreen={onToggleFullScreen}
+          dot={fullScreenDot}
+          dotLabel={fullScreenDotLabel}
         />
       </div>
       {/* The screenshot editor lies over the toolbar and the page while the native view is hidden. */}
@@ -748,6 +787,13 @@ export function BrowserPanel({
                     Print…
                     <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.printPage.keys)}</DropdownMenuShortcut>
                   </DropdownMenuItem>
+                  {onToggleFullScreen && (
+                    <DropdownMenuItem onSelect={onToggleFullScreen}>
+                      {fullScreen ? <Minimize2Icon /> : <Maximize2Icon />}
+                      {fullScreen ? 'Exit full screen' : 'Full screen'}
+                      <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.browserFullScreen.keys)}</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   {menu}
                 </DropdownMenuContent>
@@ -756,6 +802,7 @@ export function BrowserPanel({
           </div>
         </div>
 
+        {banner}
         {barShown && (
           <BrowserBookmarksBar
             owner={bookmarkOwner}

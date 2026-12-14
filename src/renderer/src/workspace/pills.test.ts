@@ -129,6 +129,15 @@ describe('pillsReducer', () => {
     expect(hid).toMatchObject({ order: ['tab:changes', 'browser:b1'], shown: 'browser:b1', hidden: true, userHid: true })
   })
 
+  it('in the browser\'s full screen the agent\'s item joins the pills without taking the screen', () => {
+    const seen = new Set<PillKey>(['browser:b1', 'tab:artifacts'])
+    const before = run([...open('browser:b1')])
+    const held = run([{ type: 'agentOpened', keys: ['tab:artifacts'], seen, hold: true }], before)
+    expect(held).toMatchObject({ order: ['browser:b1', 'tab:artifacts'], shown: 'browser:b1', hidden: false, seen })
+    const hidden = run([{ type: 'agentOpened', keys: ['tab:artifacts'], seen, hold: true }], { ...before, hidden: true })
+    expect(hidden).toMatchObject({ shown: 'browser:b1', hidden: true })
+  })
+
   it('the agent still opens a workspace emptied by closing its last pill', () => {
     // Closing the last pill is no hide by the user: the agent may show the workspace again.
     const s = run([...open('tab:changes'), { type: 'close', key: 'tab:changes' }, { type: 'agentOpened', keys: ['tab:artifacts'], seen: new Set() }])

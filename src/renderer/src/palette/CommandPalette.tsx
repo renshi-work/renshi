@@ -7,6 +7,7 @@ import {
   CopyIcon,
   GitBranchIcon,
   HistoryIcon,
+  Maximize2Icon,
   StarIcon,
   CameraIcon,
   CircleDotIcon,
@@ -214,6 +215,7 @@ export function CommandPalette({
               { label: 'Print page', icon: PrinterIcon, shortcut: SHORTCUTS.printPage.keys, command: { type: 'print-page' }, keywords: ['browser', 'pdf'] },
               { label: 'Browser history', icon: HistoryIcon, shortcut: SHORTCUTS.browserHistory.keys, command: { type: 'browser-history' }, keywords: ['browser', 'visited', 'pages'] },
               { label: 'Bookmark this page', icon: StarIcon, shortcut: SHORTCUTS.bookmarkPage.keys, command: { type: 'bookmark-page' }, keywords: ['browser', 'favorite', 'save', 'pin'] },
+              { label: 'Browser full screen', icon: Maximize2Icon, shortcut: SHORTCUTS.browserFullScreen.keys, command: { type: 'browser-full-screen' }, keywords: ['browser', 'maximize', 'expand', 'window', 'fullscreen'] },
               {
                 label: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar',
                 icon: BookmarkIcon,

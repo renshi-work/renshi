@@ -14,9 +14,21 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 - The toggle at the end of the workspace's part of the bar (`WorkspaceToggle`, while there are pills), a
   double-click on the handle and dragging it closed hide (`hide`, as the user) or show it. While hidden, the toggle
   carries its pills' most urgent dot (`workspaceDot`: an approval, then something at work, something new, and last a
-  shell running something, which a dev server does for hours). One map gives every dot its colour and words (`DOTS`).
+  shell running something, which a dev server does for hours). One map gives every dot its colour and words (`DOTS`, `PillDot.tsx`).
 - The browser's native view follows through `BrowserPanel`'s ResizeObserver: the renderer reports CSS px and main
   scales them by the window's zoom factor (`src/features/browsers/main/CLAUDE.md`).
+
+## The browser's full screen
+
+- `full-screen.ts` (pure parts tested): one launch-only flag `{ sessionId, browserId, chatId, news }`. Entering and
+  leaving write no pref and dispatch nothing to the pills: App hides the sidebar, `SessionView` the bar and the chat
+  (mounted; the chat's panel leaves the row's flow, the split untouched), so leaving restores the layout as it was.
+- `keepsFullScreen` ends it when another pill, another chat or no browser shows; leaving the session unmounts it. ⌘B
+  only leaves; a capture stays in its chat (not activated), and one sent to a new chat is followed (`fullScreenAfter`'s `followChat`: main activates that chat); what the agent opens joins the pills (`agentOpened`'s
+  `hold`) without taking the screen.
+- The exit button carries `fullScreenDot` (a waiting chat, the agent at work, `newsAfter`); a waiting chat's
+  `ApprovalElsewherePill` sits under the browser's toolbar, its Review leaving for that chat's question. Main mirrors
+  the flag only for the Browser menu's check (`browsers.setFullScreen`).
 
 ## Pills: only what is open
 
