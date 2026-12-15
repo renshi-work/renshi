@@ -205,13 +205,15 @@ function hide(text: string, ranges: [from: number, to: number][]): string {
 // ---- folders -------------------------------------------------------------------
 
 const PART = String.raw`[^\s\\/:"'` + '`' + String.raw`<>|,;()]+`
-/** Where folders' names may hold spaces: the user's, a drive's, the system's. Not just anywhere: "POST /mcp returned text/html". */
+/** What is left of a folder that was a known value (an argument: `/home/ann`), up to the next one. */
+const HIDDEN_FOLDER = String.raw`${HIDDEN}(?:${PART})?(?=[\\/])`
+/** Where folders' names may hold spaces: the user's, a drive's, the system's, after a hidden one. Not just anywhere: "POST /mcp returned text/html". */
 const USER_PATH = new RegExp(
-  String.raw`(?<![\w.…])(?:~|[a-z]:|(?=/(?:Users|home|root|Volumes|Applications|Library|private|mnt|media|srv|opt|var|tmp)/))(?:[\\/]+(?:${PART}(?: ${PART}){0,3}(?<!\b(?:text|application))(?=[\\/])|${PART}))+[\\/]*`,
+  String.raw`(?<![\w.])(?:~|[a-z]:|${HIDDEN_FOLDER}|(?=/(?:Users|home|root|Volumes|Applications|Library|private|mnt|media|srv|opt|var|tmp)/))(?:[\\/]+(?:${PART}(?: ${PART}){0,3}(?<!\b(?:text|application))(?=[\\/])|${PART}))+[\\/]*`,
   'gi'
 )
 const PATH = new RegExp(String.raw`(?<![\w.…])(?:[\\/]+${PART}){2,}[\\/]*`, 'g')
-const QUOTED_PATH = /(["'`])((?:~|[a-z]:)?[\\/][^"'`]*)\1/gi
+const QUOTED_PATH = new RegExp(String.raw`(["'` + '`' + String.raw`])((?:~|[a-z]:|${HIDDEN_FOLDER})?[\\/][^"'` + '`' + String.raw`]*)\1`, 'gi')
 
 /** A path's last name; a route of one ("/mcp") stays. */
 const short = (path: string) => (/^[\\/][^\\/]*$/.test(path) ? path : baseName(path))

@@ -156,6 +156,19 @@ describe('what is shown of an error', () => {
     expect(cleanError(`no ${homedir()}/work/pg.js here`)).toBe('no pg.js here')
   })
 
+  it('loses the folders after one that is a known value', () => {
+    for (const [folder, path] of [
+      ['/home/ann', '/home/ann/client-acme/plans/x.js'],
+      ['/home/ann/client', '/home/ann/client-acme/plans/x.js'],
+      ['/data/work', '/data/work/Acme Corp/plans/x.js'],
+      ['C:\\Users\\Ann', 'C:\\Users\\Ann\\client acme\\x.js']
+    ]) {
+      expect(cleanError(`cannot read ${path} now`, [folder])).toBe('cannot read x.js now')
+      expect(cleanError(`cannot read "${path}" now`, [folder])).toBe('cannot read "x.js" now')
+    }
+    expect(cleanError('POST /v9/mcp returned text/html', ['https://mcp.example/v9/mcp'])).toBe('POST … returned text/html')
+  })
+
   it('shows nothing when it cannot be cleaned, and logs where', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(cleanError('s3cret', [5 as never])).toBeUndefined()
