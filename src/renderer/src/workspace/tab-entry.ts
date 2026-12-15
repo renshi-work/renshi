@@ -3,6 +3,7 @@ import type { Settings } from '../../../shared/app-settings'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionData } from '../../../shared/core/sessions'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
+import type { TabDot } from './pills'
 
 /**
  * What a fixed tab of the session workspace is: one entry per tab, composed in ./tabs.ts (a feature exports its
@@ -95,15 +96,19 @@ export const selectItemAndFile = (item: RevealItem): Partial<TabSelection> =>
 
 /**
  * Tabs a feature adds to a session's workspace while Renshi runs, after the fixed ones in the launcher and the + menu (the
- * apps' views placed in sessions). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a pill shows one by its value.
+ * apps' views placed in sessions, the apps' pages opened in this one). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a
+ * pill shows one by its value.
  */
 export interface DynamicWorkspaceTabs {
   /** The session's tabs of this kind, in launcher order. */
-  tabs: (session: { project: string; settings: Settings }) => DynamicWorkspaceTab[]
+  tabs: (session: { id: string; project: string; settings: Settings }) => DynamicWorkspaceTab[]
+  /** Says when they change other than with the settings (with `version`, a value that changes each time). */
+  subscribe?: (listener: () => void) => () => void
+  version?: () => number
 }
 
 export interface DynamicWorkspaceTab {
-  /** Its value, unique in the workspace: its pill's key (`app:<view id>`). */
+  /** Its value, unique in the workspace: its pill's key (`app:<view id>`, `app:page:<id>`). */
   value: string
   /** Its name (the launcher, the + menu, its pill's accessible name). */
   name: string
@@ -115,8 +120,16 @@ export interface DynamicWorkspaceTab {
   label: () => ReactNode
   /** Its pill's context menu items. */
   menu: () => ReactNode
-  /** Renames it in place on its pill (double-click, F2). */
-  rename: () => void
+  /** Renames it in place on its pill (double-click, F2); a tab that is not saved has no name of its own. */
+  rename?: () => void
+  /** Open only, never listed: the launcher, the + menu and the palette leave it out. */
+  unlisted?: boolean
+  /** Its pill's dot: it was opened without being shown. */
+  dot?: () => TabDot
+  /** It is on screen (its pill shown, the workspace not hidden). */
+  onShown?: () => void
+  /** Its pill closed. */
+  onClosed?: () => void
   /** Its content while it shows. */
   panel: () => ReactNode
 }

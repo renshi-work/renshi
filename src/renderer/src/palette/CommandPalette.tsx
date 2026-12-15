@@ -59,8 +59,9 @@ function usePaletteContext({ projects, active, focus }: PaletteProps, views: Ret
 /** The apps' views placed in the session on screen. */
 function useAppViews(active: SessionMeta | null) {
   const settings = useSettings()
+  const id = active?.id
   const project = active?.project
-  return useMemo(() => (project ? DYNAMIC_WORKSPACE_TABS.flatMap((kind) => kind.tabs({ project, settings })) : []), [project, settings])
+  return useMemo(() => (id && project ? DYNAMIC_WORKSPACE_TABS.flatMap((kind) => kind.tabs({ id, project, settings })) : []), [id, project, settings])
 }
 
 /** ⌘K: one field, one list. It opens on what comes next; typing ranks everything it knows, the best first. */

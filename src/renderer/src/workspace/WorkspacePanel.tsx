@@ -175,7 +175,7 @@ function OpenWorkspacePanel({
     return [...own, ...list.filter((e) => e.id !== environmentId)].map((e) => ({ name: e.name, url: e.url!.trim() }))
   }, [projectSettings, environmentId])
   // The tabs features add after the fixed ones (the apps' views placed in this project's sessions or every session's).
-  const extraTabs = DYNAMIC_WORKSPACE_TABS.flatMap((entry) => entry.tabs({ project: meta.project, settings }))
+  const extraTabs = DYNAMIC_WORKSPACE_TABS.flatMap((entry) => entry.tabs({ id: meta.id, project: meta.project, settings }))
   const shownExtra = (target?.kind === 'app' && extraTabs.find((t) => t.value === target.value)) || null
   // What each tab has selected (and opened inside a folder item), kept while another tab shows.
   const [selections, setSelections] = useState<Partial<Record<WorkspaceTab, TabSelection>>>({})

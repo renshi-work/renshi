@@ -10,7 +10,7 @@ import { changesTab } from '../../../features/changes/renderer'
 import { artifactsTab } from '../../../features/agent-artifacts/renderer'
 import { contextTab, type CoreTabContext } from './core-tabs'
 import { capturesTab } from '../../../features/captures/renderer'
-import { appViewTabs } from '../../../features/apps/renderer'
+import { appPageTabs, appViewTabs } from '../../../features/apps/renderer'
 import type { DynamicWorkspaceTabs, OfferedSession, TabSession, WorkspaceTabEntry } from './tab-entry'
 
 /**
@@ -47,7 +47,7 @@ export const WORKSPACE_TAB_ICONS: Record<WorkspaceTab, LucideIcon> = {
 }
 
 /** The tabs features add while Renshi runs, after the fixed ones, in this order. */
-export const DYNAMIC_WORKSPACE_TABS: DynamicWorkspaceTabs[] = [appViewTabs]
+export const DYNAMIC_WORKSPACE_TABS: DynamicWorkspaceTabs[] = [appViewTabs, appPageTabs]
 
 /** The entry of a tab. */
 export const workspaceTabEntry = (tab: WorkspaceTab): WorkspaceTabEntry<CoreTabContext> => WORKSPACE_TAB_ENTRIES[tab]
