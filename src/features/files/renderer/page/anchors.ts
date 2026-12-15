@@ -87,20 +87,6 @@ export function findLoosely(text: string, passage: string, near = 0): { from: nu
   return best < 0 ? null : { from: hay.at[best], to: hay.at[best + needle.length - 1] + 1 }
 }
 
-/** What a comment points at, in one line: the passage, or "apply-promo.ts:14 · <line>". `name`: the file's. */
-export function anchorLabel(anchor: CommentAnchor, name?: string): string {
-  switch (anchor.type) {
-    case 'text':
-      return anchor.quote.replace(/\s+/g, ' ').trim()
-    case 'line': {
-      const lines = anchor.end && anchor.end > anchor.line ? `${anchor.line}–${anchor.end}` : `${anchor.line}`
-      return `${name ? `${name}:` : 'L'}${lines} · ${anchor.text.trim().split('\n')[0]}`
-    }
-    case 'file':
-      return 'Whole file'
-  }
-}
-
 export function sameAnchor(a: CommentAnchor, b: CommentAnchor): boolean {
   if (a.type === 'text') return b.type === 'text' && a.quote === b.quote && a.prefix === b.prefix && a.suffix === b.suffix
   if (a.type === 'line') return b.type === 'line' && a.line === b.line && (a.end ?? a.line) === (b.end ?? b.line) && a.text === b.text && (a.column ?? 0) === (b.column ?? 0)

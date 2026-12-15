@@ -2,6 +2,7 @@
  * Sessions and their chats: the stored meta, the live state, and the options they are made with.
  */
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { SessionAppItem } from '../../features/apps/shared'
 import type { BrowserState, SessionBrowser } from '../../features/browsers/shared'
 import type { Finding, FindingCounts } from '../../features/findings/shared'
@@ -181,6 +182,8 @@ export interface SessionData {
   agentArtifacts: AgentArtifact[]
   /** The user's comments on them, oldest first. */
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, oldest first, those on files that are not there now included. */
+  fileComments: ProjectFileComment[]
   /** The open chats, by id. */
   chats: Record<ChatId, ChatData>
   /** The live state of the session's browsers (`meta.browsers`), by id; null until a browser's first page. */

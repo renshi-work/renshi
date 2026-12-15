@@ -1,9 +1,9 @@
-import type { ChatId } from '../../../shared/core/ids'
-
 /**
- * The user's comments on an open file, as its page shows them (../renderer/page): agent-artifacts keeps those on its
- * artifacts (`ArtifactComment`), any other tab its own.
+ * The user's comments on an open file: the types and the rules every process shares, whatever keeps the file (an agent
+ * artifact, the project). What a comment belongs to is its owner's field (`ArtifactComment.artifactId`,
+ * `ProjectFileComment.path`).
  */
+import type { ChatId } from '../../../shared/core/ids'
 
 /** What a comment points at: a passage of a markdown file, a line of another text file, or a whole file. */
 export type CommentAnchor =
@@ -43,5 +43,45 @@ export interface PageComment {
   sentIn?: ChatId
 }
 
-/** What the renderer may change on a comment: its text, status, `outdated`, and where its passage is after an edit (an anchor of the same type). */
-export type PageCommentPatch = Partial<Pick<PageComment, 'body' | 'status' | 'outdated' | 'anchor'>>
+/** What the renderer may change on a comment: its text, status, `outdated`, and where its passage or line is after an edit (an anchor of the same type). */
+export type PageCommentPatch = Partial<Pick<PageComment, 'body' | 'status' | 'outdated'>> & {
+  anchor?: Exclude<CommentAnchor, { type: 'file' }>
+}
+
+/** A comment as it went out with a message: the chip's own copy, for the agent's prompt and the card under the message. */
+export type SentComment = Pick<PageComment, 'id' | 'anchor' | 'body' | 'replies'>
+
+/**
+ * The calls on a comment that exists, the same in every contract that has comments (`window.api.agentArtifacts`,
+ * `window.api.projectFiles`), so one page drives any of them. Adding one names what it is on, so it is each contract's own.
+ */
+export interface PageCommentCalls {
+  /** Edits a comment: its text, resolved or open again, outdated as the renderer found it, or where its passage now is. */
+  updateComment(sessionId: string, commentId: string, patch: PageCommentPatch): Promise<void>
+  /** The user's reply: it reopens the thread. */
+  reply(sessionId: string, commentId: string, body: string): Promise<void>
+  deleteComment(sessionId: string, commentId: string): Promise<void>
+}
+
+/** Saved but not sent yet. */
+export const isPending = (c: Pick<PageComment, 'status'>) => c.status === 'open'
+
+export const isUnresolved = (c: Pick<PageComment, 'status'>) => c.status !== 'resolved'
+
+/**
+ * What a comment points at, in one line: its passage, or "apply-promo.ts:14 · <the line>". `file`: the file of a folder it
+ * is in. `name`: the open file's, where nothing else says which one it is; without either, "L14 · …".
+ */
+export function anchorLabel(c: { anchor: CommentAnchor; file?: string }, name = c.file?.split('/').pop()): string {
+  const { anchor } = c
+  switch (anchor.type) {
+    case 'text':
+      return oneLine(anchor.quote)
+    case 'line':
+      return `${name ? `${name}:` : 'L'}${anchor.line}${anchor.end && anchor.end > anchor.line ? `–${anchor.end}` : ''} · ${oneLine(anchor.text)}`
+    case 'file':
+      return c.file ? `Whole file · ${c.file}` : 'Whole document'
+  }
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()

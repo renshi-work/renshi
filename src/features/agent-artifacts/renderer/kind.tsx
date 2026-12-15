@@ -4,7 +4,8 @@ import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetai
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
 import type { ArtifactRef } from '../shared'
-import { ArtifactRefComments } from './ArtifactRefComments'
+import { SentComments } from '../../files/renderer'
+import { isPending } from './lib'
 
 /** A file or folder by its name's type. */
 function PartIcon({ file, dir, className }: { file: string; dir: boolean; className?: string }) {
@@ -30,6 +31,7 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
       if (a.file) return <PartIcon file={a.file} dir={a.fileType === 'dir'} className={className} />
       return <PartIcon file={a.path} dir={a.type === 'folder'} className={className} />
     },
+    pendingComments: (a, { comments }) => (a.file ? 0 : comments.filter((c) => c.artifactId === a.artifactId && isPending(c)).length),
     count: (a, pending) => a.comments.length || pending,
     // A file or sub-folder of a folder artifact reads like a part of an uploaded folder: its path, then its folder.
     Details: function ArtifactRefDetails(props: PillDetailsProps<ArtifactRef>) {
@@ -44,8 +46,9 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
       return <CaptureAttachmentDetails {...props} heading={typeName(a)} summary={summary} />
     },
     // The comments that went out with it, as its card with the sent message.
-    AfterMessage: function ArtifactRefAfterMessage({ attachable, onOpen }) {
-      return <ArtifactRefComments artifact={attachable} onOpen={onOpen} />
+    AfterMessage: function ArtifactRefAfterMessage({ attachable: a, onOpen }) {
+      const Icon = a.type === 'folder' ? FolderIcon : FileTextIcon
+      return <SentComments icon={<Icon className="size-3.5 shrink-0 text-muted-foreground" />} title={a.title} comments={a.comments} onOpen={onOpen} />
     }
   }
 }

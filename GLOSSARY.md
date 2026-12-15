@@ -89,6 +89,10 @@ _Avoid_: Artifact (on its own)
 The user's remark on a passage, line or file of an **Agent artifact**, answered by the agent and resolved by the user.
 _Avoid_: comment (on its own), **Element comment** (that is a **Capture**)
 
+**File comment**:
+The same remark on a **Project file**, by its path: kept with the **Session**, never in the project, also while the file is not there.
+_Avoid_: comment (on its own), code comment
+
 **Finding**:
 A check or a bug the agent recorded, for the session's report.
 

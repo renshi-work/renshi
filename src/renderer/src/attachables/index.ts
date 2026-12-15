@@ -14,7 +14,7 @@ import { appItemRendererKind } from '../../../features/apps/renderer'
 import { annotationRendererKind, recordingRendererKind, screenshotRendererKind } from '../../../features/captures/renderer'
 import { artifactRefRendererKind } from '../../../features/agent-artifacts/renderer'
 import { quoteRendererKind } from '../../../features/quotes/renderer'
-import { PAPERCLIP_GROUPS, type OpenAction, type OpenContext, type PaperclipGroup, type RendererKind, type RevealTarget } from './kind'
+import { PAPERCLIP_GROUPS, type CommentedSession, type OpenAction, type OpenContext, type PaperclipGroup, type RendererKind, type RevealTarget } from './kind'
 
 export { attachablePageUrl, attachableProblems, attachableTitle, attachableWithheld, isChatBound, isSingleUse, withholds } from '../../../shared/attachables'
 
@@ -84,6 +84,9 @@ export async function readInlineText(a: Attachable, sessionId: string): Promise<
   if (!inline?.has(a)) throw new Error('This text could not be read back.')
   return inline.read(a, sessionId)
 }
+
+/** The comments on it that its next message would take (`PillKind.pendingComments`). */
+export const pendingComments = (a: Attachable, session: CommentedSession): number => rendererKind(a).pill.pendingComments?.(a, session) ?? 0
 
 /** The id of the whole item it stands for (`RendererKind.refersTo`). */
 export const refersTo = (a: Attachable): string | undefined => rendererKind(a).refersTo?.(a)

@@ -5,6 +5,7 @@ import type { Emitter } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import { isArtifactRef, type AgentArtifactType, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
+import { sentComment } from '../../files/main'
 import { AgentArtifactStore, type AgentArtifactData } from './store'
 
 /** What a session's agent artifacts need from the session. */
@@ -176,9 +177,7 @@ export class SessionAgentArtifacts {
         continue
       }
       ref.title = artifact.title
-      ref.comments = this.store
-        .takeOpenComments(ref.artifactId, chatId)
-        .map(({ id, file, anchor, body, replies }) => ({ id, file, anchor, body, replies: [...replies] }))
+      ref.comments = this.store.threads.takeOpen((c) => c.artifactId === ref.artifactId, chatId).map((c) => ({ ...sentComment(c), file: c.file }))
       writeRef(ref)
     }
   }

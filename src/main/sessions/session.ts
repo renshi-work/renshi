@@ -147,7 +147,7 @@ export class Session {
   readonly notes: NotesSlice
   /** The apps' items its chats were handed (features/apps): kept as the app gave them, the app told once the session is on one. */
   readonly apps: SessionAppItems
-  /** The files of its folder: the Files tab, the @ search, files attached as references (features/project-files). */
+  /** The files of its folder: the Files tab, the @ search, files attached as references, the user's comments on them (features/project-files). */
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
@@ -274,7 +274,9 @@ export class Session {
       cwd: () => this.meta.cwd,
       appRepository: () => appRepository(this.meta),
       agentWorking: (except) => openChats(this.meta).some((c) => c.id !== except && c.status === 'running'),
-      events: manager.events.projectFiles
+      data,
+      events: manager.events.projectFiles,
+      save: () => this.save()
     })
     this.quotes = new SessionQuotes({ attachables: this.attachables.view('quote') })
     // Watches its artifacts folder from the start, so artifacts written while the app was closed show up.
@@ -455,6 +457,7 @@ export class Session {
       artifacts: this.attachables.list,
       agentArtifacts: this.data.agentArtifacts,
       comments: this.data.comments,
+      fileComments: this.data.fileComments,
       chats
     }
   }
@@ -479,7 +482,7 @@ export class Session {
     })
   }
 
-  /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips take their current title and open comments). */
+  /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips and the project files take their open comments). */
   beforeSend(chatId: ChatId, artifacts: Attachable[]) {
     this.syncCheckedOut()
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))

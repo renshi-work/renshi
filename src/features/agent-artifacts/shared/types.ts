@@ -2,9 +2,7 @@
  * The agent-artifacts feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
-import type { CommentAnchor, CommentReply, FolderEntry, PageComment } from '../../files/shared'
-
-export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch } from '../../files/shared'
+import type { FolderEntry, PageComment, SentComment } from '../../files/shared'
 
 /**
  * An agent artifact (or comments on one), or a file or sub-folder inside a folder artifact, handed to
@@ -35,7 +33,7 @@ export interface ArtifactRef {
   /** Absolute path of the file or folder (with `file`: of that file inside the folder). */
   path: string
   /** The comments that went out with the message, filled when it is sent (never for a `file` ref). */
-  comments: { id: string; file: string; anchor: CommentAnchor; body: string; replies: CommentReply[] }[]
+  comments: (SentComment & Pick<ArtifactComment, 'file'>)[]
 }
 
 /** A top-level `.md` file of the artifacts folder is a document, any other top-level file a file, a top-level folder a folder artifact. */
@@ -72,6 +70,9 @@ export interface AgentArtifact {
 
 /** One file or folder inside a folder artifact. */
 export type ArtifactEntry = FolderEntry
+
+/** Comments work the same on a project file: their types and rules are the files feature's. */
+export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch } from '../../files/shared'
 
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
 export interface ArtifactComment extends PageComment {

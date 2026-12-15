@@ -82,7 +82,7 @@ export function useThreads({ files, id, comments, saved }: { files: OpenFiles; i
     if (!saved) return
     for (const [key, anchor] of moved) {
       const comment = latest.current.list.find((c) => c.id === key)
-      if (comment && !sameAnchor(comment.anchor, anchor)) latest.current.update?.(key, { anchor }).catch(ignore)
+      if (comment && anchor.type !== 'file' && !sameAnchor(comment.anchor, anchor)) latest.current.update?.(key, { anchor }).catch(ignore)
     }
   }, [saved, moved])
 

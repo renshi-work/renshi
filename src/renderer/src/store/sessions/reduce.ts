@@ -3,6 +3,7 @@ import type { ChatsEvents } from '../../../../shared/contracts/chats'
 import type { SessionsEvents } from '../../../../shared/contracts/sessions'
 import type { FindingsEvents } from '../../../../features/findings/shared'
 import type { AgentArtifactsEvents } from '../../../../features/agent-artifacts/shared'
+import type { ProjectFilesEvents } from '../../../../features/project-files/shared'
 import type { BrowsersEvents } from '../../../../features/browsers/shared'
 import type { WireEvent } from '../../../../shared/ipc-contract'
 import type { ChatId } from '../../../../shared/core/ids'
@@ -11,12 +12,13 @@ import type { AttachablesEvents } from '../../../../shared/contracts/attachables
 
 export type { ChatData, ChatId, SessionData, SessionMeta }
 
-/** The events the store reads off `app:event` (`appEvents`): the sessions', chats', Attachables', findings', agent artifacts' and browsers' contract events. */
+/** The events the store reads off `app:event` (`appEvents`): the sessions', chats', Attachables', findings', agent artifacts', project files' and browsers' contract events. */
 export type StoreEvent =
   | WireEvent<'sessions', SessionsEvents>
   | WireEvent<'chats', ChatsEvents>
   | WireEvent<'findings', FindingsEvents>
   | WireEvent<'agentArtifacts', AgentArtifactsEvents>
+  | WireEvent<'projectFiles', ProjectFilesEvents>
   | WireEvent<'browsers', BrowsersEvents>
   | WireEvent<'attachables', AttachablesEvents>
 
@@ -87,6 +89,8 @@ export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
       }
       case 'agentArtifacts:changed':
         return { ...d, agentArtifacts: e.agentArtifacts, comments: e.comments }
+      case 'projectFiles:commentsChanged':
+        return { ...d, fileComments: e.comments }
       // Not state (`agentArtifacts:show`: SessionView shows the artifact), and other features' events on the raw
       // stream (`downloads:changed`…), which carry a session id too.
       default:

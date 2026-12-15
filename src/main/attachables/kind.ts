@@ -11,7 +11,7 @@ import type { ProfileTools } from '../../shared/core/profiles'
 
 /** What a prompt section may depend on besides the Attachable. */
 export interface PromptContext {
-  /** The chat's profile tools (an agent artifact's comments are answered with reply_to_comment only with `artifacts`); unknown: all. */
+  /** The chat's profile tools (comments on an agent artifact or a project file are answered with reply_to_comment only with `artifacts`); unknown: all. */
   tools?: ProfileTools
   /** False when the message sends its images as paths only (too many). */
   inlineImages: boolean

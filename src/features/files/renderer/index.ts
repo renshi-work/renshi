@@ -1,10 +1,10 @@
 export { isImageFile } from './preview'
+export { SentComments } from './SentComments'
 
 // ---- the page of an open file, shared by the tabs that open one (./page, see ../CLAUDE.md) ----
 export { FilePage, type FilePageProps } from './page/FilePage'
 export { FileHeader } from './page/FileHeader'
 export { UnsavedFilesDialog, type UnsavedFile } from './page/UnsavedFilesDialog'
-export { anchorLabel } from './page/anchors'
 export {
   createOpenFiles,
   dropOpenFiles,

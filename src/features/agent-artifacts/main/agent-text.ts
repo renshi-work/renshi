@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
-import type { ArtifactRef, CommentAnchor } from '../shared'
+import { commentsSection } from '../../files/main'
+import type { ArtifactRef } from '../shared'
 
 /** The briefing's "# Artifacts you write": where long-form output goes and how comments come back. `artifactsDir`: the session's artifacts folder; `results`: the profile records results (a testing chat). */
 export function agentArtifactsSection(artifactsDir: string, results: boolean): string {
@@ -16,19 +17,7 @@ Long-form output the user should read, review or edit (${examples}) goes in ${ar
 `
 }
 
-/** Where a comment points, for the agent. */
-export function anchorText(anchor: CommentAnchor): string {
-  if (anchor.type === 'file') return 'the whole file'
-  if (anchor.type === 'line') {
-    const lines = anchor.end && anchor.end > anchor.line ? `lines ${anchor.line} to ${anchor.end}` : `line ${anchor.line}`
-    const text = anchor.text.trim()
-    return text.includes('\n') ? `${lines}:\n\`\`\`\n${anchor.text}\n\`\`\`` : `${lines}: \`${text}\``
-  }
-  return `"${anchor.quote.replace(/\s+/g, ' ')}"`
-}
-
-/** One of the agent's artifacts handed back with the message, with the user's comments on it. */
-/** `canReply`: the chat has the artifact tools (its profile); without them the agent answers the comments in the chat. */
+/** One of the agent's artifacts handed back with the message, with the user's comments on it. `canReply`: see `commentsSection`. */
 export function artifactRefPrompt(ref: ArtifactRef, canReply = true): string {
   if (ref.file) {
     // A file or sub-folder inside a folder artifact: no comments travel with it (commenting attaches the whole artifact).
@@ -43,19 +32,6 @@ export function artifactRefPrompt(ref: ArtifactRef, canReply = true): string {
     `# Artifact: ${ref.title}`,
     `The user refers to the ${ref.type} you wrote at ${ref.path}. Re-read it before changing it: the user may have edited it.`
   ]
-  if (!ref.comments.length) return lines.join('\n')
-  lines.push(
-    '',
-    `## Comments (${ref.comments.length})`,
-    canReply
-      ? 'Address each one in the file, then answer it with reply_to_comment on the "qa" server, using its id: what you changed, or a question. The user resolves comments after reviewing your replies.'
-      : 'Address each one in the file, then answer them in your reply (quote each comment briefly): what you changed, or a question. The user resolves comments after reviewing your answers.'
-  )
-  for (const c of ref.comments) {
-    lines.push('', `### Comment ${c.id}`, `- On ${c.file ? `${c.file}, ` : ''}${anchorText(c.anchor)}`)
-    for (const reply of c.replies) lines.push(`- Earlier, ${reply.author === 'agent' ? 'you' : 'the user'}: ${reply.body.replace(/\s+/g, ' ')}`)
-    lines.push('', ...c.body.split('\n').map((line) => `> ${line}`))
-  }
+  if (ref.comments.length) lines.push(...commentsSection(ref.comments, canReply))
   return lines.join('\n')
 }
-

@@ -364,7 +364,7 @@
   }
 }
 
-/* A commented passage: in the document, and in the card of a sent message's comments (ArtifactRefComments). */
+/* A commented passage: in the document, and in the card of a sent message's comments (SentComments). */
 @utility comment-highlight {
   border-radius: 2px;
   background: color-mix(in oklch, var(--warning) 22%, transparent);

@@ -701,7 +701,9 @@ function registerIpc() {
       files: (id) => sessions().session(id).projectFiles,
       chatFiles: (chatId) => sessions().chatSession(chatId).projectFiles,
       openPath: (path) => shell.openPath(path),
-      showInFolder: (path) => shell.showItemInFolder(path)
+      showInFolder: (path) => shell.showItemInFolder(path),
+      captureTarget: (chatId) => sessions().captureTarget(chatId),
+      track
     })
   )
   contracts.implement(

@@ -2,6 +2,8 @@ import { extname, resolve, sep } from 'node:path'
 import { containedPath } from '../../../main/platform'
 import { isFilesFolderName } from '../../../shared/core/legacy-names'
 
+export { CommentThreads, sentComment } from './comments'
+export { anchorBrief, commentsSection } from './comments-text'
 export { MAX_ENTRIES, folderEntries } from './folder-entries'
 export { MAX_FILE, firstPart, insideFolder, isBinary, isUtf8, readFileContent } from './read'
 

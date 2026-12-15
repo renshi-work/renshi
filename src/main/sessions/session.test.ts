@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import type { FileRef } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { ChatId } from '../../shared/core/ids'
@@ -110,6 +111,7 @@ function open(
     artifacts: options.artifacts ?? [],
     agentArtifacts: kept?.agentArtifacts ?? [],
     comments: kept?.comments ?? [],
+    fileComments: [],
     chats: Object.fromEntries(chats.map((c, i) => [c.id, { items: [], attached: i === 0 ? [...(options.attached ?? [])] : [] }]))
   }
   const fake = fakeManager()
@@ -387,6 +389,63 @@ describe('a files folder left under the old name', () => {
     expect(existsSync(join(meta.cwd, FILES_FOLDER))).toBe(false)
     expect(data.agentArtifacts.map((a) => a.id)).toEqual(['a1'])
     expect(data.comments.map((c) => c.id)).toEqual(['k1'])
+  })
+})
+
+describe('a comment on a project file', () => {
+  const comment = (session: InstanceType<typeof Session>, chatId: ChatId, body: string) => session.projectFiles.addComment(chatId, 'a.ts', { anchor: { type: 'file' }, body })
+  /** What `Chat.deliver` does with a message's attachables. */
+  const send = (session: InstanceType<typeof Session>, chatId: ChatId) => {
+    const message = session.attachables.attached(chatId).splice(0).map((id) => session.attachables.find(id)!)
+    session.beforeSend(chatId, message)
+    session.data.chats[chatId].items.push({ id: `m-${message[0]?.id}`, kind: 'user', text: '', ts: 0, artifacts: message })
+    session.attachables.markSent(message)
+    session.attachables.sweepDetached()
+    return message as FileRef[]
+  }
+
+  it('is the session\'s: it outlives the chat it went to, and the one whose message box held it', async () => {
+    const { session, data, meta, events } = open({ chats: 3 })
+    const [one, two, three] = meta.chats.map((c) => c.id)
+    writeFileSync(join(meta.cwd, 'a.ts'), 'one\n')
+    comment(session, one, 'first')
+    expect(events).toContain('projectFiles.commentsChanged')
+    expect(session.state().fileComments).toHaveLength(1)
+    expect(send(session, one)[0].comments!.map((c) => c.body)).toEqual(['first'])
+    await session.deleteChat(one)
+    expect(session.attachables.list).toMatchObject([{ kind: 'file-ref', sent: true }])
+    const { ref } = comment(session, two, 'second')
+    await session.deleteChat(two)
+    // Its unsent chip went with the chat; the comment waits for the next message that carries the file.
+    expect(session.attachables.find(ref.id)).toBeUndefined()
+    expect(data.fileComments.map((c) => [c.body, c.status])).toEqual([['first', 'sent'], ['second', 'open']])
+    session.projectFiles.attach(three, join(meta.cwd, 'a.ts'))
+    expect(send(session, three)[0].comments!.map((c) => c.body)).toEqual(['second'])
+  })
+
+  it('keeps waiting when its chip is taken off unsent, and keeps the session from being blank', () => {
+    const { session, data, meta } = open()
+    const chatId = meta.chats[0].id
+    writeFileSync(join(meta.cwd, 'a.ts'), 'one\n')
+    const { ref } = comment(session, chatId, 'first')
+    session.attachables.attach(chatId, ref.id, false)
+    session.attachables.sweepDetached()
+    expect(session.attachables.list).toEqual([])
+    expect(data.fileComments).toMatchObject([{ status: 'open' }])
+    expect(session.blank()).toBe(false)
+  })
+
+  it('a branch of the chat keeps the message as it went; the thread stays one, the session\'s', async () => {
+    const { session, data, meta } = open()
+    const chatId = meta.chats[0].id
+    writeFileSync(join(meta.cwd, 'a.ts'), 'one\n')
+    const added = comment(session, chatId, 'first').comment
+    send(session, chatId)
+    const branch = await session.branchChat(session.chats.get(chatId)!, data.chats[chatId].items[0].id, 'after')
+    session.projectFiles.comments.reply(added.id, 'Done')
+    const copied = data.chats[branch.id].items[0] as { artifacts?: FileRef[] }
+    expect(copied.artifacts![0].comments).toMatchObject([{ id: added.id, replies: [] }])
+    expect(data.fileComments).toMatchObject([{ id: added.id, replies: [{ author: 'agent' }] }])
   })
 })
 

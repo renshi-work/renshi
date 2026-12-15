@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorLabel, findLines, findLoosely, lineAnchor, sameAnchor } from './anchors'
+import { findLines, findLoosely, lineAnchor, sameAnchor } from './anchors'
 
 const code = 'const a = 1\nconst b = 2\n\nreturn a + b\n'
 
@@ -46,12 +46,6 @@ describe('findLoosely', () => {
     expect(findLoosely(source, 'Refunds')).toBeNull()
     expect(findLoosely(source, '- a')).toBeNull()
   })
-})
-
-it('labels an anchor by its file and lines, or its passage', () => {
-  expect(anchorLabel({ type: 'line', line: 14, text: '  const x = 1' }, 'a.ts')).toBe('a.ts:14 · const x = 1')
-  expect(anchorLabel({ type: 'line', line: 14, end: 16, text: 'a\nb\nc' }, 'a.ts')).toBe('a.ts:14–16 · a')
-  expect(anchorLabel({ type: 'text', quote: ' Sale\n items', prefix: '', suffix: '' })).toBe('Sale items')
 })
 
 it('sameAnchor: a missing end or column is the first line, the first character', () => {

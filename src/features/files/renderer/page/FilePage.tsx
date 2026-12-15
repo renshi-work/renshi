@@ -10,8 +10,7 @@ import { errorMessage } from '@/lib/errors'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { fileExtension, formatSize } from '../../shared'
-import { anchorLabel } from './anchors'
+import { anchorLabel, fileExtension, formatSize } from '../../shared'
 import { CodeView } from './CodeView'
 import { CommentsPanel } from './CommentsPanel'
 import { CommentThread } from './CommentThread'
@@ -192,7 +191,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   const thread = (c: PageComment) => (
     <CommentThread
       comment={c}
-      quote={anchorLabel(threads.anchorOf(c), name)}
+      quote={anchorLabel({ anchor: threads.anchorOf(c) }, name)}
       mono={isLine(c)}
       onEdit={(body) => run(comments!.update(c.id, { body }))}
       onDelete={() => {
@@ -305,7 +304,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
           <PopoverAnchor virtualRef={anchor} className="hidden" />
           <PopoverContent side="bottom" align="start" sideOffset={6} updatePositionStrategy="always" className="w-80 gap-0 p-0">
             {openId === 'draft' && threads.draft ? (
-              <CommentThread quote={anchorLabel(threads.draft, name)} mono={threads.draft.type === 'line'} onSave={add} onCancel={threads.close} />
+              <CommentThread quote={anchorLabel({ anchor: threads.draft }, name)} mono={threads.draft.type === 'line'} onSave={add} onCancel={threads.close} />
             ) : (
               openThread && thread(openThread)
             )}

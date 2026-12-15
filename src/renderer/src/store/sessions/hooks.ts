@@ -99,6 +99,9 @@ export const useAgentArtifacts = (): NonNullable<SessionData['agentArtifacts']> 
 /** The user's comments on the agent's artifacts in the session on screen. */
 export const useArtifactComments = (): NonNullable<SessionData['comments']> => useStore(sessionStore, (s) => s.open?.comments ?? NONE)
 
+/** The user's comments on the project's files in the session on screen, by path (`commentCounts` for a tree). */
+export const useFileComments = (): NonNullable<SessionData['fileComments']> => useStore(sessionStore, (s) => s.open?.fileComments ?? NONE)
+
 /** Every loaded chat's attached ids in the session on screen, as one key (`attachedKey`; `parseAttachedKey` reads it). */
 export { parseAttachedKey } from './select'
 export const useAttachedKey = (): string => useStore(sessionStore, attachedKey)

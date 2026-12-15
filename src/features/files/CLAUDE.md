@@ -25,8 +25,8 @@ Pure state over the tab's `FilesAdapter` (`read`, `write` against a version, `sa
 with a fake disk. The rule: text the user typed is never replaced, dropped or written over someone else's without
 their choice.
 
-- `keptOpenFiles(key, adapter)` keeps one set per tab and session while other tabs show. Edits stay with their file when
-  another opens; a file without any is let go and read again next time.
+- `keptOpenFiles(key, adapter)` keeps one set per tab and session. Edits stay with their file when another opens; a file
+  without any is let go and read again next time.
 - `edit` takes the text, or a function where writing it out costs (a document): called once typing pauses, before a
   save and as the page goes.
 - Reads and writes of one file take turns. A save that finds another version writes nothing: `theirs` then waits for
@@ -38,8 +38,8 @@ their choice.
 
 ## Comments on the page
 
-`PageComment` (`shared/comments.ts`); the tab keeps them (`PageComments`). `useThreads` holds the open thread, the draft and the
-anchors edits moved, sent once the text they are in is saved.
+The tab keeps them (`PageComments`); `useThreads` holds the open thread, the draft and the anchors edits moved, sent once
+the text they are in is saved.
 
 - A passage of a document is a `text` anchor (`document-comments.ts`), selected text of any source a `line` one
   (`anchors.ts` `findLines`: in place, else the nearest lines that say the same). Each view judges only its own kind as
@@ -56,3 +56,18 @@ matter and another drive is outside).
   goes through it, then checks the real path again as it opens the file.
 - `insideFolder(folder, rel)`: the Files tab's project files. It follows links on purpose: in the user's own project
   they are legitimate (pnpm, monorepos). What the protocol serves from there (`servedFile`) does not.
+
+## Comments on a file
+
+Agent artifacts and project files take the same comments. What is the same lives here, below both, so neither feature
+imports the other; each keeps its own list (`ArtifactComment` by artifact, `ProjectFileComment` by path), contract and
+event.
+
+- `shared/comments.ts`: `PageComment` and its parts (`CommentAnchor`: a passage, lines, the whole file), `SentComment`
+  (the copy a message takes), `PageCommentCalls` (the calls on an existing comment, which both contracts extend, so one
+  page drives either), `anchorLabel`, `isPending`, `isUnresolved`.
+- `main/comments.ts`: `CommentThreads`, over an owner's list: open → sent → resolved by the user only, a user's reply
+  opens it again, `takeOpen` for a message going out. Ids are `c-` and 8 hex digits, quoted back by the agent.
+- `main/comments-text.ts`: `commentsSection` (the "## Comments" of a message: passage, or line range with its code in a
+  block, 30 lines at most) and `anchorBrief` (one line, for the agent's list).
+- `renderer/SentComments.tsx`: the card of a sent message's comments.

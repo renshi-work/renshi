@@ -233,10 +233,10 @@ describe('AgentArtifactStore', () => {
   it('moves a comment with its lines or passage, never to nothing or to another kind of place', () => {
     const doc = agentDocument()
     const comment = store.addComment(doc.id, { file: '', anchor: { type: 'line', line: 2, text: 'a' }, body: 'x' })
-    store.updateComment(comment.id, { anchor: { type: 'line', line: 4, end: 5, text: 'a\nb' } })
+    store.threads.update(comment.id, { anchor: { type: 'line', line: 4, end: 5, text: 'a\nb' } })
     expect(comment.anchor).toEqual({ type: 'line', line: 4, end: 5, text: 'a\nb' })
-    store.updateComment(comment.id, { anchor: { type: 'line', line: 4, text: '' } })
-    store.updateComment(comment.id, { anchor: { type: 'text', quote: 'a', prefix: '', suffix: '' } })
+    store.threads.update(comment.id, { anchor: { type: 'line', line: 4, text: '' } })
+    store.threads.update(comment.id, { anchor: { type: 'text', quote: 'a', prefix: '', suffix: '' } })
     expect(comment.anchor).toEqual({ type: 'line', line: 4, end: 5, text: 'a\nb' })
   })
 
@@ -246,16 +246,16 @@ describe('AgentArtifactStore', () => {
     expect(comment).toMatchObject({ status: 'open', body: 'Add the refund case', replies: [] })
     expect(() => store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: ' ' })).toThrow('The comment is empty.')
 
-    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([comment])
+    expect(store.threads.takeOpen((c) => c.artifactId === doc.id, CHAT)).toEqual([comment])
     expect(comment).toMatchObject({ status: 'sent', sentIn: CHAT })
-    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([])
+    expect(store.threads.takeOpen((c) => c.artifactId === doc.id, CHAT)).toEqual([])
 
-    store.reply(comment.id, 'Added TC-007.', 'agent')
+    store.threads.reply(comment.id, 'Added TC-007.', 'agent')
     expect(comment.status).toBe('sent')
-    store.updateComment(comment.id, { status: 'resolved' })
+    store.threads.update(comment.id, { status: 'resolved' })
     expect(comment).toMatchObject({ status: 'resolved', resolvedBy: 'user' })
 
-    store.reply(comment.id, 'Also the partial refund', 'user')
+    store.threads.reply(comment.id, 'Also the partial refund', 'user')
     expect(comment).toMatchObject({ status: 'open', resolvedBy: undefined, resolvedAt: undefined })
     expect(comment.replies.map((r) => r.author)).toEqual(['agent', 'user'])
   })

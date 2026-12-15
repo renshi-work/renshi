@@ -5,6 +5,7 @@
 export type * from './types'
 export type * from './comments'
 export { lineEdits, lineEnding, mergeEdits, withEndingsOf, withLf, type LineEdit } from './merge'
+export { anchorLabel, isPending, isUnresolved } from './comments'
 
 /**
  * Document, data and image types a file the session keeps may be opened with the default app.
