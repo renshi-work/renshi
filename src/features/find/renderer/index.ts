@@ -3,6 +3,7 @@ export {
   FIND_LIMIT,
   NO_RESULT,
   countLabel,
+  coveredTop,
   findHost,
   forwardToFind,
   matchBlock,
