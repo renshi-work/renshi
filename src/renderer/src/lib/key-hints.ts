@@ -9,7 +9,8 @@
  *   change can swallow the keyup: the hints never stay stuck). Other keys keep them, so a digit can follow.
  */
 
-export const KEY_HINT_DELAY_MS = 500
+/** Short enough to feel immediate; a fast ⌘C still comes before it ends. The badge has no fade, which would add to it. */
+export const KEY_HINT_DELAY_MS = 100
 
 export type KeyHintTrigger = 'Meta' | 'Control'
 

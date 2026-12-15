@@ -25,7 +25,7 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 describe('keyHintsStep', () => {
-  it('shows the hints after ⌘ is held alone for 500 ms, not before', () => {
+  it('shows the hints after ⌘ is held alone for the delay, not before', () => {
     const d = driver(true)
     d.down('Meta', true)
     vi.advanceTimersByTime(KEY_HINT_DELAY_MS - 1)
@@ -53,9 +53,9 @@ describe('keyHintsStep', () => {
   it('a key repeat neither restarts the wait nor starts one after a cancel', () => {
     const d = driver(true)
     d.down('Meta', true)
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(KEY_HINT_DELAY_MS - 50)
     d.down('Meta', true, false, true)
-    vi.advanceTimersByTime(200)
+    vi.advanceTimersByTime(50)
     expect(d.shown()).toBe(true)
 
     const e = driver(true)

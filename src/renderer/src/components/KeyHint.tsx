@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
  */
 export function KeyHint({ keys, className }: { keys: string; className?: string }) {
   return (
-    <Kbd aria-hidden className={cn('h-4 min-w-4 animate-in bg-foreground/10 duration-100 fade-in-0 motion-reduce:animate-none', className)}>
+    <Kbd aria-hidden className={cn('h-4 min-w-4 bg-foreground/10', className)}>
       {shortcutLabel(keys)}
     </Kbd>
   )

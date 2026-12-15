@@ -43,7 +43,7 @@ function subscribe(onChange: () => void) {
   }
 }
 
-/** True while ⌘ (Ctrl off macOS) has been held alone for half a second and no dialog, menu or palette is open. */
+/** True while ⌘ (Ctrl off macOS) has been held alone for `KEY_HINT_DELAY_MS` and no dialog, menu or palette is open. */
 export function useKeyHints(): boolean {
   const shown = useSyncExternalStore(subscribe, () => state.phase === 'shown')
   const overlay = useOverlayOpen()
