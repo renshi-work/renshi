@@ -183,4 +183,33 @@ describe('createWorktree', () => {
     expect(existsSync(made.cwd)).toBe(false)
     expect(git(project.path, 'branch', '--list', 'with-work')).toContain('with-work')
   })
+
+  it("git locks the copy it is making with the word looked for after a crash, whatever the user's language", async () => {
+    // A French catalogue of that one word, where this git and this system can translate.
+    const pairs = [['', 'Content-Type: text/plain; charset=UTF-8\n'], ['initializing', 'initialisation']].map((pair) => pair.map((t) => Buffer.from(t)))
+    const tables = [0, 1].map(() => Buffer.alloc(16))
+    const texts: Buffer[] = []
+    let at = 28 + 32
+    for (const column of [0, 1])
+      for (const [row, pair] of pairs.entries()) {
+        tables[column].writeUInt32LE(pair[column].length, row * 8)
+        tables[column].writeUInt32LE(at, row * 8 + 4)
+        texts.push(pair[column], Buffer.alloc(1))
+        at += pair[column].length + 1
+      }
+    const header = Buffer.alloc(28)
+    for (const [i, n] of [0x950412de, 0, 2, 28, 44, 0, 60].entries()) header.writeUInt32LE(n, i * 4)
+    const locales = join(root, 'locales')
+    mkdirSync(join(locales, 'fr', 'LC_MESSAGES'), { recursive: true })
+    writeFileSync(join(locales, 'fr', 'LC_MESSAGES', 'git.mo'), Buffer.concat([header, ...tables, ...texts]))
+    for (const [key, value] of Object.entries({ GIT_TEXTDOMAINDIR: locales, LANGUAGE: 'fr', LC_ALL: 'en_US.UTF-8' })) vi.stubEnv(key, value)
+
+    // Read during the checkout, where a crash leaves it.
+    const seen = join(project.path, '..', 'seen').replaceAll('\\', '/')
+    writeFileSync(join(project.path, '.git', 'info', 'attributes'), '*.txt filter=seen\n')
+    git(project.path, 'config', 'filter.seen.smudge', `{ echo "$LANGUAGE"; cat "$(git rev-parse --git-dir)/locked"; } > '${seen}'; cat`)
+    await createWorktree(project as never, 'In French', undefined)
+    vi.unstubAllEnvs()
+    expect(readFileSync(seen, 'utf8').trim().split('\n')).toEqual(['en', 'initializing'])
+  })
 })

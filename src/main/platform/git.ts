@@ -21,13 +21,13 @@ export const git = (cwd: string, args: string[], timeout?: number) => exec('git'
 /**
  * Runs git or gh in `cwd` (the app's own when unset) and resolves with its stdout: untouched unless `trim` (the
  * session's workspace reads diffs and files as they are), an exit code in `ok` still resolves (`git diff --no-index`
- * exits 1), `input` goes to stdin; rejects with the tool's own error text.
+ * exits 1), `input` goes to stdin, `env` is added to the app's; rejects with the tool's own error text.
  */
 export async function runTool(
   cmd: 'git' | 'gh',
   args: string[],
   cwd: string | undefined,
-  opts: { ok?: number[]; input?: string; timeout?: number; trim?: boolean } = {}
+  opts: { ok?: number[]; input?: string; timeout?: number; trim?: boolean; env?: Record<string, string> } = {}
 ): Promise<string> {
   await adoptUserPath()
   const s = spawnable(await toolBinary(cmd), args)
@@ -43,7 +43,7 @@ export async function runTool(
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,
         // Never wait on a credential prompt nobody can see.
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1' }
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1', ...opts.env }
       },
       (err, stdout, stderr) => {
         const out = opts.trim ? stdout.trim() : stdout
@@ -194,7 +194,8 @@ export async function createBranch(root: string, branch: string, base: string): 
 
 /** Checks `branch` out in `path`, a new or empty folder. */
 export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
-  await git(root, ['worktree', 'add', '--quiet', path, branch], 120_000)
+  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads.
+  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', path, branch], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
 }
 
 /** The worktree of the repository at that folder, if it is one. `unfinished`: git stopped while making it. */
