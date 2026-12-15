@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { composerButtons } from '@/chat/composer/composer-buttons'
 import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
@@ -652,6 +653,7 @@ function ChatView({
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
   const canSend = !placePending && hasContent
+  const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
@@ -867,9 +869,10 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. */}
+                  together at the right, in the same place before and after the first message. In a narrow box the left
+                  gives way first, then the model's name, so Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-0 items-center gap-0.5">
+                <div className="flex min-w-10 shrink-99 items-center gap-0.5">
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -891,7 +894,7 @@ function ChatView({
                     onManage={onManageProfiles}
                   />
                 </div>
-                <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
+                <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-0.5">
                   {/* Main resets model, effort and fast to the new agent's defaults; fixed once the conversation started. */}
                   <AgentPicker
                     value={chat.provider}
@@ -917,10 +920,10 @@ function ChatView({
                     provider={chat.provider}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
-                  <div className="ml-1 flex items-center gap-1.5">
+                  <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}
-                    {running && !hasContent ? (
+                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
@@ -932,7 +935,8 @@ function ChatView({
                           <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
                         </TooltipContent>
                       </Tooltip>
-                    ) : (
+                    )}
+                    {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} onClick={() => void send()}>
