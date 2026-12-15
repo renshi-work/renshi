@@ -32,11 +32,13 @@ const optionKey = (letter: string) => shortcutLabel(isMac ? `mod+alt+${letter}` 
 const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
 
 /**
- * The find row, the same look wherever it docks (a document's pane, under the browser toolbar): an optional
- * replace chevron, the field with its options inside its right end, a fixed-width count ("3 of 12", "No results")
- * so nothing moves when it changes, previous, next, Find in selection, close; the replace row under it. Longer
- * messages hang in a callout under the field, over the page. Presentational: the browser passes only what its
- * find has (no options, no replace); use-find.tsx drives the document one.
+ * The find controls: a small widget floating in the top right corner of a document (its parent is `relative`), or
+ * `docked` as a row under the browser's toolbar, where nothing can float over the page. An optional replace chevron,
+ * the field with its options inside its right end, a fixed-width count ("3 of 12", "No results") so nothing moves when
+ * it changes, previous, next, Find in selection, close; the replace row under it. In a pane under 30rem the widget
+ * spans it and the field gives up width, down to 6rem; then the count goes (still announced). Longer messages hang in
+ * a callout under the widget. Presentational: the browser passes only what its find has (no options, no replace);
+ * use-find.tsx drives the document one.
  */
 export function FindBar({
   label,
@@ -56,7 +58,9 @@ export function FindBar({
   onHistory,
   onUndo,
   focusRequest,
-  tooltipSide = 'bottom'
+  widgetRef,
+  calloutRef,
+  docked = false
 }: {
   label: string
   query: string
@@ -67,7 +71,7 @@ export function FindBar({
   canStep: boolean
   /** The pattern does not compile: a red field. */
   invalid?: boolean
-  /** A callout under the field: the regex error, "Replaced 12". */
+  /** A callout under the widget: the regex error, "Replaced 12". */
   message?: { text: string; tone: 'error' | 'info' } | null
   onStep: (offset: 1 | -1) => void
   onClose: () => void
@@ -93,14 +97,18 @@ export function FindBar({
   onUndo?: (field: FindField, action: 'undo' | 'redo') => boolean
   /** A field to take the caret (⌘F, ⌥⌘F); `claim` is true only the first time a row sees it. */
   focusRequest?: { field: FindField; claim: () => boolean }
-  /** Over a browser page tooltips open upward: the page's native view hides anything drawn over it. */
-  tooltipSide?: 'top' | 'bottom'
+  /** The floating surface, for the room the document leaves it (use-find-room.ts). */
+  widgetRef?: RefObject<HTMLDivElement | null>
+  /** The callout under it, for what must stay clear of both. */
+  calloutRef?: RefObject<HTMLDivElement | null>
+  /** A row of the browser's bars, its tooltips opening upward: the page's native view hides anything drawn over it. */
+  docked?: boolean
 }) {
   /** Every control has a tooltip naming it and its key, as in VS Code: an accepted exception to the app's no-tooltip rule. */
   const tip = (text: string, keys: string | undefined, control: ReactNode) => (
     <Tooltip>
       <TooltipTrigger asChild>{control}</TooltipTrigger>
-      <TooltipContent side={tooltipSide}>
+      <TooltipContent side={docked ? 'top' : 'bottom'}>
         {text}
         {keys && <Kbd>{keys}</Kbd>}
       </TooltipContent>
@@ -212,103 +220,132 @@ export function FindBar({
     )
   )
 
-  return (
-    <div data-find-bar role="search" aria-label={label} className="relative z-20 shrink-0 border-b bg-muted/30" onKeyDown={onKeyDown}>
-      <div
-        className={cn(
-          'relative grid items-center justify-end gap-1 py-1 pr-1.5 pl-2',
-          replace ? 'grid-cols-[1.5rem_minmax(0,20rem)_auto]' : 'grid-cols-[minmax(0,20rem)_auto]'
+  const controls = (
+    <div
+      className={cn(
+        'grid items-center gap-1',
+        replace ? 'grid-cols-[1.5rem_minmax(0,14rem)_auto]' : 'grid-cols-[minmax(0,14rem)_auto]',
+        docked ? 'justify-end' : replace ? '@max-[30rem]:grid-cols-[1.5rem_minmax(0,1fr)_auto]' : '@max-[30rem]:grid-cols-[minmax(0,1fr)_auto]'
+      )}
+    >
+      {replace && (
+        tip(
+          'Toggle Replace',
+          shortcutLabel(isMac ? 'mod+alt+f' : 'mod+h'),
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Toggle Replace"
+            aria-expanded={unfolded}
+            onMouseDown={keepFocus}
+            onClick={() => replace.onUnfold(!unfolded)}
+          >
+            <ChevronRightIcon className={cn('transition-transform motion-reduce:transition-none', unfolded && 'rotate-90')} />
+          </Button>
+        )
+      )}
+      <InputGroup className="h-7 bg-background">
+        <InputGroupInput
+          ref={findRef}
+          value={query}
+          placeholder="Find"
+          aria-label="Find"
+          aria-invalid={invalid || undefined}
+          aria-describedby={message?.tone === 'error' ? 'find-message' : undefined}
+          spellCheck={false}
+          autoComplete="off"
+          className="text-xs md:text-xs"
+          onChange={(e) => onQueryChange(e.target.value)}
+        />
+        {toggles && (
+          <InputGroupAddon align="inline-end" className="gap-px pr-0.5">
+            {option('matchCase', toggles.matchCase, 'Match Case', 'c', <CaseSensitiveIcon />)}
+            {option('wholeWord', toggles.wholeWord, 'Match Whole Word', 'w', <WholeWordIcon />)}
+            {option('regex', toggles.regex, 'Use Regular Expression', 'r', <RegexIcon />)}
+          </InputGroupAddon>
         )}
-      >
-        {replace && (
+      </InputGroup>
+      <div className="flex items-center gap-0.5">
+        {/* A fixed width, so nothing moves when the count changes; longer messages go to the callout. */}
+        <output
+          aria-live="polite"
+          className={cn(
+            'w-21 shrink-0 truncate px-1 text-xs text-muted-foreground tabular-nums',
+            // The pane's width under which the field would be narrower than 6rem beside the count.
+            !docked && (replace ? '@max-[21.375rem]:sr-only' : '@max-[19.625rem]:sr-only')
+          )}
+        >
+          {count}
+        </output>
+        {iconButton('Previous Match', shortcutLabel('shift+enter'), <ArrowUpIcon />, () => onStep(-1), !canStep)}
+        {iconButton('Next Match', shortcutLabel('enter'), <ArrowDownIcon />, () => onStep(1), !canStep)}
+        {inSelection && (
           tip(
-            'Toggle Replace',
-            shortcutLabel(isMac ? 'mod+alt+f' : 'mod+h'),
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Toggle Replace"
-              aria-expanded={unfolded}
-              onMouseDown={keepFocus}
-              onClick={() => replace.onUnfold(!unfolded)}
-            >
-              <ChevronRightIcon className={cn('transition-transform motion-reduce:transition-none', unfolded && 'rotate-90')} />
-            </Button>
+            'Find in Selection',
+            optionKey('l'),
+            <Toggle variant="find" size="icon-xs" aria-label="Find in Selection" pressed={inSelection.on} onMouseDown={keepFocus} onPressedChange={inSelection.onToggle}>
+              <TextSelectIcon />
+            </Toggle>
           )
         )}
-        <InputGroup className="h-7 bg-background">
-          <InputGroupInput
-            ref={findRef}
-            value={query}
-            placeholder="Find"
-            aria-label="Find"
-            aria-invalid={invalid || undefined}
-            aria-describedby={message?.tone === 'error' ? 'find-message' : undefined}
-            spellCheck={false}
-            autoComplete="off"
-            className="text-xs"
-            onChange={(e) => onQueryChange(e.target.value)}
-          />
-          {toggles && (
-            <InputGroupAddon align="inline-end" className="gap-px pr-0.5">
-              {option('matchCase', toggles.matchCase, 'Match Case', 'c', <CaseSensitiveIcon />)}
-              {option('wholeWord', toggles.wholeWord, 'Match Whole Word', 'w', <WholeWordIcon />)}
-              {option('regex', toggles.regex, 'Use Regular Expression', 'r', <RegexIcon />)}
+        {iconButton('Close', shortcutLabel('esc'), <XIcon />, onClose)}
+      </div>
+      {replace && unfolded && (
+        <>
+          <span aria-hidden />
+          <InputGroup className="h-7 bg-background">
+            <InputGroupInput
+              ref={replaceRef}
+              value={replace.value}
+              placeholder="Replace"
+              aria-label="Replace"
+              disabled={replace.disabled}
+              spellCheck={false}
+              autoComplete="off"
+              className="text-xs md:text-xs"
+              onChange={(e) => replace.onChange(e.target.value)}
+            />
+            <InputGroupAddon align="inline-end" className="pr-0.5">
+              {option('preserveCase', replace.preserveCase, 'Preserve Case', 'p', <CaseUpperIcon />, replace.disabled)}
             </InputGroupAddon>
-          )}
-        </InputGroup>
-        <div className="flex items-center gap-0.5">
-          {/* A fixed width, so nothing moves when the count changes; longer messages go to the callout. */}
-          <output aria-live="polite" className="w-21 shrink-0 truncate px-1 text-xs text-muted-foreground tabular-nums">
-            {count}
-          </output>
-          {iconButton('Previous Match', shortcutLabel('shift+enter'), <ArrowUpIcon />, () => onStep(-1), !canStep)}
-          {iconButton('Next Match', shortcutLabel('enter'), <ArrowDownIcon />, () => onStep(1), !canStep)}
-          {inSelection && (
-            tip(
-              'Find in Selection',
-              optionKey('l'),
-              <Toggle variant="find" size="icon-xs" aria-label="Find in Selection" pressed={inSelection.on} onMouseDown={keepFocus} onPressedChange={inSelection.onToggle}>
-                <TextSelectIcon />
-              </Toggle>
-            )
-          )}
-          {iconButton('Close', shortcutLabel('esc'), <XIcon />, onClose)}
-        </div>
-        {replace && unfolded && (
-          <>
-            <span aria-hidden />
-            <InputGroup className="h-7 bg-background">
-              <InputGroupInput
-                ref={replaceRef}
-                value={replace.value}
-                placeholder="Replace"
-                aria-label="Replace"
-                disabled={replace.disabled}
-                spellCheck={false}
-                autoComplete="off"
-                className="text-xs"
-                onChange={(e) => replace.onChange(e.target.value)}
-              />
-              <InputGroupAddon align="inline-end" className="pr-0.5">
-                {option('preserveCase', replace.preserveCase, 'Preserve Case', 'p', <CaseUpperIcon />, replace.disabled)}
-              </InputGroupAddon>
-            </InputGroup>
-            <div className="flex items-center gap-0.5">
-              {iconButton('Replace', shortcutLabel(isMac ? 'mod+shift+1' : 'ctrl+shift+1'), <ReplaceIcon />, replace.onReplace, !canReplace || !canStep)}
-              {iconButton('Replace All', shortcutLabel(isMac ? 'mod+enter' : 'ctrl+alt+enter'), <ReplaceAllIcon />, replace.onReplaceAll, !canReplace || !canStep)}
-            </div>
-          </>
-        )}
+          </InputGroup>
+          <div className="flex items-center gap-0.5">
+            {iconButton('Replace', shortcutLabel(isMac ? 'mod+shift+1' : 'ctrl+shift+1'), <ReplaceIcon />, replace.onReplace, !canReplace || !canStep)}
+            {iconButton('Replace All', shortcutLabel(isMac ? 'mod+enter' : 'ctrl+alt+enter'), <ReplaceAllIcon />, replace.onReplaceAll, !canReplace || !canStep)}
+          </div>
+        </>
+      )}
+    </div>
+  )
+
+  if (docked) {
+    return (
+      <div data-find-bar role="search" aria-label={label} className="shrink-0 border-b py-1 pr-1.5 pl-2" onKeyDown={onKeyDown}>
+        {controls}
+      </div>
+    )
+  }
+  return (
+    // As wide as the pane, for the widget to follow its width; the document under it keeps the pointer.
+    <div className="@container pointer-events-none absolute inset-x-0 top-0 z-20">
+      <div
+        ref={widgetRef}
+        data-find-bar
+        role="search"
+        aria-label={label}
+        className="pointer-events-auto relative mt-2 mr-4 ml-auto w-fit animate-in rounded-lg border bg-popover p-1 text-popover-foreground shadow-md duration-100 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none @max-[30rem]:mx-2 @max-[30rem]:w-auto"
+        onKeyDown={onKeyDown}
+      >
+        {controls}
         {/* Out of the flow, over the page: it moves nothing. */}
         <div
+          ref={calloutRef}
           id="find-message"
           role="status"
           aria-live="polite"
           hidden={!message}
           className={cn(
-            'absolute inset-x-0 top-full mt-1 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md',
-            replace ? 'col-start-2' : 'col-start-1',
+            'absolute -inset-x-px top-full mt-1 rounded-md border bg-popover px-2 py-1 text-xs wrap-break-word shadow-md',
             message?.tone === 'error' && 'border-destructive'
           )}
         >

@@ -157,6 +157,11 @@
   & > .tableWrapper:last-child {
     margin-bottom: 0;
   }
+  /* Room for the add-row bar under an editable table (NoteTableControls). */
+  &[contenteditable="true"] > .tableWrapper,
+  &[contenteditable="true"] > .tableWrapper:last-child {
+    margin-bottom: 1.5rem;
+  }
   & table {
     width: 100%;
     border-collapse: collapse;
@@ -181,6 +186,24 @@
   }
   & .selectedCell {
     background: color-mix(in oklch, var(--primary) 14%, transparent);
+  }
+  /* Column widths (Notes only, editor/note-table.ts): prosemirror-tables puts the handle inside the cell, on its right
+     border; a double-click on it forgets the width. */
+  & :is(th, td) {
+    position: relative;
+  }
+  & .column-resize-handle {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    right: -1.5px;
+    width: 2px;
+    z-index: 1;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  &.resize-cursor {
+    cursor: col-resize;
   }
   & .is-empty::before {
     content: attr(data-placeholder);
@@ -234,7 +257,8 @@
 
 /*
  * The message box (MessageEditor, TipTap): plain lines with attachment pills inline. The
- * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts).
+ * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts), out of the
+ * flow on one line: cut with an ellipsis in a narrow box, it never adds height.
  */
 @utility message-field {
   font-size: var(--text-sm);
@@ -246,10 +270,16 @@
   & p {
     margin: 0;
   }
+  & .is-empty {
+    position: relative;
+  }
   & .is-empty::before {
     content: attr(data-placeholder);
-    float: left;
-    height: 0;
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     pointer-events: none;
     color: var(--muted-foreground);
   }

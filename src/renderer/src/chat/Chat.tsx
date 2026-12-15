@@ -27,6 +27,7 @@ import type { VariableLink } from '@/settings/asked-variables'
 import type { VariableAt } from '../../../shared/variables'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { composerButtons } from '@/chat/composer/composer-buttons'
 import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
@@ -656,6 +657,7 @@ function ChatView({
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
   const canSend = !placePending && hasContent
+  const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
@@ -851,7 +853,7 @@ function ChatView({
             )}
             <div
               className={cn(
-                // A container: the profile's and permissions' labels hide when the box is narrow.
+                // A container: in a narrow box the pickers shrink to icons (`@lg:`) and effort hides (`@sm:`).
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
@@ -903,9 +905,12 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. */}
+                  together at the right, in the same place before and after the first message. One row at any width: the left
+                  takes what the right leaves (flex-1), so its profile label gives way first, the model's name only once the
+                  left is down to its icons, and Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-0 items-center gap-0.5">
+                {/* Never under attach and the profile picker's icon (and chevron); a started chat's label may go entirely. */}
+                <div className={cn('flex flex-1 items-center gap-0.5', chat.profileSnapshot ? 'min-w-6' : 'min-w-12.5 @lg:min-w-16')}>
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -927,9 +932,10 @@ function ChatView({
                     onManage={onManageProfiles}
                   />
                 </div>
-                <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
+                <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-0.5">
                   {/* Main resets model, effort and fast to the new agent's defaults; fixed once the conversation started. */}
                   <AgentPicker
+                    narrow
                     value={chat.provider}
                     fixed={!!chat.providerSessionId}
                     disabled={running}
@@ -953,10 +959,10 @@ function ChatView({
                     provider={chat.provider}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
-                  <div className="ml-1 flex items-center gap-1.5">
+                  <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}
-                    {running && !hasContent ? (
+                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
@@ -968,7 +974,8 @@ function ChatView({
                           <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
                         </TooltipContent>
                       </Tooltip>
-                    ) : (
+                    )}
+                    {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} onClick={() => void send()}>

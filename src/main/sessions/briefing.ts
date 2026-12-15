@@ -1,4 +1,4 @@
-import { AGENT_NAMES, ASK_TOOL } from '../../features/agents/shared'
+import { AGENT_NAMES, ASK_TOOL, TOLD_NO_BROWSER } from '../../features/agents/shared'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { app } from 'electron'
@@ -265,6 +265,15 @@ function browserSection(meta: SessionMeta): string {
   })
 }
 
+/** A profile without the browser: the agent says so instead of looking for another one. */
+function noBrowserSection(chat: ChatMeta): string {
+  if (!TOLD_NO_BROWSER[chat.provider]) return ''
+  return `
+# Browser
+You have no browser in this chat: its profile does not include Renshi's. When a task needs one (opening a page, signing in, clicking through a site), do not look for another: no search for browser tools or skills, no Claude in Chrome, no headless browser or script standing in for one, and the same goes for your subagents. Say that this chat has no browser and suggest a new chat with a profile that has it, then carry on with what does not need one. Running the project's own automated tests is fine, and so is another browser tool when the user asks for it by name.
+`
+}
+
 /** What the user captures in the browser and attaches to a message. */
 function userArtifactsSection(meta: SessionMeta): string {
   return `
@@ -331,7 +340,7 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
   const { instructions: base, tools } = profile
   const others = otherChats(meta, chat.id)
   return `${base.trim() ? `${base.trim()}
-` : ''}${tools.browser ? browserSection(meta) : ''}${otherToolsSection(meta, tools, connectorBriefing(connectors))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
+` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
     tools.artifacts ? agentArtifactsSection(join(meta.cwd, ...sessionArtifactsDir(meta).split('/')), tools.results) : ''
   }${tools.results ? resultsSection(tools.browser) : ''}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, tools)}${
     tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''
