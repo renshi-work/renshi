@@ -66,10 +66,10 @@ describe('keyHintsStep', () => {
     expect(e.shown()).toBe(false)
   })
 
-  it('Shift during the wait keeps it (⌃⇧⇥ starts with the same hold)', () => {
+  it('Shift during the wait keeps it', () => {
     const d = driver(true)
-    d.down('Control', false, true)
-    d.down('Shift', false, true)
+    d.down('Meta', true)
+    d.down('Shift', true)
     vi.advanceTimersByTime(KEY_HINT_DELAY_MS)
     expect(d.shown()).toBe(true)
   })
@@ -117,11 +117,11 @@ describe('keyHintsStep', () => {
     expect(e.shown()).toBe(false)
   })
 
-  it('⌃ shows them on macOS too, ⊞ / Super does not elsewhere', () => {
+  it('⌃ does not show them on macOS, nor ⊞ / Super elsewhere', () => {
     const mac = driver(true)
     mac.down('Control', false, true)
     vi.advanceTimersByTime(KEY_HINT_DELAY_MS)
-    expect(mac.shown()).toBe(true)
+    expect(mac.shown()).toBe(false)
 
     const other = driver(false)
     other.down('Meta', true)

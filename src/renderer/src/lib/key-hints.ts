@@ -1,12 +1,12 @@
 /**
- * Hold ⌘ (Ctrl off macOS) to see the keys: the hints on the session cards (⌘1…⌘9) and the next chat's pill (⌃⇥).
+ * Hold ⌘ (Ctrl off macOS) to see the keys on the session cards (⌘1…⌘9).
  * A pure state machine, fed the window's key, pointer and focus events and the timer (`use-key-hints.ts` wires them).
  *
- * idle → pending: the trigger goes down (⌘ or ⌃ on macOS, Ctrl elsewhere), not a key repeat.
+ * idle → pending: the trigger goes down (⌘ on macOS, Ctrl elsewhere), not a key repeat.
  * pending → shown: `KEY_HINT_DELAY_MS` later. Any other key than a modifier, a pointer press, a blur or the trigger's
- *   keyup cancels it first (a quick ⌘C never shows anything); Shift and Alt keep it (⌃⇧⇥ starts the same way).
+ *   keyup cancels it first (a quick ⌘C never shows anything); Shift and Alt keep it.
  * shown → idle: the trigger's keyup, a blur, or any event saying the trigger is up (a menu accelerator or a focus
- *   change can swallow the keyup: the hints never stay stuck). Other keys keep them, so ⇥ or a digit can follow.
+ *   change can swallow the keyup: the hints never stay stuck). Other keys keep them, so a digit can follow.
  */
 
 export const KEY_HINT_DELAY_MS = 500
@@ -26,9 +26,9 @@ export const KEY_HINTS_IDLE: KeyHintsState = { phase: 'idle' }
 
 const MODIFIERS = new Set(['Meta', 'Control', 'Shift', 'Alt', 'AltGraph'])
 
-/** The keys whose hold shows the hints: ⌘ or ⌃ on macOS, Ctrl elsewhere. */
+/** The key whose hold shows the hints: ⌘ on macOS, Ctrl elsewhere. */
 export function isTrigger(key: string, mac: boolean): key is KeyHintTrigger {
-  return key === 'Control' || (mac && key === 'Meta')
+  return key === (mac ? 'Meta' : 'Control')
 }
 
 function triggerDown(trigger: KeyHintTrigger, e: { metaKey: boolean; ctrlKey: boolean }): boolean {

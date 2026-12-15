@@ -84,6 +84,7 @@ export function AppSidebar({
   onOpen,
   onNew,
   onSettings,
+  onPalette,
   onFeedback,
   onAction,
   onAddProject,
@@ -114,6 +115,8 @@ export function AppSidebar({
   onNew: (project?: string) => void
   onSettings: (page?: SettingsPageId) => void
   /** Send feedback; absent in a build that cannot send it. */
+  /** Opens the command palette. */
+  onPalette: () => void
   onFeedback?: () => void
   onAction: (action: SessionAction, session: SessionMeta) => void
   onAddProject: (kind: AddProjectKind) => void
@@ -395,7 +398,7 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="p-0 pt-1">
-        <SidebarFooterBar providers={providers} onSettings={onSettings} onFeedback={onFeedback} />
+        <SidebarFooterBar providers={providers} onSettings={onSettings} onPalette={onPalette} onFeedback={onFeedback} />
       </SidebarFooter>
     </Sidebar>
   )

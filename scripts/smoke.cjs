@@ -253,7 +253,7 @@ async function walk(app, win, errors, page) {
   })
 
   await step('settings open', async () => {
-    await (await find(sidebar.locator('[data-sidebar="footer"] button[title="Settings"]'), 'the Settings button')).click()
+    await (await find(sidebar.locator('[data-sidebar="footer"] button[aria-label="Settings"]'), 'the Settings button')).click()
     await find(win.locator('button[title="Back (Esc)"]'), 'the Settings sidebar')
   })
   if (ui['settings open'] === 'ok') {
@@ -342,7 +342,7 @@ async function walk(app, win, errors, page) {
   })
   await step('sidebar footer', async () => {
     const footer = sidebar.locator('[data-sidebar="footer"]')
-    await find(footer.locator('button[title="Settings"]'), 'Settings')
+    await find(footer.locator('button[aria-label="Settings"]'), 'Settings')
     if (await footer.locator('button[aria-label^="Notifications"]').count()) throw new Error('the bell is still in the footer')
   })
 

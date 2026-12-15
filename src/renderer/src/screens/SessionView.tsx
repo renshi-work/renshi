@@ -400,8 +400,6 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         <ChatTabs
           chats={chats}
           activeId={chat.id}
-          nextId={neighbourChat(meta, chat.id, 1)?.id}
-          previousId={neighbourChat(meta, chat.id, -1)?.id}
           compact={compact}
           onSelect={activate}
           onRename={(chatId, name) => report(chatsClient.rename(chatId, name), 'Could not rename the chat')}

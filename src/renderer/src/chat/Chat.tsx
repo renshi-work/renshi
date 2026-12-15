@@ -56,6 +56,8 @@ import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { Kbd } from '@renshi/design/components/kbd'
 import {
   attachableKindLabel,
   attachableTitle,
@@ -924,7 +926,10 @@ function ChatView({
                             <SquareIcon className="size-3 fill-current" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Stop ({shortcutLabel('mod+.')})</TooltipContent>
+                        <TooltipContent side="top">
+                          Stop
+                          <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     ) : (
                       <Tooltip>

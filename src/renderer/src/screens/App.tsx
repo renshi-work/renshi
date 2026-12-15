@@ -513,6 +513,7 @@ export function App() {
           onOpen={(session) => void open(session.id, cardChat(session).id)}
           onNew={starter.newSessionIn}
           onSettings={showSettings}
+          onPalette={() => dispatch({ type: 'palette' }, 'palette', ports)}
           onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
           onAction={runSessionAction}
           onAddProject={(kind) => void addProject(kind)}

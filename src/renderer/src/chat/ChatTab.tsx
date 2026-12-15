@@ -14,7 +14,6 @@ import {
 } from '@renshi/design/components/context-menu'
 import { ChatBadge } from '@/chat/ChatBadge'
 import { ActivityIcon } from '@/components/ActivityIcon'
-import { KeyHint } from '@/components/KeyHint'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 
@@ -24,8 +23,6 @@ import { cn } from '@/lib/utils'
  * hover (middle-click closes too). Keys (the tablist moves focus with ←/→): ↵ or Space shows it, ↵ on the active pill or
  * F2 renames, Delete closes. Double-click, ↵, F2 or the menu's Rename renames it in place: ↵ or a click anywhere else
  * saves, Esc cancels. Right-click: Rename, Close. A chat that cannot close (`chatClosable`) has no × and no Close.
- * `keyHint`: ⌃⇥ at the right edge, over the × and the faded end of the name (the pill keeps its width), or after the
- * badge on a compact pill.
  */
 export function ChatTab({
   chat,
@@ -33,8 +30,6 @@ export function ChatTab({
   compact,
   closable,
   tabStop,
-  keyHint,
-  keyShortcuts,
   onSelect,
   onRename,
   onClose
@@ -47,10 +42,6 @@ export function ChatTab({
   closable: boolean
   /** The pill takes the keyboard's focus when Tab reaches the chats (roving tabIndex). */
   tabStop: boolean
-  /** ⌘ (Ctrl) is held and this is the chat ⌃⇥ would show: it shows that key. */
-  keyHint: boolean
-  /** `aria-keyshortcuts`: ⌃⇥ / ⌃⇧⇥ on the pills they would show. */
-  keyShortcuts?: string
   onSelect: () => void
   onRename: (name: string) => void
   /** Closes the chat at once (it comes back from Closed chats). */
@@ -101,10 +92,9 @@ export function ChatTab({
           role="tab"
           tabIndex={tabStop ? 0 : -1}
           aria-selected={active}
-          aria-keyshortcuts={keyShortcuts}
           data-chat-pill={chat.id}
           className={cn(
-            'group/chat-tab relative flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
+            'group/chat-tab flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-xs font-medium outline-none select-none app-no-drag focus-visible:ring-2 focus-visible:ring-ring',
             // When the pills do not fit they shrink, their names truncating (the inactive ones well before the active one),
             // down to a few letters, more on the active one. A pill without a name keeps its badge and status.
             active ? cn('min-w-24 shrink', showClose && 'pr-1') : showName ? 'min-w-18 shrink-6' : 'shrink-0',
@@ -204,12 +194,6 @@ export function ChatTab({
                   }}
                 />
               )}
-            </span>
-          )}
-          {keyHint && !isEditing && !showName && <KeyHint keys={SHORTCUTS.nextChat.keys} />}
-          {keyHint && !isEditing && showName && (
-            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-md bg-linear-to-r from-transparent to-background to-40% pr-1.5 pl-4">
-              <KeyHint keys={SHORTCUTS.nextChat.keys} />
             </span>
           )}
         </div>
