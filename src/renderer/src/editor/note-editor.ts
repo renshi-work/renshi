@@ -1,5 +1,5 @@
-import { Extension, type ChainedCommands } from '@tiptap/react'
-import { PluginKey } from '@tiptap/pm/state'
+import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/react'
+import { PluginKey, type Command, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Suggestion, type SuggestionProps } from '@tiptap/suggestion'
 import {
   CodeIcon,
@@ -10,10 +10,12 @@ import {
   ListIcon,
   ListOrderedIcon,
   MinusIcon,
+  TableIcon,
   TextIcon,
   TextQuoteIcon,
   type LucideIcon
 } from 'lucide-react'
+import { cellAt, cellBelow, filterTableActions, tableActions, tableCommand, type TableMode, type TableOp } from './note-table'
 
 /** A kind of block the "/" menu (and the drag handle's +) can insert or turn the current block into. */
 export interface NoteBlock {
@@ -86,6 +88,14 @@ export const NOTE_BLOCKS: NoteBlock[] = [
   },
   { id: 'quote', title: 'Quote', description: 'Capture a quote', icon: TextQuoteIcon, keywords: ['blockquote', 'citation'], shortcut: '>', run: (c) => c.toggleBlockquote() },
   { id: 'code', title: 'Code', description: 'A block of code', icon: CodeIcon, keywords: ['snippet', 'pre'], shortcut: '```', run: (c) => c.toggleCodeBlock() },
+  {
+    id: 'table',
+    title: 'Table',
+    description: 'Rows and columns',
+    icon: TableIcon,
+    keywords: ['grid', 'rows', 'columns'],
+    run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+  },
   { id: 'divider', title: 'Divider', description: 'Separate blocks visually', icon: MinusIcon, keywords: ['separator', 'hr', 'line'], shortcut: '---', run: (c) => c.setHorizontalRule() }
 ]
 
@@ -98,7 +108,46 @@ export function filterNoteBlocks(query: string): NoteBlock[] {
   return [...byTitle, ...byKeyword]
 }
 
-export type SlashMenuProps = SuggestionProps<NoteBlock, NoteBlock>
+/** A line of the "/" menu: a block, or in a table cell one of the table's actions. */
+export interface SlashItem {
+  id: string
+  title: string
+  description?: string
+  icon: LucideIcon
+  shortcut?: string
+  destructive?: boolean
+  /** Replaces the typed "/query" (`range`) with the item's change, in one step of undo. */
+  run: (editor: Editor, range: Range) => void
+}
+
+/**
+ * The typed "/query" (`range`) removed and a table action applied, in one transaction (one step of undo); null when
+ * the action no longer applies.
+ */
+export function slashTableTr(state: EditorState, range: Range, op: TableOp): Transaction | null {
+  const tr = state.tr.delete(range.from, range.to)
+  return op(tr) ? tr.scrollIntoView() : null
+}
+
+/** What "/" offers where the caret is: the table's actions in a cell, the blocks elsewhere. */
+export function slashItems(state: EditorState, query: string, mode: TableMode): SlashItem[] {
+  if (cellAt(state)) {
+    return filterTableActions(tableActions(state, mode), query).map((a) => ({
+      id: a.id,
+      title: a.title,
+      icon: a.icon,
+      destructive: a.destructive,
+      run: (e, range) => {
+        const tr = slashTableTr(e.state, range, a.op)
+        if (tr) e.view.dispatch(tr)
+        e.view.focus()
+      }
+    }))
+  }
+  return filterNoteBlocks(query).map((b) => ({ ...b, run: (e, range) => b.run(e.chain().focus().deleteRange(range)).run() }))
+}
+
+export type SlashMenuProps = SuggestionProps<SlashItem, SlashItem>
 
 /** Hands the editor's key presses to whichever menu is open (the "/" menu sets its handler while shown). */
 export interface KeyRelay {
@@ -121,35 +170,31 @@ export interface SlashCommandOptions {
   onChange: (props: SlashMenuProps | null) => void
   /** Arrow keys and Enter while the menu is open; true when handled. */
   onKeyDown: (event: KeyboardEvent) => boolean
+  /** The editor's content type: a markdown table offers only what the file can keep. */
+  mode: TableMode
 }
 
-/** "/" opens the block menu, which the editor's React side renders from `onChange`. */
+export const slashCommandKey = new PluginKey('slashCommand')
+
+/** "/" opens the block menu (the table's actions in a cell), which the editor's React side renders from `onChange`. */
 export const SlashCommand = Extension.create<SlashCommandOptions>({
   name: 'slashCommand',
 
   addOptions() {
-    return { onChange: () => {}, onKeyDown: () => false }
+    return { onChange: () => {}, onKeyDown: () => false, mode: 'json' }
   },
 
   addProseMirrorPlugins() {
     return [
-      Suggestion<NoteBlock, NoteBlock>({
+      Suggestion<SlashItem, SlashItem>({
         editor: this.editor,
-        pluginKey: new PluginKey('slashCommand'),
+        pluginKey: slashCommandKey,
         char: '/',
-        // Not in code, where "/" is just text, nor in a table cell: a markdown cell holds one
-        // line of text, so a heading, list or table put there could not be saved in an artifact.
-        allow: ({ state, range }) => {
-          const $from = state.doc.resolve(range.from)
-          if ($from.parent.type.spec.code) return false
-          for (let depth = $from.depth; depth > 0; depth--) {
-            const role = $from.node(depth).type.spec.tableRole
-            if (role === 'cell' || role === 'header_cell') return false
-          }
-          return true
-        },
-        items: ({ query }) => filterNoteBlocks(query),
-        command: ({ editor, range, props }) => props.run(editor.chain().focus().deleteRange(range)).run(),
+        // Not in code, where "/" is just text. In a table cell it lists the table's actions, never blocks: a markdown
+        // cell holds one line of text, so a heading, list or table put there could not be saved in an artifact.
+        allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
+        items: ({ editor, query }) => slashItems(editor.state, query, this.options.mode),
+        command: ({ editor, range, props }) => props.run(editor, range),
         floatingUi: { strategy: 'fixed' },
         render: () => ({
           onStart: (props) => this.options.onChange(props),
@@ -159,5 +204,31 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         })
       })
     ]
+  }
+})
+
+/**
+ * Enter in a markdown cell: the cell below (a new row from the last one), unless the "/" menu is open with something
+ * to pick. With nothing matching, the menu does not take the key, and splitting the cell would make a line a markdown
+ * cell cannot hold.
+ */
+export const enterInMarkdownCell: Command = (state, dispatch) => {
+  const slash = slashCommandKey.getState(state) as { active?: boolean; query?: string | null } | undefined
+  if (slash?.active && slashItems(state, slash.query ?? '', 'markdown').length) return false
+  const ref = cellAt(state)
+  return !!ref && tableCommand(cellBelow(ref))(state, dispatch)
+}
+
+/**
+ * Markdown mode: a cell holds one line, so Enter (and Shift+Enter) goes to the cell below, adding a row from the last
+ * one, as Tab does at the end of the table. Not while the "/" menu is open, which takes Enter.
+ */
+export const MarkdownTableKeys = Extension.create({
+  name: 'markdownTableKeys',
+  priority: 1000,
+
+  addKeyboardShortcuts() {
+    const below = () => enterInMarkdownCell(this.editor.state, this.editor.view.dispatch)
+    return { Enter: below, 'Shift-Enter': below }
   }
 })
