@@ -38,11 +38,18 @@ export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handle
     async writeText(sessionId, artifactId, file, text, baseMtime) {
       return store(sessionId).writeText(artifactId, file, text, baseMtime)
     },
+    async keepUnsaved(sessionId, artifactId, file, edits) {
+      store(sessionId).keepUnsaved(artifactId, file, edits)
+    },
+    async unsaved(sessionId) {
+      return store(sessionId).unsaved()
+    },
     async rename(sessionId, artifactId, title) {
       store(sessionId).rename(artifactId, title)
     },
-    async delete(sessionId, artifactId) {
-      deps.artifacts(sessionId).delete(artifactId)
+    async delete(sessionId, artifactId, file) {
+      if (file) store(sessionId).forgetFile(artifactId, file)
+      else deps.artifacts(sessionId).delete(artifactId)
     },
     async reveal(sessionId, artifactId, file) {
       deps.showInFolder(deps.artifacts(sessionId).revealPath(artifactId, file))

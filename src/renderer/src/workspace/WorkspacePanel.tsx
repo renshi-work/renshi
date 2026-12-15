@@ -14,7 +14,7 @@ import { useSentUploads } from '../../../features/uploads/renderer'
 import { isCapture, isRecording } from '../../../features/captures/shared'
 import { isDownload } from '../../../features/downloads/shared'
 import { isTestBatch } from '../../../features/tests/shared'
-import { isUnread } from '../../../features/agent-artifacts/renderer'
+import { artifactFiles, isUnread } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
@@ -45,9 +45,10 @@ import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../featu
 import { cn } from '@/lib/utils'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
-import type { WorkspaceRequest } from '@/lib/workspace'
+import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
-import { openFileLink, tellRestored } from '../../../features/project-files/renderer'
+import { tellRestored } from '../../../features/files/renderer'
+import { openFileLink, sessionFiles } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -364,11 +365,15 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
-  // Edits a crash or a reload left unsaved are back: Files gets its pill, not shown.
+  // Edits a crash or a reload left unsaved are back: their tab gets its pill, not shown.
   useEffect(() => {
-    void tellRestored(meta.id, {
+    void tellRestored(sessionFiles(meta.id), {
       add: () => dispatch({ type: 'add', key: tabPill('files') }),
       show: (path) => sessionChannel.post(meta.id, { kind: 'open-file', path })
+    })
+    void tellRestored(artifactFiles(meta.id), {
+      add: () => dispatch({ type: 'add', key: tabPill('artifacts') }),
+      show: (id) => sessionChannel.post(meta.id, artifactFileRequest(id))
     })
   }, [dispatch, meta.id])
   // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.

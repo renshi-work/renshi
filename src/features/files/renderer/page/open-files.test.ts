@@ -304,6 +304,67 @@ describe('open files', () => {
       expect([copies.size, files.store.get().size]).toEqual([0, 0])
     })
 
+    it('backs up what cannot be saved in time: a save or a read under way, or saves that fail', async () => {
+      const { file } = await opened('auto')
+      const backUp = vi.fn(async () => {})
+      Object.assign(on.adapter, { backUp })
+      for (const under of ['a save', 'a read', 'a failed save']) {
+        const before = `one, under ${under}`
+        if (under === 'a read') {
+          on.adapter.read.mockReturnValueOnce(new Promise(() => {}))
+          files.changed('a.ts', { by: 'other' })
+          await settled()
+        }
+        files.edit('a.ts', before)
+        if (under === 'a save') {
+          on.adapter.write.mockReturnValueOnce(new Promise(() => {}))
+          void files.save('a.ts')
+        } else if (under === 'a failed save') {
+          on.adapter.write.mockRejectedValueOnce(new Error('full'))
+          await files.save('a.ts')
+        }
+        await settled()
+        files.edit('a.ts', `${before}, two`)
+        // After a failed save it is tried again, with nobody left to hear the answer.
+        if (under === 'a failed save') on.adapter.write.mockReturnValueOnce(new Promise(() => {}))
+        files.leaving()
+        await settled()
+        if (under !== 'a failed save') expect(on.adapter.keepCopy, under).toHaveBeenCalledWith('a.ts', `${before}, two`)
+        expect(backUp, under).toHaveBeenLastCalledWith('a.ts', expect.objectContaining({ text: `${before}, two` }))
+        expect(file().text).toBe(`${before}, two`)
+        // The next window.
+        files.close()
+        files = createOpenFiles(on.adapter)
+        files.open('a.ts')
+        await settled()
+      }
+    })
+
+    it('brings back where a link leads, before anything is saved through it', async () => {
+      const { adapter } = backedDisk()
+      const version = on.put('a.ts', BASE)
+      files = createOpenFiles(adapter)
+      files.open('a.ts')
+      await settled()
+      files.edit('a.ts', 'mine')
+      files.leaving()
+      on.there.set('a.ts', { kind: 'text', text: BASE, version, size: 1, linkedTo: '/home/rc' })
+      files = createOpenFiles(adapter)
+      expect(await files.restored).toEqual(['a.ts'])
+      expect(files.get('a.ts')).toMatchObject({ text: 'mine', dirty: true, disk: { linkedTo: '/home/rc' } })
+    })
+
+    it('saves what came back by itself where files do, and says what still waits', async () => {
+      on = disk('auto')
+      const version = on.put('a.ts', BASE)
+      on.put('b.ts', 'theirs')
+      const copies = [{ id: 'a.ts', text: 'mine a', base: { text: BASE, version } }, { id: 'b.ts', text: 'mine b', base: { text: BASE, version: 'v0' } }]
+      files = createOpenFiles({ ...on.adapter, backedUp: async () => copies })
+      expect(await files.restored).toEqual(['b.ts'])
+      expect(on.textOf('a.ts')).toBe('mine a')
+      expect(files.get('b.ts')).toMatchObject({ text: 'mine b', theirs: { disk: { text: 'theirs' } } })
+    })
+
     it('saves what saves by itself, and keeps a copy of what waits for a choice', async () => {
       await opened('auto')
       files.edit('a.ts', 'mine')
@@ -327,6 +388,41 @@ describe('open files', () => {
     expect(file()).toMatchObject({ dirty: true, saving: false, text: 'mine\n', error: { doing: 'save', message: 'This file is read-only on disk.' } })
     expect(await files.save('a.ts')).toBe(true)
     expect(file()).toMatchObject({ dirty: false, error: null })
+  })
+
+  it('“Don’t save” holds for a save that is still under way: nothing typed before it comes back as unsaved', async () => {
+    const { file } = await opened('manual')
+    for (const typedOn of [false, true]) {
+      const base = on.textOf('a.ts')!
+      let end!: () => void
+      const write = on.adapter.write.getMockImplementation()!
+      on.adapter.write.mockImplementationOnce((id, text, version) => new Promise<void>((done) => (end = done)).then(() => write(id, text, version)))
+      files.edit('a.ts', `dropped ${typedOn}`)
+      void files.saveAll()
+      await settled()
+      files.discard()
+      expect(file()).toMatchObject({ text: base, dirty: false })
+      if (typedOn) files.edit('a.ts', 'typed since')
+      end()
+      await settled()
+      expect(file()).toMatchObject(typedOn ? { text: 'typed since', dirty: true } : { text: 'dropped false', dirty: false })
+    }
+    expect(await files.save('a.ts')).toBe(true)
+    expect(on.textOf('a.ts')).toBe('typed since')
+  })
+
+  it('goes on saying why a deleted file could not be written again when it hears of the deletion twice', async () => {
+    const { file } = await opened('manual')
+    files.edit('a.ts', 'mine')
+    on.there.delete('a.ts')
+    files.changed('a.ts', { by: 'other', version: null })
+    await settled()
+    on.adapter.write.mockRejectedValueOnce(new Error('This file is now a link.'))
+    expect(await files.saveAgain('a.ts')).toBe(false)
+    files.changed('a.ts', { by: 'other', version: null })
+    await settled()
+    expect(file()).toMatchObject({ deleted: true, dirty: true, error: { message: 'This file is now a link.' } })
+    expect(await files.saveAgain('a.ts')).toBe(true)
   })
 
   it('never saves what is read-only, or not text', async () => {
@@ -394,6 +490,49 @@ describe('open files', () => {
       files.keepMine('a.ts')
       await settled()
       expect(on.textOf('a.ts')).toBe('mine, more\n')
+    })
+
+    it('keeps what was typed during a conflict when a version takes its place, and says when it could not', async () => {
+      await opened('auto')
+      files.edit('a.ts', 'mine')
+      on.put('a.ts', 'theirs')
+      await files.save('a.ts')
+      files.edit('a.ts', 'mine, a paragraph more')
+      expect(await files.save('a.ts')).toBe(false)
+      on.adapter.keepCopy.mockRejectedValueOnce(new Error('full'))
+      expect(await files.keep('a.ts')).toBe(false)
+      expect(await files.keep('a.ts')).toBe(true)
+      files.show('a.ts', { kind: 'text', text: 'old', version: 'v9', size: 3 })
+      expect(files.get('a.ts')).toMatchObject({ text: 'old', dirty: false, theirs: null })
+      expect(on.adapter.keepCopy).toHaveBeenLastCalledWith('a.ts', 'mine, a paragraph more')
+      // Without asking first, it is still kept.
+      files.edit('a.ts', 'typed in the old one')
+      files.show('a.ts', { kind: 'text', text: 'older', version: 'v10', size: 3 })
+      expect(on.adapter.keepCopy).toHaveBeenLastCalledWith('a.ts', 'typed in the old one')
+    })
+
+    it('saves the edits that waited once the agent puts its text back', async () => {
+      const { version } = await opened('auto')
+      files.edit('a.ts', 'mine')
+      on.put('a.ts', 'theirs')
+      await files.save('a.ts')
+      on.there.set('a.ts', { kind: 'text', text: BASE, version, size: 1 })
+      files.changed('a.ts', { by: 'agent', version })
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY)
+      expect(on.textOf('a.ts')).toBe('mine')
+    })
+
+    it('says which files are neither saved nor kept when the window goes', async () => {
+      await opened('auto')
+      on.put('b.ts', BASE)
+      files.open('b.ts')
+      await settled()
+      for (const id of ['a.ts', 'b.ts']) files.edit(id, `mine ${id}`)
+      on.adapter.write.mockRejectedValue(new Error('full'))
+      on.adapter.keepCopy.mockImplementation(async (id) => {
+        if (id === 'b.ts') throw new Error('full')
+      })
+      expect(await files.saveByItself()).toEqual(['b.ts'])
     })
 
     it('keeps a copy of the edits the user drops', async () => {

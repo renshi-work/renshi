@@ -14,8 +14,7 @@ import { commentCounts, isFileRef } from '../shared'
 import type { FileStates } from './file-marks'
 import { FileList } from './FileList'
 import { ProjectFilePage } from './ProjectFilePage'
-import { sessionFiles } from './session-files'
-import { askUnsaved } from './unsaved-question'
+import { askUnsaved, sessionFiles } from './session-files'
 
 /** What the Files tab gets from the workspace besides every tab's context. */
 export interface FilesTabContext extends WorkspaceTabContext {

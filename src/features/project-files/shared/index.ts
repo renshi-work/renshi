@@ -1,7 +1,7 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FileContent, PageComment, PageCommentCalls } from '../../files/shared'
-import type { DirEntry, FileMatch, FileRef, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, UnsavedEdits, WatchedFile } from './types'
+import type { FileContent, PageComment, PageCommentCalls, UnsavedEdits } from '../../files/shared'
+import type { DirEntry, FileMatch, FileRef, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, WatchedFile } from './types'
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
@@ -38,7 +38,7 @@ export interface ProjectFilesCalls extends PageCommentCalls {
   unsaved(sessionId: string): Promise<UnsavedEdits[]>
   /** The session's files open in the window, replacing the ones before ([] stops): `fileChanged` tells about these only. */
   watch(sessionId: string, files: WatchedFile[]): Promise<void>
-  /** Opens a file or folder of the session's folder with the OS default app. */
+  /** Opens a file with the OS default app: documents and data only, never a program (`OPENABLE_EXTENSIONS`, where a link leads); a folder in the file manager. */
   open(sessionId: string, path: string): Promise<void>
   /** Shows a file or folder of the session's folder in the file manager. */
   reveal(sessionId: string, path: string): Promise<void>

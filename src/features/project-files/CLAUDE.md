@@ -26,6 +26,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `readText` gives the text with "\n" endings and no BOM, and a `version` (sha256 of the bytes; of size and time over
   1 MB), or says why not: binary, too large (then with its first part), missing, or text that is `readOnly` (`encoding`: not UTF-8, `protected`:
   `.git` or Renshi's files folder at any depth, by name or link; `permission`); `linkedTo`: where the file really is, when a link leads out of the session's folder.
+- A save never follows a link out of the folder that was not there when the window was last given the file
+  (`shownAt`): it says so, and opening the file again shows where it leads. No folder is made outside the session's.
 - `write` saves only over `base`; else nothing is written and `disk` comes back. The BOM and endings are put back
   (`withEndingsOf`, line by line in a file that mixes them). Temp file beside the real file (links kept), mode, fsync, a
   last look, then rename: never half a file. No in-place fallback on Windows: an error after 1.5 s. A rename cuts hard
@@ -34,7 +36,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   seen on disk. Reads and saves of one file take turns across sessions (`inTurn`). `base` null creates, never replaces.
 - Nothing is written once the session's folder is gone: a save would make it again. The first save marks the session
   (`filesEdited`): a blank one is then neither moved nor cleaned up (`sessionMovable`).
-- `UnsavedFiles` (`main/unsaved.ts`): copies of the window's unsaved edits with what they start from, under the app's
+- `UnsavedFiles` (`src/features/files/main/unsaved.ts`): copies of the window's unsaved edits with what they start from, under the app's
   data folder, never in the project, gone with the session (`keepUnsaved`, `unsaved`). A blank session with one is not moved.
 - `watch`: `ProjectFileWatch` stats the given files every 500 ms (no `fs.watch`: its comment says why) and reads one only
   when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
@@ -72,10 +74,11 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   session's `cwd`, its project's app repository, `agentWorking`, the events, the session file's `fileComments` and `save`. Session hooks: `beforeSend`, `turnEnded`, `dispose`.
 - `main/edits.ts`, `main/watch.ts`, `main/disk.ts` (reading, versions, protection); `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
   `main/platform/git.ts`), reading through features/files' `readFileContent` / `insideFolder`.
+- `open` (Default app) takes documents and data only, by where a link really leads (`isOpenableFile`), never a program.
 - `main/projectFilesHandlers`: main's side of the contract, registered by `main/index.ts` with the session's or chat's
   slice and Electron's `shell`.
 - `main/` kind: `fileRefKind` (folder `file-refs`, `fileRefPrompt`, the file itself in the file manager).
-- `renderer/`: `filesTab`, `askUnsaved` and its dialog `UnsavedQuestion`, `tellRestored`, `openFileLink`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
+- `renderer/`: `filesTab`, `askUnsaved`, `sessionFiles`, `openFileLink`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
   `use-file-attach` accept it; `Chat.tsx` attaches what lands).
 
 ## Still outside this folder

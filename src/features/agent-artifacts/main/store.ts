@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wat
 import { open } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { containedPath, isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
-import { CommentThreads, MAX_ENTRIES, MAX_FILE, firstPart, folderEntries, isBinary, isUtf8 } from '../../files/main'
+import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, firstPart, folderEntries, isBinary, isUtf8 } from '../../files/main'
+import type { UnsavedEdits } from '../../files/shared'
 import { mediaKind } from '../../../shared/core/media'
 import type {
   AgentArtifact,
@@ -12,9 +13,10 @@ import type {
   ArtifactEntry,
   ArtifactFile,
   ArtifactVersion,
-  ArtifactWriteResult
+  ArtifactWriteResult,
+  UnsavedArtifactEdits
 } from '../shared'
-import { TopLevel, isMarkdown } from './top-level'
+import { TopLevel, headingIn, isMarkdown, readStart } from './top-level'
 
 /**
  * The agent's artifacts: what it writes in <session files folder>/artifacts/ for the user to
@@ -31,6 +33,10 @@ export const SETTLE_MS = 2000
 export const MAX_VERSIONS = 50
 /** The user's saves within this time of their last version replace it rather than add one. */
 export const USER_VERSION_WINDOW = 5 * 60_000
+/** What a version of text the user typed and could not save is called. */
+const UNSAVED = 'Your unsaved edits'
+/** How long what was deleted on disk can come back with text typed in it meanwhile (the window hears of it after the scan). */
+export const GONE_MS = 60_000
 
 /**
  * What the session keeps of its agent artifacts (saved with the session): the session file's own object, whose two
@@ -50,6 +56,8 @@ export interface AgentArtifactStoreHost {
   /** Creates the files folder, git-ignoring itself like the other artifacts (main/sessions/files.ts `ensureFilesDir`). */
   ensureFilesDir(): void
   readonly data: AgentArtifactData
+  /** The folder of the copies of unsaved edits (`UnsavedFiles`), outside the project. */
+  readonly unsavedDir: string
   /** Something changed: save and tell the renderer. */
   changed(): void
   /** The agent wrote a new artifact (telemetry `artifact_created`). */
@@ -78,10 +86,15 @@ export class AgentArtifactStore {
   private pendingMeta = new Map<string, { title?: string; description?: string }>()
 
   private topLevel = new TopLevel()
+  /** Copies of the user's edits that are not saved, by `<artifact id>/<file>`. */
+  private copies: UnsavedFiles
+  /** Artifacts just forgotten, their versions still on disk until the timer ends: `keepFor` takes one back. */
+  private leaving = new Map<string, { artifact: AgentArtifact; comments: ArtifactComment[]; timer: NodeJS.Timeout }>()
   /** What happens to the comments once they exist: edits, replies, resolving, sending. */
   readonly threads: CommentThreads<ArtifactComment>
 
   constructor(private host: AgentArtifactStoreHost) {
+    this.copies = new UnsavedFiles(host.unsavedDir)
     this.threads = new CommentThreads({
       list: () => host.data.comments,
       replace: (comments) => (host.data.comments = comments),
@@ -155,6 +168,10 @@ export class AgentArtifactStore {
     this.stopWatching()
     if (this.scanTimer) clearTimeout(this.scanTimer)
     if (this.settleTimer) clearTimeout(this.settleTimer)
+    for (const [id, { timer }] of this.leaving) {
+      clearTimeout(timer)
+      this.dropVersions(id)
+    }
   }
 
   private scheduleScan(name: string | null) {
@@ -232,6 +249,9 @@ export class AgentArtifactStore {
         }
       }
 
+      // Deleted a moment ago and written again: still the same one, with its versions and comments.
+      const back = [...this.leaving.values()].find((l) => l.artifact.path === entry.name && l.artifact.type === type)
+      if (back && !this.list.some((a) => a.path === entry.name)) this.keepFor(back.artifact.id)
       let artifact = this.list.find((a) => a.path === entry.name)
       if (!artifact) {
         const meta = this.pendingMeta.get(entry.name)
@@ -256,6 +276,10 @@ export class AgentArtifactStore {
         changed = true
       }
       if (artifact.type !== type) artifact.type = type
+      if (artifact.gone) {
+        delete artifact.gone
+        changed = true
+      }
       if (updatedAt > artifact.updatedAt || artifact.title === '') {
         if (updatedAt > artifact.updatedAt) {
           artifact.updatedAt = updatedAt
@@ -275,9 +299,14 @@ export class AgentArtifactStore {
         changed = true
       }
     }
-    // Deleted on disk: so are its comments and versions (unless the whole folder was missing at the start).
-    for (const gone of this.keepMissing ? [] : this.list.filter((a) => !seen.has(a.path))) {
-      this.forget(gone.id)
+    // Deleted on disk: so are its comments and versions, unless they hold text of the user's that was never saved (or the
+    // whole folder was missing at the start).
+    for (const missing of this.keepMissing ? [] : this.list.filter((a) => !seen.has(a.path))) {
+      if (missing.gone && !initial) continue
+      if (this.holdsEdits(missing.id)) {
+        missing.gone = true
+        missing.writing = false
+      } else this.letGo(missing)
       changed = true
     }
     if (initial) for (const a of this.list) if (a.writing) a.writing = false
@@ -375,7 +404,13 @@ export class AgentArtifactStore {
 
   entries(artifactId: string): ArtifactEntry[] {
     const artifact = this.find(artifactId)
-    return artifact.type === 'folder' ? folderEntries(this.pathOf(artifact)) : []
+    if (artifact.type !== 'folder') return []
+    const entries: ArtifactEntry[] = folderEntries(this.pathOf(artifact))
+    // A deleted file's version history opens from its row.
+    for (const { file, versions } of this.histories(artifact.id)) {
+      if (versions.some(isUnsaved) && !entries.some((e) => e.path === file)) entries.push({ path: file, type: 'file', size: 0, updatedAt: versions.at(-1)!.at, gone: true })
+    }
+    return entries
   }
 
   async read(artifactId: string, file: string): Promise<ArtifactFile> {
@@ -403,19 +438,22 @@ export class AgentArtifactStore {
    * replaces is always in the versions.
    */
   writeText(artifactId: string, file: string, text: string, baseMtime: number): ArtifactWriteResult {
-    const artifact = this.find(artifactId)
+    return this.save(this.keepFor(artifactId), file, text, baseMtime)
+  }
+
+  /** `separate`: what the file held stays a version of its own, whoever wrote it. */
+  private save(artifact: AgentArtifact, file: string, text: string, baseMtime: number, separate = false): ArtifactWriteResult {
+    // First of all: text that cannot be saved is kept whatever became of the file (binary, too large, gone).
+    const keep = (mtime: number) => {
+      this.addVersion(artifact, file, text, 'user', UNSAVED, true)
+      this.host.changed()
+      return { mtime, conflict: true }
+    }
     const path = this.resolveFile(artifact, file)
     const disk = existsSync(path) ? readSmall(path) : null
-    if (disk && (disk.kind !== 'text' || disk.readOnly)) throw new Error('This file is not edited in the app: it is too large, or not UTF-8 text.')
     const current = disk?.mtime ?? 0
-    if (current !== baseMtime) {
-      if (disk?.text !== text) {
-        this.addVersion(artifact, file, text, 'user', 'Your unsaved edits', true)
-        this.host.changed()
-        return { mtime: current, conflict: true }
-      }
-      return { mtime: current }
-    }
+    if (current !== baseMtime) return disk?.kind === 'text' && disk.text === text ? { mtime: current } : keep(current)
+    if (disk && (disk.kind !== 'text' || disk.readOnly)) throw new Error('This file is not edited in the app: it is too large, or not UTF-8 text.')
     if (disk) this.addVersion(artifact, file, disk.text, 'agent', undefined, true)
     try {
       if (!disk) mkdirSync(join(path, '..'), { recursive: true })
@@ -426,7 +464,8 @@ export class AgentArtifactStore {
     const mtime = statSync(path).mtimeMs
     this.ownWrites.set(path, mtime)
     this.mtimes.set(path, mtime)
-    this.addVersion(artifact, file, text, 'user')
+    this.addVersion(artifact, file, text, 'user', undefined, separate)
+    delete artifact.gone
     artifact.updatedAt = Math.max(artifact.updatedAt, mtime)
     artifact.updatedBy = 'user'
     artifact.seenAt = Date.now()
@@ -452,7 +491,8 @@ export class AgentArtifactStore {
 
   delete(artifactId: string) {
     const artifact = this.find(artifactId)
-    rmSync(this.pathOf(artifact), { recursive: true, force: true })
+    // Another one may be at the place of one that is gone.
+    if (!artifact.gone) rmSync(this.pathOf(artifact), { recursive: true, force: true })
     this.forget(artifactId)
     this.host.changed()
   }
@@ -462,7 +502,69 @@ export class AgentArtifactStore {
     const data = this.host.data
     data.agentArtifacts = data.agentArtifacts.filter((a) => a.id !== artifactId)
     data.comments = data.comments.filter((c) => c.artifactId !== artifactId)
+    this.dropVersions(artifactId)
+  }
+
+  private dropVersions(artifactId: string) {
+    this.leaving.delete(artifactId)
     rmSync(join(this.historyRoot, artifactId), { recursive: true, force: true })
+    for (const { path } of this.copies.list()) if (path.startsWith(`${artifactId}/`)) this.copies.keep(path, null)
+  }
+
+  // ---- what the user typed and did not save --------------------------------------
+
+  /** Deleted on disk, with nothing of the user's: off the list now, its versions in a moment. */
+  private letGo(artifact: AgentArtifact) {
+    const { data } = this.host
+    const comments = data.comments.filter((c) => c.artifactId === artifact.id)
+    data.agentArtifacts = data.agentArtifacts.filter((a) => a !== artifact)
+    data.comments = data.comments.filter((c) => c.artifactId !== artifact.id)
+    const timer = setTimeout(() => this.dropVersions(artifact.id), GONE_MS)
+    timer.unref?.()
+    this.leaving.set(artifact.id, { artifact, comments, timer })
+  }
+
+  /** The artifact text of the user's is for, back if it was just let go: they were typing as the agent deleted it. */
+  private keepFor(artifactId: string): AgentArtifact {
+    const left = this.leaving.get(artifactId)
+    if (!left) return this.find(artifactId)
+    clearTimeout(left.timer)
+    this.leaving.delete(artifactId)
+    const { data } = this.host
+    data.agentArtifacts.push({ ...left.artifact, gone: true, writing: false })
+    data.comments.push(...left.comments)
+    this.host.changed()
+    return this.find(artifactId)
+  }
+
+  /** It has text the user typed and never saved: a copy of unsaved edits, or a version of them. */
+  private holdsEdits(artifactId: string): boolean {
+    return this.copies.list().some(({ path }) => path.startsWith(`${artifactId}/`)) || this.histories(artifactId).some(({ versions }) => versions.some(isUnsaved))
+  }
+
+  /** Keeps a copy of the user's unsaved edits, for a window that goes without asking; null: they are saved or dropped. */
+  keepUnsaved(artifactId: string, file: string, edits: Omit<UnsavedEdits, 'path'> | null) {
+    const path = `${artifactId}/${file}`
+    if (!edits) return this.copies.keep(path, null)
+    this.keepFor(artifactId)
+    this.copies.keep(path, edits)
+  }
+
+  unsaved(): UnsavedArtifactEdits[] {
+    return this.copies.list().flatMap(({ path, text, base }) => {
+      const slash = path.indexOf('/')
+      const artifact = this.list.find((a) => a.id === path.slice(0, slash))
+      return artifact ? [{ artifactId: artifact.id, path: artifact.path, file: path.slice(slash + 1), text, base }] : []
+    })
+  }
+
+  /** Drops the versions of a folder's file that is no longer there. */
+  forgetFile(artifactId: string, file: string) {
+    const artifact = this.find(artifactId)
+    if (artifact.type !== 'folder' || existsSync(this.resolveFile(artifact, file))) throw new Error('That file is still there.')
+    rmSync(this.versionDir(artifactId, file), { recursive: true, force: true })
+    this.copies.keep(`${artifactId}/${file}`, null)
+    this.host.changed()
   }
 
   // ---- the agent's tools -----------------------------------------------------
@@ -492,7 +594,7 @@ export class AgentArtifactStore {
   byPath(path: string): AgentArtifact {
     const rel = relative(this.root, resolve(this.root, path))
     const top = rel.split(sep)[0]
-    const artifact = this.list.find((a) => a.path === top)
+    const artifact = this.list.find((a) => a.path === top && !a.gone)
     if (!artifact || rel.startsWith('..')) throw new Error(`No artifact at ${path}. Artifacts live in ${this.root}.`)
     return artifact
   }
@@ -520,29 +622,42 @@ export class AgentArtifactStore {
 
   /**
    * At a start: the version folders of files gone from their folder artifact. Version history opens from the file, so
-   * those versions could not be reached any more; pruning only here keeps a file the agent moved and moved back.
+   * those versions could not be reached any more; pruning only here keeps a file the agent moved and moved back. A file
+   * with unsaved edits of the user's keeps them, and its row (`entries`).
    */
   private pruneHistory() {
+    const copies = new Set(this.copies.list().map(({ path }) => path))
     for (const artifact of this.list) {
       if (artifact.type !== 'folder') continue
-      const dir = join(this.historyRoot, artifact.id)
-      let hashes: string[]
-      try {
-        hashes = readdirSync(dir)
-      } catch {
-        continue
-      }
-      for (const hash of hashes) {
+      for (const { dir, file, versions } of this.histories(artifact.id)) {
         try {
-          const index = readJson<Partial<VersionIndex> | null>(join(dir, hash, 'versions.json'), { fallback: null, guard: isRecord, cache: true })
-          if (typeof index?.file !== 'string' || !index.file) continue
-          const path = containedPath(this.pathOf(artifact), index.file)
-          if (path && !existsSync(path)) rmSync(join(dir, hash), { recursive: true, force: true })
+          const path = containedPath(this.pathOf(artifact), file)
+          if (path && !existsSync(path) && !versions.some(isUnsaved) && !copies.has(`${artifact.id}/${file}`)) rmSync(dir, { recursive: true, force: true })
         } catch (err) {
-          console.error('Agent artifacts: cannot prune versions', join(dir, hash), err)
+          console.error('Agent artifacts: cannot prune versions', dir, err)
         }
       }
     }
+  }
+
+  /** The version indexes of an artifact's files, each with its folder; a broken one is left out. */
+  private histories(artifactId: string): (VersionIndex & { dir: string })[] {
+    const root = join(this.historyRoot, artifactId)
+    let hashes: string[]
+    try {
+      hashes = readdirSync(root)
+    } catch {
+      return []
+    }
+    return hashes.flatMap((hash) => {
+      const dir = join(root, hash)
+      try {
+        const index = readJson<Partial<VersionIndex> | null>(join(dir, 'versions.json'), { fallback: null, guard: isRecord, cache: true })
+        return typeof index?.file === 'string' && Array.isArray(index.versions) ? [{ dir, file: index.file, versions: index.versions }] : []
+      } catch {
+        return []
+      }
+    })
   }
 
   private versionDir(artifactId: string, file: string): string {
@@ -566,13 +681,14 @@ export class AgentArtifactStore {
     return readFileSync(join(this.versionDir(artifactId, file), `${version.number}.md`), 'utf8')
   }
 
-  /** Puts a version back; what was there is kept as a version first. */
+  /** Puts a version back; what was there is kept as a version of its own first. */
   restore(artifactId: string, file: string, versionId: string): Promise<ArtifactFile> {
     const artifact = this.find(artifactId)
     const text = this.readVersion(artifactId, file, versionId)
     const path = this.resolveFile(artifact, file)
-    if (existsSync(path)) this.addVersion(artifact, file, readFileSync(path, 'utf8'), artifact.updatedBy, undefined, true)
-    this.writeText(artifactId, file, text, existsSync(path) ? statSync(path).mtimeMs : 0)
+    const disk = existsSync(path) ? readSmall(path) : null
+    if (disk?.kind === 'text') this.addVersion(artifact, file, disk.text, artifact.updatedBy, undefined, true)
+    this.save(artifact, file, text, disk?.mtime ?? 0, true)
     return this.read(artifactId, file)
   }
 
@@ -604,6 +720,8 @@ export class AgentArtifactStore {
     if (!file) artifact.versions = index.versions.length
   }
 }
+
+const isUnsaved = (version: ArtifactVersion) => version.label === UNSAVED
 
 /** The highest `<n>.md` in a version folder, 0 when there is none. */
 function highestVersionFile(dir: string): number {
@@ -724,8 +842,8 @@ function derivedTitle(abs: string, type: AgentArtifactType): string {
     type === 'document' ? abs : ['README.md', 'readme.md', 'index.md'].map((f) => join(abs, f)).find((f) => existsSync(f))
   if (doc) {
     try {
-      const head = readFileSync(doc, 'utf8').slice(0, 4096).replace(/^---\n[\s\S]*?\n---\n/, '')
-      const heading = /^#\s+(.+?)\s*#*\s*$/m.exec(head)?.[1]
+      const head = readStart(doc, 4096).replace(/^---\n[\s\S]*?\n---\n/, '')
+      const heading = headingIn(head)
       if (heading) return heading
     } catch {
       /* unreadable: the name will do */

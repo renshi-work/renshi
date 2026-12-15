@@ -18,12 +18,19 @@ it does.
   which never count or get versions; a watch event rescans only the entries it names (`changedEntries`). It keeps
   `AgentArtifact` records and `ArtifactComment`s in the session file. It marks an artifact `writing` until 2 s without agent writes (its
   files are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
-  was missing at the start (kept until it is back). Rename only sets the display title (`customTitle`).
+  was missing at the start (kept until it is back) or it holds unsaved text. Rename only sets the display title (`customTitle`).
 - Text files (UTF-8, up to 1 MB) are versioned in `artifact-history/<id>/` of the files folder: each settled agent
   write and user save; the user's saves within 5 min merge; 50 kept. A start reads documents only: what a save
   replaces is always versioned first. It prunes the versions of files gone from a folder artifact.
 - `writeText` takes the mtime the editor read: if the agent wrote or deleted the file since, it is left alone, the
   user's text becomes a "Your unsaved edits" version and `conflict` is returned. 0 writes a deleted file again.
+- Unsaved text of the user's is never dropped with a file: an artifact deleted or renamed on disk stays in the list
+  (`gone`, "(deleted)") while it has a copy of unsaved edits (`keepUnsaved`, as Files': `unsavedDir`) or a "Your unsaved
+  edits" version, until the user closes or deletes it; a file of a folder keeps its versions and its row (`entries`).
+  Text for one forgotten a moment ago (`GONE_MS`) brings it back. That version is made whatever the file became (binary, too large).
+- `restore` keeps what was there as its own version, never merged into the user's last one.
+- What the agent writes is read by patterns in main (`top-level.ts`): none may look to the end of the text from each
+  start, and only a file's first part is read.
 - What comments have in common with a project file's (types, states, replies, the agent's text, the card of a sent
   message) is in `src/features/files/CLAUDE.md`.
 - Comments are anchored to a passage (quote + prefix/suffix, re-found by the page's `resolveTextAnchor`), one or several

@@ -26,6 +26,7 @@ import { StateStrip } from './StateStrip'
 import { StatusBar } from './StatusBar'
 import { stripOf, type StripAction } from './strip'
 import { TableView } from './TableView'
+import { askToSave } from './unsaved-question'
 import type { OpenElsewhere, PageComments, PageHeaderProps, Passage, ShownVersion } from './types'
 import { useCommentsPanel } from './use-comments-panel'
 import { useThreads } from './use-threads'
@@ -58,8 +59,10 @@ export interface FilePageProps {
   /** Left out: no "Add to chat" over a selection. */
   onAddToChat?: (passage: Passage) => void
   elsewhere: OpenElsewhere
-  /** "Close" on a deleted file. */
-  onClose?: () => void
+  /** "Close" on a deleted file, once its unsaved edits are saved or dropped (`asked`: it had some). */
+  onClose?: (asked: boolean) => void
+  /** What `askToSave` calls the tab's files: "Close" asks about the edits it would drop. */
+  filesKey?: string
   version?: ShownVersion | null
   /** An action of the tab failed. */
   error?: string
@@ -118,7 +121,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', onOpenFile, comments, onAddToChat, elsewhere, onClose, version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -158,6 +161,10 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     ...strip,
     actions: strip.actions.filter((a) => (a.id !== 'open' || open) && (a.id !== 'close' || onClose) && (a.id !== 'compare' || theirs?.disk.kind === 'text')).map((a) => (a.id === 'open' ? { ...a, label: openLabel } : a))
   }
+  const closeDeleted = async () => {
+    const ids = files.unsaved().filter((unsaved) => unsaved === id)
+    if (await askToSave([{ key: filesKey, files, ids }])) onClose?.(ids.length > 0)
+  }
   const act = (action: StripAction) => {
     switch (action) {
       case 'keep-both':
@@ -176,8 +183,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       case 'save-again':
         return void files.saveAgain(id)
       case 'close':
-        files.discard([id])
-        return onClose?.()
+        return run(closeDeleted())
       case 'open':
         return open?.()
     }

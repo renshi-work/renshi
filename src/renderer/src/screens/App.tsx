@@ -18,6 +18,7 @@ import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
 import { sessionChannel } from '@/commands/session-channel'
+import { artifactFileRequest } from '@/lib/workspace'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SettingsSidebar } from '@/settings/SettingsSidebar'
@@ -687,9 +688,9 @@ export function App() {
         onDeleteSession={(id) => void deleteSession(id)}
         onRemoveProject={(path) => void removeProject(path)}
         onProjectAdded={projectAdded}
-        onShowFile={(id, path) => {
+        onShowFile={(tab, id, file) => {
           if (id !== activeId || screen.kind !== 'session') void open(id)
-          sessionChannel.post(id, { kind: 'open-file', path })
+          sessionChannel.post(id, tab === 'artifacts' ? artifactFileRequest(file) : { kind: 'open-file', path: file })
         }}
       />
     </SidebarProvider>

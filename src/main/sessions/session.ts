@@ -292,6 +292,7 @@ export class Session {
       cwd: () => this.meta.cwd,
       filesDir: () => this.filesDir,
       ensureFilesDir: () => ensureFilesDir(this.filesDir),
+      unsavedDir: join(sessionDataDir(data.meta.id), 'unsaved-artifacts'),
       attachables: this.attachables.view('artifact-ref'),
       events: manager.events.agentArtifacts,
       save: () => this.save(),

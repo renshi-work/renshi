@@ -15,7 +15,7 @@ import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
 import type { ProjectFileComment } from '../shared'
 import { projectFilesClient as client } from './client'
 import { openFileLink } from './file-links'
-import { sessionFiles, useMediaVersion } from './session-files'
+import { filesKey, sessionFiles, useMediaVersion } from './session-files'
 
 /** A file of the session's folder on the shared page (features/files `FilePage`): saved with ⌘S, with its comments. Keyed by its path. */
 export function ProjectFilePage({
@@ -74,6 +74,7 @@ export function ProjectFilePage({
     ...folders.map((label, i) => ({ label, files: filesIn(folders.slice(0, i + 1).join('/')) })),
     { label: baseName(path) }
   ]
+  const openable = isOpenableFile(path)
   const openInDefaultApp = () => run(client.open(sessionId, path))
   const reveal = () => run(client.reveal(sessionId, path))
   const copy = (text: string) => run(navigator.clipboard.writeText(text))
@@ -97,20 +98,22 @@ export function ProjectFilePage({
           ],
           [
             ...(changed ? [{ icon: GitCompareIcon, label: 'Show diff', onSelect: () => onShowDiff(path) }] : []),
-            {
+            ...(canOpenIn || openable ? [{
               icon: ExternalLinkIcon,
               label: 'Open in',
               submenu: (
                 <>
                   <OpenInItems sessionId={sessionId} path={path} Item={DropdownMenuItem} />
-                  {canOpenIn && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onSelect={openInDefaultApp}>
-                    <ExternalLinkIcon />
-                    Default app
-                  </DropdownMenuItem>
+                  {canOpenIn && openable && <DropdownMenuSeparator />}
+                  {openable && (
+                    <DropdownMenuItem onSelect={openInDefaultApp}>
+                      <ExternalLinkIcon />
+                      Default app
+                    </DropdownMenuItem>
+                  )}
                 </>
               )
-            },
+            }] : []),
             { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: reveal }
           ]
         ]
@@ -132,8 +135,9 @@ export function ProjectFilePage({
         remove: (id) => client.deleteComment(sessionId, id)
       }}
       onAddToChat={onAddToChat}
-      elsewhere={{ ...(isOpenableFile(path) && { inDefaultApp: openInDefaultApp }), reveal }}
+      elsewhere={{ ...(openable && { inDefaultApp: openInDefaultApp }), reveal }}
       onClose={onClose}
+      filesKey={filesKey(sessionId)}
       error={failed}
     />
   )

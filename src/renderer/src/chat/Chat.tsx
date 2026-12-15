@@ -603,7 +603,7 @@ function ChatView({
   // What the @ menu offers from the session: the agent's artifacts, captures, sent uploads, downloads, test batches.
   const inMessage = new Set(pillOrder)
   const mentionCandidates: MentionCandidate[] = [
-    ...agentArtifacts.map((a) => ({
+    ...agentArtifacts.filter((a) => !a.gone).map((a) => ({
       key: `agent:${a.id}`,
       group: 'Artifacts' as const,
       title: a.title,

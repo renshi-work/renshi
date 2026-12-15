@@ -27,9 +27,10 @@
 
 ## Closing with unsaved edits
 
-`askUnsaved(sessionIds?)` asks (Save all, Don't save, Cancel) and answers whether what holds the files may go. A file
+`askUnsaved(sessionIds?)` asks (`askToSave`: Save all, Don't save, Cancel) and answers whether what holds the files may go. A file
 that could not be saved keeps it, and is shown with the reason. It is asked:
 
+- when Close is pressed on a file deleted on disk, for that file;
 - when the Files pill closes (`WorkspaceTabEntry.mayClose`);
 - before a session, or a project with its sessions, is deleted, where the file outlives the session: a separate copy or
   a No project folder goes with it, which the confirmation says instead (App's `unsavedSettled`);

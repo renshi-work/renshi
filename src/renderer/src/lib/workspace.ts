@@ -108,3 +108,10 @@ export function languageFor(path: string): string {
 }
 
 export { formatSize } from '../../../features/files/shared'
+
+/** Shows an artifact's file, by its id among the open ones ("<artifact id>/<file>"; no file: one at the top). */
+export function artifactFileRequest(id: string): WorkspaceRequest {
+  const slash = id.indexOf('/')
+  const file = id.slice(slash + 1)
+  return { kind: 'reveal', id: id.slice(0, slash), ...(file && { file }) }
+}

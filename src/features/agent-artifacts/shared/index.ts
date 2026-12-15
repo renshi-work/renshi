@@ -1,6 +1,6 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { PageCommentCalls } from '../../files/shared'
+import type { PageCommentCalls, UnsavedEdits } from '../../files/shared'
 import type {
   AgentArtifact,
   ArtifactComment,
@@ -8,7 +8,8 @@ import type {
   ArtifactEntry,
   ArtifactRef,
   ArtifactVersion,
-  ArtifactWriteResult
+  ArtifactWriteResult,
+  UnsavedArtifactEdits
 } from './types'
 
 export type * from './types'
@@ -28,13 +29,21 @@ export interface AgentArtifactsCalls extends PageCommentCalls {
   open(sessionId: string, artifactId: string, file: string): Promise<void>
   /**
    * Saves the user's edit of a text file. `baseMtime` is the `mtime` it was read (or last saved) with, 0 to write a
-   * deleted file again; any other text on disk is left there and the user's becomes a version.
+   * deleted file again; any other text on disk is left there and the user's becomes a version. -1: only keeps the text
+   * as a version.
    */
   writeText(sessionId: string, artifactId: string, file: string, text: string, baseMtime: number): Promise<ArtifactWriteResult>
+  /** Keeps a copy of edits that are not saved, for a window that goes without asking; null once they are saved or dropped. */
+  keepUnsaved(sessionId: string, artifactId: string, file: string, edits: Omit<UnsavedEdits, 'path'> | null): Promise<void>
+  /** What `keepUnsaved` kept, with the artifact and its path in the artifacts folder. */
+  unsaved(sessionId: string): Promise<UnsavedArtifactEdits[]>
   /** Sets the display title; an empty title goes back to the derived one. The file keeps its name. */
   rename(sessionId: string, artifactId: string, title: string): Promise<void>
-  /** Deletes the file or folder, its versions and its comments; its chips that were not sent go too. */
-  delete(sessionId: string, artifactId: string): Promise<void>
+  /**
+   * Deletes the file or folder, its versions and its comments; its chips that were not sent go too. With `file`: only the
+   * versions of a file of a folder that is no longer there.
+   */
+  delete(sessionId: string, artifactId: string, file?: string): Promise<void>
   /** Shows the artifact (or one of its files) in the file manager. */
   reveal(sessionId: string, artifactId: string, file?: string): Promise<void>
   /** The user looked at its latest state: no longer unread. */
@@ -75,6 +84,8 @@ export const agentArtifactsContract = defineContract<AgentArtifactsCalls, AgentA
     read: 'invoke',
     open: 'invoke',
     writeText: 'invoke',
+    keepUnsaved: 'invoke',
+    unsaved: 'invoke',
     rename: 'invoke',
     delete: 'invoke',
     reveal: 'invoke',

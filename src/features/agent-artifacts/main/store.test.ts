@@ -1,10 +1,10 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
 import type { AgentArtifactType } from '../shared'
-import { AgentArtifactStore, changedEntries, MAX_VERSIONS, SETTLE_MS, USER_VERSION_WINDOW, type AgentArtifactData } from './store'
+import { AgentArtifactStore, changedEntries, GONE_MS, MAX_VERSIONS, SETTLE_MS, USER_VERSION_WINDOW, type AgentArtifactData } from './store'
 
 const CHAT = 'chat-1' as ChatId
 const MINUTE = 60_000
@@ -26,6 +26,7 @@ describe('AgentArtifactStore', () => {
       cwd: () => cwd,
       filesDir: () => files,
       ensureFilesDir: () => mkdirSync(files, { recursive: true }),
+      unsavedDir: join(cwd, 'unsaved'),
       data,
       changed: host.changed,
       created: host.created
@@ -216,6 +217,105 @@ describe('AgentArtifactStore', () => {
     expect(readFileSync(join(artifactsDir(), 'suite/a.md'), 'utf8')).toBe('mine\n')
   })
 
+  it('a restore keeps what was there as its own version, typed a moment ago or not', async () => {
+    const doc = agentDocument()
+    const { mtime } = await textOf(doc.id)
+    store.writeText(doc.id, '', '# Mine, an hour of typing\n', mtime)
+    await store.restore(doc.id, '', store.versions(doc.id, '')[0]!.id)
+    expect(readFileSync(join(artifactsDir(), 'plan.md'), 'utf8')).toBe('# Plan\n')
+    expect(store.versions(doc.id, '').map((v) => store.readVersion(doc.id, '', v.id))).toContain('# Mine, an hour of typing\n')
+  })
+
+  describe('text the user typed and did not save', () => {
+    const again = () => {
+      store.dispose()
+      store = new AgentArtifactStore({ cwd: () => cwd, filesDir: () => files, ensureFilesDir: () => mkdirSync(files, { recursive: true }), unsavedDir: join(cwd, 'unsaved'), data, ...host })
+      store.start()
+    }
+    const base = { text: '# Plan\n', version: '1' }
+
+    it('brings back an artifact the agent renamed, with its comments and versions, and can write it again', async () => {
+      const doc = agentDocument()
+      store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: 'x' })
+      const { mtime } = await textOf(doc.id)
+      renameSync(join(artifactsDir(), 'plan.md'), join(artifactsDir(), 'plan-v2.md'))
+      store.rescan()
+      expect(data.agentArtifacts.map((a) => a.path)).toEqual(['plan-v2.md'])
+      // The window saves what was typed before it heard of it.
+      expect(store.writeText(doc.id, '', 'mine', mtime)).toEqual({ mtime: 0, conflict: true })
+      expect(data.agentArtifacts.map((a) => [a.path, a.gone])).toEqual([['plan-v2.md', undefined], ['plan.md', true]])
+      expect(data.comments).toHaveLength(1)
+      expect(store.versions(doc.id, '').map((v) => v.label)).toEqual([undefined, 'Your unsaved edits'])
+      // Kept by later scans and the next launch.
+      store.rescan()
+      vi.advanceTimersByTime(GONE_MS * 2)
+      again()
+      expect(store.readVersion(doc.id, '', store.versions(doc.id, '').at(-1)!.id)).toBe('mine')
+      store.writeText(doc.id, '', 'mine', 0)
+      expect(readFileSync(join(artifactsDir(), 'plan.md'), 'utf8')).toBe('mine')
+      expect(store.find(doc.id).gone).toBeUndefined()
+    })
+
+    it('holds an artifact the agent deletes from the first copy on, until it is deleted', () => {
+      const doc = agentDocument()
+      store.keepUnsaved(doc.id, '', { text: 'mine', base })
+      rmSync(join(artifactsDir(), 'plan.md'))
+      store.rescan()
+      expect(store.find(doc.id)).toMatchObject({ gone: true, writing: false })
+      again()
+      expect(store.unsaved()).toEqual([{ artifactId: doc.id, path: 'plan.md', file: '', text: 'mine', base }])
+      store.delete(doc.id)
+      expect(store.unsaved()).toEqual([])
+      expect(existsSync(join(files, 'artifact-history', doc.id))).toBe(false)
+    })
+
+    it('is kept as a version also when the file is not text any more, or too large', async () => {
+      const doc = agentDocument()
+      for (const now of [Buffer.from([0xff, 0xfe, 0x41, 0]), 'x'.repeat(1024 * 1024 + 1)]) {
+        const typed = `mine ${now.length}`
+        write('plan.md', now)
+        store.rescan()
+        expect(store.writeText(doc.id, '', typed, -1).conflict).toBe(true)
+        expect(store.readVersion(doc.id, '', store.versions(doc.id, '').at(-1)!.id)).toBe(typed)
+      }
+    })
+
+    it('keeps the versions of a file deleted in a folder, and a row to reach them, until the user drops them', () => {
+      store.start()
+      for (const name of ['suite/a.md', 'suite/b.md', 'suite/c.md']) write(name, 'x')
+      store.turnEnded()
+      const suite = data.agentArtifacts[0]!
+      rmSync(join(artifactsDir(), 'suite/a.md'))
+      rmSync(join(artifactsDir(), 'suite/b.md'))
+      store.rescan()
+      store.writeText(suite.id, 'a.md', 'MINE', -1)
+      again()
+      expect(store.versions(suite.id, 'a.md')).toHaveLength(2)
+      expect(store.versions(suite.id, 'b.md')).toEqual([])
+      expect(store.entries(suite.id).map((e) => [e.path, e.gone])).toEqual([['c.md', undefined], ['a.md', true]])
+      expect(() => store.forgetFile(suite.id, 'c.md')).toThrow()
+      store.forgetFile(suite.id, 'a.md')
+      expect(store.entries(suite.id).map((e) => e.path)).toEqual(['c.md'])
+    })
+  })
+
+  it('keeps the record of a file deleted and written again, as some programs save', () => {
+    const doc = agentDocument()
+    store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: 'x' })
+    rmSync(join(artifactsDir(), 'plan.md'))
+    store.rescan()
+    write('plan.md', '# Plan, again\n')
+    store.rescan()
+    expect(data.agentArtifacts.map((a) => [a.id, a.gone])).toEqual([[doc.id, undefined]])
+    expect(data.comments).toHaveLength(1)
+  })
+
+  it('titles a document whose heading line is made to be slow in no time', () => {
+    const started = performance.now()
+    expect(agentDocument('slow.md', `# a${' '.repeat(4000)}x ##\n`).title).toMatch(/^a +x$/)
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
   it('does not list the pictures a top-level document shows, as long as it shows them', () => {
     store.start()
     write('report.md', '# Report\n![cart](cart%20line.png)\n')
@@ -275,7 +375,7 @@ describe('AgentArtifactStore', () => {
     store.dispose()
     // The next launch: the files sit in the old `.vqa` folder, the session reads a new one that does not exist yet.
     files = join(cwd, '.renshi-new', 'sessions', 's1')
-    store = new AgentArtifactStore({ cwd: () => cwd, filesDir: () => files, ensureFilesDir: () => mkdirSync(files, { recursive: true }), data, changed: host.changed, created: host.created })
+    store = new AgentArtifactStore({ cwd: () => cwd, filesDir: () => files, ensureFilesDir: () => mkdirSync(files, { recursive: true }), unsavedDir: join(cwd, 'unsaved'), data, changed: host.changed, created: host.created })
     store.start()
     store.rescan()
     store.turnEnded()
@@ -332,6 +432,7 @@ describe('AgentArtifactStore', () => {
       cwd: () => cwd,
       filesDir: () => files,
       ensureFilesDir: () => mkdirSync(files, { recursive: true }),
+      unsavedDir: join(cwd, 'unsaved'),
       data,
       changed: host.changed,
       created: host.created

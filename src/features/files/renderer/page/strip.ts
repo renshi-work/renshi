@@ -35,7 +35,8 @@ const reason = (text: string) => sentence(text).replace(/^(This|That|The|It|A|An
 
 export function stripOf(file: OpenFile, { noun, comparing }: { noun: 'file' | 'document'; comparing: boolean }): Strip | null {
   if (file.deleted) {
-    return { icon: 'deleted', tone: 'neutral', message: `This ${noun} was deleted on disk.`, actions: [{ id: 'save-again', label: 'Save it again' }, { id: 'close', label: 'Close' }] }
+    const failed = file.error?.doing === 'save' ? `Not saved: ${reason(file.error.message)}` : null
+    return { icon: 'deleted', tone: failed ? 'error' : 'neutral', message: failed ?? `This ${noun} was deleted on disk.`, actions: [{ id: 'save-again', label: 'Save it again' }, { id: 'close', label: 'Close' }] }
   }
   if (file.writing) return { icon: 'writing', tone: 'agent', message: `The agent is writing this ${noun}.`, actions: [] }
   if (file.theirs) {

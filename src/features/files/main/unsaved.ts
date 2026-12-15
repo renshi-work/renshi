@@ -8,7 +8,7 @@ const isEdits = (value: unknown): value is UnsavedEdits =>
   isRecord(value) && typeof value.path === 'string' && typeof value.text === 'string' && isRecord(value.base) && typeof value.base.text === 'string' && typeof value.base.version === 'string'
 
 /**
- * Copies of the text the user typed in Files and did not save yet, one file each in the app's own data folder (never in
+ * Copies of the text the user typed in a tab's files (Files, Artifacts) and that is not saved yet, one file each in the app's own data folder (never in
  * the project): the window gives them a moment after each edit, so a reload, a crash, a killed app or a computer that
  * stops loses at most that moment. Taken away once the file is saved or its edits dropped, and with the session.
  */

@@ -21,6 +21,10 @@ export function diskFile(file: ArtifactFile): DiskFile {
 /** No file has this time: main leaves the file alone and keeps the text as a version ("Your unsaved edits"). */
 const NEVER = -1
 
+/** What the user calls the files opened or brought back, by id: their place in the artifacts folder. */
+const names = new Map<string, string>()
+export const nameArtifactFile = (id: string, path: string) => void names.set(id, path)
+
 /** Artifacts save by themselves; what the agent changed first is never replaced, and the user's text is then a version too. */
 export const artifactsAdapter = (sessionId: string): FilesAdapter => ({
   saving: 'auto',
@@ -30,17 +34,27 @@ export const artifactsAdapter = (sessionId: string): FilesAdapter => ({
     if (!result.conflict) return { ok: true, version: String(result.mtime) }
     return { ok: false, disk: diskFile(await client.read(sessionId, ...parts(id))), by: 'agent' }
   },
-  keepCopy: async (id, text) => void (await client.writeText(sessionId, ...parts(id), text, NEVER))
+  keepCopy: async (id, text) => void (await client.writeText(sessionId, ...parts(id), text, NEVER)),
+  nameOf: (id) => names.get(id) ?? parts(id)[1],
+  backUp: (id, edits) => client.keepUnsaved(sessionId, ...parts(id), edits),
+  async backedUp() {
+    const copies = await client.unsaved(sessionId)
+    return copies.map(({ artifactId, file, path, text, base }) => {
+      const id = artifactFileId(artifactId, file)
+      nameArtifactFile(id, file ? `${path}/${file}` : path)
+      return { id, text, base }
+    })
+  }
 })
 
-const key = (sessionId: string) => `artifacts:${sessionId}`
+export const artifactFilesKey = (sessionId: string) => `artifacts:${sessionId}`
 let listening = false
 
 /** The session's open artifact files, kept while another tab or artifact shows, until the session is deleted. */
 export function artifactFiles(sessionId: string): OpenFiles {
   if (!listening) {
     listening = true
-    sessionsClient.on('deleted', (gone) => dropOpenFiles(key(gone.sessionId)))
+    sessionsClient.on('deleted', (gone) => dropOpenFiles(artifactFilesKey(gone.sessionId)))
   }
-  return keptOpenFiles(key(sessionId), () => artifactsAdapter(sessionId))
+  return keptOpenFiles(artifactFilesKey(sessionId), () => artifactsAdapter(sessionId))
 }

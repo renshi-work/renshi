@@ -5,7 +5,7 @@ import { SetUpProjectDialog } from '../../../features/onboarding/renderer'
 import { CloneRepoDialog } from '@/sidebar/CloneRepoDialog'
 import { DeleteSessionDialog } from '@/sidebar/DeleteSessionDialog'
 import { RemoveProjectDialog } from '@/sidebar/RemoveProjectDialog'
-import { UnsavedQuestion } from '../../../features/project-files/renderer'
+import { UnsavedQuestion } from '../../../features/files/renderer'
 import { ErrorDialog } from '@/screens/ErrorDialog'
 import type { SessionStarter } from '@/sessions/start'
 
@@ -70,8 +70,8 @@ export function AppDialogs({
   onDeleteSession: (id: string) => void
   onRemoveProject: (path: string) => void
   onProjectAdded: (project: Project) => void
-  /** A session's file, in its Files tab. */
-  onShowFile: (sessionId: string, path: string) => void
+  /** A session's file, in its tab ("files", "artifacts"). */
+  onShowFile: (tab: string, sessionId: string, id: string) => void
 }) {
   const { state, set } = dialogs
   return (

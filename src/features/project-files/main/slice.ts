@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Emitter } from '../../../shared/ipc-contract'
 import { isInside } from '../../../main/platform'
-import type { FileContent } from '../../files/shared'
-import { insideFolder, readFileContent, sentComment } from '../../files/main'
+import type { FileContent, UnsavedEdits } from '../../files/shared'
+import { UnsavedFiles, insideFolder, readFileContent, sentComment } from '../../files/main'
 import {
   isFileRef,
   pathInSession,
@@ -17,7 +17,6 @@ import {
   type ProjectFileComment,
   type ProjectFilesEvents,
   type ProjectFileWriteResult,
-  type UnsavedEdits,
   type WatchedFile
 } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
@@ -26,7 +25,6 @@ import { isProtected } from './disk'
 import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
 import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
-import { UnsavedFiles } from './unsaved'
 import { ProjectFileWatch } from './watch'
 
 /** What a session's project files need from the session. */

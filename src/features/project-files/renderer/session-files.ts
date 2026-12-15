@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { dropOpenFiles, keptOpenFiles, type OpenFiles } from '../../files/renderer'
+import { askToSave, dropOpenFiles, keptOpenFiles, type OpenFiles, type UnsavedSet } from '../../files/renderer'
 import { sessionsClient } from '@/lib/clients'
 import { createStore, useStore, type Store } from '@/lib/store'
 import { ignore } from '@/lib/report'
@@ -19,7 +19,7 @@ interface SessionFiles {
 }
 
 const sessions = new Map<string, SessionFiles>()
-const key = (sessionId: string) => `files:${sessionId}`
+export const filesKey = (sessionId: string) => `files:${sessionId}`
 
 let listening = false
 function listen() {
@@ -51,7 +51,7 @@ function sessionOf(sessionId: string): SessionFiles {
   let session = sessions.get(sessionId)
   if (!session) {
     listen()
-    const files = keptOpenFiles(key(sessionId), () => ({
+    const files = keptOpenFiles(filesKey(sessionId), () => ({
       saving: 'manual',
       read: (path) => client.readText(sessionId, path),
       write: (path, text, base) => client.write(sessionId, path, text, base),
@@ -72,18 +72,19 @@ export const sessionFiles = (sessionId: string): OpenFiles => sessionOf(sessionI
 /** The session is gone: so are its files here, with what was not saved. */
 function forget(sessionId: string) {
   sessions.delete(sessionId)
-  dropOpenFiles(key(sessionId))
+  dropOpenFiles(filesKey(sessionId))
 }
 
-/** The edits an earlier window left in these sessions are back, also where Files was not opened since. */
-export const unsavedRead = (sessionIds: readonly string[]): Promise<unknown> => Promise.all(sessionIds.map((id) => sessionFiles(id).restored))
-
-/** The sessions with unsaved edits, and their files. */
-export const unsavedFiles = (sessionIds?: readonly string[]): { sessionId: string; paths: string[] }[] =>
-  [...sessions]
-    .filter(([id]) => !sessionIds || sessionIds.includes(id))
-    .map(([sessionId, { files }]) => ({ sessionId, paths: files.unsaved() }))
-    .filter(({ paths }) => paths.length > 0)
+/**
+ * Asks (`askToSave`) about the unsaved edits of these sessions' project files, all of them without `sessionIds`: before
+ * the Files tab, a session or the window goes. With `sessionIds`, also those an earlier window left where Files was not
+ * opened since.
+ */
+export async function askUnsaved(sessionIds?: readonly string[], others: UnsavedSet[] = []): Promise<boolean> {
+  if (sessionIds) await Promise.all(sessionIds.map((id) => sessionFiles(id).restored))
+  const ours = [...sessions].filter(([id]) => !sessionIds || sessionIds.includes(id)).map(([id, { files }]) => ({ key: filesKey(id), files, ids: files.unsaved() }))
+  return askToSave([...ours, ...others])
+}
 
 /**
  * A picture, PDF, video or sound on screen: what its address ends with, so that it is loaded again when it is opened or

@@ -2,7 +2,7 @@
  * The agent-artifacts feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
-import type { FolderEntry, PageComment, SentComment } from '../../files/shared'
+import type { FolderEntry, PageComment, SentComment, UnsavedEdits } from '../../files/shared'
 
 /**
  * An agent artifact (or comments on one), or a file or sub-folder inside a folder artifact, handed to
@@ -62,14 +62,19 @@ export interface AgentArtifact {
   seenAt?: number
   /** The agent is writing it right now: its files are read-only meanwhile. */
   writing?: boolean
+  /**
+   * No longer on disk (the agent renamed or deleted it): kept with its versions and comments while it has text the user
+   * never saved, until the user closes or deletes it.
+   */
+  gone?: true
   /** Folders: how many files they hold, nested ones included. */
   files?: number
   /** Number of saved versions of a document or a text file at the top (see ArtifactVersion). */
   versions?: number
 }
 
-/** One file or folder inside a folder artifact. */
-export type ArtifactEntry = FolderEntry
+/** One file or folder inside a folder artifact. `gone`: not on disk, listed for the unsaved edits kept in its versions. */
+export type ArtifactEntry = FolderEntry & { gone?: true }
 
 /** Comments work the same on a project file: their types and rules are the files feature's. */
 export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch } from '../../files/shared'
@@ -105,4 +110,10 @@ export type ArtifactFile =
 export interface ArtifactWriteResult {
   mtime: number
   conflict?: boolean
+}
+
+/** A copy of the user's unsaved edits in a file of an artifact. `path`: the artifact's, in the artifacts folder. */
+export interface UnsavedArtifactEdits extends UnsavedEdits {
+  artifactId: string
+  file: string
 }

@@ -7,7 +7,7 @@ import { useChatTargets } from '@/chat/chat-targets'
 import { agentArtifactFileUrl } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { isMarkdownFile } from '@/workspace/list-tab'
-import { artifactFileId, artifactFiles, diskFile } from './artifact-files'
+import { artifactFileId, artifactFiles, artifactFilesKey, diskFile, nameArtifactFile } from './artifact-files'
 import { ArtifactVersionsDialog } from './ArtifactVersionsDialog'
 import { agentArtifactsClient as client } from './client'
 import { authorLabel } from './lib'
@@ -51,7 +51,7 @@ export function ArtifactFilePage({
   /** A link to a file was clicked in the document. */
   onOpenFile: (href: string) => void
   /** A deleted file was closed. */
-  onClose: () => void
+  onClose: (asked: boolean) => void
 }) {
   const files = artifactFiles(sessionId)
   const id = artifactFileId(artifact.id, file)
@@ -63,10 +63,12 @@ export function ArtifactFilePage({
     void action.catch((err) => setFailed(errorMessage(err)))
   }
 
-  // The agent wrote something in the artifact, or stopped: the file is looked at again.
+  // The agent wrote something in the artifact, took it away or stopped: the file is looked at again.
+  const gone = !!artifact.gone
   useEffect(() => {
-    if (artifact.updatedBy === 'agent' || files.get(id)?.writing) files.changed(id, { by: 'agent', writing })
-  }, [files, id, artifact.updatedAt, artifact.updatedBy, writing])
+    if (gone || artifact.updatedBy === 'agent' || files.get(id)?.writing) files.changed(id, { by: 'agent', writing })
+  }, [files, id, artifact.updatedAt, artifact.updatedBy, gone, writing])
+  useEffect(() => nameArtifactFile(id, file ? `${artifact.path}/${file}` : artifact.path), [id, artifact.path, file])
 
   // ---- versions ----------------------------------------------------------------------------
 
@@ -76,8 +78,8 @@ export function ArtifactFilePage({
     setShown({ version, text: await client.version(sessionId, artifact.id, file, version.id) })
   }
   const restore = async (version: ArtifactVersion) => {
-    // What was just typed is saved first, so it is the version before this one.
-    await files.save(id)
+    // What was just typed is saved first, so it is the version before this one; what cannot be is kept as one.
+    if (!(await files.save(id)) && !(await files.keep(id))) throw new Error('Nothing was restored: your unsaved edits could not be kept first.')
     files.show(id, diskFile(await client.restore(sessionId, artifact.id, file, version.id)))
     setShown(null)
   }
@@ -123,6 +125,7 @@ export function ArtifactFilePage({
           reveal: () => run(client.reveal(sessionId, artifact.id, file || undefined))
         }}
         onClose={onClose}
+        filesKey={artifactFilesKey(sessionId)}
         version={
           shown && {
             id: shown.version.id,

@@ -20,6 +20,8 @@ export interface AgentArtifactsHost {
   filesDir(): string
   /** Creates the files folder, git-ignoring itself (main/sessions/files.ts `ensureFilesDir`). */
   ensureFilesDir(): void
+  /** Where the copies of unsaved edits go: in the app's own data, removed with the session. */
+  readonly unsavedDir: string
   /** The session's artifact chips among its other Attachables: the session's ledger, seen through the `artifact-ref` kind. */
   attachables: ArtifactRefLedger
   /** The `agentArtifacts` contract's events. */
@@ -58,6 +60,7 @@ export class SessionAgentArtifacts {
       cwd: () => host.cwd(),
       filesDir: () => host.filesDir(),
       ensureFilesDir: () => host.ensureFilesDir(),
+      unsavedDir: host.unsavedDir,
       data: host.data,
       changed: () => this.changed(),
       created: (kind) => host.created(kind)

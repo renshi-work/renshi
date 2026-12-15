@@ -37,6 +37,8 @@ comments: `src/features/files/CLAUDE.md`.
 - `artifact-files.ts` is the tab's `FilesAdapter`: saved 600 ms after an edit, a file's `mtime` as its version. A save
   the agent was ahead of is refused by main, which keeps the user's text as a version; the strip then asks.
   `ArtifactFilePage` tells the page what the agent does (`updatedAt`, `writing`).
+- The artifact on screen stays while it holds unsaved edits, also once the agent took it away (`held`): its strip offers
+  Save it again and Close, which asks. Restoring a version first keeps what could not be saved, or restores nothing.
 - Every text file is edited, commented and versioned, whatever its type. `ArtifactVersionsDialog` lists versions with
   View (shown on the page, read-only) / Restore.
 - A document's images, videos and sounds load from beside the file, inside the artifact, over renshi-artifact://, and

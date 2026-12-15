@@ -31,7 +31,8 @@ describe('the state strip', () => {
   it('tells a deletion first, then the writing, a conflict and a failed save', () => {
     const error = { doing: 'save' as const, message: 'This file is read-only on disk' }
     expect(said({ ...apart, writing: true }, false, 'document')).toEqual(['agent', 'The agent is writing this document.'])
-    expect(said(file({ deleted: true, writing: true, error }))).toEqual(['neutral', 'This file was deleted on disk.', 'Save it again', 'Close'])
+    expect(said(file({ deleted: true, writing: true }))).toEqual(['neutral', 'This file was deleted on disk.', 'Save it again', 'Close'])
+    expect(said(file({ deleted: true, dirty: true, error }))).toEqual(['error', 'Not saved: this file is read-only on disk.', 'Save it again', 'Close'])
     expect(said(file({ dirty: true, error }))).toEqual(['error', 'Not saved: this file is read-only on disk.', 'Try again'])
     expect(said(file({ dirty: true, error: { doing: 'save', message: 'EACCES: permission denied' } }))).toEqual(['error', 'Not saved: EACCES: permission denied.', 'Try again'])
   })

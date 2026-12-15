@@ -48,7 +48,7 @@ export function ArtifactPicker({
   onScreenshot?: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const agent = [...agentArtifacts].sort((a, b) => b.updatedAt - a.updatedAt)
+  const agent = agentArtifacts.filter((a) => !a.gone).sort((a, b) => b.updatedAt - a.updatedAt)
   const run = (action: () => void) => {
     setOpen(false)
     action()

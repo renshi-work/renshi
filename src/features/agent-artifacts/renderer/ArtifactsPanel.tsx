@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CopyIcon, FileTextIcon, FolderOpenIcon, HistoryIcon, KeyRoundIcon, PencilIcon, Share2Icon, SparklesIcon, Trash2Icon } from 'lucide-react'
-import { FileHeader, type PageHeaderProps, type PathSegment } from '../../files/renderer'
+import { FileHeader, type OpenFiles, type PageHeaderProps, type PathSegment } from '../../files/renderer'
 import { Spinner } from '@renshi/design/components/spinner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
-import type { AgentArtifact, ArtifactComment, ArtifactRef } from '../shared'
+import type { AgentArtifact, ArtifactComment, ArtifactEntry, ArtifactRef } from '../shared'
 import type { ChatId } from '../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
@@ -34,6 +34,12 @@ export interface FileLink {
   href: string
   from: string
   own: (path: string) => boolean
+}
+
+/** The file of an artifact with unsaved edits, as its folder names it ("" for one at the top), if any. */
+function unsavedIn(files: OpenFiles, artifactId: string): string | undefined {
+  for (const file of files.store.get().values()) if (file.dirty && file.id.startsWith(`${artifactId}/`)) return file.id.slice(artifactId.length + 1)
+  return undefined
 }
 
 /** How long the latest state is on screen before it counts as seen. */
@@ -98,8 +104,13 @@ export function ArtifactsPanel({
     setError('')
     void action.catch((err) => setError(errorMessage(err)))
   }
-  const sorted = useMemo(() => sortAgentArtifacts(artifacts, comments), [artifacts, comments])
-  const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.title, folder: a.type === 'folder', icon: (className: string) => <FileTypeIcon file={a.path} className={className} /> })), [sorted])
+  const files = artifactFiles(sessionId)
+  // The one on screen stays while it holds text that is only here, also when the agent just took it away: main puts it
+  // back in the list (`gone`) with the next copy of that text.
+  const [held, setHeld] = useState<AgentArtifact | null>(null)
+  const missing = !!held && !artifacts.some((a) => a.id === held.id) && unsavedIn(files, held.id) !== undefined
+  const sorted = useMemo(() => sortAgentArtifacts(missing && held ? [...artifacts, { ...held, gone: true }] : artifacts, comments), [artifacts, comments, missing, held])
+  const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.gone ? `${a.title} (deleted)` : a.title, folder: a.type === 'folder', icon: (className: string) => <FileTypeIcon file={a.path} className={className} /> })), [sorted])
   const folders = useMemo(() => artifacts.filter((a) => a.type === 'folder').map((a) => ({ id: a.id, version: a.updatedAt })), [artifacts])
   const listingOf = useFolderListings(sessionId, folders, listEntries)
   // Unresolved comments per artifact, and per `artifactId/file`.
@@ -121,7 +132,9 @@ export function ArtifactsPanel({
   }
   const root = useRef<HTMLDivElement>(null)
 
-  const current = sorted.find((a) => a.id === selected) ?? sorted[0]
+  // With none picked, the latest one, unless the one on screen holds unsaved edits.
+  const current = sorted.find((a) => a.id === selected) ?? sorted.find((a) => a.id === held?.id && unsavedIn(files, a.id) !== undefined) ?? sorted[0]
+  if (current && !missing && current !== held) setHeld(current)
   const isApp = !!current && current.type === 'folder' && isAppFolder(listingOf(current.id).entries)
   // An app being built: its key's line under the title, Change key… in ⋯ (the installed page's, on the preview's key).
   const preview = usePreviewApp(sessionId, isApp ? current.id : null, current?.updatedAt ?? 0)
@@ -131,12 +144,16 @@ export function ArtifactsPanel({
   const [sharing, setSharing] = useState<{ app: AppListing; open: boolean } | null>(null)
   const [changingKey, setChangingKey] = useState(false)
 
-  const files = artifactFiles(sessionId)
   /** What a folder shows: what was picked if it still exists, or holds edits that are only here; else `defaultFile` ("" = the folder itself). */
   const openOf = (id: string): string | null => {
     if (sorted.find((a) => a.id === id)?.type !== 'folder') return null
     const picked = openPaths[id]
     if (picked && files.get(artifactFileId(id, picked))?.dirty) return picked
+    // Nothing picked: the file it opened on, also once it is deleted.
+    if (picked === undefined) {
+      const unsaved = unsavedIn(files, id)
+      if (unsaved) return unsaved
+    }
     return openPathOf(listingOf(id).entries, picked)
   }
   // A file or folder open inside the current folder; null for the artifact itself.
@@ -180,6 +197,24 @@ export function ArtifactsPanel({
   }
 
   const byId = (id: string) => sorted.find((a) => a.id === id)
+  const dropEdits = (ids: (id: string) => boolean) => files.discard(files.unsaved().filter(ids))
+  const remove = (id: string) => {
+    dropEdits((file) => file.startsWith(`${id}/`))
+    setHeld(null)
+    if (id === current.id) onSelect(null)
+    const deleted = client.delete(sessionId, id)
+    // One the agent took away may be off main's list already.
+    if (missing) deleted.catch(ignore)
+    else run(deleted)
+  }
+  /** The open folder opens on another of its files. */
+  const closeFile = () => setOpenPaths(({ [current.id]: _closed, ...rest }) => rest)
+  /** A file of the open folder that is no longer there: its versions go, and the folder opens on another. */
+  const forgetFile = (file: string) => {
+    dropEdits((id) => id === artifactFileId(current.id, file))
+    closeFile()
+    run(client.delete(sessionId, current.id, file))
+  }
   const currentComments = commentsOf(comments, current.id)
   const open = (artifactId: string, path: string) => {
     setOpenPaths((paths) => ({ ...paths, [artifactId]: path }))
@@ -265,7 +300,11 @@ export function ArtifactsPanel({
         ...(fileKey && hasVersions(file || current.path) ? [{ icon: HistoryIcon, label: 'Version history…', onSelect: () => setHistoryFor(fileKey) }] : []),
         { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: () => run(client.reveal(sessionId, current.id, target ?? undefined)) }
       ],
-      [{ icon: Trash2Icon, label: target ? 'Delete folder' : 'Delete', destructive: true, onSelect: () => setDeleting(current) }]
+      [
+        // Only its versions are left of it, for the edits in them that were never saved.
+        ...(target && (targetEntry as ArtifactEntry | undefined)?.gone ? [{ icon: Trash2Icon, label: 'Delete versions', destructive: true, onSelect: () => forgetFile(target) }] : []),
+        { icon: Trash2Icon, label: target ? 'Delete folder' : 'Delete', destructive: true, onSelect: () => setDeleting(current) }
+      ]
     ]
   }
   let folderBody: ReactNode
@@ -298,8 +337,14 @@ export function ArtifactsPanel({
           history={historyFor === fileKey}
           onHistory={(shown) => setHistoryFor(shown ? fileKey : null)}
           onOpenFile={openLink}
-          // Gone from the disk: what the folder opens on then.
-          onClose={() => setOpenPaths(({ [current.id]: _closed, ...rest }) => rest)}
+          // Gone from the disk, its edits saved or dropped: what the folder opens on then, or another artifact.
+          onClose={(asked) => {
+            if (files.get(fileKey)?.deleted === false) return
+            // With nothing asked, what is left may be a version of edits from before: kept, or deleted knowingly.
+            if (file) return asked ? forgetFile(file) : closeFile()
+            if (asked) remove(current.id)
+            else setDeleting(current)
+          }}
         />
       ) : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -397,8 +442,7 @@ export function ArtifactsPanel({
         onClose={() => setDeleting(null)}
         onDelete={(a) => {
           setDeleting(null)
-          if (a.id === current.id) onSelect(null)
-          run(client.delete(sessionId, a.id))
+          remove(a.id)
         }}
       />
     </>

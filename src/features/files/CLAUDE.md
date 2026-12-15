@@ -35,10 +35,14 @@ their choice.
   agent writes, so its refusal leaves a copy with the tab (Artifacts: a version); `keepCopy` does when edits are dropped.
 - The tab tells `changed(id, { by, version, writing })`. Only the agent's `writing` makes the file read-only.
 - `revision` counts the texts put in from outside: a view shows its text anew only then.
-- A window can go without asking (`pagehide`: closed, reloaded): `leaving()` saves what saves by itself or keeps its
-  text, and backs up the rest (`backUp`, every `BACKUP_DELAY` while typing too); the next window starts from `backedUp`.
-- `anyUnsaved`: something is not on disk yet. `saveByThemselves()` waits for `auto` files, at most 5 s.
-- To close with unsaved edits: `unsaved()`, `UnsavedFilesDialog`, `saveAll()` (false: something stays) or `discard()`.
+- Unsaved edits are backed up every `BACKUP_DELAY` while typing (`backUp`: Files and Artifacts) and as the window goes
+  without asking (`pagehide`: `leaving()`, which also saves or copies what saves by itself); the next window starts from
+  `backedUp` and says so (`tellRestored`).
+- `anyUnsaved`: something is not on disk yet. `saveByThemselves()` waits for `auto` files, at most 5 s, and gives those
+  neither saved nor kept: the user is asked about them too.
+- `askToSave(sets)` asks before something drops unsaved edits (a tab, a session, the window, Close on a deleted file); App shows `UnsavedQuestion`.
+- An answer that comes after the edits were dropped (`discard`) or replaced (`show`) never brings the old text back.
+- `open-files-random.test.ts` plays random days with fixed seeds: run more of them (`SEEDS`) after any change here.
 
 ## Comments on the page
 

@@ -95,13 +95,6 @@ export type ProjectFile =
  */
 export type ReadOnlyReason = 'encoding' | 'protected' | 'permission'
 
-/** Text typed in Files and not saved, as kept for a window that goes without asking (a reload, a crash). `base`: what the edits start from. */
-export interface UnsavedEdits {
-  path: string
-  text: string
-  base: { text: string; version: string }
-}
-
 /** `write`'s answer: the version now on disk, or, when nothing was written, what is there instead of `base`. */
 export type ProjectFileWriteResult = { ok: true; version: string } | { ok: false; disk: ProjectFile }
 

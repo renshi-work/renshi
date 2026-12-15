@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectFile, ProjectFileChange, WatchedFile } from '../shared'
-import { askUnsaved } from './unsaved-question'
+import { askUnsaved, sessionFiles } from './session-files'
 import { openFileLink } from './file-links'
-import { sessionFiles } from './session-files'
 
 const main = vi.hoisted(() => {
   const listeners: Record<string, (event: never) => void> = {}
@@ -30,8 +29,9 @@ vi.mock('./client', () => ({ projectFilesClient: main.files }))
 vi.mock('../../files/renderer', async () => ({
   ...(await vi.importActual('../../files/renderer/page/open-files')),
   ...(await vi.importActual('../../files/renderer/page/links')),
-  UnsavedFilesDialog: () => null
+  ...(await vi.importActual('../../files/renderer/page/unsaved-question'))
 }))
+vi.mock('../../files/renderer/page/UnsavedFilesDialog', () => ({ UnsavedFilesDialog: () => null }))
 vi.mock('@/workspace/list-tab', () => ({ baseName: (path: string) => path.split('/').pop()! }))
 
 const disk = (text: string, version = text): ProjectFile => ({ kind: 'text', text, version, size: text.length }) as ProjectFile
