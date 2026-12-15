@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { coveredTop } from './find'
 
 /** How long the text takes to make room when Find opens at the very top of a document. */
@@ -50,4 +50,25 @@ export function useFindRoom(scroller: HTMLElement | null, widget: RefObject<HTML
     const from = to - coveredTop(scroller)
     slide.current = scroller.animate([{ paddingTop: `${from}px` }, { paddingTop: `${to}px` }], { duration: SLIDE_MS, easing: 'ease-out' })
   }, [scroller, open])
+}
+
+/** Where the find widget ends, from the top of the document's pane: under its callout while a message shows. */
+export function findBottom(widget: HTMLElement, callout: HTMLElement | null): number {
+  // The callout's offset is from inside the widget's border; hidden, it has no height.
+  if (callout?.offsetHeight) return widget.offsetTop + widget.clientTop + callout.offsetTop + callout.offsetHeight
+  return widget.offsetTop + widget.offsetHeight
+}
+
+/** `findBottom`, followed as Replace unfolds, a message shows or wraps; 0 while closed. */
+export function useFindBottom(widget: RefObject<HTMLElement | null>, callout: RefObject<HTMLElement | null>, open: boolean): number {
+  const [bottom, setBottom] = useState(0)
+  useEffect(() => {
+    const el = widget.current
+    if (!open || !el) return
+    const observer = new ResizeObserver(() => setBottom(findBottom(el, callout.current)))
+    observer.observe(el)
+    if (callout.current) observer.observe(callout.current)
+    return () => observer.disconnect()
+  }, [widget, callout, open])
+  return open ? bottom : 0
 }

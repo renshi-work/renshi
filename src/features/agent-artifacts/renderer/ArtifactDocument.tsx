@@ -530,7 +530,7 @@ export function ArtifactDocument({
         </div>
         {showComments && (
           <ArtifactCommentsPanel
-            className={cn(find.rows === 1 && '@max-[36rem]:top-11.5', find.rows === 2 && '@max-[36rem]:top-19.5')}
+            findBottom={find.bottom}
             comments={ordered}
             renderThread={thread}
             onPick={(c) => locate(c.id)}

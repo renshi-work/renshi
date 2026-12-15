@@ -17,7 +17,7 @@ import {
   withCaseOf,
   type TextMatch
 } from './find'
-import { setRoom } from './use-find-room'
+import { findBottom, setRoom } from './use-find-room'
 
 const plain = { matchCase: false, wholeWord: false, regex: false }
 const matches = (text: string, query: string, options = plain) => {
@@ -214,5 +214,16 @@ describe('setRoom', () => {
     expect(state(el)).toEqual(['62px', '46px', 0])
     setRoom(el, 78)
     expect(state(el)).toEqual(['94px', '78px', 0])
+  })
+})
+
+describe('findBottom', () => {
+  const widget = { offsetTop: 8, offsetHeight: 38, clientTop: 1 } as HTMLElement
+
+  it('is the bottom of the widget, or of its callout while a message shows', () => {
+    expect(findBottom(widget, null)).toBe(46)
+    expect(findBottom(widget, { offsetTop: 0, offsetHeight: 0 } as HTMLElement)).toBe(46)
+    // 4 px under the widget, two lines high.
+    expect(findBottom(widget, { offsetTop: 41, offsetHeight: 42 } as HTMLElement)).toBe(92)
   })
 })

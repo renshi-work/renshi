@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { MessageSquareTextIcon } from 'lucide-react'
 import type { ArtifactComment } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { Toggle } from '@renshi/design/components/toggle'
-import { cn } from '@/lib/utils'
 
 /**
  * The Comments side panel of a document: every thread in document order (unresolved ones, or the
@@ -15,15 +14,15 @@ export function ArtifactCommentsPanel({
   comments,
   renderThread,
   onPick,
-  className
+  findBottom
 }: {
   /** In document order. */
   comments: ArtifactComment[]
   renderThread: (comment: ArtifactComment) => ReactNode
   /** Scrolls the page to the thread's passage. */
   onPick: (comment: ArtifactComment) => void
-  /** Where it starts when the find widget is above it. */
-  className?: string
+  /** Where the find widget ends, in px from the pane's top: the panel starts there in a pane too narrow for both. */
+  findBottom: number
 }) {
   const [resolvedOnly, setResolvedOnly] = useState(false)
   const resolved = comments.filter((c) => c.status === 'resolved')
@@ -32,7 +31,8 @@ export function ArtifactCommentsPanel({
   return (
     // Beside the page when the pane has room for both (the parent is the container); over it, from the right, when not.
     <aside
-      className={cn('absolute inset-y-0 right-0 z-10 flex w-80 max-w-full shrink-0 flex-col border-l bg-background shadow-lg @2xl:static @2xl:shadow-none', className)}
+      style={{ '--find-bottom': `${findBottom}px` } as CSSProperties}
+      className="absolute inset-y-0 right-0 z-10 flex w-80 max-w-full shrink-0 flex-col border-l bg-background shadow-lg @max-xl:top-(--find-bottom) @2xl:static @2xl:shadow-none"
       aria-label="Comments"
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">

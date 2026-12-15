@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FindBar, type FindField } from './FindBar'
 import { FindMarks } from './FindMarks'
-import { useFindRoom } from './use-find-room'
+import { useFindBottom, useFindRoom } from './use-find-room'
 import {
   countLabel,
   findMemory,
@@ -30,7 +30,8 @@ const REGEX_DELAY_MS = 150
  * as VS Code's. Takes the menu's find commands while mounted (find.ts), searches `target`, and returns
  * the widget and the scrollbar's marks for the view to place, both inside a `relative` wrapper of the scroller: `bar`
  * before the scroller (reading and Tab order), `marks` after it. While it is open the scroller gets a blank band at
- * its top (use-find-room.ts). `rows`: the widget's, 0 while closed. `replace`: whether the document can be edited now ('disabled' keeps the replace row
+ * its top (use-find-room.ts). `bottom`: where the widget and its callout end, in px from the
+ * pane's top, 0 while closed. `replace`: whether the document can be edited now ('disabled' keeps the replace row
  * in place, greyed); absent, no replace at all.
  */
 export function useFind({
@@ -41,18 +42,19 @@ export function useFind({
   target: FindTarget | null
   scroller: HTMLElement | null
   replace?: 'enabled' | 'disabled'
-}): { bar: ReactNode; marks: ReactNode; rows: 0 | 1 | 2 } {
+}): { bar: ReactNode; marks: ReactNode; bottom: number } {
   const memory = useFindMemory()
   const { open, query, options } = memory
   const [result, setResult] = useState<FindResult | null>(null)
   // Find in selection is on for this document while the row is open.
   const [rangeOn, setRangeOn] = useState<FindTarget | null>(null)
   const inSelection = open && !!target && rangeOn === target
-  /** "Replaced 12", until the next key pressed in the widget, the next find command or Find closes. */
+  /** "Replaced 12", until the next key pressed (in the widget or the document), find command or Find closes. */
   const [message, setMessage] = useState<string | null>(null)
   const findRef = useRef<HTMLInputElement>(null)
   const replaceRef = useRef<HTMLInputElement>(null)
   const widgetRef = useRef<HTMLDivElement>(null)
+  const calloutRef = useRef<HTMLDivElement>(null)
   /** Per field: the last action was a replacement (or its undo / redo) and the field was not typed in since. */
   const undoable = useRef({ find: false, replace: false })
 
@@ -83,6 +85,15 @@ export function useFind({
   const hasReplace = !!replace && !!target?.replace
   const rows = !open || !target ? 0 : hasReplace && memory.unfolded ? 2 : 1
   useFindRoom(scroller, widgetRef, rows)
+  const bottom = useFindBottom(widgetRef, calloutRef, rows > 0)
+
+  useEffect(() => {
+    if (!message) return
+    // Captured: gone before the key's own action, so a Replace All from the keyboard shows its new message.
+    const clear = () => setMessage(null)
+    window.addEventListener('keydown', clear, true)
+    return () => window.removeEventListener('keydown', clear, true)
+  }, [message])
 
   const canReplace = replace === 'enabled' && !!target?.replace
   const replacement = (groups: string[]) => replacementFor(findMemory().replacement, groups, { ...findMemory().options, preserveCase: findMemory().preserveCase })
@@ -186,12 +197,13 @@ export function useFind({
   const focus = memory.focus
   const focusRequest = useMemo(() => ({ field: focus.field, claim: () => claimFocusRequest(focus.n) }), [focus])
 
-  if (!open || !target) return { bar: null, marks: null, rows }
+  if (!open || !target) return { bar: null, marks: null, bottom }
 
   const bar = (
     <FindBar
       label="Find"
       widgetRef={widgetRef}
+      calloutRef={calloutRef}
       query={query}
       onQueryChange={(q) => {
         undoable.current.find = false
@@ -228,9 +240,8 @@ export function useFind({
       }
       onHistory={actions.history}
       onUndo={actions.undo}
-      onKey={() => setMessage(null)}
       focusRequest={focusRequest}
     />
   )
-  return { bar, marks: <FindMarks target={target} scroller={scroller} result={result} />, rows }
+  return { bar, marks: <FindMarks target={target} scroller={scroller} result={result} />, bottom }
 }
