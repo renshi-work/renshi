@@ -140,6 +140,7 @@ describe('createWorktree', () => {
     const filled = createWorktree(project as never, 'Filled meanwhile', 'main', {
       onBranch: (planned) => {
         cwd = planned.cwd
+        mkdirSync(cwd, { recursive: true })
         writeFileSync(join(cwd, 'work.txt'), 'Mine')
       }
     })

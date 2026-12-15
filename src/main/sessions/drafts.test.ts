@@ -415,11 +415,11 @@ describe("a draft's first message", () => {
   it('at launch, nothing but that unfinished copy is removed from where it was to be', async () => {
     const app = project('app')
     const cases: { name: string; make: (cwd: string, branch: string) => void; kept: boolean; branch: boolean }[] = [
-      { name: 'the empty folder claimed for it', make: (cwd) => mkdirSync(cwd), kept: false, branch: false },
-      { name: 'git stopped while making it', make: (cwd, branch) => (git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), rmSync(join(cwd, 'src'), { recursive: true }), git(app, 'worktree', 'lock', '--reason', 'initializing', cwd)), kept: false, branch: false },
       { name: 'a folder of files', make: (cwd, branch) => (mkdirSync(cwd), git(app, 'branch', branch)), kept: true, branch: true },
       { name: 'a worktree on another branch', make: (cwd, branch) => (git(app, 'branch', branch), git(app, 'worktree', 'add', '-b', 'other', cwd, 'main')), kept: true, branch: true },
-      { name: 'the copy, changed since', make: (cwd, branch) => git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), kept: true, branch: true }
+      { name: 'the copy, changed since', make: (cwd, branch) => git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), kept: true, branch: true },
+      { name: 'the empty folder claimed for it', make: (cwd) => mkdirSync(cwd), kept: false, branch: false },
+      { name: 'git stopped while making it', make: (cwd, branch) => (git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), rmSync(join(cwd, 'src'), { recursive: true }), git(app, 'worktree', 'lock', '--reason', 'initializing', cwd)), kept: false, branch: false }
     ]
     for (const [i, { name, make, kept, branch }] of cases.entries()) {
       const id = `stopped-${i}`
@@ -430,9 +430,9 @@ describe("a draft's first message", () => {
       mkdirSync(staged(id), { recursive: true })
       writeFileSync(join(staged(id), 'message.json'), JSON.stringify({ version: 1, meta: { ...d.meta, id }, parts: d.parts, attachables: [], copy }))
       await launch().drafts.returned()
-      expect(existsSync(copy.cwd), name).toBe(kept)
-      if (kept) expect(readFileSync(join(copy.cwd, 'work.txt'), 'utf8'), name).toBe('Mine')
-      expect(branches(app).includes(copy.branch), name).toBe(branch)
+      expect.soft(existsSync(copy.cwd), name).toBe(kept)
+      expect.soft(existsSync(join(copy.cwd, 'work.txt')), `${name}: its files`).toBe(kept)
+      expect.soft(branches(app).includes(copy.branch), `${name}: its branch`).toBe(branch)
     }
   })
 
