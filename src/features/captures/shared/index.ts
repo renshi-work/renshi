@@ -1,9 +1,9 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import type { Annotation, ElementPick, FullPageCapture, Recording, Screenshot, ScreenshotFrame, ScreenshotSave } from './types'
+import type { Annotation, ElementPick, FullPageCapture, Recording, RecordingPointer, Screenshot, ScreenshotFrame, ScreenshotSave } from './types'
 
 export type * from './types'
-export { annotationSharedKind, captureTitle, isCapture, recordingSharedKind, screenshotSharedKind } from './kind'
+export { annotationSharedKind, captureTitle, isCapture, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
 
 /**
  * A recording's video at stop: `ext` (mp4 or webm) of the chunks the renderer streamed with `recordingChunk`, or, from
@@ -46,6 +46,8 @@ export interface CapturesCalls {
 export interface CapturesEvents {
   /** A screencast frame of a recording in progress, for the renderer's video encoder. */
   frame: { browserId: BrowserId; jpeg: Uint8Array }
+  /** The mouse pointer moved over (or left) a recording's page: the encoder draws it on the video. */
+  pointer: { browserId: BrowserId; at: RecordingPointer }
 }
 
 export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('captures', {
@@ -63,5 +65,5 @@ export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('c
     recordingChunk: 'invoke',
     stopRecording: 'invoke'
   },
-  events: { frame: true }
+  events: { frame: true, pointer: true }
 })

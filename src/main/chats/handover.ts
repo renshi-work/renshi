@@ -20,11 +20,21 @@ function callTarget(input: unknown): string {
 
 /** The conversation up to the branch point as Markdown: each message, the agent's words, its calls one line each. */
 export function handoverMarkdown(items: TranscriptItem[], fromName: string): string {
-  const out = [
+  const head = [
     `# Earlier conversation: "${fromName}"`,
     '',
     `This chat was branched from the chat "${fromName}". Below is what was said there up to the branch point, oldest first. Tool calls are listed by what they did; their output is not kept.`
   ]
+  return `${[...head, ...conversationLines(items, { user: 'The user', agent: 'You' })].join('\n')}\n`
+}
+
+/**
+ * A transcript as Markdown lines, oldest first: each message under a heading (`names`), the agent's words, its calls
+ * one line each (what they did, never their output), notices quoted, a stopped turn said. The hand-over and Send
+ * feedback's "This chat" (features/feedback) both write it.
+ */
+export function conversationLines(items: TranscriptItem[], names: { user: string; agent: string }): string[] {
+  const out: string[] = []
   let calls: string[] = []
   const flush = () => {
     if (calls.length) out.push('', ...calls)
@@ -35,14 +45,14 @@ export function handoverMarkdown(items: TranscriptItem[], fromName: string): str
       case 'user': {
         flush()
         const attached = (item.artifacts ?? []).map(attachableTitle)
-        out.push('', '## The user', '', item.text || '(attachments only)')
+        out.push('', `## ${names.user}`, '', item.text || '(attachments only)')
         if (attached.length) out.push('', `Attached: ${attached.join(', ')}`)
         break
       }
       case 'assistant':
         if (!item.text.trim()) break
         flush()
-        out.push('', '## You', '', item.text.trim())
+        out.push('', `## ${names.agent}`, '', item.text.trim())
         break
       case 'tool':
         // A subagent's own calls are left out: its row is the call that started it.
@@ -60,5 +70,5 @@ export function handoverMarkdown(items: TranscriptItem[], fromName: string): str
     }
   }
   flush()
-  return `${out.join('\n')}\n`
+  return out
 }

@@ -225,15 +225,6 @@ export function useJustAdded(viewId: string): boolean {
     () => justAdded === viewId
   )
 }
-/** The attribute a view's row or tab carries, so the dialog can tell whether its place is on screen. */
-export const viewRowAttribute = (viewId: string) => ({ 'data-app-view': viewId })
-/** Whether a view's row or tab is on screen now (not in a collapsed sidebar or workspace). */
-export function viewRowOnScreen(viewId: string): boolean {
-  return [...document.querySelectorAll(`[data-app-view="${CSS.escape(viewId)}"]`)].some((el) => {
-    const rect = el.getBoundingClientRect()
-    return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < window.innerWidth && el.checkVisibility()
-  })
-}
 
 // ---- views across installations ----
 

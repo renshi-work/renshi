@@ -11,6 +11,8 @@ import {
   EllipsisIcon,
   BookmarkIcon,
   HistoryIcon,
+  Maximize2Icon,
+  Minimize2Icon,
   MessageSquarePlusIcon,
   MousePointerClickIcon,
   PrinterIcon,
@@ -59,11 +61,14 @@ import { applySettings, useSettings } from '@/hooks/use-settings'
 import { bookmarkFor } from './browser-history'
 import { severalChats, useChatTargets } from '@/chat/chat-targets'
 import { errorMessage } from '@/lib/errors'
-import { AnnotationDialog, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import { AnnotationDialog, RecordingSavedRow, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import { markArrived } from '@/chat/composer/arrivals'
+import { clearRecordingNotice, noteRecording, noticeChat, settleRecordingNotice, useRecordingNotice } from './recording-notice'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
 import { browsersClient } from './client'
+import { escapeLeavesFullScreen } from './strip'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
@@ -143,7 +148,14 @@ export function BrowserPanel({
   historyRequested = false,
   onHistoryRequestHandled,
   bookmarkRequested = false,
-  onBookmarkRequestHandled
+  onBookmarkRequestHandled,
+  chatsAttached = [],
+  onViewCapture,
+  fullScreen = false,
+  onToggleFullScreen,
+  fullScreenDot,
+  fullScreenDotLabel,
+  banner
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -181,6 +193,19 @@ export function BrowserPanel({
   /** Bookmarking the page was asked for (⌘D, the palette). */
   bookmarkRequested?: boolean
   onBookmarkRequestHandled?: () => void
+  /** What each chat's next message holds: the row after Stop shows while its recording waits in one. */
+  chatsAttached?: readonly { id: ChatId; attached: readonly string[] }[]
+  /** Shows a capture in the Captures tab (the row's View in Captures). */
+  onViewCapture?: (id: string) => void
+  /** The browser fills the window (core's `workspace/full-screen.ts`): its tab strip is the window's top bar. */
+  fullScreen?: boolean
+  /** Enters or leaves full screen (the strip's end button). */
+  onToggleFullScreen?: () => void
+  /** In full screen, the chat's dot on the exit button (core's), and what it says. */
+  fullScreenDot?: ReactNode
+  fullScreenDotLabel?: string
+  /** A row right under the toolbar (core's: in full screen, a chat waiting on the user). */
+  banner?: ReactNode
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -225,6 +250,11 @@ export function BrowserPanel({
       if (recording) {
         // The next step is describing what was recorded: the chip is waiting in the composer.
         const saved = await stopRecording(browserId, target)
+        // The row under the toolbar says where it went, and its chip is ringed as it lands in the message box.
+        if (saved) {
+          noteRecording(browserId, saved)
+          markArrived(saved.id)
+        }
         // By default it goes where main put it: the chat it was started for, or the one on screen once that one closed.
         delivered(saved, target === undefined ? (saved?.capturedIn ?? chatId) : target)
       } else await startRecording(sessionId, browserId, chatId)
@@ -234,6 +264,13 @@ export function BrowserPanel({
       setRecordBusy(false)
     }
   }
+
+  // After Stop, the row saying where the recording went: while it waits in a chat's message box, until dismissed,
+  // viewed, or another recording, pick or screenshot starts here.
+  const notice = useRecordingNotice(browserId)
+  const noticeIn = notice ? noticeChat(notice.recording.id, chatsAttached) : null
+  useEffect(() => settleRecordingNotice(browserId, noticeIn), [browserId, noticeIn])
+  const noticeTo = noticeIn && severalChats(targets) ? (targets.chats.find((c) => c.id === noticeIn) ?? null) : null
 
   // Commenting: the user picks an element in the page, then writes what should change.
   const picking = !!state?.picking
@@ -269,6 +306,11 @@ export function BrowserPanel({
   const shot = capture?.browserId === browserId ? capture.frame : null
   const [shotBusy, setShotBusy] = useState(false)
   const canShoot = hasPage && !recording && !picking && !shotBusy
+  // A recording, a pick or a screenshot starting here ends the row after Stop.
+  const toolStarted = !!recording || picking || !!shot || shotBusy
+  useEffect(() => {
+    if (toolStarted) clearRecordingNotice(browserId)
+  }, [toolStarted, browserId])
   const freeze = () =>
     capturesClient.startScreenshot(browserId).then(
       (frame) => setCapture({ browserId, frame }),
@@ -476,6 +518,24 @@ export function BrowserPanel({
   }, [findRequested])
   useEffect(() => focusFindField(), [findShown, focusFindField])
 
+  // Esc leaves full screen while nothing else wants it (`escapeLeavesFullScreen`); in the page the page keeps it.
+  const escapeLeaves = useRef<(e: KeyboardEvent) => boolean>(() => false)
+  useEffect(() => {
+    escapeLeaves.current = (e) => {
+      const target = e.target instanceof HTMLElement ? e.target : null
+      const textField = !!target && (target.isContentEditable || !!target.closest('input, textarea, select'))
+      return escapeLeavesFullScreen({ defaultPrevented: e.defaultPrevented, overlay: overlayOpen, textField, picking, shot: !!shot, history: historyOpen })
+    }
+  })
+  useEffect(() => {
+    if (!fullScreen || !onToggleFullScreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.repeat && escapeLeaves.current(e)) onToggleFullScreen()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullScreen, onToggleFullScreen])
+
   const errorRow = error && (
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">
       <CircleAlertIcon className="size-3.5 shrink-0" />
@@ -506,6 +566,10 @@ export function BrowserPanel({
           onSelect={(tabId) => report(browsersClient.selectTab(browserId, tabId), 'Could not switch tabs')}
           onClose={(tabId) => report(browsersClient.closeTab(browserId, tabId), 'Could not close the tab')}
           onNew={() => void newTab()}
+          fullScreen={fullScreen}
+          onToggleFullScreen={onToggleFullScreen}
+          dot={fullScreenDot}
+          dotLabel={fullScreenDotLabel}
         />
       </div>
       {/* The screenshot editor lies over the toolbar and the page while the native view is hidden. */}
@@ -513,13 +577,13 @@ export function BrowserPanel({
         {/* Toolbar: history · address · page tools. Everything below it is covered by the native page view. */}
         <div ref={toolbar} className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
           <div className="flex items-center">
-            <ToolbarButton tooltip="Back" aria-label="Back" disabled={!state?.canGoBack} onClick={() => report(browsersClient.back(browserId), 'Could not go back')}>
+            <ToolbarButton aria-label="Back" disabled={!state?.canGoBack} onClick={() => report(browsersClient.back(browserId), 'Could not go back')}>
               <ChevronLeftIcon />
             </ToolbarButton>
-            <ToolbarButton tooltip="Forward" aria-label="Forward" disabled={!state?.canGoForward} onClick={() => report(browsersClient.forward(browserId), 'Could not go forward')}>
+            <ToolbarButton aria-label="Forward" disabled={!state?.canGoForward} onClick={() => report(browsersClient.forward(browserId), 'Could not go forward')}>
               <ChevronRightIcon />
             </ToolbarButton>
-            <ToolbarButton tooltip="Reload" aria-label="Reload" disabled={!hasPage} onClick={() => report(browsersClient.reload(browserId), 'Could not reload the page')}>
+            <ToolbarButton aria-label="Reload" disabled={!hasPage} onClick={() => report(browsersClient.reload(browserId), 'Could not reload the page')}>
               <RotateCwIcon />
             </ToolbarButton>
           </div>
@@ -723,6 +787,13 @@ export function BrowserPanel({
                     Print…
                     <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.printPage.keys)}</DropdownMenuShortcut>
                   </DropdownMenuItem>
+                  {onToggleFullScreen && (
+                    <DropdownMenuItem onSelect={onToggleFullScreen}>
+                      {fullScreen ? <Minimize2Icon /> : <Maximize2Icon />}
+                      {fullScreen ? 'Exit full screen' : 'Full screen'}
+                      <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.browserFullScreen.keys)}</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   {menu}
                 </DropdownMenuContent>
@@ -731,6 +802,7 @@ export function BrowserPanel({
           </div>
         </div>
 
+        {banner}
         {barShown && (
           <BrowserBookmarksBar
             owner={bookmarkOwner}
@@ -762,6 +834,18 @@ export function BrowserPanel({
               Cancel
             </Button>
           </div>
+        )}
+        {notice && noticeIn && !shot && (
+          <RecordingSavedRow
+            recording={notice.recording}
+            chat={noticeTo}
+            compact={compact}
+            onView={() => {
+              onViewCapture?.(notice.recording.id)
+              clearRecordingNotice(browserId)
+            }}
+            onDismiss={() => clearRecordingNotice(browserId)}
+          />
         )}
         {!shot && errorRow}
 

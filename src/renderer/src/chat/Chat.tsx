@@ -54,6 +54,7 @@ import { agentArtifactsClient, isPending } from '../../../features/agent-artifac
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
+import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
 import {
   attachableKindLabel,
@@ -156,6 +157,7 @@ function ChatView({
   turnCommand = null,
   hidden = false,
   focusKey = 0,
+  askFocusKey = 0,
   launcherGap = null,
   banner,
   onOpenInApp,
@@ -185,6 +187,8 @@ function ChatView({
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
   focusKey?: number
+  /** Bumped to give its question or approval the keyboard (Review from the browser's full screen). */
+  askFocusKey?: number
   /** The workspace's launcher over a narrow pane: the transcript leaves it 48 px on the right (its rail), or 192 (its list). */
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
@@ -660,6 +664,7 @@ function ChatView({
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
       await chatsClient.send(chat.id, parts)
+      recordMessageSent()
     } catch (err) {
       setError(errorMessage(err))
       resetDraft(editor, doc)
@@ -774,6 +779,7 @@ function ChatView({
             onRespond={ask}
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
+            focusKey={askFocusKey}
           />
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">

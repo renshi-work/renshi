@@ -7,7 +7,7 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
   placed in the sidebar as its app's logo, each named in a tooltip after 0.1 s; it wraps, no overflow menu; drag or ⌥← ⌥→ reorders), then one line: the
   search field, `ProjectChip` and New session. Under it the cards where it is the user's turn, then Working and
   Settled at the bottom of the list area (each remembered open or closed in `PREFS`; Settled closed by default, 20
-  cards at a time), then `SidebarFooterBar` (the Connect notice, Settings alone, the update button). An empty list
+  cards at a time), then `SidebarFooterBar` (the Connect notice, Settings, Feedback when the build can send it, the update button). An empty list
   shows `ListEmpty`: no project yet, no session in the project, all settled, no search result.
 - The groups and their order are `sidebarSessions` (`lib/sessions.ts`): waiting sessions pinned on top, then by
   `activityAt`, which does not move while an agent writes. ⌘1–9 and previous / next follow `orderedSessions` (the

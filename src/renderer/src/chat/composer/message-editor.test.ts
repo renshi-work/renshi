@@ -10,6 +10,8 @@ import {
   AttachmentNode,
   PILL_CHAR,
   docToParts,
+  trimMessageParts,
+  bubbleParts,
   foldPastedText,
   hasText,
   jsonPillIds,
@@ -68,8 +70,33 @@ describe('the message as parts (chats:send) and back (a queued message edited)',
 
   it('leaves out pending pills (an upload still copying) and empty text', () => {
     const doc = node({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'see ' }, { type: ATTACHMENT_NODE, attrs: { id: null, pending: 'k1', title: 'big.mov' } }] }] }).toJSON()
-    expect(docToParts(doc)).toEqual([{ text: 'see ' }])
+    expect(docToParts(doc)).toEqual([{ text: 'see' }])
     expect(docToParts(textDoc(''))).toEqual([])
+  })
+
+  it('drops the blank lines at the start and end of a message, not those inside nor indentation', () => {
+    const pillThenEmpty = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: ATTACHMENT_NODE, attrs: { id: 'a', pending: null, title: 'x' } }] }, { type: 'paragraph' }] }
+    expect(docToParts(pillThenEmpty)).toEqual([{ artifactId: 'a' }])
+    expect(docToParts(textDoc('\n\nhello\n\n'))).toEqual([{ text: 'hello' }])
+    expect(docToParts(textDoc('a\n\nb'))).toEqual([{ text: 'a\n\nb' }])
+    expect(docToParts(textDoc('\n  indented'))).toEqual([{ text: '  indented' }])
+    expect(docToParts(partsToDoc([{ text: 'look ' }, { artifactId: 'a' }, { text: ' here' }], title))).toEqual([{ text: 'look ' }, { artifactId: 'a' }, { text: ' here' }])
+  })
+
+  it('trims a message saved with its trailing empty line', () => {
+    expect(trimMessageParts([{ artifactId: 'a' }, { text: '\n' }])).toEqual([{ artifactId: 'a' }])
+    expect(trimMessageParts([{ text: '\n \n' }, { artifactId: 'a' }, { text: ' and\n\n' }])).toEqual([{ artifactId: 'a' }, { text: ' and' }])
+    expect(trimMessageParts([])).toEqual([])
+  })
+
+  it('leaves the pills that have a card out of a bubble without words', () => {
+    const a = { artifactId: 'a' }
+    const b = { artifactId: 'b' }
+    const carded = new Set(['a'])
+    expect(bubbleParts([a, { text: '\n' }], carded)).toEqual([])
+    expect(bubbleParts([a, { text: ' ' }, b], carded)).toEqual([b])
+    expect(bubbleParts([b], carded)).toEqual([b])
+    expect(bubbleParts([{ text: 'see ' }, a], carded)).toEqual([{ text: 'see ' }, a])
   })
 
   it('an empty draft is one empty paragraph', () => {

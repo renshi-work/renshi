@@ -1,5 +1,6 @@
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ChatId } from '../../../shared/core/ids'
+import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
 import type { Finding, FindingCounts } from '../shared'
 
 /**
@@ -11,7 +12,7 @@ export interface FindingsSessionMeta {
   title: string
   project: string
   environment?: { name: string }
-  worktree?: { branch: string; base: string }
+  worktree?: Worktree
   startUrl?: string
   counts?: FindingCounts
   chats: Array<{ id: ChatId; provider: ProviderId; counts?: FindingCounts }>
@@ -64,7 +65,7 @@ export function renderReport(
     `- Date: ${new Date().toLocaleString()}`,
     `- Project: \`${meta.project}\``,
     ...(meta.environment ? [`- Environment: ${meta.environment.name}`] : []),
-    ...(meta.worktree ? [`- Branch: \`${meta.worktree.branch}\` (from ${meta.worktree.base})`] : []),
+    ...(meta.worktree ? [`- Branch: \`${worktreeBranch(meta.worktree)}\` (from ${meta.worktree.base})`] : []),
     ...(meta.startUrl ? [`- Target: ${meta.startUrl}`] : []),
     `- Agent: ${[...new Set(meta.chats.map((c) => agentName(c.provider)))].join(', ')}`,
     '',

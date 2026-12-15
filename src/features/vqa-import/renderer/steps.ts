@@ -2,6 +2,8 @@ import { keysCount, type BringOverResult, type FirstLaunch, type LeftKey } from 
 
 /** The title every step has unless it reports a bring-over. */
 export const RENAMED = 'vQA is now Renshi'
+/** macOS, before the bring-over: what the keys are (any kind, never counted or named) and why copy them. */
+export const COPY_KEYS = 'Copy the API keys and secrets you saved in vQA so Renshi keeps working just like vQA did.'
 
 /**
  * The first-launch screen's states: bring the keys over (macOS), the macOS prompt, its results,
@@ -25,11 +27,11 @@ export function firstStep(launch: FirstLaunch): Step {
   return { kind: 'old-app', title: RENAMED, then: null }
 }
 
-/** What "Bring over" came to: every key (straight on to the old app under that title, when it is there), some, or none. */
+/** What "Copy to Renshi" came to: every key (straight on to the old app under that title, when it is there), some, or none. */
 export function afterBringOver(result: BringOverResult, launch: FirstLaunch): Step {
   if (result.outcome === 'failed') return { kind: 'failed', left: result.left }
   if (result.outcome === 'partial') return { kind: 'partial', brought: result.brought, left: result.left }
-  return launch.oldApp ? { kind: 'old-app', title: `${keysCount(result.brought)} brought over`, then: null } : { kind: 'brought', brought: result.brought }
+  return launch.oldApp ? { kind: 'old-app', title: `${keysCount(result.brought)} copied`, then: null } : { kind: 'brought', brought: result.brought }
 }
 
 /** Leaving a step without removing anything: the old app's question comes last when vQA is still installed. */

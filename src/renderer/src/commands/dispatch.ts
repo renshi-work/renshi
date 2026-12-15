@@ -2,6 +2,7 @@ import type { AppCommand } from '../../../shared/core/commands'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { SessionMeta, SessionStatus } from '../../../shared/core/sessions'
 import type { FindCommand } from '../../../features/find/shared'
+import type { FeedbackEntry } from '../../../shared/core/feedback'
 import type { browsersClient } from '../../../features/browsers/renderer'
 import type { openInClient } from '../../../features/open-in/renderer'
 import type { chatsClient, settingsClient, systemClient } from '@/lib/clients'
@@ -76,6 +77,8 @@ export interface CommandPorts {
   cloneRepo(): void
   sessionAction(action: SessionAction, session: SessionMeta): void
   exportReport(sessionId: string): void
+  /** Send feedback, opened from `entry` (a capture of the window first), about `error` if given. */
+  openFeedback(entry: FeedbackEntry, error?: string): void
   setTheme(theme: 'light' | 'dark'): void
   refreshAgents(): void
   /** features/find: the find host on screen, and the find row's claim on Undo / Redo (`forwardToFind`). */
@@ -119,8 +122,8 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
   // field are its options).
   if (menu && isChatCommand(command)) return p.post({ kind: 'chat', command })
   if (menu && isWorkspaceCommand(command)) return p.post({ kind: 'command', command })
-  // The setup gate holds the menu's other commands but Settings (the palette is not gated).
-  if (menu && p.gated && command.type !== 'settings') return
+  // The setup gate holds the menu's other commands but Settings and Send feedback (the palette is not gated).
+  if (menu && p.gated && command.type !== 'settings' && command.type !== 'send-feedback') return
   switch (command.type) {
     // The browser on screen, else the document on screen, else Settings' search (features/find).
     case 'find':
@@ -139,6 +142,8 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.showSettings(command.page)
     case 'export-report':
       return void (p.activeId && p.exportReport(p.activeId))
+    case 'send-feedback':
+      return p.openFeedback(command.entry, command.error)
     case 'open-in':
       return void (p.activeId && p.clients.openIn.open(p.activeId, command.appId))
     // The menu stops a running chat only; the palette (which lists it while the session runs) asks the chat whatever.
@@ -180,6 +185,7 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'print-page':
     case 'browser-history':
     case 'bookmark-page':
+    case 'browser-full-screen':
       return p.post({ kind: command.type })
     // The palette's tab and layout requests (no find-field check, unlike the menu's ⌥⌘L).
     case 'show-workspace-tab':

@@ -36,7 +36,8 @@ function accelerator(keys: string): string {
 export function installMenu(
   send: (command: AppCommand) => void,
   zoom: (direction: ZoomDirection) => void,
-  history: (action: 'undo' | 'redo') => void
+  history: (action: 'undo' | 'redo') => void,
+  options: { feedback: boolean } = { feedback: false }
 ) {
   const item = (
     shortcut: { label: string; keys: string; command: AppCommand },
@@ -176,6 +177,7 @@ export function installMenu(
         item(SHORTCUTS.takeScreenshot, 'Take Screenshot', BROWSER_ITEM.screenshot),
         item(SHORTCUTS.toggleRecording, 'Start or Stop Recording', BROWSER_ITEM.record),
         item(SHORTCUTS.toggleDevtools, 'Toggle DevTools', BROWSER_ITEM.devtools),
+        { ...item(SHORTCUTS.browserFullScreen, 'Full Screen', PAGE_ITEM.fullScreen), type: 'checkbox', checked: false },
         item(SHORTCUTS.showBrowser, 'Show Browser', BROWSER_ITEM.show)
       ]
     },
@@ -216,7 +218,21 @@ export function installMenu(
     },
     // Elsewhere the window menu is Minimize and Close, and its Close would take Ctrl+W from
     // the browser tab; the title bar's own buttons do both.
-    ...(isMac ? [{ role: 'windowMenu' as const }] : [])
+    ...(isMac ? [{ role: 'windowMenu' as const }] : []),
+    // Send feedback (features/feedback). The bar is hidden off macOS: the sidebar's Feedback button and the palette
+    // reach the same dialog there.
+    ...(options.feedback
+      ? [
+          {
+            label: 'Help',
+            role: 'help' as const,
+            submenu: [
+              item(SHORTCUTS.reportBug, 'Report a Bug…'),
+              { label: 'Send Feedback…', click: () => send({ type: 'send-feedback', entry: 'menu-feedback' }) }
+            ]
+          }
+        ]
+      : [])
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -240,7 +256,8 @@ const PAGE_ITEM = {
   print: 'print-page',
   location: 'focus-address',
   history: 'browser-history',
-  bookmark: 'bookmark-page'
+  bookmark: 'bookmark-page',
+  fullScreen: 'browser-full-screen'
 } as const
 const PAGE_ITEMS: string[] = Object.values(PAGE_ITEM)
 /** Find: enabled while a browser, a document or Settings is on screen; elsewhere ⌘F, ⌘G… are the focused field's. */
@@ -261,7 +278,7 @@ const REOPEN_ITEM = 'reopen-chat'
 /** Items updateMenu hides: their shortcuts must not fire while hidden. */
 const HIDEABLE_ITEMS = [...BROWSER_ITEMS, ...PAGE_ITEMS, REPORT_ITEM]
 
-type MenuState = { browser: boolean; page: boolean; find: boolean; report: boolean; reopen: boolean }
+type MenuState = { browser: boolean; page: boolean; find: boolean; report: boolean; reopen: boolean; fullScreen: boolean }
 let shown: ({ menu: Menu } & MenuState) | null = null
 
 /**
@@ -281,7 +298,8 @@ export function updateMenu(state: MenuState) {
     shown.page === state.page &&
     shown.find === state.find &&
     shown.report === state.report &&
-    shown.reopen === state.reopen
+    shown.reopen === state.reopen &&
+    shown.fullScreen === state.fullScreen
   )
     return
   shown = { menu, ...state }
@@ -308,4 +326,6 @@ export function updateMenu(state: MenuState) {
   }
   const reopen = menu.getMenuItemById(REOPEN_ITEM)
   if (reopen) reopen.enabled = state.reopen
+  const fullScreen = menu.getMenuItemById(PAGE_ITEM.fullScreen)
+  if (fullScreen) fullScreen.checked = state.fullScreen
 }

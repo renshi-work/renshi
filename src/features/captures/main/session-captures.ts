@@ -8,6 +8,7 @@ import type {
   FullPageCapture,
   PageContext,
   Recording,
+  RecordingPointer,
   RecordingVideo,
   Screenshot,
   ScreenshotFrame,
@@ -60,6 +61,8 @@ export interface CapturesHost {
   images: PngCodec
   /** A screencast frame of a recording in progress (the renderer encodes the video). */
   frame(browserId: BrowserId, jpeg: Buffer): void
+  /** Where the mouse pointer is on a recording's frames (null: off the page), drawn on the video. */
+  pointer(browserId: BrowserId, at: RecordingPointer): void
 }
 
 /** One browser's capture in progress. */
@@ -252,7 +255,8 @@ export class SessionCaptures {
     try {
       await browser.current().startRecording(
         (i, at) => this.host.attachables.folder('recording', i, at),
-        (jpeg) => this.host.frame(id, jpeg)
+        (jpeg) => this.host.frame(id, jpeg),
+        (at) => this.host.pointer(id, at)
       )
     } catch (err) {
       delete state.recordingFor
