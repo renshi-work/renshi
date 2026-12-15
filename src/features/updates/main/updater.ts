@@ -48,7 +48,7 @@ export interface UpdaterHost {
   /** Every change of state, for the renderer (the `updates` contract's `changed`). */
   changed(update: UpdateState): void
   track(event: string, properties?: Record<string, string | undefined>): void
-  /** Sends telemetry and traces still queued, before the app quits to install. */
+  /** Sends telemetry still queued, before the app quits to install. */
   flush(): Promise<unknown>
   /** Timers (the global ones in the app). */
   setTimeout(fn: () => void, ms: number): unknown

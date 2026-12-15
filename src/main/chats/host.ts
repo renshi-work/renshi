@@ -107,7 +107,7 @@ export interface ChatAgentHost {
 
 /**
  * Everything a `Chat` reaches outside itself, grouped by kind of dependency. The session builds the real one
- * (`sessions/chat-host.ts`); `test-host.ts` gives a fake. Settings, telemetry and tracing, the briefing and context builders and `getProject` are module reads on purpose (chats/CLAUDE.md).
+ * (`sessions/chat-host.ts`); `test-host.ts` gives a fake. Settings, telemetry, the briefing and context builders and `getProject` are module reads on purpose (chats/CLAUDE.md).
  * A new member goes in one of the groups.
  */
 export interface ChatHost {

@@ -35,7 +35,7 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
   (0700 / 0600) for that process only (removed when it ends; a dead pid's swept at launch), the helper prints it
   (`printFileCommand`: `cat`, cmd's `type` on Windows). A deliberate read stays possible (Claude asks).
 - Accepted: Bedrock's and Foundry's keys stay in Claude Code's env (no helper takes a bearer key; only a local auth
-  proxy would). Traces redact them (core telemetry).
+  proxy would).
 
 ## Copilot
 
