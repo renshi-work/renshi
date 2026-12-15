@@ -27,16 +27,19 @@ describe('which changes the tab shows', () => {
     expect(shownView('uncommitted', 0, changes())).toBe('all')
     expect(shownView(commitView('c1'), 2, changes())).toBe('commit:c1')
     expect(shownView(commitView('c1'), 2, undefined)).toBe('commit:c1')
-    // Amended or rebased away.
-    expect(shownView(commitView('c0'), 2, changes())).toBe('uncommitted')
+    // No longer listed (pushed, in the project folder): its files can still be read.
+    expect(shownView(commitView('c1'), 0, changes({ files: [], commits: [] }))).toBe('commit:c1')
+    expect(shownView(commitView('c0'), 2, changes(), true)).toBe('uncommitted')
+    // One still listed shows why it cannot be read.
+    expect(shownView(commitView('c1'), 2, changes(), true)).toBe('commit:c1')
   })
 
   it('gives the whole tab to "No changes yet" only where no other target could show some', () => {
     const none = changes({ files: [], commits: [] })
-    const copy = { projectFolder: false }
+    const copy = { startKnown: true }
     expect(nothingChanged(0, none, copy)).toBe(true)
-    expect(nothingChanged(0, none, { projectFolder: true })).toBe(false)
-    expect(nothingChanged(0, none, { projectFolder: false, targetBranch: 'origin/fix' })).toBe(false)
+    expect(nothingChanged(0, none, { startKnown: false })).toBe(false)
+    expect(nothingChanged(0, none, { startKnown: true, targetBranch: 'origin/fix' })).toBe(false)
     expect(nothingChanged(1, none, copy)).toBe(false)
     expect(nothingChanged(0, undefined, copy)).toBe(false)
     expect(nothingChanged(0, changes({ files: [] }), copy)).toBe(false)

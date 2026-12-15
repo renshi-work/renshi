@@ -32,6 +32,7 @@ export function ChangesPanel({
   onSelect,
   commitFocus,
   projectFolder,
+  startKnown,
   onChanged
 }: {
   sessionId: string
@@ -44,6 +45,8 @@ export function ChangesPanel({
   commitFocus: number
   /** Works in the project folder (not a separate copy): the commit button names the branch. */
   projectFolder: boolean
+  /** The branch's start is on record: nothing since then means nothing changed. */
+  startKnown: boolean
   onChanged: () => void
 }) {
   // Files left out of the next commit; new files are included by default.
@@ -52,15 +55,15 @@ export function ChangesPanel({
   const uncommitted = status?.files ?? []
   const changes = useBranchChanges(sessionId, status, targetBranch)
   const picked = usePickedView(sessionId)
-  const view = shownView(picked, uncommitted.length, changes)
+  const commitFiles = useCommitFiles(sessionId, picked ? viewCommit(picked.view) : null)
+  const view = shownView(picked?.view, uncommitted.length, changes, !!commitFiles.error)
   const commit = viewCommit(view)
-  const commitFiles = useCommitFiles(sessionId, commit)
   const list: { files?: GitFile[]; error?: string } = commit ? commitFiles : view === 'all' ? (changes ?? {}) : { files: uncommitted }
   const files = list.files ?? []
   const current = files.find((f) => f.path === selected) ?? firstFile(files, layout === 'folders')
 
   // A picked view with nothing left to show is forgotten: it does not come back on its own later.
-  const spent = picked !== undefined && picked !== view
+  const spent = picked !== undefined && picked.view !== view
   useEffect(() => {
     if (spent) pickView(sessionId, undefined)
   }, [spent, sessionId])
@@ -93,7 +96,7 @@ export function ChangesPanel({
     )
   }
 
-  if (nothingChanged(uncommitted.length, changes, { projectFolder, targetBranch })) {
+  if (!commit && nothingChanged(uncommitted.length, changes, { startKnown, targetBranch })) {
     return (
       <Empty>
         <EmptyHeader>
@@ -118,7 +121,7 @@ export function ChangesPanel({
       return next
     })
   const committing = view === 'uncommitted'
-  const title = committing ? 'Uncommitted' : commit ? changes?.commits.find((c) => c.sha === commit)?.subject : 'All changes'
+  const title = committing ? 'Uncommitted' : commit ? picked?.subject : 'All changes'
   const range: DiffRange | undefined = commit ? { commit } : view === 'all' && changes?.from ? { from: changes.from } : undefined
 
   return (

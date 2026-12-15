@@ -58,7 +58,8 @@ const isCommit = (cwd: string, ref: string) =>
  * still names one deleted since), else the repository's default. Unset when that is only the branch itself (no remote).
  */
 async function startOf(cwd: string, base: string | undefined, { branch, upstream }: { branch: string | null; upstream?: string }): Promise<string | undefined> {
-  if (base) return base
+  // A copy made from a detached HEAD before its commit was kept: HEAD here is the copy's own last commit.
+  if (base && base !== 'HEAD') return base
   if (upstream && (await isCommit(cwd, upstream))) return upstream
   const fallback = await defaultBase(cwd)
   return fallback === 'HEAD' || fallback === branch ? undefined : fallback
@@ -66,7 +67,7 @@ async function startOf(cwd: string, base: string | undefined, { branch, upstream
 
 /**
  * Everything the branch changed since it left `target` (the user's choice; unset: where it started), committed or not,
- * and the branch's own commits, which do not depend on the target. A target git cannot compare with gives `error`.
+ * and the branch's commits: a separate copy's since its base, whatever the target; else since the target. A target git cannot compare with gives `error`.
  */
 export async function branchChanges(cwd: string, opts: { base?: string; target?: string }): Promise<BranchChanges> {
   const status = parseStatus(await git(cwd, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']))
@@ -74,9 +75,10 @@ export async function branchChanges(cwd: string, opts: { base?: string; target?:
   if (!status.head) return { files: sorted(status.files), commits: [] }
   const start = await startOf(cwd, opts.base, status)
   const target = opts.target ?? start
-  // The branch's start may be gone (a merged branch deleted): its commits are then counted from the target.
+  // Either may be gone (a merged branch deleted): the commits are then counted from the other.
   const [startExists, targetExists] = await Promise.all([start ? isCommit(cwd, start) : false, target ? isCommit(cwd, target) : false])
-  const since = startExists ? start : targetExists ? target : undefined
+  const ownBase = !!opts.base && start === opts.base
+  const since = startExists && (ownBase || !targetExists) ? start : targetExists ? target : undefined
   const commits = since ? await branchCommits(cwd, since) : []
   if (target && !targetExists) {
     return { target, files: [], commits, error: `Could not read the changes since ${target}: the branch is not in this repository any more.` }

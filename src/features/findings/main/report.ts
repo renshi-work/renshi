@@ -1,3 +1,4 @@
+import { refLabel } from '../../../shared/core/git-refs'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Finding, FindingCounts } from '../shared'
@@ -64,7 +65,7 @@ export function renderReport(
     `- Date: ${new Date().toLocaleString()}`,
     `- Project: \`${meta.project}\``,
     ...(meta.environment ? [`- Environment: ${meta.environment.name}`] : []),
-    ...(meta.worktree ? [`- Branch: \`${meta.worktree.branch}\` (from ${meta.worktree.base})`] : []),
+    ...(meta.worktree ? [`- Branch: \`${meta.worktree.branch}\` (from ${refLabel(meta.worktree.base)})`] : []),
     ...(meta.startUrl ? [`- Target: ${meta.startUrl}`] : []),
     `- Agent: ${[...new Set(meta.chats.map((c) => agentName(c.provider)))].join(', ')}`,
     '',

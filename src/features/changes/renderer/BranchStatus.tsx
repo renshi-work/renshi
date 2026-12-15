@@ -11,6 +11,7 @@ import {
   GitPullRequestArrowIcon,
   UploadIcon
 } from 'lucide-react'
+import { refLabel } from '../../../shared/core/git-refs'
 import type { ChatId } from '../../../shared/core/ids'
 import type { CiCheck, GitStatus, MergeMethod, PullRequestInfo } from '../shared'
 import { Button } from '@renshi/design/components/button'
@@ -167,7 +168,7 @@ export function BranchStatus({
         ) : null
       case 'resolve-conflicts': {
         if (!askAgent) return null
-        const base = pr?.baseRefName ?? status.base ?? 'the base branch'
+        const base = pr?.baseRefName ?? (status.base ? refLabel(status.base) : 'the base branch')
         return (
           <Button variant="outline" size="xs" disabled={busy || agentRunning} onClick={() => void ask(resolveConflictsPrompt(base))}>
             <BotIcon data-icon="inline-start" />

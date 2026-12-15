@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EllipsisVerticalIcon } from 'lucide-react'
+import { refLabel } from '../../../shared/core/git-refs'
 import type { BranchChanges } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@renshi/design/components/command'
@@ -18,7 +19,7 @@ import {
 import { Spinner } from '@renshi/design/components/spinner'
 import { errorMessage } from '@/lib/errors'
 import { report } from '@/lib/report'
-import { commitView, type ChangesView } from './changes-view'
+import { commitView, type ChangesView, type PickedView } from './changes-view'
 import { changesClient } from './client'
 import { commitAge, fileCount } from './lib'
 
@@ -36,11 +37,11 @@ export function ChangesMenu({
   uncommitted: number
   /** Undefined until first read. */
   changes: BranchChanges | undefined
-  onPick: (view: ChangesView) => void
+  onPick: (picked: PickedView) => void
 }) {
   const target = changes?.target
   const commits = changes?.commits ?? []
-  const all = changes && [!changes.error && fileCount(changes.files.length), target && `since ${target}`].filter(Boolean).join(' · ')
+  const all = changes && [!changes.error && fileCount(changes.files.length), target && `since ${refLabel(target)}`].filter(Boolean).join(' · ')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -51,7 +52,7 @@ export function ChangesMenu({
       <DropdownMenuContent align="end" className="max-h-80 w-64">
         <TargetBranch sessionId={sessionId} target={target} none={!!changes && !target} />
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup value={view} onValueChange={(v) => onPick(v as ChangesView)}>
+        <DropdownMenuRadioGroup value={view} onValueChange={(v) => onPick({ view: v as ChangesView, subject: commits.find((c) => commitView(c.sha) === v)?.subject })}>
           <ViewItem view="all" title="All changes" detail={all} />
           <ViewItem view="uncommitted" title="Uncommitted changes" detail={fileCount(uncommitted)} disabled={!uncommitted} />
           {commits.length > 0 && (
@@ -99,7 +100,7 @@ function TargetBranch({ sessionId, target, none }: { sessionId: string; target: 
     <DropdownMenuSub open={open} onOpenChange={setOpen}>
       <DropdownMenuSubTrigger ref={row}>
         <span className="shrink-0 text-muted-foreground">Target branch</span>
-        <span className="min-w-0 flex-1 truncate text-right">{none ? 'None' : target}</span>
+        <span className="min-w-0 flex-1 truncate text-right">{none ? 'None' : target && refLabel(target)}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-56 p-0">
         <BranchList sessionId={sessionId} target={target} onPick={pick} />

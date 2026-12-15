@@ -10,35 +10,43 @@ export const viewCommit = (view: ChangesView) => (view.startsWith('commit:') ? v
 
 /**
  * The view to show. One the user picked stays until it has nothing left to show; otherwise the uncommitted files while
- * there are some, else all the changes. `changes` is undefined until first read.
+ * there are some, else all the changes. `changes` is undefined until first read; `unreadable`: git could not read the
+ * picked commit's files.
  */
-export function shownView(picked: ChangesView | undefined, uncommitted: number, changes: BranchChanges | undefined): ChangesView {
-  if (picked && hasContent(picked, uncommitted, changes)) return picked
+export function shownView(picked: ChangesView | undefined, uncommitted: number, changes: BranchChanges | undefined, unreadable = false): ChangesView {
+  if (picked && hasContent(picked, uncommitted, changes, unreadable)) return picked
   return uncommitted ? 'uncommitted' : 'all'
 }
 
-function hasContent(view: ChangesView, uncommitted: number, changes: BranchChanges | undefined): boolean {
+function hasContent(view: ChangesView, uncommitted: number, changes: BranchChanges | undefined, unreadable: boolean): boolean {
   if (view === 'uncommitted') return uncommitted > 0
   if (!changes) return true
   if (view === 'all') return changes.files.length > 0 || !!changes.error
+  // One no longer listed (pushed, in the project folder) can still be read.
   const sha = viewCommit(view)
-  return changes.commits.some((c) => c.sha === sha)
+  return !unreadable || changes.commits.some((c) => c.sha === sha)
 }
 
 /**
- * Whether the whole tab says "No changes yet": a separate copy with no file and no commit. In the project folder, or
- * with a target the user chose, the list and its menu stay: another target may well have changes to show.
+ * Whether the whole tab says "No changes yet": a separate copy with no file and no commit. Where the branch's
+ * start is not known for sure (the project folder, an old copy of a detached HEAD), or with a target the user chose, the list and its menu stay: another target may well have changes to show.
  */
-export function nothingChanged(uncommitted: number, changes: BranchChanges | undefined, where: { projectFolder: boolean; targetBranch?: string }): boolean {
-  if (where.projectFolder || where.targetBranch) return false
+export function nothingChanged(uncommitted: number, changes: BranchChanges | undefined, where: { startKnown: boolean; targetBranch?: string }): boolean {
+  if (!where.startKnown || where.targetBranch) return false
   return !uncommitted && !!changes && !changes.error && !changes.files.length && !changes.commits.length
 }
 
+export interface PickedView {
+  view: ChangesView
+  /** A commit's subject, for when it is no longer among the branch's commits. */
+  subject?: string
+}
+
 /** What the user picked, by session, until Renshi quits. */
-const picks = createStore<Readonly<Record<string, ChangesView | undefined>>>({})
+const picks = createStore<Readonly<Record<string, PickedView | undefined>>>({})
 
 /** Shows a view of a session's changes; undefined: back to the one `shownView` chooses. */
-export const pickView = (sessionId: string, view: ChangesView | undefined) => picks.set((s) => (s[sessionId] === view ? s : { ...s, [sessionId]: view }))
+export const pickView = (sessionId: string, picked: PickedView | undefined) => picks.set((s) => (s[sessionId] === picked ? s : { ...s, [sessionId]: picked }))
 
 /** Back to the view the tab opens on: for what leads to the uncommitted files, or with none to the commits to push. */
 export const showLatestChanges = (sessionId: string) => pickView(sessionId, undefined)

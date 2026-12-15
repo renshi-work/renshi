@@ -5,13 +5,13 @@ import type { Worktree } from '../../shared/core/sessions'
 import {
   addWorktree,
   branchExists,
-  defaultBase,
   deleteBranch,
   fetchBase,
   githubUser,
   removeWorktree,
   renameBranch,
-  slugify
+  slugify,
+  worktreeBase
 } from '../platform/git'
 import { groupSpawn, killGroup, shellScript } from '../platform'
 import { workspacesDir } from './projects'
@@ -59,7 +59,7 @@ export async function createWorktree(
   title: string | undefined,
   baseBranch: string | undefined
 ): Promise<{ cwd: string; worktree: Worktree }> {
-  const base = await defaultBase(project.path, baseBranch)
+  const base = await worktreeBase(project.path, baseBranch)
   await fetchBase(project.path, base)
   const parent = join(workspacesDir(), project.name)
   mkdirSync(parent, { recursive: true })

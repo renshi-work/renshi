@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { branchChanges, commitFiles, compareBranches, parseBranches, parseNameStatus, rangeDiff } from './branch-changes'
 import { gitStatus } from './git'
+import { worktreeBase } from '../../../main/platform/git'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-changes-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -125,6 +126,32 @@ describe('what a session\'s branch changed', () => {
     expect(changes).toMatchObject({ target: 'origin/main', files: [{ path: 'a.ts' }], commits: [{ subject: 'A' }] })
     expect(changes.error).toBeUndefined()
     expect(await gitStatus(s.cwd, 'origin/main')).toMatchObject({ upstream: 'origin/fix', unpushed: 1 })
+  })
+
+  it('in the project folder, lists the pushed commits once a target is chosen', async () => {
+    const s = session('pushed')
+    s.write('a.ts', 'a\n')
+    s.commit('A')
+    run(s.cwd, 'push', '-q', '-u', 'origin', 'fix')
+    expect(await branchChanges(s.cwd, {})).toMatchObject({ target: 'origin/fix', files: [], commits: [] })
+    expect(await branchChanges(s.cwd, { target: 'origin/main' })).toMatchObject({ files: [{ path: 'a.ts' }], commits: [{ subject: 'A', pushed: true }] })
+  })
+
+  it('in a copy made from a detached HEAD, starts from the commit kept, and from nothing when only "HEAD" was', async () => {
+    const local = repository('detached')
+    local.write('a.ts', 'a\n')
+    const start = local.commit('A')
+    run(local.cwd, 'checkout', '-q', '--detach')
+    expect(await worktreeBase(local.cwd)).toBe(start)
+    expect(await worktreeBase(local.cwd, 'main')).toBe('main')
+    run(local.cwd, 'checkout', '-q', '-b', 'copy')
+    local.write('b.ts', 'b\n')
+    local.commit('B')
+    expect(await branchChanges(local.cwd, { base: start })).toMatchObject({ target: start, files: [{ path: 'b.ts' }], commits: [{ subject: 'B', pushed: false }] })
+    expect((await gitStatus(local.cwd, start))?.unpushed).toBe(1)
+    const old = await branchChanges(local.cwd, { base: 'HEAD' })
+    expect(old.target).toBeUndefined()
+    expect(await branchChanges(local.cwd, { base: 'HEAD', target: 'main' })).toMatchObject({ files: [{ path: 'b.ts' }], commits: [{ subject: 'B' }] })
   })
 
   it('works without a remote and without a commit', async () => {

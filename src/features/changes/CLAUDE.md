@@ -26,17 +26,18 @@ status under the message box (`BranchStatus`), and the git polling both read.
   and leaves every other file as it is.
 - What it lists (`ChangesView`, `changes-view.ts`): **Uncommitted**, **All changes** (since the branch left its target,
   committed or not, untracked files included) or one commit's files. `shownView` is the rule: the user's pick (kept per
-  session until Renshi quits) while it has something to show, else Uncommitted while there are files, else All changes.
+  session until Renshi quits) while it has something to show (a commit: while git can read it, listed or not), else Uncommitted while there are files, else All changes.
   What leads to the tab for the latest work (both counts of the place line, Commit…, Files' Diff) drops the pick
-  (`showLatestChanges`). "No changes yet" fills the tab only for a separate copy with
-  no file, no commit and no target chosen (`nothingChanged`): elsewhere the menu stays, to pick another target.
+  (`showLatestChanges`). "No changes yet" fills the tab only for a separate copy
+  whose base is known, with no file, no commit and no target chosen (`nothingChanged`): elsewhere the menu stays, to pick another target.
 - The list's header names the view beside two buttons: flat list or folders (`changeRows`; `renshi:changes-layout`, one
   choice for every session) and "⋮" (`ChangesMenu`): the target branch, the views with their number of files, the
   commits (the newest 200, "Not pushed" when no remote has them).
 - Target branch: what All changes compares with, from their merge base. Unset (`SessionMeta.targetBranch`) it is the
   separate copy's base; in the project folder the branch's upstream if it still exists, else the repository's
   default, else none (no remote: only uncommitted files until the user picks a branch). It never changes the
-  pull request's base, nor which commits are listed (those since the branch's start). `useBranchChanges` reads again
+  pull request's base. The commits listed are a separate copy's since its base, whatever the target; in the project
+  folder those since the target chosen, else since the default (and either way from the other when one is gone). `useBranchChanges` reads again
   when the git status or the target changes.
 - `BranchStatus`, at the right of core's `PlaceLine` in every chat: muted text, the PR number as an `info` link, the
   short state from `branchState` (local work first: conflicts, "3 changes", "1 commit to push", both buttons that show

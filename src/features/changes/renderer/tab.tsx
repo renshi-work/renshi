@@ -22,6 +22,7 @@ function ChangesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Changes
       onSelect={onSelect}
       commitFocus={ctx.commitFocus}
       projectFolder={!ctx.data.meta.worktree}
+      startKnown={!!ctx.data.meta.worktree && ctx.data.meta.worktree.base !== 'HEAD'}
       onChanged={ctx.onGitChanged}
     />
   )
