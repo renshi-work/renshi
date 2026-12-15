@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { EnvVar, ProjectSettings } from '../../../shared/core/projects'
 import { settingsLink } from '../../../shared/core/settings-links'
 import type { VariableScope } from '../../../shared/variables'
-import { askedVariables, dialogTitle, firstField, formState, variableId, variableRows, type AskedRow, type Drafts, type VariableLink } from './asked-variables'
+import type { TranscriptItem } from '../../../shared/core/transcript'
+import { askOf, askedVariables, dialogTitle, firstField, formState, variableId, variableRows, withEntered, type Ask, type AskedRow, type Drafts, type VariableLink } from './asked-variables'
 
 const P = '/work/shop'
 const link = (key: string, scope: VariableScope = 'env:staging'): VariableLink => ({ kind: 'variable', key, scope })
@@ -143,5 +144,45 @@ describe('formState: what Save does', () => {
     const edit = variableRows(settings([v('BASE_URL', 'b', false), v('TEST_PASSWORD', 'Fake-pass-1234')]), P, links)
     expect(formState(edit, { [id('BASE_URL')]: 'c' }, idle).canContinue).toBe(false)
     expect(formState(edit, { [id('BASE_URL')]: 'c' }, { ...idle, resuming: true }).canContinue).toBe(true)
+  })
+})
+
+describe('askOf: what the dialog follows of the transcript', () => {
+  const user = (id: string): TranscriptItem => ({ id, kind: 'user', text: 'Go', ts: 1 })
+  const says = (id: string, text: string): TranscriptItem => ({ id, kind: 'assistant', text, ts: 1 })
+  const set: TranscriptItem = { id: 'n1', kind: 'notice', level: 'info', resumed: true, text: 'Set: A', ts: 1 }
+  const items = [user('u1'), says('a1', `${chip('A')} ${chip('B')}`)]
+  const ask = (list: TranscriptItem[], itemId: string | null = 'a1') => JSON.parse(askOf(list, itemId, link('A'))) as Ask
+
+  it('gives the answer’s variables, the latest until a turn opens after it', () => {
+    expect(ask(items)).toEqual({ variables: [link('A'), link('B')], latest: true, turn: 'u1' })
+    expect(ask([...items, user('u2')])).toMatchObject({ latest: false, turn: 'u2' })
+    expect(ask([...items, set])).toMatchObject({ latest: false, turn: 'n1' })
+  })
+
+  it('stays the same string while other items stream in, or words that ask for nothing more', () => {
+    const before = askOf(items, 'a1', link('A'))
+    expect(askOf([...items, says('a2', 'Working')], 'a1', link('A'))).toBe(before)
+    expect(askOf([items[0], says('a1', `${chip('A')} ${chip('B')} and more words`)], 'a1', link('A'))).toBe(before)
+  })
+
+  it('a chip outside an answer is alone, and nothing waits on it', () => {
+    expect(ask(items, null)).toEqual({ variables: [link('A')], latest: false, turn: 'u1' })
+  })
+})
+
+describe('withEntered: what the user entered since the agent asked', () => {
+  const at = (key: string, scope: VariableScope = 'env:staging') => ({ key, scope })
+  it('adds up values saved one at a time, once each, two scopes apart', () => {
+    let entered = withEntered(undefined, 'u1', at('A'), 'one')
+    entered = withEntered(entered, 'u1', at('A', 'env:prod'), 'two')
+    entered = withEntered(entered, 'u1', at('A'), 'three')
+    expect(entered).toEqual({ turn: 'u1', variables: [at('A', 'env:prod'), at('A')] })
+    expect(JSON.stringify(entered)).not.toMatch(/one|two|three/)
+  })
+  it('drops an emptied one, and those of an earlier turn', () => {
+    const entered = withEntered(withEntered(undefined, 'u1', at('A'), 'one'), 'u1', at('B'), 'two')
+    expect(withEntered(entered, 'u1', at('A'), '').variables).toEqual([at('B')])
+    expect(withEntered(entered, 'u2', at('C'), 'x')).toEqual({ turn: 'u2', variables: [at('C')] })
   })
 })

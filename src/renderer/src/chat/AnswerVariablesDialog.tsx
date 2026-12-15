@@ -1,13 +1,18 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ChatMeta } from '../../../shared/core/sessions'
-import { askedVariables, type VariableLink } from '@/settings/asked-variables'
+import type { VariableAt } from '../../../shared/variables'
+import { askOf, withEntered, type Ask, type Entered, type VariableLink } from '@/settings/asked-variables'
 import { useSettingsLinkTarget } from '@/settings/settings-link-context'
 import { VariablesDialog } from '@/settings/VariablesDialog'
-import { useChatItems } from '@/store/sessions/hooks'
+import { useFromChatItems } from '@/store/sessions/hooks'
+
+/** What was entered in each chat since its agent asked (`withEntered`): here, as a chat unmounts when another session is shown. */
+const enteredIn = new Map<string, Entered>()
 
 /**
- * The variables an answer of the chat asks for, opened from one of its chips. Reads the chat's items itself (`ChatView`
- * never does): the answer may still be growing, and a message sent after it makes it an old one.
+ * The variables an answer of the chat asks for, opened from one of its chips (or the one of a subagent's report,
+ * `itemId` null). It follows the transcript while open, through `askOf` alone: the answer may still be growing, and a
+ * message sent after it makes it an old one. Closed, it reads nothing and keeps what it showed.
  */
 export function AnswerVariablesDialog({
   chat,
@@ -18,19 +23,17 @@ export function AnswerVariablesDialog({
   onContinue
 }: {
   chat: ChatMeta
-  itemId: string
+  itemId: string | null
   clicked: VariableLink
   open: boolean
   onClose: () => void
-  onContinue: (names: string[]) => void
+  onContinue: (entered: VariableAt[]) => void
 }) {
   const target = useSettingsLinkTarget()
-  const items = useChatItems(chat.id)
-  const at = items.findIndex((i) => i.id === itemId)
-  const item = items[at]
-  const text = item?.kind === 'assistant' ? item.text : ''
-  const variables = useMemo(() => askedVariables(text, clicked), [text, clicked])
-  const latest = at >= 0 && !items.slice(at + 1).some((i) => i.kind === 'user' || (i.kind === 'notice' && i.resumed))
+  const now = useFromChatItems(chat.id, useCallback((items) => (open ? askOf(items, itemId, clicked) : ''), [open, itemId, clicked]))
+  const [shown, setShown] = useState(now)
+  if (now && now !== shown) setShown(now)
+  const { variables, latest, turn } = useMemo(() => JSON.parse(now || shown) as Ask, [now, shown])
   if (!target) return null
   return (
     <VariablesDialog
@@ -41,7 +44,8 @@ export function AnswerVariablesDialog({
       clicked={clicked}
       latest={latest}
       running={chat.status === 'running'}
-      onContinue={onContinue}
+      onSaved={(variable, value) => enteredIn.set(chat.id, withEntered(enteredIn.get(chat.id), turn, variable, value))}
+      onContinue={() => onContinue(enteredIn.get(chat.id)?.variables ?? [])}
     />
   )
 }

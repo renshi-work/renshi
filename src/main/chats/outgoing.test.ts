@@ -137,15 +137,22 @@ describe('variablesSetNote', () => {
 
 describe('resumeNote', () => {
   const end = 'The user entered the values you asked for: continue.'
-  it('names what the user entered, never a value, also when there is no baseline (after a launch)', () => {
-    expect(resumeNote(['A', 'B'], undefined, { A: 'one', B: 'two', C: 'three' })).toBe(`Set since your last message: A, B. ${end}`)
+  const at = (key: string, used = true, place = used ? 'Production environment' : 'Staging environment') => ({ key, place, used })
+  it('names what the user entered and where, never a value, also when there is no baseline (after a launch)', () => {
+    expect(resumeNote([at('A'), at('B', true, 'All environments')], 'Production environment', undefined, { A: 'one', B: 'two', C: 'three' })).toBe(
+      `Set since your last message: A (Production environment), B (All environments). ${end}`
+    )
   })
   it('adds what else was set meanwhile, once each', () => {
-    expect(resumeNote(['A'], { A: '', C: '' }, { A: 'one', C: 'three' })).toBe(`Set since your last message: A, C. ${end}`)
+    expect(resumeNote([at('A')], 'Production environment', { A: '', C: '' }, { A: 'one', C: 'three' })).toBe(`Set since your last message: A (Production environment), C. ${end}`)
   })
-  it('says which ones this session does not get', () => {
-    expect(resumeNote(['A', 'B'], {}, { A: 'one' })).toBe(`Set since your last message: A. Saved for another environment, not set in this session: B. ${end}`)
-    expect(resumeNote(['B'], {}, {})).toBe(`Saved for another environment, not set in this session: B. ${end}`)
+  it('keeps apart what this session does not use, even when it has a value of that name', () => {
+    expect(resumeNote([at('A'), at('B', false)], 'Production environment', {}, { A: 'one' })).toBe(
+      `Set since your last message: A (Production environment). Saved but not used in this session, which works in the Production environment: B (Staging environment). A value this session has under such a name is another one. ${end}`
+    )
+    expect(resumeNote([at('B', false)], undefined, { B: 'own' }, { B: 'own' })).toBe(
+      `Saved but not used in this session: B (Staging environment). A value this session has under such a name is another one. ${end}`
+    )
   })
 })
 

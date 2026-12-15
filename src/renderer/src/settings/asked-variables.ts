@@ -1,7 +1,8 @@
 import type { Settings } from '../../../shared/app-settings'
 import type { ProjectSettings } from '../../../shared/core/projects'
 import { parseSettingsLink, type SettingsLink } from '../../../shared/core/settings-links'
-import { scopeEnvironmentId, scopeLabel, variableTable, type VariableScope } from '../../../shared/variables'
+import type { TranscriptItem } from '../../../shared/core/transcript'
+import { scopeEnvironmentId, scopeLabel, variableTable, type VariableAt, type VariableScope } from '../../../shared/variables'
 
 /** What the variables dialog (`VariablesDialog`) shows and does: which variables an answer asks for, and their fields. */
 
@@ -24,6 +25,43 @@ export function askedVariables(text: string, clicked: VariableLink): VariableLin
   }
   if (!asked.has(variableId(clicked))) asked.set(variableId(clicked), clicked)
   return [...asked.values()]
+}
+
+/** What the chat's dialog reads of the transcript (`askOf`). */
+export interface Ask {
+  variables: VariableLink[]
+  /** The variables are asked for in the chat's last answer: nothing was sent since. */
+  latest: boolean
+  /** The turn going on: its opening item's id ('' before any). */
+  turn: string
+}
+
+const opensTurn = (item: TranscriptItem) => item.kind === 'user' || (item.kind === 'notice' && !!item.resumed)
+
+/**
+ * The ask behind a clicked chip, as a string: the same one while a streamed item changes none of it, so the dialog does
+ * not re-render per item (`useFromChatItems`). `itemId` null: the chip is not in an answer (a subagent's report), its
+ * variable is alone and nothing waits on it.
+ */
+export function askOf(items: TranscriptItem[], itemId: string | null, clicked: VariableLink): string {
+  const at = itemId === null ? -1 : items.findIndex((i) => i.id === itemId)
+  const item = items[at]
+  const opening = items.findLastIndex(opensTurn)
+  const ask: Ask = { variables: askedVariables(item?.kind === 'assistant' ? item.text : '', clicked), latest: at >= 0 && opening < at, turn: items[opening]?.id ?? '' }
+  return JSON.stringify(ask)
+}
+
+/** What the user entered in the chat's dialog since the agent asked, over several openings: names and scopes, never a value. */
+export interface Entered {
+  turn: string
+  variables: VariableAt[]
+}
+
+/** With one more variable saved during `turn`. Those of an earlier turn go (the agent heard of them, or works on something else); one emptied is no longer set. */
+export function withEntered(before: Entered | undefined, turn: string, { key, scope }: VariableAt, value: string): Entered {
+  const kept = before?.turn === turn ? before.variables : []
+  const others = kept.filter((v) => variableId(v) !== variableId({ key, scope }))
+  return { turn, variables: value ? [...others, { key, scope }] : others }
 }
 
 /** A variable's field in the dialog. */

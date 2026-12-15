@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachable } from '../../shared/attachables'
 import type { Settings } from '../../shared/app-settings'
+import type { VariableScope } from '../../shared/variables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
@@ -781,6 +782,7 @@ describe('branches', () => {
 describe('carrying on with the variables the user entered', () => {
   const SECRET = 'Fake-pass-1234'
   const password = (value: string) => ({ key: 'TEST_PASSWORD', value, secret: true })
+  const entered = (key: string, scope: VariableScope = 'global') => ({ key, scope })
   const ended = async (options: FakeChatHostOptions = {}) => {
     const t = open(options)
     settings.env = [password('')]
@@ -794,10 +796,10 @@ describe('carrying on with the variables the user entered', () => {
     const t = await ended({ chat: { provider } })
     const users = t.items('user').length
     settings.env = [password(SECRET)]
-    await t.chat.continueWithVariables(['TEST_PASSWORD', 'TEST_PASSWORD', 'not a name'])
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD'), entered('TEST_PASSWORD'), entered('not a name')])
     expect(t.runners).toHaveLength(2)
     expect(t.runners[0].disposed).toBe(true)
-    expect(t.runner().sent[0].text).toBe('Set since your last message: TEST_PASSWORD. The user entered the values you asked for: continue.')
+    expect(t.runner().sent[0].text).toBe('Set since your last message: TEST_PASSWORD (All projects). The user entered the values you asked for: continue.')
     expect(t.items('notice').at(-1)).toMatchObject({ level: 'info', resumed: true, text: 'Set: TEST_PASSWORD' })
     expect(t.items('user')).toHaveLength(users)
     expect(t.meta.status).toBe('running')
@@ -814,8 +816,8 @@ describe('carrying on with the variables the user entered', () => {
     const t = open({ chat: { providerSessionId: 'conversation', name: 'Sign-in' } })
     t.data.items.push({ id: 'u1', kind: 'user', text: 'Sign in', ts: 1 }, { id: 'a1', kind: 'assistant', text: 'I need a value', ts: 2 }, { id: 'e1', kind: 'turn-end', ts: 3 })
     settings.env = [password(SECRET)]
-    await t.chat.continueWithVariables(['TEST_PASSWORD'])
-    expect(t.runner().sent[0].text).toContain('Set since your last message: TEST_PASSWORD.')
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
+    expect(t.runner().sent[0].text).toContain('Set since your last message: TEST_PASSWORD (All projects).')
     expect(t.callsOf('session.adoptTitle')).toEqual([])
     expect(t.meta.name).toBe('Sign-in')
   })
@@ -824,7 +826,7 @@ describe('carrying on with the variables the user entered', () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])
     const items = t.chat.items.length
-    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
     expect(t.sent()).toEqual([['First']])
     expect(t.chat.queue).toEqual([])
     expect(t.chat.items).toHaveLength(items)
@@ -837,7 +839,7 @@ describe('carrying on with the variables the user entered', () => {
     t.data.queue = [{ id: 'q1', parts: [{ text: 'Later' }], createdAt: 2 }]
     t.data.queuePaused = true
     settings.env = [password(SECRET)]
-    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
     expect(t.meta.status).toBe('running')
     expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Later' }]])
     expect(t.data.queuePaused).toBe(true)
@@ -851,20 +853,53 @@ describe('carrying on with the variables the user entered', () => {
     t.host.agent.createRunner = () => {
       throw new Error('Claude Code is not installed')
     }
-    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
     expect(t.items('notice').map((n) => n.text)).toEqual(['Set: TEST_PASSWORD', 'Claude Code is not installed'])
     expect(t.meta.status).toBe('error')
   })
 
-  it('says which values this session does not get', async () => {
-    const t = await ended()
-    await t.chat.continueWithVariables(['PROD_TOKEN'])
-    expect(t.runner().sent.at(-1)?.text).toContain('Saved for another environment, not set in this session: PROD_TOKEN.')
+  describe('a value saved where this session does not read it', () => {
+    const url = (value: string) => [{ key: 'BASE_URL', value, secret: false }]
+    const environments = (production: string, staging: string) => [
+      { id: 'default', name: 'Production', env: url(production) },
+      { id: 'staging', name: 'Staging', env: url(staging) }
+    ]
+    const elsewhere = 'Saved but not used in this session, which works in the Production environment: BASE_URL'
+
+    it('Staging’s BASE_URL is not announced as set in a Production session that has its own', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { environments: environments('https://example.test', 'https://staging.example.test') }
+      await t.chat.send([{ text: 'Compare with staging' }])
+      t.runner().finish()
+      await flush()
+      await t.chat.continueWithVariables([entered('BASE_URL', 'env:staging')])
+      const prompt = t.runner().sent.at(-1)?.text
+      expect(prompt).toContain(`${elsewhere} (Staging environment). A value this session has under such a name is another one.`)
+      expect(prompt).not.toContain('Set since your last message')
+      expect(prompt).not.toContain('example.test')
+    })
+
+    it('nor one for all environments that the session’s environment overrides', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { env: url('https://shared.example.test'), environments: environments('https://example.test', '') }
+      await t.chat.continueWithVariables([entered('BASE_URL', 'project')])
+      expect(t.runner().sent.at(-1)?.text).toContain(`${elsewhere} (All environments).`)
+    })
+
+    it('entered for both, each is told apart, and the notice names it once', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { environments: environments('https://example.test', 'https://staging.example.test') }
+      await t.chat.continueWithVariables([entered('BASE_URL', 'env:default'), entered('BASE_URL', 'env:staging')])
+      const prompt = t.runner().sent.at(-1)?.text
+      expect(prompt).toContain('Set since your last message: BASE_URL (Production environment).')
+      expect(prompt).toContain(`${elsewhere} (Staging environment).`)
+      expect(t.items('notice').at(-1)?.text).toBe('Set: BASE_URL')
+    })
   })
 
   it('refuses names that are none', async () => {
     const t = await ended()
-    await expect(t.chat.continueWithVariables(['a b', '$X'])).rejects.toThrow('No variable to continue with.')
+    await expect(t.chat.continueWithVariables([entered('a b'), entered('$X'), entered('X', 'env:')])).rejects.toThrow('No variable to continue with.')
     expect(t.items('notice')).toEqual([])
   })
 })

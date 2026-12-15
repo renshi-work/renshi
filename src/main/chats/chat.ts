@@ -5,7 +5,7 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../sh
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
-import { VARIABLE_NAME } from '../../shared/variables'
+import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, FAST_MODE, activeConnection, agentPermission, agentSwitch, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
@@ -780,11 +780,12 @@ export class Chat implements RunnerHost {
 
   /**
    * The user entered variables the agent asked for (saved already): the agent carries on as after a message, in a new
-   * process when a value changed, with a "Set: A, B" notice in the message's place. Names only, never a value. The
+   * process when a value changed, with a "Set: A, B" notice in the message's place. Names and scopes only, never a value. The
    * draft and the queue stay as they are. While the agent works nothing goes out: the next message's note names them.
    */
-  async continueWithVariables(names: string[]) {
-    const set = [...new Set(names.filter((name) => typeof name === 'string' && VARIABLE_NAME.test(name)))]
+  async continueWithVariables(entered: VariableAt[]) {
+    const valid = entered.filter(({ key, scope }) => VARIABLE_NAME.test(key) && (scope === 'global' || scope === 'project' || !!scopeEnvironmentId(scope)))
+    const set = [...new Map(valid.map((v) => [`${v.scope} ${v.key}`, v])).values()]
     if (!set.length) throw new Error('No variable to continue with.')
     if (this.meta.status === 'running') return
     return this.deliver([], { own: true, resumed: set })
@@ -794,9 +795,9 @@ export class Chat implements RunnerHost {
    * `queued`: a message from the queue, which carries its own attachments (the draft's stay for the draft). Whatever
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
    * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
-   * the draft's stay. `resumed`: no message, the names of the variables the user entered (`continueWithVariables`).
+   * the draft's stay. `resumed`: no message, the variables the user entered (`continueWithVariables`).
    */
-  private async deliver(parts: MessagePart[], { queued, own = !!queued, resumed }: { queued?: QueuedMessage; own?: boolean; resumed?: string[] } = {}) {
+  private async deliver(parts: MessagePart[], { queued, own = !!queued, resumed }: { queued?: QueuedMessage; own?: boolean; resumed?: VariableAt[] } = {}) {
     this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
     const ids = own ? inline : [...inline, ...this.attached.filter((id) => !inline.includes(id))]
@@ -817,7 +818,7 @@ export class Chat implements RunnerHost {
       this.host.session.beforeSend(artifacts)
       this.upsert(
         resumed
-          ? { id: randomUUID(), kind: 'notice', level: 'info', resumed: true, text: `Set: ${resumed.join(', ')}`, ts: Date.now() }
+          ? { id: randomUUID(), kind: 'notice', level: 'info', resumed: true, text: `Set: ${[...new Set(resumed.map((v) => v.key))].join(', ')}`, ts: Date.now() }
           : {
               id: randomUUID(),
               kind: 'user',
@@ -907,14 +908,22 @@ export class Chat implements RunnerHost {
   private variableValues?: Record<string, string>
 
   /**
-   * The variables Catch-up note (`outgoing.variablesSetNote`, or `resumeNote` with the names the user just entered), and
+   * The variables Catch-up note (`outgoing.variablesSetNote`, or `resumeNote` with what the user just entered), and
    * the values the next one compares against.
    */
-  private variablesSetNote(resumed?: string[]): string {
+  private variablesSetNote(resumed?: VariableAt[]): string {
     const now = sessionVariables(this.session.project, this.session.environment?.id)
     const before = this.variableValues
     this.variableValues = now
-    return resumed ? outgoing.resumeNote(resumed, before, now) : outgoing.variablesSetNote(before, now)
+    if (!resumed) return outgoing.variablesSetNote(before, now)
+    const { project, environment } = this.session
+    const settings = getSettings()
+    const entered = resumed.map(({ key, scope }) => {
+      const value = resolveVariable(settings, project, environment?.id ?? '', key)
+      return { key, place: scopeChoiceLabel(scope, settings.projects[project]), used: 'from' in value && value.from === scope }
+    })
+    const here = environment && scopeChoiceLabel(`env:${environment.id}`, settings.projects[project])
+    return outgoing.resumeNote(entered, here, before, now)
   }
 
   /** The folder as the agent last heard of it (briefing or note), in memory. */

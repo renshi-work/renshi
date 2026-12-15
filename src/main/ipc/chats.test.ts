@@ -10,6 +10,8 @@ interface FakeChat extends ChatHandle {
   id: ChatId
 }
 
+const EMAIL = { key: 'TEST_EMAIL', scope: 'project' as const }
+
 function fakeChat(id: ChatId): FakeChat {
   return {
     id,
@@ -84,14 +86,14 @@ describe('chatsHandlers', () => {
     owner.placeChanging = true
     expect(() => handlers.send(A, 'Hi')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
-    expect(() => handlers.continueWithVariables(A, ['TEST_EMAIL'])).toThrow('still changing its environment')
+    expect(() => handlers.continueWithVariables(A, [EMAIL])).toThrow('still changing its environment')
     expect(chat(A).continueWithVariables).not.toHaveBeenCalled()
   })
 
   it('carries on with the names of the variables entered, which is no message sent', async () => {
     const { handlers, deps, chat } = handlersWith()
-    await handlers.continueWithVariables(A, ['TEST_EMAIL'])
-    expect(chat(A).continueWithVariables).toHaveBeenCalledWith(['TEST_EMAIL'])
+    await handlers.continueWithVariables(A, [EMAIL])
+    expect(chat(A).continueWithVariables).toHaveBeenCalledWith([EMAIL])
     expect(deps.track).not.toHaveBeenCalled()
   })
 

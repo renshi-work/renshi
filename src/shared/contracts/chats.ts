@@ -1,3 +1,4 @@
+import type { VariableAt } from '../variables'
 import type { AgentCommand, BackgroundTask } from '../core/agents'
 import type { SessionContext } from '../core/context'
 import type { ChatId } from '../core/ids'
@@ -53,9 +54,9 @@ export interface ChatsCalls {
   retry(chatId: ChatId, itemId: string): Promise<void>
   /**
    * The user entered the variables the agent asked for (already saved): a new turn without a message, which names them.
-   * `names` only, never a value. Does nothing while the agent works.
+   * `entered`: names and where each was saved, never a value. Does nothing while the agent works.
    */
-  continueWithVariables(chatId: ChatId, names: string[]): Promise<void>
+  continueWithVariables(chatId: ChatId, entered: VariableAt[]): Promise<void>
 }
 
 export interface ChatsEvents {

@@ -24,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/componen
 import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
 import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
 import type { VariableLink } from '@/settings/asked-variables'
+import type { VariableAt } from '../../../shared/variables'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
 import { focusesComposer } from '@/chat/composer/composer-focus'
@@ -681,19 +682,19 @@ function ChatView({
   }
 
   // The variables an answer asks for: one dialog for the chat, `n` a new one at each opening (what was typed is gone).
-  const [asked, setAsked] = useState<{ itemId: string; link: VariableLink; open: boolean; n: number } | null>(null)
+  const [asked, setAsked] = useState<{ itemId: string | null; link: VariableLink; open: boolean; n: number } | null>(null)
   const askVariables = useMemo<AskVariables>(
     () => ({ open: (itemId, link) => setAsked((before) => ({ itemId, link, open: true, n: (before?.n ?? 0) + 1 })) }),
     []
   )
   // Another chat is shown: an open dialog would still block the window.
   if (hidden && asked?.open) setAsked({ ...asked, open: false })
-  const continueWithVariables = async (names: string[]) => {
+  const continueWithVariables = async (entered: VariableAt[]) => {
     setError('')
     try {
       // As a message does: the agent is about to touch the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
-      await chatsClient.continueWithVariables(chat.id, names)
+      await chatsClient.continueWithVariables(chat.id, entered)
     } catch (err) {
       setError(errorMessage(err))
     }
@@ -772,7 +773,7 @@ function ChatView({
           clicked={asked.link}
           open={asked.open}
           onClose={() => setAsked((before) => before && { ...before, open: false })}
-          onContinue={(names) => void continueWithVariables(names)}
+          onContinue={(entered) => void continueWithVariables(entered)}
         />
       )}
       <TranscriptQuoteMenu container={quotes.transcript} disabled={hidden} onAdd={quotes.add} />

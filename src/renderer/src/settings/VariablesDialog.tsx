@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
-import { scopeLabel } from '../../../shared/variables'
+import { scopeLabel, type VariableAt } from '../../../shared/variables'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@renshi/design/components/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@renshi/design/components/field'
@@ -26,6 +26,7 @@ export function VariablesDialog({
   clicked,
   latest = false,
   running = false,
+  onSaved,
   onContinue
 }: {
   open: boolean
@@ -37,8 +38,10 @@ export function VariablesDialog({
   /** They are asked for in the chat's last answer: nothing was sent since. */
   latest?: boolean
   running?: boolean
-  /** Lets the agent carry on with these names, once every value is in. Absent outside a chat: the dialog only saves. */
-  onContinue?: (names: string[]) => void
+  /** One value is saved ('' emptied it). */
+  onSaved?: (variable: VariableAt, value: string) => void
+  /** Lets the agent carry on, once every value is in. Absent outside a chat: the dialog only saves. */
+  onContinue?: () => void
 }) {
   const settings = useSettings()
   const container = usePane()
@@ -76,10 +79,11 @@ export function VariablesDialog({
         setBusy(false)
         return
       }
+      onSaved?.({ key: row.key, scope: row.scope }, value)
       setDrafts(({ [row.id]: _saved, ...rest }) => rest)
     }
     onClose()
-    if (canContinue) onContinue?.(rows.map((row) => row.key))
+    if (canContinue) onContinue?.()
   }
 
   return (

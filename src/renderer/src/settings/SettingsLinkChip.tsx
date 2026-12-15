@@ -68,7 +68,7 @@ function VariableChip({ project, variable, set }: { project: string; variable: V
   )
 }
 
-/** A variable asked for outside an answer (an artifact, an app, a subagent's report): its dialog alone, which only saves. */
+/** A variable asked for outside a chat (an artifact, an app's page, the Context tab): its dialog alone, which only saves. */
 function OneVariable({ project, variable, children }: { project: string; variable: VariableLink; children: (open: () => void) => ReactNode }) {
   const [asked, setAsked] = useState({ n: 0, open: false })
   return (

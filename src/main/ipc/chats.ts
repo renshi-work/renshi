@@ -1,3 +1,4 @@
+import type { VariableAt } from '../../shared/variables'
 import type { ChatsCalls } from '../../shared/contracts/chats'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
@@ -34,7 +35,7 @@ export interface ChatHandle {
   stopBackgroundTask(taskId: string): Promise<void>
   stopSubagent(toolUseId: string): Promise<void>
   retry(itemId: string): Promise<void>
-  continueWithVariables(names: string[]): Promise<void>
+  continueWithVariables(entered: VariableAt[]): Promise<void>
 }
 
 /** The session manager's lookups the `chats` handlers reach chats through (`SessionManager`). */
@@ -123,6 +124,6 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
       deps.track('message_retried')
       return chat(chatId).retry(itemId)
     },
-    continueWithVariables: (chatId, names) => sendingChat(chatId).continueWithVariables(names)
+    continueWithVariables: (chatId, entered) => sendingChat(chatId).continueWithVariables(entered)
   }
 }
