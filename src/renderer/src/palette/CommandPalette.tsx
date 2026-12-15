@@ -15,7 +15,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { projectName } from '@/lib/sessions'
 import { shortcutLabel, spokenShortcut } from '@/lib/shortcuts'
 import { useOpenBrowsers } from '@/store/sessions/hooks'
-import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
+import { useListToggle } from '@/workspace/list-tab'
 import { useOfferedViews } from '@/workspace/offered-views'
 import { pillTarget, readPills } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
@@ -103,8 +103,7 @@ function PaletteBody({
   const settings = useSettings()
   const feedback = useFeedbackAvailable()
   const openInApps = useOpenInApps()
-  const listLayout = useListLayout()
-  const layout = useListLayoutToggleable()
+  const listToggle = useListToggle()
   const offered = useOfferedViews()
   const [query, setQuery] = useState('')
   const [recent] = useState(readRecent)
@@ -129,14 +128,13 @@ function PaletteBody({
       absent: tabs?.absent ?? [],
       unoffered: tabs?.unoffered ?? [],
       views,
-      listLayout,
+      listToggle,
       draft: canDraft ? skillCommand(chat.provider, DRAFT_TEST_CASES_SKILL) : undefined,
       browserShown,
       find,
-      layout,
       feedback
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listLayout, browserShown, find, layout, feedback])
+  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, feedback])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()

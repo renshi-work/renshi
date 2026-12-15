@@ -12,7 +12,9 @@ feature's CLAUDE.md.
 - Only below 500 px is it stacked: the list fills the tab and an item opens over it with a back arrow. The list stays
   mounted underneath so its scroll and open folders survive.
 - The first item shows until one is picked, unless a `placeholder` is given. `header` / `footer` frame the list,
-  `renderList` replaces the flat rows (the test tree, `ItemTree`).
+  `renderList` replaces the flat rows (the test tree, `ItemTree`, Files' `FileList`).
+- `listHidden` sets the rail aside, still mounted: the item is not mounted again, and the rail comes back as wide as it
+  was. Not applied while stacked.
 - Gotcha: its list has `contain-inline-size`, because Radix ScrollArea's `display: table` wrapper otherwise grows to
   the longest title and nothing truncates.
 
@@ -28,8 +30,22 @@ feature's CLAUDE.md.
   `DetailFacts` label / value rows, empty ones dropped; `TechnicalDetails` the one fold, at the end of a page.
 - No helper copy in empty states or under lists, and no `title` tooltips repeating a label.
 
+## Where the list sits (Artifacts, Uploads, Files)
+
+- `ListLayoutMenu`, the last button of the list's own header: on the side, on top (not Files), hidden. Hidden, the open
+  file's header starts with `ShowListButton` (`DetailHeader`'s `icon`, `FileViewer`'s `leading`). No menu under 500 px,
+  nor for a lone document, which has no list.
+- `list-layout.ts` (pure, tested) decides: `listLayout`, and `listToggle`, what ⌥⌘L / Ctrl+Shift+L, the View menu and the
+  palette's row do: a hidden list comes back where it was, else Files' hides and the others change side.
+  `use-list-layout.ts` keeps the choice for every session: one for Artifacts and Uploads (`renshi:list-layout`, "tree" or
+  "strip", with ":hidden"), Files' own (`renshi:files-list-hidden`).
+
+## Trees
+
+`TreeRow` (28 px, 14 px a level, 13 px names, its marks at the end) and `useTreeKeys` (one tab stop, arrows, Home / End,
+type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested) make every `role="tree"`: `ItemTree` here, `FileTree` in Files.
+
 ## Tree or strip (Artifacts and Uploads)
 
-`item-tree.ts` (`listLayout`, `openPathOf`, `pathInFolder`), `ItemTree`, `ItemStrip`, `ItemFileStrip`, `ItemMarks`,
-`use-list-layout.ts` (the choice, shared by every session and both tabs) and `ListLayoutToggle` are shared by those two
-tabs; how each uses them: `src/features/agent-artifacts/renderer/CLAUDE.md`, `src/features/uploads/CLAUDE.md`.
+`item-tree.ts` (`openPathOf`, `pathInFolder`), `ItemTree`, `ItemStrip`, `ItemFileStrip` and `ItemMarks` are shared by those
+two tabs; how each uses them: `src/features/agent-artifacts/renderer/CLAUDE.md`, `src/features/uploads/CLAUDE.md`.

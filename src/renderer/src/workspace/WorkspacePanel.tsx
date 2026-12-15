@@ -18,7 +18,7 @@ import { isUnread } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
-import { listLayout, ListLayoutToggle, setListLayoutToggleable, STRIP_BELOW, toggleListLayout, useListLayout } from '@/workspace/list-tab'
+import { listLayout, setListTarget, STRIP_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
@@ -226,7 +226,7 @@ function OpenWorkspacePanel({
   const shownTab = target?.kind === 'tab' ? target.tab : null
   /** Shows a fixed tab: its pill, the workspace with it. */
   const showTab = useCallback((next: WorkspaceTab) => open(tabPill(next)), [open])
-  /** Counts the requests to switch the list layout (shortcut, View menu, palette). */
+  /** Counts the requests to move, hide or show the list (shortcut, View menu, palette). */
   const [toggleRequest, setToggleRequest] = useState(0)
   const [commitFocus, setCommitFocus] = useState(0)
   const [terminalFocus, setTerminalFocus] = useState(0)
@@ -358,29 +358,30 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
-  // Tree or strip (forced under 500 px), or a lone item; the toggle only where both apply. One choice for Artifacts and Uploads.
-  const savedLayout = useListLayout()
-  const layout = listLayout({ saved: savedLayout, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
-  const uploadsLayout = listLayout({ saved: savedLayout, narrow, items: uploads.map((u) => ({ folder: u.source === 'folder' && !!u.file })) })
+  // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.
+  const savedList = useListChoice()
+  const layout = listLayout({ saved: savedList, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
+  const uploadsLayout = listLayout({ saved: savedList, narrow, items: uploads.map((u) => ({ folder: u.source === 'folder' && !!u.file })) })
   const onUploads = shownTab === 'uploads' && !shownBrowser
-  const listToggle = onUploads ? uploadsLayout.toggle : shownTab === 'artifacts' && !shownBrowser && layout.toggle
-  // The shortcut, the View menu and the palette switch the layout of Uploads when it shows, else of Artifacts, where both apply.
-  const toggleable = onUploads ? uploadsLayout.toggle : layout.toggle
+  // Files on screen, wide enough for its list beside the file.
+  const onFiles = shownTab === 'files' && !shownBrowser && !offScreen && !narrow
+  // The shortcut, the View menu and the palette act on the list of Files or Uploads when it shows, else of Artifacts.
+  const listTarget = onFiles ? 'files' : (onUploads ? uploadsLayout.toggle : layout.toggle) ? 'items' : null
   useEffect(() => {
-    setListLayoutToggleable(toggleable)
-    return () => setListLayoutToggleable(false)
-  }, [toggleable])
-  // The shortcut or the palette asked for the other layout: of Uploads when it shows, else of Artifacts, which then
-  // shows (`toggleLayout`); the layout switches once that tab is on screen and says whether it can.
+    setListTarget(listTarget)
+    return () => setListTarget(null)
+  }, [listTarget])
+  // The shortcut or the palette asked: with neither Files nor Uploads on screen Artifacts shows first
+  // (`toggleLayout`); its list changes once that tab is on screen and says whether it can.
   const toggleLayout = () => {
-    if (!onUploads) showTab('artifacts')
+    if (!onUploads && !onFiles) showTab('artifacts')
     setToggleRequest((n) => n + 1)
   }
   const toggled = useRef(toggleRequest)
   useEffect(() => {
     if (toggleRequest === toggled.current) return
     toggled.current = toggleRequest
-    toggleListLayout()
+    toggleList()
   }, [toggleRequest])
   /** Shows a tab with an item selected in it, as its entry's `select` says. */
   const reveal = (next: WorkspaceTab, item?: RevealItem) => {
@@ -486,7 +487,8 @@ function OpenWorkspacePanel({
     artifactsDir: `${meta.cwd}/${sessionArtifactsDir(meta)}`,
     attachedRefs,
     artifactsShape: layout.shape,
-    uploadsShape: uploadsLayout.shape
+    uploadsShape: uploadsLayout.shape,
+    narrow
   }
   // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a feature's (`app:…`) or `terminal`.
   const tabsValue = pills.shown ?? ''
@@ -541,7 +543,6 @@ function OpenWorkspacePanel({
           tabDot={tabDot}
           onLaunch={launch}
           terminal={{ running, onClose: closeTerminal }}
-          trailing={listToggle && !offScreen && <ListLayoutToggle className="app-no-drag" />}
         />,
         pillsSlot
       )}

@@ -16,14 +16,14 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
 
 ## Layouts
 
-- Three shapes (`listLayout`, computed by `WorkspacePanel` from its width): a session whose only artifact is a document
-  shows it alone (`AgentArtifactView` = `DetailHeader` + body, no list, no toggle); **tree** (the default) or
-  **strip**. Under 500 px of workspace the strip is forced and the toggle hidden. The choice is localStorage
-  `renshi:list-layout`, shared with Uploads, switched by `ListLayoutToggle`, ⌥⌘L / Ctrl+Shift+L and the palette.
+- The shapes (`listLayout`, computed by `WorkspacePanel` from its width): a session whose only artifact is a document
+  shows it alone (`AgentArtifactView` = `DetailHeader` + body, no list, no menu); **tree** (the default),
+  **strip**, or the open artifact with the list hidden. Under 500 px of workspace the strip is forced. The choice, its
+  menu and its shortcut: `src/renderer/src/workspace/list-tab/CLAUDE.md`.
 - Tree: `ListDetail` with `ItemTree` (artifacts at the first level, a folder artifact unfolding its files in place,
   every row 28 px at every depth). A folder row opens like a file, showing `FolderSummary`, and folds when clicked
   again or on its chevron. Trailing marks only (`ItemMarks`): unresolved comments, paperclip, agent dot. Every row drags
-  to the composer. Keys: `role="tree"`, roving tabindex, arrows fold, Home/End, type-ahead, ↵/Space, F2 renames.
+  to the composer. Keys: every tree's, and F2 renames.
 - Strip: `ItemStrip` (pills, double-click / F2 renames, ← → move, ↓ to the files) then, for a folder, `ItemFileStrip`
   (a folder button, top-level files as buttons, each top-level folder a chip with a `DropdownMenu`; ↑ back to the
   pills). The header has no line under it. Beside the tree it has no title (the selected row names it; F2 or ⋯
