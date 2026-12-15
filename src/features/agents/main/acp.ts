@@ -31,6 +31,7 @@ import type { AcpAgent } from './acp-agents'
 import type { AcpLaunch } from './acp-launch'
 import { decide, diffInput, matchEffort, matchModel, optionOf, permissionPrompt, stopReasonText, toolOutput, toolRow, writesConfig, type AcpToolRow } from './acp-tools'
 import { briefedMessage } from './briefing'
+import { noteAgentModels, noteConnection } from './catalog'
 import type { Runner, RunnerHost } from './runner'
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
@@ -81,6 +82,8 @@ export class AcpRunner implements Runner {
   /** What "Allow for this chat" covers in this process (`permissionPrompt`'s `remember`). */
   private allowed = new Set<string>()
   private stderr: string[] = []
+  /** The connection this process started on: the models it offers are that one's. */
+  private startedOn: string | undefined
   private toldNoImages = false
   private toldOld = false
 
@@ -115,6 +118,7 @@ export class AcpRunner implements Runner {
     try {
       await previous
       if (this.disposed) throw new Disposed()
+      this.startedOn = noteConnection(this.agent.id)
       const launch = await this.launcher()
       if (this.disposed) {
         launch.dispose()
@@ -197,6 +201,7 @@ export class AcpRunner implements Runner {
     }
     if (this.disposed) throw new Disposed()
     await this.applyModel()
+    noteAgentModels(this.agent.id, this.options, (value) => this.modelId(value), this.startedOn)
   }
 
   /**

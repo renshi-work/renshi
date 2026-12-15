@@ -19,6 +19,8 @@ export interface AgentsHost {
   secrets: AgentSecrets
   /** Where a connection's key or an agent's launch files wait for its CLI to read them (`privateFolder`): in the data folder, outside every working folder. */
   keysFolder: string
+  /** Where the agents' model lists are kept between launches (`agent-models.json`, in the data folder). */
+  modelsFile: string
   /** An agent's model list was read, is being read, or could not be (the `catalogsChanged` event). */
   catalogsChanged(catalogs: AgentCatalogs): void
   /** A usage event (`agent_connected`). */

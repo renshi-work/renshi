@@ -6,7 +6,7 @@ runners keep their SDK imports; nothing else of the app reaches them.
 ## The host seams
 
 - App-wide: `configureAgents(AgentsHost)` at startup (`src/main/index.ts`): app version, `settings()`,
-  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `track`, `noteClaudeServers` (the apps keep what
+  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `modelsFile`, `track`, `noteClaudeServers` (the apps keep what
   Claude Code reports of its MCP servers).
 - Per chat, `RunnerHost`: reads `session` (`RunnerSession`: id, cwd), `chat` (`RunnerChat`), `profile`, `mcpUrls`;
   asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (the apps', from core's `chatConnectors`), the
@@ -102,5 +102,5 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Tests
 
-Node only, no SDK process or network: each runner's pure parts (permissions, config guard, sandbox, connection, key
+No SDK process or network: each runner's pure parts (permissions, config guard, sandbox, connection, key
 file, rows, usage, Codex's rollout reader) and `copilotExecutable` on a fake install.

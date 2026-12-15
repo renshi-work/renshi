@@ -115,7 +115,7 @@ function claudeStatus(): Promise<ProviderStatus> {
 }
 
 /** The account `codex login` saved: auth.json in CODEX_HOME, its ChatGPT id token carrying email and plan. */
-function codexAccount(): { auth?: string; email?: string; plan?: string } {
+export function codexAccount(): { auth?: string; email?: string; plan?: string } {
   try {
     const home = process.env.CODEX_HOME || join(homedir(), '.codex')
     const file = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8')) as {
@@ -299,10 +299,22 @@ export function invalidateProviderStatus() {
   cache = null
 }
 
+const statusListeners = new Set<(statuses: ProviderStatus[]) => void>()
+
+/** Calls `listener` with the agents' statuses each time they were looked at (the model lists follow them). */
+export function onProviderStatuses(listener: (statuses: ProviderStatus[]) => void) {
+  statusListeners.add(listener)
+}
+
 export function providerStatuses(refresh = false): Promise<ProviderStatus[]> {
   if (!cache || refresh) {
-    cache = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
-    void cache.then(noteConnections, () => {})
+    const look = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
+    cache = look
+    void look.then((statuses) => {
+      noteConnections(statuses)
+      // A look that another one replaced meanwhile is out of date.
+      if (cache === look) for (const listener of statusListeners) listener(statuses)
+    }, () => {})
   }
   return cache
 }

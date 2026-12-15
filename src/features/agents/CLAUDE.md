@@ -1,8 +1,8 @@
 # Agents
 
 The four agents a chat runs on: Claude Code, Codex, GitHub Copilot CLI and DeepSeek (beta). Each is driven against the
-CLI the user installed (never a bundled one), by its vendor's SDK or over the Agent Client Protocol, one `Runner` per chat. Also how each one connects, its models and
-efforts, the loadout of default models, the agents' marks (logos) and the pickers in the composer.
+CLI the user installed (never a bundled one), by its vendor's SDK or over the Agent Client Protocol, one `Runner` per
+chat. Also their connections, models, logos and pickers.
 
 - The runners, their host, Copilot's session, tool rows, context usage and tokens: `main/CLAUDE.md`.
 - The pickers, Settings → Agents and Default models: `renderer/CLAUDE.md`.
@@ -13,7 +13,7 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
   all of them in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
-  preview, formerly `@github/copilot-sdk`; v2 renamed most options: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
+  preview: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
 - Per-agent abilities are sets in `shared/agents.ts` (`FAST_MODE`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
   `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
 
@@ -38,10 +38,14 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
 - Model and effort are always explicit, never "the CLI's default": `DEFAULT_AGENTS` / `agentDefaults()`
   (`shared/defaults.ts`) fill any empty `Settings.agents` value (normalized on load and update) and any chat saved
   without one.
-- Lists in `shared/models.ts`: `CLAUDE_MODELS` (ids the installed Claude Code CLI knows), `CODEX_MODELS` (the "list"
-  entries of the Codex CLI's bundled catalog; signed in, a model the account's catalog (`codex debug models`) lacks
-  falls back to its first: `codexModelChoice`), `COPILOT_MODELS` (GitHub's supported-models list, Copilot
-  CLI column, no `auto`), `DEEPSEEK_MODELS` and `EFFORTS`.
+- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`): the saved one at once
+  (`agent-models.json`, no secret), read again when the agent is first ready, changes (version, executable, connection,
+  account) or a picker opens on an hour-old one. A failed read keeps the last good list. `main/catalog/`: the probes,
+  `lists.ts` (answers), `saved.ts` (the file, `newSince`).
+- Only a `complete` list says a model is gone: on an API key or a cloud Claude Code lists aliases. Codex's bundled list
+  is not the account's (`accountCatalog`; `codexModelChoice` replaces a model it lacks). DeepSeek is never asked: its
+  chats tell (`noteAgentModels`).
+- `shared/models.ts`: the fallback, never marked new; `HIDDEN_EFFORTS`.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
   install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
@@ -60,7 +64,7 @@ posts a notice once.
 - The user's `dsh` (npm `@deepseek-ai/dsh`, `minVersion` 0.2.2-rc.5, on Node 24.9+; too old is
   `ProviderStatus.outdated`: "Update" or "Get Node.js") driven by the generic `AcpRunner` (`main/acp.ts`). An ACP agent
   is an `AcpAgent` descriptor (`main/acp-agents.ts`; DeepSeek's is `main/deepseek.ts`), started by `acpLaunch`; what it
-  can do is read from `initialize` and what it sends, never assumed. A new ACP agent = a `ProviderId`, its entries and
+  can do is read from what it sends, never assumed. A new ACP agent = a `ProviderId`, its entries and
   a descriptor. Pure parts (`toolRow`, `decide`, `matchModel`, `matchEffort`) in `main/acp-tools.ts`, tested against
   `main/testing/fake-acp-agent.mjs`.
 - Connections: the sign-in runs on what the CLI holds (`readDeepseekCredential` reads only names in
@@ -81,8 +85,8 @@ posts a notice once.
 
 - `shared/`: the vocabulary (`agents.ts`, `connections.ts`, `models.ts`, `defaults.ts`, `choices.ts`,
   `tool-kinds.ts`) and the types, including `AgentSettings` (the Settings slice it reads) and `AgentAction` (its
-  members of core's `SettingsAction`). Core's `Settings` and normalization import its defaults. No contract:
-  statuses, install, sign-in and secrets stay on core's `system` / `settings` contracts.
+  members of core's `SettingsAction`). Core's `Settings` and normalization import its defaults. Statuses, install,
+  sign-in and secrets stay on core's `system` / `settings` contracts.
 - `main/`: `configureAgents(AgentsHost)` once at startup, `createRunner(provider, host)` per chat, the settings actions
   and the `settings` server's agent tools (`main/CLAUDE.md`); `forkConversation` for the agents of `EXACT_BRANCH`
   (branches: `src/main/chats/CLAUDE.md`).
@@ -90,8 +94,6 @@ posts a notice once.
   (`main/title.ts`) asks the sending agent's quick model (`TITLE_MODELS`), else another usable one's
   (`titleProviders`), for 3–4 words (one turn, no tools, 45 s), kept if the name is unchanged. `TITLE_ASKERS`, none
   for DeepSeek; a failure or a long answer (`cleanTitle`) keeps the words. Never in telemetry.
-- Tests are Node only (no SDK process or network): `shared/` covers switches, connection models, choices, defaults
-  and the loadout, `startingModel`, `agentPermission`, tool kinds.
 
 ## Still outside this folder
 
