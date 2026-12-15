@@ -68,13 +68,18 @@ export interface RevealTarget {
   item?: RevealItem
 }
 
+/** The session's comments, for `PillKind.pendingComments`. */
+export type CommentedSession = Pick<SessionData, 'meta' | 'comments' | 'fileComments'>
+
 /** How its pill differs from the others'. */
 export interface PillKind<A> {
   /** Shown when there is no picture. */
   Icon: ComponentType<{ attachable: A; className?: string }>
   /** A picture served from its folder (renshi-artifact://) instead of the thumbnail's data URL; null: none. */
   image?(a: A, sessionId: string): string | null
-  /** A count shown before the title (an agent artifact's comments); `pending` = its comments saved but not sent yet. */
+  /** The comments on it that its next message would take, saved but not sent yet. */
+  pendingComments?(a: A, session: CommentedSession): number
+  /** A count shown before the title (the comments it went with); `pending`: `pendingComments`, in the composer. */
   count?(a: A, pending: number): number
   /** In place of the title. */
   Label?: ComponentType<{ attachable: A }>
@@ -83,8 +88,8 @@ export interface PillKind<A> {
   /** What its pill opens when `open` says `'preview'` (an upload's preview dialog); `attachable` null: closed. */
   Preview?: ComponentType<PreviewProps<A>>
   /**
-   * A card drawn under a sent message's bubble when its `count` is above 0 (an agent artifact with the comments that
-   * went with it). It names the attachment, so a message without words is the card alone, its pill left out.
+   * A card drawn under a sent message's bubble when its `count` is above 0 (an agent artifact or a project file with the
+   * comments that went with it). It names the attachment, so a message without words is the card alone, its pill left out.
    */
   AfterMessage?: ComponentType<{ attachable: A; onOpen: () => void }>
 }
@@ -104,7 +109,7 @@ export interface PillDetailsProps<A> {
   thumbnail: string | null | undefined
   /** Things that went wrong in it (`attachableProblems`). */
   problems: number
-  /** An agent artifact's comments saved but not sent yet. */
+  /** In the composer: the comments on it saved but not sent yet (`PillKind.pendingComments`). */
   pendingComments?: number
   /** Still in the composer. */
   unsent: boolean

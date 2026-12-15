@@ -4,6 +4,7 @@ import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
 import type { ArtifactRef } from '../shared'
 import { SentComments } from '../../files/renderer'
+import { isPending } from './lib'
 
 /** A file or folder by its name's type. */
 function PartIcon({ file, dir, className }: { file: string; dir: boolean; className?: string }) {
@@ -26,6 +27,7 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
       if (a.file) return <PartIcon file={a.file} dir={a.fileType === 'dir'} className={className} />
       return a.type === 'folder' ? <FolderIcon className={className} /> : <FileTextIcon className={className} />
     },
+    pendingComments: (a, { comments }) => (a.file ? 0 : comments.filter((c) => c.artifactId === a.artifactId && isPending(c)).length),
     count: (a, pending) => a.comments.length || pending,
     // A file or sub-folder of a folder artifact reads like a part of an uploaded folder: its path, then its folder.
     Details: function ArtifactRefDetails(props: PillDetailsProps<ArtifactRef>) {
