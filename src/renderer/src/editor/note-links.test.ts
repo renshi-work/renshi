@@ -4,7 +4,7 @@ import { Node } from '@tiptap/pm/model'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
-import { linkAt, linkDecorations, webLinks } from './note-links'
+import { linkAt, linkFrom, linkDecorations, webLinks } from './note-links'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 
 // The links feature's client takes window.api as it loads.
@@ -47,6 +47,15 @@ describe('linkAt', () => {
   it('between two links, the one that starts there', () => {
     const two = parse('[a](https://a.example.com/)[b](https://b.example.com/)')
     expect(linkAt({ doc: two }, 2)?.words).toBe('b')
+  })
+})
+
+describe('linkFrom', () => {
+  it('is the link that starts there, never the one that ends there', () => {
+    const doc = parse('[Spec](https://a.example.com/)[notes](notes.md) [run](https://b.example.com/)')
+    expect(linkFrom({ doc }, 1)?.words).toBe('Spec')
+    expect(linkFrom({ doc }, 5)).toBeNull()
+    expect(linkFrom({ doc }, 11)?.href).toBe('https://b.example.com/')
   })
 })
 

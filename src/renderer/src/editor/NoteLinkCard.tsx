@@ -5,7 +5,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { PopoverAnchor } from '@renshi/design/components/popover'
 import { LinkCardPopover, openInDefaultBrowser, useLinkCard } from '../../../features/links/renderer'
 import { MEDIA_LINK } from './media-view'
-import { linkAt } from './note-links'
+import { linkAt, linkFrom } from './note-links'
 
 /** A web link of the page, as the pointer or the caret found it. */
 interface PageLink {
@@ -20,7 +20,7 @@ interface PageLink {
 function pageLink(view: EditorView, a: Element): PageLink | null {
   // An image of the web: its address, under its description.
   if (a.classList.contains(MEDIA_LINK)) return { element: a, href: a.getAttribute('href') ?? '', words: a.querySelector('.note-link')?.textContent ?? '' }
-  const link = linkAt(view.state, view.posAtDOM(a, 0))
+  const link = linkFrom(view.state, view.posAtDOM(a, 0))
   return link && { element: a, href: link.href, words: link.words, range: link.words ? { from: link.from, to: link.to } : undefined }
 }
 

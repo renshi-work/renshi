@@ -56,6 +56,11 @@ export function linkAt(state: Pick<EditorState, 'doc'>, pos: number): WebLink | 
   return webLinks(state.doc).findLast((l) => l.from <= pos && pos <= l.to) ?? null
 }
 
+/** The web link of the element that starts at `pos`: not one that ends there, beside a link that leads nowhere. */
+export function linkFrom(state: Pick<EditorState, 'doc'>, pos: number): WebLink | null {
+  return webLinks(state.doc).find((l) => l.from <= pos && pos < l.to) ?? null
+}
+
 /** With `note-link-mark`'s padding, keeps the icon on the line of the link's first characters. */
 const WORD_JOINER = '⁠'
 
