@@ -140,7 +140,7 @@ describe('a session\'s project files', () => {
   })
 
   it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, captureTarget: () => 'on_screen', track: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
     const read = await handlers.readText('s1', 'src/pay.ts')
     if (read.kind !== 'text') throw new Error(read.kind)
     await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
@@ -154,18 +154,35 @@ describe('a session\'s project files', () => {
   })
 
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
-    const openPath = vi.fn(async (path: string) => (path.endsWith('gone') ? 'No application knows how to open it.' : ''))
+    const openPath = vi.fn(async (path: string) => (path.endsWith('gone.csv') ? 'No application knows how to open it.' : ''))
     const showInFolder = vi.fn<(path: string) => void>()
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, captureTarget: () => 'on_screen', track: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
     expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
     const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
     expect(drafts[chat]).toEqual([id])
-    await handlers.open('s1', 'src/pay.ts')
-    expect(openPath).toHaveBeenCalledWith(join(cwd, 'src', 'pay.ts'))
-    await expect(handlers.open('s1', 'gone')).rejects.toThrow('No application knows how to open it.')
+    const cwdReal = realpathSync.native(cwd)
+    writeFileSync(join(cwd, 'src', 'prices.csv'), 'a')
+    await handlers.open('s1', 'src/prices.csv')
+    await handlers.open('s1', 'src')
+    expect(openPath.mock.calls).toEqual([[join(cwdReal, 'src', 'prices.csv')], [join(cwdReal, 'src')]])
+    await expect(handlers.open('s1', 'gone.csv')).rejects.toThrow('No application knows how to open it.')
     await handlers.reveal('s1', 'src')
     expect(showInFolder).toHaveBeenCalledWith(join(cwd, 'src'))
     await expect(handlers.reveal('s1', '../..')).rejects.toThrow('outside the session folder')
     expect(await handlers.find('s1', 'pay')).toEqual({ files: ['src/pay.ts'], more: false })
+  })
+
+  it('never opens a program with the default app, under its own name or a document’s', async () => {
+    const openPath = vi.fn(async () => '')
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
+    writeFileSync(join(cwd, 'run.command'), '#!/bin/sh\n')
+    mkdirSync(join(cwd, 'Tool.app'))
+    const asked = ['run.command', 'src/pay.ts', 'Tool.app']
+    if (process.platform !== 'win32') {
+      symlinkSync(join(cwd, 'run.command'), join(cwd, 'notes.txt'))
+      asked.push('notes.txt')
+    }
+    for (const path of asked) await expect(handlers.open('s1', path), path).rejects.toThrow('Show it in Finder instead.')
+    expect(openPath).not.toHaveBeenCalled()
   })
 })

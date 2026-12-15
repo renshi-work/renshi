@@ -155,6 +155,39 @@ describe('saving a project file', () => {
     expect((await read('.gitignore')).readOnly).toBeUndefined()
   })
 
+  it.runIf(posix)('never follows a link put in a file’s place since it was shown, until it is shown again', async () => {
+    const outside = join(root, 'home')
+    mkdirSync(outside)
+    put('src/a.ts', 'same\n')
+    const { version } = await read('src/a.ts')
+    // A link to a file with the same text.
+    writeFileSync(join(outside, 'rc'), 'same\n')
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'rc'), at('src/a.ts'))
+    await expect(edits.write('src/a.ts', 'mine\n', version)).rejects.toThrow('now a link out of the project. Open it again')
+    // A link to nothing: "Save it again", asked twice, and looked at in between.
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'new', 'rc'), at('src/a.ts'))
+    for (let i = 0; i < 2; i++) {
+      await expect(edits.write('src/a.ts', 'mine\n', null)).rejects.toThrow('now a link out of the project, to a file that is not there')
+      expect(await edits.readText('src/a.ts')).toEqual({ kind: 'missing' })
+    }
+    expect(readFileSync(join(outside, 'rc'), 'utf8')).toBe('same\n')
+    expect(readdirSync(outside)).toEqual(['rc'])
+    // Shown with where it leads: the user decides.
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'rc'), at('src/a.ts'))
+    expect((await read('src/a.ts')).linkedTo).toMatch(/rc$/)
+    expect((await edits.write('src/a.ts', 'mine\n', version)).ok).toBe(true)
+    expect(readFileSync(join(outside, 'rc'), 'utf8')).toBe('mine\n')
+    // Deleted there meanwhile: the file is made again, its folder never.
+    unlinkSync(join(outside, 'rc'))
+    expect((await edits.write('src/a.ts', 'again\n', null)).ok).toBe(true)
+    rmSync(outside, { recursive: true })
+    await expect(edits.write('src/a.ts', 'again\n', null)).rejects.toThrow('no longer there')
+    expect(existsSync(outside)).toBe(false)
+  })
+
   it('refuses a path outside the folder, a binary or large file, a text that became too large or cannot be encoded', async () => {
     await expect(edits.write('../x', 'x', null)).rejects.toThrow('outside the session folder')
     put('src/x.bin', Buffer.from([1, 0, 2]))

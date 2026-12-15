@@ -13,6 +13,7 @@ import {
 } from '@renshi/design/components/context-menu'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { report } from '@/lib/report'
+import { isOpenableFile } from '../../files/shared'
 import { pathInFolder } from '@/workspace/list-tab'
 import { projectFilesClient } from './client'
 import type { FileRow } from './file-rows'
@@ -41,6 +42,7 @@ export function FileMenu({
   const { path, dir } = row.entry
   const canOpenIn = useCanOpenIn(dir)
   const onDisk = !row.deleted
+  const openable = !dir && isOpenableFile(path)
   const absolute = pathInFolder(cwd, path)
   return (
     <ContextMenuContent className="w-54">
@@ -75,7 +77,7 @@ export function FileMenu({
         )}
         {onDisk && (
           <>
-            {(canOpenIn || !dir) && (
+            {(canOpenIn || openable) && (
               <ContextMenuSub>
                 <ContextMenuSubTrigger>
                   <ExternalLinkIcon />
@@ -83,7 +85,7 @@ export function FileMenu({
                 </ContextMenuSubTrigger>
                 <ContextMenuSubContent className="min-w-44">
                   <OpenInItems sessionId={sessionId} path={path} folder={dir} Item={ContextMenuItem} />
-                  {!dir && (
+                  {openable && (
                     <>
                       {canOpenIn && <ContextMenuSeparator />}
                       <ContextMenuItem onSelect={() => report(projectFilesClient.open(sessionId, path), 'Could not open the file')}>

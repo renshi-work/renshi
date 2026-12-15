@@ -3,7 +3,7 @@ import { link, mkdir, open, rename, rm } from 'node:fs/promises'
 import { existsSync, lstatSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { isLocked, isWindows, realTarget } from '../../../main/platform'
+import { isInside, isLocked, isWindows, realTarget } from '../../../main/platform'
 import { MAX_FILE, insideFolder } from '../../files/main'
 import type { ProjectFile, ProjectFileWriteResult, ReadOnlyReason } from '../shared'
 import { lineEnding, withEndingsOf } from '../../files/shared'
@@ -38,6 +38,8 @@ interface Remembered {
  */
 export class ProjectFileEdits {
   private remembered = new Map<string, Remembered>()
+  /** Where each file really was when the window was last shown it: a link put in its place since is not followed out of the folder. */
+  private shownAt = new Map<string, string>()
   private disposed = false
 
   constructor(
@@ -52,31 +54,40 @@ export class ProjectFileEdits {
   }
 
   async readText(path: string): Promise<ProjectFile> {
-    const { folder, asked, real } = this.locate(path)
+    const { folder, asked, real, inside } = this.locate(path)
     return inTurn(real, async () => {
       const disk = await readDisk(real)
       this.saw(real, disk.version)
       this.remember(real, disk)
+      this.shown(asked, real, disk, inside)
       return projectFile(folder, asked, real, disk)
     })
   }
 
   async write(path: string, text: string, base: string | null): Promise<ProjectFileWriteResult> {
-    const { folder, asked, real } = this.locate(path)
+    const { folder, asked, real, inside } = this.locate(path)
     if (isProtected(folder, asked, real)) throw new Error(REFUSED.protected)
     // Half a character (a lone surrogate) has no UTF-8 form: it would be saved as something else.
     if (/\p{Surrogate}/u.test(text)) throw new Error('The text holds a broken character that cannot be saved.')
     // Writing a file again makes its folders, never the session's own: a separate copy that was removed stays so.
     if (!existsSync(folder)) throw new Error('The folder this session works in is no longer there.')
     return inTurn(real, async () => {
+      if (realTarget(asked) !== real) throw new Error('This file moved as it was being saved: try again.')
       const disk = await readDisk(real)
       this.saw(real, disk.version)
       if (this.disposed) throw new Error('This session is closed.')
-      const conflict = async (now: DiskFile): Promise<ProjectFileWriteResult> => ({ ok: false, disk: await projectFile(folder, asked, real, now) })
+      const conflict = async (now: DiskFile): Promise<ProjectFileWriteResult> => {
+        this.shown(asked, real, now, inside)
+        return { ok: false, disk: await projectFile(folder, asked, real, now) }
+      }
       if (!this.follows(real, base, disk.version)) {
         // Someone else saved the very same text: nothing is lost either way.
         const same = disk.kind === 'text' && disk.utf8 && this.bytesFor(real, disk, text).equals(disk.bytes)
         return same ? { ok: true, version: disk.version } : conflict(disk)
+      }
+      // The window showed another file: the same text, or none, is no leave to write outside the folder.
+      if (!inside && this.shownAt.get(asked) !== real) {
+        throw new Error(`This file is now a link out of the project${disk.kind === 'missing' ? ', to a file that is not there.' : '. Open it again to see where it leads, then save.'}`)
       }
       if (disk.kind === 'too-large') throw new Error(TOO_LARGE)
       if (disk.kind === 'binary') throw new Error('This file is not text.')
@@ -87,7 +98,7 @@ export class ProjectFileEdits {
       if (bytes.length > MAX_FILE) throw new Error(TOO_LARGE)
       const version = versionOf(bytes)
       if (version !== disk.version) {
-        const moved = disk.kind === 'text' ? await replace(real, bytes, disk) : await create(real, bytes, this.remembered.get(real)?.mode)
+        const moved = disk.kind === 'text' ? await replace(real, bytes, disk) : await create(real, bytes, inside, this.remembered.get(real)?.mode)
         if (moved) return conflict(moved)
       }
       this.remember(real, disk)
@@ -121,7 +132,15 @@ export class ProjectFileEdits {
     const asked = insideFolder(folder, path)
     const real = realTarget(asked)
     if (!real) throw new Error('That link leads nowhere.')
-    return { folder, asked, real }
+    return { folder, asked, real, inside: isInside(realTarget(folder) ?? folder, real) }
+  }
+
+  /** The window is given the file as it is at `real`. A link to nothing says nothing of where it leads: that does not count. */
+  private shown(asked: string, real: string, disk: DiskFile, inside: boolean) {
+    if (disk.kind === 'missing' && !inside) return
+    this.shownAt.delete(asked)
+    this.shownAt.set(asked, real)
+    if (this.shownAt.size > REMEMBERED) this.shownAt.delete(this.shownAt.keys().next().value!)
   }
 
   private bytesFor(real: string, disk: DiskFile, text: string): Buffer {
@@ -199,9 +218,10 @@ async function replace(real: string, bytes: Buffer, disk: Extract<DiskFile, { ki
   }
 }
 
-/** Makes the file, and its folder, if it is still missing; else what is there now. */
-async function create(real: string, bytes: Buffer, mode?: number): Promise<DiskFile | undefined> {
-  await mkdir(dirname(real), { recursive: true })
+/** Makes the file, and its folder (`inside` the session's only), if it is still missing; else what is there now. */
+async function create(real: string, bytes: Buffer, inside: boolean, mode?: number): Promise<DiskFile | undefined> {
+  if (inside) await mkdir(dirname(real), { recursive: true })
+  else if (!existsSync(dirname(real))) throw new Error('The folder this link leads to is no longer there.')
   const temp = await writeBeside(real, bytes, mode)
   try {
     // Unlike a rename, a hard link never takes the place of a file that came meanwhile.
