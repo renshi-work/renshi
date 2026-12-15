@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, GlobeIcon, PencilIcon } from 'lucide-react'
+import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, FileTextIcon, GlobeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
@@ -101,8 +101,9 @@ function walkRows(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The card on a link, in its popover: where it goes, the installed apps then the browsers that can open it, Copy link and, with `onEdit`, Edit.
- * `children` is the popover's anchor.
+ * The card on a link, in its popover: where it goes, the installed apps then the browsers that can open it, Copy link and,
+ * where the link can be changed, Edit link and Remove link. A link to a file (`onOpenFile`) has Open alone before them.
+ * `field` takes the card's place: the address being edited. `children` is the popover's anchor.
  */
 export function LinkCardPopover({
   card,
@@ -110,7 +111,10 @@ export function LinkCardPopover({
   words,
   apps,
   onOpenInApp,
+  onOpenFile,
   onEdit,
+  onRemove,
+  field,
   onEscaped,
   children
 }: {
@@ -122,8 +126,13 @@ export function LinkCardPopover({
   apps: AppLinkTarget[]
   /** Opens the link in Renshi's browser. Absent: no such row. */
   onOpenInApp?: (href: string) => void
-  /** Puts the user on the link's words. Absent: no such row. */
+  /** It names a file: opens it. No browser is offered. */
+  onOpenFile?: () => void
+  /** Puts the address field in the card's place (`field`). Absent: no such row. */
   onEdit?: () => void
+  /** Takes the link off its words. */
+  onRemove?: () => void
+  field?: ReactNode
   /** Esc closed a card opened as a menu: the focus goes back where it was. */
   onEscaped: () => void
   children: ReactNode
@@ -139,7 +148,7 @@ export function LinkCardPopover({
       <PopoverContent
         align="start"
         // Wider where rows name an installation: the end of the row is what tells them apart.
-        className={cn('w-auto min-w-48 gap-1 p-1', apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
+        className={cn('w-auto min-w-48 gap-1 p-1', field ? 'max-w-none' : apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
         // Opened by resting the pointer it is passing, like a tooltip: Renshi's browser stays live
         // under it. Opened as a menu it counts as an overlay (`useOverlayHold` in `useLinkCard`).
         data-overlay-ignore=""
@@ -157,6 +166,7 @@ export function LinkCardPopover({
           escaped.current = false
         }}
       >
+        {field ?? (
         <LinkCard
           href={href}
           showUrl={words !== href}
@@ -166,10 +176,13 @@ export function LinkCardPopover({
           onOpenDefault={act(() => openInDefaultBrowser(href))}
           onOpenInApp={onOpenInApp && act(() => onOpenInApp(href))}
           onOpenIn={(appId) => act(() => void linksClient.openIn(href, appId).catch(() => undefined))()}
-          onEdit={onEdit && act(onEdit)}
+          onOpenFile={onOpenFile && act(onOpenFile)}
+          onEdit={onEdit}
+          onRemove={onRemove && act(onRemove)}
           onKeepOpen={card.keepOpen}
           onScheduleClose={card.leave}
         />
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -185,7 +198,9 @@ function LinkCard({
   onOpenDefault,
   onOpenInApp,
   onOpenIn,
+  onOpenFile,
   onEdit,
+  onRemove,
   onKeepOpen,
   onScheduleClose
 }: {
@@ -197,7 +212,9 @@ function LinkCard({
   onOpenDefault: () => void
   onOpenInApp?: () => void
   onOpenIn: (appId: string) => void
+  onOpenFile?: () => void
   onEdit?: () => void
+  onRemove?: () => void
   onKeepOpen: () => void
   onScheduleClose: () => void
 }) {
@@ -253,6 +270,14 @@ function LinkCard({
         </>
       )}
       <div className="flex flex-col">
+        {onOpenFile && (
+          <Button ref={firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenFile}>
+            <FileTextIcon />
+            <span className="truncate pr-3">Open</span>
+            <Kbd className="ml-auto">Click</Kbd>
+          </Button>
+        )}
+        {!onOpenFile && <>
         {apps.map((app, i) => (
           <Button key={app.id} ref={i === 0 ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpenApp(app)}>
             <span aria-hidden className="size-3.5 shrink-0">
@@ -355,14 +380,22 @@ function LinkCard({
             </PopoverContent>
           </Popover>
         )}
+        </>}
         <Button variant="ghost" size="sm" className="justify-start" onClick={copy}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? 'Copied' : 'Copy link'}
         </Button>
+        {(onEdit || onRemove) && <Separator className="my-1" />}
         {onEdit && (
           <Button variant="ghost" size="sm" className="justify-start" onClick={onEdit}>
             <PencilIcon />
-            Edit
+            Edit link
+          </Button>
+        )}
+        {onRemove && (
+          <Button variant="ghost" size="sm" className="justify-start" onClick={onRemove}>
+            <Trash2Icon />
+            Remove link
           </Button>
         )}
       </div>

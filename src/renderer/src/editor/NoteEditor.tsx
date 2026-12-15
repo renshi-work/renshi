@@ -240,7 +240,7 @@ export function NoteEditor({
         <EditorContent editor={editor} className="min-h-full" />
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
       </div>
-      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
+      <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
       {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>
