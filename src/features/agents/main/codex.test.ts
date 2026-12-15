@@ -21,6 +21,8 @@ vi.mock('./catalog', async (original) => ({ ...(await original<object>()), compl
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
+const { noteCodexWorkspace } = await import('./codex-workspaces/account')
+const { holdCodexTurns } = await import('./codex-workspaces/turns')
 const { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } = await import('../shared')
 const { fakeRunnerHost } = await import('./test-host')
 
@@ -92,6 +94,52 @@ describe('a Codex chat whose model the account lacks', () => {
     await new CodexRunner(fakeRunnerHost('codex', { model: 'gpt-gone', effort: 'max', fast: true }).host).send('hi')
     expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'high' })
     expect(started[0].codex.config).not.toHaveProperty('service_tier')
+  })
+})
+
+describe('a Codex chat while Codex changes workspace', () => {
+  beforeAll(() =>
+    configureAgents({
+      settings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }),
+      // No sign-in there: the workspace is the one Codex told.
+      agentEnv: () => ({ CODEX_HOME: '/nowhere' }),
+      secrets: { get: () => undefined, set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+  )
+  const only = (id: string): AgentList => ({ complete: true, models: [{ id, label: id, efforts: [], fast: false, auto: false }] })
+  const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('starts its turn once that is done, on a model of the new one', async () => {
+    noteCodexWorkspace('ws-1')
+    account.list = only('old')
+    started.length = 0
+    const runner = new CodexRunner({ ...fakeRunnerHost('codex', { model: 'old' }).host, env: () => ({ CODEX_HOME: '/nowhere' }) })
+    await runner.send('hi')
+    await tick()
+    const release = holdCodexTurns()
+    const sent = runner.send('and now?')
+    await tick()
+    expect(started.map((s) => s.thread.model)).toEqual(['old'])
+    noteCodexWorkspace('ws-2')
+    account.list = only('new')
+    release()
+    await sent
+    expect(started.map((s) => s.thread.model)).toEqual(['old', 'new'])
+    noteCodexWorkspace(undefined)
+  })
+
+  it('ends its turn unsent when the user stops it meanwhile', async () => {
+    started.length = 0
+    const { host, calls } = fakeRunnerHost('codex', { model: 'old' })
+    const runner = new CodexRunner(host)
+    const release = holdCodexTurns()
+    const sent = runner.send('hi')
+    await runner.interrupt()
+    await sent
+    expect(started).toEqual([])
+    expect(calls).toEqual([['turnEnded']])
+    release()
   })
 })
 

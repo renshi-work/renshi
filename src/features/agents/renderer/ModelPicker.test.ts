@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS } from '../shared'
 
 vi.mock('./use-catalogs', () => ({ useCatalogs: () => FALLBACK_CATALOGS, refreshCatalog: () => {} }))
+vi.mock('./use-codex-workspaces', () => ({ useCodexWorkspaces: () => ({ workspaces: [] }), chosenWorkspace: () => undefined, refreshWorkspaces: () => {} }))
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
 vi.mock('@/hooks/use-settings', () => ({ useSettings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS, loadout: [] }) }))
 
