@@ -43,6 +43,7 @@ import { isArtifactRef } from '@/lib/artifacts'
 import { ChatTargetsContext, type ChatTargets } from '@/chat/chat-targets'
 import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../features/find/renderer'
 import { cn } from '@/lib/utils'
+import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import type { WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
@@ -525,6 +526,7 @@ function OpenWorkspacePanel({
   return (
     <OpenInBrowserContext.Provider value={browsers.openInBrowser}>
     <ChatTargetsContext.Provider value={chatTargets}>
+    <PaneContext.Provider value={offScreen ? null : panelEl}>
     {pillsSlot &&
       createPortal(
         <WorkspacePills
@@ -609,6 +611,7 @@ function OpenWorkspacePanel({
         )}
       </Tabs>
     </section>
+    </PaneContext.Provider>
     </ChatTargetsContext.Provider>
     </OpenInBrowserContext.Provider>
   )

@@ -159,7 +159,8 @@ export type SettingsAction =
       type: 'variable.declare'
       project: string
       scope: VariableScope
-      variable: { key: string; description: string; secret: boolean; declaredBy?: 'agent' }
+      /** `secret` left out: a name the project has keeps its own, a new one is secret. */
+      variable: { key: string; description: string; secret?: boolean; declaredBy?: 'agent' }
       /** A value at that scope too (the screens' "Add variable"; never the agent's). */
       value?: string
     }

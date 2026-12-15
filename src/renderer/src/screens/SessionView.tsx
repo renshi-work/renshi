@@ -34,6 +34,7 @@ import { forwardToFind } from '../../../features/find/renderer'
 import { errorMessage } from '@/lib/errors'
 import { noAgentReady, startingModel } from '../../../features/agents/shared'
 import { projectPage, type SettingsPageId } from '@/settings/page-ids'
+import { PaneContext } from '@/lib/pane-context'
 import { cn } from '@/lib/utils'
 import type { ChatCommand, ChatPaneRequest, TurnCommand } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
@@ -490,6 +491,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         <div ref={paneRef} data-chat-pane="" className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
           <AppLinksContext.Provider value={appLinks}>
+          <PaneContext.Provider value={fullScreen ? null : paneEl}>
           {chats.map((c) => {
             const active = c.id === chat.id
             // A chat whose state is not loaded yet (chats:get) shows nothing until it is.
@@ -524,6 +526,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
               />
             )
           })}
+          </PaneContext.Provider>
           </AppLinksContext.Provider>
         </div>
       </ResizablePanel>

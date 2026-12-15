@@ -46,7 +46,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   images?: boolean
 }) {
   // The components stay the same across renders: a new `a` each time would remount every link,
-  // closing a settings chip's popover (or a link's card) as soon as anything re-renders the chat.
+  // closing a settings chip's dialog (or a link's card) as soon as anything re-renders the chat.
   const openInApp = useRef(onOpenInApp)
   useLayoutEffect(() => {
     openInApp.current = onOpenInApp

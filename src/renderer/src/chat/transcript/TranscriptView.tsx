@@ -211,7 +211,7 @@ function renderItem(
 }
 
 /**
- * The blocks a turn shows, each its own scroller item: the user's message, what the agent said before its first call,
+ * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what the agent said before its first call,
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
  * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
@@ -237,6 +237,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       )
     })
   }
+  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
   for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
   if (turn.body.length) {
     blocks.push({
