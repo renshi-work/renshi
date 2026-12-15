@@ -19,7 +19,8 @@ type Settings = Pick<AppsSettingsPart, 'apps' | 'viewOrder'>
  *   starts its router on the same entries, so a view shows where it was left, Back and Forward
  *   included. React Router keeps a location's `key` when initial entries are objects, which is
  *   what lets the history recognise them again.
- * - The page's title each app reports (`setTitle`), the name a new view starts with.
+ * - What each page says of itself: its title (`setTitle`: the name a new view starts with, an item's tab), and whether
+ *   its item is missing.
  * - Which view's name is being typed in place (Rename).
  * - Which host's Add view dialog is open (and what an app filled in), and the view just added (its row lights up).
  */
@@ -139,17 +140,56 @@ export function viewHistory(slot: string, start = '/'): ViewHistory {
   return found
 }
 
+/** The page a slot's history is on, or `start` when it never showed: read without creating one. */
+export const viewPath = (slot: string, start: string): string => histories.get(slot)?.snapshot().path || start
+
+/** Drops all that is kept of a slot: its place is gone for good (an item's tab closed). */
+export function forgetView(slot: string) {
+  histories.delete(slot)
+  titles.delete(slot)
+  missing.delete(slot)
+  counts.delete(slot)
+}
+
 /** The page a view shows now ('' before it ever showed). */
 export function useViewPath(view: Pick<AppView, 'id' | 'path'>): string {
   const history = viewHistory(view.id, view.path)
   return useSyncExternalStore(history.subscribe, history.snapshot).path
 }
 
-// ---- page titles ----
+// ---- what a page says of itself: its title, and that its item is missing ----
 
-const titles = new Map<string, string>()
-export const setPageTitle = (slot: string, title: string | undefined) => (title ? titles.set(slot, title) : titles.delete(slot))
-export const pageTitle = (slot: string) => titles.get(slot)
+/** With the page that said it: the next one may say nothing, and is not called that. */
+const titles = new Map<string, { title: string; path: string | undefined }>()
+const missing = new Set<string>()
+const pageListeners = new Set<() => void>()
+const pageSaid = () => {
+  for (const l of [...pageListeners]) l()
+}
+export function setPageTitle(slot: string, title: string | undefined) {
+  const path = histories.get(slot)?.snapshot().path
+  const said = titles.get(slot)
+  if (said?.title === (title || undefined) && (!said || said.path === path)) return
+  if (title) titles.set(slot, { title, path })
+  else titles.delete(slot)
+  pageSaid()
+}
+export const pageTitle = (slot: string) => titles.get(slot)?.title
+/** The path of the page that gave the slot's title: '' before the slot's history says where it is, undefined without one. */
+export const pageTitlePath = (slot: string) => titles.get(slot)?.path
+/** The page on screen says its item does not exist or is out of reach (`AppHostProps.onMissing`), or no longer does. */
+export function setPageMissing(slot: string, gone: boolean) {
+  if (missing.has(slot) === gone) return
+  if (gone) missing.add(slot)
+  else missing.delete(slot)
+  pageSaid()
+}
+export const pageMissing = (slot: string) => missing.has(slot)
+/** Hears every page's title and whether its item is missing. */
+export function onPageSaid(listener: () => void): () => void {
+  pageListeners.add(listener)
+  return () => void pageListeners.delete(listener)
+}
 
 // ---- the name typed in place ----
 

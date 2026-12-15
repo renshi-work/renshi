@@ -2,7 +2,7 @@
 
 - `AppHost` = `AppFrame` (one per `appKey`): the page runs in its own frame (`frame/CLAUDE.md`), whose `page.tsx`
   runs the build in a memory router at the place's path, recreated on a new build at the page it was on; a page that
-  throws, or "No page at …" for a 404, shows `RouteError` there. Renshi's row stays here, outside the frame, shown with
+  throws, or "No page at …" for a path no route matches, shows `RouteError` there. Renshi's row stays here, outside the frame, shown with
   the page (`rendered`); `AppLocationContext` gives it the path and Back / Forward.
 - History is a `ViewHistory` (`views/app-views.ts`) fed from `useLocation` / `useNavigationType`: a memory router does
   not expose whether Back / Forward can go (its `subscribe` is private). A host with a `slot` (the view's id) keeps it
@@ -19,6 +19,9 @@
 - `goTo` = a push on the live router (re-click, Home) or a fresh start. It remembers a page that sent on to another
   (`/` to `/issues`, `shows(path)`) so Home knows it is there. Only a replace within 300 ms of a page opening counts:
   Linear's own replaces (its list writing its query) must not. Push or replace is the app's choice.
+- `MissingCover`: Renshi's words over the page's place while the page says its item is missing (`missing`): Try again (the
+  row's Reload), and the browser when the host gives `webUrl`; the host hears `onMissing`. The place keeps its size but is
+  `invisible` under it: no press, focus or overlay of the page gets through, even lifted.
 - `AppBar` (Renshi's row, from the place's `AppHostBar`): leading (a full screen's sidebar toggle, then "Back to
   Marketplace" / "Back to Settings" when opened from there; Settings keeps its scroll per page for the return), logo,
   name (not in a session's tab, `named` off: its pill shows them), Back / Forward (also the mouse's, over the row, `side-buttons.ts`, or
@@ -58,3 +61,5 @@
   its own `AppSource`, never one the page names; it relays `useStored` and `useViewState` to the app's other frames and
   keeps a page's session items to its own app's. `query-share.ts`: one keyed question at a time per app across its
   frames, the answers kept for the next page.
+- `refreshApp(installationId)` (`frame-host.ts`): the kept answers go stale and every frame of the installation gets
+  `refresh`. Run on `connectorUsed` with `wrote`, at most every 300 ms (an agent's calls in a row).

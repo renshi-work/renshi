@@ -45,6 +45,17 @@
         "hosts": ["{{JIRA_SITE}}", "https://api.atlassian.com", "https://mcp.atlassian.com"]
       }
     ],
+    "pages": [
+      {
+        "name": "Ticket",
+        "path": "/tickets/:key",
+        "url": [
+          "{{JIRA_SITE}}/browse/:key",
+          "{{JIRA_SITE}}/jira/software/projects/*/boards/*?selectedIssue=:key",
+          "{{JIRA_SITE}}/jira/software/c/projects/*/boards/*?selectedIssue=:key"
+        ]
+      }
+    ],
     "mcp": {
       "url": "https://mcp.atlassian.com/v2/mcp",
       "headers": {

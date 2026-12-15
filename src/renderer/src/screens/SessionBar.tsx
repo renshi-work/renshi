@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
  * sidebar is hidden, then the chats (`chats`: pills or "New chat", the +, Closed chats). The right section, over the
  * workspace: its pills and + (`children`), then Open in and `TitleBarSpacer`. While the workspace is shown the bar draws
  * a 1 px line at the split, continuing the handle; while it is hidden the chats take the bar's width, the workspace's
- * pills (if any) at its right end.
+ * pills (if any) at its right end, which scroll before they cover the chats.
  */
 export function SessionBar({
   meta,
@@ -44,7 +44,7 @@ export function SessionBar({
 
   return (
     <div ref={bar} className="flex h-11 shrink-0 items-center bg-background app-drag">
-      <div className={cn('flex h-full min-w-0 items-center gap-1 px-2', workspaceShown ? 'w-(--chat-pane) shrink-0' : 'flex-1')}>
+      <div className={cn('flex h-full items-center gap-1 px-2', workspaceShown ? 'w-(--chat-pane) shrink-0' : 'min-w-40 flex-auto')}>
         <SidebarToggle />
         {chats}
       </div>

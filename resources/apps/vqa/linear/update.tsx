@@ -18,12 +18,16 @@ export function UpdatePage() {
   const { id = '' } = useParams()
   const marked = useSearchParams()[0].get('comment')
   const { data, error } = useQuery(async () => ({ id, update: await loadUpdate(id) }), [id, marked])
-  const update = data?.id === id ? data.update : undefined
+  const answer = data?.id === id ? data : undefined
+  const update = answer?.update
   const name = update?.project.name
 
   useEffect(() => {
     setTitle(name ? `${name} update` : 'Project update')
   }, [name])
+
+  // "This item can't be opened", over the page.
+  if (answer && !update && !error) throw new Response(null, { status: 404 })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
