@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ScreenshotMark } from '../shared'
-import { arrowGeometry, COMPACT_WIDTH, NARROW_WIDTH, toolbarFolds, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, draggedTo, dragMoved, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, penPath, PIN_RADIUS, PIN_RING, resized, resizedPen, simplifyPoints, spanBox, type MarkDrag, type PenMark } from './screenshot'
+import { arrowGeometry, COMPACT_WIDTH, escapeAction, NARROW_WIDTH, toolbarFolds, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, draggedTo, dragMoved, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, penPath, PIN_RADIUS, PIN_RING, resized, resizedPen, simplifyPoints, spanBox, type MarkDrag, type PenMark } from './screenshot'
 
 const box = (id: string, x: number, y: number, w: number, h: number): ScreenshotMark => ({ id, kind: 'box', color: 'red', x, y, w, h })
 
@@ -235,5 +235,18 @@ describe('the toolbar folding', () => {
 
   it('folds nothing before the editor is measured', () => {
     expect(toolbarFolds(0)).toEqual({ colours: false, scope: false, tools: false })
+  })
+})
+
+describe('Escape in the editor', () => {
+  it('leaves the editor open when a tooltip, menu or popover took it', () => {
+    expect(escapeAction({ taken: true, dragging: false, selected: false })).toBe('none')
+    expect(escapeAction({ taken: true, dragging: true, selected: true })).toBe('none')
+  })
+
+  it('drops the drag, then the selection, then closes', () => {
+    expect(escapeAction({ taken: false, dragging: true, selected: true })).toBe('drop-drag')
+    expect(escapeAction({ taken: false, dragging: false, selected: true })).toBe('deselect')
+    expect(escapeAction({ taken: false, dragging: false, selected: false })).toBe('close')
   })
 })

@@ -76,6 +76,16 @@ export function toolbarFolds(width: number): { colours: boolean; scope: boolean;
   return { colours: compact, scope: compact, tools: compact && width < NARROW_WIDTH }
 }
 
+/**
+ * What Escape does in the editor: nothing when a menu, popover or tooltip took it (it closed that, its default
+ * prevented), else it drops the drag under way, then the selection, then closes the editor (its marks lost).
+ */
+export function escapeAction(c: { taken: boolean; dragging: boolean; selected: boolean }): 'none' | 'drop-drag' | 'deselect' | 'close' {
+  if (c.taken) return 'none'
+  if (c.dragging) return 'drop-drag'
+  return c.selected ? 'deselect' : 'close'
+}
+
 /** The rectangle two corners span. */
 export function spanBox(x1: number, y1: number, x2: number, y2: number): Box {
   return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }

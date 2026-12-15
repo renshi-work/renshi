@@ -17,7 +17,14 @@ import type { LucideIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FullPageCapture, MarkColor, ScreenshotMark, ScreenshotSave, ScreenshotScope, ScreenshotSource } from '../shared'
 import { Button } from '@renshi/design/components/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger
+} from '@renshi/design/components/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -58,6 +65,7 @@ import {
   TEXT_LINE,
   TEXT_SIZE,
   toolbarFolds,
+  escapeAction,
   type Box,
   type Handle,
   type MarkDrag,
@@ -68,7 +76,7 @@ import {
 } from './screenshot'
 import { ScreenshotMarkLayer } from './ScreenshotMarkLayer'
 import { ScreenshotMinimap } from './ScreenshotMinimap'
-import { ariaShortcut } from '@/lib/shortcuts'
+import { ariaShortcut, shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { systemClient } from '@/lib/clients'
 
@@ -225,8 +233,6 @@ export function ScreenshotEditor({
   const width = useElementWidth(root)
   const folds = toolbarFolds(width)
   const compact = folds.colours
-  const [toolsOpen, setToolsOpen] = useState(false)
-  const dismissed = useRef<Event | null>(null)
   const pic = pictures[current]
   const full = current === 'full'
   const area = useBoxSize(full ? scroller : body, current)
@@ -513,16 +519,17 @@ export function ScreenshotEditor({
 
   const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target instanceof HTMLTextAreaElement || e.nativeEvent.isComposing) return
-    // Keys in a menu or popover of the toolbar (portalled out of the editor) are theirs, and so is the Escape that
-    // closed the tools (the focus stays on their button): it closes only them.
-    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target) || e.nativeEvent === dismissed.current) return
+    // Keys in a menu or popover of the toolbar (portalled out of the editor) are theirs.
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
     const mod = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
     if (e.key === 'Escape') {
+      // A tooltip, menu or popover closing on it took it first (`defaultPrevented`): one Escape closes only that.
+      const action = escapeAction({ taken: e.defaultPrevented, dragging: !!drag, selected: !!selected })
       e.preventDefault()
-      if (drag) setDrag(null)
-      else if (selected) setSelected(null)
-      else onCancel()
+      if (action === 'drop-drag') setDrag(null)
+      else if (action === 'deselect') setSelected(null)
+      else if (action === 'close') onCancel()
     } else if (mod && e.key === 'Enter') {
       e.preventDefault()
       const key = chatTargetKey(e)
@@ -693,7 +700,7 @@ export function ScreenshotEditor({
   const toolInfo = TOOLS.find((t) => t.tool === tool) ?? TOOLS[0]
   const toolIcon = (Icon: LucideIcon | null) =>
     Icon ? <Icon /> : <span className="flex size-4 items-center justify-center rounded-full border-2 border-current text-xs leading-none font-bold">1</span>
-  const toolButtons = (picked?: () => void) =>
+  const toolButtons = () =>
     TOOLS.map(({ tool: t, label, key, icon }) => (
       <ToolbarButton
         key={t}
@@ -702,10 +709,7 @@ export function ScreenshotEditor({
         aria-label={label}
         aria-pressed={tool === t}
         variant={tool === t ? 'secondary' : 'ghost'}
-        onClick={() => {
-          pickTool(t)
-          picked?.()
-        }}
+        onClick={() => pickTool(t)}
       >
         {toolIcon(icon)}
       </ToolbarButton>
@@ -762,25 +766,25 @@ export function ScreenshotEditor({
         )}
         <Separator orientation="vertical" className="mx-1 h-4 self-center" />
         {folds.tools ? (
-          <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0 gap-0.5 px-1.5">
                 {toolIcon(toolInfo.icon)}
+                <ChevronDownIcon />
               </Button>
-            </PopoverTrigger>
-            {/* Focus stays on the trigger: a tool's tooltip would open over the row as it shows. */}
-            <PopoverContent
-              side="bottom"
-              align="start"
-              className="w-auto flex-row gap-0.5 p-1"
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              onEscapeKeyDown={(e) => {
-                dismissed.current = e
-              }}
-            >
-              {toolButtons(() => setToolsOpen(false))}
-            </PopoverContent>
-          </Popover>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuRadioGroup value={tool} onValueChange={(t) => pickTool(t as MarkTool)}>
+                {TOOLS.map(({ tool: t, label, key, icon }) => (
+                  <DropdownMenuRadioItem key={t} value={t}>
+                    {toolIcon(icon)}
+                    {label}
+                    <DropdownMenuShortcut>{shortcutLabel(key)}</DropdownMenuShortcut>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : (
           <div className="flex shrink-0 items-center gap-0.5">{toolButtons()}</div>
         )}
