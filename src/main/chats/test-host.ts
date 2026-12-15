@@ -28,6 +28,8 @@ export interface FakeRunner extends Runner {
 export interface FakeRunnerOptions {
   /** `update` applies model and permission changes to the live process (Claude Code does). */
   live?: boolean
+  /** What a live change waits for (the agent answering). */
+  takesChange?: () => Promise<void>
   /** `interrupt` ends the turn at once, with the error the agent reports for a cut (default true). */
   endOnInterrupt?: boolean
 }
@@ -53,7 +55,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
       host.turnEnded(error)
     },
     async stopSubagent() {},
-    ...(options.live ? { update: async (change: RunnerChange) => runner.changes.push(change) > 0 } : {})
+    ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
 }

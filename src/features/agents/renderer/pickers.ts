@@ -59,7 +59,9 @@ export function permissionNote(
   connected: ProviderId[]
 ): string | undefined {
   const { provider, model } = chat
-  if (AUTO_MODE[provider] && !modelCapabilities(catalogs, provider, model).auto) return `Auto is not available with ${modelLabel(catalogs, provider, model)}.`
+  if (AUTO_MODE[provider] && !modelCapabilities(catalogs, provider, model).auto) {
+    return `Auto is not available with ${modelLabel(catalogs, provider, model)}.${chat.chosen === 'auto' ? ' It comes back with a model that has it.' : ''}`
+  }
   const kept = chat.chosen ?? (SANDBOXED[provider] && chat.mode === 'ask' ? 'ask' : undefined)
   if (!kept || chat.fixed) return undefined
   const back = connected.filter((id) => id !== provider && !SANDBOXED[id] && permissionModes(id, { auto: true }).includes(kept))

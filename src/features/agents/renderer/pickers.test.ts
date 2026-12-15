@@ -15,7 +15,9 @@ describe('permissions', () => {
     permissionNote(FALLBACK_CATALOGS, { provider, model: 'gpt-6-sol', mode, ...more }, connected)
 
   it('says the model has no Auto', () => {
-    expect(note('claude', 'acceptEdits', { model: 'claude-haiku-4-5', chosen: 'auto' })).toBe('Auto is not available with Haiku 4.5.')
+    expect(note('claude', 'acceptEdits', { model: 'claude-haiku-4-5', chosen: 'auto' })).toBe('Auto is not available with Haiku 4.5. It comes back with a model that has it.')
+    // The user settled on another mode.
+    expect(note('claude', 'acceptEdits', { model: 'claude-haiku-4-5' })).toBe('Auto is not available with Haiku 4.5.')
     expect(note('claude', 'auto', { model: 'claude-opus-5-5' })).toBeUndefined()
   })
 

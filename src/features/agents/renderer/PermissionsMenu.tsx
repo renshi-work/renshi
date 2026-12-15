@@ -66,8 +66,8 @@ export function PermissionsMenu({
       <DropdownMenuContent align="start" side="top" className="w-72">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Permissions</DropdownMenuLabel>
-          {/* The mode in use picked again changes nothing: the choice kept for another agent stays. */}
-          <DropdownMenuRadioGroup value={mode} onValueChange={(v) => v !== mode && onChange(v as PermissionMode)}>
+          {/* The mode in use picked again settles on it: the choice kept for another model or agent goes. */}
+          <DropdownMenuRadioGroup value={mode} onValueChange={(v) => (v !== mode || chosen) && onChange(v as PermissionMode)}>
             {permissionModes(provider, can).map((id) => (
               <DropdownMenuRadioItem key={id} value={id} className="flex-col items-start gap-0.5">
                 {permissionLabel(provider, id)}

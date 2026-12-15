@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import type { ProviderId } from '../../../shared/core/agents'
 import { activeConnection, AGENT_NAMES, FALLBACK_CATALOGS, PROVIDER_IDS, providerUsable, type AgentCatalog, type AgentCatalogs, type ProviderStatus } from '../shared'
@@ -33,6 +34,8 @@ export type CatalogProbes = Record<ProviderId, CatalogProbe | null>
 const STALE_MS = 60 * 60_000
 /** A read that failed is not tried again by itself before this long. */
 const RETRY_MS = 60_000
+/** How long a chat about to start waits for the list. */
+const FIRST_LOOK_MS = 3_000
 /** Claude Code on a cloud it cannot reach answers after 16 s. */
 const READ_TIMEOUT_MS = 30_000
 
@@ -114,13 +117,20 @@ function targetOf(provider: ProviderId): Target | undefined {
   return { id: JSON.stringify([agent.path, agent.version, source]), agent, connection: connectionKey(provider), source }
 }
 
+/** Renshi's own list. Without Fast on a service the agent is not asked about (Codex on Azure or a gateway): it is OpenAI's. */
+function shippedCatalog(provider: ProviderId): AgentCatalog {
+  const shipped = FALLBACK_CATALOGS[provider]
+  const probe = probes?.[provider]
+  return !probe || probe.asks() ? shipped : { ...shipped, models: shipped.models.map((m) => ({ ...m, fast: false })) }
+}
+
 function catalogOf(provider: ProviderId): AgentCatalog {
   const { agent, refreshing, failedOn } = states[provider]
   const list = listOf(provider)
   const failed = failedOn !== undefined && failedOn === targetOf(provider)?.id
-  if (!list && !refreshing && !failed) return FALLBACK_CATALOGS[provider]
+  if (!list && !refreshing && !failed) return shippedCatalog(provider)
   const flags = { ...(refreshing && { refreshing }), ...(failed && { failed }) }
-  if (!list) return { ...FALLBACK_CATALOGS[provider], ...flags }
+  if (!list) return { ...shippedCatalog(provider), ...flags }
   // Another version's list does not say what this one no longer runs.
   const current = !agent || (agent.path === list.executable && agent.version === list.version)
   return { source: live.has(list) && !failed ? 'live' : 'saved', models: list.models, complete: list.complete && current, readAt: list.readAt, ...flags }
@@ -260,7 +270,8 @@ export async function completeList(provider: ProviderId, model: string): Promise
     const { source, complete } = agentCatalogs()[provider]
     return source === 'live' && complete ? listOf(provider) : undefined
   }
-  await refreshCatalog(provider)
+  // The first look at the agents can take seconds (Copilot's): a message does not wait for it.
+  await Promise.race([refreshCatalog(provider), wait(FIRST_LOOK_MS, undefined, { ref: false })])
   const list = now()
   if (!list || list.hidden?.includes(model) || list.models.some((m) => m.id === model)) return list
   await refreshCatalog(provider, true)

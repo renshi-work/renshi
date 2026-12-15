@@ -1,5 +1,6 @@
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { AgentList } from './catalog/lists'
 import type { RunnerChat } from './runner'
 
 // Only the pure parts run: no Codex process is started. A started runner leaves its options in `started`.
@@ -14,6 +15,9 @@ vi.mock('@openai/codex-sdk', () => ({
   }
 }))
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/codex', onProviderStatuses: () => {} }))
+
+const account: { list: AgentList | undefined } = { list: undefined }
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list }))
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
@@ -72,6 +76,22 @@ describe('codexSandbox', () => {
 
   it('leaves Full access unsandboxed', () => {
     expect(codexSandbox('bypass', '/data/agent-context/shop', '/data/agent-keys')).toEqual({ sandboxMode: 'danger-full-access' })
+  })
+})
+
+describe('a Codex chat whose model the account lacks', () => {
+  it('runs another one without Fast, at the effort the picker showed', async () => {
+    configureAgents({
+      settings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }),
+      agentEnv: () => ({}),
+      secrets: { get: () => undefined, set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+    account.list = { complete: true, models: [{ id: 'gpt-6-sol', label: 'GPT-6-Sol', efforts: ['low', 'medium', 'high', 'max'], fast: true, auto: false }] }
+    started.length = 0
+    await new CodexRunner(fakeRunnerHost('codex', { model: 'gpt-gone', effort: 'max', fast: true }).host).send('hi')
+    expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'high' })
+    expect(started[0].codex.config).not.toHaveProperty('service_tier')
   })
 })
 

@@ -19,7 +19,12 @@ export function effortLabel(effort: string): string {
 /** A model nobody describes (typed by the user, served by a gateway): the levels most models take, and nothing that may be refused. */
 const unknownModel = (provider: ProviderId): ModelCapabilities => ({ efforts: ['low', 'medium', 'high'], fast: false, auto: AUTO_MODE[provider] })
 
-const named = (models: CatalogModel[], id: string) => models.find((m) => m.id === id) ?? models.find((m) => m.aliases?.includes(id))
+/** Found by its id, one of its other names, or either without Claude Code's context size (`opus[1m]`). */
+function named(models: CatalogModel[], id: string): CatalogModel | undefined {
+  const found = models.find((m) => m.id === id) ?? models.find((m) => m.aliases?.includes(id))
+  const plain = id.replace(/\[[^\]]*\]$/, '')
+  return found ?? (plain === id ? undefined : named(models, plain))
+}
 
 /** The model as the agent lists it now, by its id or one of its other names. */
 export const catalogModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined => named(catalogs[provider].models, id)

@@ -27,6 +27,11 @@ describe('capabilities', () => {
     expect(modelCapabilities(catalogs, 'claude', 'opus')).toMatchObject({ fast: true, auto: true })
     expect(modelCapabilities(catalogs, 'codex', 'typed-by-hand')).toEqual({ efforts: ['low', 'medium', 'high'], fast: false, auto: false })
   })
+  it('a context size in the id is the same model', () => {
+    expect(modelCapabilities(FALLBACK_CATALOGS, 'claude', 'claude-opus-4-6[1m]')).toEqual(modelCapabilities(FALLBACK_CATALOGS, 'claude', 'claude-opus-4-6'))
+    expect(modelLabel(claudeLists([model('claude-opus-9', { aliases: ['opus'], label: 'Opus 9' })]), 'claude', 'opus[1m]')).toBe('Opus 9')
+    expect(modelUnlisted(claudeLists([model('claude-opus-9')]), 'claude', 'claude-opus-9[1m]')).toBe(false)
+  })
   it('knows a model the agent no longer lists, from the list shipped with the app', () => {
     const catalogs = claudeLists([model('claude-opus-9')])
     expect(modelLabel(catalogs, 'claude', 'claude-opus-5-5')).toBe('Opus 5.5')

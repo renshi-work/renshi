@@ -870,6 +870,8 @@ export class Chat implements RunnerHost {
       const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], getSettings().skills)
       if (skill) track('skill_used', { skill, agent: this.meta.provider })
       await this.host.session.beforeFirstSend()
+      // What was just picked is on the agent before the message is.
+      await this.applying
       if (this.needsNewProcess()) this.restartAgent()
       // Stopped while the setup script was still running: the message never goes out.
       if (this.stopRequested) return this.turnEnded()
@@ -1048,9 +1050,12 @@ export class Chat implements RunnerHost {
       options: meta.effort !== before.effort || !!meta.fast !== !!before.fast,
       restart: profile !== undefined || options.provider !== undefined
     }
-    void this.applyToAgent(change)
+    this.applying = Promise.all([this.applying, this.applyToAgent(change)])
     return !!profile
   }
+
+  /** Settles once every change so far is on the agent process, or waits for a new one. */
+  private applying: Promise<unknown> = Promise.resolve()
 
   /**
    * Gives the agent process the new settings: on the live process when the agent can (it keeps its background work and,

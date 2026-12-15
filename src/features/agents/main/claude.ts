@@ -274,7 +274,7 @@ export class ClaudeRunner implements Runner {
   /** Auto mode was asked for and Claude Code said it runs in another mode (told once per process). */
   private autoRefused = false
   /** `update` is changing the model or mode: the modes Claude Code passes through meanwhile say nothing about Auto. */
-  private updating = false
+  private updating = 0
   /** The process was started able to bypass permissions (a later switch to Full access needs a new one otherwise). */
   private canBypass = false
   /** Background tasks this process started: the call that started each, and what it is. */
@@ -627,7 +627,7 @@ export class ClaudeRunner implements Runner {
     }
     // Auto is refused on a model without it: entered after the model changed, left before.
     const toAuto = chat.permissionMode === 'auto'
-    this.updating = true
+    this.updating++
     try {
       if (change.permissionMode && !toAuto) await setMode()
       if (change.model) await q.setModel(this.runOptions().model)
@@ -638,7 +638,7 @@ export class ClaudeRunner implements Runner {
       }
       if (change.permissionMode && toAuto) await setMode()
     } finally {
-      this.updating = false
+      this.updating--
     }
     return true
   }
