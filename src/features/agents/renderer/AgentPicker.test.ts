@@ -35,6 +35,7 @@ describe('AgentPicker', () => {
       expect(render(fixed, true)).toContain('@lg:')
       expect(render(fixed)).not.toContain('@lg:')
     }
+    expect(render(false, true)).toContain('data-slot="tooltip-trigger"')
     expect(render(false, true)).toMatch(/<svg[^>]*class="[^"]*hidden @lg:block[^"]*"[^>]*data-icon="inline-end"/)
   })
 })

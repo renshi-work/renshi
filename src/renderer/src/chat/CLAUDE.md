@@ -14,7 +14,7 @@ Send; nothing there moves at the first message. A press on the card outside its 
 once for the session; `Chat` gives its pickers the chat's state.
 
 The toolbar is one row at any width, in CSS only: the card is a `@container`. Under `@lg` the profile, agent and
-permissions are icons alone (24 px squares) and a started chat's profile hides; under `@sm` the model's effort hides.
+permissions are icons alone (24 px squares, named by `components/IconOnlyTooltip.tsx`) and a started chat's profile hides; under `@sm` the model's effort hides.
 When the row is still too long the model's name truncates, from `@lg` after the profile's. Attach, permissions, the
 context ring and Send never shrink. The placeholder is one line, cut with an ellipsis (`message-field`).
 

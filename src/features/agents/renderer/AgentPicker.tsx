@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
+import { IconOnlyTooltip } from '@/components/IconOnlyTooltip'
 import { useProviders } from './use-providers'
 import { providerName, providerUsable } from '../shared'
 
@@ -41,7 +42,8 @@ export function AgentPicker({
   fixed?: boolean
   /** Opens Settings → Agents. */
   onAddAgent?: () => void
-  /** Inside a narrow `@container` (the message box): the mark alone in a square, without the chevron. */
+  /** Inside a narrow `@container` (the message box): the mark alone in a square, without the chevron, named in a
+   *  tooltip. */
   narrow?: boolean
 }) {
   const providers = useProviders()
@@ -69,14 +71,17 @@ export function AgentPicker({
   const shown = PROVIDER_IDS.filter((p) => p === value || providerUsable(providers, p))
   // Not known until the agents have been checked.
   const missing = providers.length > 0 && PROVIDER_IDS.some((p) => !providerUsable(providers, p))
+  const trigger = (
+    <DropdownMenuTrigger asChild>
+      <Button variant="quiet" size="xs" className={cn(narrow && '@max-lg:w-6 @max-lg:has-data-icon:px-0')} disabled={disabled} aria-label={label}>
+        <AgentMark provider={value} />
+        <ChevronDownIcon data-icon="inline-end" className={cn(narrow && 'hidden @lg:block')} />
+      </Button>
+    </DropdownMenuTrigger>
+  )
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="quiet" size="xs" className={cn(narrow && '@max-lg:w-6 @max-lg:has-data-icon:px-0')} disabled={disabled} aria-label={label}>
-          <AgentMark provider={value} />
-          <ChevronDownIcon data-icon="inline-end" className={cn(narrow && 'hidden @lg:block')} />
-        </Button>
-      </DropdownMenuTrigger>
+      {narrow ? <IconOnlyTooltip label={label}>{trigger}</IconOnlyTooltip> : trigger}
       <DropdownMenuContent align="start" side="top" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Agent</DropdownMenuLabel>
