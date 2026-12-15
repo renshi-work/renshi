@@ -222,6 +222,21 @@ describe('links and media in a table cell', () => {
   })
 
   it.each([
+    ['![a](  <a.png>)', 'a.png', '<a.png>)'],
+    ['![a](  <a  b.png>  "t")', 'a  b.png', '<a%20%20b.png>'],
+    ['<img src  =  "a.png">', 'a.png', '"a.png"'],
+    ['<video poster  =  "p.png" src = "  a  b.webm "></video>', 'a  b.webm', 'a%20%20b.webm'],
+    ['<img alt="src=\'a  b\'" src="a.png">', 'a.png', "src='a b'"]
+  ])('%s: only the spaces inside the address are encoded', (cell, address, written) => {
+    const saved = save(table(cell))
+    expect(saved).toContain(written)
+    const sources: string[] = []
+    parse(saved).descendants((n) => void (n.type.name === 'image' && sources.push(decodeURIComponent(n.attrs.src as string).trim())))
+    expect(sources).toEqual([address, address])
+    expect(save(parse(saved))).toBe(saved)
+  })
+
+  it.each([
     ['![a](<a%20b/100%  x.png>)', 'a%20b/100%25%20%20x.png'],
     ['<img src="100%  x.png">', '100%25%20%20x.png'],
     ['[a](<100%  x.md>)', '100%25%20%20x.md'],
@@ -240,6 +255,9 @@ describe('media under a link', () => {
     '![a [b] c](a.png "t")',
     '![a](a.png "x ] y")',
     '<img src="a.png" alt="Step 1] done">',
+    '<img src="a.png" alt="a `` b">',
+    '<video src="v.webm" controls>a `` b</video>',
+    '![b\\\\](a.png)',
     '<img src="a.png" alt="[1">',
     '<video src="v.webm" title="a`b" controls></video>'
   ])('%s: both read back, whatever its description holds', (source) => {
@@ -253,7 +271,7 @@ describe('media under a link', () => {
     expect(save(parse(saved))).toBe(saved)
   })
 
-  it.each(['[![a `b` c](a.png)](https://u.v)', '[<img src="a.png" alt="[1]">](https://u.v)'])('%s: written as it was when it reads back', (text) => {
+  it.each(['[![build\\_status](a.png)](https://u.v)', '[![a\\\\b](a.png)](https://u.v)', '[![a `b` c](a.png)](https://u.v)', '[<img src="a.png" alt="[1]">](https://u.v)'])('%s: written as it was when it reads back', (text) => {
     expect(save(parse(text))).toBe(text)
   })
 })

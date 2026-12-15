@@ -1,8 +1,9 @@
 import { Link } from '@tiptap/extension-link'
 
-/** An address whose spaces in a row survive a table cell and an HTML attribute, which are both written with one. */
+/** An address whose spaces in a row survive a table cell and an HTML attribute, which are both written with one. Those around it are no part of it. */
 export const keepSpaces = (href: string) =>
   href
+    .replace(/^\s+|\s+$/g, '')
     .split('/')
     .map((name) => (/ {2}/.test(name) ? (decodes(name) ? name : name.replaceAll('%', '%25')).replace(/ {2,}/g, (run) => '%20'.repeat(run.length)) : name))
     .join('/')

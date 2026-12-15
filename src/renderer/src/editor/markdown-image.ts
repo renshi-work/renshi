@@ -25,7 +25,7 @@ const SOURCE = 'data-renshi-media'
 const attribute = (rendered: boolean) => ({ default: null, rendered, parseHTML: () => null })
 
 /** Media a link's words can hold as it is: its brackets and backticks in pairs, not nested nor escaped. */
-const IN_LINK = /^(?:\[(?:`[^`]*`|[^[\]`\\])*\]|`[^`]*`|[^[\]`])*$/
+const IN_LINK = /^(?:\[(?:`[^`\\]+`|\\(?:[^[\]`\\]|\\(?!\]))|[^[\]`\\])*\]|`[^`]+`|[^[\]`])*$/
 
 /** A media tag without what would end the words of the link around it. */
 const inLink = (tag: string) => tag.replace(/[[\]`]/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -47,19 +47,26 @@ export function liftMediaMarks(node: JSONContent): JSONContent {
   return lift(node, false, false)
 }
 
-/** The addresses in a media node's source: `](<a b.png>` and a tag's `src="…"`. */
-const ADDRESSES = /\]\(\s*<[^<>\n]*>|\b(?:src|poster)\s*=\s*(?:"[^"]*"|'[^']*')/gi
+/** A tag's attribute, and the `<…>` address of `![a](<b c.png>)`: what is before the value, then the value. */
+const ATTRIBUTE = /([^\s"'<>/=]+\s*=\s*["'])((?<=")[^"]*|(?<=')[^']*)/g
+const ADDRESS = /((?<!\\)\]\(\s*<)([^<>\n]*)/
+
+/** A media node's source, its addresses (and nothing around them) safe from a table cell's spaces. */
+const inCell = (raw: string) =>
+  raw.startsWith('<')
+    ? raw.replace(ATTRIBUTE, (all, before: string, value: string) => (/^(?:src|poster)\s*=/i.test(before) ? before + keepSpaces(value) : all))
+    : raw.replace(ADDRESS, (_, before: string, address: string) => before + keepSpaces(address))
 
 /** `lines`: a media node here may be written over several lines. `cell`: in a table cell, where TipTap makes spaces in a row one. */
 function lift(node: JSONContent, lines: boolean, cell: boolean): JSONContent {
   if (node.type === 'image') {
     const { marks, ...rest } = node
     const written = node.attrs?.raw as string | null | undefined
-    const raw = cell ? written?.replace(ADDRESSES, keepSpaces) : written
+    const raw = cell && written ? inCell(written) : written
     return { ...rest, attrs: { ...node.attrs, raw: raw && !lines ? oneLine(raw) : raw, link: marks?.find((m) => m.type === 'link')?.attrs } }
   }
-  const inCell = cell || node.type === 'tableCell' || node.type === 'tableHeader'
-  return node.content ? { ...node, content: node.content.map((child, i) => lift(child, node.type === 'paragraph' ? lines : keepsLines(child, node, i), inCell)) } : node
+  const cells = cell || node.type === 'tableCell' || node.type === 'tableHeader'
+  return node.content ? { ...node, content: node.content.map((child, i) => lift(child, node.type === 'paragraph' ? lines : keepsLines(child, node, i), cells)) } : node
 }
 
 /**
