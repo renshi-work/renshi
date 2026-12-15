@@ -50,9 +50,44 @@ describe('what is shown of an error', () => {
     for (const s of ['abcdef;', '12345678abc', 'xyz1', 'hunter2', 'sk-live', 'ghp_', '0123456789']) expect(error).not.toContain(s)
   })
 
+  it('loses a key after a flag, in quotes or alone, and a name and password before a host', () => {
+    expect(cleanError('run with --api-key hunter2hunter2 --password hunter2 -x')).toBe('run with --api-key … --password … -x')
+    expect(cleanError('bad password "hunter2" here')).toBe('bad password … here')
+    expect(cleanError('invalid token abc123def456')).toBe('invalid token …')
+    expect(cleanError('cannot reach user:hunter2@db.example.com:5432')).toBe('cannot reach …@db.example.com:5432')
+    // Not keys.
+    for (const error of [`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`, 'the --token is missing', 'token expired', 'Invalid API key']) expect(cleanError(error)).toBe(error)
+  })
+
+  it('reads the start of a long one only, and no secret cut in half there', () => {
+    for (let pad = 1_960; pad <= 2_000; pad++) {
+      // Short enough once clean for its end to show.
+      const path = `/${'p'.repeat(pad - 60)}`
+      for (const end of ['password hunter2hunter2', 'Bearer abcdefghijkl', 'sk-live_12345678', 'plainword']) {
+        const shown = cleanError(`${path} ${'x '.repeat(20)}${end} and more`.padEnd(5_000, ' z'), ['plainword'])!
+        expect(shown).not.toMatch(/hunt|abcd|live|plai/)
+      }
+    }
+    expect(cleanError('k'.repeat(5_000))).toBe('…')
+  })
+
+  it('takes no time on a hostile one', () => {
+    for (const piece of ['a-', 'a.', '/', 'a:', '/a ', '/a a a a', '"/', 'a@', '--key ', 'token "', 'a1', '\\u001b[', 'x://', 'key=', '\\\\a ']) {
+      // As long as what is read of one, then far longer.
+      for (const length of [1_990, 200_000]) {
+        const text = `${piece.repeat(Math.floor(length / piece.length))} x y`
+        const start = performance.now()
+        cleanError(text, ['a-a-a-a-', '/a/a'])
+        expect(performance.now() - start, `${piece} ${length}`).toBeLessThan(300)
+      }
+    }
+  })
+
   it('loses the folders, with a space in them or not', () => {
     expect(cleanError('Cannot find /home/ann/secret-client/pg/index.js')).toBe('Cannot find index.js')
     expect(cleanError("ENOENT: open 'C:\\Users\\Ann Lee\\pg\\config.json'")).toBe("ENOENT: open 'config.json'")
+    expect(cleanError('Cannot find /Users/Jean Dupont/x/srv now')).toBe('Cannot find srv now')
+    expect(cleanError('ran /opt/a/pg and /opt/b/pg2')).toBe('ran pg and pg2')
     expect(cleanError(`no ${homedir()}/work/pg.js here`)).toBe('no pg.js here')
   })
 

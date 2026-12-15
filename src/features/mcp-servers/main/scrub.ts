@@ -8,6 +8,8 @@ import { homedir } from 'node:os'
 const HIDDEN = '…'
 /** Six lines of the card. */
 const MAX_ERROR = 600
+/** What is read of an error: it comes from the server, and the patterns below take long on a long text. */
+const MAX_READ = 2_000
 
 /** The host of an address (with its port), or nothing for what is not an address. */
 export function cleanHost(url: string | undefined): string | undefined {
@@ -76,21 +78,29 @@ function withoutSecrets(text: string, secrets: string[]): string {
 
 /** An error as the card shows it. `secrets`: the values known to be secret (arguments, variables, headers, addresses, the chat's token). */
 export function cleanError(text: string | undefined, secrets: string[] = []): string | undefined {
+  const long = (text?.length ?? 0) > MAX_READ
   let out = (text ?? '')
+    .slice(0, MAX_READ)
     // eslint-disable-next-line no-control-regex -- terminal colours
     .replace(/\u001b\[[\d;?]*[a-z]/gi, '')
     // eslint-disable-next-line no-control-regex -- and any other control character
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+  // The last word may be a secret cut in half, which nothing below would know.
+  if (long) out = out.slice(0, out.lastIndexOf(' ') + 1)
   out = out.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]+/gi, (url) => cleanHost(url.replace(/[).,;:\]}]+$/, '')) ?? HIDDEN)
-  // An address written without its scheme.
+  // A name and password before a host, then an address written without its scheme.
+  out = out.replace(/(?<![^\s"'`(<=,])[^\s:@/"'`]+:[^\s"'`]*@(?=[\w[])/g, `${HIDDEN}@`)
   out = out.replace(/(?<![\w/\\.-])((?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?)[/?][^\s"'`<>]+/gi, '$1')
   out = withoutSecrets(out, secrets)
   out = out
     .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, `$1 ${HIDDEN}`)
     .replace(/\b([\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|signature|cookie|code|state)|auth|authorization)(["']?\s*=\s*["']?)[^\s"'&,;]+/gi, `$1$2${HIDDEN}`)
     .replace(/\b([\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|cookie)|authorization)(["']?\s*:\s*["']?)(?!Bearer|Basic)[^\s"'&,;]{8,}/gi, `$1$2${HIDDEN}`)
+    // After a flag (`--api-key abc`), in quotes (`password "abc"`), or alone when it looks like one (`invalid token abc123`).
+    .replace(/(?<![\w-])(--?[\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|auth))\s+(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|(?!(?:is|was|are|must|not|and|or|to|for|in|flag|option|argument|missing|required)\b)[^\s"',;]+)/gi, `$1 ${HIDDEN}`)
+    .replace(/\b((?:api[ _-]?)?key|token|secret|password|passwd|pwd|passphrase)\s+(?:"(?=[^"]{3})[^"]*(?:"|$)|'(?=[^']{3})[^']*(?:'|$)|(?=[^\s\d]*\d)(?=[^\sa-z]*[a-z])[^\s"',;:()]{6,})/gi, `$1 ${HIDDEN}`)
     // Keys by their looks: a known prefix, or a long run of letters and digits.
     .replace(/\b(?:sk|pk|rk|gh[a-z]|github_pat|xox[a-z]|glpat|lin_api|ntn|AKIA|eyJ)[\w.-]{8,}/g, HIDDEN)
     .replace(/(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{28,}/gi, HIDDEN)
@@ -99,6 +109,8 @@ export function cleanError(text: string | undefined, secrets: string[] = []): st
   if (home.length > 1) out = out.split(home).join('~')
   out = out
     .replace(/(["'`])((?:~|[a-z]:)?[\\/][^"'`]*)\1/gi, (_, quote: string, path: string) => `${quote}${baseName(path)}${quote}`)
-    .replace(/(?<![\w.…])(?:~|[a-z]:)?(?:[\\/]+[^\s\\/:"'`<>|,;()]+){1,}[\\/]*/gi, baseName)
-  return out.length > MAX_ERROR ? `${out.slice(0, MAX_ERROR - 1).trimEnd()}…` : out || undefined
+    // A folder's name may hold spaces, the last part's is not told from the words after it.
+    .replace(/(?<![\w.…])(?:~|[a-z]:)?(?:[\\/]+[^\s\\/:"'`<>|,;()]+(?:(?: [^\s\\/:"'`<>|,;()]+){1,3}(?=[\\/]))?)+[\\/]*/gi, baseName)
+  if (out.length > MAX_ERROR || long) return `${out.slice(0, MAX_ERROR - 1).trimEnd()}…`
+  return out || undefined
 }
