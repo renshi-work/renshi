@@ -115,10 +115,10 @@ export function NewSession({
             </EmptyHeader>
             <EmptyContent>
               <div className="flex w-full flex-col gap-1.5">
-                {projects.slice(0, 5).map((p, i) => (
+                {projects.slice(0, 5).map((p) => (
                   <Button key={p.path} variant="outline" size="lg" className="justify-start" onClick={() => onNew(p.path)}>
                     <span className="truncate">{p.name}</span>
-                    {i === 0 ? (
+                    {projects.length === 1 ? (
                       <Kbd className="ml-auto">{shortcutLabel('mod+n')}</Kbd>
                     ) : (
                       <SquarePenIcon data-icon="inline-end" className="ml-auto" />
