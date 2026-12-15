@@ -90,8 +90,12 @@ function linkElement(look: Extract<MediaLook, { as: 'link' }>, href: string | nu
 /** The class of a web address's own link, which is no link of the text: NoteLinkCard reads its `href`. */
 export const MEDIA_LINK = 'note-media-link'
 
-function missingElement(look: Extract<MediaLook, { as: 'missing' }>): HTMLElement {
-  const el = element('span', 'note-media-missing', icon(ICONS[look.kind].missing, 'note-media-icon'), element('span', 'note-media-path', look.path))
+const NAMES: Record<MediaKind, string> = { image: 'Image', video: 'Video', audio: 'Sound' }
+
+/** `not found`: the file was looked for; `not shown`: its address is not one a document may load. */
+function missingElement(look: Extract<MediaLook, { as: 'missing' }>, why: 'not found' | 'not shown'): HTMLElement {
+  const words = element('span', 'note-media-words', element('span', 'note-media-title', `${NAMES[look.kind]} ${why}`), element('span', 'note-media-path', look.path))
+  const el = element('span', 'note-media-missing', icon(ICONS[look.kind].missing, 'note-media-icon'), words)
   el.setAttribute('role', 'img')
   el.setAttribute('aria-label', look.name)
   return el
@@ -152,6 +156,12 @@ export const mediaView =
     const failed = failures.get(editor) ?? new Set()
     failures.set(editor, failed)
 
+    // Alone on its line, a placeholder is a box as wide as the page (tiptap.css); in a sentence, a word of it.
+    const markAlone = () => {
+      const others = [...(dom.parentNode?.childNodes ?? [])].filter((n) => n !== dom && !(n instanceof HTMLElement && /ProseMirror-(separator|trailingBreak)/.test(n.className)))
+      dom.toggleAttribute('data-alone', !others.length && dom.parentElement?.localName === 'p' && !dom.closest('table'))
+    }
+
     const draw = () => {
       failed.delete(draw)
       const attrs = node.attrs as MediaAttrs
@@ -163,7 +173,8 @@ export const mediaView =
       }
       // Inside a web link, that link's address wins, as in the chat.
       const linked = node.marks.some((m) => m.type.name === 'link' && isWebUrl(m.attrs.href as string | undefined))
-      dom.replaceChildren(look.as === 'link' ? linkElement(look, linked ? null : look.href) : missingElement(look))
+      dom.replaceChildren(look.as === 'link' ? linkElement(look, linked ? null : look.href) : missingElement(look, 'not shown'))
+      requestAnimationFrame(markAlone)
     }
     dom.addEventListener(
       'error',
@@ -174,7 +185,8 @@ export const mediaView =
         const attrs = node.attrs as MediaAttrs
         const look = mediaLook(attrs, resolveSrc)
         dom.dataset.media = 'missing'
-        dom.replaceChildren(missingElement(missing(attrs, look.kind) as Extract<MediaLook, { as: 'missing' }>))
+        dom.replaceChildren(missingElement(missing(attrs, look.kind) as Extract<MediaLook, { as: 'missing' }>, 'not found'))
+        markAlone()
         failed.add(draw)
       },
       // `error` does not bubble.

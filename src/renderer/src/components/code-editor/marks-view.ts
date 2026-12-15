@@ -22,7 +22,7 @@ const SIGN = [
 
 function signIcon(): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  for (const [name, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cn('size-2.5') }))
+  for (const [name, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cn('size-3') }))
     svg.setAttribute(name, value)
   for (const d of SIGN) svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')).setAttribute('d', d)
   return svg
@@ -42,7 +42,7 @@ class Sign extends GutterMarker {
   override toDOM() {
     const button = document.createElement('button')
     button.type = 'button'
-    button.className = cn('flex h-5 w-3.5 items-center justify-center rounded-sm text-warning outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset')
+    button.className = cn('ml-1 flex h-5 w-3.5 items-center justify-center rounded-sm text-warning-text outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset')
     button.setAttribute('aria-label', this.label)
     button.append(signIcon())
     button.addEventListener('click', () => this.onClick(this.id))

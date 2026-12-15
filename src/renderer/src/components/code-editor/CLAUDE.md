@@ -1,7 +1,7 @@
 # The code editor
 
-`CodeEditor`: code, config or Markdown source edited in place, on CodeMirror 6 (MIT). It looks like `CodeLines`, which
-stays the read-only view where nothing is edited or commented. No autocompletion, folding, minimap or lint, and
+`CodeEditor`: code, config or Markdown source edited in place, on CodeMirror 6 (MIT). It looks like `CodeLines`, but for
+a number column 4 px wider; that one stays the read-only view outside a file's page. No autocompletion, folding, minimap or lint, and
 CodeMirror's own search panel never opens.
 
 ## Using it
@@ -49,7 +49,7 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
 - Edit › Undo / Redo: `focused-history.ts` gives App the history of the focused editor, without importing CodeMirror.
 - Find (`find-state.ts`, `find-target.ts`): features/find's rules, a line as its block. That feature never imports this.
 - The signs are buttons in CodeMirror's gutter, which is otherwise hidden from screen readers: `editor.ts` lifts that
-  and hides the numbers alone. They share the number column (3rem to line 999, then as wide as the numbers).
+  and hides the numbers alone. They share the number column (52 px to line 999, then as wide as the numbers).
 - Styles: `theme.ts`, in the app's tokens; a mark has documents' `comment-highlight`.
 - Two differences from `CodeLines`: the empty line after a last line break is there (the caret goes to it), and a space
   at the end of a row takes room, so a line that just fits may wrap one word earlier.

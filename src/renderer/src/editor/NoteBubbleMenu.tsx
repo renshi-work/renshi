@@ -2,13 +2,12 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { NodeSelection } from '@tiptap/pm/state'
-import { BoldIcon, CodeIcon, ItalicIcon, LinkIcon, MessageSquarePlusIcon, StrikethroughIcon, UnderlineIcon, type LucideIcon } from 'lucide-react'
-import { Button } from '@renshi/design/components/button'
+import { BoldIcon, CodeIcon, ItalicIcon, LinkIcon, StrikethroughIcon, UnderlineIcon, type LucideIcon } from 'lucide-react'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Separator } from '@renshi/design/components/separator'
 import { Toggle } from '@renshi/design/components/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { COMMENT_SELECTION_KEYS } from '../../../shared/core/shortcuts'
+import { SelectionActions } from '@/components/SelectionActions'
 import { shortcutLabel } from '@/lib/shortcuts'
 
 // ⌘B toggles the sidebar (a menu accelerator wins over the editor): bold is **text** or this button.
@@ -36,10 +35,11 @@ const withScheme = (url: string) => (/^[a-z][a-z\d+.-]*:/i.test(url) ? url : `ht
 
 /**
  * The formatting toolbar over a text selection in the notepad: marks and a link field. With
- * `onComment` (artifact documents) a Comment action comes first; it is the only action while the
+ * `onComment` and `onAddToChat` (a file's page) those come first (`SelectionActions`); they are the only ones while the
  * document is read-only. Not while `hidden` says so (a table grip's menu or drag is on).
  */
-export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; hidden?: () => boolean; onComment?: () => void }) {
+export function NoteBubbleMenu({ editor, hidden, onComment, onAddToChat }: { editor: Editor; hidden?: () => boolean; onComment?: () => void; onAddToChat?: () => void }) {
+  const actions = !!(onComment || onAddToChat)
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const active = useEditorState({
     editor,
@@ -73,30 +73,26 @@ export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; 
       editor={editor}
       // In the body: a transformed ancestor (the main area's entrance animation) would capture `fixed`.
       appendTo={() => document.body}
-      options={{ placement: 'top', offset: 8, strategy: 'fixed' }}
+      options={{ placement: actions ? 'top-start' : 'top', offset: 8, strategy: 'fixed' }}
       shouldShow={({ editor: e, view, state, from, to, element }) => {
         if (hidden?.()) return false
         if (element.contains(document.activeElement)) return true
         if (!view.hasFocus() || state.selection.empty || state.selection instanceof NodeSelection) return false
-        // Read-only (the agent is writing): only commenting is offered.
-        if (!e.isEditable && !onComment) return false
+        // Read-only (the agent is writing): only commenting and quoting are offered.
+        if (!e.isEditable && !actions) return false
         return !!state.doc.textBetween(from, to).trim() && (!e.isEditable || !e.isActive('codeBlock'))
       }}
       className="z-50 flex items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       // TipTap keeps this element in <body> even while hidden; it sits over the notes, never over the browser.
       data-overlay-ignore=""
     >
-      {onComment && linkDraft === null && (
+      {actions && linkDraft === null && (
         <>
-          <Button variant="ghost" size="xs" onMouseDown={(e) => e.preventDefault()} onClick={onComment}>
-            <MessageSquarePlusIcon data-icon="inline-start" />
-            Comment
-            <Kbd className="ml-1">{shortcutLabel(COMMENT_SELECTION_KEYS)}</Kbd>
-          </Button>
-          {active?.editable && <Separator orientation="vertical" className="mx-0.5 h-4 self-center" />}
+          <SelectionActions onComment={onComment} onAddToChat={onAddToChat} />
+          {active?.editable && <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />}
         </>
       )}
-      {!active?.editable && onComment ? null : linkDraft !== null ? (
+      {!active?.editable && actions ? null : linkDraft !== null ? (
         <input
           autoFocus
           value={linkDraft}
@@ -116,7 +112,7 @@ export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; 
               </Toggle>
             </Named>
           ))}
-          <Separator orientation="vertical" className="mx-0.5 h-4 self-center" />
+          <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
           <Named name="Link">
             <Toggle size="sm" pressed={!!active?.link} onPressedChange={() => setLinkDraft(active?.link ?? '')} aria-label="Link" onMouseDown={(e) => e.preventDefault()}>
               <LinkIcon />

@@ -54,6 +54,7 @@ export function NoteEditor({
   className,
   onChange,
   onComment,
+  onAddToChat,
   linkAuthor,
   claimsClick,
   onOpenInApp,
@@ -72,6 +73,8 @@ export function NoteEditor({
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /** Adds "Add to chat" to the selection toolbar. */
+  onAddToChat?: (editor: Editor) => void
   /**
    * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
    * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
@@ -234,7 +237,7 @@ export function NoteEditor({
         <EditorContent editor={editor} className="min-h-full" />
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
       </div>
-      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
       {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>

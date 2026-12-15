@@ -15,8 +15,8 @@ export const theme = EditorView.theme({
   '.cm-line': { padding: '0 calc(var(--spacing) * 4) 0 0' },
 
   '.cm-gutters.cm-gutters-before': { border: 'none', background: 'transparent', color: 'color-mix(in oklab, var(--muted-foreground) 60%, transparent)' },
-  // CodeLines' 3rem up to line 999, then as wide as the numbers; the first 14 px are the signs'.
-  '.cm-lineNumbers .cm-gutterElement': { minWidth: 'calc(var(--spacing) * 12)', padding: '0 calc(var(--spacing) * 3) 0 calc(var(--spacing) * 3.5)', textAlign: 'right' },
+  // 52 px up to line 999, then as wide as the numbers; the first 18 px are the signs'.
+  '.cm-lineNumbers .cm-gutterElement': { minWidth: 'calc(var(--spacing) * 13)', padding: '0 calc(var(--spacing) * 4) 0 calc(var(--spacing) * 4.5)', textAlign: 'right' },
   '.cm-gutter.cm-marks': { width: '0', overflow: 'visible', zIndex: '1' },
 
   '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'transparent' },

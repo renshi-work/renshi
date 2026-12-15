@@ -44,7 +44,7 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 - `NoteEditor`'s `imageSrc` is the one gate for what a document loads: it gives the address to load, or "" to refuse.
   `media-view.ts` (the node view) asks it for every file, source and poster; no tag or attribute of the file reaches the
   page. A refused web address reads as a link with its kind's icon; anything else refused, and what fails to load, is a
-  placeholder with the path (`retryMedia` tries the failed ones again). What a copy or a drag carries never holds a
+  placeholder with the path, a box when alone on its line (`retryMedia` tries the failed ones again). What a copy or a drag carries never holds a
   refused address as a `src` either.
 - The players never start by themselves, keep their own clicks and keys, and are selected with the block handle.
 - Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown (TipTap dropped
