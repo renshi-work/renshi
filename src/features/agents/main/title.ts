@@ -7,6 +7,7 @@ import { AGENT_NAMES, PROVIDER_IDS, connectionModel, launchOptions, providerUsab
 import { claudeEnv, claudeLaunch } from './claude'
 import { agentCatalogs } from './catalog'
 import { codexExecutable, codexSpeed, withPathDirs } from './codex'
+import { codexFree } from './codex-workspaces/turns'
 import { claudeConnection, codexConnection } from './connections'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { agentsHost } from './host'
@@ -206,6 +207,7 @@ const codexTitleAsker: TitleAsker = {
     const installed = await providerPath('codex')
     if (!installed) throw new Error('Codex is not installed.')
     const { executable, pathDirs } = codexExecutable(installed)
+    await codexFree(signal)
     const connection = codexConnection()
     const codex = new Codex({
       codexPathOverride: executable,
