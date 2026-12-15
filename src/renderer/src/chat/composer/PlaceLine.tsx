@@ -6,6 +6,7 @@ import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
 import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
 import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } from '@/chat/composer/FolderModeMenu'
+import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
 import { ignore } from '@/lib/report'
 
@@ -33,8 +34,8 @@ export interface PlacePicking {
 /**
  * The line under the message box, the same in every chat of the session: where the session works, then where its
  * branch stands (`status`, `BranchStatus`). While nothing was sent (`place`, `sessionMovable`) the branch and the
- * environment are pickers; after it, `project › branch · environment` as text. In a narrow composer the project's
- * name goes first, then branch and environment are cut; the status keeps its room.
+ * environment are pickers; after it, `project › branch · environment` as text. The project's avatar always shows; in a
+ * narrow composer its name goes first, then branch and environment are cut; the status keeps its room.
  */
 export function PlaceLine({
   meta,
@@ -60,6 +61,7 @@ export function PlaceLine({
   return (
     <div className="@container mt-1.5 flex h-6 min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
       <div className="flex min-w-0 flex-1 items-center">
+        <ProjectAvatar path={meta.project} className="mr-1.5" />
         {place ? (
           <>
             <span className="mr-1 hidden shrink-0 @lg:inline">{project}</span>
