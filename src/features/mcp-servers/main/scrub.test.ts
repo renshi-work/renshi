@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { cleanCommand, cleanError, cleanHost } from './scrub'
 
 describe('what is shown of an address and a command', () => {
@@ -133,6 +133,13 @@ describe('what is shown of an error', () => {
     expect(cleanError('ran /opt/a/pg and /opt/b/pg2')).toBe('ran pg and pg2')
     expect(cleanError('Cannot find /srv/Client Folder/x/srv now')).toBe('Cannot find srv now')
     expect(cleanError(`no ${homedir()}/work/pg.js here`)).toBe('no pg.js here')
+  })
+
+  it('shows nothing when it cannot be cleaned, and logs where', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(cleanError('s3cret', [5 as never])).toBeUndefined()
+    expect(log.mock.calls).toEqual([[expect.stringMatching(/^MCP servers, an error to clean: TypeError at formsOf \(scrub\.ts:\d+:\d+\)/)]])
+    log.mockRestore()
   })
 
   it('is one line of 600 characters at most', () => {

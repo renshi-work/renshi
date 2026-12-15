@@ -7,6 +7,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { QA_PROFILE_ID, STARTER_PROFILES } from '../../../shared/profiles'
 import { ChatMcpServers, type ChatMcpHost } from './chat-mcp-servers'
 import { mcpServersHandlers } from './handlers'
+import { logUnexpected } from './unexpected'
 
 let root: string
 beforeEach(() => {
@@ -230,9 +231,11 @@ describe('values in the files, however odd', () => {
   })
 })
 
-it('an unexpected error never leaves with its own words', async () => {
+it('an unexpected error never leaves with its own words, and the log says its class and its place', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  class OddError extends Error {}
   const raw = () => {
-    throw new Error('Invalid regular expression: /s3cret/', { cause: 's3cret' })
+    throw new OddError('Invalid: /s3cret/\n    at s3cret (/app/s3cret.js:1:1)\n    at /app/s3cret.js:1:1', { cause: 's3cret' })
   }
   const broken = mcpServersHandlers({ chatServers: () => setup({ apps: raw }).chat, opener: { url: raw, file: raw } })
   const t = setup()
@@ -251,4 +254,17 @@ it('an unexpected error never leaves with its own words', async () => {
     expect(err!.cause).toBeUndefined()
     expect(err!.stack).not.toContain('s3cret')
   }
+  // The log says what and where, in our own code.
+  const logged = log.mock.calls.map((c) => c.join(' '))
+  expect(logged.map((line) => line.split(' at ')[0])).toEqual(['list', 'open', 'check', 'open'].map((call) => `MCP servers, ${call}: OddError`))
+  for (const line of logged) expect(line).toMatch(/ at [^<]*raw[^<]* \(chat-mcp-servers\.test\.ts:\d+:\d+\) < .*chat-mcp-servers\.ts:/)
+  expect(logged.join()).not.toMatch(/s3cret|\/app|node_modules/)
+  // Its message was changed since: what is left of the first one is not told from the places.
+  const changed = new OddError('a\n    at s3cret (/app/s3cret.js:1:1)')
+  expect(changed.stack).toContain('s3cret')
+  changed.message = 'other'
+  logUnexpected('list', changed)
+  logUnexpected('list', 's3cret')
+  expect(log.mock.calls.slice(4)).toEqual([['MCP servers, list: OddError'], ['MCP servers, list: string']])
+  log.mockRestore()
 })

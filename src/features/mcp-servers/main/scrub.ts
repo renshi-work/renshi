@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { PLAIN_SETTINGS, SECRET_NAME } from '../../agents/main'
+import { logUnexpected } from './unexpected'
 
 /**
  * What may be shown of a server's address, command and error. Agents report them whole: addresses with a key in the
@@ -194,8 +195,8 @@ export function cleanError(text: string | undefined, secrets: string[] = []): st
   try {
     out = withoutAddresses(out)
     out = withoutFolders(hide(out, [...knownIn(out, secrets), ...keysIn(out)]))
-  } catch {
-    // Its message may hold what was to be hidden.
+  } catch (err) {
+    logUnexpected('an error to clean', err)
     return undefined
   }
   if (out.length > MAX_ERROR || long) return `${out.slice(0, MAX_ERROR - 1).trimEnd()}…`
