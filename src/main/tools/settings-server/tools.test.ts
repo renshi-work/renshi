@@ -97,6 +97,9 @@ describe('a session in No project', () => {
     const scoped = await h.call('create_skill', { name: 'mine', description: 'Mine', body: 'Mine.', projects: 'this' })
     expect(scoped).toMatchObject({ isError: true, text: expect.stringContaining('no project') })
     expect((await h.call('set_skill_values', { name: 'tidy', values: {} })).isError).toBe(true)
+    // Bookmarks are app-wide: the Private browsers' still.
+    expect((await h.call('set_bookmark', { browser: 'private', name: 'Docs', url: 'https://docs.test' })).isError).toBe(false)
+    expect(store.settings.privateBookmarks?.map((b) => b.name)).toEqual(['Docs'])
     expect(store.settings.projects[NO_PROJECT]).toBeUndefined()
   })
 })

@@ -126,12 +126,20 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
   })
 
-  it('general in No project (Create app): its own folder, no project settings tools', async () => {
-    const first = chat(1, GENERAL_PROFILE_ID)
+  it.each([
+    ['general', GENERAL_PROFILE_ID],
+    ['qa', QA_PROFILE_ID]
+  ])('%s in No project (Create app): its own folder, a variable left empty, no project tools', async (name, profile) => {
+    const first = chat(1, profile)
     const meta: SessionMeta = { ...session(first), title: 'New app', project: NO_PROJECT, cwd: '/home/ada/renshi/no-project/s1', worktree: undefined, environment: undefined, startUrl: undefined, chats: [first] }
-    const briefing = chatBriefing(meta, first, { peers: [] }, connectors)
-    expect(briefing).not.toContain('get_project_settings')
-    await expect(briefing).toMatchFileSnapshot('__snapshots__/briefing-general-no-project.md')
+    settings.env = [...settings.env, { key: 'OPENAI_API_KEY', value: '', description: 'For the app the agent builds' }]
+    try {
+      const briefing = chatBriefing(meta, first, { peers: [] }, connectors)
+      for (const tool of ['get_project_settings', 'set_environment', 'declare_variable', 'run_setup_script', 'set_browser_identity', 'set-up-project']) expect(briefing).not.toContain(tool)
+      await expect(briefing).toMatchFileSnapshot(`__snapshots__/briefing-${name}-no-project.md`)
+    } finally {
+      settings.env = settings.env.filter((v) => v.key !== 'OPENAI_API_KEY')
+    }
   })
 
   it('tells Claude a profile without the browser has none, and nobody else', () => {

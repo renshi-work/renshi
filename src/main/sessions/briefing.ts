@@ -116,13 +116,18 @@ export function variablesList(variables: ContextVariable[]): string {
     .join('\n')
 }
 
-/** `settingsTools`: the chat has the settings server, so it can give the user a variable's link. */
-function variablesSection(variables: ContextVariable[], tools: ProfileTools, settingsTools: boolean): string {
+/**
+ * `settingsTools`: the chat has the settings server, so it can give the user a variable's link (from
+ * get_project_settings, which a No-project session does not have: there, Settings → Variables).
+ */
+function variablesSection(variables: ContextVariable[], tools: ProfileTools, settingsTools: boolean, noProject = false): string {
   if (!variables.length) return ''
   const example = variables.find((v) => v.secret && !v.empty)?.key
-  const ask = settingsTools
-    ? 'give them its settings link (get_project_settings lists them), all the missing ones in one answer, then end your turn'
-    : 'ask them to fill it in under Project settings → Variables, then end your turn'
+  const ask = noProject
+    ? 'ask them to fill it in under Settings → Variables, then end your turn'
+    : settingsTools
+      ? 'give them its settings link (get_project_settings lists them), all the missing ones in one answer, then end your turn'
+      : 'ask them to fill it in under Project settings → Variables, then end your turn'
   return `\n# Variables
 These environment variables are set in your shell (and in the user's terminals) for this session. Use them (base URLs, accounts, API keys) instead of hard-coding or guessing values:
 ${variablesList(variables)}
@@ -251,7 +256,8 @@ function computerSection(meta: SessionMeta): string {
   const shell = isWindows
     ? 'PowerShell: write commands for the user in PowerShell syntax, and prefer winget for installing tools'
     : basename(process.env.SHELL || (isMac ? 'zsh' : 'bash'))
-  const skill = projectSkills(getSettings(), meta.project).some((s) => s.name === 'set-up-project')
+  // No project has no project to set up, nor the tools the skill uses.
+  const skill = !isNoProject(meta.project) && projectSkills(getSettings(), meta.project).some((s) => s.name === 'set-up-project')
     ? ' When the user asks to set up or change the project, or a tool, package or variable is missing, follow the set-up-project skill.'
     : ''
   return `\n# This computer
@@ -345,7 +351,7 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
     // without a URL and Renshi's own RENSHI_* say nothing.
     const configured = !!meta.startUrl || !!settings.projects[meta.project]?.environments?.length
     const own = variables.filter((v) => v.source !== 'app')
-    return `${configured ? environmentSection(meta, NO_TOOLS) : ''}${variablesSection(own, NO_TOOLS, false)}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
+    return `${configured ? environmentSection(meta, NO_TOOLS) : ''}${variablesSection(own, NO_TOOLS, false, isNoProject(meta.project))}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
   }
   const { instructions: base, tools } = profile
   const others = otherChats(meta, chat.id)
@@ -356,7 +362,7 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
     tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''
   }${
     tools.browser ? httpSignInSection(meta) : ''
-  }${otherChatsSection(chat, others, tools.browser)}${variablesSection(variables, tools, true)}${contextSection(
+  }${otherChatsSection(chat, others, tools.browser)}${variablesSection(variables, tools, true, isNoProject(meta.project))}${contextSection(
     meta,
     chat,
     variables.length > 0

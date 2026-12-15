@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { registerAppTools } from './app'
 import type { SettingsToolsContext } from './context'
 import { registerProjectTools } from './project'
+import { registerBookmarkTools } from './bookmarks'
 import { registerSkillTools } from '../../../features/skills/main'
 import { registerAgentTools } from '../../../features/agents/main'
 import { getSettings } from '../../settings'
@@ -24,4 +25,6 @@ export function registerSettingsTools(server: McpServer, ctx: SettingsToolsConte
   registerSkillTools(server, { project: ctx.session.project, settings: getSettings, write: settingsWriter(ctx) })
   // No project has no project settings: none of its tools (`get_project_settings`, environments, identities…).
   if (!isNoProject(ctx.session.project)) registerProjectTools(server, ctx)
+  // Bookmarks are app-wide: every session keeps them.
+  registerBookmarkTools(server, ctx)
 }

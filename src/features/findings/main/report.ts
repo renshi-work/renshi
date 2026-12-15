@@ -1,4 +1,5 @@
 import { refLabel } from '../../../shared/core/git-refs'
+import { isNoProject, NO_PROJECT_NAME } from '../../../shared/core/no-project'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ChatId } from '../../../shared/core/ids'
 import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
@@ -64,7 +65,7 @@ export function renderReport(
     `# Test report: ${meta.title}`,
     '',
     `- Date: ${new Date().toLocaleString()}`,
-    `- Project: \`${meta.project}\``,
+    isNoProject(meta.project) ? `- Project: ${NO_PROJECT_NAME}` : `- Project: \`${meta.project}\``,
     ...(meta.environment ? [`- Environment: ${meta.environment.name}`] : []),
     ...(meta.worktree ? [`- Branch: \`${worktreeBranch(meta.worktree)}\` (from ${refLabel(meta.worktree.base)})`] : []),
     ...(meta.startUrl ? [`- Target: ${meta.startUrl}`] : []),
