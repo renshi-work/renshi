@@ -359,7 +359,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const showArtifactRef = useRef(showArtifact)
   // A chip in an answer that opens one of this session's artifacts (an app being built's tab).
   const artifactReveal = useMemo(() => ({ sessionId: meta.id, reveal: (id: string) => showArtifactRef.current(meta.id, id), PreviewLinkChip }), [meta.id])
-  // The installed apps that open the links of the chats (a link's card, its click).
+  // The installed apps that open the links of the chats, the documents and the notes (a link's card, its click).
   const appLinks = useAppLinks(meta.id)
   useEffect(() => {
     showArtifactRef.current = showArtifact
@@ -540,6 +540,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
+        <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
           onGitChanged={gitChanged}
@@ -554,6 +555,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onNewChat={newChat}
           onSettings={onSettings}
         />
+        </AppLinksContext.Provider>
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>

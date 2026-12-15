@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentArtifact, ArtifactComment } from '../shared'
 import type { ChatId } from '../../../shared/core/ids'
+import { mediaKind, servedMediaType } from '../../../shared/core/media'
 import type { FileContent } from '../../files/shared'
 import { Spinner } from '@renshi/design/components/spinner'
 import { ArtifactDocument, type VersionRequest } from './ArtifactDocument'
@@ -19,7 +20,7 @@ import { agentArtifactsClient as client } from './client'
 /**
  * One file of a folder artifact, by type (where it sits shows in the tree or the strip; Show in
  * Finder is in the ⋯ menu). Markdown opens as a page with its comments; code, JSON and text get
- * line numbers; CSV a table; images and PDFs come over renshi-artifact://.
+ * line numbers; CSV a table; images, PDFs, videos and sounds come over renshi-artifact://.
  */
 export function ArtifactFileViewer({
   sessionId,
@@ -67,7 +68,11 @@ export function ArtifactFileViewer({
 function FileBody({ sessionId, artifact, file, onError }: { sessionId: string; artifact: AgentArtifact; file: string; onError: (message: string) => void }) {
   const kind = previewKind(file, '')
   const [content, setContent] = useState<FileContent | null>(null)
-  const media = kind === 'image' || kind === 'pdf'
+  const [unplayable, setUnplayable] = useState(false)
+  const mediaType = mediaKind(file)
+  // The formats the window plays; another, or a file it cannot read, says there is no preview.
+  const player = mediaType && mediaType !== 'image' && servedMediaType(file) && !unplayable ? mediaType : null
+  const media = kind === 'image' || kind === 'pdf' || !!player
 
   useEffect(() => {
     if (media) return
@@ -81,6 +86,18 @@ function FileBody({ sessionId, artifact, file, onError }: { sessionId: string; a
     }
   }, [sessionId, artifact.id, file, media, onError])
 
+  if (player) {
+    const props = { controls: true, preload: 'metadata', src: agentArtifactFileUrl(sessionId, artifact.id, file), 'aria-label': file, onError: () => setUnplayable(true) }
+    return (
+      <div className="flex min-h-0 flex-1 overflow-y-auto p-4">
+        {player === 'video' ? (
+          <video {...props} className="mx-auto max-h-full max-w-full self-start rounded-lg border bg-muted" />
+        ) : (
+          <audio {...props} className="mx-auto w-full max-w-md self-start" />
+        )}
+      </div>
+    )
+  }
   if (kind === 'image') {
     return (
       <div className="flex min-h-0 flex-1 overflow-y-auto p-4">

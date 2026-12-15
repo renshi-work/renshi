@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { Globe } from 'lucide-react'
 import { linksClient } from './client'
+import { originOf } from './links'
 
 /**
  * Site icons by origin, for the whole window: a data URL, null when the site has none, a promise
@@ -19,14 +20,6 @@ export function subscribeFavicons(listener: () => void): () => void {
 
 /** What stands in for a site's icon until it arrives, or when it has none. */
 export const FALLBACK_ICON = renderToStaticMarkup(createElement(Globe, { 'aria-hidden': true }))
-
-export function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin
-  } catch {
-    return null
-  }
-}
 
 /** The icon already known for `url`'s site: a data URL, null (none), or undefined (not asked yet / on its way). */
 export function knownFavicon(url: string): string | null | undefined {

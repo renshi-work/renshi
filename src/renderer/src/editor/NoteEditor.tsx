@@ -11,13 +11,16 @@ import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
+import { MarkdownLink } from './markdown-link'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
+import { NoteLinkCard } from './NoteLinkCard'
+import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
-
+import type { LinkAuthor } from '../../../features/links/renderer'
 
 /**
  * Where the block handle sits: stable (the drag handle re-registers its plugin when it changes), further from a table
@@ -55,13 +58,16 @@ export function NoteEditor({
   className,
   onChange,
   onComment,
+  linkAuthor,
+  claimsClick,
+  onOpenInApp,
   onReady
 }: {
   content: JSONContent | string | undefined
   contentType?: 'json' | 'markdown'
   /** Extra TipTap extensions (decoration plugins…), read once when the editor is created. */
   extensions?: Extensions
-  /** Where a markdown image loads from, by its `src` as written (relative paths need a base). */
+  /** Where a markdown image, video or sound loads from, by its `src` as written (relative paths need a base); "" refuses it. */
   imageSrc?: (src: string) => string
   /** False while someone else writes the file: the text can still be selected and commented. */
   editable?: boolean
@@ -70,6 +76,15 @@ export function NoteEditor({
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /**
+   * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
+   * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
+   */
+  linkAuthor?: LinkAuthor
+  /** With `linkAuthor`: a plain click on a link the owner keeps for itself. */
+  claimsClick?: (target: Element) => boolean
+  /** With `linkAuthor`: opens a link in Renshi's browser. */
+  onOpenInApp?: (href: string) => void
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
@@ -92,9 +107,10 @@ export function NoteEditor({
         StarterKit.configure({
           paragraph: false,
           heading: { levels: [1, 2, 3] },
-          link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
+          link: false,
           dropcursor: { width: 2, class: 'note-dropcursor' }
         }),
+        MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
         MarkdownParagraph,
         TaskList,
         TaskItem.configure({ nested: true }),
@@ -107,6 +123,7 @@ export function NoteEditor({
         Placeholder.configure({ placeholder, includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
         FindHighlights,
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
         ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownTableKeys, MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
         ...(onComment
           ? [
@@ -139,10 +156,14 @@ export function NoteEditor({
           mousedown: (view, event) => collapseCellSelection(view, event),
           dblclick: (view) => resetColumnWidthAtHandle(view)
         },
-        // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
+        // Without `linkAuthor`, links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
+          // An image inside a web link opens it (NoteLinkCard) rather than being selected.
+          if (linkAuthor && link?.querySelector('.note-link') && (event.target as HTMLElement).closest('.note-media')) return true
           if (!link?.href || !(event.metaKey || event.ctrlKey)) return false
+          // NoteLinkCard opens it; ProseMirror would select the block on a ⌘-click.
+          if (linkAuthor) return true
           window.open(link.href, '_blank')
           return true
         }
@@ -233,6 +254,7 @@ export function NoteEditor({
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
       </div>
       <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>
   )

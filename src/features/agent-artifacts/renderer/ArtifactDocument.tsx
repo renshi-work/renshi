@@ -12,10 +12,12 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { ArtifactCommentThread } from './ArtifactCommentThread'
 import { ArtifactCommentsPanel } from './ArtifactCommentsPanel'
 import { ArtifactStatusBar } from './ArtifactStatusBar'
-import { anchorLabel, artifactImageSrc, isUnread, joinFrontMatter, splitFrontMatter } from './lib'
+import { anchorLabel, artifactMediaSrc, isUnread, joinFrontMatter, splitFrontMatter } from './lib'
 import { useChatTargets } from '@/chat/chat-targets'
+import { useOpenInBrowser } from '@/workspace/open-in-browser'
 import {
   CommentHighlights,
+  commentAt,
   followPassages,
   loadWithoutHistory,
   quoteAnchor,
@@ -25,7 +27,7 @@ import {
   type TextAnchor
 } from './artifact-editor'
 import { useFind } from '../../find/renderer'
-import { NoteEditor, REPLACE_META, docText, editorFindTarget } from '@/editor'
+import { NoteEditor, REPLACE_META, docText, editorFindTarget, retryMedia } from '@/editor'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { agentArtifactsClient as client } from './client'
@@ -210,6 +212,11 @@ export function ArtifactDocument({
     }
   }, [editor, loaded, viewing, artifact.updatedAt, artifact.updatedBy, flush, read, showBody])
 
+  // A picture missing when the page was drawn may have come with the agent's next write.
+  useEffect(() => {
+    if (editor && loaded && !artifact.writing) retryMedia(editor)
+  }, [editor, loaded, artifact.updatedAt, artifact.writing])
+
   // ---- versions ----------------------------------------------------------------------------
 
   const viewVersion = useCallback(
@@ -344,13 +351,19 @@ export function ArtifactDocument({
     if (!editor) return
     const dom = editor.view.dom
     const onClick = (e: MouseEvent) => {
-      const id = (e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment') ?? null
+      // Ctrl/⌘-click on a link opens it in Renshi's browser (NoteLinkCard), commented or not.
+      if ((e.ctrlKey || e.metaKey) && (e.target as Element).closest('a')?.querySelector('.note-link')) return
+      const id = commentAt(editor.view, e.target as Element)
       if (id) setOpen(id)
       else close()
     }
     dom.addEventListener('click', onClick)
     return () => dom.removeEventListener('click', onClick)
   }, [editor, close])
+
+  // On a commented link the thread wins the plain click; its card and Ctrl/⌘-click still open the link.
+  const claimsClick = useCallback((target: Element) => !!editor && !!commentAt(editor.view, target), [editor])
+  const openInBrowser = useOpenInBrowser()
 
   // A thread picked in the side panel: its passage scrolls into view and lights up for a moment.
   const locate = useCallback((id: string) => {
@@ -517,11 +530,14 @@ export function ArtifactDocument({
               content={loaded.body}
               contentType="markdown"
               extensions={EDITOR_EXTENSIONS}
-              imageSrc={(src) => artifactImageSrc(sessionId, artifact.id, file, src)}
+              imageSrc={(src) => artifactMediaSrc(sessionId, artifact.id, file, src)}
               editable={!artifact.writing && !viewing}
               autofocus={false}
               onChange={onChange}
               onComment={startComment}
+              linkAuthor="agent"
+              claimsClick={claimsClick}
+              onOpenInApp={openInBrowser}
               onReady={setEditor}
               className="artifact-prose"
             />
