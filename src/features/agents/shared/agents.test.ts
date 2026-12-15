@@ -8,6 +8,7 @@ import {
   agentDefaults,
   agentPermission,
   agentSwitch,
+  launchOptions,
   agentTabOrder,
   connectionModel,
   connectionModels,
@@ -121,6 +122,29 @@ describe('connections', () => {
     const filled = connections({ codex: { method: 'azure', values: { azure: { baseUrl: 'https://r.openai.azure.com' } }, models: { azure: ['gpt'] } } })
     expect(missingFields(filled, 'codex', (field) => field === 'apiKey')).toEqual([])
     expect(missingFields(connections(), 'claude', () => false)).toEqual([])
+  })
+})
+
+describe('launchOptions', () => {
+  const launch = (chat: Omit<Parameters<typeof launchOptions>[2], 'provider'>, provider: ProviderId = 'claude', s = settings()) => launchOptions(s, FALLBACK_CATALOGS, { provider, ...chat })
+
+  it('fits what a chat saved to its model', () => {
+    expect(launch({ model: 'claude-opus-4-6', effort: 'xhigh', fast: true })).toEqual({ model: 'claude-opus-4-6', effort: 'high', fast: false })
+    expect(launch({ model: 'claude-opus-5-5', effort: 'max', fast: true })).toEqual({ model: 'claude-opus-5-5', effort: 'max', fast: true })
+    expect(launch({ model: 'gpt-5.5', effort: 'ultra' }, 'codex')).toEqual({ model: 'gpt-5.5', effort: 'xhigh', fast: false })
+  })
+  it('asks no effort of a model without levels', () => {
+    expect(launch({ model: 'claude-haiku-4-5', effort: 'high', fast: true })).toEqual({ model: 'claude-haiku-4-5', effort: undefined, fast: false })
+  })
+  it("gives a chat saved without a model or effort its agent's defaults", () => {
+    const s = settings()
+    expect(launch({}, 'codex', s)).toEqual({ model: s.agents.codex.model, effort: s.agents.codex.effort, fast: false })
+  })
+  it('fits them to the model its connection runs for it', () => {
+    const cloud = settings({ connections: connections({ claude: { method: 'bedrock', values: {}, models: {} } }) })
+    // The shipped list gives the `opus` alias no Fast, and `haiku` no effort.
+    expect(launch({ model: 'claude-opus-5-5', effort: 'max', fast: true }, 'claude', cloud)).toEqual({ model: 'opus', effort: 'max', fast: false })
+    expect(launch({ model: 'claude-haiku-5-5', effort: 'max' }, 'claude', cloud)).toEqual({ model: 'haiku', effort: undefined, fast: false })
   })
 })
 

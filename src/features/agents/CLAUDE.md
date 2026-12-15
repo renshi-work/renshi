@@ -9,12 +9,12 @@ chat. Also their connections, models, logos and pickers.
 
 ## The agents
 
-- `ProviderId` `claude` | `codex` | `copilot` | `deepseek` (core `shared/core/agents.ts`); display names `AGENT_NAMES`,
-  all of them in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
+- `ProviderId` `claude` | `codex` | `copilot` | `deepseek` (core `shared/core/agents.ts`); names `AGENT_NAMES`,
+  in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
   preview: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
-- Per-agent abilities are sets in `shared/agents.ts` (`FAST_MODE`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
+- Per-agent abilities are sets in `shared/agents.ts` (`SANDBOXED`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
   `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
 - Too old = `ProviderStatus.outdated`: Claude Code below its SDK's `claudeCodeVersion` (`main/tested-versions.ts`,
   read at build), Copilot by protocol (`copilotMismatch`), DeepSeek by its descriptor; `runnablePath` refuses it.
@@ -32,23 +32,20 @@ chat. Also their connections, models, logos and pickers.
   connection into Claude's auth env vars and helper key (`claudeConnection`, which replaces the user's) or Codex's SDK options /
   a `renshi_<id>` model provider (`codexConnection`).
 - Model lists follow the connection (`connectionModels`, `modelChoices`). The pickers only list connected agents (plus
-  the one in use); with none connected the sidebar shows "Connect Claude Code, Codex, Copilot or DeepSeek" and "New session"
-  opens Settings → Agents (`noAgentReady`, `providerUsable`, never an `outdated` agent). A changed connection
-  restarts a chat's agent process at its next message (`connectionFingerprint`, resumed).
+  the one in use); with none connected "New session" opens Settings → Agents (`noAgentReady`, `providerUsable`). A
+  changed connection restarts a chat's agent process at its next message (`connectionFingerprint`, resumed).
 
 ## Models, efforts and the loadout
 
-- Model and effort are always explicit, never "the CLI's default": `DEFAULT_AGENTS` / `agentDefaults()`
-  (`shared/defaults.ts`) fill any empty `Settings.agents` value (normalized on load and update) and any chat saved
-  without one.
-- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`): the saved one at once
-  (`agent-models.json`, no secret), read again when the agent is first ready, changes (version, executable, connection,
-  account) or a picker opens on an hour-old one. A failed read keeps the last good list. `main/catalog/`: the probes,
-  `lists.ts` (answers), `saved.ts` (the file, `newSince`).
-- Only a `complete` list says a model is gone: on an API key or a cloud Claude Code lists aliases. Codex's bundled list
-  is not the account's (`accountCatalog`; `codexModelChoice` replaces a model it lacks). DeepSeek is never asked: its
-  chats tell (`noteAgentModels`).
-- `shared/models.ts`: the fallback, never marked new; `HIDDEN_EFFORTS`.
+- Model and effort are always explicit, never "the CLI's default": `agentDefaults()` (`shared/defaults.ts`) fills any
+  empty `Settings.agents` value and any chat saved without one.
+- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`; `main/catalog/CLAUDE.md`).
+  Only a `complete` one says a model is gone.
+  `shared/models.ts` is the fallback, never marked new.
+- A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
+  (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
+- `Runner.update`: Claude Code takes model, effort, Fast and mode live (background work goes on), ACP an effort; else
+  a new process at the next message.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
   install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
@@ -57,10 +54,10 @@ chat. Also their connections, models, logos and pickers.
 ## Permissions
 
 `PermissionMode`: `ask` | `acceptEdits` | `auto` | `bypass` (Ask first / Auto-accept edits / Auto / Full access).
-Auto is Claude Code's own mode (its classifier approves or blocks each action, asking only after repeated blocks);
-`agentPermission` turns it into `acceptEdits` for agents outside `AUTO_MODE` (new chats, `Chat.configure`, Copilot's
-decisions, the menu). Without auto mode for the model or account, Claude Code falls back to its default: the runner
-posts a notice once.
+Auto is Claude Code's own mode (its classifier decides). `agentPermission` gives the
+mode an agent and model run, never more than chosen: Auto becomes `acceptEdits`, and Codex and DeepSeek (`SANDBOXED`)
+run all but Full access as `ask`, "Sandboxed". A chat keeps the choice in `chosenPermission`, fitted again on load, at
+each process and when model or agent change (`chatPermission`). An account without Auto gets a notice.
 
 ## DeepSeek over ACP
 

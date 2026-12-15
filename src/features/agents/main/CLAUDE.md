@@ -13,7 +13,7 @@ runners keep their SDK imports; nothing else of the app reaches them.
   briefing, the transcript (`upsert`: words, notices, a running call; its end
   `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage and commands (`setCommands`;
   core's `fromReported` shapes Claude's raw `reportCommands`).
-- `settings.ts`: `loadoutPatch`, `fastModePatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
+- `settings.ts`: `loadoutPatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
   offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints, Azure resources:

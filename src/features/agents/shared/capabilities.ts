@@ -49,7 +49,7 @@ export const modelIsNew = (model: CatalogModel | undefined, now = Date.now()): b
  * The effort a model runs with when `effort` is asked: the same when it takes it, else the closest lower level, else its
  * default, else its lowest. Kept as it is for a model without levels (nothing shows it, and the next model gets it back).
  */
-export function fitEffort({ efforts, defaultEffort }: ModelCapabilities, effort: string): string {
+export function fitEffort({ efforts, defaultEffort }: Pick<ModelCapabilities, 'efforts' | 'defaultEffort'>, effort: string): string {
   if (!efforts.length || efforts.includes(effort)) return effort
   const lower = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
   return lower.find((level) => efforts.includes(level)) ?? (defaultEffort && efforts.includes(defaultEffort) ? defaultEffort : efforts[0])

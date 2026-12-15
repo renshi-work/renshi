@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { containedPath } from '../../../main/platform'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { isAppServer } from '../../../shared/core/app-servers'
+import { fitEffort } from '../shared'
 import { writesAgentConfig, writesInside } from './agent-config'
 import { contentToText, truncate } from './runner'
 
@@ -172,22 +173,15 @@ export function matchModel(
   return { found: true, value: match.value === option.currentValue ? undefined : match.value }
 }
 
-/** Effort levels from lowest to highest, every agent's, to step down to one a model takes. */
-const EFFORT_ORDER = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-
 /**
- * The value of the effort option for `effort`: the same level when offered, else the closest one below, else the
- * lowest; `stepped` names the one used when it differs. Undefined when there is nothing to change.
+ * The value of the effort option for `effort`, fitted to the levels the agent offers (`fitEffort`, with the model's
+ * `defaultEffort`); `stepped` names the one used when it differs. Undefined when there is nothing to change.
  */
-export function matchEffort(option: SessionConfigOption, effort: string): { value?: string; stepped?: string; offered: string[] } {
+export function matchEffort(option: SessionConfigOption, effort: string, defaultEffort?: string): { value?: string; stepped?: string; offered: string[] } {
   if (option.type !== 'select') return { offered: [] }
   const values = selectChoices(option).map((c) => c.value).filter(Boolean)
-  const pick = values.includes(effort)
-    ? effort
-    : (EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse().find((level) => values.includes(level)) ??
-      EFFORT_ORDER.find((level) => values.includes(level)) ??
-      values[0])
-  if (!pick) return { offered: values }
+  if (!values.length) return { offered: [] }
+  const pick = fitEffort({ efforts: values, defaultEffort }, effort)
   return { value: pick === option.currentValue ? undefined : pick, stepped: pick === effort ? undefined : pick, offered: values }
 }
 

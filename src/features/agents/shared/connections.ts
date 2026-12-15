@@ -1,5 +1,5 @@
 import type { ProviderId } from '../../../shared/core/agents'
-import { fitOptions } from './capabilities'
+import { fitOptions, modelCapabilities } from './capabilities'
 import { agentDefaults, DEFAULT_CONNECTIONS } from './defaults'
 import type { AgentCatalogs, AgentConnection, AgentConnections, AgentDefaults, AgentSettings } from './types'
 
@@ -299,6 +299,26 @@ export function connectionModel(connections: AgentConnections | undefined, provi
 export function sessionDefaults(settings: Pick<AgentSettings, 'agents' | 'connections'>, provider: ProviderId): AgentDefaults {
   const defaults = agentDefaults(settings.agents, provider)
   return { ...defaults, model: connectionModel(settings.connections, provider, defaults.model) }
+}
+
+/** The model a chat runs: its own, else its agent's default, as the agent's connection serves it. */
+export function chatModel(settings: Pick<AgentSettings, 'agents' | 'connections'>, chat: { provider: ProviderId; model?: string }): string {
+  return connectionModel(settings.connections, chat.provider, chat.model || sessionDefaults(settings, chat.provider).model)
+}
+
+/**
+ * What a chat's agent starts with: its model, and its effort and Fast fitted to that model, whatever was saved (by an
+ * older Renshi, or before the model's options changed). `effort` is undefined for a model without levels: send none.
+ */
+export function launchOptions(
+  settings: Pick<AgentSettings, 'agents' | 'connections'>,
+  catalogs: AgentCatalogs,
+  chat: { provider: ProviderId; model?: string; effort?: string; fast?: boolean }
+): { model: string; effort?: string; fast: boolean } {
+  const { provider } = chat
+  const model = chatModel(settings, chat)
+  const { effort, fast } = fitOptions(catalogs, { provider, model, effort: chat.effort || sessionDefaults(settings, provider).effort, fast: !!chat.fast })
+  return { model, effort: modelCapabilities(catalogs, provider, model).efforts.length ? effort : undefined, fast }
 }
 
 /**

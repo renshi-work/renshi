@@ -1,14 +1,15 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PermissionRequest } from '@microsoft/copilot-sdk'
+import type { Model, PermissionRequest } from '@microsoft/copilot-sdk'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 // Only the pure parts run: no Copilot runtime is started.
 vi.mock('@microsoft/copilot-sdk', () => ({ CopilotClient: class {}, RuntimeConnection: {} }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { approvedWithoutAsking, copilotBackground, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotEffort, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { fakeRunnerHost } = await import('./test-host')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -150,6 +151,27 @@ describe('Copilot’s requests that run without asking', () => {
     expect(approved(request({ kind: 'mcp', serverName: 'qa', managedApprovalRequired: true }), 'bypass')).toBe(false)
     expect(approved(read('src/a.ts', { managedApprovalRequired: true }), 'bypass')).toBe(false)
     expect(approved(write('src/a.ts', { managedApprovalRequired: true }), 'bypass')).toBe(false)
+  })
+})
+
+describe('Copilot’s options', () => {
+  const model = (levels: string[] | undefined, defaultReasoningEffort?: string, reasoningEffort = true) =>
+    ({ id: 'm', name: 'M', capabilities: { supports: { reasoningEffort } }, supportedReasoningEfforts: levels, defaultReasoningEffort }) as unknown as Model
+
+  it('fits the effort to the levels the signed-in CLI gives the model', () => {
+    expect(copilotEffort(model(['low', 'medium', 'high']), 'high')).toBe('high')
+    expect(copilotEffort(model(['low', 'medium', 'high']), 'max')).toBe('high')
+    expect(copilotEffort(model(['medium', 'high'], 'high'), 'low')).toBe('high')
+    // Levels it takes but does not list: as asked. None at all: nothing is sent.
+    expect(copilotEffort(model(undefined), 'max')).toBe('max')
+    expect(copilotEffort(model(['low'], undefined, false), 'low')).toBeUndefined()
+  })
+
+  it('a changed model or effort needs a new process, a permission mode does not', async () => {
+    const runner = new CopilotRunner(fakeRunnerHost('copilot').host)
+    expect(await runner.update({ options: true })).toBe(false)
+    expect(await runner.update({ model: true })).toBe(false)
+    expect(await runner.update({ permissionMode: true })).toBe(true)
   })
 })
 

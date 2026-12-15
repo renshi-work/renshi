@@ -1,11 +1,12 @@
 import { tmpdir } from 'node:os'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { Codex, type CodexOptions, type ThreadOptions } from '@openai/codex-sdk'
+import { Codex, type CodexOptions, type ModelReasoningEffort, type ThreadOptions } from '@openai/codex-sdk'
 import type { CreateSessionOptions } from '@microsoft/copilot-sdk'
 import type { ProviderId } from '../../../shared/core/agents'
-import { AGENT_NAMES, PROVIDER_IDS, connectionModel, providerUsable } from '../shared'
+import { AGENT_NAMES, PROVIDER_IDS, connectionModel, launchOptions, providerUsable } from '../shared'
 import { claudeEnv, claudeLaunch } from './claude'
-import { codexExecutable, withPathDirs } from './codex'
+import { agentCatalogs } from './catalog'
+import { codexExecutable, codexSpeed, withPathDirs } from './codex'
 import { claudeConnection, codexConnection } from './connections'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { agentsHost } from './host'
@@ -177,13 +178,13 @@ const claudeTitleAsker: TitleAsker = {
 }
 
 /**
- * Codex's thread for a title: read-only sandbox, never asks, no web search, low effort, outside any project. The SDK
+ * Codex's thread for a title: read-only sandbox, never asks, no web search, low `effort`, outside any project. The SDK
  * has no `--ephemeral`: Codex keeps the thread in its own history like any `codex exec`.
  */
-export function codexTitleThread(model: string): ThreadOptions {
+export function codexTitleThread(model: string, effort: string | undefined): ThreadOptions {
   return {
     model,
-    modelReasoningEffort: 'low',
+    modelReasoningEffort: effort as ModelReasoningEffort | undefined,
     sandboxMode: 'read-only',
     approvalPolicy: 'never',
     webSearchMode: 'disabled',
@@ -192,10 +193,10 @@ export function codexTitleThread(model: string): ThreadOptions {
   }
 }
 
-/** The `config` overrides of a title's `codex exec`: the connection's provider, and none of the user's MCP servers. */
+/** The `config` overrides of a title's `codex exec`: the connection's provider, no Fast, and none of the user's MCP servers. */
 export function codexTitleConfig(connection: ReturnType<typeof codexConnection>): NonNullable<CodexOptions['config']> {
   // An empty table goes out as `-c mcp_servers={}`, which replaces the user's own for this run.
-  return { ...(connection.config as NonNullable<CodexOptions['config']> | undefined), mcp_servers: {} }
+  return { ...(connection.config as NonNullable<CodexOptions['config']> | undefined), ...codexSpeed(false), mcp_servers: {} }
 }
 
 /** The user's installed Codex CLI, on the connection picked in Settings → Agents, as its runner starts it. */
@@ -213,7 +214,9 @@ const codexTitleAsker: TitleAsker = {
       env: withPathDirs({ ...globalEnv(), ...connection.env }, pathDirs),
       config: codexTitleConfig(connection)
     })
-    const turn = await codex.startThread(codexTitleThread(titleModel('codex'))).run(titlePrompt(message), { signal })
+    // Low, or the closest the model has (a provider's own).
+    const { model, effort } = launchOptions(agentsHost().settings(), agentCatalogs(), { provider: 'codex', model: titleModel('codex'), effort: 'low' })
+    const turn = await codex.startThread(codexTitleThread(model, effort)).run(titlePrompt(message), { signal })
     return turn.finalResponse
   }
 }

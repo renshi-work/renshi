@@ -26,13 +26,13 @@ import type { ProviderId } from '../../../shared/core/agents'
 import { errorMessage } from '../../../shared/core/errors'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { AGENT_NAMES, MODEL_CATALOGS, agentPermission } from '../shared'
+import { AGENT_NAMES, agentPermission, modelCapabilities, modelLabel } from '../shared'
 import type { AcpAgent } from './acp-agents'
 import type { AcpLaunch } from './acp-launch'
 import { decide, diffInput, matchEffort, matchModel, optionOf, permissionPrompt, stopReasonText, toolOutput, toolRow, writesConfig, type AcpToolRow } from './acp-tools'
 import { briefedMessage } from './briefing'
-import { noteAgentModels, noteConnection } from './catalog'
-import type { Runner, RunnerHost } from './runner'
+import { agentCatalogs, noteAgentModels, noteConnection } from './catalog'
+import type { Runner, RunnerChange, RunnerHost } from './runner'
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
 class Disposed extends Error {}
@@ -101,7 +101,7 @@ export class AcpRunner implements Runner {
 
   /** "DeepSeek V4 Pro" for deepseek-v4-pro: the pickers' name for the model. */
   private modelLabel(model: string): string {
-    return MODEL_CATALOGS[this.agent.id].find((m) => m.id === model)?.label ?? model
+    return modelLabel(agentCatalogs(), this.agent.id, model)
   }
 
   private modelId(value: string): string | undefined {
@@ -246,9 +246,16 @@ export class AcpRunner implements Runner {
         this.host.notice('error', `${this.name} does not offer the model "${launch.model}" to this account.${ids ? ` Available: ${ids}.` : ''}`)
       } else if (match.value && !(await this.setOption(model.id, match.value))) return false
     }
+    return this.applyEffort()
+  }
+
+  /** Puts the session on the chat's effort, fitted to the levels the agent offers for the model (no option: it has none). */
+  private async applyEffort(): Promise<boolean> {
+    const { launch } = this
+    if (!launch) return false
     const effort = optionOf(this.options, 'thought_level')
     if (effort) {
-      const match = matchEffort(effort, launch.effort)
+      const match = matchEffort(effort, launch.effort, modelCapabilities(agentCatalogs(), this.agent.id, launch.model).defaultEffort)
       if (match.stepped) {
         this.host.notice('info', `${this.modelLabel(launch.model)} does not take the "${launch.effort}" reasoning effort (it takes ${match.offered.join(', ')}): using "${match.stepped}".`)
       }
@@ -483,20 +490,22 @@ export class AcpRunner implements Runner {
     if (conn && sessionId) await conn.agent.notify(methods.agent.session.cancel, { sessionId }).catch(() => {})
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
+  async update(change: RunnerChange): Promise<boolean> {
     const { launch } = this
-    // Nothing running: the next process starts with the chat's settings.
-    if (!launch || !this.sessionId) return true
+    // Nothing running: the next process starts with the chat's settings. One being prepared may have read the old ones.
+    if (!launch) return !this.starting
     if (change.permissionMode) {
-      // Live when the mode's variables stay the same (DeepSeek: Ask first ↔ Auto-accept edits); `decide` reads the mode each time.
+      // Live when the mode's variables stay the same; `decide` reads the mode each time.
       const next = this.agent.env({ ...launch, permissionMode: this.host.chat.permissionMode })
       if (JSON.stringify(next) !== JSON.stringify(launch.agentVariables)) return false
     }
-    if (change.model) {
-      if (this.agent.restartOn?.model) return false
+    if (change.model && this.agent.restartOn?.model) return false
+    if (change.model || change.options) {
       launch.model = this.host.chat.model || launch.model
       launch.effort = this.host.chat.effort || launch.effort
-      return this.applyModel()
+      // Before the session opens, opening it applies them (`openSession`).
+      if (!this.sessionId) return true
+      return change.model ? this.applyModel() : this.applyEffort()
     }
     return true
   }

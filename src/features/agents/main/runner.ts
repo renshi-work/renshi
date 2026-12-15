@@ -13,9 +13,11 @@ export interface RunnerSession {
 /** What a runner reads of its chat (core's `ChatMeta` has it): the agent, how it runs, the conversation to resume. */
 export interface RunnerChat {
   readonly provider: ProviderId
+  /** Model, effort and Fast as saved: a runner starts with them fitted to the model (`launchOptions`). */
   readonly model?: string
   readonly effort?: string
   readonly fast?: boolean
+  /** One the agent and model offer (the chat fits it before each process). */
   readonly permissionMode: PermissionMode
   /** `running` while a turn is on (the agent starting one by itself is told apart by it). */
   readonly status: string
@@ -168,8 +170,8 @@ export interface Runner {
   /** Stops one subagent at work, by the call that started it (`SUBAGENT_STOP`). */
   stopSubagent?(toolUseId: string): Promise<void>
   /**
-   * The chat's model, its options or its permission mode changed: applied to the running process when the agent can (true), so it
-   * keeps its background work; false: the next message starts a new process with them.
+   * The chat's model, its options or its permission mode changed: applied to the running process when the agent can
+   * (true), so it keeps its background work; false or a throw: the next message starts a new process with them.
    */
   update?(change: RunnerChange): Promise<boolean>
 }
