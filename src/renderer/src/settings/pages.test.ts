@@ -53,7 +53,6 @@ describe('Settings page registry', () => {
       'shortcuts#shortcuts',
       'models#loadout',
       'models#default-permissions',
-      'models#claude-fast',
       'git#git-executable',
       'git#branch-prefix',
       'git#rename-branches',

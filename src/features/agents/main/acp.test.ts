@@ -361,6 +361,35 @@ describe('AcpRunner', () => {
     expect(texts(other).at(-1)).toContain('images:1')
   })
 
+  it('applies an effort live, fitted to the levels the agent offers', async () => {
+    const stub = host({ effort: 'high' })
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    // Nothing runs yet: the process starts with it.
+    expect(await runner.update({ options: true })).toBe(true)
+    await turn(runner, stub, 'echo one')
+    ;(stub.chat as { effort: string }).effort = 'low'
+    expect(await runner.update({ options: true })).toBe(true)
+    await turn(runner, stub, 'echo two')
+    runner.dispose()
+    expect(texts(stub).map((t) => t.split('|').at(-1))).toEqual(['effort:high', 'effort:low'])
+    // The model was not asked again.
+    const set = received().filter((r) => r.method === 'session/set_config_option') as unknown as Array<{ params: { configId: string } }>
+    expect(set.map((r) => r.params.configId)).toEqual(['model', 'effort'])
+  })
+
+  it('a change made while the agent starts waits for a new process', async () => {
+    const stub = host()
+    let ready!: () => void
+    const launch = launcher(stub)
+    const runner = new AcpRunner(stub, AGENT, () => new Promise<void>((resolve) => (ready = resolve)).then(launch))
+    const end = turn(runner, stub, 'echo one')
+    await vi.waitFor(() => expect(ready).toBeTypeOf('function'))
+    expect(await runner.update({ options: true })).toBe(false)
+    ready()
+    await end
+    runner.dispose()
+  })
+
   it('applies a permission mode live only when its variables stay the same', async () => {
     const stub = host()
     const runner = new AcpRunner(stub, AGENT, launcher(stub))

@@ -22,7 +22,7 @@ import { listLayout, ListLayoutToggle, setListLayoutToggleable, STRIP_BELOW, tog
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
-import { useSettings } from '@/hooks/use-settings'
+import { readSettings, useSettings } from '@/hooks/use-settings'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
 import {
   readOpenSession,
@@ -43,14 +43,16 @@ import { isArtifactRef } from '@/lib/artifacts'
 import { ChatTargetsContext, type ChatTargets } from '@/chat/chat-targets'
 import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../features/find/renderer'
 import { cn } from '@/lib/utils'
+import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import type { WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
+import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
 import { NO_SELECTION, type RevealItem, type TabSelection, type WorkspaceSession } from '@/workspace/tab-entry'
 import { setOfferedViews } from '@/workspace/offered-views'
-import { DYNAMIC_WORKSPACE_TABS, WORKSPACE_TAB_LIST, absentWorkspaceTabs, unofferedWorkspaceTabs, workspaceTabEntry, type CoreTabContext } from '@/workspace/tabs'
+import { WORKSPACE_TAB_LIST, absentWorkspaceTabs, dynamicWorkspaceTabs, unofferedWorkspaceTabs, useDynamicWorkspaceTabs, workspaceTabEntry, type CoreTabContext } from '@/workspace/tabs'
 import { OpenInBrowserContext } from '@/workspace/open-in-browser'
 import {
   TERMINAL_PILL,
@@ -174,8 +176,9 @@ function OpenWorkspacePanel({
     const own = list.filter((e) => e.id === environmentId)
     return [...own, ...list.filter((e) => e.id !== environmentId)].map((e) => ({ name: e.name, url: e.url!.trim() }))
   }, [projectSettings, environmentId])
-  // The tabs features add after the fixed ones (the apps' views placed in this project's sessions or every session's).
-  const extraTabs = DYNAMIC_WORKSPACE_TABS.flatMap((entry) => entry.tabs({ project: meta.project, settings }))
+  // The tabs features add after the fixed ones (the apps' views placed in this project's sessions or every session's, the
+  // apps' pages open in this one).
+  const extraTabs = useDynamicWorkspaceTabs(meta.id, meta.project)
   const shownExtra = (target?.kind === 'app' && extraTabs.find((t) => t.value === target.value)) || null
   // What each tab has selected (and opened inside a folder item), kept while another tab shows.
   const [selections, setSelections] = useState<Partial<Record<WorkspaceTab, TabSelection>>>({})
@@ -326,11 +329,21 @@ function OpenWorkspacePanel({
     setOfferedViews({ sessionId: meta.id, absent, unoffered })
     return () => setOfferedViews(null)
   }, [meta.id, absent, unoffered])
-  // The pills of tabs the session does not have (any more) and of views no longer placed close.
+  // The pills of tabs the session does not have (any more) and of views no longer placed close. The features' tabs are
+  // read as the effect runs: one opened since that render already has its pill, which must stay.
   const viewsKey = extraTabs.map((t) => t.value).join(' ')
   useEffect(() => {
-    dispatch({ type: 'pruneAbsent', absent, appViews: viewsKey ? viewsKey.split(' ') : [] })
-  }, [dispatch, absent, viewsKey])
+    const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
+    dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
+  }, [dispatch, absent, viewsKey, meta.id, meta.project])
+  // A feature's tab on screen hears of it (its dot goes), and the agent may ask which app's page that is ("this one").
+  const extraOnScreen = !pills.hidden && target?.kind === 'app' ? target.value : null
+  useEffect(() => {
+    if (!extraOnScreen) return
+    const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
+    now.find((t) => t.value === extraOnScreen)?.onShown?.()
+  }, [extraOnScreen, meta.id, meta.project])
+  useShownAppPage(meta.id, extraOnScreen)
   // The session's browsers have their pills (new ones at the end, in identity order); what an agent opens shows, and
   // the workspace with it unless the user hid it in this session (`newAgentItems`).
   const browserIds = browsers.list.map((b) => b.id).join(' ')
@@ -477,7 +490,7 @@ function OpenWorkspacePanel({
     artifactsShape: layout.shape,
     uploadsShape: uploadsLayout.shape
   }
-  // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a view's (`app:<view id>`) or `terminal`.
+  // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a feature's (`app:…`) or `terminal`.
   const tabsValue = pills.shown ?? ''
   useEffect(() => {
     setFindMemory({ open: false })
@@ -515,6 +528,7 @@ function OpenWorkspacePanel({
   return (
     <OpenInBrowserContext.Provider value={browsers.openInBrowser}>
     <ChatTargetsContext.Provider value={chatTargets}>
+    <PaneContext.Provider value={offScreen ? null : panelEl}>
     {pillsSlot &&
       createPortal(
         <WorkspacePills
@@ -599,6 +613,7 @@ function OpenWorkspacePanel({
         )}
       </Tabs>
     </section>
+    </PaneContext.Provider>
     </ChatTargetsContext.Provider>
     </OpenInBrowserContext.Provider>
   )

@@ -9,6 +9,8 @@ export interface CodexCli {
   executable: string
   env: Record<string, string>
   cwd: string
+  /** What Renshi turns off in its Codex processes (`-c` values): not listed as the chat's. */
+  overrides: string[]
 }
 
 interface ListedServer {
@@ -18,8 +20,8 @@ interface ListedServer {
   transport?: { url?: string; command?: string; args?: unknown; env?: unknown; http_headers?: unknown }
 }
 
-function listIn({ executable, env }: CodexCli, cwd: string): Promise<ListedServer[] | undefined> {
-  const s = spawnable(executable, ['mcp', 'list', '--json'])
+function listIn({ executable, env, overrides }: CodexCli, cwd: string): Promise<ListedServer[] | undefined> {
+  const s = spawnable(executable, [...overrides.flatMap((value) => ['-c', value]), 'mcp', 'list', '--json'])
   return new Promise((resolve) => {
     execFile(
       s.command,

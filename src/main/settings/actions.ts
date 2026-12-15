@@ -7,7 +7,7 @@ import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } fr
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
-import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, fastModePatch, loadoutPatch } from '../../features/agents/main'
+import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
   configureIdentity,
   createIdentity,
@@ -30,7 +30,6 @@ type Handlers = { [T in SettingsAction['type']]: (settings: Settings, action: Ex
 const HANDLERS: Handlers = {
   preference: (_s, a) => preferencePatch(a.key, a.value),
   loadout: (s, a) => loadoutPatch(s, a.loadout),
-  'fast-mode': (s, a) => fastModePatch(s, a.enabled),
   'skill.save': (s, a) => saveSkill(s, a.skill),
   'skill.delete': (s, a) => deleteSkill(s, a.id),
   'skill.enable': (s, a) => enableSkill(s, a.id, a.enabled),

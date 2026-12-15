@@ -13,7 +13,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 function codex(name: string, code: string): CodexCli {
   const executable = join(root, name)
   writeFileSync(executable, `#!${process.execPath}\nconst here = process.cwd().endsWith('project')\nconst args = process.argv.slice(2)\n${code}\n`, { mode: 0o755 })
-  return { executable, env: { PATH: process.env.PATH ?? '' }, cwd: project }
+  return { executable, env: { PATH: process.env.PATH ?? '' }, cwd: project, overrides: [] }
 }
 
 const entry = (name: string, extra: object = {}) => ({ name, enabled: true, auth_status: 'unsupported', transport: { type: 'streamable_http', url: `https://${name}.example/mcp` }, ...extra })
@@ -42,9 +42,15 @@ describe.skipIf(process.platform === 'win32')("Codex's MCP servers", () => {
     expect(await listing('secrets', list, list)).toEqual([{ name: 'a', status: 'unknown', from: 'user', command: 'npx', secrets: ['--token=abc', 'v1', 'v2'] }])
   })
 
+  it('are asked with what Renshi turns off in its own processes', async () => {
+    const cli = codex('overrides', `const plugin = args.slice(0, 2).join(' ') === '-c plugins.browser@x.enabled=false' ? [] : [${JSON.stringify(entry('browser'))}]\nconsole.log(JSON.stringify(plugin))`)
+    expect(await codexMcpList(cli)).toHaveLength(1)
+    expect(await codexMcpList({ ...cli, overrides: ['plugins.browser@x.enabled=false'] })).toEqual([])
+  })
+
   it('are unknown when the list cannot be read', async () => {
     expect(await codexMcpList(codex('old', 'console.log("unknown command"); process.exit(2)'))).toBeUndefined()
-    expect(await codexMcpList({ executable: join(root, 'none'), env: {}, cwd: project })).toBeUndefined()
+    expect(await codexMcpList({ executable: join(root, 'none'), env: {}, cwd: project, overrides: [] })).toBeUndefined()
   })
 
   it('a sign-in gives its address while Codex waits with its input open, then says it is done', async () => {

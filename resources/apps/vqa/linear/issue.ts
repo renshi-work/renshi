@@ -5,6 +5,10 @@
 
 const ENDPOINT = 'https://api.linear.app/graphql'
 
+/** Linear has no such thing, or the key's user may not see it: "Entity not found: Issue". */
+export class NotFound extends Error {}
+const isNotFound = (e: any) => /entity not found|could not find referenced/i.test(`${e.message} ${e.extensions?.userPresentableMessage}`)
+
 /** Linear's API, through the pages' fetch or server.ts's. */
 export const linear = (fetch: (input: string | URL, init?: RequestInit) => Promise<Response>, extra: Record<string, string> = {}) => async (query: string, variables?: Record<string, unknown>): Promise<any> => {
   const res = await fetch(ENDPOINT, {
@@ -16,7 +20,7 @@ export const linear = (fetch: (input: string | URL, init?: RequestInit) => Promi
   const json = await res.json().catch(() => null)
   if (!res.ok || !json || json.errors) {
     const msg = json?.errors?.map((e: any) => e.message).join('; ') ?? (json ? JSON.stringify(json) : 'HTTP ' + res.status)
-    throw new Error('Linear: ' + msg)
+    throw new (json?.errors?.some(isNotFound) ? NotFound : Error)('Linear: ' + msg)
   }
   return json.data
 }

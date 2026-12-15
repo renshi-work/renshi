@@ -105,20 +105,22 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
 
   tool(
     'declare_variable',
-    "Declare a variable the app, the setup script or the tests need: its name, what it is for, and whether it is secret. You never set the value: answer with the variable's settings link so the user enters it there (or from the chip in the chat). An existing value is kept. The user approves the change first.",
+    "Declare a variable the app, the setup script or the tests need: its name, what it is for, and whether it is secret. You never set the value: answer with the variable's settings link so the user enters it there (the chat shows it as a chip). When several values are missing, declare them all first, then ask for them in one answer, one link each, and end your turn. An existing value is kept. The user approves the change first.",
     {
       name: z.string().regex(NAME).describe('e.g. "API_KEY"'),
       description: z.string().describe('What it is for, in a few words: shown to the user and to agents'),
-      secret: z.boolean().optional().describe('Passwords, tokens, keys: true (default). Secret values never reach agents.'),
+      secret: z.boolean().optional().describe('Passwords, tokens, keys: true. Secret values never reach agents. Omit to keep what an existing variable has; a new one is secret. A secret that has a value cannot be made visible.'),
       scope: z.enum(['environment', 'project', 'global']).optional().describe('environment (default: the one named, else this session\'s), project = every environment of this project, global = every project'),
       environment: z.string().optional().describe('Environment id or name, for scope "environment"')
     },
-    async ({ name, description, secret = true, scope = 'environment', environment }) => {
+    async ({ name, description, secret, scope = 'environment', environment }) => {
       if (isAppVariableName(name)) throw new Error(`${name}: names starting with ${APP_VARIABLE_PREFIX} are set by Renshi itself in every session (read-only). Pick another name.`)
       const variableScope: VariableScope = scope === 'environment' ? envScope(environmentOrThrow(environment).id) : scope
       const where = scopeLabel(variableScope, settingsOf())
       const identity = variableIdentity(getSettings(), project, name)
-      const change = `${identity.exists ? 'Describe' : 'Add'} ${secret ? 'secret ' : ''}variable ${name} ${scope === 'global' ? 'for all projects' : `in ${where}`}: ${description}`
+      const isSecret = secret ?? identity.secret
+      const turned = identity.exists && isSecret !== identity.secret ? ` and make it ${isSecret ? 'secret' : 'visible (not secret)'}` : ''
+      const change = `${identity.exists ? 'Describe' : 'Add'} ${isSecret && !turned ? 'secret ' : ''}variable ${name} ${scope === 'global' ? 'for all projects' : `in ${where}`}${turned}: ${description}`
       await write({
         tool: 'declare_variable',
         // A global variable reaches every project: always asked.
@@ -126,7 +128,13 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
         change,
         action: { type: 'variable.declare', project, scope: variableScope, variable: { key: name, description, secret, declaredBy: 'agent' } }
       })
-      return text(`${change}. The user enters the value here: ${settingsLink({ kind: 'variable', key: name, scope: variableScope })}`)
+      const link = settingsLink({ kind: 'variable', key: name, scope: variableScope })
+      const cell = variableTable(getSettings(), project).find((row) => row.key === name)?.cells[variableScope]
+      return text(
+        cell?.state === 'set' || cell?.state === 'inherited'
+          ? `${change}. It already has a value. The user can change it here: ${link}`
+          : `${change}. It has no value yet: do not type its name; the user enters it here: ${link}`
+      )
     }
   )
 

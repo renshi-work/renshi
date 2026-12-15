@@ -1,6 +1,6 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { Project } from '../../../shared/core/projects'
-import { appKey, type AppAction, type AppsSettingsPart } from '../shared'
+import { appKey, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
 import { setOwnPorts } from './server/fetch'
 import { setServerAllowed, setServerLists } from './server/server'
 
@@ -33,6 +33,10 @@ export interface AppsHost {
   dataChanged(key: string): void
   /** The Marketplace changed (the contract's `changed` event). */
   changed(): void
+  /** The agent opens pages of installed apps in its session's workspace (the contract's `openPages` event). */
+  openPages(request: AppsEvents['openPages']): void
+  /** An agent's call through a connector ended (the contract's `connectorUsed` event). */
+  connectorUsed(call: AppsEvents['connectorUsed']): void
   /** Renshi's own loopback ports now (its MCP tool server, the agent's browser bridge): no app code may reach them. */
   ownPorts(): number[]
   /** A picture of part of the app window (CSS px), for check_app; undefined when there is no window. */

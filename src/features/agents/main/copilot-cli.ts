@@ -70,6 +70,18 @@ export function copilotClient(path: string, env: Record<string, string | undefin
   })
 }
 
+/**
+ * What to update when the SDK refuses the user's CLI ("SDK protocol version mismatch", thrown by `client.start()`): it
+ * speaks one protocol version, so the CLI when its own is lower (or it names none), Renshi when it is higher.
+ * Undefined for any other error.
+ */
+export function copilotMismatch(message: string): 'agent' | 'renshi' | undefined {
+  const supported = /protocol version mismatch: SDK supports versions \d+-(\d+)/i.exec(message)
+  if (!supported) return undefined
+  const reported = /server reports version (\d+)/i.exec(message)
+  return reported && Number(reported[1]) > Number(supported[1]) ? 'renshi' : 'agent'
+}
+
 /** Stops a client and its process; kills it when it does not exit in time. */
 export async function stopCopilotClient(client: CopilotClient, timeout = 3000): Promise<void> {
   let timer: NodeJS.Timeout | undefined

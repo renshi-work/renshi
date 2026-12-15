@@ -13,6 +13,11 @@ export function compareVersions(a: number[], b: number[]): number {
 
 const SEMVER = /(\d+(?:\.\d+)+)(?:-([0-9A-Za-z.-]+))?/
 
+/** The version in a `--version` line as it is written, pre-release included: "2.1.346 (Claude Code)" → "2.1.346". */
+export function versionNumber(out: string): string | undefined {
+  return SEMVER.exec(out)?.[0]
+}
+
 /** Pre-release tags in semver order: numbers as numbers, below words. */
 function comparePrerelease(a: string, b: string): number {
   const x = a.split('.')
@@ -39,4 +44,19 @@ export function olderThan(out: string, min: string): boolean | undefined {
   if (d) return d < 0
   if (!have[2] || !want[2]) return !!have[2] && !want[2]
   return comparePrerelease(have[2], want[2]) < 0
+}
+
+/**
+ * Whether the version in `out` is in a package's `engines` range: `>=26.13.1`, `^24.22.3` (that major only), or several
+ * joined by `||`. Undefined when `out` holds no version or the range is written another way.
+ */
+export function inRange(out: string, range: string): boolean | undefined {
+  const have = parseVersion(out)
+  if (!have) return undefined
+  const parts = range.split('||').map((part) => /^\s*(>=|\^)\s*v?(\d+(?:\.\d+)*)\s*$/.exec(part))
+  if (parts.some((part) => !part)) return undefined
+  return parts.some((part) => {
+    const from = part![2].split('.').map(Number)
+    return compareVersions(have, from) >= 0 && (part![1] === '>=' || have[0] === from[0])
+  })
 }

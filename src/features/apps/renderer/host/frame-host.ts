@@ -42,6 +42,8 @@ export interface AppFrameHostUi {
   onLocation?(key: string, type: FrameOps['location']['type'], path: string): void
   /** The page's first render (or its failure) shows. */
   onRendered?(): void
+  /** The page says its item does not exist or is out of reach, or no longer does. */
+  onMissing?(missing: boolean): void
   /** An embedded page links elsewhere in the app: Renshi opens it full window. */
   onLeave?(path: string): void
   onCount?(count: number | undefined): void
@@ -90,6 +92,30 @@ function shareFor(key: string, build: string): QueryShare {
   shares.set(key, made)
   return made
 }
+
+/**
+ * The installation's data changed outside its pages: each asks again where it stands, with its scroll, its drafts and its
+ * open menus. One an <Activity> hides asks when it shows again; one that opens later shows what was kept and asks too.
+ */
+export function refreshApp(installationId: string) {
+  const key = appKey({ kind: 'installation', installationId })
+  shares.get(key)?.stale()
+  for (const host of frames.get(key) ?? []) host.post({ type: 'refresh' })
+}
+
+/** An agent's calls in a row (twenty tickets closed) refresh the pages at most this often. */
+const REFRESH_MS = 300
+const refreshing = new Set<string>()
+
+// The agent changed data through an installation's connector.
+appsClient.on('connectorUsed', ({ installationId, wrote }) => {
+  if (!wrote || refreshing.has(installationId)) return
+  refreshing.add(installationId)
+  setTimeout(() => {
+    refreshing.delete(installationId)
+    refreshApp(installationId)
+  }, REFRESH_MS)
+})
 
 /** The legacy `api` reads that cross the port (frame/runtime/frame-link.ts `legacy`): the rest is refused in the frame. */
 const LEGACY_READS = new Set(['listProjects', 'listSessions', 'getSettings', 'gitStatus', 'defaultBase', 'checkedOutBranch', 'projectHasCommits', 'branches'])
@@ -317,6 +343,8 @@ export class AppFrameHost {
         return linksClient.openIn(op.url, op.app)
       case 'rendered':
         return ui.onRendered?.()
+      case 'missing':
+        return ui.onMissing?.(op.missing)
       case 'step':
         return ui.onStep?.(op.step)
       case 'location':

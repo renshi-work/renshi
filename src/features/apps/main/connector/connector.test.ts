@@ -8,15 +8,17 @@ const state = vi.hoisted(() => ({
   clients: [] as { connect: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; listTools: ReturnType<typeof vi.fn> }[],
   /** The holder's connector, and the tools the vendor's server lists. */
   connector: undefined as AppConnectorState | undefined,
-  tools: [] as string[],
+  tools: [] as unknown[],
   /** How the next client's connect ends: at once, or when the test says. */
-  connect: undefined as (() => Promise<void>) | undefined
+  connect: undefined as (() => Promise<void>) | undefined,
+  call: (() => Promise.resolve({ content: [] })) as () => Promise<unknown>,
+  connectorUsed: vi.fn()
 }))
 
 vi.mock('../electron', () => ({ appVersion: () => '0.0.0' }))
-vi.mock('../host', () => ({ getSettings: () => ({ apps: [] }) }))
+vi.mock('../host', () => ({ getSettings: () => ({ apps: [] }), appsHost: () => ({ connectorUsed: state.connectorUsed }) }))
 vi.mock('../keys/holders', () => ({
-  holder: (id: string) => ({ id, keys: ['K'], connector: state.connector }),
+  holder: (id: string) => ({ id, keys: ['K'], connector: state.connector, ...(!id.startsWith('artifact:') && { installation: { id, keyValues: { SITE: 'https://acme.example' } } }) }),
   holderManifest: () => state.manifest,
   holderName: () => 'Test app',
   appManifest: () => state.manifest,
@@ -42,7 +44,8 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
   Client: class {
     connect = vi.fn(() => (state.connect ? state.connect() : Promise.resolve()))
     close = vi.fn(() => Promise.resolve())
-    listTools = vi.fn(() => Promise.resolve({ tools: state.tools.map((name) => ({ name, inputSchema: { type: 'object' } })) }))
+    listTools = vi.fn(() => Promise.resolve({ tools: state.tools }))
+    callTool = vi.fn(() => state.call())
     constructor() {
       state.clients.push(this)
     }
@@ -132,7 +135,7 @@ describe('a chat listing the tools of a connector that fails', () => {
   }
 
   it('leaves out the tools set to Off', async () => {
-    state.tools = ['search', 'remove']
+    state.tools = ['search', 'remove'].map((name) => ({ name, inputSchema: { type: 'object' } }))
     state.connector = { access: { remove: 'off' } }
     const { answer } = await listed()
     state.tools = []
@@ -157,5 +160,57 @@ describe('a chat listing the tools of a connector that fails', () => {
 
   it('words a missing server', () => {
     expect(downReason('missing', 'Odoo')).toBe('Odoo has no MCP server at this address')
+  })
+})
+
+describe("a call through an installation's connector", () => {
+  const READ = { name: 'get_issue', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }
+  const WRITE = { name: 'save_issue', inputSchema: { type: 'object' } }
+  const answer = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError && { isError }) })
+  const link = 'https://acme.example/issue/ENG-12'
+
+  /** The chat's agent calls `name`; what the window heard of it once the answer left. */
+  const called = async (name: string, call: () => Promise<unknown>, id = 'h') => {
+    state.manifest = { ...manifest('https://api.example.com/mcp'), pages: [{ name: 'Issue', path: '/issues/:key', url: '{{SITE}}/issue/:key' }] }
+    state.tools = [READ, WRITE]
+    state.call = call
+    state.connectorUsed.mockReset()
+    resetConnector(id)
+    const target = { permissionMode: () => 'bypass', apps: { approveTool: vi.fn(), connectorDown: vi.fn() } } as unknown as ConnectorTarget
+    const server = connectorServer(id, 'test_app', target, new AbortController().signal)
+    const handle = (server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers.get('tools/call')!
+    const got = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }, { signal: new AbortController().signal })
+    const before = state.connectorUsed.mock.calls.length
+    await new Promise((done) => setImmediate(done))
+    return { got, before, heard: state.connectorUsed.mock.calls.map(([use]) => use) }
+  }
+
+  it('says a tool that is not read-only wrote, after the answer left', async () => {
+    const { got, before, heard } = await called('save_issue', async () => answer('Saved.'))
+    expect(got).toMatchObject(answer('Saved.'))
+    expect(before).toBe(0)
+    expect(heard).toEqual([{ installationId: 'h', wrote: true, links: [] }])
+  })
+
+  it("names the app's items a read answered with, and says nothing of a read without any", async () => {
+    expect((await called('get_issue', async () => answer(JSON.stringify({ url: link })))).heard).toEqual([{ installationId: 'h', wrote: false, links: [link] }])
+    expect((await called('get_issue', async () => answer('No issue, see https://other.example/issue/1'))).heard).toEqual([])
+  })
+
+  it('says nothing of a call that failed', async () => {
+    expect((await called('save_issue', async () => answer(`Not allowed: ${link}`, true))).heard).toEqual([])
+    expect((await called('save_issue', () => Promise.reject(new Error('socket closed')))).heard).toEqual([])
+  })
+
+  it("says nothing of a preview's connector", async () => {
+    expect((await called('save_issue', async () => answer(link), 'artifact:s1:a1')).heard).toEqual([])
+  })
+
+  it('gives the answer whatever the window does with it', async () => {
+    const run = called('save_issue', async () => answer('Saved.'))
+    state.connectorUsed.mockImplementation(() => {
+      throw new Error('no window')
+    })
+    expect((await run).got).toMatchObject(answer('Saved.'))
   })
 })

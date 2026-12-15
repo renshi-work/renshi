@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderStatus } from '../../agents/shared'
 import type { SystemChecks } from '../shared'
-import { agentReady, setupComplete } from './checks'
+import { agentReady, gatePasses, setupComplete } from './checks'
 
 const agent = (id: ProviderStatus['id'], installed: boolean, loggedIn?: boolean): ProviderStatus => ({
   id,
@@ -31,5 +31,14 @@ describe('setup checks', () => {
     expect(setupComplete(checks(true, [agent('codex', true, true)]))).toBe(true)
     expect(setupComplete(checks(false, [agent('codex', true, true)]))).toBe(false)
     expect(setupComplete(checks(true, [agent('codex', false)]))).toBe(false)
+  })
+
+  it('an only agent that needs an update shows the app, where its chats say so, and does not end the setup', () => {
+    const old = checks(true, [{ ...agent('claude', true), outdated: 'agent' }, agent('codex', false)])
+    expect(gatePasses(old)).toBe(true)
+    expect(setupComplete(old)).toBe(false)
+    expect(gatePasses({ ...old, git: { ok: false, install: '' } })).toBe(false)
+    expect(gatePasses(checks(true, [agent('claude', true, false), agent('codex', false)]))).toBe(false)
+    expect(gatePasses(checks(true, [agent('codex', true, true)]))).toBe(true)
   })
 })

@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { keptFile } from '../../features/files/main'
 import { containedPath, isInside, retryLocked } from '../platform'
+import { mediaKind, servedMediaType } from '../../shared/core/media'
 import { isFilesFolderName } from '../../shared/core/legacy-names'
 
 /**
@@ -56,17 +57,9 @@ export function attachableDir(filesDir: string, folder: string, id: string, at: 
   return dir
 }
 
-const IMAGE_TYPES: Record<string, string> = {
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp'
-}
-
 export function artifactImage(artifact: { dir: string }, file: string): string | null {
   const path = keptFile(artifact.dir, file)
-  const type = IMAGE_TYPES[extname(path).toLowerCase()]
+  const type = mediaKind(path) === 'image' && servedMediaType(path)
   if (!type || !existsSync(path)) return null
   return `data:${type};base64,${readFileSync(path).toString('base64')}`
 }
@@ -81,17 +74,12 @@ export const ARTIFACT_SCHEME = 'renshi-artifact'
 /** Legacy vQA name, kept for data saved before the rename: served as `ARTIFACT_SCHEME` is. */
 export const LEGACY_ARTIFACT_SCHEME = 'vqa-artifact'
 
-/** What the protocol serves: never SVG, HTML or text, which would render as documents (text previews use IPC). */
-const PREVIEW_TYPES: Record<string, string> = {
-  ...IMAGE_TYPES,
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.pdf': 'application/pdf'
-}
+/** What the protocol serves: media and PDFs, never SVG, HTML or text, which would render as documents (text previews use IPC). */
+const servedType = (path: string) => (extname(path).toLowerCase() === '.pdf' ? 'application/pdf' : servedMediaType(path))
 
 /**
- * Serves one image, video or PDF of an artifact to the app window, with Range support so
- * the video player can seek. `find` looks the artifact up; it throws for unknown
+ * Serves one image, video, sound or PDF of an artifact to the app window, with Range support so
+ * a player can seek. `find` looks the artifact up; it throws for unknown
  * sessions or artifacts. Paths that leave the artifact's folder are refused.
  */
 export async function serveArtifactFile(
@@ -119,7 +107,7 @@ export async function serveArtifactFile(
   } catch {
     return fail(404)
   }
-  const type = PREVIEW_TYPES[extname(path).toLowerCase()]
+  const type = servedType(path)
   if (!type) return fail(403)
   const info = await stat(path).catch(() => null)
   if (!info?.isFile()) return fail(404)

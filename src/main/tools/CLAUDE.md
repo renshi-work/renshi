@@ -23,7 +23,7 @@ question. How long each agent waits is one table, `APP_SERVER_TIMEOUT_S` / `CONN
 `mcp.ts` registers only the profile's tools through one ordered gating table (`TOOL_GROUPS`: `{ server, when(tools, chat),
 register(server, ctx) }`, each entry narrowing the per-request `ChatToolContext` of `main/tools/context.ts`, built
 by `chatToolContext(session, chat, signal)`; `qa`: record_check/report_bug and the test-batch tools with `results`, browsers
-and downloads with `browser`, artifact tools with `artifacts`; `settings`: the settings tools, `ask_user` for Codex;
+and downloads with `browser`, artifact tools with `artifacts`; `settings`: the settings tools, the installed apps' pages, `ask_user` for Codex;
 the lists per profile are snapshotted in `mcp.test.ts`) and answers 403 on a server the profile lacks (`serverRefusal`). Which servers a profile gets: `chatMcpServers` in `src/shared/core/app-servers.ts`
 (`src/main/chats/CLAUDE.md`, Agent profiles).
 
@@ -38,8 +38,8 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `app.ts`: `get_settings` (page by page as the sidebar, values, accepted values, links, USER ONLY ones with their
   reason straight from `access.ts`, agent connections without secrets),
   `change_setting` (every `PREFERENCES` entry), `set_app_notifications` (an installed app's list, banner and sound), `set_view_order`
-  (the apps' views), `set_default_models` (loadout + fast mode, models the connection
-  offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
+  (the apps' views), `set_default_models` (the loadout: models the connection
+  offers, each with its effort and Fast), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
   `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`
   (features/skills, `src/features/skills/CLAUDE.md`).
@@ -52,6 +52,8 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass
   chats: `Change.alwaysAsk`); `set_browser_identity` (creates the identity by name when none exists, as an app-wide
   change; never its agent access), `set_browser_identity_pages`, `rename_browser_identity`; `set_bookmark`, `remove_bookmark`.
+- Not settings, but for the same chats: `open_app_page`, `current_app_page` (`src/features/apps/main/CLAUDE.md`), a row
+  of `TOOL_GROUPS` of their own, not in `SETTINGS_TOOLS`. They ask nothing.
 
 Codex gets `default_tools_approval_mode: 'approve'` on all our servers (with exec's approval policy "never" it
 otherwise refuses their tools); its transcript item ids get a per-turn prefix (each `codex exec` numbers from item_0).

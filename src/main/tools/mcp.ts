@@ -15,7 +15,7 @@ import { registerTestTools } from '../../features/tests/main'
 import { registerFindingTools, type FindingToolsContext } from '../../features/findings/main'
 import { registerAgentArtifactTools, registerCreateArtifactTool } from '../../features/agent-artifacts/main'
 import { profileHasServer, type AppServer, type McpUrls } from '../../shared/core/app-servers'
-import { connectorRefusal, connectorServer, registerAppTools, type AppToolsContext } from '../../features/apps/main'
+import { connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
 import { registerAskTool, registerSettingsTools, type SettingsToolsContext } from './settings-server'
 import type { Chat } from '../chats/chat'
 import type { Session } from '../sessions/session'
@@ -76,8 +76,8 @@ const settingsContext = ({ session, chat, signal, approve, approveProjectCode }:
  * Every tool group of the app's stateless servers, in the order the agent lists them. `qa`: the reporting tools that
  * feed the Findings tab and the Playwright suite's test batches (results), the session's browsers and their downloads
  * (browser control itself is Playwright MCP's job), the agent's artifacts. `settings`: Renshi's settings, the project and
- * the skills (tools/settings-server/), and `ask_user` for Codex, which has no question tool of its own (Claude Code and Copilot
- * do). Whether a chat reaches a server at all is `profileHasServer` (a 403 otherwise).
+ * the skills (tools/settings-server/), the installed apps' pages (features/apps), and `ask_user` for Codex, which has no
+ * question tool of its own (Claude Code and Copilot do). Whether a chat reaches a server at all is `profileHasServer` (a 403 otherwise).
  */
 export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'qa', when: (tools) => tools.results, register: (server, ctx) => registerFindingTools(server, findingsContext(ctx)) },
@@ -98,6 +98,8 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'qa', when: (tools) => tools.artifacts, register: (server, ctx) => registerAppTools(server, appToolsContext(ctx)) },
   { server: 'qa', when: (tools) => tools.artifacts, register: (server, { session }) => registerAgentArtifactTools(server, { artifacts: session.agentArtifacts.store }) },
   { server: 'settings', when: () => true, register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
+  // The installed apps' pages in the session's workspace: no setting, but for every chat with a profile, as the apps' connectors are.
+  { server: 'settings', when: () => true, register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
   // Claude Code and Copilot ask with their own tool; Codex and DeepSeek have none Renshi can answer.
   { server: 'settings', when: (_, chat) => ASK_TOOL[chat.provider], register: (server, { askQuestions }) => registerAskTool(server, { askQuestions }) }
 ]

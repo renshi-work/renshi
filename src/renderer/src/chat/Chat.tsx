@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
-import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP } from '../../../features/agents/shared'
+import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId } from '../../../shared/core/ids'
@@ -21,8 +21,13 @@ import {
   useMessageScroller
 } from '@renshi/design/components/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
+import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
+import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
+import type { VariableLink } from '@/settings/asked-variables'
+import type { VariableAt } from '../../../shared/variables'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { composerButtons } from '@/chat/composer/composer-buttons'
 import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
@@ -34,7 +39,7 @@ import { MessageEditor, type FieldState, type PillChange } from '@/chat/composer
 import { ArtifactPicker } from '@/chat/composer/ArtifactPicker'
 import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
-import { AgentPicker, ModelPicker, PermissionsMenu } from '../../../features/agents/renderer'
+import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -557,7 +562,7 @@ function ChatView({
     // A reply: its comment is edited beside its pill while in the message box; once sent, its passage is shown.
     if (artifact && isQuote(artifact)) return quotes.open(artifact, element)
     const action = artifact
-      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
+      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, sessionId: session.id, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
       : 'reveal'
     if (typeof action === 'function') action()
     // Deleted since it was sent: its files are gone, so there is nothing to preview or show (the sent copy only names it).
@@ -652,14 +657,29 @@ function ChatView({
     pendingComments
   }
 
-  const configure = (options: ChatOptionsPatch) =>
-    void chatsClient.configure(chat.id, options).catch((err) => setError(errorMessage(err)))
+  /** `dropped`: what the model or agent picked cannot keep, told once main has it. */
+  const configure = (options: ChatOptionsPatch, dropped?: string) =>
+    void chatsClient
+      .configure(chat.id, options)
+      .then(() => tellDropped(dropped))
+      .catch((err) => setError(errorMessage(err)))
+  const modelValue: ModelValue = {
+    provider: chat.provider,
+    // The model main launches: fitted to the agent's connection (Settings → Agents).
+    model: connectionModel(settings.connections, chat.provider, chat.model || defaults.model),
+    effort: chat.effort || defaults.effort,
+    fast: !!chat.fast
+  }
+  const chosenPermission = chat.chosenPermission ?? chat.permissionMode
 
   const hasWords = /[^\s\uFFFC]/.test(field.text)
   const hasContent = hasWords || pillOrder.length > 0
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
-  const canSend = !placePending && hasContent
+  // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
+  const outdated = useOutdatedAgent(chat.provider)
+  const canSend = !placePending && !outdated && hasContent
+  const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
@@ -682,6 +702,25 @@ function ChatView({
     } finally {
       // Main's new list (nothing attached) reaches `reconcile` through the effect; the one read here may be stale.
       sending.current = false
+    }
+  }
+
+  // The variables an answer asks for: one dialog for the chat, `n` a new one at each opening (what was typed is gone).
+  const [asked, setAsked] = useState<{ itemId: string | null; link: VariableLink; open: boolean; n: number } | null>(null)
+  const askVariables = useMemo<AskVariables>(
+    () => ({ open: (itemId, link) => setAsked((before) => ({ itemId, link, open: true, n: (before?.n ?? 0) + 1 })) }),
+    []
+  )
+  // Another chat is shown: an open dialog would still block the window.
+  if (hidden && asked?.open) setAsked({ ...asked, open: false })
+  const continueWithVariables = async (entered: VariableAt[]) => {
+    setError('')
+    try {
+      // As a message does: the agent is about to touch the page.
+      for (const browserId of recordingIn) await stopRecording(browserId)
+      await chatsClient.continueWithVariables(chat.id, entered)
+    } catch (err) {
+      setError(errorMessage(err))
     }
   }
 
@@ -718,6 +757,7 @@ function ChatView({
 
   return (
     <div ref={paneRef} className={cn('flex min-h-0 flex-1 flex-col', hidden && 'hidden')}>
+      <AskVariablesContext.Provider value={askVariables}>
       <RevealContext.Provider value={quotes.revealer}>
       <MessageScrollerProvider autoScroll>
         <ScrollOnReveal hidden={hidden} />
@@ -748,6 +788,18 @@ function ChatView({
         </MessageScroller>
       </MessageScrollerProvider>
       </RevealContext.Provider>
+      </AskVariablesContext.Provider>
+      {asked && (
+        <AnswerVariablesDialog
+          key={asked.n}
+          chat={chat}
+          itemId={asked.itemId}
+          clicked={asked.link}
+          open={asked.open}
+          onClose={() => setAsked((before) => before && { ...before, open: false })}
+          onContinue={(entered) => void continueWithVariables(entered)}
+        />
+      )}
       <TranscriptQuoteMenu container={quotes.transcript} disabled={hidden} onAdd={quotes.add} />
       {quotes.editing && (
         <QuoteEditPopover
@@ -792,6 +844,7 @@ function ChatView({
             onLeave={() => editorRef.current?.commands.focus()}
             focusKey={askFocusKey}
           />
+          {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
             {mentions.open && (mentions.items.length > 0 || mentions.loading) && (
@@ -823,7 +876,7 @@ function ChatView({
             )}
             <div
               className={cn(
-                // A container: the profile's and permissions' labels hide when the box is narrow.
+                // A container: in a narrow box the pickers shrink to icons (`@lg:`) and effort hides (`@sm:`).
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
@@ -875,9 +928,12 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. */}
+                  together at the right, in the same place before and after the first message. One row at any width: the left
+                  takes what the right leaves (flex-1), so its profile label gives way first, the model's name only once the
+                  left is down to its icons, and Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-0 items-center gap-0.5">
+                {/* Never under attach and the profile picker's icon (and chevron); a started chat's label may go entirely. */}
+                <div className={cn('flex flex-1 items-center gap-0.5', chat.profileSnapshot ? 'min-w-6' : 'min-w-12.5 @lg:min-w-16')}>
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -899,37 +955,36 @@ function ChatView({
                     onManage={onManageProfiles}
                   />
                 </div>
-                <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
+                <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-0.5">
                   {/* Main resets model, effort and fast to the new agent's defaults; fixed once the conversation started. */}
                   <AgentPicker
+                    narrow
                     value={chat.provider}
                     fixed={!!chat.providerSessionId}
                     disabled={running}
-                    onChange={(provider) => configure({ provider })}
+                    onChange={(provider) => configure({ provider }, pickAgent(agentCatalogs(), settings, modelValue, chosenPermission, provider).dropped)}
                     onAddAgent={onAddAgent}
                   />
                   <ModelPicker
                     narrow
-                    value={{
-                      provider: chat.provider,
-                      // The model main launches: fitted to the agent's connection (Settings → Agents).
-                      model: connectionModel(settings.connections, chat.provider, chat.model || defaults.model),
-                      effort: chat.effort || defaults.effort,
-                      fast: !!chat.fast
-                    }}
-                    onChange={(patch) => configure(patch)}
+                    value={modelValue}
+                    permission={chosenPermission}
+                    onChange={configure}
                     onEditDefaults={onEditDefaults}
                   />
                   <PermissionsMenu
                     value={chat.permissionMode}
+                    chosen={chat.chosenPermission}
                     provider={chat.provider}
+                    model={modelValue.model}
+                    fixed={!!chat.providerSessionId}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
                   <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={onOpenFile} />
-                  <div className="ml-1 flex items-center gap-1.5">
+                  <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}
-                    {running && !hasContent ? (
+                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
@@ -941,7 +996,8 @@ function ChatView({
                           <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
                         </TooltipContent>
                       </Tooltip>
-                    ) : (
+                    )}
+                    {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} onClick={() => void send()}>

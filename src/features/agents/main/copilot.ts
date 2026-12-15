@@ -17,13 +17,16 @@ import type { AgentCommand, BackgroundTask, PermissionMode } from '../../../shar
 import { isNoProfile } from '../../../shared/core/no-profile'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { agentPermission, connectionModel, sessionDefaults } from '../shared'
+import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { writesAgentConfig, writesInside } from './agent-config'
+import { agentCatalogs } from './catalog'
 import { agentsHost } from './host'
-import type { ReportedServer, Runner, RunnerConnectors, RunnerHost } from './runner'
-import { providerPath } from './status'
+import type { ReportedServer, Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runner'
+import { runnablePath, startFailure } from './status'
+import type { TurnErrorCause } from './tested-versions'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
+import { withTimeout } from '../../../shared/core/async'
 import { errorMessage } from '../../../shared/core/errors'
 
 type CopilotTask = Awaited<ReturnType<CopilotSession['rpc']['tasks']['list']>>['tasks'][number]
@@ -69,9 +72,9 @@ const SERVER_STATUS: Record<string, ReportedServer['status']> = {
   disabled: 'off'
 }
 
-/** Copilot's `mcp.list()` in Renshi's shape (`stopped` and `not_configured` say nothing of the server); `tools`: the counts known. */
-export function copilotReported(servers: CopilotServer[], tools: ReadonlyMap<string, number>): ReportedServer[] {
-  return servers.map((s) => {
+/** Copilot's `mcp.list()` in Renshi's shape (`stopped` and `not_configured` say nothing of the server); `tools`: the counts known; `leftOut`: those Renshi keeps out of the chat. */
+export function copilotReported(servers: CopilotServer[], tools: ReadonlyMap<string, number>, leftOut: readonly string[] = []): ReportedServer[] {
+  return servers.filter((s) => !leftOut.includes(s.name)).map((s) => {
     const status = SERVER_STATUS[s.status] ?? 'unknown'
     const count = status === 'connected' ? tools.get(s.name) : undefined
     return {
@@ -85,11 +88,52 @@ export function copilotReported(servers: CopilotServer[], tools: ReadonlyMap<str
   })
 }
 
+/** GitHub's own plugins that drive the user's real browser or computer, which they may have turned on in their Copilot. */
+const GITHUB_BROWSER_PLUGINS = ['browser-use', 'computer-use']
+
+/**
+ * Those plugins' skills, all of them: `activate` and `doctor` would have the agent repair what is off. By full name, which
+ * leaves a `browser-use` skill of the user's own alone.
+ */
+const GITHUB_BROWSER_SKILLS = ['browser-use:browser-use', 'browser-use:activate', 'browser-use:deactivate', 'browser-use:doctor', 'computer-use:computer-use']
+
+/** How long a chat's start waits for `mcp.discover` (some 20 ms in practice): the call itself has no deadline. */
+const DISCOVER_TIMEOUT_MS = 3000
+
+/**
+ * The MCP servers those plugins bring, to leave out of this session (never started, no error): found by the plugin they
+ * come from, since the user may have added a server of the same name themselves, which stays. The plugins' own names when
+ * Copilot cannot say, or not in time.
+ */
+export async function copilotBrowserServers(client: Pick<CopilotClient, 'rpc'>, cwd: string): Promise<string[]> {
+  try {
+    const { servers } = await withTimeout(client.rpc.mcp.discover({ workingDirectory: cwd }), DISCOVER_TIMEOUT_MS, 'Listing the MCP servers')
+    return servers.filter((s) => s.sourcePlugin && GITHUB_BROWSER_PLUGINS.includes(s.sourcePlugin)).map((s) => s.name)
+  } catch {
+    return GITHUB_BROWSER_PLUGINS
+  }
+}
+
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
 const TURN_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Reasoning levels from lowest to highest, to step down to one a model takes. */
-const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max']
+/** What Copilot says an error is about, by its `errorType` (an open list; `query` and others may be its version). */
+const ERROR_CAUSE: Partial<Record<string, TurnErrorCause>> = {
+  authentication: 'account',
+  authorization: 'account',
+  policy: 'account',
+  quota: 'limit',
+  rate_limit: 'limit',
+  context_limit: 'limit'
+}
+
+/** The effort to ask of a model as the signed-in CLI lists it: fitted to its levels, undefined when it has none. */
+export function copilotEffort(info: Model, effort: string): string | undefined {
+  const efforts = info.supportedReasoningEfforts ?? []
+  const takes = info.capabilities.supports?.reasoningEffort ?? efforts.length > 0
+  if (!takes) return undefined
+  return fitEffort({ efforts, defaultEffort: info.defaultReasoningEffort }, effort)
+}
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
 class Disposed extends Error {}
@@ -203,7 +247,7 @@ function sessionApproval(request: PermissionRequest): PermissionRequestResult {
  * turns; when it exits, the next message starts a new one that resumes the conversation.
  *
  * The user's Copilot setup stays in effect (`~/.copilot` MCP servers, instructions, skills,
- * plugins, and the project's `.mcp.json` / `.github` files through config discovery); the app's
+ * plugins but GitHub's browser ones, and the project's `.mcp.json` / `.github` files through config discovery); the app's
  * MCP servers, briefing and skills are added on top. Like Claude Code, Copilot pauses for
  * approval: the chat's permission mode decides what is asked.
  */
@@ -215,7 +259,7 @@ export class CopilotRunner implements Runner {
   /** Aborted at the end of each turn, so permission prompts still open resolve as "deny". */
   private turn = new AbortController()
   private streaming = new Map<string, string>()
-  private turnError: string | undefined
+  private turnError: { message: string; cause?: TurnErrorCause } | undefined
   private models: Model[] | undefined
   /** The model this process runs, to check what images it takes. */
   private model = ''
@@ -229,6 +273,8 @@ export class CopilotRunner implements Runner {
   private unclaimed: string[] = []
   /** A turn Copilot started by itself (a background task's follow-up), until it goes idle. */
   private selfTurn = false
+  /** GitHub's browser servers, which this process was started without (`copilotBrowserServers`). */
+  private leftOut: string[] = []
   /** How many tools each connected MCP server of the user's has, asked once per connection. */
   private toolCounts = new Map<string, number>()
   private serversRead: Promise<void> | undefined
@@ -238,11 +284,10 @@ export class CopilotRunner implements Runner {
 
   private async start(): Promise<CopilotSession> {
     const { session: meta, chat } = this.host
-    const executable = await providerPath('copilot')
+    const executable = await runnablePath('copilot')
     if (this.disposed) throw new Disposed()
     if (!executable) throw new Error('The GitHub Copilot CLI is not installed on this machine.')
     const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'copilot')
     // Writes `.context` (briefing, skills); the skills folder is added to Copilot's own.
     this.host.prepareContext()
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository (read).
@@ -257,14 +302,17 @@ export class CopilotRunner implements Runner {
       await stopCopilotClient(client)
       throw new Disposed()
     }
-    await client.start()
+    try {
+      await client.start()
+    } catch (err) {
+      throw new Error(await startFailure('copilot', errorMessage(err)), { cause: err })
+    }
     await abandoned()
 
-    const model = connectionModel(settings.connections, 'copilot', chat.model || defaults.model)
+    const { model, effort } = launchOptions(settings, agentCatalogs(), chat)
     this.model = model
     this.toldNoVision = false
-    const effort = chat.effort || defaults.effort
-    const reasoningEffort = await this.supportedEffort(client, model, effort)
+    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || sessionDefaults(settings, 'copilot').effort, effort)
     await abandoned()
 
     // The app's own servers this chat's profile gets and the installed apps' connectors, then the user's own connector
@@ -275,6 +323,9 @@ export class CopilotRunner implements Runner {
     for (const own of connectors.exclude) {
       if (!servers[own.name] && own.config) servers[own.name] = { ...(own.config as unknown as MCPServerConfig), tools: [] }
     }
+    const disabledServers = await copilotBrowserServers(client, meta.cwd)
+    this.leftOut = disabledServers
+    await abandoned()
     const briefing = this.host.briefing()
     const options: ResumeSessionOptions = {
       clientName: 'Renshi',
@@ -287,9 +338,10 @@ export class CopilotRunner implements Runner {
       // so a restarted agent gets the current one and never keeps one that is gone.
       systemMessage: { mode: 'append', content: briefing },
       // The app's skills: the `renshi` plugin's, in Renshi's data folder (core's sessions/context.ts).
-      skills: bare ? undefined : { directories: [join(this.host.skillsPluginDir(), 'skills')] },
+      skills: { ...(!bare && { directories: [join(this.host.skillsPluginDir(), 'skills')] }), disabledSkills: GITHUB_BROWSER_SKILLS },
       filesystem: appRepo ? { additionalDirectories: [appRepo] } : undefined,
-      mcp: { servers },
+      // GitHub's own browser and computer-use plugins are off here: agents use Renshi's browsers.
+      mcp: { servers, disabledServers },
       permissions: { onRequest: (request) => this.decide(request) },
       // Its ask_user tool: one question, its choices, a typed answer when allowed.
       interaction: { onUserInputRequest: async (request) => {
@@ -320,30 +372,23 @@ export class CopilotRunner implements Runner {
     return session
   }
 
-  /** The effort to ask for, when the model takes one: omitted for a model without reasoning levels. */
-  private async supportedEffort(client: CopilotClient, model: string, effort: string): Promise<string | undefined> {
+  /** The chat's `effort` fitted to the model as this CLI lists it; `known`: fitted to the list Renshi has, when this one does not say. */
+  private async supportedEffort(client: CopilotClient, model: string, effort: string, known: string | undefined): Promise<string | undefined> {
     try {
       this.models ??= await client.listModels()
     } catch {
-      return effort
+      return known
     }
     const info = this.models.find((m) => m.id === model)
     if (!info) {
       const ids = this.models.map((m) => m.id).join(', ')
       this.host.notice('error', `Copilot does not offer the model "${model}" to this account.${ids ? ` Available: ${ids}.` : ''}`)
-      return effort
+      return known
     }
-    if (!info.capabilities.supports?.reasoningEffort) return undefined
-    const levels = info.supportedReasoningEfforts
-    if (!levels?.length || levels.includes(effort)) return effort
-    // The closest level below the one asked for, else the model's default.
-    const below = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
-    const used = below.find((level) => levels.includes(level)) ?? info.defaultReasoningEffort
-    this.host.notice(
-      'info',
-      `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${levels.join(', ')}): ` +
-        (used ? `using "${used}".` : "using the model's default.")
-    )
+    const used = copilotEffort(info, effort)
+    if (used && used !== effort) {
+      this.host.notice('info', `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${info.supportedReasoningEfforts?.join(', ')}): using "${used}".`)
+    }
     return used
   }
 
@@ -412,7 +457,7 @@ export class CopilotRunner implements Runner {
             if (tools) this.toolCounts.set(s.name, tools.tools.length)
           })
       )
-      if (session === this.session) this.host.setMcpServers(copilotReported(servers, this.toolCounts))
+      if (session === this.session) this.host.setMcpServers(copilotReported(servers, this.toolCounts, this.leftOut))
     } catch {
       // An older runtime.
       if (session === this.session) this.host.setMcpServers('unknown')
@@ -479,9 +524,9 @@ export class CopilotRunner implements Runner {
     await this.session.rpc.tasks.cancel({ id })
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
-    // Every request is decided with the chat's mode at that moment (`decide`); a model needs a new process.
-    return !change.model
+  async update(change: RunnerChange): Promise<boolean> {
+    // Every request is decided with the chat's mode at that moment (`decide`); a model or effort needs a new process.
+    return !change.model && !change.options
   }
 
   private handle(event: SessionEvent) {
@@ -561,7 +606,7 @@ export class CopilotRunner implements Runner {
         break
       case 'session.error':
         // The CLI's own words (an expired login, a policy that disables the CLI, a rate limit…).
-        this.turnError = event.data.message
+        this.turnError = { message: event.data.message, cause: ERROR_CAUSE[event.data.errorType] }
         break
       case 'session.mcp_server_status_changed':
         void this.readMcpServers()
@@ -635,7 +680,7 @@ export class CopilotRunner implements Runner {
       if (!this.disposed) {
         void this.readMcpServers()
         this.finishStreaming()
-        this.host.turnEnded(this.turnError ?? error)
+        this.host.turnEnded(this.turnError?.message ?? error, this.turnError?.cause)
       }
     }
   }

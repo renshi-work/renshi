@@ -1,4 +1,4 @@
-import { olderThan } from '../../../main/platform'
+import { inRange, olderThan } from '../../../main/platform'
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 import type { AgentOutdated } from '../shared'
 
@@ -48,8 +48,8 @@ export interface AcpAgent {
   runtime: 'node' | 'native'
   /** The oldest version Renshi works with (`--version`; pre-releases count, `0.2.2-rc.5`). */
   minVersion?: string
-  /** The oldest Node.js a `node` agent runs on (its `engines`): an older one makes its `--version` print nothing. */
-  minNode?: string
+  /** The Node.js a `node` agent runs on, as its current version's `engines` says (an installed one's own is read first). */
+  nodeRange?: string
   /**
    * The environment with the key (and endpoint) of an API key connection set up in Renshi in place of the user's own
    * variables for them; `env` as it is when the agent runs on its CLI's own sign-in (`key` undefined).
@@ -76,17 +76,26 @@ export interface AcpAgent {
 }
 
 /**
- * Why an install of `agent` cannot run for Renshi, from its `--version` line: too old (`agent`), or no version at all for a
- * `node` agent, most likely on a Node.js too old for it (`node`; with `nodeVersion`, only when that one is below its
- * `minNode`). Undefined when it can run.
+ * Why an install of `agent` cannot run for Renshi, from its `--version` line: too old (`agent`), or, for a `node` agent, on
+ * a Node.js outside its range (`node`). `node`: the version that runs it ('' when there is none) and the range its own
+ * package.json asks for; not given, only an agent that printed no version is taken for one on a Node.js too old for it.
+ * Undefined when it can run.
  */
-export function acpOutdated(agent: AcpAgent, version: string, nodeVersion?: string): AgentOutdated | undefined {
+export function acpOutdated(agent: AcpAgent, version: string, node?: { version: string; range?: string }): AgentOutdated | undefined {
   const old = olderThan(version, agent.minVersion ?? '0.0')
-  if (old !== undefined) return old ? 'agent' : undefined
+  if (old) return 'agent'
   if (agent.runtime !== 'node') return undefined
-  if (nodeVersion === undefined) return 'node'
-  return !agent.minNode || olderThan(nodeVersion, agent.minNode) !== false ? 'node' : undefined
+  if (!node) return old === undefined ? 'node' : undefined
+  // One that answers is held to its own range only: an older version than the current one may take an older Node.js.
+  const range = node.range ?? (old === undefined ? agent.nodeRange : undefined)
+  if (!range) return old === undefined ? 'node' : undefined
+  const fits = inRange(node.version, range)
+  return fits === false || (fits === undefined && old === undefined) ? 'node' : undefined
 }
 
-/** "Node.js 24.9 or newer": the Node.js a `node` agent needs, in a sentence. */
-export const nodeNeeded = (agent: AcpAgent) => (agent.minNode ? `Node.js ${agent.minNode} or newer` : 'a newer Node.js')
+/** "Node.js 24.22.3 or a later 24, or 26.13.1 or newer": the Node.js of a range, in a sentence. */
+export function nodeNeeded(range: string | undefined): string {
+  const parts = range?.split('||').map((part) => /^\s*(>=|\^)\s*(\d+)([\d.]*)\s*$/.exec(part)) ?? []
+  if (!parts.length || parts.some((part) => !part)) return 'a newer Node.js'
+  return `Node.js ${parts.map((part) => `${part![2]}${part![3]} or ${part![1] === '^' ? `a later ${part![2]}` : 'newer'}`).join(', or ')}`
+}

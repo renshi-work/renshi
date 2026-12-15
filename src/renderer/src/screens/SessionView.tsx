@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
-import { PreviewLinkChip, viewHistory } from '../../../features/apps/renderer'
+import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
 import { activeChat, chatBarLayout, chatClosable, chatEmpty, chatsShareBrowsers, closedChats, folderPeers, MAX_OPEN_CHATS, neighbourChat, openChats, sessionRunning } from '../../../shared/chats'
 import { findEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import { lastProjectProfile } from '../../../shared/profiles'
@@ -26,7 +26,7 @@ import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
-import { useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, useProviders } from '../../../features/agents/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { BranchStatus, sessionBranch, useBranchWork, useWorkspaceStatus } from '../../../features/changes/renderer'
 import { ChatColorsContext, drafts } from '@/chat/chats'
@@ -34,6 +34,7 @@ import { forwardToFind } from '../../../features/find/renderer'
 import { errorMessage } from '@/lib/errors'
 import { noAgentReady, startingModel } from '../../../features/agents/shared'
 import { projectPage, type SettingsPageId } from '@/settings/page-ids'
+import { PaneContext } from '@/lib/pane-context'
 import { cn } from '@/lib/utils'
 import type { ChatCommand, ChatPaneRequest, TurnCommand } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
@@ -44,6 +45,7 @@ import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
+import { AppLinksContext } from '@/lib/app-links'
 import { ArtifactRevealContext } from '@/lib/artifact-reveal'
 
 /**
@@ -236,7 +238,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
-    const model = startingModel(settings, providers)
+    const model = startingModel(settings, providers, agentCatalogs())
     // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
     // instead of ending (it shows when the user leaves).
     const inFullScreen = !!capture && !!readFullScreen()
@@ -357,6 +359,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const showArtifactRef = useRef(showArtifact)
   // A chip in an answer that opens one of this session's artifacts (an app being built's tab).
   const artifactReveal = useMemo(() => ({ sessionId: meta.id, reveal: (id: string) => showArtifactRef.current(meta.id, id), PreviewLinkChip }), [meta.id])
+  // The installed apps that open the links of the chats, the documents and the notes (a link's card, its click).
+  const appLinks = useAppLinks(meta.id)
   useEffect(() => {
     showArtifactRef.current = showArtifact
   })
@@ -486,6 +490,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         {/* data-chat-pane: where Send feedback's capture bar sits, clear of the browser's native view. */}
         <div ref={paneRef} data-chat-pane="" className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
+          <AppLinksContext.Provider value={appLinks}>
+          <PaneContext.Provider value={fullScreen ? null : paneEl}>
           {chats.map((c) => {
             const active = c.id === chat.id
             // A chat whose state is not loaded yet (chats:get) shows nothing until it is.
@@ -522,6 +528,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
               />
             )
           })}
+          </PaneContext.Provider>
+          </AppLinksContext.Provider>
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
@@ -534,6 +542,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
+        <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
           onGitChanged={gitChanged}
@@ -548,6 +557,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onNewChat={newChat}
           onSettings={onSettings}
         />
+        </AppLinksContext.Provider>
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>

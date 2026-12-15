@@ -4,6 +4,8 @@ An item (`AppItemData`: title, key, kind, meta, text = its content as the app ha
 is one shape for anything an app hands over. `toObject` adds the app's `source` and it becomes an app-item pill in the
 message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 
+- Its pill in a message or the transcript opens the item in its app, a tab of that chat's session
+  (`pages/CLAUDE.md`); an item without a path opens the app, and once the app is uninstalled, its `url` in the browser.
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
   by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
 - `AttachToChatMenuItem` (for a DropdownMenu): one item when a chat is on screen, else a submenu of the open chats.

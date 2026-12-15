@@ -18,6 +18,8 @@ where it is set up or fixed. Nothing is configured in the list.
   read, never made into a RegExp: one that is too large throws with all of them in its message.
 - What a call throws reaches the window as a fixed message, unless it is a `PlainError` (`main/handlers.ts`); the log
   gets its class and place (`logUnexpected`), never its words.
+- The vendors' own browsers, which Renshi turns off (`src/features/agents/main/CLAUDE.md`), are not listed: `codex mcp list` runs
+  with the same plugins off, `copilotReported` drops them.
 - The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.
 
 ## Pieces

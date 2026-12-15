@@ -33,22 +33,26 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
 
 - `AgentArtifactBody`: `ArtifactDocument`, a folder's `FolderSummary`, an app folder's `AppPreview` (apps), or the
   folder's open file in `ArtifactFileViewer` (md as a document, code/JSON in `CodeLines`, CSV in `CsvTable`,
-  images/PDF; no comments on non-markdown files). Its own `ErrorBoundary`, reset by another file or the agent's
+  images/PDF, a player for the videos and sounds the window can play (`src/shared/core/media.ts`); no comments on non-markdown files). Its own `ErrorBoundary`, reset by another file or the agent's
   next write, keeps the list usable when a file cannot be shown.
 - A markdown artifact is a Notes page: core's `NoteEditor` in markdown mode, editable, autosaved 600 ms after a real
-  edit, front matter kept verbatim, reloaded when the agent writes (read-only while `writing`). Its images load from
-  beside the file, inside the artifact, over renshi-artifact:// (`artifactImageSrc`). `ArtifactStatusBar`
+  edit, front matter kept verbatim, reloaded when the agent writes (read-only while `writing`). Its images,
+  videos and sounds load from beside the file, inside the artifact, over renshi-artifact:// (`artifactMediaSrc`, the one
+  gate; tried again when the agent writes). Nothing loads from the web, whose address could carry the user's data out: it
+  reads as a link, as in the chat. `ArtifactStatusBar`
   shows the conflict notice ("Restore mine") and a version being viewed; `ArtifactVersionsDialog` lists versions with
   View (read-only) / Restore.
 - Find and replace in a document follows core's find (`src/features/find/CLAUDE.md`) and moves the comments'
-  passages with it (`followPassages`).
+  passages with it (`followPassages`; undoing a table move leaves them alone).
 
 ## Comments
 
 - Like Google Docs: selecting text shows "Comment" in the bubble menu (⌘⌥C). Passages are highlighted by inline
   decorations (`artifact-editor.ts`, the `artifact-prose` utility in `editor/tiptap.css`), never marks; resolved ones
   are not highlighted.
+- On a commented link the plain click opens the thread (`commentAt`, `claimsClick`; the link's icon counts as its first
+  character, the rest of the link still opens); ⌘/Ctrl-click and the link's card open the link.
 - One thread at a time opens in a `Popover` anchored to its passage. `ArtifactCommentThread` is the same card there and
   in `ArtifactCommentsPanel`, the side panel on the right: hidden by default; beside the page from 672 px, else laid
-  over it; all threads in document order, a Resolved toggle; clicking one scrolls to its passage.
+  over it (under 576 px, starting below the find widget and its callout while Find is open); all threads in document order, a Resolved toggle; clicking one scrolls to its passage.
 - An artifact comment's "Add to chat" picks its chat like any capture: `src/renderer/src/chat/CLAUDE.md`.

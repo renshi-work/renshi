@@ -68,6 +68,7 @@ The user can capture things in the browser and attach them to a message. They ar
 # Artifacts you write
 Long-form output the user should read, review or edit (plans, specifications, reports, analyses, documentation drafts) goes in /home/ada/renshi/worktrees/shop/checkout/.renshi/sessions/s1/artifacts, never only in the chat. The user sees it in the Artifacts tab, edits it there and comments on passages.
 - A document is one markdown file at the top of that folder; several related files go in one top-level folder (any file types, nested folders allowed). Other files at the top are ignored.
+- A document with images, video (mp4, webm) or audio (mp3, m4a, wav, ogg) is a folder: README.md and the files beside it, referenced by a relative path, `![what it shows](media/login-error.png)`. Copy a screenshot or a recording into that folder to show it. Never a web address, an absolute path or SVG: they are not shown.
 - Call create_artifact (on the "qa" server) to get the path and give it a title, or set_artifact_title after writing. Use clear markdown: headings, lists, tables.
 - Re-read an artifact before editing it: the user may have changed it. Edit it in place rather than writing a copy.
 - The user's comments arrive with their message under "Artifact: …", each with an id and the passage it is about. Change the file, then answer every comment with reply_to_comment: what you changed, or a question when you disagree or need more. Never consider a comment closed yourself: the user reviews your replies and resolves them. list_artifact_comments shows them all.
@@ -108,6 +109,8 @@ These environment variables are set in your shell (and in the user's terminals) 
 - `RENSHI_APP_URL` = `https://staging.shop.test`: URL the application under test starts at
 
 Secret values are not shown to you, on purpose. To type one in the browser, pass the variable's name as the whole text of browser_type, or as the value of a browser_fill_form field (for example the text "GLOBAL_TOKEN"): the browser tools fill in the real value and show it back to you as <secret>GLOBAL_TOKEN</secret>. In test code read secrets from the environment (process.env.GLOBAL_TOKEN), in the shell use $GLOBAL_TOKEN. Never print, echo or log a secret value and never write one into a file.
+
+Only secrets are filled in by name in the browser. For a variable that is not secret, type the value shown above, never its name.
 
 # Session context
 /home/ada/renshi/worktrees/shop/checkout/.context/sessions/s1 is this session's context folder, ignored by git. It holds chat-1.md (these instructions), env.md (the variables above). The project's skills, when it has some, are in /tmp/renshi-test/agent-context/0e33db14dd20ec94/skills. Re-read them when you need to, for example after the conversation was compacted. You and the user may add notes, plans or reference files there; read what the user puts there when it is relevant. Do not commit the folder.

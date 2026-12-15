@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -49,7 +49,7 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
-import { loadWindowPage } from './shell/window-load'
+import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
   APP_FRAME_PRIVILEGES,
   APP_FRAME_SCHEME,
@@ -159,8 +159,11 @@ configureAgents({
   agentEnv,
   secrets: agentSecrets,
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
+  modelsFile: join(app.getPath('userData'), 'agent-models.json'),
+  catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
   track,
-  noteClaudeServers
+  noteClaudeServers,
+  statusesChanged: (providers) => events.system.providers({ providers })
 })
 
 // No debugging port: Playwright drives the session browsers through the CDP bridge
@@ -277,6 +280,8 @@ async function createWindow() {
     manager = null
   })
 
+  onWindowReload(win.webContents, () => manager?.windowReloaded())
+
   const devServer = process.env.ELECTRON_RENDERER_URL
   await loadWindowPage(win, {
     load: () => (devServer ? win.loadURL(devServer) : win.loadFile(join(import.meta.dirname, '../renderer/index.html'))),
@@ -340,6 +345,7 @@ const contracts = contractServer(appContents)
 const sendEvent: EventSender = (event) => manager?.emit(event)
 const events = {
   system: emitter(CONTRACTS.system, sendEvent),
+  agents: emitter(CONTRACTS.agents, sendEvent),
   settings: emitter(CONTRACTS.settings, sendEvent),
   projects: emitter(CONTRACTS.projects, sendEvent),
   updates: emitter(CONTRACTS.updates, sendEvent),
@@ -374,6 +380,8 @@ configureApps({
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
   dataChanged: (key) => events.apps.data({ key }),
   changed: () => events.apps.changed({}),
+  openPages: (request) => events.apps.openPages(request),
+  connectorUsed: (call) => events.apps.connectorUsed(call),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
   capture: (rect) => captureWindow(appWindow(), rect)
 })
@@ -488,6 +496,7 @@ function registerIpc() {
       logError: (message) => appLog.error('renderer', message)
     })
   )
+  contracts.implement(CONTRACTS.agents, agentsHandlers())
   contracts.implement(
     CONTRACTS.sessions,
     sessionsHandlers({
@@ -791,6 +800,8 @@ app.whenReady().then(async () => {
   void adoptUserPath()
   // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
+  // The saved model lists, before anything asks; the agents are asked once their statuses are known.
+  startAgentCatalogs(CATALOG_PROBES)
   registerIpc()
   checkContracts()
   try {

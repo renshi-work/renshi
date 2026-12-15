@@ -46,8 +46,8 @@ Users who already have a project never see it. Full window, no sidebar.
      with an API-key connection: not Copilot or DeepSeek); Connected → account shown. Codex, Copilot and DeepSeek: when
      Node/npm is missing the row says so and links to the Node installer. DeepSeek: its Sign in opens DeepSeek's own
      interface in the browser (`dsh web`; the account under Settings → Account, or a key under Settings → Models), and
-     a CLI older than 0.2.2 or a Node.js older than 24.9 reads "Needs an update" / "Needs Node.js 24.9 or newer" with
-     Update / Get Node.js.
+     a Node.js it does not run on reads "Needs Node.js 24.22.3 or a later 24, or 26.13.1 or newer" with Get Node.js.
+     Any agent too old for Renshi reads "Version 2.1.311 is installed. Renshi needs 2.1.326 or newer." with Update.
    - **GitHub CLI** (optional, labelled so): for cloning your repositories and pull requests.
      Install / Sign in (`gh auth login` in a terminal). No Skip: Continue never waits for it.
    - Once one agent is connected, the other agent's Install / Sign in become quiet links, so it
@@ -107,7 +107,7 @@ project; none returns a secret value.
 | --- | --- |
 | `get_project_settings` | Environments (id, name, URL, branch, default), variables per scope (name, description, secret, value set/missing; non-secret values), HTTP sign-ins, setup script, run command, test config, app repository, project instructions. Each item with its settings link. |
 | `set_environment` | Create or update one: name, URL, branch, make default. No delete. |
-| `declare_variable` | Name, description, secret (default true), scope global / project / environment. **No value.** Existing value kept. |
+| `declare_variable` | Name, description, secret (a new name is; left out, a saved one keeps its own; never made visible once it has a value), scope global / project / environment. **No value.** Existing value kept. |
 | `set_http_sign_in` | Address + username/password **variable names** for an environment. |
 | `set_setup_script`, `set_run_command`, `set_project_instructions`, `set_app_repository`, `set_test_config` | One field each. |
 | `run_setup_script` | Runs the saved setup script in the session's worktree exactly as a new session does (same shell, variables, `$RENSHI_ROOT_PATH`); returns exit status and output. The setup session's own worktree is fresh, so the agent writes the script, runs it, and fixes it until it passes. |
@@ -169,18 +169,18 @@ chats skip the prompt.
 2. Description and secret flag belong to the name: editing them applies to every scope holding
    it; a name secret at any scope is secret everywhere.
 3. Editing a cell shows the whole inherited chain (All projects → Shared → the environment).
-4. The chat popover's scope is locked to where the agent declared the variable.
+4. The chat dialog's scopes are locked to where the agent declared the variable.
 5. Copy follows reveal: Settings only, never in the chat.
 6. Confirm step: Start setup stays enabled when the model is not available (warning only).
 7. Secret values stay in settings.json for now (keychain move not started).
 
 ### 1. Enter a value from the chat
 
-The "API_KEY · value missing" chip opens a popover anchored to it: name, description, scope
-(environment / project / all projects), a masked field, Save (↵). The value is saved straight to
-settings, never into the transcript or to the agent; the chip turns to "set". "Open in Settings"
-in the popover for anything more. A set secret is never revealed in the chat ("Change value"
-only).
+The "API_KEY · value missing" chip opens a dialog over the chat with every variable that answer links
+to: name, field, description; secrets masked (Show / Hide), other values visible. Values are saved straight
+to settings, never into the transcript or to the agent; the chips turn to "set". Once the last missing value of the
+latest answer is in, "Save and continue" lets the agent carry on, told which names were entered and where; otherwise
+"Save". A saved secret is never shown in the chat, only replaced.
 
 ### 2. The Variables screen
 

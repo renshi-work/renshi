@@ -1,9 +1,10 @@
 import { AppWindowIcon } from 'lucide-react'
 import type { AppItem } from '../../shared'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
-import { useSettings } from '@/hooks/use-settings'
+import { readSettings, useSettings } from '@/hooks/use-settings'
 import { AppLogo } from '../AppLogo'
 import { appItemInstallationLabel } from '../apps'
+import { openAppPages } from '../pages/app-pages'
 import { useAppIcon } from '../use-app-icons'
 import { appViewActions } from '../views/app-views'
 import { AppItemAttachmentDetails } from './AppItemAttachmentDetails'
@@ -16,10 +17,14 @@ export const appItemRendererKind: RendererKind<AppItem> = {
   summary: (a) => [a.item.kind, a.item.meta].filter(Boolean).join(' · '),
   // Its pill opens the item in its app (`open`); this is only where a stray reveal lands.
   reveal: (a) => ({ tab: 'captures', item: { id: a.id } }),
-  // In its app, at its page there; else its page on the web.
-  open: (a, { openExternal }) => () => {
-    if (a.installation) appViewActions()?.open(a.installation.id, a.item.path)
-    else if (a.item.url) openExternal(a.item.url)
+  // In its app, in a tab of this session's workspace; the app itself when the item has no page there. Without the app
+  // (uninstalled since), its page on the web.
+  open: ({ installation, item }, { sessionId, openExternal }) => () => {
+    if (installation && readSettings().apps.some((i) => i.id === installation.id)) {
+      const { path, url, key, title } = item
+      if (path) openAppPages(sessionId, [{ installationId: installation.id, path, url, name: [key, title].filter(Boolean).join(' ') }], 'user')
+      else appViewActions()?.open(installation.id)
+    } else if (item.url) openExternal(item.url)
   },
   pill: {
     Icon: function AppItemIcon({ attachable }) {

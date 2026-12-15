@@ -83,4 +83,14 @@ export type AgentItem =
       /** A shell command or subagent left running in the background when its call returned. */
       background?: true
     }
-  | { id: string; kind: 'notice'; level: 'info' | 'error'; text: string; ts: number }
+  | {
+      id: string
+      kind: 'notice'
+      level: 'info' | 'error'
+      text: string
+      ts: number
+      /** A quiet line under an error's text (the agent is newer than the version Renshi was tested with). */
+      note?: string
+      /** "Set: NAME, …": the user entered variables the agent asked for and it carries on, without a message. Opens a turn. */
+      resumed?: true
+    }

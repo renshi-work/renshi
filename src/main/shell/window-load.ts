@@ -46,3 +46,21 @@ export async function loadWindowPage(target: LoadTarget, { load, report, log, de
   log('The window could not load its page:', last)
   report(new Error(`The window could not load its page: ${loadErrorCode(last)}`))
 }
+
+/** The window's contents, as `onWindowReload` hears them (`WebContents`). */
+export interface NavigationSource {
+  on(event: 'did-navigate', listener: () => void): unknown
+}
+
+/**
+ * Calls `reloaded` each time the window's document is replaced, not for its first one. `did-navigate` is the window's
+ * own new document only (no frame, no embedded page, no in-page navigation) and comes as it is committed: after all the
+ * old document sent, before the new one's scripts run, so nothing the new interface sets is undone.
+ */
+export function onWindowReload(contents: NavigationSource, reloaded: () => void): void {
+  let first = true
+  contents.on('did-navigate', () => {
+    if (!first) reloaded()
+    first = false
+  })
+}
