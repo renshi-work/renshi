@@ -322,6 +322,19 @@ describe('GitHub’s own browsers', () => {
     expect(await copilotBrowserServers(client(async () => Promise.reject(new Error('Unhandled method mcp.discover'))), '/work/shop')).toEqual(['browser-use', 'computer-use'])
   })
 
+  it('left out by name: a plugin’s is not listed, the user’s own of that name stays, turned off by Renshi', async () => {
+    const leftOut = await copilotBrowserServers(client(async () => Promise.reject(new Error('Connection closed'))), '/work/shop')
+    const listed = [
+      { name: 'browser-use', status: 'disabled', source: 'user' },
+      { name: 'computer-use', status: 'disabled', source: 'plugin', sourcePlugin: 'computer-use' },
+      { name: 'mine', status: 'disabled', source: 'user' }
+    ] as never[]
+    expect(copilotReported(listed, new Map(), leftOut)).toEqual([
+      { name: 'browser-use', status: 'off', offByRenshi: true, from: 'user' },
+      { name: 'mine', status: 'off', from: 'user' }
+    ])
+  })
+
   it('are left out by name when Copilot does not answer in time, and a late answer or failure changes nothing', async () => {
     vi.useFakeTimers()
     const unhandled = vi.fn()
@@ -371,7 +384,7 @@ describe('GitHub’s own browsers', () => {
     expect(copilot.resumed).toEqual(providerSessionId ? [providerSessionId] : [])
     expect(options.mcp?.disabledServers).toEqual(['browser-use'])
     // Turned off by Renshi, not by the user: not in the chat's list.
-    const listed = ['browser-use', 'my-browser'].map((name) => ({ name, status: 'disabled', source: 'user' }) as never)
+    const listed = [{ name: 'browser-use', status: 'disabled', source: 'plugin' }, { name: 'my-browser', status: 'disabled', source: 'user' }] as never[]
     const { leftOut } = runner as unknown as { leftOut: string[] }
     expect(copilotReported(listed, new Map(), leftOut).map((s) => s.name)).toEqual(['my-browser'])
     expect(Object.keys(options.mcp?.servers ?? {})).toEqual(bare ? [] : ['playwright', 'qa', 'settings'])

@@ -74,6 +74,8 @@ export interface ReportedServer {
   name: string
   /** `used`: the agent called it and it answered (an agent that reports no status); `off`: turned off in the agent's settings. */
   status: 'connected' | 'failed' | 'needs-sign-in' | 'connecting' | 'off' | 'used' | 'unknown'
+  /** Renshi turned it off in this chat, not the user. */
+  offByRenshi?: true
   tools?: number
   error?: string
   /** Where it is set up; `agent`: it comes with the agent (or Renshi gave it). */

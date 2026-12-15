@@ -72,14 +72,20 @@ const SERVER_STATUS: Record<string, ReportedServer['status']> = {
   disabled: 'off'
 }
 
-/** Copilot's `mcp.list()` in Renshi's shape (`stopped` and `not_configured` say nothing of the server); `tools`: the counts known; `leftOut`: those Renshi keeps out of the chat. */
+/**
+ * Copilot's `mcp.list()` in Renshi's shape (`stopped` and `not_configured` say nothing of the server); `tools`: the counts
+ * known; `leftOut`: the names Renshi keeps out of the chat. A plugin's are not listed. One of the user's own has such a name
+ * only when Copilot could not say which were a plugin's (`copilotBrowserServers`): it stays, as turned off by Renshi.
+ */
 export function copilotReported(servers: CopilotServer[], tools: ReadonlyMap<string, number>, leftOut: readonly string[] = []): ReportedServer[] {
-  return servers.filter((s) => !leftOut.includes(s.name)).map((s) => {
-    const status = SERVER_STATUS[s.status] ?? 'unknown'
+  const isLeftOut = (s: CopilotServer) => leftOut.includes(s.name)
+  return servers.filter((s) => !(isLeftOut(s) && (s.source === 'plugin' || s.sourcePlugin))).map((s) => {
+    const status = isLeftOut(s) ? 'off' : (SERVER_STATUS[s.status] ?? 'unknown')
     const count = status === 'connected' ? tools.get(s.name) : undefined
     return {
       name: s.name,
       status,
+      ...(isLeftOut(s) && { offByRenshi: true as const }),
       ...(count !== undefined && { tools: count }),
       ...(s.error && { error: s.error }),
       from: SERVER_FROM[s.source ?? ''] ?? 'agent',

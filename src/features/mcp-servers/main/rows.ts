@@ -166,7 +166,9 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
             ? 'Needs sign-in. Opens the browser.'
             : 'Needs sign-in'
           : status === 'not-used'
-            ? `Turned off in ${agent}.`
+            ? s.offByRenshi
+              ? `Turned off by Renshi, which could not tell it from ${agent}'s own.`
+              : `Turned off in ${agent}.`
             : undefined
     return {
       id: `own:${s.name}`,

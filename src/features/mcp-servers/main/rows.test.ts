@@ -49,6 +49,7 @@ describe("the user's own servers", () => {
     })
     expect(own(server('a', 'connecting'))).toMatchObject({ status: 'checking' })
     expect(own(server('a', 'off'))).toMatchObject({ status: 'not-used', reason: 'Turned off in Claude Code.', place: { kind: 'agent-file' } })
+    expect(own(server('a', 'off', { offByRenshi: true }), 'copilot')).toMatchObject({ status: 'not-used', reason: "Turned off by Renshi, which could not tell it from Copilot's own." })
   })
 
   it('of claude.ai lead there; a plugin’s or the organization’s lead nowhere and say whose they are', () => {
