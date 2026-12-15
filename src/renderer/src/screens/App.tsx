@@ -20,6 +20,7 @@ import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SettingsSidebar } from '@/settings/SettingsSidebar'
 import { Splash } from '@/screens/Splash'
 import { UpdateToast } from '../../../features/updates/renderer'
+import { StarPrompt } from '../../../features/star-prompt/renderer'
 import { RenshiWelcome, useFirstLaunchPhase } from '../../../features/vqa-import/renderer'
 import { findingsClient } from '../../../features/findings/renderer'
 import { openInClient } from '../../../features/open-in/renderer'
@@ -602,6 +603,7 @@ export function App() {
       {/* Sized to the sidebar's foot: clear of the embedded browser (a native view over the renderer) while the sidebar is open. */}
       {/* An update that is ready waits until the first-launch screen is gone. */}
       {welcome === 'closed' && <UpdateToast />}
+      {welcome === 'closed' && <StarPrompt />}
       {/* Renshi's own toasts (toasterId RENSHI_TOASTER); an app's go to the Toaster its host mounts. */}
       <Toaster id={RENSHI_TOASTER} theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} />
       <SetupChecksDialog

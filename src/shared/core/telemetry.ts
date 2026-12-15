@@ -10,6 +10,7 @@ export type UiEvent =
   | { event: 'onboarding_step_completed'; step: 'name' | 'computer' | 'project'; returning?: boolean }
   | { event: 'onboarding_setup_choice'; choice: 'start' | 'skip' }
   | { event: 'setup_blocked'; missing: 'git' | 'agent' | 'git_and_agent' }
+  | { event: 'star_prompt'; action: 'star' | 'dismiss' }
 
 /** What this build sends to the Renshi team (main's `telemetryScope`): each flag follows its sender. */
 export interface TelemetryScope {
