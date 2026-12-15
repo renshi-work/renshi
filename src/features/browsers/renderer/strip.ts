@@ -8,7 +8,7 @@ import type { BrowserState } from '../shared'
  * does to it. `useWorkspaceBrowsers` carries the effects out.
  */
 
-/** The browser "Show browser" brings up: the one looked at last, else one the active chat drives, else the first. */
+/** The browser "Open browser" brings up: the one looked at last, else one the active chat drives, else the first. */
 export function pickBrowser<B extends { id: BrowserId; driver?: { id: ChatId } }>(browsers: B[], lastShown: BrowserId | undefined, chat: ChatId): B | undefined {
   return browsers.find((b) => b.id === lastShown) ?? browsers.find((b) => b.driver?.id === chat) ?? browsers[0]
 }
@@ -69,13 +69,13 @@ const BROWSER_COMMANDS: readonly BrowserCommand['type'][] = [
 export const isBrowserCommand = (command: WorkspaceCommand): command is BrowserCommand => (BROWSER_COMMANDS as readonly string[]).includes(command.type)
 
 /**
- * A browser shortcut: Show browser, and the page ones, which open the browser first (⌘T, DevTools) or only act on one
+ * A browser shortcut: Open browser, and the page ones, which open the browser first (⌘T, DevTools) or only act on one
  * on screen (⌘W, ⌥⌘←/→, ⌘P, ⌘Y, ⌘L, ⌘D). `picked`: `pickBrowser`'s, for when none is on screen.
  */
 export function browserCommandEffect(command: BrowserCommand, { shown, picked }: { shown: Target | null; picked: Target | undefined }): BrowserEffect[] {
   const target = shown ?? picked
   if (!target) {
-    // No browser yet: Show browser, New tab and DevTools open a private one.
+    // No browser yet: Open browser, New tab and DevTools open a private one.
     if (command.type === 'show-browser') return [{ type: 'open-private' }]
     if (command.type === 'new-browser-tab') return [{ type: 'open-private', then: 'focus-address' }]
     if (command.type === 'toggle-devtools') return [{ type: 'open-private', then: 'devtools' }]

@@ -8,13 +8,16 @@ import {
   historyEntry,
   matchBlock,
   registerFindHost,
+  regexError,
   rememberFind,
   replacementFor,
+  reveal,
   seedQuery,
   setFindScopeHidden,
   withCaseOf,
   type TextMatch
 } from './find'
+import { findBottom, setRoom } from './use-find-room'
 
 const plain = { matchCase: false, wholeWord: false, regex: false }
 const matches = (text: string, query: string, options = plain) => {
@@ -147,5 +150,80 @@ describe('the find hosts', () => {
     expect(forwardToFind('in-selection')).toBe(true)
     expect(forward).toHaveBeenCalledWith('in-selection')
     off()
+  })
+})
+
+describe('regexError', () => {
+  it('gives the reason a pattern does not compile, without repeating it', () => {
+    expect(regexError('check(out')).toBe('Invalid regular expression: unterminated group')
+    expect(regexError('a: (')).toBe('Invalid regular expression: unterminated group')
+  })
+})
+
+describe('reveal', () => {
+  const scroller = (covered: string) =>
+    ({ scrollTop: 500, style: { scrollPaddingTop: covered }, getBoundingClientRect: () => ({ top: 100, bottom: 500, height: 400 }) }) as unknown as HTMLElement
+
+  it('leaves a match in view alone and centres one that is not', () => {
+    const el = scroller('')
+    reveal(el, 130, 150)
+    expect(el.scrollTop).toBe(500)
+    reveal(el, 590, 610)
+    expect(el.scrollTop).toBe(800)
+  })
+
+  it('counts what the find widget covers as off screen', () => {
+    const el = scroller('40px')
+    reveal(el, 130, 150)
+    // To the middle of the open part, 140 to 500.
+    expect(el.scrollTop).toBe(500 + 140 - 320)
+  })
+})
+
+describe('setRoom', () => {
+  /** A scroller whose own padding (a class) is `own`. */
+  const scroller = (scrollTop: number, own = 0) => {
+    const el = { scrollTop, style: { paddingTop: '', scrollPaddingTop: '' } }
+    vi.stubGlobal('getComputedStyle', () => ({ paddingTop: el.style.paddingTop || `${own}px` }))
+    return el as unknown as HTMLElement
+  }
+  const state = (el: HTMLElement) => [el.style.paddingTop, el.style.scrollPaddingTop, el.scrollTop]
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lets the text move at the very top', () => {
+    const el = scroller(0)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['46px', '46px', 0])
+    setRoom(el, 0)
+    expect(state(el)).toEqual(['', '', 0])
+  })
+
+  it('keeps a scrolled text in place as the widget opens, unfolds and closes', () => {
+    const el = scroller(300)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['46px', '46px', 346])
+    setRoom(el, 78)
+    expect(state(el)).toEqual(['78px', '78px', 378])
+    setRoom(el, 0)
+    expect(state(el)).toEqual(['', '', 300])
+  })
+
+  it("adds to the scroller's own padding", () => {
+    const el = scroller(0, 16)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['62px', '46px', 0])
+    setRoom(el, 78)
+    expect(state(el)).toEqual(['94px', '78px', 0])
+  })
+})
+
+describe('findBottom', () => {
+  const widget = { offsetTop: 8, offsetHeight: 38, clientTop: 1 } as HTMLElement
+
+  it('is the bottom of the widget, or of its callout while a message shows', () => {
+    expect(findBottom(widget, null)).toBe(46)
+    expect(findBottom(widget, { offsetTop: 0, offsetHeight: 0 } as HTMLElement)).toBe(46)
+    // 4 px under the widget, two lines high.
+    expect(findBottom(widget, { offsetTop: 41, offsetHeight: 42 } as HTMLElement)).toBe(92)
   })
 })

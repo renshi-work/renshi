@@ -1,4 +1,4 @@
-import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { CHAT_ARROWS, SHORTCUTS } from '../../../shared/core/shortcuts'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { FieldLegend, FieldSet } from '@renshi/design/components/field'
 import { Kbd, KbdGroup } from '@renshi/design/components/kbd'
@@ -9,8 +9,9 @@ import { shortcutLabel } from '@/lib/shortcuts'
 
 interface Row {
   label: string
-  /** Alternatives, each in the "mod+shift+k" form. */
+  /** Each in the "mod+shift+k" form: alternatives, or with `range` the first and last of a run. */
   keys: string[]
+  range?: true
 }
 
 export function ShortcutsSettings() {
@@ -20,7 +21,7 @@ export function ShortcutsSettings() {
   const groups: Array<{ title: string; rows: Row[] }> = [
     {
       title: 'General',
-      rows: [SHORTCUTS.newSession, SHORTCUTS.palette, SHORTCUTS.settings, SHORTCUTS.exportReport, ...(feedback ? [SHORTCUTS.reportBug] : [])].map((s) => ({
+      rows: [SHORTCUTS.newSession, SHORTCUTS.addProject, SHORTCUTS.cloneRepo, SHORTCUTS.palette, SHORTCUTS.settings, SHORTCUTS.exportReport, ...(feedback ? [SHORTCUTS.reportBug] : [])].map((s) => ({
         label: s.label,
         keys: [s.keys]
       }))
@@ -28,9 +29,10 @@ export function ShortcutsSettings() {
     {
       title: 'Sessions',
       rows: [
+        { label: SHORTCUTS.searchSessions.label, keys: [SHORTCUTS.searchSessions.keys] },
         { label: SHORTCUTS.previousSession.label, keys: [SHORTCUTS.previousSession.keys] },
         { label: SHORTCUTS.nextSession.label, keys: [SHORTCUTS.nextSession.keys] },
-        { label: 'Go to session 1–9', keys: ['mod+1', 'mod+9'] },
+        { label: 'Go to session 1–9', keys: ['mod+1', 'mod+9'], range: true },
         { label: SHORTCUTS.stopAgent.label, keys: [SHORTCUTS.stopAgent.keys] },
         { label: SHORTCUTS.openIn.label, keys: [SHORTCUTS.openIn.keys] }
       ]
@@ -42,8 +44,8 @@ export function ShortcutsSettings() {
         { label: 'New line', keys: [sendWith === 'enter' ? 'shift+enter' : 'enter'] },
         { label: SHORTCUTS.newChat.label, keys: [SHORTCUTS.newChat.keys] },
         { label: SHORTCUTS.closeChat.label, keys: [SHORTCUTS.closeChat.keys] },
-        { label: SHORTCUTS.nextChat.label, keys: [SHORTCUTS.nextChat.keys] },
-        { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys] },
+        { label: SHORTCUTS.nextChat.label, keys: [SHORTCUTS.nextChat.keys, ...(isMac ? [CHAT_ARROWS.next.keys] : [])] },
+        { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys, ...(isMac ? [CHAT_ARROWS.previous.keys] : [])] },
         { label: SHORTCUTS.goToTurn.label, keys: [SHORTCUTS.goToTurn.keys] },
         { label: SHORTCUTS.previousTurn.label, keys: [SHORTCUTS.previousTurn.keys] },
         { label: SHORTCUTS.nextTurn.label, keys: [SHORTCUTS.nextTurn.keys] }
@@ -65,6 +67,7 @@ export function ShortcutsSettings() {
         SHORTCUTS.commentElement,
         SHORTCUTS.takeScreenshot,
         SHORTCUTS.toggleRecording,
+        SHORTCUTS.browserFullScreen,
         SHORTCUTS.toggleDevtools
       ].map((s) => ({ label: s.label, keys: [s.keys] }))
     },
@@ -98,6 +101,8 @@ export function ShortcutsSettings() {
         SHORTCUTS.toggleListLayout,
         SHORTCUTS.showCaptures,
         SHORTCUTS.showDownloads,
+        SHORTCUTS.showUploads,
+        SHORTCUTS.showNotes,
         SHORTCUTS.showContext,
         SHORTCUTS.toggleTerminal,
         SHORTCUTS.run
@@ -126,7 +131,7 @@ export function ShortcutsSettings() {
               <KbdGroup>
                 {row.keys.map((k, i) => (
                   <span key={k} className="flex items-center gap-1">
-                    {i > 0 && <span className="text-xs text-muted-foreground">to</span>}
+                    {row.range && i > 0 && <span className="text-xs text-muted-foreground">to</span>}
                     <Kbd>{k === 'esc' ? 'Esc' : shortcutLabel(k)}</Kbd>
                   </span>
                 ))}

@@ -50,7 +50,7 @@ The first launch, the startup checks and adding a project. Spec: `onboarding.md`
   leaves; a call during a check runs once more after it), `useSetupGate`, `agentReady` / `setupComplete`
   (`checks.ts`). `project-setup.ts`: `setupSessionRequest`, `setupProfile` (the default profile, else QA, else the
   first one; never "No profile", which has neither the skills nor the settings tools), `projectLocation` (the
-  project's folder, `~` for home; also the palette's "New session in project" rows).
+  project's folder, `~` for home).
 
 ## Rules the code keeps
 

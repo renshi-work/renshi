@@ -2,8 +2,8 @@
 
 The app around the sessions: the menu (`menu.ts`: every shortcut of `src/shared/core/shortcuts.ts` as an accelerator,
 `updateMenu`), the data folder's name and the moves from earlier names (`app-identity.ts`), the keychain (`secrets.ts`: `secretStore`, its files written
-atomically with mode 0o600 on every save, an unreadable one kept aside) and sounds
-(`sound.ts`). The window itself is created in `src/main/index.ts`, the composition root.
+atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
+(`sound.ts`) and ⌘←/→ in a page or an app's view (`chat-arrows.ts`). The window itself is created in `src/main/index.ts`, the composition root.
 
 - Window: macOS `hiddenInset`; Windows/Linux a hidden title bar with
   `titleBarOverlay` (OS window controls on the right, colours `WINDOW_FOREGROUND` in `index.ts`, restyled on theme change)

@@ -56,6 +56,8 @@ import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { Kbd } from '@renshi/design/components/kbd'
 import {
   attachableKindLabel,
   attachableTitle,
@@ -180,7 +182,7 @@ function ChatView({
   /** The user's comments on them: unsent ones are counted on the chips. */
   comments: ArtifactComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
-  compose?: { text: string; n: number } | null
+  compose?: { text: string; append?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
@@ -458,7 +460,8 @@ function ChatView({
     composed.current = compose
     const editor = editorRef.current
     if (!compose || !editor) return
-    replaceText(editor, compose.text)
+    if (compose.append && !editor.isEmpty) editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(compose.text).content ?? [])
+    else replaceText(editor, compose.text)
     editor.commands.focus('end')
   }, [compose])
   const putText = useStableCallback((text: string) => {
@@ -924,7 +927,10 @@ function ChatView({
                             <SquareIcon className="size-3 fill-current" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Stop ({shortcutLabel('mod+.')})</TooltipContent>
+                        <TooltipContent side="top">
+                          Stop
+                          <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     ) : (
                       <Tooltip>
@@ -933,7 +939,10 @@ function ChatView({
                             <ArrowUpIcon className="size-4" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Send ({sendKey})</TooltipContent>
+                        <TooltipContent side="top">
+                          Send
+                          <Kbd>{sendKey}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     )}
                   </div>

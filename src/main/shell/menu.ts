@@ -1,5 +1,5 @@
 import { Menu, type MenuItemConstructorOptions } from 'electron'
-import { SHORTCUTS } from '../../shared/core/shortcuts'
+import { CHAT_ARROWS, SHORTCUTS } from '../../shared/core/shortcuts'
 import { isMac } from '../platform'
 import type { AppCommand } from '../../shared/core/commands'
 import type { ZoomDirection } from '../../features/browsers/shared'
@@ -178,7 +178,7 @@ export function installMenu(
         item(SHORTCUTS.toggleRecording, 'Start or Stop Recording', BROWSER_ITEM.record),
         item(SHORTCUTS.toggleDevtools, 'Toggle DevTools', BROWSER_ITEM.devtools),
         { ...item(SHORTCUTS.browserFullScreen, 'Full Screen', PAGE_ITEM.fullScreen), type: 'checkbox', checked: false },
-        item(SHORTCUTS.showBrowser, 'Show Browser', BROWSER_ITEM.show)
+        item(SHORTCUTS.showBrowser, 'Open Browser', BROWSER_ITEM.show)
       ]
     },
     {
@@ -208,6 +208,10 @@ export function installMenu(
         { type: 'separator' },
         item(SHORTCUTS.nextChat, 'Next Chat'),
         item(SHORTCUTS.previousChat, 'Previous Chat'),
+        // ⌘→ / ⌘← as well on macOS; one key per item, so hidden twins.
+        ...(isMac
+          ? [CHAT_ARROWS.next, CHAT_ARROWS.previous].map((arrow) => ({ ...item(arrow), visible: false, acceleratorWorksWhenHidden: true }))
+          : []),
         { type: 'separator' },
         item(SHORTCUTS.goToTurn, 'Go to Turn…'),
         item(SHORTCUTS.previousTurn, 'Previous Turn'),

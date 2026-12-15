@@ -52,7 +52,7 @@ export function BrowserFindBar({
       onStep={step}
       onClose={onClose}
       findRef={inputRef}
-      tooltipSide="top"
+      docked
     />
   )
 }

@@ -26,7 +26,7 @@ export const SHORTCUTS = {
   settings: { label: 'Settings', keys: 'mod+,', command: { type: 'settings' } },
   exportReport: { label: 'Export report', keys: keys('mod+alt+e', 'mod+shift+x'), command: { type: 'export-report' } },
   openIn: { label: 'Open in preferred app', keys: keys('mod+alt+o', 'mod+shift+f'), command: { type: 'open-in' } },
-  showBrowser: { label: 'Show browser', keys: 'mod+shift+b', command: { type: 'show-browser' } },
+  showBrowser: { label: 'Open browser', keys: 'mod+shift+b', command: { type: 'show-browser' } },
   newChat: { label: 'New chat', keys: 'mod+shift+t', command: { type: 'new-chat' } },
   closeChat: { label: 'Close chat', keys: keys('mod+alt+w', 'mod+shift+w'), command: { type: 'close-chat' } },
   nextChat: { label: 'Next chat', keys: 'ctrl+tab', command: { type: 'cycle-chat', offset: 1 } },
@@ -36,19 +36,19 @@ export const SHORTCUTS = {
   previousTurn: { label: 'Previous turn', keys: 'mod+shift+up', command: { type: 'step-turn', offset: -1 } },
   nextTurn: { label: 'Next turn', keys: 'mod+shift+down', command: { type: 'step-turn', offset: 1 } },
   // ⇧⌘G is Find previous on macOS (as in VS Code, whose Source Control key ⌃⇧G this takes).
-  showChanges: { label: 'Show changes', keys: keys('ctrl+shift+g', 'mod+shift+g'), command: { type: 'show-workspace-tab', tab: 'changes' } },
-  showFiles: { label: 'Show files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },
-  showArtifacts: { label: 'Show artifacts', keys: 'mod+shift+a', command: { type: 'show-workspace-tab', tab: 'artifacts' } },
+  showChanges: { label: 'Open changes', keys: keys('ctrl+shift+g', 'mod+shift+g'), command: { type: 'show-workspace-tab', tab: 'changes' } },
+  showFiles: { label: 'Open files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },
+  showArtifacts: { label: 'Open artifacts', keys: 'mod+shift+a', command: { type: 'show-workspace-tab', tab: 'artifacts' } },
   toggleListLayout: {
     label: 'List on the side / on top',
     keys: keys('mod+alt+l', 'mod+shift+l'),
     command: { type: 'toggle-list-layout' }
   },
-  showCaptures: { label: 'Show captures', keys: 'mod+shift+m', command: { type: 'show-workspace-tab', tab: 'captures' } },
-  showDownloads: { label: 'Show downloads', keys: 'mod+shift+d', command: { type: 'show-workspace-tab', tab: 'downloads' } },
-  showUploads: { label: 'Show uploads', keys: 'mod+shift+u', command: { type: 'show-workspace-tab', tab: 'uploads' } },
-  showNotes: { label: 'Show notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
-  showContext: { label: 'Show context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
+  showCaptures: { label: 'Open captures', keys: 'mod+shift+m', command: { type: 'show-workspace-tab', tab: 'captures' } },
+  showDownloads: { label: 'Open downloads', keys: 'mod+shift+d', command: { type: 'show-workspace-tab', tab: 'downloads' } },
+  showUploads: { label: 'Open uploads', keys: 'mod+shift+u', command: { type: 'show-workspace-tab', tab: 'uploads' } },
+  showNotes: { label: 'Open notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
+  showContext: { label: 'Open context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
   toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
   // ⌃⌘F / F11 stay the window's own full screen (the View menu); ⌃⇧F is another key than searchSessions' ⌘⇧F.
   browserFullScreen: { label: 'Browser full screen', keys: keys('ctrl+shift+f', 'shift+f11'), command: { type: 'browser-full-screen' } },
@@ -69,7 +69,7 @@ export const SHORTCUTS = {
   // Off macOS Ctrl+H is Find and replace and Ctrl+Y is Redo.
   browserHistory: { label: 'Browser history', keys: keys('mod+y', 'mod+shift+h'), command: { type: 'browser-history' } },
   bookmarkPage: { label: 'Bookmark this page', keys: 'mod+d', command: { type: 'bookmark-page' } },
-  // ⌘⇧B is Show browser and ⌘B the sidebar; Ctrl+Shift+B is taken off macOS and Ctrl+Alt+letter is AltGr.
+  // ⌘⇧B is Open browser and ⌘B the sidebar; Ctrl+Shift+B is taken off macOS and Ctrl+Alt+letter is AltGr.
   toggleBookmarksBar: { label: 'Show or hide the bookmarks bar', keys: keys('mod+alt+b', 'mod+shift+k'), command: { type: 'toggle-bookmarks-bar' } },
   focusAddress: { label: 'Open location', keys: 'mod+l', command: { type: 'focus-address' } },
   nextBrowserTab: { label: 'Next browser tab', keys: keys('mod+alt+right', 'mod+pagedown'), command: { type: 'cycle-browser-tab', offset: 1 } },
@@ -83,6 +83,16 @@ export const SHORTCUTS = {
   stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } },
   // Send feedback (features/feedback), only in a build with Sentry (the Help menu holds it). F1 is Help off macOS.
   reportBug: { label: 'Report a bug', keys: keys('mod+alt+r', 'f1'), command: { type: 'send-feedback', entry: 'menu-bug' } }
+} satisfies Record<string, { label: string; keys: string; command: AppCommand }>
+
+/**
+ * macOS: a second pair of keys for the previous / next chat (Settings lists it beside the first). In a text field that
+ * holds text they keep moving the caret (`caretField`). None elsewhere: there Ctrl+←/→ move by a word and Alt+←/→ are
+ * the browser's Back and Forward.
+ */
+export const CHAT_ARROWS = {
+  next: { label: 'Next chat', keys: 'mod+right', command: { type: 'cycle-chat', offset: 1, arrow: true } },
+  previous: { label: 'Previous chat', keys: 'mod+left', command: { type: 'cycle-chat', offset: -1, arrow: true } }
 } satisfies Record<string, { label: string; keys: string; command: AppCommand }>
 
 /**
