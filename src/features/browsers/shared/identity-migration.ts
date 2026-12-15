@@ -15,6 +15,14 @@ export type IdentityLastUse = (identity: string) => Record<string, number>
 
 const isLegacy = (entry: LegacyProjectIdentity) => 'agentAccess' in entry || 'description' in entry
 
+/** A project of the file still gives an identity its access or its own description: the migration has work to do. */
+export function hasLegacyProjectIdentities(projects: unknown): boolean {
+  if (!projects || typeof projects !== 'object') return false
+  return Object.values(projects as Record<string, { browserIdentities?: unknown }>).some(
+    (p) => Array.isArray(p?.browserIdentities) && (p.browserIdentities as LegacyProjectIdentity[]).some((e) => !!e && typeof e === 'object' && isLegacy(e))
+  )
+}
+
 /**
  * The identities with their description, and the projects with only the identities given to them. Where projects
  * described one identity differently, the text of the project that browsed on it last wins (`lastUse`, called only
@@ -25,8 +33,7 @@ export function migrateProjectIdentities<P extends { browserIdentities?: Project
   projects: Record<string, P>,
   lastUse: IdentityLastUse
 ): { browserIdentities: BrowserIdentity[]; projects: Record<string, P> } {
-  const legacy = Object.values(projects).some((p) => Array.isArray(p.browserIdentities) && (p.browserIdentities as LegacyProjectIdentity[]).some(isLegacy))
-  if (!legacy) return { browserIdentities: identities, projects }
+  if (!hasLegacyProjectIdentities(projects)) return { browserIdentities: identities, projects }
 
   const texts = new Map<string, { project: string; text: string }[]>()
   const migrated: Record<string, P> = {}

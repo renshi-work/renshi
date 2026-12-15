@@ -13,7 +13,8 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
   one gets it last; a description given on creation becomes the identity's own (trimmed, '' removes it).
 - Files saved with Allow / Ask / Never and a description per project are migrated on load
   (`shared/identity-migration.ts`): Never is taken out of the project, the others are given, and where projects
-  described an identity differently the project that browsed on it last (its history) keeps its text.
+  described an identity differently the project that browsed on it last (its history) keeps its text. `getSettings`
+  saves the result at once, so the history is read a single time.
 - Opening a browser on one moves its "last used" (`identity.used`). A rename, a description and any bookmark change
   mark every open briefing stale (names and bookmarks are in every briefing's Browser section); a project's change does as any project
   setting.

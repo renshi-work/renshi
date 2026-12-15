@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -57,5 +57,45 @@ describe.skipIf(process.platform === 'win32')('a change that cannot be saved', (
     }
     expect(getSettings().theme).toBe('light')
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('browser identities saved with Allow / Ask / Never', () => {
+  const visit = (project: string, at: number) => JSON.stringify({ id: String(at), at, url: 'https://shop.test', title: '', project }) + '\n'
+  const history = (lines: string) => {
+    mkdirSync(join(userData.dir, 'browser-history', 'admin'), { recursive: true })
+    writeFileSync(join(userData.dir, 'browser-history', 'admin', 'visits.jsonl'), lines)
+  }
+
+  it('are migrated and saved at once, so the description kept from the history stays at the next launch', async () => {
+    writeFileSync(
+      settingsJson(),
+      JSON.stringify({
+        browserIdentities: [{ id: 'admin', name: 'Admin', createdAt: 1 }],
+        projects: {
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Admin of A' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'never', description: 'Admin of B' }] }
+        }
+      })
+    )
+    history(visit('/a', 1) + visit('/b', 2))
+    const first = await launch()
+    expect(first.getSettings().browserIdentities[0].description).toBe('Admin of B')
+    const saved = JSON.parse(readFileSync(settingsJson(), 'utf8'))
+    expect(saved.browserIdentities[0].description).toBe('Admin of B')
+    expect(saved.projects['/a'].browserIdentities).toEqual([{ identity: 'admin' }])
+    expect(saved.projects['/b'].browserIdentities).toBeUndefined()
+
+    // Browsing goes on in /a: the description chosen at the migration stays.
+    history(visit('/a', 1) + visit('/b', 2) + visit('/a', 3))
+    const second = await launch()
+    expect(second.getSettings().browserIdentities[0].description).toBe('Admin of B')
+  })
+
+  it('leaves an already migrated file unwritten at launch', async () => {
+    const text = JSON.stringify({ browserIdentities: [{ id: 'admin', name: 'Admin', createdAt: 1 }], projects: { '/a': { browserIdentities: [{ identity: 'admin' }] } } })
+    writeFileSync(settingsJson(), text)
+    ;(await launch()).getSettings()
+    expect(readFileSync(settingsJson(), 'utf8')).toBe(text)
   })
 })
