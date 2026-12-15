@@ -14,6 +14,7 @@ import { errorMessage } from '../../../../shared/core/errors'
 import { AGENT_NAMES, normalizeAgents, normalizeConnections } from '../../shared'
 import type { AcpRunner } from '../acp'
 import { optionOf, selectChoices } from '../acp-tools'
+import { claudeModels, codexModels, type AgentList } from '../catalog/lists'
 import type { ClaudeRunner } from '../claude'
 import type { CodexRunner } from '../codex'
 import { createRunner } from '../create-runner'
@@ -85,13 +86,20 @@ const ACP_UPDATES = new Set<SessionNotification['update']['sessionUpdate']>([
   'config_option_update', 'session_info_update', 'usage_update'
 ])
 
+/** The models the pickers would offer from an answer (`catalog/lists.ts`). */
+function read(list: AgentList | undefined): string[] {
+  if (!list?.models.length) throw new Error('Renshi reads no model in what it lists')
+  return list.models.map((m) => m.id)
+}
+
 const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
   claude: {
     async models({ runner }) {
-      const { models } = await (runner as ClaudeRunner)['q']!.initializationResult()
+      const answer = await (runner as ClaudeRunner)['q']!.initializationResult()
+      const { models } = answer
       if (!models?.length || !models.every((m) => m.value && m.displayName)) throw new Error(`no usable models in the initialize reply: ${JSON.stringify(models)}`)
       if (!models.some((m) => m.supportsEffort && m.supportedEffortLevels?.length)) throw new Error('no model says which efforts it takes')
-      return models.map((m) => m.value)
+      return read(claudeModels(answer))
     },
     prepare({ runner, unknown }) {
       const claude = runner as ClaudeRunner
@@ -113,7 +121,7 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       if (!listed.length) throw new Error('`codex debug models` lists no model with visibility "list"')
       const broken = listed.find((m) => !m.slug || !m.display_name || !m.supported_reasoning_levels?.some((l) => l.effort))
       if (broken) throw new Error(`a model of \`codex debug models\` lacks slug, display_name or supported_reasoning_levels: ${JSON.stringify(broken).slice(0, 300)}`)
-      return listed.map((m) => m.slug!)
+      return read(codexModels(models, true))
     },
     prepare({ runner, unknown }) {
       const codex = runner as CodexRunner
@@ -198,6 +206,9 @@ function useMock(url: string, keysFolder: string) {
     agentEnv: () => ({}),
     secrets: { get: () => 'mock-key', set: () => {}, ids: () => [], unreadable: () => [] },
     keysFolder,
+    modelsFile: join(keysFolder, 'agent-models.json'),
+    catalogsChanged: () => {},
+    statusesChanged: () => {},
     track: () => {},
     noteClaudeServers: () => {}
   })
