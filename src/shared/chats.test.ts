@@ -147,6 +147,14 @@ describe('chatUnsentBranch', () => {
     expect(chatUnsentBranch({ ...chat, branch: { ...branch, items: 0 } }, { items: [] })).toBe(true)
   })
 
+  it('fails once the agent carried on with variables the user entered, not for another notice', () => {
+    const notice = { id: 'n1', kind: 'notice' as const, level: 'info' as const, text: 'Set: TEST_EMAIL', ts: 3 }
+    expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, { ...notice, resumed: true }] })).toBe(false)
+    expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, notice] })).toBe(true)
+    // One copied from the source chat is not this chat's.
+    expect(chatUnsentBranch({ ...chat, branch: { ...branch, items: 3 } }, { items: [...copied, { ...notice, resumed: true }] })).toBe(true)
+  })
+
   it('fails once a message was sent, for a chat not branched, a closed or a running one', () => {
     expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, { id: 'u2', kind: 'user', text: 'More', ts: 3 }] })).toBe(false)
     expect(chatUnsentBranch(chat, { items: [] })).toBe(false)

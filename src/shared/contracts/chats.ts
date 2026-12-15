@@ -1,3 +1,4 @@
+import type { VariableAt } from '../variables'
 import type { AgentCommand, BackgroundTask } from '../core/agents'
 import type { SessionContext } from '../core/context'
 import type { ChatId } from '../core/ids'
@@ -51,6 +52,11 @@ export interface ChatsCalls {
   branch(chatId: ChatId, itemId: string, where: 'after' | 'before'): Promise<ChatMeta>
   /** Sends a user message of the transcript again as a new turn (queued while the agent works). */
   retry(chatId: ChatId, itemId: string): Promise<void>
+  /**
+   * The user entered the variables the agent asked for (already saved): a new turn without a message, which names them.
+   * `entered`: names and where each was saved, never a value. Does nothing while the agent works.
+   */
+  continueWithVariables(chatId: ChatId, entered: VariableAt[]): Promise<void>
 }
 
 export interface ChatsEvents {
@@ -85,7 +91,8 @@ export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
     stopBackgroundTask: 'invoke',
     stopSubagent: 'invoke',
     branch: 'invoke',
-    retry: 'invoke'
+    retry: 'invoke',
+    continueWithVariables: 'invoke'
   },
   events: { item: true, permission: true, permissionResolved: true, queue: true, background: true }
 })

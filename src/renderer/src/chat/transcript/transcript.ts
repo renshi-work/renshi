@@ -94,6 +94,9 @@ export type TimelineEntry =
   | { kind: 'notice'; id: string; item: NoticeItem }
   | { kind: 'browser-group'; id: string; tools: ToolItem[] }
 
+/** What opens a turn: the user's message, or the notice of the variables they entered for the agent to carry on. */
+const opensTurn = (item: TranscriptItem) => item.kind === 'user' || (item.kind === 'notice' && !!item.resumed)
+
 /**
  * A user message and what the agent did about it, up to the next one. Outside the fold: `lead` (what the agent said
  * before its first call), `errors` and, once finished, `answer` (the assistant items after the last call); `body` is
@@ -104,6 +107,8 @@ export type TimelineEntry =
 export interface Turn {
   id: string
   user?: UserItem
+  /** In the user message's place: the variables they entered, without a message (`resumed`). Never in the fold. */
+  opening?: NoticeItem
   lead: AssistantItem[]
   body: TimelineEntry[]
   answer: AssistantItem[]
@@ -114,7 +119,7 @@ export interface Turn {
   size: number
   /** The notes `size` counts. */
   notes: number
-  /** When it started: the user message, else its first item. */
+  /** When it started: what opened it, else its first item. */
   start: number
   /** When it ended: its `turn-end`, else its last item. */
   finish: number
@@ -137,7 +142,7 @@ export function lastAnswer(items: TranscriptItem[], running: boolean): { text: s
 const builtTurns = new WeakMap<TranscriptItem, Turn>()
 
 /**
- * The transcript as turns. Items before the first user message, and those after a turn's end (the agent speaking by
+ * The transcript as turns. Items before the first one that opens a turn, and those after a turn's end (the agent speaking by
  * itself), form a turn without `user`.
  */
 export function groupTurns(items: TranscriptItem[], running: boolean): Turn[] {
@@ -158,7 +163,7 @@ export function groupTurns(items: TranscriptItem[], running: boolean): Turn[] {
     const last = chunks.at(-1)
     // After a turn's end, anything but another `turn-end` is a turn the agent started by itself (background work
     // ended): a turn of its own, without a user message.
-    if (!last || item.kind === 'user' || (item.kind !== 'turn-end' && ended)) {
+    if (!last || opensTurn(item) || (item.kind !== 'turn-end' && ended)) {
       chunks.push([item])
       ended = false
     } else last.push(item)
@@ -177,12 +182,13 @@ export function groupTurns(items: TranscriptItem[], running: boolean): Turn[] {
 
 function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
   const user = chunk[0].kind === 'user' ? chunk[0] : undefined
+  const opening = chunk[0].kind === 'notice' && chunk[0].resumed ? chunk[0] : undefined
   // The first one: a later one only comes from the agent's process ending after the turn did.
   const end = chunk.find((i) => i.kind === 'turn-end')
   // A subagent's calls go under the row of the call that started it, not in the turn's timeline.
   const children = new Map<string, ToolItem[]>()
   for (const item of chunk) if (item.kind === 'tool' && item.parent) children.set(item.parent, [...(children.get(item.parent) ?? []), item])
-  const content = chunk.filter((i) => i.kind !== 'user' && i.kind !== 'turn-end' && !(i.kind === 'tool' && i.parent))
+  const content = chunk.filter((i) => !opensTurn(i) && i.kind !== 'turn-end' && !(i.kind === 'tool' && i.parent))
   const firstTool = content.findIndex((i) => i.kind === 'tool')
   const lastTool = content.findLastIndex((i) => i.kind === 'tool')
 
@@ -235,7 +241,7 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
 
   const start = user?.ts ?? chunk[0].ts
   const finish = end?.ts ?? chunk[chunk.length - 1].ts
-  return { id: chunk[0].id, user, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
+  return { id: chunk[0].id, user, opening, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
 }
 
 /**
