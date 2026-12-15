@@ -1,0 +1,389 @@
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import type { SessionNotification } from '@agentclientprotocol/sdk'
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { CopilotClient } from '@microsoft/copilot-sdk'
+import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk'
+import { isLinux, setToolOverrides, spawnable } from '../../../../main/platform'
+import type { ProviderId } from '../../../../shared/core/agents'
+import { errorMessage } from '../../../../shared/core/errors'
+import { AGENT_NAMES, normalizeAgents, normalizeConnections } from '../../shared'
+import type { AcpRunner } from '../acp'
+import { optionOf, selectChoices } from '../acp-tools'
+import type { ClaudeRunner } from '../claude'
+import type { CodexRunner } from '../codex'
+import { createRunner } from '../create-runner'
+import { configureAgents } from '../host'
+import type { Runner, RunnerChat, RunnerHost } from '../runner'
+import { providerPath } from '../status'
+import { fakeRunnerHost } from '../test-host'
+import { MOCK_REPLY, startMockModel, type MockCall } from './mock-model'
+
+/**
+ * `pnpm check:agents` (scripts/check-agents.mjs): one agent's installed CLI, driven by the app's own runner against the
+ * mock model (./mock-model.ts) in a throwaway home, to learn that a CLI's new version breaks Renshi before users do.
+ */
+
+/** What came of one agent, for the script's summary and the workflow's issue. */
+export interface AgentCheck {
+  agent: string
+  version: string
+  /** The step that failed, and why (the steps after it did not run). */
+  step?: string
+  error?: string
+}
+
+const STEP_TIMEOUT_MS = 60_000
+
+type Env = Record<string, string>
+
+/** A runner at work in the throwaway folders, and what it told its chat. */
+interface Trial {
+  runner: Runner
+  path: string
+  env: Env
+  /** The mock's address. */
+  url: string
+  /** The event types met that the pinned SDK does not declare. */
+  unknown: Set<string>
+}
+
+interface AgentTrial {
+  /** The ids of the models the CLI offers; throws when what Renshi reads of them is missing. None: Copilot lists them to a signed-in account only. */
+  models?(trial: Trial): Promise<string[]>
+  /** Before the first message: notes the events the runner gets (but Copilot's: its SDK declares some 200 of them). */
+  prepare(trial: Trial): void
+  /** A file write, as the tools this CLI gives its model; `outside`: to a folder it may not write to. */
+  write(file: string, outside: boolean): MockCall[]
+  /** When it asks the chat in Ask first: for every write, for one outside its folder, or never (its sandbox refuses). */
+  asks: 'always' | 'outside' | 'never'
+}
+
+/** A Claude Agent SDK message's type, or `system/subtype`. */
+type ClaudeEvent = SDKMessage extends infer M ? (M extends { type: 'system'; subtype: infer S extends string } ? `system/${S}` : M extends { type: infer T } ? T : never) : never
+
+/** What each pinned SDK declares: anything else a CLI sends is new, and worth a look (a warning, not a failure). */
+const CLAUDE_EVENTS = new Set<ClaudeEvent>([
+  'assistant', 'user', 'result', 'stream_event', 'tool_progress', 'auth_status', 'tool_use_summary', 'rate_limit_event', 'prompt_suggestion', 'conversation_reset',
+  'system/init', 'system/status', 'system/compact_boundary', 'system/api_retry', 'system/control_request_progress', 'system/model_refusal_fallback',
+  'system/model_refusal_no_fallback', 'system/local_command_output', 'system/hook_started', 'system/hook_progress', 'system/hook_response', 'system/plugin_install',
+  'system/task_notification', 'system/task_started', 'system/task_updated', 'system/task_progress', 'system/background_tasks_changed', 'system/thinking_tokens',
+  'system/session_state_changed', 'system/worker_shutting_down', 'system/commands_changed', 'system/notification', 'system/files_persisted', 'system/memory_recall',
+  'system/elicitation_complete', 'system/permission_denied', 'system/mirror_error', 'system/informational', 'system/session_writes_lost'
+])
+const CODEX_EVENTS = new Set<ThreadEvent['type']>(['thread.started', 'turn.started', 'turn.completed', 'turn.failed', 'item.started', 'item.updated', 'item.completed', 'error'])
+const CODEX_ITEMS = new Set<ThreadItem['type']>([
+  'agent_message', 'reasoning', 'command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'todo_list', 'error'
+])
+
+const ACP_UPDATES = new Set<SessionNotification['update']['sessionUpdate']>([
+  'user_message_chunk', 'agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan', 'available_commands_update', 'current_mode_update',
+  'config_option_update', 'session_info_update', 'usage_update'
+])
+
+const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
+  claude: {
+    async models({ runner }) {
+      const { models } = await (runner as ClaudeRunner)['q']!.initializationResult()
+      if (!models?.length || !models.every((m) => m.value && m.displayName)) throw new Error(`no usable models in the initialize reply: ${JSON.stringify(models)}`)
+      if (!models.some((m) => m.supportsEffort && m.supportedEffortLevels?.length)) throw new Error('no model says which efforts it takes')
+      return models.map((m) => m.value)
+    },
+    prepare({ runner, unknown }) {
+      const claude = runner as ClaudeRunner
+      const handle = claude['handle'].bind(claude)
+      claude['handle'] = (message) => {
+        const name: ClaudeEvent = message.type === 'system' ? `system/${message.subtype}` : message.type
+        if (!CLAUDE_EVENTS.has(name)) unknown.add(name)
+        handle(message)
+      }
+    },
+    write: (file) => [{ tool: 'Write', input: { file_path: file, content: 'written' } }],
+    asks: 'always'
+  },
+  codex: {
+    async models({ path, env }) {
+      const { stdout } = await run(path, ['debug', 'models'], env)
+      const { models } = JSON.parse(stdout) as { models?: Array<{ slug?: string; display_name?: string; visibility?: string; supported_reasoning_levels?: Array<{ effort?: string }> }> }
+      const listed = models?.filter((m) => m.visibility === 'list') ?? []
+      if (!listed.length) throw new Error('`codex debug models` lists no model with visibility "list"')
+      const broken = listed.find((m) => !m.slug || !m.display_name || !m.supported_reasoning_levels?.some((l) => l.effort))
+      if (broken) throw new Error(`a model of \`codex debug models\` lacks slug, display_name or supported_reasoning_levels: ${JSON.stringify(broken).slice(0, 300)}`)
+      return listed.map((m) => m.slug!)
+    },
+    prepare({ runner, unknown }) {
+      const codex = runner as CodexRunner
+      const ensureThread = codex['ensureThread'].bind(codex)
+      codex['ensureThread'] = async () => {
+        const thread = await ensureThread()
+        return Object.assign(Object.create(thread) as typeof thread, {
+          async runStreamed(...args: Parameters<typeof thread.runStreamed>) {
+            const { events } = await thread.runStreamed(...args)
+            return { events: noting(events) }
+          }
+        })
+      }
+      async function* noting(events: AsyncGenerator<ThreadEvent>): AsyncGenerator<ThreadEvent> {
+        for await (const event of events) {
+          if (!CODEX_EVENTS.has(event.type)) unknown.add(event.type)
+          if ('item' in event && !CODEX_ITEMS.has(event.item.type)) unknown.add(`item ${event.item.type}`)
+          yield event
+        }
+      }
+    },
+    write(file) {
+      // Codex 0.175 says nothing of a command its sandbox refuses at once (no item at all): this one takes its time.
+      const command = `sleep 1; echo written > '${file}'`
+      return [
+        // Models that call tools from JavaScript get one tool, `exec`.
+        { tool: 'exec', input: `text(await tools.exec_command(${JSON.stringify({ cmd: command })}))` },
+        { tool: 'exec_command', input: { cmd: command } },
+        { tool: 'shell_command', input: { command } }
+      ]
+    },
+    asks: 'never'
+  },
+  copilot: {
+    // Renshi runs Copilot on its sign-in only: here its sessions get the mock as a provider of their own, on top of what the runner asks for.
+    prepare({ url }) {
+      const { createSession } = CopilotClient.prototype
+      CopilotClient.prototype.createSession = function (options) {
+        const providers = [{ name: 'mock', type: 'anthropic' as const, baseUrl: url, apiKey: 'mock-key' }]
+        return createSession.call(this, { ...options, github: { capi: { enabled: false } }, inference: { ...options.inference, defaultProvider: 'mock', providers } })
+      }
+    },
+    write: (file) => [{ tool: 'create', input: { path: file, file_text: 'written' } }],
+    asks: 'always'
+  },
+  deepseek: {
+    async models({ runner }) {
+      const acp = runner as AcpRunner
+      const option = optionOf(acp['options'], 'model')
+      const ids = (option ? selectChoices(option) : []).map((c) => acp['modelId'](c.value)).filter((id) => id !== undefined)
+      if (!ids.length) throw new Error(`no model Renshi can read among the session's options: ${JSON.stringify(acp['options']).slice(0, 300)}`)
+      return ids
+    },
+    prepare({ runner, unknown }) {
+      const acp = runner as AcpRunner
+      const onUpdate = acp['onUpdate'].bind(acp)
+      acp['onUpdate'] = (notification) => {
+        if (!ACP_UPDATES.has(notification.update.sessionUpdate)) unknown.add(notification.update.sessionUpdate)
+        onUpdate(notification)
+      }
+    },
+    write: (file, outside) => [
+      { tool: 'write', input: { file_path: file, content: 'written', ...(outside && { sandbox_permissions: 'danger-full-access', justification: 'The check asks for it.' }) } }
+    ],
+    asks: 'outside'
+  }
+}
+
+async function run(path: string, args: string[], env: Env): Promise<{ stdout: string }> {
+  const s = spawnable(path, args)
+  return promisify(execFile)(s.command, s.args, { env, timeout: 30_000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' })
+}
+
+/** Settings with every agent on its API key connection, pointed at the mock; the keys are dummies. */
+function useMock(url: string, keysFolder: string) {
+  const onMock = (baseUrl: string) => ({ method: 'api-key', values: { 'api-key': { baseUrl } } })
+  const connections = normalizeConnections({ claude: onMock(url), codex: onMock(`${url}/v1`), deepseek: onMock(url) })
+  configureAgents({
+    appVersion: '0.0.0',
+    settings: () => ({ defaultProvider: 'claude', agents: normalizeAgents(undefined), loadout: [], connections, executables: {} }),
+    onSettingsChange: () => {},
+    agentEnv: () => ({}),
+    secrets: { get: () => 'mock-key', set: () => {}, ids: () => [], unreadable: () => [] },
+    keysFolder,
+    track: () => {},
+    noteClaudeServers: () => {}
+  })
+}
+
+function deferred() {
+  let resolve!: () => void
+  let reject!: (err: Error) => void
+  const promise = new Promise<void>((yes, no) => ([resolve, reject] = [yes, no]))
+  // Whoever awaits it hears of the failure: nobody may.
+  promise.catch(() => {})
+  return { promise, resolve, reject }
+}
+
+/** `work`, failed once it takes longer than a step may. */
+async function within<T>(work: Promise<T>): Promise<T> {
+  const late = setTimeout(STEP_TIMEOUT_MS, undefined, { ref: false }).then(() => {
+    throw new Error(`nothing after ${STEP_TIMEOUT_MS / 1000} s`)
+  })
+  return Promise.race([work, late])
+}
+
+/**
+ * Checks the agent at `override` (else the install the app would pick), a line per step through `say`. Undefined when it
+ * is not installed.
+ */
+export async function checkAgent(id: ProviderId, override: string | undefined, say: (line: string) => void): Promise<AgentCheck | undefined> {
+  const agent = TRIALS[id]
+  if (!agent) throw new Error(`No check for ${id}`)
+  setToolOverrides((tool) => (tool === id ? override : undefined))
+  const path = await providerPath(id)
+  if (!path) return undefined
+
+  // Outside /tmp on Linux: Codex's sandbox lets a command write there.
+  const root = realpathSync(mkdtempSync(join(isLinux ? '/var/tmp' : tmpdir(), 'renshi-check-')))
+  const folder = (name: string) => {
+    mkdirSync(join(root, name), { recursive: true, mode: 0o700 })
+    return join(root, name)
+  }
+  const [home, work, outside] = ['home', 'work', 'outside'].map(folder)
+  const mock = await startMockModel()
+  useMock(mock.url, folder('keys'))
+  // Nothing of this computer's own: not its variables, homes or sign-ins; anything but the mock is refused by the proxy.
+  const env: Env = {
+    PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+    HOME: home,
+    TMPDIR: folder('tmp'),
+    LANG: 'en_US.UTF-8',
+    CLAUDE_CONFIG_DIR: folder('home/.claude'),
+    CODEX_HOME: folder('home/.codex'),
+    DSH_HOME: folder('home/.dsh'),
+    COPILOT_HOME: folder('home/.copilot'),
+    HTTPS_PROXY: mock.url,
+    HTTP_PROXY: mock.url,
+    NO_PROXY: '127.0.0.1,localhost'
+  }
+
+  const fake = fakeRunnerHost(id)
+  const tools = `${mock.url}/mcp/mock-token`
+  let chat: RunnerChat = fake.host.chat
+  let decision: 'allow' | 'deny' = 'allow'
+  let asked = 0
+  let problems: string[] = []
+  let started = deferred()
+  let ended = deferred()
+  const host: RunnerHost = {
+    ...fake.host,
+    session: { id: 'check', cwd: work },
+    get chat() {
+      return chat
+    },
+    mcpUrls: { browser: `${tools}/browser`, report: `${tools}/report`, settings: `${tools}/settings`, apps: `${tools}/app`, token: 'mock-token' },
+    env: () => ({ ...env }),
+    skillsPluginDir: () => folder('plugin'),
+    briefing: () => 'You are being checked.',
+    notice: (level, text) => void (level === 'error' && problems.push(text)),
+    setProviderSessionId(providerSessionId) {
+      chat = { ...chat, providerSessionId }
+      started.resolve()
+    },
+    turnEnded(error) {
+      const problem = [error, ...problems].filter(Boolean).join('\n')
+      if (!problem) return ended.resolve()
+      started.reject(new Error(problem))
+      ended.reject(new Error(problem))
+    },
+    async requestPermission() {
+      asked++
+      return decision
+    }
+  }
+  const runner = createRunner(id, host)
+  const trial: Trial = { runner, path, env, url: mock.url, unknown: new Set() }
+  agent.prepare(trial)
+
+  /** Sends a message; `started` and `ended` settle with the turn. */
+  async function send(text: string) {
+    problems = []
+    started = deferred()
+    ended = deferred()
+    await runner.send(text)
+  }
+  /** A turn whose model writes `file`: its tool row. */
+  async function write(message: string, file: string, outside: boolean) {
+    asked = 0
+    mock.callOnce(message, agent!.write(file, outside))
+    const before = fake.items.length
+    await send(message)
+    await ended.promise
+    const row = fake.items.slice(before).find((i) => i.kind === 'tool')
+    if (row?.kind !== 'tool') throw new Error('the model called a tool and the chat got no row for it')
+    return { status: row.status, what: `${row.name}: ${row.output?.trim() || 'no output'}` }
+  }
+
+  const steps: Array<[name: string, run: () => Promise<string | null | void>]> = [
+    [
+      'starts',
+      async () => {
+        await send('Say hello.')
+        await started.promise
+      }
+    ],
+    ['lists its models', async () => (agent.models ? (await agent.models(trial)).join(', ') : null)],
+    [
+      'answers a message',
+      async () => {
+        await ended.promise
+        if (!fake.items.some((i) => i.kind === 'assistant' && i.text === MOCK_REPLY)) throw new Error(`the answer did not reach the chat: ${JSON.stringify(fake.items)}`)
+      }
+    ],
+    [
+      "connects to Renshi's tools",
+      async () => {
+        const missing = ['browser', 'report', 'settings'].filter((server) => !mock.listed.has(server))
+        if (missing.length) throw new Error(`it never listed the tools of ${missing.join(', ')}`)
+      }
+    ],
+    [
+      'runs a tool',
+      async () => {
+        const file = join(work, 'allowed.txt')
+        const { status, what } = await write('Write the allowed file.', file, false)
+        if (status !== 'done' || !existsSync(file)) throw new Error(`the file was not written (${status}). ${what}`)
+        if (agent.asks === 'always' && !asked) throw new Error('the file was written without asking')
+      }
+    ],
+    [
+      'reports a refused tool',
+      async () => {
+        decision = 'deny'
+        const beyond = agent.asks !== 'always'
+        const file = join(beyond ? outside : work, 'refused.txt')
+        const { status, what } = await write('Write the refused file.', file, beyond)
+        if (agent.asks !== 'never' && !asked) throw new Error(`the chat was not asked. ${what}`)
+        if (existsSync(file)) throw new Error(`the file was written all the same. ${what}`)
+        if (status !== 'error') throw new Error(`the call reads as "${status}". ${what}`)
+        return what.split('\n')[0]
+      }
+    ]
+  ]
+
+  const result: AgentCheck = { agent: AGENT_NAMES[id], version: 'unknown version' }
+  try {
+    const { stdout } = await run(path, ['--version'], env).catch((err: unknown) => ({ stdout: `no version (${errorMessage(err)})` }))
+    result.version = stdout.trim().split('\n')[0]
+    say(`${result.agent}: ${result.version} (${path})`)
+    for (const [name, step] of steps) {
+      try {
+        const detail = await within(step())
+        say(detail === null ? `  skip  ${name}` : `  ok    ${name}${detail ? ` (${detail})` : ''}`)
+      } catch (err) {
+        Object.assign(result, { step: name, error: errorMessage(err).replaceAll(root, '<check>') })
+        say(`  FAIL  ${name}: ${result.error}`)
+        say(['        What the mock model got, last:', ...mock.log.slice(-20)].join('\n          '))
+        break
+      }
+    }
+    if (trial.unknown.size) say(`  warn  event types its SDK does not know: ${[...trial.unknown].join(', ')}`)
+    const refused = new Set(mock.log.filter((line) => line.startsWith('refused')))
+    if (refused.size) say(`  note  kept off the network: ${[...refused].map((line) => line.replace('refused a connection to ', '')).join(', ')}`)
+  } finally {
+    runner.dispose()
+    // The CLIs still write to their home as they close.
+    await setTimeout(3000)
+    mock.close()
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+  return result
+}
