@@ -23,6 +23,7 @@ import { UpdateToast } from '../../../features/updates/renderer'
 import { StarPrompt } from '../../../features/star-prompt/renderer'
 import { RenshiWelcome, useFirstLaunchPhase } from '../../../features/vqa-import/renderer'
 import { findingsClient } from '../../../features/findings/renderer'
+import { FeedbackHost, openFeedback, useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { openInClient } from '../../../features/open-in/renderer'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useProjects } from '@/hooks/use-projects'
@@ -57,7 +58,7 @@ import { SessionView } from './SessionView'
 import { Settings } from './Settings'
 import { systemClient, chatsClient, projectsClient, sessionsClient, settingsClient } from '@/lib/clients'
 import { browsersClient } from '../../../features/browsers/renderer'
-import { report } from '@/lib/report'
+import { report, setErrorReport } from '@/lib/report'
 
 export function App() {
   const sessions = useSessionList()
@@ -285,6 +286,10 @@ export function App() {
   // Main reveals the saved report in the file manager.
   const exportReport = (id: string) => report(findingsClient.exportReport(id), 'Could not export the report')
 
+  // Send feedback (features/feedback): only in a build that can send it. Error toasts get "Report this…".
+  const feedbackAvailable = useFeedbackAvailable()
+  useEffect(() => setErrorReport(feedbackAvailable ? (error) => void openFeedback('error-toast', error) : null), [feedbackAvailable])
+
   /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
   const deleteSession = (id: string) => {
     setDeleting((now) => new Set(now).add(id))
@@ -395,6 +400,7 @@ export function App() {
     cloneRepo: dialogs.clone,
     sessionAction: runSessionAction,
     exportReport,
+    openFeedback: (entry, error) => void openFeedback(entry, error),
     setTheme: (theme) => saveSettings({ type: 'preference', key: 'theme', value: theme }),
     refreshAgents: () => void refreshProviders(),
     find: {
@@ -507,6 +513,7 @@ export function App() {
           onOpen={(session) => void open(session.id, cardChat(session).id)}
           onNew={starter.newSessionIn}
           onSettings={showSettings}
+          onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
           onAction={runSessionAction}
           onAddProject={(kind) => void addProject(kind)}
           onProjectAction={runProjectAction}
@@ -636,6 +643,7 @@ export function App() {
         onOpenSession={(id) => void open(id)}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
+      <FeedbackHost chatId={screen.kind === 'session' ? (chat?.id ?? null) : null} />
       <AppDialogs
         dialogs={dialogs}
         sessions={sessions}
