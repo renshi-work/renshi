@@ -436,5 +436,6 @@ describe('workspaceDot', () => {
   it('tells a shell running only when nothing else does: a dev server runs for hours', () => {
     expect(workspaceDot({ order, hidden: true }, dots({ terminal: 'running' }))).toBe('running')
     expect(workspaceDot({ order, hidden: true }, dots({ terminal: 'running', 'tab:captures': 'new' }))).toBe('new')
+    expect(workspaceDot({ order, hidden: true }, dots({ terminal: 'running', 'tab:captures': 'unsaved' }))).toBe('unsaved')
   })
 })
