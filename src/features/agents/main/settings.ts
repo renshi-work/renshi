@@ -1,11 +1,11 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 import { CONNECTIONS, LOADOUT_SIZE, PROVIDER_IDS, normalizeLoadout, type AgentSettings as Settings, type ConnectionField, type LoadoutModel } from '../shared'
 
-/** The agents' rules (the `loadout`, `fast-mode`, `agent-connection`, `agent-models` and `default-permissions` settings actions, dispatched by `applySettingsAction`). */
+/** The agents' rules (the `loadout`, `agent-connection`, `agent-models` and `default-permissions` settings actions, dispatched by `applySettingsAction`). */
 
 /**
- * A new loadout: its first model makes the default agent, and each agent's first model (and
- * effort) its defaults, which the rest of the app starts from.
+ * A new loadout: its first model makes the default agent, and each agent's first model (with its
+ * effort and Fast) its defaults, which the rest of the app starts from.
  */
 export function loadoutPatch(settings: Settings, loadout: LoadoutModel[]): Partial<Settings> {
   if (loadout.length > LOADOUT_SIZE) throw new Error(`The loadout holds at most ${LOADOUT_SIZE} models.`)
@@ -13,15 +13,10 @@ export function loadoutPatch(settings: Settings, loadout: LoadoutModel[]): Parti
   const agents = { ...settings.agents }
   for (const provider of PROVIDER_IDS) {
     const first = clean.find((m) => m.provider === provider)
-    if (first) agents[provider] = { ...agents[provider], model: first.model, effort: first.effort }
+    if (first) agents[provider] = { ...agents[provider], model: first.model, effort: first.effort, fast: first.fast }
   }
   return { loadout: clean, agents, defaultProvider: clean[0]?.provider ?? settings.defaultProvider }
 }
-
-/** Claude Code's fast mode for new sessions. */
-export const fastModePatch = (settings: Settings, enabled: boolean): Partial<Settings> => ({
-  agents: { ...settings.agents, claude: { ...settings.agents.claude, fast: enabled } }
-})
 
 /** Agent connections (Settings → Agents). */
 

@@ -1,12 +1,14 @@
 import type { PermissionMode } from '../../../shared/core/agents'
-import { Switch } from '@renshi/design/components/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { AgentModelColumns } from './AgentModelColumns'
 import { ModelLoadout } from './ModelLoadout'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
-import { PERMISSIONS } from './pickers'
+import { PROVIDER_IDS, permissionLabel, providerUsable } from '../shared'
+import { DEFAULT_PERMISSION_CHOICES, defaultPermissionLine } from './pickers'
+import { useCatalogs } from './use-catalogs'
+import { useProviders } from './use-providers'
 import type { SettingsPageId } from '@/settings/page-ids'
 
 /**
@@ -16,6 +18,9 @@ import type { SettingsPageId } from '@/settings/page-ids'
  */
 export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: SettingsPageId, target?: string) => void }) {
   const settings = useSettings()
+  const providers = useProviders()
+  const connected = PROVIDER_IDS.filter((id) => providerUsable(providers, id))
+  const runs = defaultPermissionLine(useCatalogs(), settings, settings.defaultPermissionMode, connected)
 
   return (
     <SettingsPage title="Default models" description="What new sessions start with. The model, effort and permissions can still be changed per session.">
@@ -23,7 +28,7 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
         id="loadout"
         stacked
         label="Loadout"
-        description="The models the model picker offers first; the first one is the default. Drag models in from the lists below, or click one to add or remove it. Click a slot to change its effort."
+        description="The models the model picker offers first; the first one is the default. Drag models in from the lists below, or click one to add or remove it. Click a slot to set its effort and Fast."
       >
         <ModelLoadout />
         {/* "Configure ‹agent›" opens that agent's tab on Agents, at its sign-in. */}
@@ -32,7 +37,12 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
       <SettingRow
         id="default-permissions"
         label="Default permissions"
-        description="How much the agent may do in the project folder without asking. Browser actions never need approval. Auto is Claude Code only; other agents run it as Auto-accept edits."
+        description={
+          <>
+            How much the agent may do without asking in a new session or chat. An agent that does not have the mode you pick runs the closest one it has.
+            {runs && <span className="mt-1 block text-foreground">{runs}</span>}
+          </>
+        }
       >
         <Select value={settings.defaultPermissionMode} onValueChange={(v) => saveSettings({ type: 'default-permissions', mode: (v || 'auto') as PermissionMode })}>
           <SelectTrigger className="w-44">
@@ -40,24 +50,15 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              {PERMISSIONS.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.label}
+              {/* Claude Code has every mode, so they go by its names. */}
+              {DEFAULT_PERMISSION_CHOICES.map((mode) => (
+                <SelectItem key={mode} value={mode}>
+                  {permissionLabel('claude', mode)}
                 </SelectItem>
               ))}
             </SelectGroup>
           </SelectContent>
         </Select>
-      </SettingRow>
-      <SettingRow
-        id="claude-fast"
-        label="Claude Code fast mode"
-        description="Faster output from the same model for new Claude Code sessions. Can also be switched per session from the model picker."
-      >
-        <Switch
-          checked={!!settings.agents.claude.fast}
-          onCheckedChange={(enabled) => saveSettings({ type: 'fast-mode', enabled })}
-        />
       </SettingRow>
     </SettingsPage>
   )

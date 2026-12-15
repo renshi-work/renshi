@@ -29,7 +29,7 @@ import { openInClient } from '../../../features/open-in/renderer'
 import { keepsChatArrows, useChatArrows } from '@/hooks/use-chat-arrows'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useProjects } from '@/hooks/use-projects'
-import { refreshProviders, useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, refreshProviders, useProviders } from '../../../features/agents/renderer'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTheme } from '@/hooks/use-theme'
 import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions/hooks'
@@ -197,6 +197,7 @@ export function App() {
   const startPorts: StarterPorts = {
     settings: () => settings,
     providers: () => providers,
+    catalogs: agentCatalogs,
     projects: () => projects,
     orderedProjects: () => orderedProjects,
     sessions: () => sessions,

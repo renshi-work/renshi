@@ -6,14 +6,14 @@ runners keep their SDK imports; nothing else of the app reaches them.
 ## The host seams
 
 - App-wide: `configureAgents(AgentsHost)` at startup (`src/main/index.ts`): app version, `settings()`,
-  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `track`, `noteClaudeServers` (the apps keep what
+  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `modelsFile`, `track`, `noteClaudeServers` (the apps keep what
   Claude Code reports of its MCP servers).
 - Per chat, `RunnerHost`: reads `session` (`RunnerSession`: id, cwd), `chat` (`RunnerChat`), `profile`, `mcpUrls`;
   asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (the apps', from core's `chatConnectors`), the
   briefing, the transcript (`upsert`: words, notices, a running call; its end
   `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage and commands (`setCommands`;
   core's `fromReported` shapes Claude's raw `reportCommands`).
-- `settings.ts`: `loadoutPatch`, `fastModePatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
+- `settings.ts`: `loadoutPatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
   offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints, Azure resources:

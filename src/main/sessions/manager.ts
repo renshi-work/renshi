@@ -446,7 +446,7 @@ export class SessionManager {
       model: chat.model,
       effort: chat.effort,
       fast: chat.fast ?? false,
-      permissionMode: chat.permissionMode,
+      permissionMode: chat.chosenPermission ?? chat.permissionMode,
       profile: chat.profile
     })
     // Nothing can be sent meanwhile, but a capture or an upload may have come in during the wait: then

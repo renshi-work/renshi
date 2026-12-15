@@ -4,7 +4,7 @@ import { AgentKeysToEnterMark } from '../../vqa-import/renderer'
 import { AgentsSettings } from './AgentsSettings'
 import { DefaultModelsSettings } from './DefaultModelsSettings'
 
-/** Settings → Default models: the loadout, default permissions, Claude Code's fast mode. */
+/** Settings → Default models: the loadout (each model's effort and Fast) and default permissions. */
 export const modelsSettingsPage: SettingsPageEntry<'models'> = { id: 'models', label: 'Default models', icon: CpuIcon, group: 'Personal', Page: DefaultModelsSettings }
 
 /** Settings → Agents: each agent's install, sign-in or API key, executable path and config file. */
@@ -23,10 +23,9 @@ export const modelsSettingRows: SettingEntry[] = [
     id: 'loadout',
     page: 'models',
     label: 'Loadout',
-    keywords: 'default model agent claude codex copilot github deepseek flash pro opus sonnet fable haiku gpt sol astra luna terra effort reasoning picker favorites'
+    keywords: 'default model agent claude codex copilot github deepseek flash pro opus sonnet fable haiku gpt sol astra luna terra effort reasoning fast picker favorites'
   },
-  { id: 'default-permissions', page: 'models', label: 'Default permissions', keywords: 'ask accept edits auto mode classifier full access new sessions' },
-  { id: 'claude-fast', page: 'models', label: 'Claude Code fast mode', keywords: 'speed faster opus' }
+  { id: 'default-permissions', page: 'models', label: 'Default permissions', keywords: 'ask accept edits auto mode classifier sandbox sandboxed full access new sessions' }
 ]
 
 /** Settings → Agents' searchable rows. */

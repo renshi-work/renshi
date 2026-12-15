@@ -40,7 +40,8 @@ export const LEGACY_LOADOUT: ProviderId[] = ['claude', 'codex']
 /**
  * The loadout, cleaned up: known agents, no duplicates, at most LOADOUT_SIZE. Settings saved
  * before the loadout existed get one from their default agent, then Claude Code and Codex (the
- * agents that existed then).
+ * agents that existed then). A slot saved before each had its own Fast takes its agent's (Claude Code's fast mode); on
+ * a model without Fast it stays off (`fitOptions`).
  */
 export function normalizeLoadout(
   loadout: Partial<LoadoutModel>[] | undefined,
@@ -53,11 +54,11 @@ export function normalizeLoadout(
     if (!model || !PROVIDER_IDS.includes(m.provider as ProviderId)) continue
     const provider = m.provider as ProviderId
     if (clean.some((c) => c.provider === provider && c.model === model) || clean.length === LOADOUT_SIZE) continue
-    clean.push({ provider, model, effort: m.effort?.trim() || agents[provider].effort })
+    clean.push({ provider, model, effort: m.effort?.trim() || agents[provider].effort, fast: m.fast ?? !!agents[provider].fast })
   }
   if (clean.length || loadout) return clean
   const order = [defaultProvider, ...LEGACY_LOADOUT.filter((p) => p !== defaultProvider)]
-  return order.map((provider) => ({ provider, model: agents[provider].model, effort: agents[provider].effort }))
+  return order.map((provider) => ({ provider, model: agents[provider].model, effort: agents[provider].effort, fast: !!agents[provider].fast }))
 }
 
 /** Each agent signs in the way its CLI already is, until the user picks another connection. */

@@ -1,14 +1,14 @@
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join } from 'node:path'
 import { Codex, type CodexOptions, type Input, type ModelReasoningEffort, type Thread, type ThreadItem } from '@openai/codex-sdk'
-import { cmdShimTarget, isFile, isWindows, spawnable } from '../../../main/platform'
+import { cmdShimTarget, isFile, isWindows } from '../../../main/platform'
 import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
-import { activeConnection, CODEX_TOOL_NAMES, connectionModel, sessionDefaults } from '../shared'
+import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
+import { agentCatalogs, completeList } from './catalog'
 import { codexContextUsage } from './codex-usage'
 import { CODEX_KEY_VAR, codexConnection } from './connections'
 import { agentsHost } from './host'
@@ -70,26 +70,6 @@ export interface CodexCatalogModel {
   priority?: number
 }
 
-/** What `codex debug models` prints with `args`, undefined when it fails or prints something else. */
-function codexModels(executable: string, env: Record<string, string>, args: string[] = []): Promise<CodexCatalogModel[] | undefined> {
-  const s = spawnable(executable, ['debug', 'models', ...args])
-  return new Promise((resolve) => {
-    execFile(
-      s.command,
-      s.args,
-      { env, timeout: 15_000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: s.windowsVerbatimArguments },
-      (err, stdout) => {
-        try {
-          const models = (JSON.parse(stdout) as { models?: CodexCatalogModel[] }).models
-          resolve(!err && Array.isArray(models) && models.length ? models : undefined)
-        } catch {
-          resolve(undefined)
-        }
-      }
-    )
-  })
-}
-
 /**
  * The account's catalog, from what `codex debug models` printed and the catalog bundled with the CLI. Offline and with
  * no saved catalog, Codex prints the bundled one and succeeds: the same list says nothing about the account.
@@ -99,12 +79,17 @@ export function accountCatalog(printed: CodexCatalogModel[] | undefined, bundled
 }
 
 /**
- * The models Codex offers the signed-in account: its catalog as refreshed from OpenAI for the account
- * (`codex debug models`). Undefined when it cannot say (offline, a CLI without the command, output it cannot read).
+ * The account's models for `codexModelChoice`, from the agents' model lists (./catalog.ts): read again when they are old,
+ * and before saying that `model` is not among them. Undefined when Codex cannot say (offline, a CLI without the command).
  */
-async function codexCatalog(executable: string, env: Record<string, string>): Promise<CodexCatalogModel[] | undefined> {
-  const [printed, bundled] = await Promise.all([codexModels(executable, env), codexModels(executable, env, ['--bundled'])])
-  return accountCatalog(printed, bundled)
+async function accountModels(model: string): Promise<CodexCatalogModel[] | undefined> {
+  const list = await completeList('codex', model)
+  return (
+    list && [
+      ...list.models.map((m, priority) => ({ slug: m.id, display_name: m.label, visibility: 'list', priority })),
+      ...(list.hidden ?? []).map((slug) => ({ slug, visibility: 'hide' }))
+    ]
+  )
 }
 
 /**
@@ -174,6 +159,13 @@ export function codexConfig(connection: ReturnType<typeof codexConnection>, mcpS
   }
 }
 
+/**
+ * Fast on or off in Codex's config. On: the `fast` service tier (OpenAI's `priority`). Off: the feature is turned off
+ * for this process, so a `service_tier = "fast"` in the user's config.toml does not spend more of their plan in a chat
+ * that shows Fast off; their `flex` tier stays, which `service_tier = "default"` would drop.
+ */
+export const codexSpeed = (fast: boolean): NonNullable<CodexOptions['config']> => (fast ? { service_tier: 'fast', features: { fast_mode: true } } : { features: { fast_mode: false } })
+
 /** A TOML inline table from string pairs (JSON strings are valid TOML basic strings). */
 const tomlTable = (pairs: Array<[string, string]>) => `{${pairs.map(([k, v]) => `${JSON.stringify(k)}=${v}`).join(', ')}}`
 
@@ -236,7 +228,18 @@ export class CodexRunner implements Runner {
     // The connection picked in Settings → Agents: `codex login`, an API key or another provider.
     const connection = codexConnection()
     const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'codex')
+    let wants = { ...chat, model: chatModel(settings, chat) }
+    // On the `codex login` connection, OpenAI decides which models the account gets: checked before the first turn.
+    if (activeConnection(settings.connections, 'codex').def.kind === 'cli') {
+      // A session with a CODEX_HOME of its own is signed in on its own: the lists are not its account's.
+      const sameHome = this.host.env().CODEX_HOME === agentsHost().agentEnv('', undefined, undefined).CODEX_HOME
+      const choice = codexModelChoice(wants.model, sameHome ? await accountModels(wants.model) : undefined)
+      if (choice.notice) this.host.notice('info', choice.notice)
+      // Another model than the one picked: with the effort the picker showed, and without Fast, which costs more.
+      if (choice.model !== wants.model) wants = { ...wants, ...launchOptions(settings, agentCatalogs(), wants), fast: false, model: choice.model }
+    }
+    // Effort and Fast fitted to the model that runs.
+    const run = launchOptions(settings, agentCatalogs(), wants)
 
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
@@ -247,22 +250,14 @@ export class CodexRunner implements Runner {
       baseUrl: connection.baseUrl,
       env: withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs),
       // Added on top of the MCP servers in the user's ~/.codex/config.toml, which stay available.
-      config: { ...codexConfig(connection, mcpServers), ...sandbox.config },
+      config: { ...codexConfig(connection, mcpServers), ...codexSpeed(run.fast), ...sandbox.config },
       configOverrides: sandbox.configOverrides
     })
-    // Sessions saved without a model or effort run with the app's defaults, not ~/.codex/config.toml's.
-    let model = connectionModel(settings.connections, 'codex', chat.model || defaults.model)
-    // On the `codex login` connection, OpenAI decides which models the account gets: checked before the first turn.
-    if (activeConnection(settings.connections, 'codex').def.kind === 'cli') {
-      const choice = codexModelChoice(model, await codexCatalog(executable, withPathDirs(this.host.env(), pathDirs)))
-      if (choice.notice) this.host.notice('info', choice.notice)
-      model = choice.model
-    }
     const options = {
       workingDirectory: session.cwd,
       skipGitRepoCheck: true,
-      model,
-      modelReasoningEffort: (chat.effort || defaults.effort) as ModelReasoningEffort,
+      model: run.model,
+      modelReasoningEffort: run.effort as ModelReasoningEffort | undefined,
       sandboxMode: sandbox.sandboxMode,
       approvalPolicy: 'never' as const,
       // Lets the agent reach a dev server on localhost from the shell (the `renshi` profile carries its own).

@@ -1,7 +1,7 @@
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
-import type { Runner, RunnerHost } from '../../features/agents/main'
+import type { Runner, RunnerChange, RunnerHost } from '../../features/agents/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { ChatConnector } from '../../features/apps/main'
 import type { FolderFacts } from '../sessions/briefing'
@@ -17,6 +17,8 @@ export interface FakeRunner extends Runner {
   readonly host: RunnerHost
   /** Each message, as `send` got it. */
   readonly sent: Array<{ text: string; images?: string[] }>
+  /** Each change `update` got (a `live` one only). */
+  readonly changes: RunnerChange[]
   interrupts: number
   disposed: boolean
   /** The agent reports its turn's end (`error`: it ended in one). */
@@ -26,6 +28,8 @@ export interface FakeRunner extends Runner {
 export interface FakeRunnerOptions {
   /** `update` applies model and permission changes to the live process (Claude Code does). */
   live?: boolean
+  /** What a live change waits for (the agent answering). */
+  takesChange?: () => Promise<void>
   /** `interrupt` ends the turn at once, with the error the agent reports for a cut (default true). */
   endOnInterrupt?: boolean
 }
@@ -34,6 +38,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
   const runner: FakeRunner = {
     host,
     sent: [],
+    changes: [],
     interrupts: 0,
     disposed: false,
     async send(text, images) {
@@ -50,7 +55,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
       host.turnEnded(error)
     },
     async stopSubagent() {},
-    ...(options.live ? { update: async () => true } : {})
+    ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
 }

@@ -1,7 +1,7 @@
 import type { ProviderId } from '../../../shared/core/agents'
-import { FAST_MODE } from './agents'
+import { fitOptions, modelCapabilities } from './capabilities'
 import { agentDefaults, DEFAULT_CONNECTIONS } from './defaults'
-import type { AgentConnection, AgentConnections, AgentDefaults, AgentSettings } from './types'
+import type { AgentCatalogs, AgentConnection, AgentConnections, AgentDefaults, AgentSettings } from './types'
 
 /** One value a connection needs. */
 export interface ConnectionField {
@@ -301,17 +301,38 @@ export function sessionDefaults(settings: Pick<AgentSettings, 'agents' | 'connec
   return { ...defaults, model: connectionModel(settings.connections, provider, defaults.model) }
 }
 
+/** The model a chat runs: its own, else its agent's default, as the agent's connection serves it. */
+export function chatModel(settings: Pick<AgentSettings, 'agents' | 'connections'>, chat: { provider: ProviderId; model?: string }): string {
+  return connectionModel(settings.connections, chat.provider, chat.model || sessionDefaults(settings, chat.provider).model)
+}
+
+/**
+ * What a chat's agent starts with: its model, and its effort and Fast fitted to that model, whatever was saved (by an
+ * older Renshi, or before the model's options changed). `effort` is undefined for a model without levels: send none.
+ */
+export function launchOptions(
+  settings: Pick<AgentSettings, 'agents' | 'connections'>,
+  catalogs: AgentCatalogs,
+  chat: { provider: ProviderId; model?: string; effort?: string; fast?: boolean }
+): { model: string; effort?: string; fast: boolean } {
+  const { provider } = chat
+  const model = chatModel(settings, chat)
+  const { effort, fast } = fitOptions(catalogs, { provider, model, effort: chat.effort || sessionDefaults(settings, provider).effort, fast: !!chat.fast })
+  return { model, effort: modelCapabilities(catalogs, provider, model).efforts.length ? effort : undefined, fast }
+}
+
 /**
  * What a chat runs on after switching to `provider`: its defaults (its first loadout model,
- * which `loadoutPatch` writes into `agents`). Main's `Chat.configure` and the renderer's pickers
+ * which `loadoutPatch` writes into `agents`), effort and Fast fitted to the model. Main's `Chat.configure` and the renderer's pickers
  * both use it, so a switch shows what the agent will launch with.
  */
 export function agentSwitch(
   settings: Pick<AgentSettings, 'agents' | 'connections'>,
-  provider: ProviderId
+  provider: ProviderId,
+  catalogs: AgentCatalogs
 ): { provider: ProviderId; model: string; effort: string; fast: boolean } {
   const defaults = sessionDefaults(settings, provider)
-  return { provider, model: defaults.model, effort: defaults.effort, fast: FAST_MODE[provider] && !!defaults.fast }
+  return fitOptions(catalogs, { provider, model: defaults.model, effort: defaults.effort, fast: !!defaults.fast })
 }
 
 /** Required fields of the agent's connection that are still empty ("" when it is set up). */

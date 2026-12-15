@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, LOADOUT_SIZE, type AgentSettings } from '../shared'
-import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, fastModePatch, loadoutPatch, userOnlyField } from './settings'
+import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch, userOnlyField } from './settings'
 
 const settings = (): AgentSettings => ({
   defaultProvider: 'claude',
@@ -12,25 +12,21 @@ const settings = (): AgentSettings => ({
 describe('the agents’ settings actions', () => {
   it('a loadout sets the default agent and each agent’s defaults from its first model', () => {
     const patch = loadoutPatch(settings(), [
-      { provider: 'codex', model: 'gpt-6-sol', effort: 'high' },
-      { provider: 'claude', model: 'claude-sonnet-5', effort: 'low' },
-      { provider: 'codex', model: 'gpt-6-luna', effort: 'low' }
+      { provider: 'codex', model: 'gpt-6-sol', effort: 'high', fast: true },
+      { provider: 'claude', model: 'claude-sonnet-5', effort: 'low', fast: false },
+      { provider: 'codex', model: 'gpt-6-luna', effort: 'low', fast: false }
     ])
     expect(patch.defaultProvider).toBe('codex')
-    expect(patch.agents?.codex).toEqual({ model: 'gpt-6-sol', effort: 'high' })
-    expect(patch.agents?.claude).toEqual({ model: 'claude-sonnet-5', effort: 'low' })
+    expect(patch.agents?.codex).toEqual({ model: 'gpt-6-sol', effort: 'high', fast: true })
+    expect(patch.agents?.claude).toEqual({ model: 'claude-sonnet-5', effort: 'low', fast: false })
     expect(patch.agents?.copilot).toEqual(DEFAULT_AGENTS.copilot)
     expect(patch.loadout).toHaveLength(3)
   })
 
   it('refuses a loadout over its size and keeps the default agent for an empty one', () => {
-    const many = Array.from({ length: LOADOUT_SIZE + 1 }, (_, i) => ({ provider: 'claude' as const, model: `m${i}`, effort: 'low' }))
+    const many = Array.from({ length: LOADOUT_SIZE + 1 }, (_, i) => ({ provider: 'claude' as const, model: `m${i}`, effort: 'low', fast: false }))
     expect(() => loadoutPatch(settings(), many)).toThrow(`at most ${LOADOUT_SIZE}`)
     expect(loadoutPatch({ ...settings(), defaultProvider: 'copilot' }, []).defaultProvider).toBe('copilot')
-  })
-
-  it('fast mode is Claude Code’s', () => {
-    expect(fastModePatch(settings(), true).agents?.claude.fast).toBe(true)
   })
 
   it('switches a connection with its non-secret fields, keeping the other connections’ values', () => {

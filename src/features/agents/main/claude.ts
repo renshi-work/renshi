@@ -19,12 +19,13 @@ import { APP_SERVER_TIMEOUT_S, APP_TOOL, CONNECTOR_TIMEOUT_S, chatMcpServers, ty
 import type { AgentQuestion, BackgroundTask, PermissionMode, TurnUsage } from '../../../shared/core/agents'
 import { CLAUDE_IMAGE_MAX_SIDE } from '../../uploads/shared'
 import { imageForAgent } from '../../uploads/main'
-import { connectionModel, sessionDefaults } from '../shared'
+import { launchOptions } from '../shared'
 import { commandNamesConfig, writesAgentConfig, writesInside } from './agent-config'
+import { agentCatalogs } from './catalog'
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
-import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
+import { contentToText, truncate, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
 import { appToolRowName } from './tool-rows'
@@ -272,6 +273,8 @@ export class ClaudeRunner implements Runner {
   private connectorNames = new Set<string>()
   /** Auto mode was asked for and Claude Code said it runs in another mode (told once per process). */
   private autoRefused = false
+  /** `update` is changing the model or mode: the modes Claude Code passes through meanwhile say nothing about Auto. */
+  private updating = 0
   /** The process was started able to bypass permissions (a later switch to Full access needs a new one otherwise). */
   private canBypass = false
   /** Background tasks this process started: the call that started each, and what it is. */
@@ -291,9 +294,6 @@ export class ClaudeRunner implements Runner {
     if (!executable) throw new Error('Claude Code is not installed on this machine.')
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository.
     const appRepo = this.host.appRepository()
-    // Sessions saved without a model or effort run with the app's defaults, not the CLI's.
-    const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'claude')
     // The app's skills for this project come as a plugin, in Renshi's data folder (core's sessions/context.ts).
     const { plugin } = this.host.prepareContext()
     // The app's own servers this chat's profile gets.
@@ -313,6 +313,7 @@ export class ClaudeRunner implements Runner {
     const connection = claudeConnection(this.host.env())
     this.keyFile?.dispose()
     this.keyFile = connection.key ? writeKeyFile(agentsHost().keysFolder, 'claude-key', connection.key) : undefined
+    const run = this.runOptions()
     const options: Options = {
       cwd: session.cwd,
       // The app's own source, when it lives elsewhere: the agent may read it (see the prompt). The plugin: its skills'
@@ -320,12 +321,11 @@ export class ClaudeRunner implements Runner {
       additionalDirectories: appRepo || plugin ? [appRepo, plugin].filter((d): d is string => !!d) : undefined,
       ...claudeLaunch(executable),
       resume: chat.providerSessionId,
-      // A model the connection can serve (a cloud runs Claude Code's aliases, a gateway may list its own).
-      model: connectionModel(settings.connections, 'claude', chat.model || defaults.model),
-      effort: (chat.effort || defaults.effort) as Options['effort'],
+      model: run.model,
+      effort: run.effort,
       // Flag-tier settings win over the user's own Claude Code settings (a `skillOverrides` of theirs stays, beside ours).
       settings: {
-        fastMode: !!chat.fast,
+        fastMode: run.fast,
         skillOverrides: Object.fromEntries(ANTHROPIC_BROWSER_SKILLS.map((name) => [name, 'off' as const])),
         ...(this.keyFile && { apiKeyHelper: this.keyFile.command })
       },
@@ -375,6 +375,12 @@ export class ClaudeRunner implements Runner {
     this.host.setBackground([])
     this.q = query({ prompt: this.input, options })
     void this.pump(this.q)
+  }
+
+  /** The chat's model (one its connection can serve), and its effort and Fast fitted to it. */
+  private runOptions() {
+    const { effort, ...run } = launchOptions(agentsHost().settings(), agentCatalogs(), this.host.chat)
+    return { ...run, effort: effort as Options['effort'] }
   }
 
   private async pump(q: Query) {
@@ -604,19 +610,35 @@ export class ClaudeRunner implements Runner {
     await this.stopTask(task)
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
+  /**
+   * All of it on the live process, so background work goes on. Anything Claude Code refuses (an older one, a mode the
+   * account lacks) rejects, and the chat starts a new process instead. Each step reads the chat as it is by then: the
+   * last of two changes made at once wins.
+   */
+  async update(change: RunnerChange): Promise<boolean> {
     const q = this.q
     if (!q) return false
     const { chat } = this.host
     // Full access needs a process started with it.
     if (change.permissionMode && chat.permissionMode === 'bypass' && !this.canBypass) return false
-    if (change.model) {
-      const settings = agentsHost().settings()
-      await q.setModel(connectionModel(settings.connections, 'claude', chat.model || sessionDefaults(settings, 'claude').model))
-    }
-    if (change.permissionMode) {
+    const setMode = async () => {
       this.autoRefused = false
       await q.setPermissionMode(CLAUDE_PERMISSION[chat.permissionMode])
+    }
+    // Auto is refused on a model without it: entered after the model changed, left before.
+    const toAuto = chat.permissionMode === 'auto'
+    this.updating++
+    try {
+      if (change.permissionMode && !toAuto) await setMode()
+      if (change.model) await q.setModel(this.runOptions().model)
+      if (change.model || change.options) {
+        const { effort, fast } = this.runOptions()
+        // With a new model too: the process may have started on one without levels. Null clears the effort it had.
+        await q.applyFlagSettings({ effortLevel: effort ?? null, fastMode: fast })
+      }
+      if (change.permissionMode && toAuto) await setMode()
+    } finally {
+      this.updating--
     }
     return true
   }
@@ -647,7 +669,7 @@ export class ClaudeRunner implements Runner {
    * default mode, where every action that needs approval asks.
    */
   private checkAutoMode(mode: ClaudePermissionMode | undefined) {
-    if (this.host.chat.permissionMode !== 'auto' || !mode || mode === 'auto' || this.autoRefused) return
+    if (this.host.chat.permissionMode !== 'auto' || !mode || mode === 'auto' || this.autoRefused || this.updating) return
     this.autoRefused = true
     this.host.notice('info', 'Auto mode is not available for this model or account, so Claude Code asks before acting, as in "Ask first".')
   }

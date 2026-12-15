@@ -1,6 +1,6 @@
 # Agents (renderer): pickers and settings pages
 
-Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProviders` / `refreshProviders`, `useOutdatedAgent` / `OutdatedAgentCard`, and the Settings pages
+Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent` / `tellDropped`, `useCatalogs`, `useProviders` / `refreshProviders`, `useOutdatedAgent` / `OutdatedAgentCard`, and the Settings pages
 `agentsSettingsPage` / `modelsSettingsPage` with their search rows (through the settings registry).
 
 ## Pickers
@@ -11,11 +11,18 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProvid
   Paths copied once from `@lobehub/icons-static-svg` (MIT, `marks-LICENSE.md`), no dependency.
 - `AgentPicker` is the mark and a chevron (`aria-label` "Agent: ‹name›"); once the conversation started (`fixed`) the
   mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected" or "Needs an update") and "Add agent…" (Settings →
-  Agents) while one is not set up. Switching resets model, effort and fast mode to that agent's defaults
-  (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode.
-- `ModelPicker` lists only that agent's models, its loadout models first (those its connection still offers), then
-  effort, the Fast switch (only agents in `FAST_MODE`) and "Edit defaults".
-- `PermissionsMenu`: Ask first / Auto-accept edits / Auto / Full access. Auto is shown only for agents in `AUTO_MODE`.
+  Agents) while one is not set up. Switching resets model, effort and Fast to that agent's defaults
+  (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode the user chose.
+- `ModelPicker` lists only that agent's models (`useCatalogs`), its loadout models first (those its connection still
+  offers), then the model's own effort levels and Fast, neither shown (nor on the button) on a model without them, and
+  "Edit defaults". "New" and "No longer listed" come from `modelChoices`. Opening it calls `refreshCatalog` (main decides
+  whether the list is stale); `CatalogNote.tsx` shows it being read, or that the agent did not answer, with "Try again".
+- Picking fits the rest (`pick-options.ts`: `pickModel`, `pickAgent`, the rules of `shared/capabilities.ts` main uses
+  too). What the model or agent cannot keep is told by one toast (`tellDropped`), once main has the change; never in the
+  picker, on load or on restore. A loadout slot brings its own effort and Fast.
+- `PermissionsMenu`: the modes `permissionModes` gives the agent and model, named by `permissionLabel` ("Sandboxed" for
+  Codex and DeepSeek), explained by `PERMISSION_HINTS`, which must stay true to the runners. Its last line
+  (`permissionNote`) says the model has no Auto, or which choice comes back with another agent (not once the chat started).
 - In a narrow composer (its card is the `@container`) `AgentPicker` and `PermissionsMenu` are 24 px squares under
   `@lg`, without chevron or label, named in a tooltip (`IconOnlyTooltip`); the model loses its effort under `@sm` and its name truncates, at any width, when
   the row is full. `narrow` on `AgentPicker` and `ModelPicker` turns it on: the project set-up form has no container.
@@ -38,7 +45,8 @@ keychain, never kept in settings.
 
 ## Default models (page id `models`)
 
-`DefaultModelsSettings`: the loadout's slots (`ModelLoadout`: effort, Make default, Remove), filled from
+`DefaultModelsSettings`: the loadout's slots (`ModelLoadout`: effort and Fast as its model has them, Make default, Remove), filled from
 `AgentModelColumns` (every model of each connected agent, drag or click; "Configure …" for an agent not connected),
-then default permissions and fast mode. Always save through the `loadout` action, never a patch: it also sets
+then default permissions with what each connected agent runs (`defaultPermissionLine`). Opening the page refreshes the
+connected agents' lists. A new slot is `newSlot` (fitted, Fast off). Always save through the `loadout` action, never a patch: it also sets
 `defaultProvider` and each agent's defaults from its first loadout model.

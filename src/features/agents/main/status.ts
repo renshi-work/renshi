@@ -159,7 +159,7 @@ function claudeStatus(): Promise<ProviderStatus> {
 }
 
 /** The account `codex login` saved: auth.json in CODEX_HOME, its ChatGPT id token carrying email and plan. */
-function codexAccount(): { auth?: string; email?: string; plan?: string } {
+export function codexAccount(): { auth?: string; email?: string; plan?: string } {
   try {
     const home = process.env.CODEX_HOME || join(homedir(), '.codex')
     const file = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8')) as {
@@ -333,13 +333,14 @@ async function deepseekStatus(): Promise<ProviderStatus> {
 let cache: Promise<ProviderStatus[]> | undefined
 /** The statuses of the last look, once it answered (kept while a new one runs). */
 let last: ProviderStatus[] | undefined
-let watched = ''
+/** The executables and connections the last look was about. */
+let watched: string | undefined
+const lookedAt = (settings: { executables: unknown; connections: unknown }) => JSON.stringify([settings.executables, settings.connections])
 // A changed executable path or connection invalidates the detected status.
 whenConfigured((host) =>
   host.onSettingsChange((settings) => {
-    const next = JSON.stringify([settings.executables, settings.connections])
-    if (next !== watched) cache = last = undefined
-    watched = next
+    if (watched === undefined || lookedAt(settings) === watched) return
+    cache = last = watched = undefined
   })
 )
 
@@ -348,15 +349,25 @@ export function invalidateProviderStatus() {
   cache = undefined
 }
 
+const statusListeners = new Set<(statuses: ProviderStatus[]) => void>()
+
+/** Calls `listener` with the agents' statuses each time they were looked at (the model lists follow them). */
+export function onProviderStatuses(listener: (statuses: ProviderStatus[]) => void) {
+  statusListeners.add(listener)
+}
+
 export function providerStatuses(refresh = false): Promise<ProviderStatus[]> {
   if (!cache || refresh) {
+    watched = lookedAt(agentsHost().settings())
     const look = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
     cache = look
     void look.then(
       (statuses) => {
         noteConnections(statuses)
         // A look begun before a changed path or connection, or overtaken by a newer one, no longer tells.
-        if (cache === look) last = statuses
+        if (cache !== look) return
+        last = statuses
+        for (const listener of statusListeners) listener(statuses)
       },
       () => {}
     )

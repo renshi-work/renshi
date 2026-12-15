@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPermissionMode: 'auto',
   autoPermissionDefault: true,
   agents: structuredClone(DEFAULT_AGENTS),
-  loadout: LEGACY_LOADOUT.map((provider) => ({ provider, ...DEFAULT_AGENTS[provider] })),
+  loadout: LEGACY_LOADOUT.map((provider) => ({ provider, ...DEFAULT_AGENTS[provider], fast: false })),
   executables: {},
   connections: structuredClone(DEFAULT_CONNECTIONS),
   env: [],
