@@ -3,16 +3,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wat
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { containedPath, isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
 import type { FileContent } from '../../files/shared'
-import { MAX_ENTRIES, folderEntries, readFileContent } from '../../files/main'
+import { CommentThreads, MAX_ENTRIES, folderEntries, readFileContent } from '../../files/main'
 import type {
   AgentArtifact,
   ArtifactComment,
-  ArtifactCommentPatch,
   ArtifactEntry,
   ArtifactText,
   ArtifactVersion,
-  ArtifactWriteResult,
-  CommentAnchor
+  ArtifactWriteResult
 } from '../shared'
 
 /**
@@ -77,7 +75,16 @@ export class AgentArtifactStore {
   /** Titles and descriptions the agent gave before writing the file, by path relative to the root. */
   private pendingMeta = new Map<string, { title?: string; description?: string }>()
 
-  constructor(private host: AgentArtifactStoreHost) {}
+  /** What happens to the comments once they exist: edits, replies, resolving, sending. */
+  readonly threads: CommentThreads<ArtifactComment>
+
+  constructor(private host: AgentArtifactStoreHost) {
+    this.threads = new CommentThreads({
+      list: () => host.data.comments,
+      replace: (comments) => (host.data.comments = comments),
+      changed: () => host.changed()
+    })
+  }
 
   get root(): string {
     return join(this.host.filesDir(), 'artifacts')
@@ -484,77 +491,9 @@ export class AgentArtifactStore {
 
   // ---- comments --------------------------------------------------------------
 
-  comment(commentId: string): ArtifactComment {
-    const comment = this.comments.find((c) => c.id === commentId)
-    if (!comment) throw new Error(`No comment ${commentId}.`)
-    return comment
-  }
-
-  addComment(artifactId: string, input: { file: string; anchor: CommentAnchor; body: string }): ArtifactComment {
+  addComment(artifactId: string, { file, anchor, body }: Pick<ArtifactComment, 'file' | 'anchor' | 'body'>): ArtifactComment {
     this.find(artifactId)
-    const comment: ArtifactComment = {
-      id: shortId(),
-      artifactId,
-      file: input.file,
-      anchor: input.anchor,
-      body: input.body.trim(),
-      createdAt: Date.now(),
-      status: 'open',
-      replies: []
-    }
-    if (!comment.body) throw new Error('The comment is empty.')
-    this.comments.push(comment)
-    this.host.changed()
-    return comment
-  }
-
-  updateComment(commentId: string, patch: ArtifactCommentPatch) {
-    const comment = this.comment(commentId)
-    // A replacement in the editor moved the passage's text: the thread stays on it, whatever it now says.
-    if (patch.anchor?.type === 'text' && patch.anchor.quote && comment.anchor.type === 'text') comment.anchor = patch.anchor
-    if (patch.body !== undefined) comment.body = patch.body.trim() || comment.body
-    if (patch.outdated !== undefined) comment.outdated = patch.outdated || undefined
-    if (patch.status && patch.status !== comment.status) {
-      comment.status = patch.status
-      if (patch.status === 'resolved') {
-        comment.resolvedBy = 'user'
-        comment.resolvedAt = Date.now()
-      } else {
-        comment.resolvedBy = undefined
-        comment.resolvedAt = undefined
-      }
-    }
-    this.host.changed()
-  }
-
-  /** A reply from the user reopens the thread: it goes to the agent with the next message. */
-  reply(commentId: string, body: string, author: 'user' | 'agent') {
-    const comment = this.comment(commentId)
-    const text = body.trim()
-    if (!text) throw new Error('The reply is empty.')
-    comment.replies.push({ id: shortId(), author, body: text, createdAt: Date.now() })
-    if (author === 'user') {
-      comment.status = 'open'
-      comment.resolvedBy = undefined
-      comment.resolvedAt = undefined
-    }
-    this.host.changed()
-  }
-
-  deleteComment(commentId: string) {
-    this.host.data.comments = this.comments.filter((c) => c.id !== commentId)
-    this.host.changed()
-  }
-
-  /** The artifact's comments not sent yet, now marked sent. */
-  takeOpenComments(artifactId: string, chatId: ArtifactComment['sentIn']): ArtifactComment[] {
-    const open = this.comments.filter((c) => c.artifactId === artifactId && c.status === 'open')
-    for (const c of open) {
-      c.status = 'sent'
-      c.sentIn = chatId
-    }
-    if (open.length) this.host.changed()
-    return open
+    return this.threads.add({ artifactId, file }, { anchor, body })
   }
 
   // ---- versions --------------------------------------------------------------
@@ -741,6 +680,3 @@ function derivedTitle(abs: string, type: 'document' | 'folder'): string {
   }
   return name.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
 }
-
-/** Short ids the agent can quote back ("c-3f9a2b"). */
-const shortId = () => `c-${randomUUID().slice(0, 8)}`

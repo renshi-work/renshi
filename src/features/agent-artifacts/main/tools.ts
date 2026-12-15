@@ -75,7 +75,7 @@ export function registerAgentArtifactTools(server: McpServer, { artifacts }: Age
     "Answer one of the user's comments on an artifact: what you changed, or a question. Only the user resolves comments, after reviewing your reply.",
     { id: z.string().describe('The comment id, e.g. "c-3f9a2b1c"'), text: z.string() },
     async ({ id, text: body }) => {
-      artifacts.reply(id, body, 'agent')
+      artifacts.threads.reply(id, body, 'agent')
       return text(`Replied to ${id}.`)
     }
   )

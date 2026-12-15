@@ -148,16 +148,16 @@ describe('AgentArtifactStore', () => {
     expect(comment).toMatchObject({ status: 'open', body: 'Add the refund case', replies: [] })
     expect(() => store.addComment(doc.id, { file: '', anchor: { type: 'file' }, body: ' ' })).toThrow('The comment is empty.')
 
-    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([comment])
+    expect(store.threads.takeOpen((c) => c.artifactId === doc.id, CHAT)).toEqual([comment])
     expect(comment).toMatchObject({ status: 'sent', sentIn: CHAT })
-    expect(store.takeOpenComments(doc.id, CHAT)).toEqual([])
+    expect(store.threads.takeOpen((c) => c.artifactId === doc.id, CHAT)).toEqual([])
 
-    store.reply(comment.id, 'Added TC-007.', 'agent')
+    store.threads.reply(comment.id, 'Added TC-007.', 'agent')
     expect(comment.status).toBe('sent')
-    store.updateComment(comment.id, { status: 'resolved' })
+    store.threads.update(comment.id, { status: 'resolved' })
     expect(comment).toMatchObject({ status: 'resolved', resolvedBy: 'user' })
 
-    store.reply(comment.id, 'Also the partial refund', 'user')
+    store.threads.reply(comment.id, 'Also the partial refund', 'user')
     expect(comment).toMatchObject({ status: 'open', resolvedBy: undefined, resolvedAt: undefined })
     expect(comment.replies.map((r) => r.author)).toEqual(['agent', 'user'])
   })

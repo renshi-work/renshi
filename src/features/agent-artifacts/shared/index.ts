@@ -1,10 +1,9 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FileContent } from '../../files/shared'
+import type { FileContent, PageCommentCalls } from '../../files/shared'
 import type {
   AgentArtifact,
   ArtifactComment,
-  ArtifactCommentPatch,
   ArtifactEntry,
   ArtifactRef,
   ArtifactText,
@@ -18,9 +17,9 @@ export { artifactRefSharedKind, isArtifactRef } from './kind'
 /**
  * What the renderer asks of main about a session's agent artifacts and the user's comments on them:
  * `window.api.agentArtifacts`. `file` is a file inside a folder artifact ("/"-separated), "" for a document.
- * Comments belong to the artifact, so they are calls of this one contract.
+ * Comments belong to the artifact, so they are calls of this one contract (the ones on an existing comment: `PageCommentCalls`).
  */
-export interface AgentArtifactsCalls {
+export interface AgentArtifactsCalls extends PageCommentCalls {
   /** The files and folders inside a folder artifact, every level, folders first. */
   entries(sessionId: string, artifactId: string): Promise<ArtifactEntry[]>
   /** A file of an agent artifact (`file` "" for a document), for the viewers. */
@@ -58,11 +57,6 @@ export interface AgentArtifactsCalls {
     artifactId: string,
     comment: Pick<ArtifactComment, 'file' | 'anchor' | 'body'>
   ): Promise<{ comment: ArtifactComment; ref: ArtifactRef }>
-  /** Edits a comment: its text, resolved or open again, or outdated as the renderer found it. */
-  updateComment(sessionId: string, commentId: string, patch: ArtifactCommentPatch): Promise<void>
-  /** The user's reply: it reopens the thread. */
-  reply(sessionId: string, commentId: string, body: string): Promise<void>
-  deleteComment(sessionId: string, commentId: string): Promise<void>
 }
 
 export interface AgentArtifactsEvents {

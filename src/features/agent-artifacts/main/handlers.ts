@@ -63,13 +63,13 @@ export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handle
       return added
     },
     async updateComment(sessionId, commentId, patch) {
-      store(sessionId).updateComment(commentId, patch)
+      store(sessionId).threads.update(commentId, patch)
     },
     async reply(sessionId, commentId, body) {
-      store(sessionId).reply(commentId, body, 'user')
+      store(sessionId).threads.reply(commentId, body, 'user')
     },
     async deleteComment(sessionId, commentId) {
-      store(sessionId).deleteComment(commentId)
+      store(sessionId).threads.delete(commentId)
     }
   }
 }

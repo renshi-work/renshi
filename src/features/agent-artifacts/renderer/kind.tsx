@@ -3,7 +3,7 @@ import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetai
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
 import type { ArtifactRef } from '../shared'
-import { ArtifactRefComments } from './ArtifactRefComments'
+import { SentComments } from '../../files/renderer'
 
 /** A file or folder by its name's type. */
 function PartIcon({ file, dir, className }: { file: string; dir: boolean; className?: string }) {
@@ -40,8 +40,9 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
       return <CaptureAttachmentDetails {...props} heading={a.type === 'folder' ? 'Folder' : 'Document'} summary={summary} />
     },
     // The comments that went out with it, as its card with the sent message.
-    AfterMessage: function ArtifactRefAfterMessage({ attachable, onOpen }) {
-      return <ArtifactRefComments artifact={attachable} onOpen={onOpen} />
+    AfterMessage: function ArtifactRefAfterMessage({ attachable: a, onOpen }) {
+      const Icon = a.type === 'folder' ? FolderIcon : FileTextIcon
+      return <SentComments icon={<Icon className="size-3.5 shrink-0 text-muted-foreground" />} title={a.title} comments={a.comments} onOpen={onOpen} />
     }
   }
 }

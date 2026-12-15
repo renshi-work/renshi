@@ -1,28 +1,13 @@
-import type { AgentArtifact, ArtifactComment, ArtifactRef, CommentAnchor } from '../shared'
+import type { AgentArtifact, ArtifactComment, ArtifactRef } from '../shared'
 import { agentArtifactFileUrl } from '@/lib/artifacts'
+
+export { anchorLabel, isPending, isUnresolved } from '../../files/shared'
 
 /** The agent changed it since the user last looked. */
 export const isUnread = (a: AgentArtifact) => a.updatedBy === 'agent' && a.updatedAt > (a.seenAt ?? 0)
 
 /** The comments on one artifact (every file of a folder). */
 export const commentsOf = (comments: ArtifactComment[], artifactId: string) => comments.filter((c) => c.artifactId === artifactId)
-
-/** Saved but not sent yet. */
-export const isPending = (c: ArtifactComment) => c.status === 'open'
-
-export const isUnresolved = (c: ArtifactComment) => c.status !== 'resolved'
-
-/** What a comment points at, in one line. */
-export function anchorLabel(c: { anchor: CommentAnchor; file?: string }): string {
-  switch (c.anchor.type) {
-    case 'text':
-      return c.anchor.quote.replace(/\s+/g, ' ').trim()
-    case 'line':
-      return `L${c.anchor.line} · ${c.anchor.text.trim()}`
-    case 'file':
-      return c.file ? `Whole file · ${c.file}` : 'Whole document'
-  }
-}
 
 /** The last thing that happened to an artifact: its write, the user's save or a comment. */
 export function artifactActivity(a: AgentArtifact, comments: ArtifactComment[]): number {

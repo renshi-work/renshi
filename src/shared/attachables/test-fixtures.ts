@@ -135,7 +135,7 @@ export const FIXTURES: Attachable[] = [
     title: 'Test plan',
     type: 'document',
     path: '/repo/.renshi/artifacts/test-plan.md',
-    comments: [{ id: 'k1', file: '', anchor: { type: 'quote', quote: 'pay  twice', prefix: '', suffix: '' }, body: 'Why twice?', replies: [{ author: 'agent', body: 'Retries.' }] }]
+    comments: [{ id: 'k1', file: '', anchor: { type: 'text', quote: 'pay  twice', prefix: '', suffix: '' }, body: 'Why twice?', replies: [{ author: 'agent', body: 'Retries.' }] }]
   } as unknown as Attachable,
   {
     kind: 'artifact-ref',

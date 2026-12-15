@@ -2,7 +2,7 @@
  * The agent-artifacts feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
-import type { FolderEntry } from '../../files/shared'
+import type { FolderEntry, PageComment, SentComment } from '../../files/shared'
 
 /**
  * An agent artifact (or comments on one), or a file or sub-folder inside a folder artifact, handed to
@@ -33,7 +33,7 @@ export interface ArtifactRef {
   /** Absolute path of the file or folder (with `file`: of that file inside the folder). */
   path: string
   /** The comments that went out with the message, filled when it is sent (never for a `file` ref). */
-  comments: { id: string; file: string; anchor: CommentAnchor; body: string; replies: CommentReply[] }[]
+  comments: (SentComment & Pick<ArtifactComment, 'file'>)[]
 }
 
 /** A top-level `.md` file of the artifacts folder is a document, a top-level folder is a folder artifact. */
@@ -71,54 +71,14 @@ export interface AgentArtifact {
 /** One file or folder inside a folder artifact. */
 export type ArtifactEntry = FolderEntry
 
-/** What a comment points at: a passage of a markdown file, a line of another text file, or a whole file. */
-export type CommentAnchor =
-  /** The quoted text as rendered (no markdown syntax), with up to 32 characters around it to find it again. */
-  | { type: 'text'; quote: string; prefix: string; suffix: string }
-  /**
-   * 1-based line, with its text to find it again after edits. Several lines: `end`, the last one, `text` holding them
-   * all. `column` (from 0) when only a part of the line was selected: `text` is then that part.
-   */
-  | { type: 'line'; line: number; text: string; end?: number; column?: number }
-  | { type: 'file' }
-
-export interface CommentReply {
-  id: string
-  author: 'user' | 'agent'
-  body: string
-  createdAt: number
-}
-
-/** open: saved, not sent yet; sent: went out with a message; resolved: done (by either side). */
-export type CommentStatus = 'open' | 'sent' | 'resolved'
-
-/** What the renderer may change on a comment: its text, status, `outdated`, and a text anchor found again after a replacement. */
-export type ArtifactCommentPatch = Partial<Pick<ArtifactComment, 'body' | 'status' | 'outdated'>> & {
-  anchor?: Extract<CommentAnchor, { type: 'text' }>
-}
+/** Comments work the same on a project file: their types and rules are the files feature's. */
+export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch as ArtifactCommentPatch } from '../../files/shared'
 
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
 export interface ArtifactComment extends PageComment {
   artifactId: string
   /** File inside a folder artifact, relative to it; "" for a document. */
   file: string
-}
-
-/** The user's comment on an open file, whatever tab it is open in: what the file page shows and edits. */
-export interface PageComment {
-  id: string
-  anchor: CommentAnchor
-  body: string
-  createdAt: number
-  status: CommentStatus
-  /** The anchored text or line is no longer in the file (reported by the renderer). */
-  outdated?: boolean
-  replies: CommentReply[]
-  /** Older comments may say 'agent': the agent could resolve them before it was limited to replying. */
-  resolvedBy?: 'user' | 'agent'
-  resolvedAt?: number
-  /** The chat it went to. */
-  sentIn?: ChatId
 }
 
 /** A saved state of a markdown file of an artifact. */

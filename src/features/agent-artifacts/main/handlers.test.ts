@@ -7,7 +7,7 @@ const CHAT = 'chat-1' as ChatId
 const OTHER = 'chat-9' as ChatId
 
 function setup() {
-  const store = { entries: vi.fn(() => []), reply: vi.fn(), updateComment: vi.fn(), markSeen: vi.fn() }
+  const store = { entries: vi.fn(() => []), threads: { reply: vi.fn() }, markSeen: vi.fn() }
   const mine = {
     store,
     attach: vi.fn(() => ({ id: 'r1' })),
@@ -58,6 +58,6 @@ describe('agentArtifactsHandlers', () => {
   it("replies as the user (the agent's replies go through its tool)", async () => {
     const { handlers, store } = setup()
     await handlers.reply('s1', 'c1', 'Thanks')
-    expect(store.reply).toHaveBeenCalledWith('c1', 'Thanks', 'user')
+    expect(store.threads.reply).toHaveBeenCalledWith('c1', 'Thanks', 'user')
   })
 })

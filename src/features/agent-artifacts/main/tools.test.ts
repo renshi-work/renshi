@@ -52,7 +52,7 @@ describe('agent artifact tools', () => {
 
   it('reply_to_comment answers as the agent', async () => {
     const reply = vi.fn()
-    const { call } = await agentWith({ reply })
+    const { call } = await agentWith({ threads: { reply } as unknown as AgentArtifactStore['threads'] })
     expect(await call('reply_to_comment', { id: 'c-1', text: 'Done' })).toBe('Replied to c-1.')
     expect(reply).toHaveBeenCalledWith('c-1', 'Done', 'agent')
   })
