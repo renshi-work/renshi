@@ -208,6 +208,8 @@ function useMock(url: string, keysFolder: string) {
     keysFolder,
     modelsFile: join(keysFolder, 'agent-models.json'),
     catalogsChanged: () => {},
+    codexWorkspacesChanged: () => {},
+    openExternal: async () => {},
     statusesChanged: () => {},
     track: () => {},
     noteClaudeServers: () => {}

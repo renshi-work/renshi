@@ -76,7 +76,7 @@ import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
 import { WorkspaceLauncher } from '@/workspace/WorkspaceLauncher'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import {
   enterFullScreen,
   fullScreenDot,
@@ -194,7 +194,9 @@ function OpenWorkspacePanel({
   )
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null)
   const root = useRef<HTMLElement>(null)
-  const project = useProjects().find((p) => p.path === meta.project)
+  const projects = useProjects()
+  const project = projects.find((p) => p.path === meta.project)
+  const place = placeName(meta.project, projects)
   // Stable: an inline ref callback is detached and attached again each commit (one more render of the panel).
   const panelRef = useCallback((el: HTMLElement | null) => {
     root.current = el
@@ -209,7 +211,7 @@ function OpenWorkspacePanel({
     data: stripSession,
     chatId: chat.id,
     drivers: openChats(meta).filter((c) => chatProfile(settings, c).tools.browser),
-    projectName: project?.name ?? meta.project,
+    projectName: place,
     environments,
     shownId: target?.kind === 'browser' ? target.id : null,
     onShow: (id) => open(browserPill(id)),
@@ -581,7 +583,7 @@ function OpenWorkspacePanel({
                 fullScreen ? (
                   <ApprovalElsewherePill
                     waiting={waitingChats}
-                    project={project?.name ?? projectName(meta.project)}
+                    project={place}
                     onReview={onReviewWaiting}
                     className="border-t-0"
                   />

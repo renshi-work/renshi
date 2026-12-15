@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta } from '../../../shared/core/sessions'
-import { matchesQuery, orderedSessions, sessionShortcuts, sidebarSessions } from './sessions'
+import { NO_PROJECT } from '../../../shared/core/no-project'
+import { matchesQuery, orderedSessions, placeName, recentProjects, sessionShortcuts, sidebarSessions } from './sessions'
 
 const chat = (extra: Partial<ChatMeta> = {}, slot = 1): ChatMeta =>
   ({ id: `c${slot}` as ChatId, slot, provider: 'claude', status: 'idle', ...extra }) as ChatMeta
@@ -174,5 +175,22 @@ describe('matchesQuery', () => {
     expect(matchesQuery('Sprint board', 'board spr')).toBe(true)
     expect(matchesQuery('Sprint board', 'board x')).toBe(false)
     expect(matchesQuery('Anything', '  ')).toBe(true)
+  })
+})
+
+describe('No project', () => {
+  const app = session('Habit tracker', 3, { project: NO_PROJECT, cwd: '/home/u/renshi/no-project/x' })
+  const sessions = [session('web', 2), app, session('run', 1, { project: NO_PROJECT }, [chat({ status: 'running' })])]
+
+  it('the chip keeps its sessions, and the search finds them by "No project"', () => {
+    expect(ids(sidebarSessions(sessions, projects, { project: NO_PROJECT, query: '' }).list)).toEqual(['Habit tracker'])
+    expect(ids(sidebarSessions(sessions, projects, { project: null, query: 'no project' }).list)).toEqual(['Habit tracker'])
+    expect([...sessionShortcuts(sessions, NO_PROJECT)]).toEqual([['Habit tracker', 1], ['run', 2]])
+  })
+
+  it('is named "No project", and never a recent project', () => {
+    expect(placeName(NO_PROJECT, projects)).toBe('No project')
+    expect(placeName('/api', projects)).toBe('Mobile API')
+    expect(recentProjects(sessions, projects)).toEqual(['/web-shop', '/api'])
   })
 })

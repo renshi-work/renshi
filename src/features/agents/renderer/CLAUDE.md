@@ -16,7 +16,8 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
 - `ModelPicker` lists only that agent's models (`useCatalogs`), its loadout models first (those its connection still
   offers), then the model's own effort levels and Fast, neither shown (nor on the button) on a model without them, and
   "Edit defaults". "New" and "No longer listed" come from `modelChoices`. Opening it calls `refreshCatalog` (main decides
-  whether the list is stale); `CatalogNote.tsx` shows it being read, or that the agent did not answer, with "Try again".
+  whether the list is stale); its heading names the Codex workspace when the account has several (`chosenWorkspace`);
+  `CatalogNote.tsx` shows it being read, or that the agent did not answer, with "Try again".
 - Picking fits the rest (`pick-options.ts`: `pickModel`, `pickAgent`, the rules of `shared/capabilities.ts` main uses
   too). What the model or agent cannot keep is told by one toast (`tellDropped`), once main has the change; never in the
   picker, on load or on restore. A loadout slot brings its own effort and Fast.
@@ -34,7 +35,8 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
 
 `AgentsSettings` → `AgentAuthentication` (one tab per agent; no kind cards when an agent has one kind, as Copilot) and
 `ModelListEditor` for user models. Tabs keep their place during a visit; an added one goes at the end (`agentTabOrder`). Install and sign-in open a terminal on every OS. Secret fields are sent to the
-keychain, never kept in settings.
+keychain, never kept in settings. `CodexWorkspace` picks the ChatGPT workspace when there are several (`ACCOUNT_WORKSPACES`) and says
+how a switch goes; with one it is a row of the facts.
 
 ## An agent that needs an update (`OutdatedAgent.tsx`)
 

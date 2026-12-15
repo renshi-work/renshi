@@ -9,11 +9,12 @@ import { lastProjectProfile } from '../../../shared/profiles'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { ChatMeta, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
+import { isNoProject } from '../../../shared/core/no-project'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import { Chat } from '@/chat/Chat'
 import { PlaceLine, type PlacePicking } from '@/chat/composer/PlaceLine'
 import { sessionBrowsers, browsersClient } from '../../../features/browsers/renderer'
@@ -109,7 +110,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const chats = openChats(meta)
   const chat = activeChat(meta)
   const settings = useSettings()
-  const project = useProjects().find((p) => p.path === meta.project)
+  const projects = useProjects()
+  const project = projects.find((p) => p.path === meta.project)
   const liveBrowsers = useOpenBrowsers()
   const browsers = sessionBrowsers({ meta, browsers: liveBrowsers }, settings)
   // The environment's current name; the snapshot when it was deleted since.
@@ -145,7 +147,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
   const gap = launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
-  const place = movable
+  // No project has no environment or branch to pick.
+  const place = movable && !isNoProject(meta.project)
     ? {
         environments: projectEnvironments(settings.projects[meta.project]),
         git: !!project?.git,
@@ -329,7 +332,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // Other chats blocked on a permission prompt (bypass chats never ask approvals).
   const waiting = useWaitingElsewhere()
   const pill = (className?: string) => (
-    <ApprovalElsewherePill waiting={waiting} project={project?.name ?? projectName(meta.project)} onReview={activate} className={className} />
+    <ApprovalElsewherePill waiting={waiting} project={placeName(meta.project, projects)} onReview={activate} className={className} />
   )
   // The handle glides to the other mode's width; under reduced motion it jumps.
   const panelClass = switching ? 'motion-safe:transition-[flex-grow] motion-safe:duration-180 motion-safe:ease-out' : undefined
@@ -394,7 +397,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const placeLine = (picking: PlacePicking) => (
     <PlaceLine
       meta={meta}
-      project={project?.name ?? projectName(meta.project)}
+      project={placeName(meta.project, projects)}
       branch={branch}
       environment={environment}
       place={place}

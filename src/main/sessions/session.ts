@@ -17,7 +17,7 @@ import {
   chatUnsentBranch,
   MAX_OPEN_CHATS,
   neighbourChat,
-  NEW_SESSION_TITLE,
+  isPlaceholderTitle,
   needsYou,
   nextSlot,
   openChats,
@@ -462,12 +462,12 @@ export class Session {
   // ---- first message -------------------------------------------------------
 
   /**
-   * A session still called "New session" is named after its first message at once (its words, cut), then a 3–4 word
+   * A session still called "New session" (or "New app") is named after its first message at once (its words, cut), then a 3–4 word
    * title from the agent of the chat that sent it (`provider`, else another usable one) replaces that name when it
    * comes, unless the session was renamed meanwhile.
    */
   adoptTitle(text: string, provider: ProviderId) {
-    if (this.meta.title !== NEW_SESSION_TITLE) return
+    if (!isPlaceholderTitle(this.meta.title)) return
     const words = text.replace(/\s+/g, ' ').trim()
     if (!words) return
     const fallback = words.slice(0, 48)

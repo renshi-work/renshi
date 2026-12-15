@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -33,7 +33,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
@@ -94,6 +95,7 @@ const redactRoots = (): RedactRoots => [
   { path: app.getAppPath(), as: '<app>' },
   { path: workspacesDir(), as: '<workspaces>' },
   { path: reposDir(), as: '<repos>' },
+  { path: noProjectDir(), as: '<no-project>' },
   ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
 ]
 setLogRoots(redactRoots)
@@ -160,6 +162,8 @@ configureAgents({
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
   modelsFile: join(app.getPath('userData'), 'agent-models.json'),
   catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
+  codexWorkspacesChanged: (workspaces) => events.agents.codexWorkspacesChanged({ workspaces }),
+  openExternal: (url) => shell.openExternal(url),
   track,
   noteClaudeServers,
   statusesChanged: (providers) => events.system.providers({ providers })
@@ -372,7 +376,8 @@ configureApps({
   },
   secrets: appSecrets,
   projects: () => listProjects(),
-  sessions: () => (manager?.list() ?? []).map(({ id, title, project }) => ({ id, title, project })),
+  // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
@@ -790,6 +795,7 @@ app.whenReady().then(async () => {
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
   // The saved model lists, before anything asks; the agents are asked once their statuses are known.
   startAgentCatalogs(CATALOG_PROBES)
+  startCodexWorkspaces()
   registerIpc()
   checkContracts()
   try {

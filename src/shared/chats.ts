@@ -184,6 +184,12 @@ export function folderPeers(meta: SessionMeta, sessions: SessionMeta[]): Session
 /** The title of a session nobody named yet: the first message's words replace it. */
 export const NEW_SESSION_TITLE = 'New session'
 
+/** The title of a blank No-project session started by Create app: a placeholder too, replaced the same way. */
+export const NEW_APP_TITLE = 'New app'
+
+/** A title nobody chose: "New session" or "New app". */
+export const isPlaceholderTitle = (title: string) => title === NEW_SESSION_TITLE || title === NEW_APP_TITLE
+
 /** The conversation started (open or closed chat): its profile is fixed from then on. */
 export const chatStarted = (meta: ChatMeta, data: { items: TranscriptItem[] } | undefined): boolean =>
   !!meta.providerSessionId || !!data?.items.some((i) => i.kind === 'user')
@@ -246,7 +252,7 @@ export function sessionStarted(data: Pick<SessionState, 'meta' | 'chats'>): bool
 export function sessionMovable(data: SessionState): boolean {
   const { meta } = data
   return (
-    meta.title === NEW_SESSION_TITLE &&
+    isPlaceholderTitle(meta.title) &&
     meta.chats.length === 1 &&
     // `workItems`: started on a ticket in the Inbox vQA had, so a launch never deletes it.
     meta.chats.every((c) => !c.closedAt && !c.providerSessionId && !('workItems' in c) && c.status !== 'running') &&

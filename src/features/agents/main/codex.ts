@@ -10,7 +10,8 @@ import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, t
 import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
 import { agentCatalogs, completeList } from './catalog'
 import { codexContextUsage } from './codex-usage'
-import { CODEX_KEY_VAR, codexConnection } from './connections'
+import { startCodexTurn } from './codex-workspaces/turns'
+import { CODEX_KEY_VAR, codexConnection, connectionFingerprint } from './connections'
 import { agentsHost } from './host'
 import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
 import { runnablePath } from './status'
@@ -209,6 +210,8 @@ export function withPathDirs(env: Record<string, string>, dirs: string[]): Recor
  */
 export class CodexRunner implements Runner {
   private thread: Thread | null = null
+  /** The connection `thread` was made on: another ChatGPT workspace may lack its model. */
+  private threadOn = ''
   private abort: AbortController | null = null
   private disposed = false
   /** Codex numbers a turn's items from item_0 again in each `codex exec` run: the transcript ids get a per-turn prefix. */
@@ -217,7 +220,8 @@ export class CodexRunner implements Runner {
   constructor(private host: RunnerHost) {}
 
   private async ensureThread(): Promise<Thread> {
-    if (this.thread) return this.thread
+    const on = connectionFingerprint('codex')
+    if (this.thread && this.threadOn === on) return this.thread
     const { session, chat } = this.host
     const installed = await runnablePath('codex')
     if (!installed) throw new Error('The Codex CLI is not installed on this machine.')
@@ -266,6 +270,7 @@ export class CodexRunner implements Runner {
     this.thread = chat.providerSessionId
       ? codex.resumeThread(chat.providerSessionId, options)
       : codex.startThread(options)
+    this.threadOn = on
     return this.thread
   }
 
@@ -314,14 +319,32 @@ export class CodexRunner implements Runner {
   }
 
   async send(text: string, images: string[] = []) {
-    const thread = await this.ensureThread()
+    const abort = new AbortController()
+    this.abort = abort
+    // Waits while Codex changes workspace, so the turn starts in the new one.
+    const ended = await startCodexTurn(abort.signal)
+    if (abort.signal.aborted) {
+      // Stopped while it waited: nothing was sent.
+      ended()
+      if (!this.disposed) this.host.turnEnded()
+      return
+    }
+    try {
+      const thread = await this.ensureThread()
+      const turn = this.turnInput(text, images)
+      void this.runTurn(thread, turn, abort.signal).finally(ended)
+    } catch (err) {
+      ended()
+      throw err
+    }
+  }
+
+  private turnInput(text: string, images: string[]): Input {
     // Codex has no system-prompt option, so the briefing rides on the first turn (and an update on a later one).
     const input = briefedMessage(this.host, text, !this.host.chat.providerSessionId)
-    this.abort = new AbortController()
     this.turnId = randomUUID().slice(0, 8)
     // Images go as local files Codex attaches to the turn (it reads PNG, JPEG, GIF and WebP).
-    const turn: Input = images.length ? [{ type: 'text', text: input }, ...images.map((path) => ({ type: 'local_image' as const, path }))] : input
-    void this.runTurn(thread, turn, this.abort.signal)
+    return images.length ? [{ type: 'text', text: input }, ...images.map((path) => ({ type: 'local_image' as const, path }))] : input
   }
 
   private async runTurn(thread: Thread, input: Input, signal: AbortSignal) {

@@ -5,6 +5,7 @@ import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
+import { isNoProject } from '../../../shared/core/no-project'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -96,9 +97,11 @@ export function App() {
     readPref(PREFS.sidebarOpen, (raw) => raw !== 'false', true),
   )
   const settings = useSettings()
-  // The project the sidebar's chip shows (null: All projects); one removed since counts as All.
+  // The project the sidebar's chip shows (null: All projects); one removed since counts as All, and so does No
+  // project once no session is there.
   const [chosenProject, setChosenProject] = useState(() => readPref(PREFS.sidebarProject, (raw) => raw, null))
-  const chipProject = chosenProject && projects.some((p) => p.path === chosenProject) ? chosenProject : null
+  const chipProject =
+    chosenProject && (isNoProject(chosenProject) ? sessions.some((s) => isNoProject(s.project)) : projects.some((p) => p.path === chosenProject)) ? chosenProject : null
   const chooseProject = (path: string | null) => {
     setChosenProject(path)
     writePref(PREFS.sidebarProject, path)
@@ -209,6 +212,8 @@ export function App() {
     leaveFor: (state) => leaveSession({ kind: 'new', ...state }),
     setNewScreen: (state) => setScreen({ kind: 'new', ...state }),
     showHome,
+    chipProject: () => chipProject,
+    showAllProjects: () => chooseProject(null),
     showAgentSettings: () => showSettings('agents'),
     placeError: dialogs.placeError,
     askProject: (objects, current) =>
@@ -570,7 +575,7 @@ export function App() {
             onAddProject={(kind) => void addProject(kind)}
             onSettings={() =>
               showSettings(
-                screen.state === 'idle'
+                screen.state === 'idle' || !screen.project
                   ? 'general'
                   : projectPage(screen.project.path),
               )
