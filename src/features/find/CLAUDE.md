@@ -34,6 +34,7 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
   `closeHistory`, Replace all = one transaction, both tagged `REPLACE_META`) for Notes and markdown artifacts
   (`ArtifactDocument`, never over the Comments panel: beside it, or above it under 36rem (`useFind`'s `bottom`); replace `disabled` while the agent writes or a version
   is shown). The editor's side stays with the TipTap stack so this feature never imports TipTap or the editor.
+- The code editor's target (`components/code-editor/find-target.ts`, CodeMirror) works the same way, replace included.
 - `useDomFind` (`use-dom-find.ts`, CSS Custom Highlight API over `[data-find-block]`s, skipping `[data-find-skip]`) for
   a folder's code / JSON / CSV (`ArtifactFileViewer`, no replace). Images, PDFs: none.
 - Tokens `find` / `find-foreground` (mixes in oklab, `@renshi/design` theme.css; the `::highlight` rules in `globals.css`); comments stay amber, find takes the fill where
@@ -41,7 +42,7 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
   it.
 - Undo: Edit › Undo / Redo are core's own menu items (`installMenu`'s `history`): a focused page or DevTools gets
   `webContents.undo()`, else the renderer gets `edit-history`: `forwardToFind('undo' | 'redo')` (right after a
-  replacement, until that field is typed in again) → the document's undo, else the focused TipTap editor's, else
+  replacement, until that field is typed in again) → the document's undo, else the focused editor's (TipTap or the code editor), else
   `system.editHistory` (main undoes the focused field natively).
 - Why not `beforeinput`: Chromium sends no historyUndo to an input with nothing of its own to undo (and undoes another
   element's step through the frame-wide stack). `FindBar` also handles ⌘Z / ⇧⌘Z / Ctrl+Y in its fields.
