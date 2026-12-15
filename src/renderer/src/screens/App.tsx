@@ -211,6 +211,8 @@ export function App() {
     leaveFor: (state) => leaveSession({ kind: 'new', ...state }),
     setNewScreen: (state) => setScreen({ kind: 'new', ...state }),
     showHome,
+    chipProject: () => chipProject,
+    showAllProjects: () => chooseProject(null),
     showAgentSettings: () => showSettings('agents'),
     placeError: dialogs.placeError,
     askProject: (objects, current) =>
@@ -573,7 +575,7 @@ export function App() {
             onAddProject={(kind) => void addProject(kind)}
             onSettings={() =>
               showSettings(
-                screen.state === 'idle'
+                screen.state === 'idle' || !screen.project
                   ? 'general'
                   : projectPage(screen.project.path),
               )

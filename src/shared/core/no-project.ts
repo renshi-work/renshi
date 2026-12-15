@@ -8,4 +8,5 @@ export const NO_PROJECT = 'no-project'
 /** What the interface calls that place. */
 export const NO_PROJECT_NAME = 'No project'
 
-export const isNoProject = (project: string | null | undefined): project is typeof NO_PROJECT => project === NO_PROJECT
+/** Whether a place (`SessionMeta.project`, a chip's value, a start's target) is No project. */
+export const isNoProject = (place: unknown): place is typeof NO_PROJECT => place === NO_PROJECT
