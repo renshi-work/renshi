@@ -2,7 +2,7 @@ import { type JSONContent } from '@tiptap/react'
 import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Plugin } from '@tiptap/pm/state'
-import { markdownAddress, markdownTitle, oneLine } from './markdown-link'
+import { keepSpaces, markdownAddress, markdownTitle, oneLine } from './markdown-link'
 import { BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
 import { mediaView, type ResolveSrc } from './media-view'
 
@@ -38,17 +38,22 @@ function toMarkdown(attrs: MediaNodeAttrs & { link?: { href?: string; title?: st
  * Its source goes on one line wherever markdown would not read several back as one node (`keepsLines`).
  */
 export function liftMediaMarks(node: JSONContent): JSONContent {
-  return lift(node, false)
+  return lift(node, false, false)
 }
 
-/** `lines`: a media node here may be written over several lines. */
-function lift(node: JSONContent, lines: boolean): JSONContent {
+/** The addresses in a media node's source: `](<a b.png>` and a tag's `src="…"`. */
+const ADDRESSES = /\]\(\s*<[^<>\n]*>|\b(?:src|poster)\s*=\s*(?:"[^"]*"|'[^']*')/gi
+
+/** `lines`: a media node here may be written over several lines. `cell`: in a table cell, where TipTap makes spaces in a row one. */
+function lift(node: JSONContent, lines: boolean, cell: boolean): JSONContent {
   if (node.type === 'image') {
     const { marks, ...rest } = node
-    const raw = node.attrs?.raw as string | null | undefined
+    const written = node.attrs?.raw as string | null | undefined
+    const raw = cell ? written?.replace(ADDRESSES, keepSpaces) : written
     return { ...rest, attrs: { ...node.attrs, raw: raw && !lines ? oneLine(raw) : raw, link: marks?.find((m) => m.type === 'link')?.attrs } }
   }
-  return node.content ? { ...node, content: node.content.map((child, i) => lift(child, node.type === 'paragraph' ? lines : keepsLines(child, node, i))) } : node
+  const inCell = cell || node.type === 'tableCell' || node.type === 'tableHeader'
+  return node.content ? { ...node, content: node.content.map((child, i) => lift(child, node.type === 'paragraph' ? lines : keepsLines(child, node, i), inCell)) } : node
 }
 
 /**

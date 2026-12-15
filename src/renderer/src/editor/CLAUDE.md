@@ -47,9 +47,10 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 - The players never start by themselves, keep their own clicks and keys, and are selected with the block handle.
 - Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown (TipTap dropped
   them), and a node keeps its source text (`raw`), written back as it was, its line breaks
-  made spaces unless it is alone in a paragraph that can hold them (`keepsLines`: not in a heading, a link, beside text). Media that was pasted, dragged from elsewhere
-  or wrapped in other HTML is written from a short list of attributes (`mediaToHtml`). A copy carries its source in
-  `data-renshi-media`.
+  made spaces unless it is alone in a paragraph that can hold them (`keepsLines`: not in a heading, a link, a table
+  cell, beside text). Media that was pasted, dragged from elsewhere or wrapped in other HTML is written from a short
+  list of attributes (`mediaToHtml`). A copy carries its source in `data-renshi-media`. Spaces in a row in an address
+  become `%20` (`keepSpaces`): TipTap makes them one in a table cell.
 - Marks on a media node are taken off before serializing (`liftMediaMarks`), its link written around it: TipTap's
   serializer leaves a stray `[` or `**` otherwise. `MarkdownLink` (`markdown-link.ts`) replaces StarterKit's link to put
   the mark on images too, and to write addresses with spaces or parentheses as `<…>`.

@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/react'
+import { keepSpaces } from './markdown-link'
 import { mediaKindOfAddress } from '../../../shared/core/media'
 import type { MediaAttrs } from './media-view'
 
@@ -60,17 +61,17 @@ const encode = (text: string) => text.replace(/\s+/g, ' ').replace(/&/g, '&amp;'
 export function mediaToHtml(attrs: MediaAttrs): string {
   const kind = attrs.kind ?? mediaKindOfAddress(attrs.src ?? '') ?? 'image'
   const values: Record<string, string | null | undefined> = {
-    src: attrs.src,
+    src: attrs.src && keepSpaces(attrs.src),
     [kind === 'image' ? 'alt' : 'aria-label']: attrs.alt,
     title: attrs.title,
     width: attrs.width,
     height: attrs.height,
-    poster: attrs.poster
+    poster: attrs.poster && keepSpaces(attrs.poster)
   }
   const written = Object.entries(values).flatMap(([name, value]) => (value ? [` ${name}="${encode(value)}"`] : []))
   if (kind === 'image') return `<img${written.join('')}>`
   const flags = ['controls', ...(attrs.loop ? ['loop'] : []), ...(attrs.muted ? ['muted'] : [])].map((flag) => ` ${flag}`)
-  const sources = (attrs.sources ?? []).map((src) => `<source src="${encode(src)}">`)
+  const sources = (attrs.sources ?? []).map((src) => `<source src="${encode(keepSpaces(src))}">`)
   return `<${kind}${[...written, ...flags].join('')}>${sources.join('')}</${kind}>`
 }
 

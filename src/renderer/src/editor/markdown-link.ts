@@ -1,8 +1,11 @@
 import { Link } from '@tiptap/extension-link'
 
+/** An address whose spaces in a row survive a table cell and an HTML attribute, which are both written with one. */
+export const keepSpaces = (href: string) => href.replace(/ {2,}/g, (run) => '%20'.repeat(run.length))
+
 /** An address as markdown writes it: between `<>` when a space or a parenthesis would end it early. */
 export const markdownAddress = (href: string) => {
-  const line = href.replace(/[\n\r]+/g, '')
+  const line = keepSpaces(href.replace(/[\n\r]+/g, ''))
   return /[\s()<>]/.test(line) ? `<${line.replace(/[<>]/g, encodeURIComponent)}>` : line
 }
 

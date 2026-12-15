@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getSchema, type JSONContent } from '@tiptap/react'
 import { Fragment, Node } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
@@ -8,6 +9,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { MarkdownImage, MarkdownParagraph, liftMediaMarks } from './markdown-image'
 import { MarkdownLink } from './markdown-link'
 import { mediaFromHtml, mediaToHtml } from './markdown-media'
+import { insertColumn, moveColumn, moveRow, setColumnAlign } from './note-table'
 
 // NoteEditor's markdown-mode schema, as far as images are concerned.
 const extensions = [StarterKit.configure({ paragraph: false, link: false }), MarkdownLink, MarkdownParagraph, TaskList, TaskItem.configure({ nested: true }), Table, TableRow, TableHeader, TableCell, MarkdownImage]
@@ -172,6 +174,51 @@ describe('media moved where markdown cannot hold its line breaks', () => {
   it('a link whose title has a line break, in a heading', () => {
     const mark = { type: 'link', attrs: { href: 'https://u.v', title: 'p\nq' } }
     expect(save(Node.fromJSON(schema, { type: 'doc', content: [heading({ ...text, marks: [mark] })] }))).toBe('## [words](https://u.v "p q")')
+  })
+})
+
+describe('links and media in a table cell', () => {
+  const cells = [
+    ['a link', '[a\\|b](https://u.v/?q=a\\|b "x\\|y")'],
+    ['an address between brackets', '[a](<a b\\|c.md>)'],
+    ['an image', '![a\\|b](a\\|b.png "t\\|u")'],
+    ['a video tag', '<video src="a\\|b.webm" title="x\\|y" controls></video>'],
+    ['a linked image', '[![a\\|b](a.png)](https://u.v/?a\\|b)'],
+    ['two links side by side, one leading nowhere', '[a](b.md)[c](https://u.v)'],
+    ['a sound beside words', 'before <audio src="a.mp3" controls></audio> after']
+  ]
+  /** What each text and media of a document says, with its links. */
+  const said = (doc: Node) => {
+    const found: unknown[] = []
+    doc.descendants((n) => {
+      const links = n.marks.filter((m) => m.type.name === 'link').map((m) => [m.attrs.href, m.attrs.title])
+      if (n.isText) found.push([n.text, links])
+      else if (n.type.name === 'image') found.push([n.attrs.kind, n.attrs.src, n.attrs.alt, n.attrs.title, links])
+    })
+    return found
+  }
+  const table = (cell: string) => parse(`| ${cell} | B |\n| --- | --- |\n| ${cell} | b |\n| c | d |`)
+
+  it.each(cells)('%s: saved as written, `|` included', (_, cell) => {
+    const saved = save(table(cell))
+    expect(saved.split(cell)).toHaveLength(3)
+    expect(said(parse(saved))).toEqual(said(table(cell)))
+    expect(save(parse(saved))).toBe(saved)
+  })
+
+  it.each(cells)('%s: whole after its row, its column and the header move', (_, cell) => {
+    const state = EditorState.create({ doc: table(cell), schema })
+    for (const op of [moveRow(0, 1, 2), moveRow(0, 0, 1), moveColumn(0, 0, 1), setColumnAlign(0, 0, 'center'), insertColumn({ table: 0, row: 0, col: 0 }, 'left')]) {
+      const tr = state.tr
+      expect(op(tr)).toBe(true)
+      expect(said(parse(save(tr.doc)))).toEqual(said(tr.doc))
+    }
+  })
+
+  it.each(['![a](<a  b.png>)', '[a](<a  b.md>)', '<video src="a  b.webm" poster=\'p  q.png\'></video>'])('%s: two spaces in a name stay two', (cell) => {
+    const saved = save(table(cell))
+    expect(saved).toContain('a%20%20b')
+    expect(save(parse(saved))).toBe(saved)
   })
 })
 
