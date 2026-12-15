@@ -75,8 +75,11 @@ export type ArtifactEntry = FolderEntry
 export type CommentAnchor =
   /** The quoted text as rendered (no markdown syntax), with up to 32 characters around it to find it again. */
   | { type: 'text'; quote: string; prefix: string; suffix: string }
-  /** 1-based line, with its text to find it again after edits. */
-  | { type: 'line'; line: number; text: string }
+  /**
+   * 1-based line, with its text to find it again after edits. Several lines: `end`, the last one, `text` holding them
+   * all. `column` (from 0) when only a part of the line was selected: `text` is then that part.
+   */
+  | { type: 'line'; line: number; text: string; end?: number; column?: number }
   | { type: 'file' }
 
 export interface CommentReply {
@@ -95,11 +98,15 @@ export type ArtifactCommentPatch = Partial<Pick<ArtifactComment, 'body' | 'statu
 }
 
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
-export interface ArtifactComment {
-  id: string
+export interface ArtifactComment extends PageComment {
   artifactId: string
   /** File inside a folder artifact, relative to it; "" for a document. */
   file: string
+}
+
+/** The user's comment on an open file, whatever tab it is open in: what the file page shows and edits. */
+export interface PageComment {
+  id: string
   anchor: CommentAnchor
   body: string
   createdAt: number
