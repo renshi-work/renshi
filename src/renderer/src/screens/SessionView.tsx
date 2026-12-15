@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
-import { PreviewLinkChip, viewHistory } from '../../../features/apps/renderer'
+import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
 import { activeChat, chatBarLayout, chatClosable, chatEmpty, chatsShareBrowsers, closedChats, folderPeers, MAX_OPEN_CHATS, neighbourChat, openChats, sessionRunning } from '../../../shared/chats'
 import { findEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import { lastProjectProfile } from '../../../shared/profiles'
@@ -44,6 +44,7 @@ import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
+import { AppLinksContext } from '@/lib/app-links'
 import { ArtifactRevealContext } from '@/lib/artifact-reveal'
 
 /**
@@ -357,6 +358,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const showArtifactRef = useRef(showArtifact)
   // A chip in an answer that opens one of this session's artifacts (an app being built's tab).
   const artifactReveal = useMemo(() => ({ sessionId: meta.id, reveal: (id: string) => showArtifactRef.current(meta.id, id), PreviewLinkChip }), [meta.id])
+  // The installed apps that open the links of the chats (a link's card, its click).
+  const appLinks = useAppLinks(meta.id)
   useEffect(() => {
     showArtifactRef.current = showArtifact
   })
@@ -486,6 +489,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         {/* data-chat-pane: where Send feedback's capture bar sits, clear of the browser's native view. */}
         <div ref={paneRef} data-chat-pane="" className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
+          <AppLinksContext.Provider value={appLinks}>
           {chats.map((c) => {
             const active = c.id === chat.id
             // A chat whose state is not loaded yet (chats:get) shows nothing until it is.
@@ -520,6 +524,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
               />
             )
           })}
+          </AppLinksContext.Provider>
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
