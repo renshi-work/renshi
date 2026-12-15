@@ -42,7 +42,7 @@ export interface AppToolsContext {
   signal: AbortSignal
 }
 
-/** Building apps: check_app, edit_app, app_sql and call_app_api, on the `qa` server of chats whose profile writes artifacts. */
+/** Building apps: check_app, edit_app, app_sql and call_app_api, on the `qa` server of every chat with a profile. */
 export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
   const { artifacts, signal } = ctx
   const tool = toolRegistrar(server)

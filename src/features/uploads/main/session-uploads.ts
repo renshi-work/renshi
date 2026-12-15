@@ -15,6 +15,8 @@ export interface UploadsHost {
   attachables: UploadsLedger
   /** Decodes pictures (Electron's `nativeImage`): an image too large for the agents is scaled down when it is copied. */
   images: ImageCodec
+  /** The session is being created, so its files folder is about to change: resolves once it settled, whichever way. */
+  settled?(): Promise<unknown> | undefined
 }
 
 /**
@@ -46,6 +48,14 @@ const REF_RECORD = 'ref.json'
 export class SessionUploads {
   constructor(private host: UploadsHost) {}
 
+  /** The copies being made now (`copied`). */
+  private copying = new Set<Promise<unknown>>()
+
+  /** Resolves once the copies being made now are in. */
+  async copied(): Promise<void> {
+    await Promise.allSettled(this.copying)
+  }
+
   /** The session's uploads, oldest first (those still in a composer included). */
   list(): Upload[] {
     return this.host.attachables.list().filter(isUpload)
@@ -57,6 +67,13 @@ export class SessionUploads {
    */
   async add(chatId: ChatId, items: UploadItem[]): Promise<string[]> {
     if (!items.length) return []
+    await this.host.settled?.()
+    const adding = this.write(chatId, items)
+    this.copying.add(adding)
+    return adding.finally(() => this.copying.delete(adding))
+  }
+
+  private async write(chatId: ChatId, items: UploadItem[]): Promise<string[]> {
     const ledger = this.host.attachables
     const uploads = await writeUploads(items, { folder: (id, createdAt) => this.host.attachables.folder('upload', id, createdAt), images: this.host.images })
     for (const upload of uploads) {

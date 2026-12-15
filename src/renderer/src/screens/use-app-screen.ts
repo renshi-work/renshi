@@ -7,6 +7,7 @@ import { sessionChannel } from '@/commands/session-channel'
 import { sessionsClient } from '@/lib/clients'
 import { showError } from '@/lib/report'
 import { settingsPage, type SettingsPageId } from '@/settings/page-ids'
+import { unsent } from '@/sessions/unsent'
 import { closeSession, openSession } from '@/store/sessions/store'
 import type { NewSessionState } from './NewSession'
 
@@ -106,11 +107,11 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
     [leaveSession]
   )
   const backToNotifications = screen.kind === 'settings' && !!screen.fromNotifications
-  /** Back to the session settings were opened from, or to Notifications. */
+  /** Back to the session (or the new session page) settings were opened from, or to Notifications. */
   const closeSettings = useCallback(() => {
     if (backToNotifications) return showNotifications()
     const last = lastSessionRef.current
-    if (last && sessions.some((s) => s.id === last)) void open(last)
+    if (last && (sessions.some((s) => s.id === last) || unsent.has(last))) void open(last)
     else showHome()
   }, [backToNotifications, showNotifications, sessions, open, showHome])
 

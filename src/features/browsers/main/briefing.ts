@@ -2,7 +2,7 @@ import { bookmarksOf, PRIVATE_BOOKMARKS } from '../shared'
 import { projectIdentities } from './identities/settings'
 import type { BrowserSettings } from './identities/types'
 
-/** What the briefing's "Browser" section is written from (sessions/briefing.ts places it, for chats whose profile has the browser). */
+/** What the briefing's "Browser" section is written from (sessions/briefing.ts places it, for every chat with a profile). */
 export interface BrowserBriefingInput {
   settings: BrowserSettings
   project: string
@@ -12,14 +12,11 @@ export interface BrowserBriefingInput {
   downloads: string
 }
 
-/** The kinds of browser this chat's agent can open: private, then the project's identities it may use (never: left out). */
+/** The kinds of browser this chat's agent can open: private, then the identities given to the project, with their description. */
 export function agentBrowserKinds(settings: BrowserSettings, project: string): string[] {
-  const identities = projectIdentities(settings, project).filter((i) => i.agentAccess !== 'never')
   return [
     '- private: blank, nothing saved, discarded on close.',
-    ...identities.map(
-      (i) => `- ${i.name}: kept sign-ins${i.agentAccess === 'ask' ? ', the user is asked first' : ''}.${i.description ? ` ${i.description.trim()}` : ''}`
-    )
+    ...projectIdentities(settings, project).map((i) => `- ${i.name}: kept sign-ins.${i.description ? ` ${i.description.trim()}` : ''}`)
   ]
 }
 
@@ -27,9 +24,7 @@ export function agentBrowserKinds(settings: BrowserSettings, project: string): s
 export function bookmarksLines(settings: BrowserSettings, project: string): string {
   const owners = [
     { label: 'private', owner: PRIVATE_BOOKMARKS },
-    ...projectIdentities(settings, project)
-      .filter((i) => i.agentAccess !== 'never')
-      .map((i) => ({ label: i.name, owner: i.identity }))
+    ...projectIdentities(settings, project).map((i) => ({ label: i.name, owner: i.identity }))
   ]
   const groups = owners.flatMap(({ label, owner }) => {
     const bookmarks = bookmarksOf(settings, owner)

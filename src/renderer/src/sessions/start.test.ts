@@ -1,3 +1,4 @@
+import '@/test-window-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
@@ -7,6 +8,9 @@ import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
+import { unsentOf, type Unsent } from './unsent'
+import { NO_PROJECT } from '../../../shared/core/no-project'
+import type { NewSessionRetry } from '@/screens/NewSession'
 import { createSessionStarter, type DraftDoc, type StarterPorts } from './start'
 
 // Today's session start flows, as App.tsx ran them before they moved here (S1, R18–R21): which client call with which
@@ -23,8 +27,11 @@ const P1 = project('/p1')
 const P2 = project('/p2')
 const PLAIN = project('/plain', false)
 
-const meta = (id: string, path = '/p1'): SessionMeta =>
-  ({ id, project: path, activeChat: `${id}-c1`, chats: [{ id: `${id}-c1`, createdAt: 0 }] }) as unknown as SessionMeta
+const meta = (id: string, path = '/p1', title = 'New session'): SessionMeta =>
+  ({ id, title, project: path, activeChat: `${id}-c1`, chats: [{ id: `${id}-c1`, createdAt: 0 }] }) as unknown as SessionMeta
+
+/** The same, its first message not sent yet. */
+const draftMeta = (id: string, path = '/p1') => ({ ...meta(id, path), draft: { separate: true, git: true } })
 
 const ITEM = { title: 'Fix login', key: 'ENG-1', kind: 'issue', source: { app: 'linear' } } as unknown as AppObject
 const ITEM2 = { title: 'Fix logout', key: 'ENG-2', kind: 'issue', source: { app: 'linear' } } as unknown as AppObject
@@ -40,6 +47,10 @@ interface State {
   /** What the start-session picker answers. */
   pick?: Project | AddProjectKind | null
   hasCommits?: boolean
+  /** The sidebar chip's project. */
+  chip?: string | null
+  /** The blank session main's quickStart answers with (default: one named 'blank' in the request's place). */
+  blank?: SessionMeta
 }
 
 /** Fake ports recording each call; clients answer at once unless a test replaces them. */
@@ -52,7 +63,9 @@ function setup(state: State = {}) {
       calls.push([name, ...args])
     }
   const drafts = new Map<ChatId, DraftDoc>()
+  let list: Unsent[] = []
   let created = 0
+  let drafted = 0
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
@@ -67,11 +80,17 @@ function setup(state: State = {}) {
     leaveFor: record('leaveFor'),
     setNewScreen: record('setNewScreen'),
     showHome: record('showHome'),
+    chipProject: () => state.chip ?? null,
+    showAllProjects: record('showAllProjects'),
     showAgentSettings: record('showAgentSettings'),
     placeError: record('placeError'),
     askProject: async (...args) => {
       record('askProject')(...args)
       return state.pick ?? null
+    },
+    pickProject: async (projects) => {
+      record('pickProject')(projects.map((p) => p.path))
+      return (state.pick as Project | undefined) ?? null
     },
     rememberProject: record('rememberProject'),
     addProject: record('addProject'),
@@ -79,6 +98,7 @@ function setup(state: State = {}) {
       get: (id) => drafts.get(id),
       has: (id) => drafts.has(id),
       set: (id, doc) => void drafts.set(id, doc),
+      put: (id, doc) => void drafts.set(id, doc),
       move: (from, to) => {
         record('drafts.move')(from, to)
         const draft = drafts.get(from)
@@ -88,6 +108,18 @@ function setup(state: State = {}) {
       text: (prompt) => ({ text: prompt }),
       parts: (parts, title) => ({ parts: parts.map((p) => ('artifactId' in p ? `[${title(p.artifactId)}]` : p.text)).join('') })
     },
+    unsent: {
+      add: (m) => void (list = [...list.filter((u) => u.id !== m.id), { id: m.id, chatId: m.activeChat, project: m.project, at: list.length + 1 }]),
+      of: (path) => unsentOf(list, path, (id) => drafts.has(id)),
+      written: (id) => drafts.has(`${id}-c1` as ChatId),
+      sending: (id) => !!list.find((u) => u.id === id)?.sending,
+      blank: () => list.filter((u) => !u.sending && !drafts.has(u.chatId)).map((u) => u.id),
+      send: async (...args) => {
+        record('unsent.send')(...args)
+        return true
+      },
+      forget: (id) => void (list = list.filter((u) => u.id !== id))
+    },
     buildAppPrompt: (provider) => `/${provider}:build-app `,
     post: record('post'),
     toastError: record('toastError'),
@@ -95,8 +127,17 @@ function setup(state: State = {}) {
       sessions: {
         quickStart: async (request: CreateSessionOptions) => {
           record('sessions.quickStart')(request)
-          return meta('blank', request.project)
+          return state.blank ?? meta('blank', request.project)
         },
+        draft: async (request: CreateSessionOptions) => {
+          record('sessions.draft')(request)
+          return draftMeta(`draft${++drafted}`, request.project)
+        },
+        moveDraft: async (id: string, path: string) => {
+          record('sessions.moveDraft')(id, path)
+          return draftMeta(id, path)
+        },
+        discardDraft: async (id: string) => record('sessions.discardDraft')(id),
         create: async (request: CreateSessionOptions) => {
           record('sessions.create')(request)
           return meta(`new${++created}`, request.project)
@@ -124,13 +165,18 @@ function setup(state: State = {}) {
         }
       },
       chats: {
-        send: async (chatId: ChatId, parts: unknown, source: unknown) => record('chats.send')(chatId, parts, source),
         activate: async (chatId: ChatId) => record('chats.activate')(chatId)
       }
     } as unknown as StarterPorts['clients']
   }
   const starter = createSessionStarter(ports)
-  return { starter, ports, calls, drafts, state }
+  /** A draft opened before, with `words` in its box. */
+  const unsent = (id: string, path: string, words?: string, more: Partial<Unsent> = {}) => {
+    ports.unsent.add(draftMeta(id, path))
+    list = list.map((u) => (u.id === id ? { ...u, ...more } : u))
+    if (words) drafts.set(`${id}-c1` as ChatId, { text: words })
+  }
+  return { starter, ports, calls, drafts, state, unsent, list: () => list.map((u) => u.id) }
 }
 
 /** What a blank session started in `path` asks main for. */
@@ -153,37 +199,209 @@ const settle = () => vi.runAllTimersAsync()
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-describe('newSessionIn (⌘N, every "New session")', () => {
-  it('opens the blank session of the project given', async () => {
+describe('newSessionIn (a "New session" that names its project)', () => {
+  it('opens the new session page of the project given: no session is created', async () => {
     const { starter, calls } = setup()
     starter.newSessionIn('/p2')
     await settle()
     expect(calls).toEqual([
-      ['projects.hasCommits', '/p2'],
-      ['sessions.quickStart', blankRequest('/p2')],
-      ['open', 'blank']
+      ['sessions.draft', blankRequest('/p2')],
+      ['open', 'draft1']
     ])
   })
 
-  it('else the project of the session on screen, else the most recent one', async () => {
-    const onScreen = setup({ openMeta: meta('s9', '/p2') })
-    onScreen.starter.newSessionIn()
+  it('in No project: its new session page', async () => {
+    const { starter, calls } = setup()
+    starter.newSessionIn(NO_PROJECT)
     await settle()
-    expect(onScreen.calls[1]).toEqual(['sessions.quickStart', blankRequest('/p2')])
-    const recent = setup()
-    recent.starter.newSessionIn()
-    await settle()
-    expect(recent.calls[1]).toEqual(['sessions.quickStart', blankRequest('/p1')])
+    expect(calls).toEqual([
+      ['sessions.draft', blankRequest(NO_PROJECT)],
+      ['open', 'draft1']
+    ])
   })
 
   it('with no agent ready: Settings → Agents; with no project: home', async () => {
     const noAgent = setup({ providers: NONE_READY })
     noAgent.starter.newSessionIn('/p1')
     const noProject = setup({ projects: [] })
-    noProject.starter.newSessionIn()
+    noProject.starter.newSessionIn('/gone')
     await settle()
     expect(noAgent.calls).toEqual([['showAgentSettings']])
     expect(noProject.calls).toEqual([['showHome']])
+  })
+})
+
+describe('newSession (the pencil, ⌘N, the palette)', () => {
+  it('asks among several projects, the one on screen first, then opens the page of the one picked', async () => {
+    const t = setup({ openMeta: meta('s9', '/p2'), pick: P1 })
+    await t.starter.newSession()
+    expect(t.calls).toEqual([
+      ['pickProject', ['/p2', '/p1']],
+      ['sessions.draft', blankRequest('/p1')],
+      ['open', 'draft1']
+    ])
+  })
+
+  it("the sidebar chip's project wins over the one on screen; else the latest is first", async () => {
+    const chip = setup({ openMeta: meta('s9', '/p2') })
+    await chip.starter.newSession({ current: '/p1' })
+    expect(chip.calls).toEqual([['pickProject', ['/p1', '/p2']]])
+    const recent = setup()
+    await recent.starter.newSession()
+    expect(recent.calls).toEqual([['pickProject', ['/p1', '/p2']]])
+  })
+
+  it('dismissed: nothing, whatever was typed in the palette', async () => {
+    const t = setup({ pick: null })
+    await t.starter.newSession({ text: 'Check the cart' })
+    expect(names(t.calls)).toEqual(['pickProject'])
+    expect(t.drafts.size).toBe(0)
+  })
+
+  it('one project: never asked; typed words are in the box', async () => {
+    const t = setup({ projects: [P2] })
+    await t.starter.newSession({ text: 'Check the cart' })
+    expect(t.calls).toEqual([
+      ['sessions.draft', blankRequest('/p2')],
+      ['open', 'draft1']
+    ])
+    expect(t.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Check the cart' })
+  })
+
+  it('the chip on No project: its page, not asked; a No-project session on screen: asked, the latest project first', async () => {
+    const chip = setup({ chip: NO_PROJECT })
+    await chip.starter.newSession({ current: NO_PROJECT, text: 'A timer app' })
+    expect(chip.calls).toEqual([['sessions.draft', blankRequest(NO_PROJECT)], ['open', 'draft1']])
+    expect(chip.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'A timer app' })
+    const onScreen = setup({ openMeta: meta('app', NO_PROJECT) })
+    await onScreen.starter.newSession()
+    expect(onScreen.calls).toEqual([['pickProject', ['/p1', '/p2']]])
+  })
+
+  it('no agent ready: Settings → Agents; no project: home', async () => {
+    const none = setup({ providers: NONE_READY })
+    await none.starter.newSession()
+    expect(none.calls).toEqual([['showAgentSettings']])
+    const empty = setup({ projects: [] })
+    await empty.starter.newSession()
+    expect(empty.calls).toEqual([['showHome']])
+  })
+})
+
+describe('moveDraft (the project under the message box)', () => {
+  it('the message follows to the new project', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    const before = vi.fn()
+    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(before).toHaveBeenCalledOnce()
+    expect(t.calls).toEqual([['sessions.moveDraft', 'here', '/p2']])
+    expect(t.ports.unsent.of('/p2')?.id).toBe('here')
+    expect(t.ports.unsent.of('/p1')).toBeUndefined()
+  })
+
+  it('a message already waits there: that one opens, both keep their words and projects', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    t.unsent('there', '/p2', 'Other')
+    const before = vi.fn()
+    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(before).not.toHaveBeenCalled()
+    expect(t.calls).toEqual([['open', 'there']])
+    expect([t.ports.unsent.of('/p1')?.id, t.ports.unsent.of('/p2')?.id]).toEqual(['here', 'there'])
+    expect([...t.drafts.values()]).toEqual([{ text: 'Hello' }, { text: 'Other' }])
+  })
+
+  it('the same project: nothing; refused: the error dialog, the message where it was', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    await t.starter.moveDraft(draftMeta('here'), P1, () => {})
+    expect(t.calls).toEqual([])
+    t.ports.clients.sessions.moveDraft = async () => {
+      throw new Error('That folder is gone')
+    }
+    await t.starter.moveDraft(draftMeta('here'), P2, () => {})
+    expect(t.calls).toEqual([['placeError', 'That folder is gone']])
+    expect(t.ports.unsent.of('/p1')?.id).toBe('here')
+  })
+})
+
+describe('openDraft (the new session page)', () => {
+  it('a project that holds an unsent message opens it, the failed one first; another project gets its own page', async () => {
+    const t = setup()
+    t.unsent('kept', '/p1', 'Half a message')
+    await t.starter.openDraft(P1)
+    expect(t.calls).toEqual([['open', 'kept']])
+    t.unsent('newer', '/p1', 'Typed later')
+    t.unsent('failed', '/p1', 'Could not be sent', { at: 0, failed: 9 })
+    await t.starter.openDraft(P1)
+    expect(t.calls.at(-1)).toEqual(['open', 'failed'])
+    await t.starter.openDraft(P2)
+    expect(t.calls.slice(-2)).toEqual([['sessions.draft', blankRequest('/p2')], ['open', 'draft1']])
+    expect(t.drafts.size).toBe(3)
+  })
+
+  it('one being created is not a message to come back to', async () => {
+    const t = setup()
+    t.unsent('sent', '/p1', 'Next message', { sending: true })
+    await t.starter.openDraft(P1)
+    expect(names(t.calls)).toEqual(['sessions.draft', 'open'])
+  })
+
+  it('on screen already: only the caret comes back; its project empty elsewhere starts over', async () => {
+    const t = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    t.unsent('here', '/p1')
+    await t.starter.openDraft(P1)
+    expect(t.calls).toEqual([['post', 'here', { kind: 'show-chat', chatId: 'here-c1' }]])
+    const left = setup({ onSessionScreen: false, openMeta: draftMeta('here') })
+    left.unsent('here', '/p1')
+    await left.starter.openDraft(P1)
+    expect(left.calls).toEqual([
+      ['sessions.draft', blankRequest('/p1')],
+      ['open', 'draft1'],
+      ['sessions.discardDraft', 'here']
+    ])
+    expect(left.list()).toEqual(['draft1'])
+  })
+
+  it('a message goes in the empty page on screen, never over words already written', async () => {
+    const empty = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    empty.unsent('here', '/p1')
+    expect(await empty.starter.openDraft(P1, { prompt: 'Hello' })).toBe('here')
+    expect(empty.drafts.get('here-c1' as ChatId)).toEqual({ text: 'Hello' })
+    expect(names(empty.calls)).not.toContain('sessions.draft')
+    const written = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    written.unsent('here', '/p1', 'Mine')
+    expect(await written.starter.openDraft(P1, { prompt: 'Hello' })).toBe('draft1')
+    expect(written.drafts.get('here-c1' as ChatId)).toEqual({ text: 'Mine' })
+    expect(written.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Hello' })
+    expect(names(written.calls)).not.toContain('sessions.discardDraft')
+  })
+
+  it('a page that cannot open: the error screen, its message kept for Try again', async () => {
+    const t = setup()
+    const draft = t.ports.clients.sessions.draft
+    t.ports.clients.sessions.draft = async () => {
+      throw new Error('That folder is gone')
+    }
+    const message = { prompt: 'Hello' }
+    expect(await t.starter.openDraft(P1, message)).toBeUndefined()
+    expect(t.calls.at(-1)).toEqual(['leaveFor', { state: 'error', project: P1, error: 'That folder is gone', retry: { kind: 'draft', message } }])
+    t.ports.clients.sessions.draft = draft
+    await t.starter.retry(P1, { kind: 'draft', message })
+    expect(t.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Hello' })
+  })
+
+  it('a navigation in between: not opened, its message kept', async () => {
+    const t = setup()
+    const draft = t.ports.clients.sessions.draft
+    t.ports.clients.sessions.draft = async (request) => {
+      t.starter.cancel()
+      return draft(request)
+    }
+    await t.starter.openDraft(P1, { prompt: 'Hello' })
+    expect(names(t.calls)).toEqual(['sessions.draft'])
+    expect(t.ports.unsent.of('/p1')?.id).toBe('draft1')
   })
 })
 
@@ -265,34 +483,6 @@ describe('quickStart', () => {
     drafts.set('blank-c1' as ChatId, { text: 'Something else' })
     await starter.quickStart(P1)
     expect(names(calls)).not.toContain('sessions.create')
-  })
-
-  it('app items: their pills first, then the app\'s words, in the draft', async () => {
-    const { starter, calls, drafts } = setup()
-    drafts.set('blank-c1' as ChatId, { text: 'Something else' })
-    await starter.quickStart(P1, { appItems: [ITEM, ITEM2], prompt: 'Look at these' })
-    expect(names(calls)).not.toContain('sessions.create')
-    expect(calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([
-      ['apps.attachItem', 'blank-c1', 'ENG-1', true],
-      ['apps.attachItem', 'blank-c1', 'ENG-2', true]
-    ])
-    // A draft already there is kept.
-    expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Something else' })
-    const fresh = setup()
-    await fresh.starter.quickStart(P1, { appItems: [ITEM, ITEM2], prompt: 'Look at these' })
-    expect(fresh.drafts.get('blank-c1' as ChatId)).toEqual({ parts: '[ENG-1 Fix login] [ENG-2 Fix logout] Look at these' })
-  })
-
-  it('app items with send: sent at once (pills only with no words), nothing drafted', async () => {
-    const { starter, calls, drafts } = setup()
-    await starter.quickStart(P1, { appItems: [ITEM], prompt: 'Fix it', send: true })
-    await settle()
-    expect(calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_start'])
-    expect(drafts.size).toBe(0)
-    const bare = setup()
-    await bare.starter.quickStart(P1, { appItems: [ITEM], prompt: '', send: true })
-    await settle()
-    expect(bare.calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }], 'app_start'])
   })
 
   it('the agent not ready: the error screen with Try again', async () => {
@@ -391,11 +581,11 @@ describe('retry (Try again on the error screen)', () => {
 })
 
 describe('enterProject (a project added, its setup skipped)', () => {
-  it('its blank session; with no agent ready, home', async () => {
+  it('its new session page; with no agent ready, home', async () => {
     const { starter, calls } = setup()
     starter.enterProject(P2)
     await settle()
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
     const none = setup({ providers: NONE_READY })
     none.starter.enterProject(P2)
     expect(none.calls).toEqual([['showHome']])
@@ -449,9 +639,9 @@ describe('startFromApp (an app\'s startSession)', () => {
 
   it('the project the app chose is not asked', async () => {
     const { starter, calls } = setup()
-    expect(await starter.startFromApp([ITEM], { project: '/p2', prompt: ' Fix it ' })).toBe('blank')
+    expect(await starter.startFromApp([ITEM], { project: '/p2', prompt: ' Fix it ' })).toBe('draft1')
     expect(names(calls)).not.toContain('askProject')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
     expect(calls.filter((c) => c[0] === 'apps.attachItem')).toHaveLength(1)
   })
 
@@ -459,7 +649,7 @@ describe('startFromApp (an app\'s startSession)', () => {
     const { starter, calls } = setup({ projects: [P2] })
     await starter.startFromApp([ITEM])
     expect(names(calls)).not.toContain('askProject')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
   })
 
   it('asked, the session on screen\'s project passed; the pick remembered', async () => {
@@ -467,7 +657,7 @@ describe('startFromApp (an app\'s startSession)', () => {
     await starter.startFromApp([ITEM])
     expect(calls[0]).toEqual(['askProject', [ITEM], '/p1'])
     expect(calls[1]).toEqual(['rememberProject', [ITEM], '/p2'])
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
   })
 
   it('off the session screen no current project is passed', async () => {
@@ -488,8 +678,8 @@ describe('startFromApp (an app\'s startSession)', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(calls.at(-1)).toEqual(['addProject', 'folder'])
     expect(starter.projectAdded(PLAIN)).toBe(true)
-    expect(await started).toBe('blank')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/plain')])
+    expect(await started).toBe('draft1')
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/plain')])
     // Nobody waits any more: the next project added is App's (Set up ‹project›).
     expect(starter.projectAdded(P1)).toBe(false)
     const none = setup({ pick: 'clone' })
@@ -500,41 +690,125 @@ describe('startFromApp (an app\'s startSession)', () => {
     expect(names(none.calls)).toEqual(['askProject', 'addProject'])
   })
 
-  it('no items: the words drafted, or the session created with them sent', async () => {
-    const drafted = setup({ projects: [P1] })
-    expect(await drafted.starter.startFromApp([], { prompt: 'Triage' })).toBe('blank')
-    expect(drafted.drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Triage' })
-    const sent = setup({ projects: [P1] })
-    expect(await sent.starter.startFromApp([], { prompt: 'Triage', send: true })).toBe('new1')
-    expect(sent.calls).toContainEqual(['sessions.create', { ...blankRequest('/p1'), prompt: 'Triage' }])
-    expect(sent.calls.at(-1)).toEqual(['open', 'new1'])
+  it('items: their pills first, then the app\'s words, in the box; the app is told at Send only', async () => {
+    const { starter, calls, drafts } = setup({ projects: [P1] })
+    await starter.startFromApp([ITEM, ITEM2], { prompt: 'Look at these' })
+    expect(calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([
+      ['apps.attachItem', 'draft1-c1', 'ENG-1'],
+      ['apps.attachItem', 'draft1-c1', 'ENG-2']
+    ])
+    expect(drafts.get('draft1-c1' as ChatId)).toEqual({ parts: '[ENG-1 Fix login] [ENG-2 Fix logout] Look at these' })
+  })
+
+  it('with send: the page opens on the message sent (pills only with no words), nothing in the box', async () => {
+    const { starter, calls, drafts } = setup({ projects: [P1] })
+    const page = { id: 'draft1', chatId: 'draft1-c1', name: 'p1' }
+    expect(await starter.startFromApp([ITEM], { prompt: 'Fix it', send: true })).toBe('draft1')
+    expect(calls.slice(-2)).toEqual([
+      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_start'],
+      ['open', 'draft1']
+    ])
+    expect(drafts.size).toBe(0)
+    const bare = setup({ projects: [P1] })
+    await bare.starter.startFromApp([ITEM], { send: true })
+    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }], 'app_start'])
+    const words = setup({ projects: [P1] })
+    await words.starter.startFromApp([], { prompt: 'Triage', send: true })
+    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }], 'app_start'])
+    expect(names(words.calls)).not.toContain('sessions.create')
+  })
+
+  it('no items: the words in the box; nothing given, the page alone', async () => {
+    const words = setup({ projects: [P1] })
+    expect(await words.starter.startFromApp([], { prompt: 'Triage' })).toBe('draft1')
+    expect(words.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Triage' })
+    const bare = setup({ projects: [P1] })
+    await bare.starter.startFromApp([], { send: true })
+    expect(names(bare.calls)).toEqual(['sessions.draft', 'open'])
+    expect(bare.drafts.size).toBe(0)
   })
 })
 
 describe('buildApp ("Create app")', () => {
-  it('the latest project\'s blank session, its draft calling build-app', async () => {
-    const { starter, drafts } = setup()
+  it('No project\'s new session page on the default profile, its message calling build-app; nothing created', async () => {
+    const { starter, drafts, calls } = setup({ sessions: [{ ...meta('old', NO_PROJECT), chats: [{ id: 'old-c1', createdAt: 5, profile: 'builtin:general' }] } as unknown as SessionMeta] })
     starter.buildApp()
     await settle()
-    expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
+    expect(calls).toEqual([
+      ['sessions.draft', blankRequest(NO_PROJECT)],
+      ['open', 'draft1']
+    ])
+    expect(drafts.get('draft1-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
   })
 
-  it('no agent ready: Settings → Agents; no project: home', () => {
+  it('works with no project added', async () => {
+    const { starter, calls } = setup({ projects: [] })
+    starter.buildApp()
+    await settle()
+    expect(calls[0]).toEqual(['sessions.draft', blankRequest(NO_PROJECT)])
+  })
+
+  it('opens the one already started again, as it is', async () => {
+    const t = setup({ sessions: [meta('app', NO_PROJECT)] })
+    t.unsent('started', NO_PROJECT, '/codex:build-app a timer')
+    t.starter.buildApp()
+    await settle()
+    expect(t.calls).toEqual([['open', 'started']])
+    expect(t.drafts.get('started-c1' as ChatId)).toEqual({ text: '/codex:build-app a timer' })
+  })
+
+  it('another message waiting there gets no words of it; with no other way back to it, it opens instead', async () => {
+    const reachable = setup({ sessions: [meta('app', NO_PROJECT)] })
+    reachable.unsent('other', NO_PROJECT, 'Something else')
+    reachable.starter.buildApp()
+    await settle()
+    expect(reachable.calls).toEqual([['sessions.draft', blankRequest(NO_PROJECT)], ['open', 'draft1']])
+    expect(reachable.drafts.get('other-c1' as ChatId)).toEqual({ text: 'Something else' })
+    const only = setup()
+    only.unsent('other', NO_PROJECT, 'Something else')
+    only.starter.buildApp()
+    await settle()
+    expect(only.calls).toEqual([['open', 'other']])
+  })
+
+  it('the chip on a project goes back to All projects; on No project or All projects it stays', async () => {
+    for (const [chip, reset] of [['/p1', true], [NO_PROJECT, false], [null, false]] as const) {
+      const { starter, calls } = setup({ chip })
+      starter.buildApp()
+      await settle()
+      expect(names(calls).includes('showAllProjects'), String(chip)).toBe(reset)
+    }
+  })
+
+  it('a failed start: the error screen with no project, and Try again starts in No project again', async () => {
+    const { starter, ports, calls } = setup()
+    ports.clients.sessions.draft = async () => {
+      throw new Error('~/renshi/no-project is inside a git repository.')
+    }
+    starter.buildApp()
+    await settle()
+    const error = calls.find((c) => c[0] === 'leaveFor')![1] as { project?: Project; retry: NewSessionRetry }
+    expect(error).toMatchObject({ state: 'error', error: '~/renshi/no-project is inside a git repository.' })
+    expect(error.project).toBeUndefined()
+    const retried = setup()
+    await retried.starter.retry(error.project, error.retry)
+    expect(retried.calls[0]).toEqual(['sessions.draft', blankRequest(NO_PROJECT)])
+  })
+
+  it('no agent ready: Settings → Agents', () => {
     const none = setup({ providers: NONE_READY })
     none.starter.buildApp()
-    const empty = setup({ projects: [] })
-    empty.starter.buildApp()
     expect(none.calls).toEqual([['showAgentSettings']])
-    expect(empty.calls).toEqual([['showHome']])
   })
 })
 
 describe('editApp ("Edit with the agent")', () => {
   const installation = { id: 'i1', name: 'Linear' } as Parameters<ReturnType<typeof setup>['starter']['editApp']>[0]
 
-  it('a session with the app as a folder artifact, renamed, opened, then the artifact posted to it', async () => {
-    const { starter, calls, drafts } = setup()
+  it('a session in No project with the app as a folder artifact, renamed, opened, then the artifact posted to it', async () => {
+    const { starter, calls, drafts } = setup({ chip: '/p2' })
     await starter.editApp(installation)
+    expect(calls.slice(0, 2)).toEqual([['showAllProjects'], ['sessions.quickStart', blankRequest(NO_PROJECT)]])
     expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Change the app "Linear": ' })
     expect(calls.slice(-4)).toEqual([
       ['apps.edit', 'i1', 'blank'],
@@ -553,13 +827,13 @@ describe('editApp ("Edit with the agent")', () => {
     expect(calls.at(-1)).toEqual(['toastError', 'Could not open Linear to edit it', 'Gone'])
   })
 
-  it('no agent ready, no project, or no session: nothing more', async () => {
+  it('no agent ready, or no session: nothing more; no project added is fine', async () => {
     const none = setup({ providers: NONE_READY })
     await none.starter.editApp(installation)
     expect(none.calls).toEqual([['showAgentSettings']])
     const empty = setup({ projects: [] })
     await empty.starter.editApp(installation)
-    expect(empty.calls).toEqual([['showHome']])
+    expect(names(empty.calls)).toEqual(['sessions.quickStart', 'open', 'apps.edit', 'sessions.rename', 'open', 'post'])
     const failed = setup()
     failed.ports.clients.sessions.quickStart = async () => {
       throw new Error('No disk')
@@ -573,20 +847,24 @@ describe('attachObject (Attach to chat)', () => {
   const s1 = meta('s1')
   const s2 = { ...meta('s2'), chats: [{ id: 's2-c1' }, { id: 's2-c2' }] } as unknown as SessionMeta
 
-  it('into the chat given: its session opens and the chat is activated', async () => {
+  it('into the chat given: its session opens, the chat is activated, its composer takes the caret', async () => {
     const { starter, calls } = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
     await starter.attachObject(ITEM, 's2-c2' as ChatId)
     expect(calls).toEqual([
       ['apps.attachItem', 's2-c2', 'ENG-1'],
       ['open', 's2'],
-      ['chats.activate', 's2-c2']
+      ['chats.activate', 's2-c2'],
+      ['post', 's2', { kind: 'focus-chat', chat: 's2-c2' }]
     ])
   })
 
   it('else into the chat on screen; no chat: nothing', async () => {
     const onScreen = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
     await onScreen.starter.attachObject(ITEM)
-    expect(onScreen.calls).toEqual([['apps.attachItem', 's1-c1', 'ENG-1']])
+    expect(onScreen.calls).toEqual([
+      ['apps.attachItem', 's1-c1', 'ENG-1'],
+      ['post', 's1', { kind: 'focus-chat', chat: 's1-c1' }]
+    ])
     const off = setup({ sessions: [s1, s2], activeId: null, onSessionScreen: false, openMeta: s1 })
     await off.starter.attachObject(ITEM)
     expect(off.calls).toEqual([])

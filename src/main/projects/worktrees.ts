@@ -1,19 +1,24 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync, rmdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../../shared/core/projects'
 import type { Worktree } from '../../shared/core/sessions'
 import {
   addWorktree,
   branchExists,
+  createBranch,
   deleteBranch,
   fetchBase,
+  git,
   githubUser,
   removeWorktree,
   renameBranch,
   slugify,
-  worktreeBase
+  worktreeAt,
+  worktreeBase,
+  worktreeDirty
 } from '../platform/git'
 import { groupSpawn, killGroup, shellScript } from '../platform'
+import { errorMessage } from '../../shared/core/errors'
 import { workspacesDir } from './projects'
 import { agentEnv, getSettings } from '../settings'
 
@@ -34,41 +39,151 @@ async function branchPrefix(): Promise<string> {
   return clean ? `${clean}/` : ''
 }
 
-/** `${prefix}${slug}`, numbered when the name is taken. */
-async function freeBranch(root: string, slug: string): Promise<string> {
+/** The branches (by repository) of the worktrees being made: taken, though they do not exist yet. */
+const planned = new Set<string>()
+
+/** `${prefix}${slug}`, numbered when the name is taken; `reserve` keeps it in `planned` (removed by the caller). */
+async function freeBranch(root: string, slug: string, reserve = false): Promise<string> {
   const prefix = await branchPrefix()
   for (let n = 1; ; n++) {
     const name = `${prefix}${n === 1 ? slug : `${slug}-${n}`}`
-    if (!(await branchExists(root, name))) return name
+    const key = `${root}\n${name}`
+    // Asked again after the wait: another session may have taken it meanwhile.
+    if (planned.has(key) || (await branchExists(root, name)) || planned.has(key)) continue
+    if (reserve) planned.add(key)
+    return name
   }
 }
 
-function freeFolder(parent: string): string {
+/** Makes an empty folder in `parent` under a free name: making it is what tells it is ours, whatever else writes there. */
+function claimFolder(parent: string): string {
+  mkdirSync(parent, { recursive: true })
   const shuffled = [...PLACES].sort(() => Math.random() - 0.5)
   for (let n = 1; ; n++) {
     for (const place of shuffled) {
       const name = n === 1 ? place : `${place}-${n}`
-      if (!existsSync(join(parent, name))) return name
+      try {
+        mkdirSync(join(parent, name))
+        return name
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      }
     }
   }
 }
 
-/** Creates the worktree a new session works in: its own folder and branch, off its environment's branch. */
+/** How long a new session waits for the remote; the fetch itself goes on behind (`fetchBase`). */
+export const REMOTE_WAIT_MS = 5_000
+/** A base fetched this recently is not fetched again. */
+const FRESH_MS = 60_000
+
+/** Each base's last fetch, by repository and base: running, or ended at `doneAt`. */
+const fetches = new Map<string, { done: Promise<boolean>; doneAt?: number }>()
+
+/**
+ * Brings a base branch up to date ahead of a new session (it creates nothing): the fetch running for it, or the one
+ * that ended less than a minute ago, else a new one. Resolves to whether the remote answered; a failure is tried again.
+ */
+export function prepareBase(root: string, base: string): Promise<boolean> {
+  const key = `${root}\n${base}`
+  const last = fetches.get(key)
+  if (last && (last.doneAt === undefined || Date.now() - last.doneAt < FRESH_MS)) return last.done
+  const fetch: { done: Promise<boolean>; doneAt?: number } = {
+    done: fetchBase(root, base).then((answered) => {
+      if (answered) fetch.doneAt = Date.now()
+      else if (fetches.get(key) === fetch) fetches.delete(key)
+      return answered
+    })
+  }
+  fetches.set(key, fetch)
+  return fetch.done
+}
+
+/** The worktree `createWorktree` is about to make: `cwd` is there already, empty and its own. */
+export interface PlannedWorktree {
+  branch: string
+  base: string
+  cwd: string
+}
+
+/** What `createWorktree` made, and the commit it starts from. */
+export interface CreatedWorktree {
+  cwd: string
+  worktree: Worktree
+  start: { sha: string; subject: string }
+  /** False: the remote failed or did not answer in time, so this is the last commit fetched. */
+  remoteAnswered: boolean
+}
+
+/**
+ * Creates the worktree a new session works in: its own folder and branch, off its environment's branch. `onBranch` hears
+ * the branch and folder before the remote is waited for (`waitMs` at most). A failure removes what was made here and
+ * nothing else: the folder is claimed empty first, and the branch is made by itself, which fails when there is one.
+ */
 export async function createWorktree(
   project: Project,
   title: string | undefined,
-  baseBranch: string | undefined
-): Promise<{ cwd: string; worktree: Worktree }> {
+  baseBranch: string | undefined,
+  { onBranch, waitMs = REMOTE_WAIT_MS }: { onBranch?: (planned: PlannedWorktree) => void; waitMs?: number } = {}
+): Promise<CreatedWorktree> {
   const base = await worktreeBase(project.path, baseBranch)
-  await fetchBase(project.path, base)
+  const fetched = prepareBase(project.path, base)
   const parent = join(workspacesDir(), project.name)
-  mkdirSync(parent, { recursive: true })
-  const folder = freeFolder(parent)
-  const named = slugify(title ?? '')
-  const branch = await freeBranch(project.path, named || folder)
+  const folder = claimFolder(parent)
   const cwd = join(parent, folder)
-  await addWorktree(project.path, cwd, branch, base)
-  return { cwd, worktree: { branch, base, autoNamed: !named } }
+  const named = slugify(title ?? '')
+  let branch = ''
+  let branchMade = false
+  try {
+    branch = await freeBranch(project.path, named || folder, true)
+    onBranch?.({ branch, base, cwd })
+    let timer: NodeJS.Timeout | undefined
+    const remoteAnswered = await Promise.race([fetched, new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), waitMs)))])
+    clearTimeout(timer)
+    await createBranch(project.path, branch, base)
+    branchMade = true
+    await addWorktree(project.path, cwd, branch)
+    const [sha, ...subject] = (await git(cwd, ['log', '-1', '--format=%h %s'])).split(' ')
+    return { cwd, worktree: { branch, base, autoNamed: !named }, start: { sha, subject: subject.join(' ') }, remoteAnswered }
+  } catch (err) {
+    await undoWorktree(project.path, { cwd, branch, base }).catch((e: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(e)))
+    if (branchMade) await deleteUntouched(project.path, branch, base)
+    throw err
+  } finally {
+    planned.delete(`${project.path}\n${branch}`)
+  }
+}
+
+/**
+ * Removes a worktree whose session never came to be, and its branch whatever the settings say. Only that worktree, on
+ * that branch: anything else found there is somebody's and stays, but the empty folder claimed for it. `keepChanges`: a
+ * finished copy holding changes stays too (it was left alone since, so they may be the user's).
+ */
+export async function undoWorktree(root: string, { cwd, branch, base }: PlannedWorktree, { keepChanges = false } = {}): Promise<void> {
+  const found = await worktreeAt(root, cwd)
+  if (found?.branch !== branch) {
+    try {
+      rmdirSync(cwd)
+    } catch {
+      // Gone, or not empty: not ours.
+    }
+    return
+  }
+  if (keepChanges && !found.unfinished && (await worktreeDirty(cwd))) return
+  // Twice: git locks the worktree it is making, and an interrupted one stays locked.
+  await git(root, ['worktree', 'remove', '--force', '--force', cwd], 60_000).catch(() => {})
+  rmSync(cwd, { recursive: true, force: true })
+  await git(root, ['worktree', 'prune']).catch(() => {})
+  await deleteUntouched(root, branch, base)
+}
+
+/** Deletes a branch made for a copy that is gone; one holding commits its base does not have is somebody's, and stays. */
+async function deleteUntouched(root: string, branch: string, base: string): Promise<void> {
+  const untouched = await git(root, ['merge-base', '--is-ancestor', branch, base]).then(
+    () => true,
+    () => false
+  )
+  if (untouched) await deleteBranch(root, branch)
 }
 
 /** Gives a generated branch the session's title once there is one. Returns the new name, or null when unchanged. */

@@ -21,10 +21,11 @@ function throwawayData(name, settings = {}) {
   return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
-/** The built app (pnpm build first) on that data folder. */
+/** The built app (pnpm build first) on that data folder; No-project sessions' folders inside it, never in the real home. */
 function launchApp(data, env = process.env) {
   if (!fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) throw new Error('No build in out/: run pnpm build first.')
-  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env })
+  const noProject = env.RENSHI_NO_PROJECT_DIR || path.join(data, 'no-project')
+  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env: { ...env, RENSHI_NO_PROJECT_DIR: noProject } })
 }
 
 /**
@@ -77,8 +78,9 @@ async function menu(app, label, top) {
 const AGENT_BINARIES = { claude: 'claude', codex: 'codex', copilot: 'copilot', deepseek: 'dsh' }
 
 /**
- * Fake agent CLIs in `dir/bin` (scripts/fake-agent.cjs behind each name): `bin` goes first on the PATH, `executables`
- * into settings.json (Settings → executables wins over the login shell's PATH and the usual install folders).
+ * Fake agent CLIs in the data folder's `bin` (scripts/fake-agent.cjs behind each name), so a message never reaches a real
+ * agent: written into its settings.json (Settings → executables wins over the login shell's PATH and the usual install
+ * folders). Returns the environment to launch the app with, `bin` first on its PATH.
  */
 function fakeAgents(dir) {
   const bin = path.join(dir, 'bin')
@@ -94,7 +96,9 @@ function fakeAgents(dir) {
     )
     executables[id] = file
   }
-  return { bin, executables }
+  const settingsFile = path.join(dir, 'settings.json')
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), executables }))
+  return { ...process.env, PATH: bin + path.delimiter + process.env.PATH }
 }
 
 /**

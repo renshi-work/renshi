@@ -1,4 +1,5 @@
 import { isTextField } from '@/chat/composer/ask-keys'
+import { IS_MAC } from '../../../shared/core/platform'
 import type { FramePort } from './port'
 
 const MODIFIERS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
@@ -25,6 +26,15 @@ export function relayKeys(win: Window, port: FramePort, overlayOpen: () => boole
     const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
     if (prevented) event.preventDefault()
     win.document.body.dispatchEvent(event)
+  })
+  // Edit › Undo / Redo: the menu's keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y) for the page's handlers, else the field's own undo.
+  port.on('history', ({ action }) => {
+    const redo = action === 'redo'
+    const key = redo && !IS_MAC ? 'y' : 'z'
+    const init = { key, code: `Key${key.toUpperCase()}`, metaKey: IS_MAC, ctrlKey: !IS_MAC, shiftKey: redo && IS_MAC }
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+    ;(win.document.activeElement ?? win.document.body).dispatchEvent(event)
+    if (!event.defaultPrevented) port.tell('history', { action })
   })
 }
 

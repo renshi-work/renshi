@@ -19,7 +19,7 @@ import { SessionCard } from '@/sidebar/SessionCard'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SidebarFooterBar } from '@/sidebar/SidebarFooterBar'
 import { SidebarViewsRow } from '@/sidebar/SidebarViewsRow'
-import { matchesQuery, projectName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
+import { matchesQuery, placeName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -72,6 +72,7 @@ export function AppSidebar({
   projects,
   providers,
   activeId,
+  drafting,
   notifications,
   onNotifications,
   appView,
@@ -95,6 +96,8 @@ export function AppSidebar({
   projects: Project[]
   providers: ProviderStatus[]
   activeId: string | null
+  /** The new session page is showing: its button is lit. */
+  drafting: boolean
   /** The Notifications screen is showing. */
   notifications: boolean
   onNotifications: () => void
@@ -111,8 +114,7 @@ export function AppSidebar({
   /** Sessions whose folder is being removed. */
   deleting: ReadonlySet<string>
   onOpen: (session: SessionMeta) => void
-  /** `project` is a Project.path. */
-  onNew: (project?: string) => void
+  onNew: () => void
   onSettings: (page?: SettingsPageId) => void
   /** Opens the command palette. */
   onPalette: () => void
@@ -233,7 +235,7 @@ export function AppSidebar({
     </SidebarMenu>
   )
   const inScope = list.length + working.length + settled.length
-  const chosenName = project ? (projects.find((p) => p.path === project)?.name ?? projectName(project)) : undefined
+  const chosenName = project ? placeName(project, projects) : undefined
 
   return (
     <Sidebar className={className}>
@@ -296,7 +298,8 @@ export function AppSidebar({
             size="icon-sm"
             title="New session"
             aria-label="New session"
-            onClick={() => onNew(project ?? undefined)}
+            aria-current={drafting ? 'page' : undefined}
+            onClick={onNew}
           >
             <SquarePenIcon />
           </Button>
@@ -332,7 +335,7 @@ export function AppSidebar({
                   />
                 )}
               </>
-            ) : projects.length === 0 ? (
+            ) : projects.length === 0 && sessions.length === 0 ? (
               <ListEmpty icon={<FolderPlusIcon />} title="No project yet" description="Add a project folder to start testing it with an agent.">
                 <AddProjectMenu onAdd={onAddProject}>
                   <Button variant="outline" size="sm">
@@ -347,7 +350,7 @@ export function AppSidebar({
                 title={project ? 'No session in this project' : 'No session yet'}
                 description={`Start one to test ${chosenName ?? 'a project'} with an agent.`}
               >
-                <Button variant="outline" size="sm" onClick={() => onNew(project ?? undefined)}>
+                <Button variant="outline" size="sm" onClick={onNew}>
                   <SquarePenIcon data-icon="inline-start" />
                   New session
                 </Button>

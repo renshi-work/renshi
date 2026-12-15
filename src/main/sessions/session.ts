@@ -17,7 +17,7 @@ import {
   chatUnsentBranch,
   MAX_OPEN_CHATS,
   neighbourChat,
-  NEW_SESSION_TITLE,
+  isPlaceholderTitle,
   needsYou,
   nextSlot,
   openChats,
@@ -57,7 +57,7 @@ import { NotesSlice, notesFiles } from '../../features/notes/main'
 import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
 import { reportError, track } from '../telemetry'
-import { removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
@@ -259,7 +259,8 @@ export class Session {
     })
     this.uploads = new SessionUploads({
       attachables: this.attachables.view('upload', 'upload-ref'),
-      images: electronImages
+      images: electronImages,
+      settled: () => this.placing?.catch(() => {})
     })
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
@@ -322,16 +323,19 @@ export class Session {
   private setupAbort = new AbortController()
   /** Stops the title Claude is still writing when the session goes away. */
   private titleAbort = new AbortController()
-  /** `SessionManager.reconfigure` is making it again elsewhere: no message may start it meanwhile. */
+  /** `SessionManager.reconfigure` is making it again elsewhere, or a draft is being created: no message may start it meanwhile. */
   placeChanging = false
+  /** A draft's session being made (`SessionDrafts.place`): what is attached meanwhile waits for its folder. */
+  placing?: Promise<void>
 
-  /** Nothing happened in it yet (`sessionBlank`), notes included: ⌘N reopens it, a launch deletes it. */
+  /** Nothing happened in it yet (`sessionBlank`), notes included: `quickStart` reopens it, a launch deletes it. */
   blank(): boolean {
     return sessionBlank(this.data) && !this.slices.some((s) => s.blocksBlank?.())
   }
 
-  /** Its own files inside the folder it works in: artifacts, captures, downloads, test batches. */
+  /** Its own files inside the folder it works in: artifacts, captures, downloads, test batches. A draft's are staged outside it. */
   get filesDir(): string {
+    if (this.meta.draft) return draftFilesDir(this.meta.id)
     this.settleFilesFolder()
     return filesDir(this.meta)
   }
@@ -356,9 +360,14 @@ export class Session {
     return chat
   }
 
-  /** Saves the session's file (meta, chats' meta, findings, artifacts) without telling the renderer. */
+  /** Saves the session's file (meta, chats' meta, findings, artifacts) without telling the renderer. A draft has none. */
   save() {
-    saveSession(this.data)
+    if (!this.meta.draft) saveSession(this.data)
+  }
+
+  /** Saves a chat's transcript and attachments. A draft's are in memory only. */
+  saveChat(chatId: ChatId, chat: StoredChat) {
+    if (!this.meta.draft) saveChat(this.meta.id, chatId, chat)
   }
 
   touch() {
@@ -462,12 +471,12 @@ export class Session {
   // ---- first message -------------------------------------------------------
 
   /**
-   * A session still called "New session" is named after its first message at once (its words, cut), then a 3–4 word
+   * A session still called "New session" (or "New app") is named after its first message at once (its words, cut), then a 3–4 word
    * title from the agent of the chat that sent it (`provider`, else another usable one) replaces that name when it
    * comes, unless the session was renamed meanwhile.
    */
   adoptTitle(text: string, provider: ProviderId) {
-    if (this.meta.title !== NEW_SESSION_TITLE) return
+    if (!isPlaceholderTitle(this.meta.title)) return
     const words = text.replace(/\s+/g, ' ').trim()
     if (!words) return
     const fallback = words.slice(0, 48)
@@ -845,7 +854,7 @@ export class Session {
     this.meta.appItems = items
     this.save()
     if (itemsChanged) this.manager.events.sessions.meta({ meta: this.meta })
-    for (const [id, chat] of Object.entries(this.data.chats) as [ChatId, StoredChat][]) saveChat(this.meta.id, id, chat)
+    for (const [id, chat] of Object.entries(this.data.chats) as [ChatId, StoredChat][]) this.saveChat(id, chat)
     const attached: Record<ChatId, string[]> = {}
     for (const [id, chat] of this.chats) attached[id] = chat.attached
     this.manager.events.attachables.changed({ sessionId: this.meta.id, artifacts: this.attachables.list, attached })

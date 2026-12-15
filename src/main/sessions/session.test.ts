@@ -724,6 +724,13 @@ describe('the title', () => {
     expect(meta.title).toBe('Check the cart totals')
   })
 
+  it('replaces "New app" (a blank No-project session) the same way', () => {
+    const { session, meta } = open()
+    meta.title = 'New app'
+    session.adoptTitle('A habit tracker', 'claude')
+    expect(meta.title).toBe('A habit tracker')
+  })
+
   it('is asked only for a session still called "New session"', () => {
     const { session, meta } = open()
     meta.title = 'Cart'

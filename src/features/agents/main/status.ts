@@ -1,7 +1,4 @@
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type { ProviderId } from '../../../shared/core/agents'
 import {
   adoptUserPath,
@@ -20,6 +17,7 @@ import {
 } from '../../../main/platform'
 import { errorMessage } from '../../../shared/core/errors'
 import { activeConnection, connectionDef, outdatedTitle, type ProviderStatus } from '../shared'
+import { codexAccount } from './codex-workspaces/account'
 import { connectionProblem, savedSecrets } from './connections'
 import { copilotClient, copilotMismatch, stopCopilotClient } from './copilot-cli'
 import { acpOutdated, nodeNeeded, type AcpAgent } from './acp-agents'
@@ -156,34 +154,6 @@ function claudeStatus(): Promise<ProviderStatus> {
       return { detail: 'Installed', facts: version ? [{ label: 'Version', value: version }] : undefined }
     }
   })
-}
-
-/** The account `codex login` saved: auth.json in CODEX_HOME, its ChatGPT id token carrying email and plan. */
-export function codexAccount(): { auth?: string; email?: string; plan?: string } {
-  try {
-    const home = process.env.CODEX_HOME || join(homedir(), '.codex')
-    const file = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8')) as {
-      auth_mode?: string
-      OPENAI_API_KEY?: string | null
-      tokens?: { id_token?: string }
-    }
-    const token = file.tokens?.id_token?.split('.')[1]
-    const claims = token
-      ? (JSON.parse(Buffer.from(token, 'base64url').toString('utf8')) as {
-          email?: string
-          'https://api.openai.com/auth'?: { chatgpt_plan_type?: string }
-        })
-      : {}
-    const plan = claims['https://api.openai.com/auth']?.chatgpt_plan_type
-    const chatgpt = file.auth_mode ? file.auth_mode.toLowerCase().includes('chatgpt') : !!token
-    return {
-      auth: chatgpt ? 'ChatGPT login' : file.OPENAI_API_KEY ? 'API key' : undefined,
-      email: claims.email,
-      plan: plan && `${plan.charAt(0).toUpperCase()}${plan.slice(1)}`
-    }
-  } catch {
-    return {}
-  }
 }
 
 function codexStatus(): Promise<ProviderStatus> {

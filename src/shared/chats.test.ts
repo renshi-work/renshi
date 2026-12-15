@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_APP_TITLE, NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -27,10 +27,18 @@ describe('sessionMovable', () => {
     expect(sessionMovable(session([]))).toBe(true)
     expect(sessionBlank(session([]))).toBe(true)
   })
+  it('"New app" is a placeholder title too: still blank', () => {
+    expect(sessionBlank({ ...session([]), meta: { ...meta, title: NEW_APP_TITLE } })).toBe(true)
+  })
   it("apps' items in its unsent first message move with it, but it is no longer blank", () => {
     const item = { ...fixture('issue'), sent: undefined } as Attachable
     expect(sessionMovable(session([item]))).toBe(true)
     expect(sessionBlank(session([item]))).toBe(false)
+  })
+  it('a draft moves whatever is attached, but not while it is being created', () => {
+    const draft = { ...session(FIXTURES), meta: { ...meta, draft: { separate: true, git: true } } }
+    expect(sessionMovable(draft)).toBe(true)
+    expect(sessionMovable({ ...draft, meta: { ...draft.meta, chats: [{ ...chat, status: 'running' }] } })).toBe(false)
   })
   it('a sent app item keeps it in place', () => {
     expect(sessionMovable(session([{ ...fixture('issue'), sent: true } as Attachable]))).toBe(false)

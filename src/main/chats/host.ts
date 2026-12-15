@@ -4,11 +4,11 @@ import type { McpUrls } from '../../shared/core/app-servers'
 import type { ProviderId } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { SessionMeta } from '../../shared/core/sessions'
-import type { QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import type { MessagePart, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import type { ChatsEvents } from '../../shared/contracts/chats'
 import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
-import type { ChatConnector } from '../../features/apps/main'
+import type { ChatApp, ChatConnector } from '../../features/apps/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
@@ -39,6 +39,11 @@ export interface ChatSessionHost {
   saveChat(data: StoredChat): void
   /** A session still called "New session" is named after its first message. */
   adoptTitle(words: string): void
+  /**
+   * Only while the session is a draft: makes it a real one for this first message (its branch, copy and setup script;
+   * `words` name it). Rejects when it could not, with nothing left behind: the message goes back to the composer.
+   */
+  readonly place?: (words: string, parts: MessagePart[]) => Promise<void>
   /** What the first message waits for: the branch named after the session, the setup script. */
   beforeFirstSend(): Promise<void>
   /** A message is about to go out with these attachables: the session's slices fill and check them. */
@@ -97,8 +102,11 @@ export interface ChatAgentHost {
   /**
    * The installed apps' connectors this agent gets (at their address on the app's ToolServer), and its own servers to
    * leave out for them (`chatConnectors` of the apps feature). The runner and the briefing both read them.
+   * `env`: what the agent runs with, which may move its own files.
    */
-  connectors(provider: ProviderId, profile: AgentProfile): ChatConnectors
+  connectors(provider: ProviderId, profile: AgentProfile, env: Record<string, string>): ChatConnectors
+  /** The installed apps with a connector, whether this agent gets it or keeps its own (`chatApps`). */
+  apps(provider: ProviderId, profile: AgentProfile, env: Record<string, string>): ChatApp[]
   /** The session's browsers. */
   browsers(): SessionBrowsers
   /** A Playwright MCP server acting on `target`, with the session's secret variables (typed by name, redacted). */
@@ -107,7 +115,7 @@ export interface ChatAgentHost {
 
 /**
  * Everything a `Chat` reaches outside itself, grouped by kind of dependency. The session builds the real one
- * (`sessions/chat-host.ts`); `test-host.ts` gives a fake. Settings, telemetry and tracing, the briefing and context builders and `getProject` are module reads on purpose (chats/CLAUDE.md).
+ * (`sessions/chat-host.ts`); `test-host.ts` gives a fake. Settings, telemetry, the briefing and context builders and `getProject` are module reads on purpose (chats/CLAUDE.md).
  * A new member goes in one of the groups.
  */
 export interface ChatHost {
@@ -117,4 +125,6 @@ export interface ChatHost {
   readonly agent: ChatAgentHost
   /** The `chats` contract's events. */
   readonly emit: Emitter<ChatsEvents>
+  /** The list of the chat's MCP servers changed (the `mcpServers` contract's event). */
+  mcpServersChanged(): void
 }

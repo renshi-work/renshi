@@ -1,17 +1,21 @@
 import type { JSONContent } from '@tiptap/react'
 import { activeChat } from '../../../shared/chats'
-import { lastProjectProfile } from '../../../shared/profiles'
+import { lastProjectProfile, resolveProfile } from '../../../shared/profiles'
 import { appItemTitle } from '../../../shared/core/messages'
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
+import type { MessagePart } from '../../../shared/core/transcript'
+import type { MessageSource } from '../../../shared/contracts/chats'
 import type { Project } from '../../../shared/core/projects'
+import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
 import type { Settings } from '../../../shared/app-settings'
 import type { AppInstallation, AppObject } from '../../../features/apps/shared'
 import { noAgentReady, providerUsable, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import type { AddProjectKind } from '@/lib/add-project'
 import type { SessionRequest } from '@/lib/workspace'
 import { errorMessage } from '@/lib/errors'
+import type { Unsent } from './unsent'
 import type { NewSessionRetry, NewSessionState, QuickStartMessage } from '@/screens/NewSession'
 import { ignore } from '@/lib/report'
 
@@ -19,6 +23,9 @@ import { ignore } from '@/lib/report'
 export type DraftDoc = JSONContent
 
 type Api = Window['api']
+
+/** Where a session starts: a project, or No project (Create app, Edit with the agent). */
+export type StartPlace = Project | typeof NO_PROJECT
 
 /** What the starter reads and does; App builds it, each getter reading what is on screen now. */
 export interface StarterPorts {
@@ -41,6 +48,10 @@ export interface StarterPorts {
   /** Sets the new-session screen without leaving anything (a created session's error). */
   setNewScreen(state: NewSessionState): void
   showHome(): void
+  /** The project the sidebar's chip shows (a path, `NO_PROJECT`, or null for All projects). */
+  chipProject(): string | null
+  /** Puts the chip back on All projects. */
+  showAllProjects(): void
   /** Settings → Agents: no agent is ready. */
   showAgentSettings(): void
   /** A blank session's environment or folder could not change. */
@@ -48,6 +59,8 @@ export interface StarterPorts {
 
   /** "Start session in": the picker over the likely projects; a way to add one, or null when dismissed. */
   askProject(objects: AppObject[], current: string | undefined): Promise<Project | AddProjectKind | null>
+  /** New session: the same list in a dialog, its first project highlighted; null when dismissed. */
+  pickProject(projects: Project[]): Promise<Project | null>
   rememberProject(objects: AppObject[], path: string): void
   /** Adds a project that way; App calls `projectAdded` / `noProjectAdded` with the outcome. */
   addProject(kind: AddProjectKind): void
@@ -57,9 +70,23 @@ export interface StarterPorts {
     get(chat: ChatId): DraftDoc | undefined
     has(chat: ChatId): boolean
     set(chat: ChatId, doc: DraftDoc): void
+    /** The same, for a composer that may be on screen. */
+    put(chat: ChatId, doc: DraftDoc): void
     move(from: ChatId, to: ChatId): void
     text(prompt: string): DraftDoc
     parts(parts: Array<{ text: string } | { artifactId: string }>, title: (id: string) => string): DraftDoc
+  }
+  /** The drafts not sent yet and their first messages (sessions/unsent.ts). */
+  unsent: {
+    add(meta: SessionMeta): void
+    /** The message a project keeps. */
+    of(project: string): Unsent | undefined
+    written(id: string): boolean
+    sending(id: string): boolean
+    blank(): string[]
+    forget(id: string): void
+    /** Sends a first message; a failure gives it back to the page, and says why. */
+    send(draft: { id: string; chatId: ChatId; name?: string }, doc: DraftDoc, parts: MessagePart[], source: MessageSource): Promise<boolean>
   }
   /** The first message of "Create app": the build-app skill called the agent's way. */
   buildAppPrompt(provider: ProviderId): string
@@ -67,19 +94,27 @@ export interface StarterPorts {
   post(sessionId: string, request: SessionRequest): void
   toastError(title: string, description: string): void
   clients: {
-    sessions: Pick<Api['sessions'], 'quickStart' | 'create' | 'reconfigure' | 'rename'>
+    sessions: Pick<Api['sessions'], 'quickStart' | 'create' | 'reconfigure' | 'rename' | 'draft' | 'moveDraft' | 'discardDraft'>
     projects: Pick<Api['projects'], 'hasCommits'>
     apps: Pick<Api['apps'], 'attachItem' | 'edit'>
-    chats: Pick<Api['chats'], 'send' | 'activate'>
+    chats: Pick<Api['chats'], 'activate'>
   }
 }
 
 export interface SessionStarter {
-  newSessionIn(path?: string): void
-  quickStart(project: Project, message?: QuickStartMessage): Promise<SessionMeta | undefined>
+  /** The pencil, ⌘N, the palette: asks for the project when there are several, `current` (a Project.path or `NO_PROJECT`) first. */
+  newSession(options?: { current?: string; text?: string }): Promise<void>
+  /** Another project for the new session page on screen; `beforeMove` runs when its message goes there. */
+  moveDraft(meta: SessionMeta, project: Project, beforeMove: () => void): Promise<void>
+  /** `path`: a Project.path or `NO_PROJECT`. */
+  newSessionIn(path: string): void
+  /** The new session page of `place`; the session it opened, if any. */
+  openDraft(place: StartPlace, message?: QuickStartMessage): Promise<string | undefined>
+  quickStart(place: StartPlace, message?: QuickStartMessage): Promise<SessionMeta | undefined>
   enterProject(project: Project): void
   startSession(request: CreateSessionOptions, project?: Project): Promise<SessionMeta | undefined>
-  retry(project: Project, retry: NewSessionRetry): Promise<unknown>
+  /** `project` unset: the start was in No project. */
+  retry(project: Project | undefined, retry: NewSessionRetry): Promise<unknown>
   reconfigure(meta: SessionMeta, change: SessionPlaceChange): Promise<void>
   startFromApp(objects: AppObject[], options?: { project?: string; prompt?: string; send?: boolean }): Promise<string | undefined>
   buildApp(): void
@@ -96,6 +131,9 @@ export interface SessionStarter {
   /** The ports to use from now on. */
   connect(ports: StarterPorts): void
 }
+
+/** The skill a "Create app" message calls, whatever the agent's way of writing it. */
+const BUILD_APP_SKILL = 'build-app'
 
 const AGENT_NOT_READY = 'That agent is not ready. Install it and sign in, then check Settings → Agents.'
 
@@ -122,17 +160,19 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     projectWanted = null
   }
   /** What a session on the starting defaults asks for (all of them editable in the composer until the first message). */
-  const startingRequest = (project: Project): CreateSessionOptions => {
+  const startingRequest = (place: StartPlace): CreateSessionOptions => {
     const settings = ports.settings()
     const model = startingModel(settings, ports.providers(), ports.catalogs())
+    const noProject = isNoProject(place)
     return {
-      project: project.path,
+      project: noProject ? NO_PROJECT : place.path,
       provider: model.provider,
       model: model.model,
       effort: model.effort,
       fast: model.fast,
       permissionMode: settings.defaultPermissionMode,
-      profile: lastProjectProfile(ports.sessions(), project.path, settings)
+      // No project: the default profile, not the last one used there.
+      profile: noProject ? resolveProfile(settings, settings.defaultProfile).id : lastProjectProfile(ports.sessions(), place.path, settings)
     }
   }
   const agentNotReady = (request: CreateSessionOptions) => {
@@ -140,19 +180,79 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     return providers.length > 0 && !providerUsable(providers, request.provider ?? ports.settings().defaultProvider)
   }
 
+  /** A draft's first message, in its box or sent at once: the apps' items as pills, then the words. */
+  const writeMessage = async ({ id, activeChat }: SessionMeta, place: StartPlace, { appItems = [], prompt, send }: QuickStartMessage) => {
+    const titles = new Map<string, string>()
+    // The apps are told a session started on their items at Send (main), not now.
+    for (const item of appItems) titles.set(await ports.clients.apps.attachItem(activeChat, item), appItemTitle(item))
+    const pills = [...titles.keys()].flatMap((artifactId, i) => (i ? [{ text: ' ' }, { artifactId }] : [{ artifactId }]))
+    const parts = !pills.length ? [{ text: prompt }] : prompt || !send ? [...pills, { text: ` ${prompt}` }] : pills
+    const doc = pills.length ? ports.drafts.parts(parts, (id) => titles.get(id) ?? '') : ports.drafts.text(prompt)
+    if (!send) return ports.drafts.put(activeChat, doc)
+    // Not awaited: the page opens on the message while its session is made.
+    void ports.unsent.send({ id, chatId: activeChat, name: isNoProject(place) ? undefined : place.name }, doc, parts, 'app_start')
+  }
+
+  /**
+   * The new session page: a draft in `place` (main's `SessionDrafts`), where nothing exists until its first message is
+   * sent. The one on screen, else the place's unsent message, else a new one on the starting defaults. `message` is
+   * written in the box (or sent), never over words already there.
+   */
+  const openDraft = async (place: StartPlace, message?: QuickStartMessage): Promise<string | undefined> => {
+    const path = isNoProject(place) ? NO_PROJECT : place.path
+    const shown = ports.onSessionScreen() ? ports.openMeta() : undefined
+    const here = shown?.draft && shown.project === path && !ports.unsent.sending(shown.id) ? shown : undefined
+    if (!message) {
+      const kept = ports.unsent.of(path)
+      if (here && (ports.unsent.written(here.id) || !kept)) {
+        ports.post(here.id, { kind: 'show-chat', chatId: here.activeChat })
+        return here.id
+      }
+      if (kept) {
+        void ports.open(kept.id)
+        return kept.id
+      }
+    }
+    const token = Date.now()
+    starting = token
+    try {
+      let meta = here && !ports.unsent.written(here.id) ? here : undefined
+      if (!meta) {
+        const request = startingRequest(place)
+        if (agentNotReady(request)) throw new Error(AGENT_NOT_READY)
+        meta = await ports.clients.sessions.draft(request)
+        ports.unsent.add(meta)
+      }
+      if (message) await writeMessage(meta, place, message)
+      // Navigated meanwhile: a message stays its project's, an empty page goes with the next one opened.
+      if (starting !== token) return meta.id
+      const blank = ports.unsent.blank().filter((id) => id !== meta.id)
+      await ports.open(meta.id)
+      for (const id of blank) {
+        ports.unsent.forget(id)
+        ports.clients.sessions.discardDraft(id).catch(ignore)
+      }
+      return meta.id
+    } catch (err) {
+      if (starting !== token) return
+      ports.leaveFor({ state: 'error', project: isNoProject(place) ? undefined : place, error: errorMessage(err), retry: { kind: 'draft', message } })
+    }
+  }
+
   /**
    * The project's blank session if it has one, else a new one with no message, on the starting defaults, then opens
-   * it. `message` (an app's "Start session", "Create app", "Edit with the agent") is written in the composer.
+   * it: "Edit with the agent", which writes in the session's folder at once. `message` is written in the composer.
    */
-  const quickStart = async (project: Project, message?: QuickStartMessage) => {
+  const quickStart = async (place: StartPlace, message?: QuickStartMessage) => {
     const settings = ports.settings()
-    const request = startingRequest(project)
+    const request = startingRequest(place)
+    const project = isNoProject(place) ? undefined : place
     const token = Date.now()
     starting = token
     // A blank session to reopen answers at once: the "Starting a session…" screen only shows for a real wait. A
     // repository with no commit yet works in the project folder whatever the default (main's `create`).
     const separate =
-      !!project.git && settings.projects[project.path]?.worktrees !== false
+      project?.git && settings.projects[project.path]?.worktrees !== false
         ? ports.clients.projects.hasCommits(project.path).catch(() => false)
         : Promise.resolve(false)
     const creating = setTimeout(() => {
@@ -167,24 +267,10 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       let meta = await ports.clients.sessions.quickStart(request)
       // The user is writing something else in the blank session: a request of its own gets a session of its own.
       const draft = ports.drafts.get(activeChat(meta).id)
-      if (message && !message.appItems?.length && draft && JSON.stringify(draft) !== JSON.stringify(ports.drafts.text(message.prompt)))
+      if (message && draft && JSON.stringify(draft) !== JSON.stringify(ports.drafts.text(message.prompt)))
         meta = await ports.clients.sessions.create(request)
       const chatId = activeChat(meta).id
-      if (message?.appItems?.length) {
-        // The apps' items: their pills first, then the app's words, the caret after them (or sent at once).
-        const titles = new Map<string, string>()
-        for (const item of message.appItems) titles.set(await ports.clients.apps.attachItem(chatId, item, true), appItemTitle(item))
-        const pills = [...titles.keys()].flatMap((artifactId, i) => (i ? [{ text: ' ' }, { artifactId }] : [{ artifactId }]))
-        const parts = [...pills, { text: ` ${message.prompt}` }]
-        // Not awaited: the turn (and a new copy's setup) may take a while; the session opens on it at once.
-        if (message.send)
-          void ports.clients.chats.send(chatId, message.prompt ? parts : pills, 'app_start').catch((err) => console.error('Start session:', err))
-        else if (!ports.drafts.has(chatId))
-          ports.drafts.set(
-            chatId,
-            ports.drafts.parts(parts, (id) => titles.get(id) ?? '')
-          )
-      } else if (message && !ports.drafts.has(chatId)) ports.drafts.set(chatId, ports.drafts.text(message.prompt))
+      if (message && !ports.drafts.has(chatId)) ports.drafts.set(chatId, ports.drafts.text(message.prompt))
       if (starting === token) void ports.open(meta.id)
       return meta
     } catch (err) {
@@ -213,6 +299,12 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     }
   }
 
+  /** A No-project session about to open: the chip on a project would leave its card out of the list, so it shows them all. */
+  const showNoProject = () => {
+    const chip = ports.chipProject()
+    if (chip && !isNoProject(chip)) ports.showAllProjects()
+  }
+
   /** Where a session an app starts goes: asked, unless there is only one project. Null when dismissed. */
   const pickStartProject = async (objects: AppObject[]) => {
     const projects = ports.projects()
@@ -229,28 +321,61 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
   }
 
   return {
+    openDraft,
     quickStart,
     startSession,
 
     /**
-     * ⌘N and every "New session": straight to a blank session's composer in `path`, else the current session's
-     * project, else the most recent one. With no agent ready, Settings → Agents; with no project, home.
+     * New session without a project named: asked, unless there is only one. `current` first (the sidebar chip's), else
+     * the project on screen, else the latest; the others by last use. The chip on No project: there, not asked. `text`
+     * is written in the box. With no agent ready, Settings → Agents; with no project, home.
      */
+    async newSession({ current, text } = {}) {
+      if (noAgentReady(ports.providers())) return ports.showAgentSettings()
+      const message = text ? { prompt: text } : undefined
+      if (isNoProject(current)) return void (await openDraft(NO_PROJECT, message))
+      const projects = ports.orderedProjects()
+      const likely = current ?? ports.openMeta()?.project
+      const first = projects.find((p) => p.path === likely) ?? projects[0]
+      if (!first) return ports.showHome()
+      const project = projects.length > 1 ? await ports.pickProject([first, ...projects.filter((p) => p !== first)]) : first
+      if (project) await openDraft(project, message)
+    },
+
+    /** The message follows to the new project, unless one already waits there: that one opens, this one stays. */
+    async moveDraft(meta, project, beforeMove) {
+      if (project.path === meta.project) return
+      const kept = ports.unsent.of(project.path)
+      if (kept) return ports.open(kept.id)
+      beforeMove()
+      try {
+        ports.unsent.add(await ports.clients.sessions.moveDraft(meta.id, project.path))
+      } catch (err) {
+        ports.placeError(errorMessage(err))
+      }
+    },
+
+    /** A "New session" that names its project: the new session page there. With no agent ready, Settings → Agents; with no project, home. */
     newSessionIn(path) {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const target = path ?? ports.openMeta()?.project ?? ports.orderedProjects()[0]?.path
-      const project = ports.projects().find((p) => p.path === target)
+      if (isNoProject(path)) return void openDraft(NO_PROJECT)
+      const project = ports.projects().find((p) => p.path === path)
       if (!project) return ports.showHome()
-      void quickStart(project)
+      void openDraft(project)
     },
 
-    /** A project just added, its setup skipped: its blank session, so files, browsers and the composer are ready. */
+    /** A project just added, its setup skipped: its new session page. */
     enterProject(project) {
       if (noAgentReady(ports.providers())) return ports.showHome()
-      void quickStart(project)
+      void openDraft(project)
     },
 
-    retry: (project, retry) => (retry.kind === 'blank' ? quickStart(project, retry.message) : startSession(retry.request)),
+    retry: (project, retry) =>
+      retry.kind === 'create'
+        ? startSession(retry.request)
+        : retry.kind === 'draft'
+          ? openDraft(project ?? NO_PROJECT, retry.message)
+          : quickStart(project ?? NO_PROJECT, retry.message),
 
     /** Another environment or folder for the blank session on screen; made again elsewhere, it opens with the draft. */
     async reconfigure(meta, change) {
@@ -269,38 +394,40 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     },
 
     /**
-     * An app's `startSession`: a blank session in `project`, else in the one the user picks; its first message written
-     * in the composer (the item's pill, then the app's words), or sent with `send`.
+     * An app's `startSession`: the new session page of `project`, else of the one the user picks; its first message
+     * written in the box (the item's pill, then the app's words), or sent with `send`.
      */
     async startFromApp(objects, options = {}) {
       if (noAgentReady(ports.providers())) return void ports.showAgentSettings()
       const project = ports.projects().find((p) => p.path === options.project) ?? (await pickStartProject(objects))
       if (!project) return
       const prompt = options.prompt?.trim() ?? ''
-      if (objects.length) return (await quickStart(project, { appItems: objects, prompt, send: options.send }))?.id
-      if (!options.send) return (await quickStart(project, { prompt }))?.id
-      // startSession(null, { prompt, send: true }): the session starts working on its first message at once.
-      return (await startSession({ ...startingRequest(project), prompt }, project))?.id
-    },
-
-    /** "Create app" in the Marketplace: a blank session in the latest project, its first message calling the skill. */
-    buildApp() {
-      if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const project = ports.orderedProjects()[0]
-      if (!project) return ports.showHome()
-      const { provider } = startingModel(ports.settings(), ports.providers(), ports.catalogs())
-      void quickStart(project, { prompt: ports.buildAppPrompt(provider) })
+      return openDraft(project, objects.length || prompt ? { appItems: objects, prompt, send: options.send } : undefined)
     },
 
     /**
-     * "Edit with the agent" on an app: a new session in the latest project, the app's latest version as a folder
-     * artifact there, opened, with a first message started.
+     * "Create app" in the Marketplace: No project's new session page, its first message calling the skill. One already
+     * started there opens as it is; so does any other message waiting there while the chip does not offer No project (it
+     * has no session yet), since nothing else leads back to it.
+     */
+    buildApp() {
+      if (noAgentReady(ports.providers())) return ports.showAgentSettings()
+      showNoProject()
+      const { provider } = startingModel(ports.settings(), ports.providers(), ports.catalogs())
+      const kept = ports.unsent.of(NO_PROJECT)
+      const started = !!kept && JSON.stringify(ports.drafts.get(kept.chatId)).includes(BUILD_APP_SKILL)
+      if (kept && (started || !ports.sessions().some((s) => isNoProject(s.project)))) return void ports.open(kept.id)
+      void openDraft(NO_PROJECT, { prompt: ports.buildAppPrompt(provider) })
+    },
+
+    /**
+     * "Edit with the agent" on an app: a session in No project, the app's latest version as a folder artifact there,
+     * opened, with a first message started.
      */
     async editApp(installation, prompt = `Change the app "${installation.name}": `) {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const project = ports.orderedProjects()[0]
-      if (!project) return ports.showHome()
-      const meta = await quickStart(project, { prompt })
+      showNoProject()
+      const meta = await quickStart(NO_PROJECT, { prompt })
       if (!meta) return
       try {
         const { artifactId } = await ports.clients.apps.edit(installation.id, meta.id)
@@ -315,7 +442,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
 
     /**
      * An app's item handed to a chat (Attach to chat): its pill at the end of the message. Into the chat given, else
-     * the one on screen; the session opens on it.
+     * the one on screen; the session opens on it, the caret after the pill, so the user writes on.
      */
     async attachObject(object, target) {
       const chatId = target ?? (ports.onSessionScreen() ? ports.openMeta()?.activeChat : undefined)
@@ -326,6 +453,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
         await ports.clients.apps.attachItem(chatMeta.id, object)
         if (session.id !== ports.activeId()) await ports.open(session.id)
         if (session.activeChat !== chatMeta.id) await ports.clients.chats.activate(chatMeta.id)
+        ports.post(session.id, { kind: 'focus-chat', chat: chatMeta.id })
       } catch (err) {
         console.error('Attach to chat:', err)
       }

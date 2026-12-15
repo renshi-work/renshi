@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -33,7 +33,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
@@ -41,6 +42,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
+import { mcpServersHandlers } from '../features/mcp-servers/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -94,6 +96,7 @@ const redactRoots = (): RedactRoots => [
   { path: app.getAppPath(), as: '<app>' },
   { path: workspacesDir(), as: '<workspaces>' },
   { path: reposDir(), as: '<repos>' },
+  { path: noProjectDir(), as: '<no-project>' },
   ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
 ]
 setLogRoots(redactRoots)
@@ -160,6 +163,8 @@ configureAgents({
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
   modelsFile: join(app.getPath('userData'), 'agent-models.json'),
   catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
+  codexWorkspacesChanged: (workspaces) => events.agents.codexWorkspacesChanged({ workspaces }),
+  openExternal: (url) => shell.openExternal(url),
   track,
   noteClaudeServers,
   statusesChanged: (providers) => events.system.providers({ providers })
@@ -364,6 +369,7 @@ const sessions = () => {
 configureApps({
   settings: getSettings,
   apply: (action) => applySettingsAction(action),
+  agentEnv: () => agentEnv('', undefined, undefined),
   secretVariables: () => {
     const settings = getSettings()
     return [...settings.env, ...Object.values(settings.projects).flatMap((p) => [...(p.env ?? []), ...(p.environments ?? []).flatMap((e) => e.env ?? [])])]
@@ -372,7 +378,8 @@ configureApps({
   },
   secrets: appSecrets,
   projects: () => listProjects(),
-  sessions: () => (manager?.list() ?? []).map(({ id, title, project }) => ({ id, title, project })),
+  // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
@@ -465,7 +472,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.attachables,
     attachablesHandlers({
-      ledgerOf: (id) => sessions().session(id).attachables,
+      ledgerOf: (id) => sessions().sessionOrDraft(id).attachables,
       ledgerOfChat: (chatId) => sessions().chatSession(chatId).attachables,
       releaseClipboards: () => sessions().releaseClipboards(),
       reveal: (attachable) => shell.showItemInFolder(attachableMainFile(attachable))
@@ -575,13 +582,13 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.uploads,
     uploadsHandlers({
-      uploads: (id) => sessions().session(id).uploads,
+      uploads: (id) => sessions().sessionOrDraft(id).uploads,
       chatUploads: (chatId) => sessions().chatSession(chatId).uploads,
       clipboardPaths: clipboardFilePaths,
       pick: () => askPath('open', { title: 'Attach files', buttonLabel: 'Attach', properties: ['openFile', 'openDirectory', 'multiSelections'] }),
       async screenshot(chatId) {
         const chat = sessions().chat(chatId)
-        if (!chat.hasBrowser) throw new Error("This chat's profile has no browser.")
+        if (!chat.hasBrowser) throw new Error('This chat runs without a profile and has no browser.')
         // The page the user sees, else the chat's current one; never a browser opened for it (it would be blank).
         const page = sessions().browsers.shownIn(chat.session.id)?.tabsIfOpen?.active ?? chat.browsers.currentPage()
         if (!page) throw new Error('No page to take: show a browser first.')
@@ -705,6 +712,17 @@ function registerIpc() {
     })
   )
   contracts.implement(
+    CONTRACTS.mcpServers,
+    mcpServersHandlers({
+      chatServers: (chatId) => sessions().chat(chatId).mcp,
+      opener: {
+        url: (url) => shell.openExternal(url),
+        // No editor for it: its folder, with the file selected.
+        file: async (path) => void ((await shell.openPath(path)) && shell.showItemInFolder(path))
+      }
+    })
+  )
+  contracts.implement(
     CONTRACTS.changes,
     changesHandlers({
       folder(id) {
@@ -789,6 +807,7 @@ app.whenReady().then(async () => {
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
   // The saved model lists, before anything asks; the agents are asked once their statuses are known.
   startAgentCatalogs(CATALOG_PROBES)
+  startCodexWorkspaces()
   registerIpc()
   checkContracts()
   try {
@@ -811,7 +830,7 @@ app.whenReady().then(async () => {
   // condition drops the module from production builds.
   if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc()
   const serveArtifact = (request: Request) => serveArtifactFile(request, (id, artifactId, host) =>
-    host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().session(id).attachables.require(artifactId)
+    host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
   )
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)

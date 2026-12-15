@@ -1,7 +1,7 @@
 /**
  * One definition of "a secret in a URL": the query (or query-like fragment) parameters that carry credentials. The
- * browser history drops them before a visit is stored, Playwright MCP redacts them in what it shows the agent
- * (`redactUrlParams`), and the agent traces mask them.
+ * browser history drops them before a visit is stored, and Playwright MCP redacts them in what it shows the agent
+ * (`redactUrlParams`).
  */
 export const SECRET_URL_PARAMS = [
   'access_token',
@@ -64,14 +64,4 @@ export function withoutUrlSecrets(url: string): string {
   const keptFragment = fragment === undefined || !fragment.includes('=') ? fragment : keptQuery(fragment)
   if (keptSearch === query && keptFragment === fragment) return url
   return `${path}${keptSearch ? `?${keptSearch}` : ''}${keptFragment ? `#${keptFragment}` : ''}`
-}
-
-/** `text` with the value of every secret parameter of a query in it (after `?` or `#`) replaced by `mask`. */
-export function maskUrlSecrets(text: string, mask: string): string {
-  return text.replace(/[?#][^\s"'<>`]*/g, (run) => {
-    const names = run.split(/[?#&]/).filter(Boolean).map(paramName)
-    return run.replace(/([?#&])([^=?#&]+)=([^?#&]*)/g, (pair, sep: string, name: string) =>
-      isSecret(paramName(name), names) ? `${sep}${name}=${mask}` : pair
-    )
-  })
 }

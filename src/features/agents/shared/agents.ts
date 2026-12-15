@@ -60,15 +60,15 @@ export const BACKGROUND_STOP: Record<ProviderId, boolean> = { claude: true, code
  */
 export const ASK_TOOL: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: true }
 
-/** Agents whose briefing says so when the chat's profile has no browser, as they go looking for one of their own: Claude Code. */
-export const TOLD_NO_BROWSER: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: false, deepseek: false }
-
 /**
  * Agents that get the app's skills listed in their briefing with their SKILL.md paths, having no way to load an extra
  * skill folder: Codex. Claude Code loads them as a plugin, Copilot through `skills.directories`, DeepSeek through its
  * launch patch (`customSkillDirs`).
  */
 export const SKILLS_IN_BRIEFING: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
+
+/** Agents whose sign-in can belong to several workspaces the user switches between, each with its own models: Codex (ChatGPT's). */
+export const ACCOUNT_WORKSPACES: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
 
 /** What goes before a command's name in a message: Claude's, Copilot's and DeepSeek's "/", Codex's "$" (a mention). */
 export const COMMAND_PREFIX: Record<ProviderId, '/' | '$'> = { claude: '/', codex: '$', copilot: '/', deepseek: '/' }

@@ -70,11 +70,13 @@ declare module '@renshi/ui' {
   export { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
   // Renshi's own components and helpers.
   import type { ComponentType } from 'react'
-  import type { UiModule } from '@renshi/app-sdk'
+  import type { RichTextEditorProps, UiModule } from '@renshi/app-sdk'
   type UiComponent = ComponentType<any>
   export const AppToolbar: UiComponent
   export const AppToolbarSpacer: UiComponent
   export const MarkdownContent: UiComponent
+  export const RichTextEditor: ComponentType<RichTextEditorProps>
+  export type { RichTextEditorHandle, RichTextEditorProps, RichTextMention, RichTextMentions } from '@renshi/app-sdk'
   export const StatusDot: UiComponent
   export const ViewLayout: UiComponent
   export const ViewLayoutContent: UiComponent

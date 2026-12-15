@@ -7,6 +7,7 @@ import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS } from '../share
 
 // Rendered to a string: the stores have no server snapshot.
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
+vi.mock('./use-codex-workspaces', () => ({ useCodexWorkspaces: () => ({ workspaces: [] }), chosenWorkspace: () => undefined }))
 vi.mock('./use-catalogs', () => ({ useCatalogs: () => FALLBACK_CATALOGS }))
 vi.mock('@/hooks/use-settings', () => ({ useSettings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS, loadout: [] }) }))
 

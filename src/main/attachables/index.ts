@@ -5,7 +5,6 @@
 import { existsSync } from 'node:fs'
 import { downloadKind } from '../../features/downloads/main'
 import type { Attachable, AttachableKind } from '../../shared/attachables'
-import type { ProfileTools } from '../../shared/core/profiles'
 import { uploadKind, uploadRefKind } from '../../features/uploads/main'
 import { testBatchKind, testCasesKind } from '../../features/tests/main'
 import { fileRefKind } from '../../features/project-files/main'
@@ -40,8 +39,8 @@ const mainKind = <A extends Attachable>(a: A): MainKind<A> => MAIN_KINDS[a.kind]
  * to the "[Attachment 2: …]" where the user put it in the text. `inlineImages` is false when the message sends its
  * images as paths only.
  */
-export function attachablePrompt(a: Attachable, tools?: ProfileTools, label?: string, inlineImages = true): string {
-  const section = mainKind(a).prompt(a, { tools, inlineImages })
+export function attachablePrompt(a: Attachable, appTools?: boolean, label?: string, inlineImages = true): string {
+  const section = mainKind(a).prompt(a, { appTools, inlineImages })
   return label ? section.replace(/^# /m, `# ${label} · `) : section
 }
 

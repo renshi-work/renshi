@@ -29,8 +29,17 @@ const { SessionView } = await import('./SessionView')
 
 describe('SessionView', () => {
   it('gives the installed apps to the links of its chats and of its workspace (documents, notes)', () => {
-    const html = renderToStaticMarkup(createElement(SessionView, { onSettings: () => undefined, onReconfigure: () => Promise.resolve() }))
+    const html = renderToStaticMarkup(createElement(SessionView, { onSettings: () => undefined, onMoveDraft: async () => {}, onReconfigure: () => Promise.resolve() }))
     expect(html).toContain('chat: Linear')
     expect(html).toContain('workspace: Linear')
+  })
+
+  it('a draft (the new session page) has its chat and no workspace', () => {
+    meta.draft = { separate: true, git: true }
+    const html = renderToStaticMarkup(createElement(SessionView, { onSettings: () => undefined, onMoveDraft: async () => {}, onReconfigure: () => Promise.resolve() }))
+    delete meta.draft
+    expect(html).toContain('chat: Linear')
+    expect(html).not.toContain('workspace:')
+    expect(html).not.toContain('New chat')
   })
 })

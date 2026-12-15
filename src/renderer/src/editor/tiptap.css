@@ -14,15 +14,23 @@
   line-height: 1.7;
   color: var(--foreground);
   caret-color: var(--foreground);
+  /* A field among others (an app's RichTextEditor): the page's own size, headings by weight only. */
+  &.note-compact {
+    font-size: inherit;
+    line-height: 1.6;
+    & :is(h1, h2, h3, h4, h5, h6) {
+      font-size: inherit;
+      margin-top: 0.8em;
+      margin-bottom: 0;
+    }
+  }
   & > * + * {
     margin-top: calc(var(--spacing) * 1);
   }
   & p {
     min-height: 1.7em;
   }
-  & h1,
-  & h2,
-  & h3 {
+  & :is(h1, h2, h3, h4, h5, h6) {
     font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.3;
@@ -41,6 +49,19 @@
     font-size: 1.15rem;
     margin-top: 1.1em;
     margin-bottom: 0.1em;
+  }
+  & h4 {
+    font-size: 1rem;
+    margin-top: 1.1em;
+    margin-bottom: 0.1em;
+  }
+  & :is(h5, h6) {
+    font-size: 0.875rem;
+    margin-top: 1.1em;
+    margin-bottom: 0.1em;
+  }
+  & h6 {
+    color: var(--muted-foreground);
   }
   & > :first-child {
     margin-top: 0;
@@ -157,6 +178,15 @@
   }
   & strong {
     font-weight: 600;
+  }
+  /* A mention (MentionNode): a name, one piece; outlined when selected as a whole. */
+  & .note-mention {
+    font-weight: 500;
+    color: var(--primary);
+    border-radius: var(--radius-sm);
+  }
+  & .note-mention.ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
   }
   & :not(pre) > code {
     font-family: var(--font-mono);

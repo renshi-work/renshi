@@ -4,7 +4,7 @@ The checks and bugs a chat's agent records while it tests (`record_check` / `rep
 in the sidebar and the end-of-turn notification, and exported as a Markdown test report. There is no Findings tab (a
 new one would be built on the list-tab shell); the data, the tools, the counts and the export stay.
 "Export report…" is in the session ⋯/context menu, the palette and the File menu (⌥⌘E), only for sessions with
-findings or a chat whose profile records results.
+findings or an open chat with a profile.
 
 ## Seams
 
@@ -21,14 +21,14 @@ findings or a chat whose profile records results.
   `readScreenshot` (the report inlines each as a data URL: one self-contained file). `add(input, chatId)` records one for a chat
   and updates both counts, `counts(chatId)` (Session sets an open chat's at load), `report()`. It has no slice hooks:
   findings outlive their chat and only go with the session.
-- `main/registerFindingTools`: `record_check` and `report_bug` on the `qa` server for chats whose profile records
-  results. The gating table (mcp.ts) narrows the request to `{ findings, chatId, browser, page }`: `page()` is the
-  chat's current browser's active page (only with the browser tools, never opening one), its URL and a screenshot
+- `main/registerFindingTools`: `record_check` and `report_bug` on the `qa` server for every chat with a profile.
+  The gating table (mcp.ts) narrows the request to `{ findings, chatId, page }`: `page()` is the
+  chat's current browser's active page (never opening one), its URL and a screenshot
   for a bug; a failed screenshot still files the bug.
 - `main/findingsHandlers`: main's side of the contract (`report_exported` tracked there): the save dialog proposes
   `test-report-<project folder>-<date>.md`, the file is written and shown in the file manager.
-- `main/` text: `resultsSection(browser)` (the briefing's "# Recording results", placed by `sessions/briefing.ts` for chats whose
-  profile records results), `summarize` (the "finished" notification's line, used by core's `Chat`), `countFindings`,
+- `main/` text: `resultsSection()` (the briefing's "# Recording results", placed by `sessions/briefing.ts` for every chat
+  with a profile), `summarize` (the "finished" notification's line, used by core's `Chat`), `countFindings`,
   `renderReport`.
 - `renderer/`: `findingsClient`.
 

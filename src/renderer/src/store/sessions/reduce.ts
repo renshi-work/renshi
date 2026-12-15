@@ -40,7 +40,8 @@ export const NO_SESSIONS: SessionsState = { list: [], open: null }
 export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
   if (e.type === 'sessions:meta') {
     const exists = state.list.some((s) => s.id === e.meta.id)
-    const list = exists ? state.list.map((s) => (s.id === e.meta.id ? e.meta : s)) : [e.meta, ...state.list]
+    // A draft (its first message not sent) is no session yet: shown while on screen, never listed.
+    const list = e.meta.draft ? state.list : exists ? state.list.map((s) => (s.id === e.meta.id ? e.meta : s)) : [e.meta, ...state.list]
     const d = state.open
     if (!d || d.meta.id !== e.meta.id) return { ...state, list }
     // A closed or deleted chat's state goes; a new chat's is fetched (`missingChats`, chats:get).
@@ -64,6 +65,8 @@ export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
           const items = index === -1 ? [...c.items, e.item] : c.items.map((i, n) => (n === index ? e.item : i))
           return { ...c, items }
         })
+      case 'chats:state':
+        return withChat(e.chatId, () => e.state)
       case 'findings:added':
         return { ...d, findings: [...d.findings, e.finding] }
       case 'chats:permission':

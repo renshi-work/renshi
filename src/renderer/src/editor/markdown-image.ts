@@ -3,7 +3,7 @@ import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Plugin } from '@tiptap/pm/state'
 import { keepSpaces, markdownAddress, markdownTitle, oneLine } from './markdown-link'
-import { BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
+import { attributes, BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
 import { mediaView, type ResolveSrc } from './media-view'
 
 /*
@@ -80,6 +80,12 @@ function keepsLines(block: JSONContent, parent: JSONContent, index: number): boo
 }
 
 const IMG_TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
+
+/**
+ * The editor's HTML as its owner saves it (an app's text, `editor.getHTML()`): each media node as its source says it. The
+ * editor's own has the address the gate gave, a picture's bytes when the app fetched it.
+ */
+export const writtenHtml = (html: string) => html.replace(IMG_TAG, (tag) => attributes(tag).get(SOURCE) ?? tag)
 
 export const MarkdownImage = Image.extend<MarkdownImageOptions>({
   addOptions() {

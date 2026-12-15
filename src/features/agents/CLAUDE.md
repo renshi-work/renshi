@@ -11,7 +11,7 @@ chat. Also their connections, models, logos and pickers.
 
 - `ProviderId` `claude` | `codex` | `copilot` | `deepseek` (core `shared/core/agents.ts`); names `AGENT_NAMES`,
   in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
-  keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
+  keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`: typecheck finds a new agent.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
   preview: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
 - Per-agent abilities are sets in `shared/agents.ts` (`SANDBOXED`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
@@ -34,6 +34,7 @@ chat. Also their connections, models, logos and pickers.
 - Model lists follow the connection (`connectionModels`, `modelChoices`). The pickers only list connected agents (plus
   the one in use); with none connected "New session" opens Settings → Agents (`noAgentReady`, `providerUsable`). A
   changed connection restarts a chat's agent process at its next message (`connectionFingerprint`, resumed).
+- Codex's workspaces: `main/codex-workspaces/CLAUDE.md`.
 
 ## Models, efforts and the loadout
 
@@ -48,7 +49,7 @@ chat. Also their connections, models, logos and pickers.
   a new process at the next message.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
-  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
+  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
   chats) is the first loadout model whose agent is ready.
 
 ## Permissions
@@ -83,8 +84,8 @@ each process and when model or agent change (`chatPermission`). An account witho
 ## Seams
 
 - `shared/`: the vocabulary (`agents.ts`, `connections.ts`, `models.ts`, `defaults.ts`, `choices.ts`,
-  `tool-kinds.ts`) and the types, including `AgentSettings` (the Settings slice it reads) and `AgentAction` (its
-  members of core's `SettingsAction`). Core's `Settings` and normalization import its defaults. Statuses, install,
+  `tool-kinds.ts`) and the types, including `AgentSettings` and `AgentAction` (its
+  part of core's `Settings` and `SettingsAction`). Core's `Settings` and normalization import its defaults. Statuses, install,
   sign-in and secrets stay on core's `system` / `settings` contracts.
 - `main/`: `configureAgents(AgentsHost)` once at startup, `createRunner(provider, host)` per chat, the settings actions
   and the `settings` server's agent tools (`main/CLAUDE.md`); `forkConversation` for the agents of `EXACT_BRANCH`
@@ -98,6 +99,6 @@ each process and when model or agent change (`chatPermission`). An account witho
 
 `src/shared/core/app-servers.ts` (which of the app's MCP servers a profile gets: `chatMcpServers`, core because the
 ToolServer gates on it too), `ProviderId` / `PermissionMode` / `ContextUsage` / `TurnUsage` / `AgentItem` (core
-`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry and traces of turns), the apps'
+`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry), the apps'
 connectors (`src/features/apps/main/connector/agent-connectors.ts`), `listCommands` (`src/main/chats/commands.ts`) and
 the keychain store (`src/main/shell/secrets.ts`).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { maskUrlSecrets, withoutUrlSecrets } from './url-secrets'
+import { withoutUrlSecrets } from './url-secrets'
 
 describe('withoutUrlSecrets', () => {
   it('drops credential parameters from the query and a query-like fragment', () => {
@@ -13,13 +13,5 @@ describe('withoutUrlSecrets', () => {
     expect(withoutUrlSecrets('https://shop.test/?code=FR')).toBe('https://shop.test/?code=FR')
     expect(withoutUrlSecrets('https://shop.test/a%20b?q=a+b&x=%2F#section-2')).toBe('https://shop.test/a%20b?q=a+b&x=%2F#section-2')
     expect(withoutUrlSecrets('not a url')).toBe('not a url')
-  })
-})
-
-describe('maskUrlSecrets', () => {
-  it('masks the values of credential parameters wherever a query appears in text', () => {
-    expect(maskUrlSecrets('curl "https://api.test/v1?api_key=abc123&page=2"', '<redacted>')).toBe('curl "https://api.test/v1?api_key=<redacted>&page=2"')
-    expect(maskUrlSecrets('GET /cb?code=X&state=Y and ?code=FR', '*')).toBe('GET /cb?code=*&state=Y and ?code=FR')
-    expect(maskUrlSecrets('see #access_token=Z', '*')).toBe('see #access_token=*')
   })
 })

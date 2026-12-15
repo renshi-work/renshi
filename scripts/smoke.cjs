@@ -1,5 +1,5 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
-// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
+// the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
@@ -7,7 +7,7 @@
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
 // The launch, the data folder, the menu and the close are pnpm try's too: scripts/app-launch.cjs.
 const fs = require('fs'), path = require('path')
-const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
+const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
 ;(async () => {
   const { data, project, remove } = throwawayData('smoke', { userName: 'Smoke' })
   fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
@@ -15,11 +15,12 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
   const errors = []
-  const app = await launchApp(data)
+  const app = await launchApp(data, fakeAgents(data))
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
-  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed/
+  // The fake Copilot only prints and exits: its sign-in check and its models fail.
+  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)|Codex did not list its workspaces/
   app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
   const win = await app.firstWindow()
   win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
@@ -72,6 +73,10 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
           if (/That artifact no longer exists/.test(e.message)) return 'refused'
           throw e
         })
+      },
+      // Gone, so that the walk starts with no session.
+      'sessions.delete': async () => {
+        for (const { id } of await window.api.sessions.list()) await window.api.sessions.delete(id)
       },
       // A browser that is not open: cancelling its pick does nothing.
       'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
@@ -142,7 +147,20 @@ async function walk(app, win, errors, page) {
 
   await step('open session', async () => {
     await (await find(sidebar.locator('button[title="New session"]'), 'the New session button', 10000)).click()
-    await find(composer, 'the composer', 10000)
+    const box = await find(composer, 'the composer', 10000)
+    // The new session page: no session yet, so no card and nothing to open in the workspace.
+    if (await sidebar.locator('[data-session]').count()) throw new Error('a session card before the first message')
+    if (await win.getByRole('toolbar', { name: 'Open in the workspace' }).count()) throw new Error('the launcher before the first message')
+    await box.fill('Smoke')
+    await box.press('Enter')
+    await find(sidebar.locator('[data-session]'), 'the card of the session the message created', 10000)
+    await find(win.getByText('A canned reply').first(), 'the fake agent’s reply', 20000)
+  })
+  await step('mcp servers', async () => {
+    await (await find(win.getByRole('button', { name: /^MCP servers/ }), 'the MCP icon of the composer')).click()
+    for (const name of ['Browser', 'Renshi tools', 'Settings']) await find(win.getByRole('dialog', { name: 'MCP servers' }).getByRole('button', { name: new RegExp('^' + name) }), `${name} in the list`)
+    await win.keyboard.press('Escape')
+    await gone(win.getByRole('dialog', { name: 'MCP servers' }), 'the list')
   })
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })

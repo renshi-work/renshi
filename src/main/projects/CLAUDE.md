@@ -21,12 +21,17 @@ by project path) hold environments, shared variables, app repository, project in
   - the **project folder**: `cwd` is the project's own path, `worktree` unset, on whatever branch is checked out. Renshi
     never creates, switches or fetches a branch there; several sessions may share it; the setup script never runs
     there and `run_setup_script` refuses.
+- **No project** (`NO_PROJECT`, `src/shared/core/no-project.ts`, stored in `SessionMeta.project`; Create app, Edit with
+  the agent): `cwd` = `<noProjectDir>/<id>` (`~/renshi/no-project`, `RENSHI_NO_PROJECT_DIR` for try runs), made by
+  `makeNoProjectFolder` (`src/main/sessions/place.ts`) with the session, refused inside a git repository; no
+  environment, copy or setup script; global variables only, `RENSHI_ROOT_PATH` = the folder. Never a project: `adoptLegacyFolders` skips it, `removeProject` refuses it, no settings
+  action may write `projects['no-project']`. Deleting the session removes its folder (only inside `noProjectDir()`).
 - Words: "separate copy" and "project folder" in prose; the picker reads **New branch** / **Current branch (‹branch›)**;
   "worktree" is only a gloss in Project settings.
 - Non-git projects are always the project folder and show no choice; so is a repository with no commit yet
   (`hasCommits`) until its first commit.
 - The project's default is `ProjectSettings.worktrees` (true = separate copy; user-only for the agent);
-  `CreateSessionOptions.worktree` overrides it per session (a blank session's picker, starting from the default).
+  `CreateSessionOptions.worktree` overrides it per session (the new session page's picker, starting from the default).
 - Each session keeps its own files under `.renshi/sessions/<id>/` and `.context/sessions/<id>/` of its folder
   (`SessionMeta.files: 'session'`, paths in `src/shared/core/session-files.ts`), so sessions sharing the project folder
   never see or overwrite each other's; older sessions keep the top of `.renshi` / `.context` (no migration). Deleting a

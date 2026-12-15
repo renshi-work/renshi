@@ -4,13 +4,14 @@ import type { AppsHost } from '../../features/apps/main'
 import type { AppInstallation, AppManifest } from '../../features/apps/shared'
 import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } from '../../shared/profiles'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { EnvVar } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 
 /**
- * The briefing a chat's agent gets, byte for byte, per profile shape. Its hash (`ChatMeta.briefingHash`) decides
+ * The briefing a chat's agent gets, byte for byte, per profile. Its hash (`ChatMeta.briefingHash`) decides
  * whether an agent process restarts, so a change here must be on purpose: update the snapshots with `vitest -u` only
  * when the new text is what the agent should read.
  */
@@ -22,7 +23,7 @@ const settings: Settings = {
   userName: 'Ada',
   env: [{ key: 'GLOBAL_TOKEN', value: 'g-secret', description: 'Token for the shared test service' }],
   browserIdentities: [
-    { id: 'id-admin', name: 'Admin', createdAt: 0, bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }] },
+    { id: 'id-admin', name: 'Admin', createdAt: 0, description: 'Signed in as the shop admin.', bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }] },
     { id: 'id-customer', name: 'Customer', createdAt: 0 },
     { id: 'id-root', name: 'Root', createdAt: 0 }
   ],
@@ -45,11 +46,8 @@ const settings: Settings = {
       defaultEnvironment: 'env-staging',
       env: [{ key: 'API_BASE', value: 'https://api.shop.test', secret: false }],
       instructions: 'Always test in Dutch first.',
-      browserIdentities: [
-        { identity: 'id-admin', description: 'Signed in as the shop admin.', agentAccess: 'allow' },
-        { identity: 'id-customer', agentAccess: 'ask' },
-        { identity: 'id-root', agentAccess: 'never' }
-      ]
+      // Root is not given to the project: the agent never hears of it.
+      browserIdentities: [{ identity: 'id-admin' }, { identity: 'id-customer' }]
     }
   }
 }
@@ -125,18 +123,35 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
   })
 
-  it('tells Claude a profile without the browser has none, and nobody else', () => {
-    const browser = (profile: string, provider: ChatMeta['provider'] = 'claude') => {
-      const first = chat(1, profile, { provider })
-      return chatBriefing(session(first), first, { peers: [] }, connectors).split('# Browser\n')[1]?.split('\n\n')[0]
+  it.each([
+    ['general', GENERAL_PROFILE_ID],
+    ['qa', QA_PROFILE_ID]
+  ])('%s in No project (Create app): its own folder, a variable left empty, no project tools', async (name, profile) => {
+    const first = chat(1, profile)
+    const meta: SessionMeta = { ...session(first), title: 'New app', project: NO_PROJECT, cwd: '/home/ada/renshi/no-project/s1', worktree: undefined, environment: undefined, startUrl: undefined, chats: [first] }
+    settings.env = [...settings.env, { key: 'OPENAI_API_KEY', value: '', description: 'For the app the agent builds' }]
+    try {
+      const briefing = chatBriefing(meta, first, { peers: [] }, connectors)
+      for (const tool of ['get_project_settings', 'set_environment', 'declare_variable', 'run_setup_script', 'set_browser_identity', 'set-up-project']) expect(briefing).not.toContain(tool)
+      await expect(briefing).toMatchFileSnapshot(`__snapshots__/briefing-${name}-no-project.md`)
+    } finally {
+      settings.env = settings.env.filter((v) => v.key !== 'OPENAI_API_KEY')
     }
-    const general = browser(GENERAL_PROFILE_ID)
-    expect(general).toContain('You have no browser in this chat')
-    expect(general).toContain('suggest a new chat with a profile that has it')
-    expect(browser(QA_PROFILE_ID)).toContain('Do not start any other browser')
-    expect(browser(QA_PROFILE_ID)).not.toContain('You have no browser')
-    expect(browser(NO_PROFILE_ID)).toBeUndefined()
-    for (const provider of ['codex', 'copilot', 'deepseek'] as const) expect(browser(GENERAL_PROFILE_ID, provider)).toBeUndefined()
+  })
+
+  it('gives every profile the browser, test results and artifacts, a chat started with an old restricted copy too', () => {
+    const sections = (profile: string, extra: Partial<ChatMeta> = {}) => {
+      const first = chat(1, profile, extra)
+      const briefing = chatBriefing(session(first), first, { peers: [] }, connectors)
+      return ['# Browser\n', '# Recording results\n', '# Artifacts you write\n'].map((h) => briefing.split(h)[1]?.split('\n\n')[0])
+    }
+    const qa = sections(QA_PROFILE_ID)
+    expect(qa.every(Boolean)).toBe(true)
+    expect(sections(GENERAL_PROFILE_ID)).toEqual(qa)
+    expect(sections(ANALYST_PROFILE_ID)).toEqual(qa)
+    const frozen = { id: GENERAL_PROFILE_ID, name: 'General', instructions: '', tools: { browser: false, results: false, artifacts: true } }
+    expect(sections(GENERAL_PROFILE_ID, { profileSnapshot: frozen })).toEqual(qa)
+    expect(sections(NO_PROFILE_ID)).toEqual([undefined, undefined, undefined])
   })
 
   describe('with installed apps', () => {

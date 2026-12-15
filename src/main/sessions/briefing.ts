@@ -1,4 +1,4 @@
-import { AGENT_NAMES, ASK_TOOL, TOLD_NO_BROWSER } from '../../features/agents/shared'
+import { AGENT_NAMES, ASK_TOOL } from '../../features/agents/shared'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { app } from 'electron'
@@ -10,10 +10,9 @@ import { checkSignInAddress } from '../../shared/core/http-sign-in'
 import { sessionArtifactsDir, sessionContextDir, sessionFilesDir } from '../../shared/core/session-files'
 import { contextSkills as projectContextSkills, skillsBriefing } from '../../features/skills/main'
 import { projectSkills } from '../../features/skills/shared'
-import { NO_TOOLS, chatProfile, isNoProfile } from '../../shared/profiles'
+import { chatProfile, hasAppTools, isNoProfile } from '../../shared/profiles'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { ContextSkill, ContextVariable } from '../../shared/core/context'
-import type { ProfileTools } from '../../shared/core/profiles'
 import { isMac, isWindows, osName } from '../platform'
 import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
@@ -23,6 +22,7 @@ import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '..
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
 import { resultsSection } from '../../features/findings/main'
+import { isNoProject } from '../../shared/core/no-project'
 
 /** The session's own context folder (git-ignored, see context.ts). */
 export const contextDir = (meta: SessionMeta) => join(meta.cwd, ...sessionContextDir(meta).split('/'))
@@ -54,9 +54,9 @@ export function appRepository(meta: SessionMeta): string | undefined {
 }
 
 /** Which environment the session runs against: name, branch, URL and the variables set for it. */
-function environmentSection(meta: SessionMeta, tools: ProfileTools): string {
+function environmentSection(meta: SessionMeta, browser: boolean): string {
   const environment = findEnvironment(getSettings().projects[meta.project], meta.environment?.id)
-  const start = tools.browser
+  const start = browser
     ? `The application under test starts at ${meta.startUrl}: browsers open on it.`
     : `The application runs at ${meta.startUrl}.`
   if (!meta.environment) return meta.startUrl ? `\n# Target\n${start}\n` : ''
@@ -115,24 +115,30 @@ export function variablesList(variables: ContextVariable[]): string {
     .join('\n')
 }
 
-/** `settingsTools`: the chat has the settings server, so it can give the user a variable's link. */
-function variablesSection(variables: ContextVariable[], tools: ProfileTools, settingsTools: boolean): string {
+/**
+ * `appTools`: the chat has the app's tools (false with "No profile"): the browser fills secrets in by name, and the
+ * settings server gives the user a variable's link (from get_project_settings, which a No-project session does not
+ * have: there, Settings → Variables).
+ */
+function variablesSection(variables: ContextVariable[], appTools: boolean, noProject = false): string {
   if (!variables.length) return ''
   const example = variables.find((v) => v.secret && !v.empty)?.key
-  const ask = settingsTools
-    ? 'give them its settings link (get_project_settings lists them), all the missing ones in one answer, then end your turn'
-    : 'ask them to fill it in under Project settings → Variables, then end your turn'
+  const ask = noProject
+    ? 'ask them to fill it in under Settings → Variables, then end your turn'
+    : appTools
+      ? 'give them its settings link (get_project_settings lists them), all the missing ones in one answer, then end your turn'
+      : 'ask them to fill it in under Project settings → Variables, then end your turn'
   return `\n# Variables
 These environment variables are set in your shell (and in the user's terminals) for this session. Use them (base URLs, accounts, API keys) instead of hard-coding or guessing values:
 ${variablesList(variables)}
 ${
     example
-      ? tools.browser
+      ? appTools
         ? `\nSecret values are not shown to you, on purpose. To type one in the browser, pass the variable's name as the whole text of browser_type, or as the value of a browser_fill_form field (for example the text "${example}"): the browser tools fill in the real value and show it back to you as <secret>${example}</secret>. In test code read secrets from the environment (process.env.${example}), in the shell use $${example}. Never print, echo or log a secret value and never write one into a file.\n`
         : `\nSecret values are not shown to you, on purpose. In code read secrets from the environment (process.env.${example}), in the shell use $${example}. Never print, echo or log a secret value and never write one into a file.\n`
       : ''
   }${
-    tools.browser && variables.some((v) => !v.secret && !v.empty)
+    appTools && variables.some((v) => !v.secret && !v.empty)
       ? '\nOnly secrets are filled in by name in the browser. For a variable that is not secret, type the value shown above, never its name.\n'
       : ''
   }${
@@ -173,6 +179,9 @@ export const briefingFile = (chat: Pick<ChatMeta, 'slot'>) => `chat-${chat.slot}
  * starting there never needs the briefing changed (only the list of who works there now comes and goes).
  */
 function workspaceSection(meta: SessionMeta, others: ChatMeta[], folder: FolderFacts): string {
+  if (isNoProject(meta.project)) {
+    return `\n# Workspace\nYou work in a folder Renshi made for this session, ${meta.cwd}. It belongs to no project and is not a git repository.\n`
+  }
   if (meta.worktree) {
     const rule = others.length
       ? 'This folder is shared with the other agents of this session (see "Other chats in this session"), who may edit files at the same time: do not commit, stash, reset, rebase or switch branches, and do not revert or reformat changes you did not make. The user commits. Do not push or open pull requests unless the user asks.'
@@ -211,13 +220,13 @@ function workspaceSection(meta: SessionMeta, others: ChatMeta[], folder: FolderF
 
 /**
  * The session's other conversations: each has its own agent, all share the folder. Browsers
- * are only mentioned when this chat has the browser tools and so does another (two chats never drive one browser).
+ * are only mentioned when another chat has a profile, so drives browsers too (two chats never drive one browser).
  */
-function otherChatsSection(chat: ChatMeta, others: ChatMeta[], hasBrowser: boolean): string {
+function otherChatsSection(chat: ChatMeta, others: ChatMeta[]): string {
   if (!others.length) return ''
   const settings = getSettings()
   const agent = (c: ChatMeta) => AGENT_NAMES[c.provider]
-  const browsers = hasBrowser && others.some((c) => chatProfile(settings, c).tools.browser)
+  const browsers = others.some((c) => hasAppTools(chatProfile(settings, c)))
   return `\n# Other chats in this session
 You are chat ${chat.slot} ("${chat.name}"). The user runs other agent conversations in this same session at the same time, sharing this folder${
     browsers ? ". Each drives its own browsers: never use another chat's (list_browsers says whose each is)" : ''
@@ -247,7 +256,8 @@ function computerSection(meta: SessionMeta): string {
   const shell = isWindows
     ? 'PowerShell: write commands for the user in PowerShell syntax, and prefer winget for installing tools'
     : basename(process.env.SHELL || (isMac ? 'zsh' : 'bash'))
-  const skill = projectSkills(getSettings(), meta.project).some((s) => s.name === 'set-up-project')
+  // No project has no project to set up, nor the tools the skill uses.
+  const skill = !isNoProject(meta.project) && projectSkills(getSettings(), meta.project).some((s) => s.name === 'set-up-project')
     ? ' When the user asks to set up or change the project, or a tool, package or variable is missing, follow the set-up-project skill.'
     : ''
   return `\n# This computer
@@ -265,15 +275,6 @@ function browserSection(meta: SessionMeta): string {
   })
 }
 
-/** A profile without the browser: the agent says so instead of looking for another one. */
-function noBrowserSection(chat: ChatMeta): string {
-  if (!TOLD_NO_BROWSER[chat.provider]) return ''
-  return `
-# Browser
-You have no browser in this chat: its profile does not include Renshi's. When a task needs one (opening a page, signing in, clicking through a site), do not look for another: no search for browser tools or skills, no Claude in Chrome, no headless browser or script standing in for one, and the same goes for your subagents. Say that this chat has no browser and suggest a new chat with a profile that has it, then carry on with what does not need one. Running the project's own automated tests is fine, and so is another browser tool when the user asks for it by name.
-`
-}
-
 /** What the user captures in the browser and attaches to a message. */
 function userArtifactsSection(meta: SessionMeta): string {
   return `
@@ -288,10 +289,14 @@ ${DOWNLOADED_FILE_BRIEFING}
 }
 
 /** Renshi's own settings, through the "settings" server (tools/settings-server/): every chat with a profile has it. */
-function settingsSection(chat: ChatMeta): string {
+function settingsSection(chat: ChatMeta, meta: SessionMeta): string {
+  // No project has no project settings, and no tools for them (tools/settings-server/index.ts).
+  const readers = isNoProject(meta.project)
+    ? "get_settings (the app's own, page by page) and list_skills (the skill library)"
+    : "get_settings (the app's own, page by page), get_project_settings (this project: environments, variables, HTTP sign-in, setup script, run command, project instructions) and list_skills (the skill library)"
   return `
 # Renshi's settings
-You are running inside Renshi, the desktop app the user is using right now. The "settings" server reads and changes Renshi's own settings (the desktop app around this chat, not the web app you work on): get_settings (the app's own, page by page), get_project_settings (this project: environments, variables, HTTP sign-in, setup script, run command, project instructions) and list_skills (the skill library). Each lists the tools that change it. Use them whenever the user asks to set up, change or check something in Renshi, never by editing files: not settings.json, not .env files, not .context/ (rewritten at each start), not .claude/skills (in Renshi, "a skill" is one saved with create_skill; write to .claude/skills or .agents/skills only when the user asks for a skill in the repository).
+You are running inside Renshi, the desktop app the user is using right now. The "settings" server reads and changes Renshi's own settings (the desktop app around this chat, not the web app you work on): ${readers}. Each lists the tools that change it. Use them whenever the user asks to set up, change or check something in Renshi, never by editing files: not settings.json, not .env files, not .context/ (rewritten at each start), not .claude/skills (in Renshi, "a skill" is one saved with create_skill; write to .claude/skills or .agents/skills only when the user asks for a skill in the repository).
 - "The app" may mean Renshi or the web app under test. A request about how Renshi looks or behaves (dark or light mode, notifications, sounds, default models, branch names, downloads, skills, apps) is about Renshi's settings: get_settings lists them all, and change_setting changes the simple ones. When it could be either, ask in one short line ("Renshi's own theme, or the tested site's?") before acting.
 - The user approves each change, so make one clear change per call. If they decline, do not retry: give them the setting's link.
 - You never see or set secrets (variable values, API keys, tokens), and you cannot change the settings marked USER ONLY: set up what you can, then give the user the link. When the user wants to see or change an agent's API key or an app's, get_settings has the link to that exact screen. Never ask for a secret in the chat; if the user pastes one, tell them to enter it in the field instead and do not repeat it.
@@ -304,13 +309,10 @@ ${ASK_TOOL[chat.provider] ? '- When you need a decision only the user can make (
  * The coding tools and the user's own connectors, then `apps`: which server is which installed app's connector (the
  * agent's own one for it is left out), and the items the installed apps can show.
  */
-function otherToolsSection(meta: SessionMeta, tools: ProfileTools, apps: string): string {
-  const coding = tools.browser
-    ? `- The normal coding tools work in the project folder (${meta.cwd}). Use them to read the source to learn intended behaviour, routes, test accounts and seed data, to start the dev server if it is not running, and to write automated tests when asked.`
-    : `- The normal coding tools work in the project folder (${meta.cwd}).`
+function otherToolsSection(meta: SessionMeta, apps: string): string {
   return `
 # Other tools
-${coding}
+- The normal coding tools work in the project folder (${meta.cwd}). Use them to read the source to learn intended behaviour, routes, test accounts and seed data, to start the dev server if it is not running, and to write automated tests when asked.
 - The user's own connectors and MCP servers (issue trackers, docs, chat, and so on) may be available too. Use them when the user asks, for example to read a ticket's acceptance criteria or to file a bug in their tracker. Do not post, create or change anything in those services unless the user asked for it.
 ${apps}`
 }
@@ -322,13 +324,13 @@ function projectInstructionsSection(meta: SessionMeta): string {
 }
 
 /**
- * One chat's instructions: its profile's (role, job, approach), then what the app's tools it has are for, then
+ * One chat's instructions: its profile's (role, job, approach), then what the app's tools are for, then
  * the session (workspace, environment, other chats, variables, context), then the project's instructions.
  * A chat with "No profile" gets only what the user set up: the project's settings (environment, variables, app
  * repository, project instructions); nothing about Renshi, its tools or the session. `folder`: the project folder now
  * (`ChatHost.session.folder`); `connectors`: the installed apps' connectors the chat's agent gets (`ChatHost.agent.connectors`).
  */
-export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: ChatConnector[]): string {
+export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
   const settings = getSettings()
   const profile = chatProfile(settings, chat)
   const variables = contextVariables(meta)
@@ -337,18 +339,17 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
     // without a URL and Renshi's own RENSHI_* say nothing.
     const configured = !!meta.startUrl || !!settings.projects[meta.project]?.environments?.length
     const own = variables.filter((v) => v.source !== 'app')
-    return `${configured ? environmentSection(meta, NO_TOOLS) : ''}${variablesSection(own, NO_TOOLS, false)}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
+    return `${configured ? environmentSection(meta, false) : ''}${variablesSection(own, false, isNoProject(meta.project))}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
   }
-  const { instructions: base, tools } = profile
+  const base = profile.instructions.trim()
   const others = otherChats(meta, chat.id)
-  return `${base.trim() ? `${base.trim()}
-` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors) + appPagesBriefing(settings.apps))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
-    tools.artifacts ? agentArtifactsSection(join(meta.cwd, ...sessionArtifactsDir(meta).split('/')), tools.results) : ''
-  }${tools.results ? resultsSection(tools.browser) : ''}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, tools)}${
-    tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''
-  }${
-    tools.browser ? httpSignInSection(meta) : ''
-  }${otherChatsSection(chat, others, tools.browser)}${variablesSection(variables, tools, true)}${contextSection(
+  return `${base ? `${base}
+` : ''}${browserSection(meta)}${otherToolsSection(meta, connectorBriefing(connectors) + appPagesBriefing(settings.apps))}${settingsSection(chat, meta)}${userArtifactsSection(meta)}${agentArtifactsSection(
+    join(meta.cwd, ...sessionArtifactsDir(meta).split('/'))
+  )}${resultsSection()}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, true)}${automatedTestsSection(
+    testConfig(meta),
+    meta.cwd
+  )}${httpSignInSection(meta)}${otherChatsSection(chat, others)}${variablesSection(variables, true, isNoProject(meta.project))}${contextSection(
     meta,
     chat,
     variables.length > 0

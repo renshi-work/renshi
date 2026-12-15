@@ -107,7 +107,8 @@ export interface AppModule {
   useAppViews(): AppViewInfo[]
   /** Opens Renshi's Add view dialog, filled in. */
   addAppView(view: ViewDraft): void
-  renameAppView(id: string, name: string): Promise<void>
+  /** `path`: the page it shows now, when the app's link to it changed (a path made of its name). */
+  renameAppView(id: string, name: string, path?: string): Promise<void>
   removeAppView(id: string): Promise<void>
   /** The installation's page in Settings, where its key is changed. */
   openAppSettings(): void

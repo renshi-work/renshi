@@ -1,16 +1,17 @@
-import { randomUUID } from 'node:crypto'
 import { existsSync, rmSync } from 'node:fs'
 import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import { isNoProject } from '../../shared/core/no-project'
 import { EVENT_CHANNEL, type ContractEvent } from '../../shared/ipc-contract'
+import { mcpServersContract } from '../../features/mcp-servers/shared'
 import { chatsContract } from '../../shared/contracts/chats'
 import { sessionsContract } from '../../shared/contracts/sessions'
 import { attachablesContract } from '../../shared/contracts/attachables'
 import { systemContract } from '../../shared/contracts/system'
 import { emitter } from '../ipc/contract'
-import { closedChats, NEW_SESSION_TITLE, nextSlot, openChats, sessionMovable, shouldAutoSettle } from '../../shared/chats'
+import { closedChats, openChats, sessionMovable, shouldAutoSettle } from '../../shared/chats'
 import { defaultEnvironment, findEnvironment } from '../../shared/core/environments'
 import { contextDir, filesDir } from './briefing'
 import { capturesContract } from '../../features/captures/shared'
@@ -27,22 +28,16 @@ import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
+import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
-import { git, hasCommits, worktreeBase } from '../platform/git'
+import { hasCommits, worktreeBase, worktreeDirty } from '../platform/git'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
-import { newChatMeta, sendFirstMessage, Session } from './session'
+import { SessionDrafts } from './drafts'
+import { insideNoProjectDir, makeNoProjectFolder, newSessionMeta, resolvePlace } from './place'
+import { sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
 import { FolderWritesByFolder } from '../chats/folder-writes'
-
-/** The worktree holds changes, or git could not tell (kept, to be safe). A folder removed outside Renshi holds nothing. */
-const worktreeDirty = (cwd: string) =>
-  existsSync(cwd)
-    ? git(cwd, ['status', '--porcelain']).then(
-        (out) => out !== '',
-        () => true
-      )
-    : Promise.resolve(false)
 
 /** How often the automatic settle rule runs, after the one at launch. */
 const SETTLE_CHECK_MS = 60 * 60 * 1000
@@ -71,11 +66,27 @@ export class SessionManager {
     findings: emitter(findingsContract, (event) => this.emit(event)),
     agentArtifacts: emitter(agentArtifactsContract, (event) => this.emit(event)),
     captures: emitter(capturesContract, (event) => this.emit(event)),
-    browsers: emitter(browsersContract, (event) => this.emit(event))
+    browsers: emitter(browsersContract, (event) => this.emit(event)),
+    mcpServers: emitter(mcpServersContract, (event) => this.emit(event))
   }
   /** The agents' changes to each working folder since a run of the project's code was last allowed (`Chat.approveProjectCode`). */
   readonly folderWrites = new FolderWritesByFolder()
   private sessions = new Map<string, Session>()
+  /** The sessions whose first message is being written: apart from `sessions`, so nothing that lists or finds one sees them. */
+  readonly drafts = new SessionDrafts({
+    build: (data) => new Session(data, this),
+    register: (chat) => this.register(chat),
+    unregister: (chatId) => this.unregister(chatId),
+    metaChanged: (meta) => {
+      this.events.sessions.meta({ meta })
+      // Another folder or environment: other MCP servers for its agent.
+      this.events.mcpServers.changed({ chatId: meta.activeChat })
+    },
+    deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
+    adopt: (session) => this.add(session),
+    uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
+    created: (chat) => track('session_created', { agent: chat.provider, model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)) })
+  })
   /** Every open chat of every session. */
   private chatsById = new Map<ChatId, Chat>()
   private activeId: string | null = null
@@ -101,6 +112,7 @@ export class SessionManager {
         reportError(err)
       }
     }
+    this.drafts.recover()
     const offSettings = onSettingsChange((settings) => {
       this.updateKeepAwake()
       for (const session of this.sessions.values()) {
@@ -113,7 +125,7 @@ export class SessionManager {
       this.updateMenu()
     })
     this.unsubscribe = offSettings
-    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project))
+    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project).filter((p) => !isNoProject(p)))
     this.cleanup = this.deleteBlankSessions()
     this.autoSettle()
     this.settleTimer = setInterval(() => this.autoSettle(), SETTLE_CHECK_MS)
@@ -128,16 +140,16 @@ export class SessionManager {
     for (const session of this.sessions.values()) if (shouldAutoSettle(session.meta, now)) session.setSettled(true)
   }
 
-  /** The launch's `deleteBlankSessions`: ⌘N waits for it, so it never reopens a session about to go. */
+  /** The launch's `deleteBlankSessions`: `quickStart` waits for it, so it never reopens a session about to go. */
   private cleanup: Promise<void>
-  /** ⌘N's session being created, per project: a second ⌘N meanwhile waits for it instead of making another. */
+  /** `quickStart`'s session being created, per project: a second one meanwhile waits for it instead of making another. */
   private quickStarts = new Map<string, Promise<SessionMeta>>()
   /** Blank sessions made again elsewhere (`reconfigure`): old id → new id, for a notes save arriving late. */
   private replaced = new Map<string, string>()
 
   /**
    * At launch: the sessions left blank last time go, separate copy and all, except one whose copy holds changes
-   * (never the user's edits). Nothing disappears while the app runs: ⌘N reuses a blank session instead.
+   * (never the user's edits). Nothing disappears while the app runs: `quickStart` reuses a blank session instead.
    */
   private async deleteBlankSessions() {
     const blank = [...this.sessions.values()].filter((s) => s.blank())
@@ -161,8 +173,8 @@ export class SessionManager {
   private projectSettingsChanged(settings: Settings) {
     const before = this.lastSettings
     this.lastSettings = settings
-    // Identity names and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
-    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.bookmarks]), s.privateBookmarks])
+    // Identity names, descriptions and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
+    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.description, i.bookmarks]), s.privateBookmarks])
     // The installed apps' pages, by their names ("Other tools"); their manifests change with an update.
     const apps = (s: Settings) => JSON.stringify(s.apps.map((a) => [a.id, a.app, a.name, a.updatedAt]))
     const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings) || apps(before) !== apps(settings)
@@ -271,7 +283,7 @@ export class SessionManager {
       browser: true,
       page,
       find: page || this.findAvailable,
-      report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
+      report: !session || session.findings.list().length > 0 || chats.some((c) => hasAppTools(c.profile)),
       reopen: !!session && closedChats(session.meta).length > 0,
       fullScreen: page && this.browsers.fullScreen
     })
@@ -287,6 +299,11 @@ export class SessionManager {
     return this.sessions.get(id)
   }
 
+  /** A session, or a draft: only for what the message box of a new session needs (its uploads, its ledger). */
+  sessionOrDraft(id: string): Session {
+    return this.drafts.get(id) ?? this.require(id)
+  }
+
   private require(id: string): Session {
     const s = this.sessions.get(id)
     if (!s) throw new Error('That session no longer exists.')
@@ -300,17 +317,17 @@ export class SessionManager {
     return chat
   }
 
-  /** The session of an open chat (throws when the chat is closed or gone): IPC reaches its features through it, e.g. `chatSession(id).uploads`. */
+  /** The session of an open chat, a draft included (throws when the chat is closed or gone): IPC reaches its features through it, e.g. `chatSession(id).uploads`. */
   chatSession(id: ChatId): Session {
-    return this.require(this.chat(id).session.id)
+    return this.sessionOrDraft(this.chat(id).session.id)
   }
 
   activate(id: string | null) {
-    this.activeId = id && this.sessions.has(id) ? id : null
+    this.activeId = id && (this.sessions.has(id) || this.drafts.has(id)) ? id : null
     if (this.activeId) {
-      const session = this.require(this.activeId)
+      const session = this.sessionOrDraft(this.activeId)
       // Its agent artifacts are watched from the first time it is shown (or a message goes out), not from launch.
-      session.agentArtifacts.start()
+      if (!session.meta.draft) session.agentArtifacts.start()
       this.showChat(session.active)
     }
     this.browsers.views.layout()
@@ -325,6 +342,7 @@ export class SessionManager {
     this.findAvailable = false
     this.browsers.reset()
     this.activate(null)
+    this.drafts.windowReloaded()
   }
 
   // ---- sessions ------------------------------------------------------------
@@ -334,39 +352,16 @@ export class SessionManager {
   }
 
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
-    const project = getProject(opts.project)
-    if (!project) throw new Error('Add the project first.')
-    const settings = getSettings()
-    const projectSettings = settings.projects[project.path] ?? {}
-    const environment = opts.environment ? findEnvironment(projectSettings, opts.environment) : defaultEnvironment(projectSettings)
-    if (!environment) throw new Error('That environment no longer exists. Choose another one.')
-    const title = opts.title?.trim()
-    // A separate copy (worktree) or the project folder: the dialog's pick, else the project's default. A repository
-    // with no commit yet has nothing to branch from, so it works in the project folder until its first commit.
-    const separate = project.git && (opts.worktree ?? projectSettings.worktrees !== false) && (await hasCommits(project.path))
-    const workspace = separate
-      ? await createWorktree(project, title, environment.branch).catch((err: unknown) => {
-          throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
-        })
-      : { cwd: project.path, worktree: undefined }
-    const now = Date.now()
-    const id = randomUUID()
-    const chat = newChatMeta(id, nextSlot([]), opts)
-    const chatId = chat.id
-    const meta: SessionMeta = {
-      id,
-      title: title || NEW_SESSION_TITLE,
-      project: project.path,
-      cwd: workspace.cwd,
-      worktree: workspace.worktree,
-      files: 'session',
-      environment: { id: environment.id, name: environment.name },
-      startUrl: (opts.startUrl ?? environment.url)?.trim() || undefined,
-      createdAt: now,
-      updatedAt: now,
-      activityAt: now,
-      chats: [chat],
-      activeChat: chatId
+    const place = await resolvePlace(opts)
+    const meta = newSessionMeta(place, opts)
+    const chatId = meta.activeChat
+    if (isNoProject(place.project)) await makeNoProjectFolder(meta.cwd)
+    if (place.copyOf) {
+      const { cwd, worktree } = await createWorktree(place.copyOf, opts.title?.trim(), place.environment?.branch).catch((err: unknown) => {
+        throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
+      })
+      meta.cwd = cwd
+      meta.worktree = worktree
     }
     const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
     this.add(session)
@@ -374,7 +369,7 @@ export class SessionManager {
     session.active.save()
     this.events.sessions.meta({ meta })
     const first = session.active
-    const script = projectSettings.setupScript?.trim()
+    const script = place.settings.setupScript?.trim()
     if (meta.worktree && script) session.runSetup(script, first)
     // Errors end up in the transcript as a notice.
     // The worktree exists now: what was attached before the session existed goes with the first message.
@@ -382,7 +377,7 @@ export class SessionManager {
     return meta
   }
 
-  /** ⌘N: the project's blank session (the newest) if it has one, else a new one with no message. */
+  /** "Edit with the agent": the project's blank session (the newest) if it has one, else a new one with no message. */
   async quickStart(opts: CreateSessionOptions): Promise<{ meta: SessionMeta; created: boolean }> {
     await this.cleanup
     for (let pending = this.quickStarts.get(opts.project); pending; pending = this.quickStarts.get(opts.project)) {
@@ -405,6 +400,7 @@ export class SessionManager {
    * has another id.
    */
   async reconfigure(id: string, change: SessionPlaceChange): Promise<SessionMeta> {
+    if (this.drafts.has(id)) return this.drafts.reconfigure(id, change)
     const s = this.require(id)
     if (s.placeChanging) throw new Error('This session is already moving. Wait for it, then try again.')
     if (!sessionMovable(s.data)) throw new Error('Something already happened in this session, so its environment and folder stay as they are.')
@@ -418,6 +414,7 @@ export class SessionManager {
 
   private async replace(s: Session, change: SessionPlaceChange): Promise<SessionMeta> {
     const id = s.meta.id
+    if (isNoProject(s.meta.project)) throw new Error('A session in No project has no environment or folder to choose.')
     const project = getProject(s.meta.project)
     if (!project) throw new Error('Add the project first.')
     const projectSettings = getSettings().projects[project.path] ?? {}
@@ -474,7 +471,7 @@ export class SessionManager {
   }
 
   get(id: string): SessionData | null {
-    return this.sessions.get(id)?.state() ?? null
+    return (this.drafts.get(id) ?? this.sessions.get(id))?.state() ?? null
   }
 
   async delete(id: string) {
@@ -498,6 +495,10 @@ export class SessionManager {
     // A shell still in the folder would keep Windows from removing it.
     await terminalsClosed
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
+    // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
+    else if (isNoProject(s.meta.project)) {
+      if (insideNoProjectDir(s.meta.cwd)) rmSync(s.meta.cwd, { recursive: true, force: true })
+    }
     // In the project folder, exactly its own part (older sessions kept theirs at the top of .renshi, shared: left alone).
     else if (s.meta.files === 'session') {
       for (const dir of [filesDir(s.meta), contextDir(s.meta)]) rmSync(dir, { recursive: true, force: true })
@@ -512,6 +513,8 @@ export class SessionManager {
 
   /** Deletes the project's sessions (and their worktrees) and forgets the project. Its folder is left alone. */
   async removeProject(path: string) {
+    if (isNoProject(path)) throw new Error('No project cannot be removed.')
+    await this.drafts.removeProject(path)
     const ids = [...this.sessions.values()].filter((s) => s.meta.project === path).map((s) => s.meta.id)
     for (const id of ids) await this.delete(id)
     forgetProject(path)
@@ -577,7 +580,7 @@ export class SessionManager {
 
   /** One clipboard for the app: a copy anywhere releases what the last one held (`Attachables.release`). */
   releaseClipboards() {
-    for (const session of this.sessions.values()) session.attachables.release()
+    for (const session of [...this.sessions.values(), ...this.drafts.all()]) session.attachables.release()
   }
 
   contextFolder = (id: string) => contextDir(this.require(id).meta)
@@ -586,6 +589,7 @@ export class SessionManager {
     this.unsubscribe()
     clearInterval(this.settleTimer)
     for (const s of this.sessions.values()) s.dispose()
+    this.drafts.dispose()
     if (this.awakeBlocker !== null) powerSaveBlocker.stop(this.awakeBlocker)
     flushSessions()
     this.tools.stop()

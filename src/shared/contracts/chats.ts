@@ -74,6 +74,8 @@ export interface ChatsCalls {
 export interface ChatsEvents {
   /** A transcript item added, or one already sent changed (same id). */
   item: { sessionId: string; chatId: ChatId; item: TranscriptItem }
+  /** The chat's whole state, in place of the one shown: a first message came back, its session could not be made. */
+  state: { sessionId: string; chatId: ChatId; state: ChatData }
   /** The chat's agent waits on the user: a permission, its questions or an app's keys. */
   permission: { sessionId: string; chatId: ChatId; request: PermissionRequest }
   permissionResolved: { sessionId: string; chatId: ChatId; requestId: string }
@@ -106,5 +108,5 @@ export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
     retry: 'invoke',
     continueWithVariables: 'invoke'
   },
-  events: { item: true, permission: true, permissionResolved: true, queue: true, background: true }
+  events: { item: true, state: true, permission: true, permissionResolved: true, queue: true, background: true }
 })
