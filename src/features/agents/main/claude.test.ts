@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
-import { NO_PROFILE } from '../../../shared/profiles'
+import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
 
@@ -123,7 +123,7 @@ describe('Anthropic’s own browsers', () => {
   it.each([
     ['a profile with the browser', { id: 'builtin:qa', name: 'QA', tools: { browser: true, results: true, artifacts: true } }],
     ['a profile without it', { id: 'builtin:general', name: 'General', tools: { browser: false, results: false, artifacts: true } }],
-    ['"No profile"', NO_PROFILE]
+    ['"No profile"', { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } }]
   ])('are off for %s: no Claude in Chrome, none of the three synced skills', async (_name, profile) => {
     started.length = 0
     const fake = fakeRunnerHost('claude')

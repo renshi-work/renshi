@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PermissionRequest, ResumeSessionOptions } from '@microsoft/copilot-sdk'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { NO_PROFILE } from '../../../shared/profiles'
+import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
@@ -279,7 +279,7 @@ describe('GitHub’s own browsers', () => {
     copilot.resumed.length = 0
     copilot.servers = [{ name: 'browser-use', sourcePlugin: 'browser-use' }, { name: 'my-browser' }]
     const fake = fakeRunnerHost('copilot', { providerSessionId })
-    if (bare) Object.assign(fake.host, { profile: NO_PROFILE })
+    if (bare) Object.assign(fake.host, { profile: { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } } })
     const runner = new CopilotRunner(fake.host)
     await runner.send('hi')
     const [options] = started
