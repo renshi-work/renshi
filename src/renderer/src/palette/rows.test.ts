@@ -99,6 +99,12 @@ describe('typing', () => {
     const found = search('keys').filter((l) => l === 'Keyboard shortcuts' || l === 'Send messages with')
     expect(found).toEqual(['Keyboard shortcuts', 'Send messages with'])
   })
+  it('in the terminal, its commands first', () => {
+    const src = sources({ settings: { projects: { '/code/renshi-web': { runScript: 'pnpm dev' } }, profiles: STARTER_PROFILES, apps: [] } as unknown as Settings })
+    const recent = ['cmd:newChat']
+    expect(search('open', { src, here: { area: 'terminal' } })[0]).toBe('Open terminal')
+    expect(search('run', { src, recent, here: { area: 'terminal' } })[0]).toBe('Run pnpm dev')
+  })
   it('finds an open chat of the session', () => {
     expect(search('event')).toContain('Event log filters')
   })
@@ -124,6 +130,12 @@ describe('the opening list', () => {
     expect(groups[3][0]).toBe('Open')
     expect(groups[3][1]).toContain('Open terminal')
     expect(groups).toHaveLength(4)
+  })
+  it('Stop agent only while the chat on screen works', () => {
+    const chats = active.chats.map((c) => ({ ...c, status: c.slot === 43 ? ('running' as const) : ('idle' as const) }))
+    const groups = opening(sources({ active: { ...active, chats } }))
+    expect(groups.find(([heading]) => heading === 'Chat 42')).toEqual(['Chat 42', ['New chat']])
+    expect(search('stop agent', { src: sources({ active: { ...active, chats } }) })).not.toContain('Stop agent')
   })
   it('in the browser: that tab’s commands, New chat still there', () => {
     const groups = opening(sources(), { focus: BROWSER })

@@ -26,7 +26,7 @@ import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { providerName } from '../../../features/agents/shared'
 import { preferredOpenInApp, type OpenInApp } from '../../../features/open-in/shared'
 import type { Settings } from '../../../shared/app-settings'
-import { activeChat, chatClosable, closedChats, openChats, sessionRunning, sessionStatus } from '../../../shared/chats'
+import { activeChat, chatClosable, closedChats, openChats, sessionStatus } from '../../../shared/chats'
 import type { Project } from '../../../shared/core/projects'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
@@ -145,9 +145,9 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
           command: { type: 'open-view', value: item.view.value }
         })
       case 'terminal':
-        return commandRow({ id: 'view:terminal', area: 'workspace', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
+        return commandRow({ id: 'view:terminal', area: 'terminal', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
       case 'run':
-        return commandRow({ id: 'cmd:run', area: 'workspace', label: `Run ${runScript}`, keywords: ['start', 'script'], keys: SHORTCUTS.run.keys, icon, command: SHORTCUTS.run.command })
+        return commandRow({ id: 'cmd:run', area: 'terminal', label: `Run ${runScript}`, keywords: ['start', 'script'], keys: SHORTCUTS.run.keys, icon, command: SHORTCUTS.run.command })
     }
   })
 }
@@ -347,7 +347,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   const commands = shortcutRows(
     {
       session: !!active,
-      running: !!active && sessionRunning(active),
+      running: chat?.status === 'running',
       chats: open > 1,
       closable: !!chat && chatClosable(chat, open),
       browserTools,

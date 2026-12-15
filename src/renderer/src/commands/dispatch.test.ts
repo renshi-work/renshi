@@ -154,6 +154,13 @@ const ROWS: Row[] = [
     menu: [['settings.apply', { type: 'preference', key: 'bookmarksBar', value: false }]],
     palette: [['settings.apply', { type: 'preference', key: 'bookmarksBar', value: false }]]
   },
+  { name: 'find', command: { type: 'find' }, menu: [['find.command', { type: 'find' }]], palette: [['find.command', { type: 'find' }]] },
+  { name: 'find-step', command: { type: 'find-step', offset: -1 }, menu: [['find.command', { type: 'find-step', offset: -1 }]], palette: [['find.command', { type: 'find-step', offset: -1 }]] },
+  { name: 'export-report', command: { type: 'export-report' }, menu: [['exportReport', 's1']], palette: [['exportReport', 's1']] },
+  { name: 'export-report with no session', command: { type: 'export-report' }, state: { activeId: null }, menu: [], palette: [] },
+  { name: 'previous-session', command: { type: 'previous-session' }, menu: [['step', -1]], palette: [['step', -1]] },
+  { name: 'next-session', command: { type: 'next-session' }, menu: [['step', 1]], palette: [['step', 1]] },
+  { name: 'open-session', command: { type: 'open-session', sessionId: 's2', chatId: C2 }, menu: [['open', 's2', C2]], palette: [['open', 's2', C2]] },
 
   // Both origins, different things.
   // Stop agent: the menu only stops a running chat; the palette (which lists it while the session runs) asks any.
@@ -208,17 +215,10 @@ const ROWS: Row[] = [
   { name: 'cycle-chat by its arrow, in a field with text', command: { type: 'cycle-chat', offset: -1, arrow: true }, state: { fieldWithText: true }, menu: [] },
 
   // The menu only.
-  { name: 'find', command: { type: 'find' }, menu: [['find.command', { type: 'find' }]] },
-  { name: 'find-step', command: { type: 'find-step', offset: -1 }, menu: [['find.command', { type: 'find-step', offset: -1 }]] },
   { name: 'find-use-selection', command: { type: 'find-use-selection' }, menu: [['find.command', { type: 'find-use-selection' }]] },
   { name: 'palette', command: { type: 'palette' }, menu: [['togglePalette']], palette: [['togglePalette']] },
   { name: 'palette, the keyboard in a page', command: { type: 'palette', page: true }, menu: [['togglePalette', true]] },
-  { name: 'export-report', command: { type: 'export-report' }, menu: [['exportReport', 's1']] },
-  { name: 'export-report with no session', command: { type: 'export-report' }, state: { activeId: null }, menu: [] },
-  { name: 'previous-session', command: { type: 'previous-session' }, menu: [['step', -1]] },
-  { name: 'next-session', command: { type: 'next-session' }, menu: [['step', 1]] },
   { name: 'go-to-session', command: { type: 'go-to-session', index: 2 }, menu: [['goToSession', 2]] },
-  { name: 'open-session', command: { type: 'open-session', sessionId: 's2', chatId: C2 }, menu: [['open', 's2', C2]] },
   { name: 'open-notification', command: { type: 'open-notification', id: 'n1' }, menu: [['showNotifications', 'n1']] },
   { name: 'zoom, a browser focused', command: { type: 'zoom', direction: 'in' }, state: { focusedBrowser: B1 }, menu: [['browsers.zoom', B1, 'in']] },
   { name: 'zoom, no browser focused', command: { type: 'zoom', direction: 'out' }, menu: [['system.zoomApp', 'out']] },

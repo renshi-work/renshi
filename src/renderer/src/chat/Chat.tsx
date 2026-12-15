@@ -939,7 +939,10 @@ function ChatView({
                             <ArrowUpIcon className="size-4" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Send ({sendKey})</TooltipContent>
+                        <TooltipContent side="top">
+                          Send
+                          <Kbd>{sendKey}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     )}
                   </div>

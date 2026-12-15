@@ -3,6 +3,7 @@ interface Field {
   tagName: string
   type?: string
   value?: string
+  className?: unknown
   isContentEditable?: boolean
   textContent: string | null
   shadowRoot?: { activeElement: Field | null } | null
@@ -27,7 +28,8 @@ export function caretField(document: CaretDocument, move?: 1 | -1): 'text' | 'em
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
   if (!el) return 'none'
   let text: boolean
-  if (el.tagName === 'TEXTAREA') text = !!el.value
+  // The terminal's hidden field keeps what was last pasted or composed; nothing in it is being written.
+  if (el.tagName === 'TEXTAREA') text = !!el.value && !String(el.className).includes('xterm-helper-textarea')
   else if (el.tagName === 'INPUT') {
     if (!['text', 'search', 'url', 'email', 'tel', 'password', 'number'].includes(el.type ?? 'text')) return 'none'
     text = !!el.value
@@ -41,4 +43,4 @@ export function caretField(document: CaretDocument, move?: 1 | -1): 'text' | 'em
 }
 
 /** The rule as a script for a page's frame. */
-export const caretScript = (move: 1 | -1): string => `(${caretField.toString()})(document, ${move})`
+export const caretScript = (move?: 1 | -1): string => `(${caretField.toString()})(document, ${move})`

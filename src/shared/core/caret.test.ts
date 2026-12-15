@@ -28,6 +28,8 @@ describe('caretField', () => {
       [none, 'none'],
       [{ ...none, tagName: 'INPUT', type: 'checkbox', value: 'on' }, 'none'],
       [{ ...none, tagName: 'TEXTAREA', value: '' }, 'empty'],
+      // The terminal's hidden field, after a paste.
+      [{ ...none, tagName: 'TEXTAREA', className: 'xterm-helper-textarea', value: 'ls' }, 'empty'],
       [{ ...none, isContentEditable: true, textContent: ' \n' }, 'empty']
     ] as const) {
       const { document, modify } = page(el)

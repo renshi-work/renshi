@@ -10,7 +10,8 @@ export const keepsChatArrows = (offset: 1 | -1): boolean => caretField(document,
 /**
  * macOS: ⌘← / ⌘→ in an empty text field change chat. They are menu keys (`CHAT_ARROWS`), but a text field may take the
  * press for its caret before the menu sees it: an empty one has no caret to move, so it is given away here, and
- * prevented, so the menu does not run it as well. The one shortcut with a renderer handler.
+ * prevented, so the menu does not run it as well. The one shortcut with a renderer handler. A page's field and an app
+ * view's are main's (`src/main/shell/chat-arrows.ts`).
  */
 export function useChatArrows(cycle: (offset: 1 | -1) => void) {
   const run = useStableCallback(cycle)

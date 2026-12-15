@@ -114,9 +114,9 @@ export function AppSidebar({
   /** `project` is a Project.path. */
   onNew: (project?: string) => void
   onSettings: (page?: SettingsPageId) => void
-  /** Send feedback; absent in a build that cannot send it. */
   /** Opens the command palette. */
   onPalette: () => void
+  /** Send feedback; absent in a build that cannot send it. */
   onFeedback?: () => void
   onAction: (action: SessionAction, session: SessionMeta) => void
   onAddProject: (kind: AddProjectKind) => void

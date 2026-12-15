@@ -127,7 +127,7 @@ with its own `CLAUDE.md`.
   `src/main/shell/menu.ts` (they fire even when the embedded browser has focus; the accelerator map knows
   `mod`/`ctrl`/`shift`/`alt`/`tab`/arrows/`pageup`/`pagedown`, `lib/shortcuts.ts` their glyphs; `keys(mac, other)`
   gives a shortcut other keys off macOS: avoid Ctrl+Alt+letter there, it is AltGr on many layouts); the renderer
-  receives them as `{ type: 'command' }` events. Don't add renderer keydown handlers for them.
+  receives them as `command` events: no renderer keydown handler (but ⌘←/→'s).
 - Focus rings are keyboard-only: `lib/input-modality.ts` sets `<html data-pointer>` after a pointer press (cleared by
   any non-modifier key) and `theme.css` redefines the `focus-visible` variant to skip it, except on text fields. Keep
   using `focus-visible:` for rings; don't add `focus:` rings or per-component `onCloseAutoFocus` workarounds.

@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { caretScript } from '../shared/core/caret'
+import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
@@ -34,6 +34,7 @@ import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { createChatArrows } from './shell/chat-arrows'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
 import { notesFiles, notesHandlers } from '../features/notes/main'
@@ -803,6 +804,11 @@ app.whenReady().then(async () => {
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()
+  const chatArrows = createChatArrows({
+    ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
+    send: (command) => events.system.command({ command })
+  })
+  if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
   installMenu(
     (command) => {
       // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.
@@ -810,13 +816,8 @@ app.whenReady().then(async () => {
       const ours = BrowserWindow.getAllWindows()[0]?.webContents
       const focused = webContents.getFocusedWebContents()
       const inPage = !!ours && !!focused && focused !== ours
-      // ⌘← / ⌘→ in a page's field with text move its caret; anywhere else in the page they change chat.
-      if (command.type === 'cycle-chat' && command.arrow && inPage) {
-        const { offset } = command
-        const change = () => events.system.command({ command: { type: 'cycle-chat', offset } })
-        const frame = focused.focusedFrame ?? focused.mainFrame
-        return void frame.executeJavaScript(caretScript(offset)).then((field) => field !== 'text' && change(), change)
-      }
+      // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
+      if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
       // The palette's field takes the caret as Find's does, and opens on the page's commands.
       if ((command.type === 'find' || command.type === 'find-step' || command.type === 'palette') && ours && !ours.isFocused()) ours.focus()
       events.system.command({ command: command.type === 'palette' && inPage ? { type: 'palette', page: true } : command })

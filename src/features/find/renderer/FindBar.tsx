@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@renshi/design/components/input-group'
+import { Kbd } from '@renshi/design/components/kbd'
 import { Toggle } from '@renshi/design/components/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { isMac } from '@/lib/platform'
@@ -99,7 +100,10 @@ export function FindBar({
   const tip = (text: string, keys: string | undefined, control: ReactNode) => (
     <Tooltip>
       <TooltipTrigger asChild>{control}</TooltipTrigger>
-      <TooltipContent side={tooltipSide}>{keys ? `${text} (${keys})` : text}</TooltipContent>
+      <TooltipContent side={tooltipSide}>
+        {text}
+        {keys && <Kbd>{keys}</Kbd>}
+      </TooltipContent>
     </Tooltip>
   )
 
