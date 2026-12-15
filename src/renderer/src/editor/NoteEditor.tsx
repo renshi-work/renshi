@@ -131,7 +131,9 @@ export function NoteEditor({
       editable,
       autofocus,
       editorProps: {
-        attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
+        // A gutter left of the text as wide as the block handle (pulled back so the text stays put): the handle lies
+        // over the editor, which hides it once the pointer leaves the editor on its way to it.
+        attributes: { class: 'note-prose -ml-14 min-h-full pb-40 pl-14 outline-none', spellcheck: 'true' },
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
           mousedown: (view, event) => collapseCellSelection(view, event),

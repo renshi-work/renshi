@@ -4,7 +4,8 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 
 - `NoteEditor` is TipTap v3 (StarterKit + task list + table + placeholder; markdown mode for artifacts): markdown
   shortcuts, `NoteSlashMenu` (the "/" block menu, the table's actions in a cell; blocks and the `SlashCommand`
-  suggestion extension in `note-editor.ts`), a drag handle (+ adds a block below with the "/" menu open) and `NoteBubbleMenu` (marks + link
+  suggestion extension in `note-editor.ts`), a drag handle (+ adds a block below with the "/" menu open; it hides once the pointer leaves ProseMirror's element, so that
+  element has a left gutter as wide as the handle, and pages leave room for it) and `NoteBubbleMenu` (marks + link
   over a selection), appended to `body` because the main area's entrance transform would capture `position: fixed`.
 - `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
   `REPLACE_META`; see `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
