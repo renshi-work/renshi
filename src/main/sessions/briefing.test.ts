@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { basename } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AppsHost } from '../../features/apps/main'
+import type { AppInstallation, AppManifest } from '../../features/apps/shared'
 import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } from '../../shared/profiles'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
@@ -56,8 +59,17 @@ vi.mock('../projects/projects', () => ({ getProject: () => ({ path: PROJECT, nam
 // The briefing names the OS and shell: fixed, so the snapshots read the same on every machine.
 vi.mock('../platform', async (original) => ({ ...(await original<object>()), isMac: true, isWindows: false, isLinux: false, osName: () => 'macOS' }))
 vi.stubEnv('SHELL', '/bin/zsh')
+// The installed apps' manifests, by their folder's name.
+const manifests: Record<string, AppManifest> = {
+  linear: { name: 'Linear', pages: [{ name: 'Issue', path: '/issues/:key', url: 'https://linear.app/*/issue/:key/*' }] },
+  jira: { name: 'Jira', pages: [{ name: 'Ticket', path: '/tickets/:key', url: '{{JIRA_SITE}}/browse/:key' }, { name: 'Board', path: '/boards/:id' }] },
+  notes: { name: 'Notes' }
+}
+vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(await original<object>()), readManifest: (dir: string) => manifests[basename(dir)] }))
 
 const { chatBriefing } = await import('./briefing')
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => settings } as unknown as AppsHost)
 
 /** The installed apps' connectors the chat's agent gets (ChatHost.agent.connectors). */
 const connectors = [{ installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: '' }]
@@ -124,6 +136,42 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     expect(browser(QA_PROFILE_ID)).not.toContain('You have no browser')
     expect(browser(NO_PROFILE_ID)).toBeUndefined()
     for (const provider of ['codex', 'copilot', 'deepseek'] as const) expect(browser(GENERAL_PROFILE_ID, provider)).toBeUndefined()
+  })
+
+  describe('with installed apps', () => {
+    const install = (id: string, app: string, name: string): AppInstallation => ({ id, app, name, createdAt: 0, views: [] })
+    afterEach(() => {
+      settings.apps = []
+      settings.appPreviews = {}
+    })
+
+    it('general, the items they can show', async () => {
+      settings.apps = [install('i1', 'you/linear', 'Linear · Acme'), install('i2', 'you/jira', 'Jira'), install('i3', 'you/notes', 'Notes')]
+      const first = chat(1, GENERAL_PROFILE_ID)
+      await expect(chatBriefing(session(first), first, { peers: [] }, connectors)).toMatchFileSnapshot('__snapshots__/briefing-general-app-pages.md')
+    })
+
+    it('says nothing of them without a declared page, without a profile, nor of an app being built', () => {
+      const before = (profile: string) => chatBriefing(session(chat(1, profile)), chat(1, profile), { peers: [] }, [])
+      const general = before(GENERAL_PROFILE_ID)
+      const none = before(NO_PROFILE_ID)
+      settings.apps = [install('i3', 'you/notes', 'Notes'), install('i4', 'you/gone', 'Gone')]
+      settings.appPreviews = { 'artifact:s1:linear': { sessionId: 's1', artifactId: 'linear' } }
+      expect(before(GENERAL_PROFILE_ID)).toBe(general)
+      settings.apps = [install('i1', 'you/linear', 'Linear')]
+      expect(before(NO_PROFILE_ID)).toBe(none)
+    })
+
+    it('changes with their names and pages only, so what else is saved about them restarts no agent', () => {
+      const first = chat(1, GENERAL_PROFILE_ID)
+      const now = () => chatBriefing(session(first), first, { peers: [] }, [])
+      settings.apps = [install('i1', 'you/linear', 'Linear')]
+      const before = now()
+      settings.apps = [{ ...settings.apps[0], updatedAt: 5, keyChecks: { K: { ok: true } }, views: [{ id: 'v', name: 'Mine', place: 'sidebar', path: '/issues' }] }]
+      expect(now()).toBe(before)
+      settings.apps = [{ ...settings.apps[0], name: 'Tickets' }]
+      expect(now()).not.toBe(before)
+    })
   })
 
   it('in a separate copy, names the branch checked out now, and the hash taken without it stays the same', () => {
