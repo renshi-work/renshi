@@ -10,8 +10,9 @@ where it is set up or fixed. Nothing is configured in the list.
   connectors are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
   Codex's own servers read "Used" or "Failed" after a call, never connected (`codexCallSays`: a refused or cancelled call says nothing); DeepSeek's are not seen (`unseen`).
 - `mcpRows` (`main/rows.ts`) is the only place that builds what the window gets, from named fields. An address is cut to
-  its host, a command to its name, an error goes through `cleanError` (`main/scrub.ts`) with the known secrets, the files' values
-  included (`fileSecrets`); it reads 2,000 characters at most, as the text is a stranger's. Never
+  its host, a command to its name, an error goes through `cleanError` (`main/scrub.ts`) with the chat's secrets and
+  that server's own values, its files' included (`fileSecrets`). They are looked for as text, never made into a RegExp
+  (one that is too large throws with all of them in its message); it reads 2,000 characters at most, as the text is a stranger's. Never
   send a `ReportedServer`, log one or put one in telemetry. A path outside the session's folder stays in main: `open`
   takes a row's id and finds the file again.
 - The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.

@@ -8,7 +8,7 @@ import type { ReportedServer, Runner } from '../../agents/main'
 import type { ChatApp } from '../../apps/main'
 import type { ChatMcpServers as ChatMcpServersList, McpServerRow } from '../shared'
 import { configuredServers, fileSecrets, serverFile, serversDigest, type ConfigScope, type FileServer } from './config'
-import { mcpRows, type Connectors } from './rows'
+import { mcpRows, secretsOf, type Connectors } from './rows'
 import { cleanError } from './scrub'
 
 /** What one chat gives its list: its agent, its folder, its apps. */
@@ -35,6 +35,9 @@ export interface ChatMcpHost {
   secrets(): string[]
   changed(): void
 }
+
+/** An error written for the user. Any other that the list makes may hold what it hides (`mcpServersHandlers`). */
+export class PlainError extends Error {}
 
 /** Opens things outside Renshi. `file` shows the file in its folder when nothing opens it. */
 export interface Opener {
@@ -129,7 +132,8 @@ export class ChatMcpServers {
         listed: running ? this.listed : new Map(),
         file: (server) => serverFile(scope, server),
         background: host.background(),
-        secrets: [...host.secrets(), ...fileSecrets(scope)]
+        secrets: host.secrets(),
+        fileSecrets: fileSecrets(scope)
       })
     }
   }
@@ -187,11 +191,11 @@ export class ChatMcpServers {
       case 'agent-file': {
         const server = this.known().find((s) => `own:${s.name}` === id)
         const file = server && serverFile(this.scope(), server)
-        if (!file) throw new Error('That file is gone.')
+        if (!file) throw new PlainError('That file is gone.')
         return opener.file(file.path)
       }
       default:
-        throw new Error('This server is no longer in the list.')
+        throw new PlainError('This server is no longer in the list.')
     }
   }
 
@@ -210,13 +214,14 @@ export class ChatMcpServers {
     // It comes from the server: nothing but a web page is opened.
     if (address && !isWebUrl(address)) failure = 'The server gave no web page.'
     // A new error, without the first one as its cause: Electron logs what a handler throws.
-    if (failure !== undefined) throw new Error(this.signInFailure(name, failure))
+    if (failure !== undefined) throw new PlainError(this.signInFailure(name, failure))
     // None: it was signed in already.
     if (address) await opener.url(address)
   }
 
   private signInFailure(name: string, message: string): string {
-    const secrets = [...this.host.secrets(), ...fileSecrets(this.scope()), ...this.known().flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
+    const files = fileSecrets(this.scope())
+    const secrets = [...this.host.secrets(), ...this.known().filter((s) => s.name === name).flatMap((s) => secretsOf(s, files))]
     const why = (cleanError(message, secrets) ?? 'The server did not say why').replace(/[.\s]*$/, '.')
     const cli = SIGN_IN_COMMAND[this.host.provider()]
     return `${why}${cli ? ` You can also run: ${shellInvocation(cli, ['mcp', 'login', name])}` : ''}`

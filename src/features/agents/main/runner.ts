@@ -81,10 +81,33 @@ export interface ReportedServer {
   secrets?: string[]
 }
 
-/** The values of a server's configuration that stay in main (`ReportedServer.secrets`). */
+/** A name whose value is a secret, whatever the value is. */
+export const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth|cookie|signature/i
+
+/** What a server's plain settings say: hidden, its errors would lose their own words. */
+export const PLAIN_SETTINGS = new Set(
+  (
+    'error warn warning info debug trace verbose silent fatal notice log level true false null none yes no on off auto default enabled disabled ' +
+    'production development staging test local remote start stop serve run connect dev build install exec read write readonly all ' +
+    'mcp sse api http https stdio server servers stream streamable-http localhost npx npm node uvx python docker ' +
+    'application/json application json text/event-stream text/html text html event-stream utf-8'
+  ).split(' ')
+)
+
+/**
+ * The values of a server's configuration that stay in main (`ReportedServer.secrets`): all but a plain setting word
+ * (`LOG_LEVEL=error`), which counts too under a secret's name (`DB_PASSWORD=error`, `--password error`).
+ */
 export function configSecrets(config: { args?: unknown; env?: unknown; headers?: unknown } | undefined): string[] {
-  const values = (v: unknown): string[] => (v && typeof v === 'object' ? Object.values(v).filter((x): x is string => typeof x === 'string') : [])
-  return config ? [config.args, config.env, config.headers].flatMap(values) : []
+  const values = (v: unknown, named: boolean): string[] => {
+    const entries = v && typeof v === 'object' ? Object.entries(v) : []
+    return entries.flatMap(([name, value], i) => {
+      if (typeof value !== 'string') return []
+      const label = named ? name : String(entries[i - 1]?.[1] ?? '')
+      return PLAIN_SETTINGS.has(value.toLowerCase()) && !SECRET_NAME.test(label) ? [] : [value]
+    })
+  }
+  return config ? [...values(config.args, false), ...values(config.env, true), ...values(config.headers, true)] : []
 }
 
 /**

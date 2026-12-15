@@ -87,9 +87,9 @@ describe("a server's file", () => {
 it('the values the files give the servers are known: arguments, variables, headers and addresses', () => {
   put('home/.claude.json', { mcpServers: { a: { command: 'npx', args: ['--k=arg1'], env: { K: 'env1' } } }, projects: { '/work/shop': servers('b'), '/work/other': { mcpServers: { c: { args: ['other'] } } } } })
   put('repo/.mcp.json', { mcpServers: { d: { url: 'https://d.example/path1', headers: { A: 'head1' } } } })
-  expect(fileSecrets(scope('claude'))).toEqual(['--k=arg1', 'env1', 's3cret', 'https://b.example/k', 'head1', 'https://d.example/path1'])
+  expect([...fileSecrets(scope('claude'))]).toEqual([['a', ['--k=arg1', 'env1']], ['b', ['s3cret', 'https://b.example/k']], ['d', ['head1', 'https://d.example/path1']]])
   put('home/mcp-config.json', { mcpServers: { a: { env: { K: 'env2' } } } })
-  expect(fileSecrets(scope('copilot'))).toContain('env2')
+  expect(fileSecrets(scope('copilot')).get('a')).toEqual(['env2'])
 })
 
 it('the digest follows the servers, not the rest of the files', () => {

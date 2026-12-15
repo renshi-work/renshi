@@ -33,8 +33,9 @@ export interface RowsInput {
   file(server: ReportedServer): ServerFile | undefined
   /** The agent works in the background: the new process that follows a changed choice waits for it. */
   background: boolean
-  /** Values no error may repeat, on top of the reported ones. */
+  /** Values no error may repeat: the chat's, and those the files give each server, on top of what it reports of itself. */
   secrets: string[]
+  fileSecrets: ReadonlyMap<string, string[]>
 }
 
 /** Renshi's own servers, in the order they show. */
@@ -53,6 +54,9 @@ const OWN_STATUS: Record<ReportedServer['status'], McpStatus> = {
   unknown: 'unknown'
 }
 
+/** The values a server's own errors may repeat: another's are not looked for, as they would take ordinary words with them. */
+export const secretsOf = (s: ReportedServer, files: ReadonlyMap<string, string[]>): string[] => [...(s.secrets ?? []), ...(s.url ? [s.url] : []), ...(files.get(s.name) ?? [])]
+
 const failed = (error: string | undefined) => (error ? `Failed. ${error}` : 'Failed')
 
 /**
@@ -63,8 +67,7 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
   const { provider, profile, reported, given, connectors, listed } = input
   const agent = AGENT_NAMES[provider]
   const said = Array.isArray(reported) ? reported : []
-  const secrets = [...input.secrets, ...said.flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
-  const clean = (text: string | undefined) => cleanError(text, secrets)
+  const clean = (s: ReportedServer) => cleanError(s.error, [...input.secrets, ...secretsOf(s, input.fileSecrets)])
 
   const ours = new Set([...connectors.servers, ...(given?.servers ?? [])].map((c) => c.name))
   /** Renshi's, or an app's, in what the agent reports. */
@@ -84,7 +87,7 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
       name,
       owner: 'renshi',
       ...(failure
-        ? { status: 'failed', reason: failed(clean(failure.error)), where: 'Comes with Renshi' }
+        ? { status: 'failed', reason: failed(clean(failure)), where: 'Comes with Renshi' }
         : tools === undefined
           ? { status: 'unknown' }
           : { status: 'connected', tools }),
@@ -118,12 +121,12 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
         return { ...base, status: 'missing', reason: `Missing. ${app.service} has no MCP server at this address.`, where }
       case undefined: {
         const failure = connector && failureOf(connector.name)
-        if (failure) return { ...base, status: 'failed', reason: failed(clean(failure.error)), where, reconnects: true }
+        if (failure) return { ...base, status: 'failed', reason: failed(clean(failure)), where, reconnects: true }
         const tools = connector && listed.get(connector.name)
         return tools === undefined ? { ...base, status: 'unknown' } : { ...base, status: 'connected', tools }
       }
       default:
-        return { ...base, status: 'failed', reason: failed(clean(app.error)), where }
+        return { ...base, status: 'failed', reason: failed(cleanError(app.error, input.secrets)), where }
     }
   })
   // The app being built in the session: not installed, so there is no page for it yet.
@@ -135,7 +138,7 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
       name: c.label,
       owner: 'app',
       ...(failure
-        ? { status: 'failed', reason: failed(clean(failure.error)), where: 'The app being built in this session', reconnects: true }
+        ? { status: 'failed', reason: failed(clean(failure)), where: 'The app being built in this session', reconnects: true }
         : tools === undefined
           ? { status: 'unknown' }
           : { status: 'connected', tools })
@@ -157,7 +160,7 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     const what = cleanHost(s.url) ?? cleanCommand(s.command)
     const reason =
       status === 'failed'
-        ? failed(clean(s.error))
+        ? failed(clean(s))
         : status === 'needs-sign-in'
           ? signsIn
             ? 'Needs sign-in. Opens the browser.'

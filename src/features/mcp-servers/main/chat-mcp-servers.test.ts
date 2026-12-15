@@ -205,3 +205,27 @@ it('tells the window of real changes only', () => {
   t.chat.toolsListed('qa', 18)
   expect(t.host.changed).toHaveBeenCalledTimes(2)
 })
+
+describe('values in the files, however odd', () => {
+  const write = (path: string, mcpServers: object) => {
+    mkdirSync(join(root, 'home'), { recursive: true })
+    writeFileSync(join(root, path), JSON.stringify({ mcpServers }))
+  }
+
+  it('a huge one breaks nothing and shows no secret', () => {
+    write('repo/.mcp.json', { big: { command: 'x', args: [JSON.stringify({ filler: 'x'.repeat(100_000), word: 'plantedword' })] } })
+    write('home/.claude.json', { other: { command: 'y', env: { API_KEY: 'otherplanted' } } })
+    const t = setup()
+    t.chat.report([server('big', 'failed', { from: 'project', error: 'bad plantedword chatT0ken' }), server('other', 'failed', { error: 'bad otherplanted' })])
+    const { servers } = t.chat.list()
+    expect(servers.filter((s) => s.status === 'failed').map((s) => s.reason)).toEqual(['Failed. bad … …', 'Failed. bad …'])
+  })
+
+  it("one server's plain setting leaves its errors and the others' readable, a secret that is such a word does not", () => {
+    write('repo/.mcp.json', { a: { command: 'x', args: ['start'], env: { LOG_LEVEL: 'error' } }, b: { command: 'x' }, c: { command: 'x', env: { DB_PASSWORD: 'error' } } })
+    const t = setup()
+    const error = 'MCP error -32000: Could not start'
+    t.chat.report(['a', 'b', 'c'].map((name) => server(name, 'failed', { from: 'project', error })))
+    expect(t.chat.list().servers.filter((s) => s.status === 'failed').map((s) => s.reason)).toEqual([`Failed. ${error}`, `Failed. ${error}`, 'Failed. MCP … -32000: Could not start'])
+  })
+})

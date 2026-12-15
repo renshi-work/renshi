@@ -27,6 +27,31 @@ describe('what is shown of an error', () => {
     expect(cleanError(undefined)).toBeUndefined()
   })
 
+  it.each([
+    ['POST /mcp returned text/html'],
+    ['MCP error -32000: Connection closed'],
+    ['MCP error -32601: Method not found'],
+    ['Streamable HTTP error: Error POSTing to endpoint: 404 page not found'],
+    ['SSE error: Non-200 status code (405)'],
+    ['Server returned 401 Unauthorized, expected application/json or text/event-stream'],
+    ['Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON'],
+    ['Incompatible auth server: does not support dynamic client registration'],
+    ['npm error code E404: pg-mcp is not in this registry.'],
+    ['connect ECONNREFUSED 127.0.0.1:8931'],
+    ['getaddrinfo ENOTFOUND mcp.example'],
+    ['Request timed out after 30000 ms and/or was cancelled'],
+    ['unable to verify the first certificate'],
+    ['Invalid token: expired'],
+    // Paths go, and nothing but them.
+    ['GET /api/v1 expected application/json got text/html', 'GET v1 expected application/json got text/html'],
+    ['Cannot read /home/ann/x returned text/html', 'Cannot read x returned text/html'],
+    ['spawn /usr/local/bin/pg-mcp ENOENT', 'spawn pg-mcp ENOENT'],
+    ["Error: Cannot find module '/opt/pg/index.js'", "Error: Cannot find module 'index.js'"],
+    ['exec C:\\Users\\Ann Lee\\pg\\srv.exe failed', 'exec srv.exe failed']
+  ])('%s', (error, shown = error) => {
+    expect(cleanError(error, ['https://mcp.example/mcp', 'npx', '-y'])).toBe(shown)
+  })
+
   it('cuts addresses to their host, with or without a scheme', () => {
     expect(cleanError('GET https://u:p@mcp.example/s/tok3n?key=1: 502 (see http://localhost:8931/x).')).toBe('GET mcp.example 502 (see localhost:8931')
     expect(cleanError('mcp.example:80/s/tok3n refused')).toBe('mcp.example:80 refused')
@@ -37,6 +62,24 @@ describe('what is shown of an error', () => {
     const error = cleanError('q1w2e3 | zz-99 | pathtok | querytok | dbpass | p%40ss%20word | P@SS WORD | --api-key=q1w2e3 | pg-mcp mcp', secrets)!
     for (const s of ['q1w2e3', 'zz-99', 'pathtok', 'querytok', 'dbpass', 'ss%20', 'SS WORD']) expect(error).not.toContain(s)
     expect(error).toContain('pg-mcp mcp')
+  })
+
+  it('loses a known value cut short, and one that no pattern could hold', () => {
+    const long = 'secretvaluewithoutanydigit'.repeat(2_000)
+    expect(cleanError(`bad argument ${long.slice(0, 90)} …`, [long])).toBe('bad argument … …')
+    const json = JSON.stringify({ filler: 'x'.repeat(100_000), password: 'plantedword', list: ['otherplanted'] })
+    expect(cleanError(`got plantedword, otherplanted, hunterword`, [json, 'hunterword'])).toBe('got …, …, …')
+    expect(cleanError('a.*(b[ then $& and aXXb(b[ \\d+ (?<x', ['a.*(b[', '$&', '\\d+', '(?<x'])).toBe('… then $& and aXXb(b[ … …')
+    const many = Array.from({ length: 20_000 }, (_, i) => `manyvalue-${i}-x`)
+    const start = performance.now()
+    expect(cleanError('no manyvalue-19999-x here', [json, long, ...many])).toBe('no … here')
+    expect(performance.now() - start).toBeLessThan(2_000)
+  })
+
+  it('keeps the words of an error that are plain settings, unless they are the secret', () => {
+    expect(cleanError('MCP error -32000: Connection closed', ['LOG_LEVEL=error', '--mode=production'])).toBe('MCP error -32000: Connection closed')
+    expect(cleanError('login error for production', ['--password=error'])).toBe('login … for production')
+    expect(cleanError('no abc or k9 here', ['abc'])).toBe('no … or k9 here')
   })
 
   it('a short known value goes as a whole word only', () => {
@@ -88,6 +131,7 @@ describe('what is shown of an error', () => {
     expect(cleanError("ENOENT: open 'C:\\Users\\Ann Lee\\pg\\config.json'")).toBe("ENOENT: open 'config.json'")
     expect(cleanError('Cannot find /Users/Jean Dupont/x/srv now')).toBe('Cannot find srv now')
     expect(cleanError('ran /opt/a/pg and /opt/b/pg2')).toBe('ran pg and pg2')
+    expect(cleanError('Cannot find /srv/Client Folder/x/srv now')).toBe('Cannot find srv now')
     expect(cleanError(`no ${homedir()}/work/pg.js here`)).toBe('no pg.js here')
   })
 

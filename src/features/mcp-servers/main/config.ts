@@ -112,14 +112,18 @@ const ownJsonServers = (scope: ConfigScope): Record<string, unknown> => {
 }
 
 /**
- * The values the files give the servers (arguments, variables, headers, addresses): no error may repeat them, and not every
- * agent reports them. Codex's come with its own list.
+ * The values the files give each server (arguments, variables, headers, addresses), by its name: its errors may not
+ * repeat them, and not every agent reports them. Codex's come with its own list.
  */
-export const fileSecrets = (scope: ConfigScope): string[] =>
-  [ownJsonServers(scope), localServers(scope), ...projectFiles(scope).map((f) => f.servers)].flatMap(Object.values).flatMap((server) => {
-    const { url, args, env, headers } = record(server)
-    return [...configSecrets({ args, env, headers }), ...(typeof url === 'string' ? [url] : [])]
-  })
+export function fileSecrets(scope: ConfigScope): Map<string, string[]> {
+  const secrets = new Map<string, string[]>()
+  for (const servers of [ownJsonServers(scope), localServers(scope), ...projectFiles(scope).map((f) => f.servers)])
+    for (const [name, server] of Object.entries(servers)) {
+      const { url, args, env, headers } = record(server)
+      secrets.set(name, [...(secrets.get(name) ?? []), ...configSecrets({ args, env, headers }), ...(typeof url === 'string' ? [url] : [])])
+    }
+  return secrets
+}
 
 const urlOf = (server: unknown) => {
   const { url } = record(server)

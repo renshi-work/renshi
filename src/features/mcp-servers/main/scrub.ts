@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { PLAIN_SETTINGS, SECRET_NAME } from '../../agents/main'
 
 /**
  * What may be shown of a server's address, command and error. Agents report them whole: addresses with a key in the
@@ -28,55 +29,156 @@ export function cleanCommand(command: string | undefined): string | undefined {
   return (line && baseName(line.split(/[\s"']/)[0]).split('=')[0]) || undefined
 }
 
-/** The words every MCP address has: not worth hiding, and errors read badly without them. */
-const COMMON = new Set(['mcp', 'sse', 'api', 'http', 'https', 'stdio', 'true', 'false', 'null', 'server', 'servers', 'stream', 'localhost', 'npx', 'node', 'uvx', 'python', 'docker', 'run'])
+// ---- known values --------------------------------------------------------------
 
-/** Every form in which a value that must not be shown can come back: whole, after `--key=` or `Bearer `, inside an address, encoded. */
-function secretForms(value: string): string[] {
-  const whole = value.replace(/\s+/g, ' ').trim()
-  const forms = [whole]
-  for (const piece of whole.split(/[\s;,]+/)) {
-    forms.push(piece)
-    const at = piece.search(/[=:]/)
-    if (at >= 0) forms.push(piece.slice(at + 1).replace(/^["']|["']$/g, ''))
-    forms.push(...addressForms(piece), ...(at >= 0 ? addressForms(piece.slice(at + 1)) : []))
-  }
-  return forms
+/** The words every MCP address has: a part of a value that is one of them is not hidden, whatever the value. */
+const ADDRESS_WORDS = new Set(['mcp', 'sse', 'api', 'http', 'https', 'stdio', 'server', 'servers', 'stream', 'localhost'])
+
+/** An address without its scheme and host, which may be shown: its user and password, its path, its query. */
+function withoutHost(address: string): string {
+  const at = address.indexOf('://')
+  if (at < 0) return address
+  const rest = address.slice(at + 3)
+  const end = rest.search(/[/?#]/)
+  const authority = end < 0 ? rest : rest.slice(0, end)
+  return `${authority.slice(0, Math.max(0, authority.lastIndexOf('@')))} ${end < 0 ? '' : rest.slice(end)}`
 }
 
-function addressForms(address: string): string[] {
-  if (!address.includes('://')) return []
+/**
+ * The forms in which a value that must not be shown can come back: whole, what follows a name in it (`--key=`,
+ * `Bearer `), and each of its parts. Only a part can be an ordinary word, unless the value names a secret.
+ */
+function formsOf(value: string): string[] {
+  const named = SECRET_NAME.test(value)
+  const ordinary = (part: string) =>
+    (!named && PLAIN_SETTINGS.has(part.toLowerCase())) || part.toLowerCase().split('/').every((word) => !word || ADDRESS_WORDS.has(word))
+  const parts = value.split(/[\s"'`,;]+/).flatMap((chunk) => {
+    const sign = chunk.search(/[=:]/)
+    const follows = sign > 0 && sign < chunk.length - 1 && !chunk.startsWith('://', sign) ? chunk.slice(sign + 1) : ''
+    const shown = withoutHost(follows || chunk)
+    return [...(chunk.includes('://') ? [] : [chunk]), ...(follows.includes('://') ? [] : [follows]), ...shown.split(' '), ...shown.split(/[\s=:&?/@#{}()[\]<>|\\]+/)]
+  })
+  return [value.replace(/\s+/g, ' ').trim(), ...parts.filter((part) => !ordinary(part))]
+}
+
+/** How much of a known value is enough to know it. */
+const STARTS = 16
+
+/** Lower case, each character in its place ("İ" alone would become two). */
+const lower = (text: string) => text.replaceAll('İ', 'i').toLowerCase()
+
+const encoded = (convert: (text: string) => string, text: string) => {
   try {
-    const { username, password, pathname, search, searchParams, hash } = new URL(address)
-    return [username, password, `${pathname}${search}`, search.slice(1), hash.slice(1), ...pathname.split('/'), ...searchParams.values()]
+    return convert(text)
   } catch {
-    return []
+    return text
   }
 }
 
-const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
-
-function withoutSecrets(text: string, secrets: string[]): string {
+/** Where the known values are in a text. They are looked for as they are: never a pattern made of one. */
+function knownIn(text: string, secrets: string[]): [from: number, to: number][] {
+  const inside = lower(text)
   const forms = new Set<string>()
-  for (const form of secrets.flatMap(secretForms)) {
-    let decoded = form
-    try {
-      decoded = decodeURIComponent(form)
-    } catch {
-      // Not encoded.
-    }
-    for (const f of [form, decoded, encodeURIComponent(decoded)]) {
-      if (f.length < 3 || COMMON.has(f.toLowerCase()) || /^[./\\]+$/.test(f)) continue
-      forms.add(f)
+  for (const whole of secrets.flatMap(formsOf)) {
+    // Its start is enough: no more of it fits in the text, even written with `%xx`.
+    const form = whole.slice(0, 3 * inside.length)
+    const decoded = encoded(decodeURIComponent, form)
+    for (const f of [form, decoded, encoded(encodeURIComponent, decoded)]) if (f.length >= 3 && !/^[./\\]+$/.test(f)) forms.add(lower(f))
+  }
+  const found: [number, number][] = []
+  const inWord = (at: number) => /[\w-]/.test(inside[at] ?? ' ')
+  for (const form of forms) {
+    // By its start, as far as it goes: an error may cut a long one.
+    const start = form.slice(0, STARTS)
+    for (let at = inside.indexOf(start); at >= 0; at = inside.indexOf(start, at + 1)) {
+      let end = at + start.length
+      while (end < inside.length && end - at < form.length && inside[end] === form[end - at]) end++
+      // A short one only as a whole word.
+      if (form.length >= 8 || (!inWord(at - 1) && !inWord(end))) found.push([at, end])
     }
   }
-  if (!forms.size) return text
-  // The longest first: a value is gone before a part of it is looked for. Short ones as whole words only.
-  const alternatives = [...forms].sort((a, b) => b.length - a.length).map((f) => (f.length < 8 ? `(?<![\\w-])${escape(f)}(?![\\w-])` : escape(f)))
-  return text.replace(new RegExp(alternatives.join('|'), 'gi'), HIDDEN)
+  return found
 }
 
-/** An error as the card shows it. `secrets`: the values known to be secret (arguments, variables, headers, addresses, the chat's token). */
+// ---- keys nobody told about ------------------------------------------------------
+
+/** A name that announces a secret, and what is after it (read ahead: it may be a name itself). */
+const ANNOUNCED =
+  /(?<![\w-])(-{0,2}[\w-]*(?:key|token|secret|password|passwd|pwd|passphrase|credentials?|authorization|auth|cookie|signature|code|state))(["']?\s*[=:]\s*|\s+)(?=("[^"]*|'[^']*|[^\s"'&,;]+))/gi
+/** By their looks: after `Bearer`, a known prefix, or a long run of letters and digits. */
+const LOOKS = [
+  /(?<=\b(?:Bearer|Basic) )[^\s"',;]+/gi,
+  /\b(?:sk|pk|rk|gh[a-z]|github_pat|xox[a-z]|glpat|lin_api|ntn|AKIA|eyJ)[\w.-]{8,}/g,
+  /(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{28,}/gi
+]
+/** What follows a flag in a sentence about it ("the --token is missing"). */
+const PROSE = /^(?:is|was|are|must|not|and|or|to|for|in|flag|option|argument|missing|required)$/i
+
+/** Whether what follows the name is its value, not the rest of a sentence ("Invalid token: expired", "Unexpected token '<'"). */
+function isValue(name: string, sign: string, value: string): boolean {
+  if (sign.includes('=')) return true
+  if (/(?:code|state|signature)$/i.test(name)) return false
+  if (sign.includes(':')) return value.length >= 8
+  if (name.startsWith('-')) return !PROSE.test(value)
+  return /^["']/.test(value) ? value.length > 3 : value.length >= 6 && /\d/.test(value) && /[a-z]/i.test(value)
+}
+
+function keysIn(text: string): [from: number, to: number][] {
+  const announced = [...text.matchAll(ANNOUNCED)].flatMap((m): [number, number][] => {
+    const [, name, sign, value] = m
+    const from = m.index + m[0].length
+    return isValue(name, sign, value) ? [[from, from + value.length + (/^["']/.test(value) ? 1 : 0)]] : []
+  })
+  return [...announced, ...LOOKS.flatMap((look) => [...text.matchAll(look)].map((m): [number, number] => [m.index, m.index + m[0].length]))]
+}
+
+/** The text with those ranges hidden, the ones that touch as one. */
+function hide(text: string, ranges: [from: number, to: number][]): string {
+  let out = ''
+  let at = 0
+  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
+    if (from > at || !out) out += text.slice(at, from) + HIDDEN
+    at = Math.max(at, to)
+  }
+  return out + text.slice(at)
+}
+
+// ---- folders -------------------------------------------------------------------
+
+const PART = String.raw`[^\s\\/:"'` + '`' + String.raw`<>|,;()]+`
+/** Where folders' names may hold spaces: the user's, a drive's, the system's. Not just anywhere: "POST /mcp returned text/html". */
+const USER_PATH = new RegExp(
+  String.raw`(?<![\w.…])(?:~|[a-z]:|(?=/(?:Users|home|root|Volumes|Applications|Library|private|mnt|media|srv|opt|var|tmp)/))(?:[\\/]+(?:${PART}(?: ${PART}){0,3}(?<!\b(?:text|application))(?=[\\/])|${PART}))+[\\/]*`,
+  'gi'
+)
+const PATH = new RegExp(String.raw`(?<![\w.…])(?:[\\/]+${PART}){2,}[\\/]*`, 'g')
+const QUOTED_PATH = /(["'`])((?:~|[a-z]:)?[\\/][^"'`]*)\1/gi
+
+/** A path's last name; a route of one ("/mcp") stays. */
+const short = (path: string) => (/^[\\/][^\\/]*$/.test(path) ? path : baseName(path))
+
+function withoutFolders(text: string): string {
+  const home = homedir()
+  return (home.length > 1 ? text.split(home).join('~') : text)
+    .replace(QUOTED_PATH, (_, quote: string, path: string) => `${quote}${short(path)}${quote}`)
+    .replace(USER_PATH, baseName)
+    .replace(PATH, baseName)
+}
+
+// --------------------------------------------------------------------------------
+
+/** An address is its host: after a scheme, a name and password, or with a path. */
+const withoutAddresses = (text: string) =>
+  text
+    .replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]+/gi, (url) => cleanHost(url.replace(/[).,;:\]}]+$/, '')) ?? HIDDEN)
+    .replace(/(?<![^\s"'`(<=,])[^\s:@/"'`]+:[^\s"'`]*@(?=[\w[])/g, `${HIDDEN}@`)
+    .replace(/(?<![\w/\\.-])((?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?)[/?][^\s"'`<>]+/gi, '$1')
+
+/**
+ * An error as the card shows it: addresses cut to their host, then the known values (`secrets`: the server's arguments,
+ * variables, headers and address, the chat's token) and what looks like a key hidden, then files without their folders.
+ * Nothing when it cannot be cleaned.
+ */
 export function cleanError(text: string | undefined, secrets: string[] = []): string | undefined {
   const long = (text?.length ?? 0) > MAX_READ
   let out = (text ?? '')
@@ -89,28 +191,13 @@ export function cleanError(text: string | undefined, secrets: string[] = []): st
     .trim()
   // The last word may be a secret cut in half, which nothing below would know.
   if (long) out = out.slice(0, out.lastIndexOf(' ') + 1)
-  out = out.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]+/gi, (url) => cleanHost(url.replace(/[).,;:\]}]+$/, '')) ?? HIDDEN)
-  // A name and password before a host, then an address written without its scheme.
-  out = out.replace(/(?<![^\s"'`(<=,])[^\s:@/"'`]+:[^\s"'`]*@(?=[\w[])/g, `${HIDDEN}@`)
-  out = out.replace(/(?<![\w/\\.-])((?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?)[/?][^\s"'`<>]+/gi, '$1')
-  out = withoutSecrets(out, secrets)
-  out = out
-    .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, `$1 ${HIDDEN}`)
-    .replace(/\b([\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|signature|cookie|code|state)|auth|authorization)(["']?\s*=\s*["']?)[^\s"'&,;]+/gi, `$1$2${HIDDEN}`)
-    .replace(/\b([\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|cookie)|authorization)(["']?\s*:\s*["']?)(?!Bearer|Basic)[^\s"'&,;]{8,}/gi, `$1$2${HIDDEN}`)
-    // After a flag (`--api-key abc`), in quotes (`password "abc"`), or alone when it looks like one (`invalid token abc123`).
-    .replace(/(?<![\w-])(--?[\w-]*(?:key|token|secret|password|passwd|pwd|credentials?|auth))\s+(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|(?!(?:is|was|are|must|not|and|or|to|for|in|flag|option|argument|missing|required)\b)[^\s"',;]+)/gi, `$1 ${HIDDEN}`)
-    .replace(/\b((?:api[ _-]?)?key|token|secret|password|passwd|pwd|passphrase)\s+(?:"(?=[^"]{3})[^"]*(?:"|$)|'(?=[^']{3})[^']*(?:'|$)|(?=[^\s\d]*\d)(?=[^\sa-z]*[a-z])[^\s"',;:()]{6,})/gi, `$1 ${HIDDEN}`)
-    // Keys by their looks: a known prefix, or a long run of letters and digits.
-    .replace(/\b(?:sk|pk|rk|gh[a-z]|github_pat|xox[a-z]|glpat|lin_api|ntn|AKIA|eyJ)[\w.-]{8,}/g, HIDDEN)
-    .replace(/(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{28,}/gi, HIDDEN)
-  // Folders: the home first (its name may hold a space), quoted paths whole, then any other path.
-  const home = homedir()
-  if (home.length > 1) out = out.split(home).join('~')
-  out = out
-    .replace(/(["'`])((?:~|[a-z]:)?[\\/][^"'`]*)\1/gi, (_, quote: string, path: string) => `${quote}${baseName(path)}${quote}`)
-    // A folder's name may hold spaces, the last part's is not told from the words after it.
-    .replace(/(?<![\w.…])(?:~|[a-z]:)?(?:[\\/]+[^\s\\/:"'`<>|,;()]+(?:(?: [^\s\\/:"'`<>|,;()]+){1,3}(?=[\\/]))?)+[\\/]*/gi, baseName)
+  try {
+    out = withoutAddresses(out)
+    out = withoutFolders(hide(out, [...knownIn(out, secrets), ...keysIn(out)]))
+  } catch {
+    // Its message may hold what was to be hidden.
+    return undefined
+  }
   if (out.length > MAX_ERROR || long) return `${out.slice(0, MAX_ERROR - 1).trimEnd()}…`
   return out || undefined
 }

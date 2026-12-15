@@ -28,6 +28,7 @@ const rows = (input: Partial<RowsInput> = {}) =>
           : undefined,
     background: false,
     secrets: [],
+    fileSecrets: new Map(),
     ...input
   })
 const row = (input: Partial<RowsInput>, id: string) => rows(input).find((r) => r.id === id)
@@ -182,6 +183,7 @@ it('holds no address, argument, variable, header, folder or token', () => {
   const planted = ['pathS3cret', 'queryS3cret', 'argS3cret', 'envS3cret', 'headerS3cret', 'bearerS3cret', 'chatT0ken', '/home/ann', 'client-folder']
   const error =
     'GET https://mcp.globex.example/s/pathS3cret?key=queryS3cret failed: pathS3cret queryS3cret argS3cret envS3cret headerS3cret Authorization: Bearer bearerS3cret chatT0ken at /home/ann/client-folder/index.js'
+  const unowned = 'GET https://mcp.globex.example/s/pathS3cret?key=queryS3cret failed: Authorization: Bearer bearerS3cret chatT0ken at /home/ann/client-folder/index.js'
   const secrets = ['--token=argS3cret', 'envS3cret', 'headerS3cret']
   const url = 'https://mcp.globex.example/s/pathS3cret?key=queryS3cret'
   const statuses: ReportedServer['status'][] = ['connected', 'failed', 'needs-sign-in', 'connecting', 'off', 'used', 'unknown']
@@ -192,11 +194,11 @@ it('holds no address, argument, variable, header, folder or token', () => {
       reported: [
         ...statuses.flatMap((status) => [
           server(`web-${status}`, status, { url, error, secrets }),
-          server(`cmd-${status}`, status, { command: '/home/ann/client-folder/pg-mcp --token=argS3cret', error, secrets, from: 'project' })
+          server(`cmd-${status}`, status, { command: '/home/ann/client-folder/pg-mcp --token=argS3cret', error, secrets: [...secrets, url], from: 'project' })
         ]),
-        server('qa', 'failed', { from: 'agent', error })
+        server('qa', 'failed', { from: 'agent', error: unowned })
       ],
-      apps: [{ ...linear, error }],
+      apps: [{ ...linear, error: unowned }],
       given: { servers: [connector], exclude: [] },
       connectors: { servers: [connector], exclude: [] }
     })
@@ -204,4 +206,13 @@ it('holds no address, argument, variable, header, folder or token', () => {
     for (const secret of planted) expect(sent).not.toContain(secret)
     expect(sent).toContain('mcp.globex.example')
   }
+})
+
+it("an error loses its own server's values, the files' too, and keeps the words that are another's", () => {
+  const error = 'refused fileword: ownword'
+  const list = rows({
+    reported: [server('a', 'failed', { error, secrets: ['ownword'] }), server('b', 'failed', { error, secrets: ['refused'] })],
+    fileSecrets: new Map([['a', ['fileword']]])
+  })
+  expect(list.filter((r) => r.owner === 'own').map((r) => r.reason)).toEqual(['Failed. refused …: …', 'Failed. … fileword: ownword'])
 })
