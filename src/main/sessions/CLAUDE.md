@@ -65,7 +65,7 @@ when saving it), can be attached again or taken off without being deleted, and b
 
 Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`renshi-artifact://agent/…` for agent
 artifacts), registered privileged in `src/main/index.ts` on the app window's default session only (browser partitions
-cannot load it), served by `serveArtifactFile` (`files.ts`): images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
+cannot load it), served by `serveArtifactFile` (`files.ts`): media and PDFs only (`nosniff`; never SVG, HTML
 or text), the path kept inside the artifact's folder under `.renshi` (symlinks resolved), Range requests for seeking. The
 CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` for Chromium's PDF viewer.
 
