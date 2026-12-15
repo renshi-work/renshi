@@ -36,10 +36,13 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
   images/PDF, a player for the videos and sounds the window can play (`src/shared/core/media.ts`); no comments on non-markdown files). Its own `ErrorBoundary`, reset by another file or the agent's
   next write, keeps the list usable when a file cannot be shown.
 - A markdown artifact is a Notes page: core's `NoteEditor` in markdown mode, editable, autosaved 600 ms after a real
-  edit, front matter kept verbatim, reloaded when the agent writes (read-only while `writing`). Its images,
+  edit, reloaded when the agent writes (read-only while `writing`). Its images,
   videos and sounds load from beside the file, inside the artifact, over renshi-artifact:// (`artifactMediaSrc`, the one
   gate; tried again when the agent writes). Nothing loads from the web, whose address could carry the user's data out: it
-  reads as a link, as in the chat. `ArtifactStatusBar`
+  reads as a link, as in the chat.
+- A save writes only what was edited (`src/renderer/src/editor/CLAUDE.md`, Saving markdown): `source` is made each time
+  a body is put in the editor (opening, the agent's write, a version, a restore), and `flush` sends nothing when its
+  text is the last one read or saved (`baseline`), so an edit undone gives the file back as it was. `ArtifactStatusBar`
   shows the conflict notice ("Restore mine") and a version being viewed; `ArtifactVersionsDialog` lists versions with
   View (read-only) / Restore.
 - Find and replace in a document follows core's find (`src/features/find/CLAUDE.md`) and moves the comments'
