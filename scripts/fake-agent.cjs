@@ -3,8 +3,10 @@
 // install) and says it is signed in. A message gets a canned reply ($RENSHI_TRY_REPLY, else the line below): Claude Code
 // and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot and DeepSeek only
 // print it and exit (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
-// `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned.
+// `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned. A `try-reply.md` in the
+// folder it works in is its next reply, once: an answer with links (the variables it asks for) keeps the message short.
 const { randomUUID } = require('crypto')
+const fs = require('fs')
 const readline = require('readline')
 
 const REPLY = process.env.RENSHI_TRY_REPLY || 'A canned reply from the fake agent of pnpm try.'
@@ -65,10 +67,21 @@ function claudeStream() {
     const text = typeof content === 'string' ? content : (content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
     // The prompt may come after the briefing's notes: the command is its last `try-tools:` line onwards.
     const at = text.lastIndexOf('try-tools:')
-    const reply = at < 0 ? REPLY : await callTools(servers, text.slice(at + 'try-tools:'.length))
+    const reply = at < 0 ? cannedReply() : await callTools(servers, text.slice(at + 'try-tools:'.length))
     const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
     say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } })
     say({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session, uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [] })
+  }
+}
+
+/** The folder's `try-reply.md`, taken (the next message gets the canned line again), else the canned line. */
+function cannedReply() {
+  try {
+    const reply = fs.readFileSync('try-reply.md', 'utf8')
+    fs.rmSync('try-reply.md')
+    return reply
+  } catch {
+    return REPLY
   }
 }
 
