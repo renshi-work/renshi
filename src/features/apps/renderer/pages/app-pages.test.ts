@@ -166,6 +166,20 @@ describe('what a tab says of its page', () => {
     expect(state().name).toBe('linear')
   })
 
+  it('never keeps the last item’s title on a page that gives none', () => {
+    open('/issues/ENG-1', 'user', { name: 'The login bug' })
+    const { id, path } = last()
+    setPageTitle(id, 'ENG-1 Login fails')
+    goes(id, path, '/issues/ENG-1?comment=3')
+    expect(state().name).toBe('ENG-1 Login fails')
+    goes(id, path, '/issues/ENG-2')
+    expect(state().name).toBe('ENG-2')
+    expect(shownAppPage(s, appPagePill(id))).not.toHaveProperty('title')
+    // The same words said again, by the page there now.
+    setPageTitle(id, 'ENG-1 Login fails')
+    expect(state().name).toBe('ENG-1 Login fails')
+  })
+
   it('a missing item keeps what opened it as its name, never a title left from before', () => {
     open('/issues/ENG-1', 'user', { name: 'The login bug' })
     setPageTitle(last().id, 'ENG-7 Another')

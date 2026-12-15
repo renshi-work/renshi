@@ -251,7 +251,12 @@ export const jira: JiraData = {
   },
 
   byKeys: (keys): Promise<Ticket[]> => read.byKeys(keys),
-  ticket: (key) => read.ticket(key),
+  ticket: (key) =>
+    read.ticket(key).catch(async (err) => {
+      // To a stranger Jira says a ticket is not there: asked who this is, an expired token says so instead.
+      if (err instanceof JiraError && err.kind === 'missing') await client.me(true)
+      throw err
+    }),
 
   async moves(key) {
     const { transitions } = await get(`/rest/api/3/issue/${enc(key)}/transitions?expand=transitions.fields`)

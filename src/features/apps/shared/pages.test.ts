@@ -51,6 +51,8 @@ describe('matchAppLink', () => {
   it('a link never brings a key placeholder nor a step up, and stays one segment', () => {
     expect(path(jira, 'https://acme.atlassian.net/browse/%7B%7BJIRA_TOKEN%7D%7D', { SITE: 'https://acme.atlassian.net' })).toBeUndefined()
     expect(path(odoo, 'https://acme.odoo.com/mail/view?model=project.task&res_id=..', { SITE: 'https://acme.odoo.com' })).toBeUndefined()
+    for (const key of ['..%2F..%2Fprojects', 'a%2F..', '..%5Cprojects', '%252e%252e%252Fx', '..%3Fa=b']) expect(path(jira, `https://acme.atlassian.net/browse/${key}`, { SITE: 'https://acme.atlassian.net' }), key).toBeUndefined()
+    expect(path(jira, 'https://acme.atlassian.net/browse/v1..2', { SITE: 'https://acme.atlassian.net' })).toBe('/tickets/v1..2')
     expect(path(jira, 'https://acme.atlassian.net/browse/a%2Fb%3Fc', { SITE: 'https://acme.atlassian.net' })).toBe('/tickets/a%2Fb%3Fc')
     expect(path(jira, 'https://acme.atlassian.net/browse/%E0%A4%A', { SITE: 'https://acme.atlassian.net' })).toBeUndefined()
   })

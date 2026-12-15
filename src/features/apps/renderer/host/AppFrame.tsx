@@ -337,8 +337,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     if (Object.keys(changed).length) running.push(changed)
   })
 
-  // Each change, once: an effect an <Activity> runs again says nothing new.
-  const toldMissing = useRef(false)
+  // Once as it mounts (its slot may still say what the last frame found), then each change: an effect an <Activity> runs
+  // again says nothing new.
+  const toldMissing = useRef<boolean>(undefined)
   useEffect(() => {
     if (toldMissing.current === missing) return
     toldMissing.current = missing

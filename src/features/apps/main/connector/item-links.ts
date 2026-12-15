@@ -4,6 +4,8 @@ import { matchAppLink, type AppManifest, type PlainValues } from '../../shared'
 /** How much of an answer is read (a list of a thousand issues names its first ones), and how many links come out. */
 const MAX_TEXT = 200_000
 const MAX_LINKS = 50
+/** The longest address looked at, in characters: no item's is longer. */
+const MAX_ADDRESS = 2_000
 
 /** An address up to what ends it in prose, Markdown, HTML or JSON; a comma only when another address follows. */
 const ADDRESS = /https?:\/\/(?:(?!,https?:)[^\s"'`<>\\[\]{}|^])+/gi
@@ -11,12 +13,13 @@ const ADDRESS = /https?:\/\/(?:(?!,https?:)[^\s"'`<>\\[\]{}|^])+/gi
 /** Without the punctuation after it: a sentence's, Markdown's emphasis, the `)` that closes `[ENG-1](…)`. */
 function trimmed(address: string): string {
   let end = address.length
+  // How many `)` have no `(` before them.
+  let extra = address.split(')').length - address.split('(').length
   for (; end > 0; end--) {
     const last = address[end - 1]
     if ('.,;:!?*_~'.includes(last)) continue
-    if (last !== ')') break
-    const inside = address.slice(0, end)
-    if (inside.split('(').length >= inside.split(')').length) break
+    if (last !== ')' || extra <= 0) break
+    extra--
   }
   return address.slice(0, end)
 }
@@ -32,6 +35,7 @@ export function itemLinks(text: string, pages: AppManifest['pages'], values: Pla
   for (const found of read.matchAll(ADDRESS)) {
     // Cut in its middle, ENG-123 would read as ENG-12.
     if (cut && found.index + found[0].length === read.length) break
+    if (found[0].length > MAX_ADDRESS) continue
     const address = trimmed(found[0])
     if (seen.has(address)) continue
     seen.add(address)

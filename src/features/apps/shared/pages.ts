@@ -55,11 +55,18 @@ const decoded = (text: string): string | undefined => {
   }
 }
 
+/** Whether one of a path's steps, or of a value's in it, is `.` or `..`, however encoded: in an address the app makes, a step up. */
+export const hasDotStep = (text: string): boolean =>
+  text
+    .replace(/%(?:25)*2e/gi, '.')
+    .split(/[/\\?#&=]|%(?:25)*(?:2f|5c)/i)
+    .some((step) => step === '.' || step === '..')
+
 /**
  * Whether a link may put this value in an app's path: never a `{{KEY}}` (main would fill the key in a request the app
  * makes with it), nor a step up.
  */
-const safeParam = (value: string) => value !== '' && value !== '.' && value !== '..' && !value.includes('{{')
+const safeParam = (value: string) => value !== '' && !hasDotStep(value) && !value.includes('{{')
 
 /** Takes `value` (already decoded) for a pattern's part; false when it does not fit. */
 function take(part: string, value: string | undefined, params: PageParams, values: PlainValues, caseless: boolean): boolean {

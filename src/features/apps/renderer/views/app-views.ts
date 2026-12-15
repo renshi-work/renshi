@@ -159,19 +159,24 @@ export function useViewPath(view: Pick<AppView, 'id' | 'path'>): string {
 
 // ---- what a page says of itself: its title, and that its item is missing ----
 
-const titles = new Map<string, string>()
+/** With the page that said it: the next one may say nothing, and is not called that. */
+const titles = new Map<string, { title: string; path: string | undefined }>()
 const missing = new Set<string>()
 const pageListeners = new Set<() => void>()
 const pageSaid = () => {
   for (const l of [...pageListeners]) l()
 }
 export function setPageTitle(slot: string, title: string | undefined) {
-  if (titles.get(slot) === (title || undefined)) return
-  if (title) titles.set(slot, title)
+  const path = histories.get(slot)?.snapshot().path
+  const said = titles.get(slot)
+  if (said?.title === (title || undefined) && (!said || said.path === path)) return
+  if (title) titles.set(slot, { title, path })
   else titles.delete(slot)
   pageSaid()
 }
-export const pageTitle = (slot: string) => titles.get(slot)
+export const pageTitle = (slot: string) => titles.get(slot)?.title
+/** The path of the page that gave the slot's title: '' before the slot's history says where it is, undefined without one. */
+export const pageTitlePath = (slot: string) => titles.get(slot)?.path
 /** The page on screen says its item does not exist or is out of reach (`AppHostProps.onMissing`), or no longer does. */
 export function setPageMissing(slot: string, gone: boolean) {
   if (missing.has(slot) === gone) return

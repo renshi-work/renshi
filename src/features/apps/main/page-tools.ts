@@ -2,7 +2,8 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { text, toolRegistrar } from '../../../main/tools/registrar'
 import { untrusted } from '../../../shared/core/untrusted'
-import { appPageIdentity, appPageUrl, matchAppLink, matchAppPath, type AppInstallation, type AppManifest, type AppPageMatch, type AppPageRequest } from '../shared'
+import { appPageIdentity, appPageUrl, hasDotStep, matchAppLink, matchAppPath, type AppInstallation, type AppManifest, type AppPageMatch, type AppPageRequest } from '../shared'
+import { MAX_PAGE_NAME, MAX_PAGE_PATH, MAX_PAGES } from './briefing'
 import { withUntrustedRule } from './check-report'
 import { appsHost } from './host'
 import { holderManifest, installation, installationLabel, installationNamed } from './keys/holders'
@@ -111,7 +112,7 @@ function pathProblem(path: string): string | undefined {
   if (!path.startsWith('/')) return 'give a web address (https://…) or a path that starts with /'
   const segments = path.split(/[?#]/)[0].split('/').slice(1)
   if (/[\\\p{Cc}]/u.test(path) || segments.slice(0, -1).includes('')) return 'no // nor \\, nor control characters'
-  if (segments.some((segment) => /^(\.|%2e){1,2}$/i.test(segment))) return 'no . nor .. step'
+  if (hasDotStep(path)) return 'no . nor .. step'
   // The app puts a path's values in its requests, where main fills `{{NAME}}` with a key: never one, however encoded.
   if (path.replace(/%(?:25)*7b/gi, '{').includes('{{')) return 'no {{'
   return undefined
@@ -121,6 +122,10 @@ function pathProblem(path: string): string | undefined {
 function pageForms(found: AppInstallation, { pages }: AppManifest): string {
   if (!pages?.length) return `${found.name} does not say which web addresses are its items': give a path of the app.`
   const filled = (url: string) => url.replace(/\{\{(\w+)\}\}/g, (placeholder, name: string) => found.keyValues?.[name] ?? placeholder)
-  const forms = pages.map((page) => `${page.name}: ${[page.path, ...(page.url === undefined ? [] : [page.url].flat().map(filled))].join(' or ')}`)
+  // An app someone shared wrote them, and the agent reads this as Renshi's words: no more of them than the briefing tells.
+  const forms = pages.slice(0, MAX_PAGES).map((page) => {
+    const ways = [page.path, ...(page.url === undefined ? [] : [page.url].flat().map(filled))].slice(0, 4)
+    return `${short(page.name, MAX_PAGE_NAME)}: ${ways.map((way) => short(way, MAX_PAGE_PATH)).join(' or ')}`
+  })
   return `Its pages: ${forms.join('; ')}. Any other path of the app works too.`
 }

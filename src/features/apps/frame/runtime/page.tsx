@@ -1,5 +1,5 @@
 import { Activity, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRouteError, type BlockerFunction, type RouteObject } from 'react-router'
+import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRevalidator, useRouteError, type BlockerFunction, type RouteObject } from 'react-router'
 import { AlertCircleIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
@@ -195,10 +195,15 @@ function FrameRoute({ failed = false }: { failed?: boolean }) {
   useEffect(() => {
     runtime.didRender()
   }, [location.key, runtime])
+  const { revalidate } = useRevalidator()
   const remount = useCallback(() => {
-    if (missing.now) runtime.forget()
+    if (missing.now) {
+      runtime.forget()
+      // The 404 may be a loader's.
+      void revalidate()
+    }
     setReloads((n) => n + 1)
-  }, [missing, runtime])
+  }, [missing, runtime, revalidate])
   // Reload in Renshi's row, or check_app showing the preview again.
   useEffect(
     () =>

@@ -5,7 +5,7 @@ import { readFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import { appsClient } from '../client'
 import { appManifest, loadApps, onAppsChange } from '../use-apps'
-import { forgetView, onPageSaid, pageMissing, pageTitle, viewHistory, viewPath } from '../views/app-views'
+import { forgetView, onPageSaid, pageMissing, pageTitle, pageTitlePath, viewHistory, viewPath } from '../views/app-views'
 
 /*
  * The app pages open in the sessions' workspaces, a tab each, for this launch: what the pills' store is for the pills
@@ -110,12 +110,19 @@ function webAddress(open: Pick<OpenPage, 'installation' | 'path' | 'from'>): str
   return appPageUrl(pagesOf(open.installation), open.path, open.installation.keyValues)
 }
 
+/** The title the page on screen gave; one another item's page left is not its own. */
+function ownTitle({ slot, installation, path, from }: Omit<OpenPage, 'key'>): string | undefined {
+  const titled = pageTitlePath(slot)
+  const pages = pagesOf(installation)
+  return titled === undefined || appPageIdentity(pages, titled || from.path) === appPageIdentity(pages, path) ? pageTitle(slot) : undefined
+}
+
 /** What an item's tab shows of its page now. */
 export function appPageState(page: AppPage, installation: AppInstallation): { name: string; url: string | undefined; missing: boolean } {
-  const open = { installation, path: viewPath(page.id, page.path), from: page }
+  const open = { slot: page.id, installation, path: viewPath(page.id, page.path), from: page }
   const missing = pageMissing(page.id)
   // A missing page has no title of its own: the one it may have left is another item's.
-  const title = missing ? undefined : pageTitle(page.id)
+  const title = missing ? undefined : ownTitle(open)
   const item = Object.values(matchAppPath(pagesOf(installation), open.path)?.params ?? {}).at(-1)
   return { name: title || (onItsItem(open) && page.name) || item || installation.name, url: webAddress(open), missing }
 }
@@ -124,7 +131,7 @@ export function appPageState(page: AppPage, installation: AppInstallation): { na
 export function shownAppPage(sessionId: string, key: string): ShownAppPage | null {
   const open = openPage(sessionId, key)
   if (!open || pageMissing(open.slot)) return null
-  const title = pageTitle(open.slot)
+  const title = ownTitle(open)
   const url = webAddress(open)
   return { installationId: open.installation.id, path: open.path, ...(title && { title }), ...(url && { url }) }
 }

@@ -32,6 +32,14 @@ describe('itemLinks', () => {
     expect(links(`${ENG}/a-(b)`)).toEqual([`${ENG}/a-(b)`])
   })
 
+  it('reads an answer made to be slow at once, and no address too long to be an item', () => {
+    const started = performance.now()
+    expect(links(`${ENG}${')'.repeat(1_500)} ${`https://a.b/${')'.repeat(1_900)} `.repeat(90)}`)).toEqual([ENG])
+    expect(links(`https://a.b/${')'.repeat(150_000)} ${ENG}`)).toEqual([ENG])
+    expect(links(`${ENG}/${'a'.repeat(2_000)}`)).toEqual([])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
   it('stops at 50 links, and at 200 KB without taking an address cut in its middle', () => {
     const many = Array.from({ length: 80 }, (_, i) => `https://linear.app/acme/issue/ENG-${i}`)
     expect(links(many.join(' '))).toEqual(many.slice(0, 50))
