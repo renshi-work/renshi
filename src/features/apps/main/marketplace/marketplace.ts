@@ -191,7 +191,8 @@ export async function listApps(): Promise<AppListing[]> {
       included,
       ...(icon && { icon }),
       ...(about && { about }),
-      ...(!own && manifest.author && { author: manifest.author }),
+      // An included app's is Renshi (`AppAuthor`), not the company its package.json credits.
+      ...(!own && !included && manifest.author && { author: manifest.author }),
       owner: own || (!!from && getState().repositories[publisher]?.canPublish !== false),
       ...(manifest.version && { version: manifest.version }),
       ...(!included && { versionAt: version?.at ?? statSync(manifestFile(dir)!).mtimeMs }),
@@ -614,7 +615,7 @@ export async function installAppFiles(sessionId: string, artifactId: string): Pr
   // What the user allowed its server.ts (check_app's question) goes with it, and nothing more: without the Allow it runs
   // as its preview did, whatever an earlier version had. What the agent wrote there does not count.
   const allowed = isAllowed(preview)
-  copyAppFiles(from, dir, appId, allowed)
+  copyAppFiles(from, dir, appId, { system: allowed })
   await commitApp(dir, update ? `Update ${manifest.name}` : `Install ${manifest.name}`)
   setArtifactApp({ sessionId, artifactId }, { app: appId, base: await appCommit(dir) })
   const now = Date.now()
@@ -626,11 +627,11 @@ export async function installAppFiles(sessionId: string, artifactId: string): Pr
   return { ok: true, app: appId, connectorAdded: await connectNew(installed.map((a) => a.id)) }
 }
 
-/** "Make my own copy": the app's installations move to it, with their views, data and keys. */
+/** "Make my own copy": the app's installations move to it, with their views, data and keys. Its package.json says which app it comes from. */
 export async function copyApp(appId: string): Promise<string> {
   const { name } = appManifest(appId)
   const own = newUserAppId(name)
-  copyAppFiles(appDir(appId), appDir(own), own)
+  copyAppFiles(appDir(appId), appDir(own), own, { copyOf: appId })
   await commitApp(appDir(own), `Copy of ${name}`)
   const copied = publishedFiles(appDir(own))
   await moveArtifacts(appId, own, await appCommit(appDir(own)), async (artifact) => {
