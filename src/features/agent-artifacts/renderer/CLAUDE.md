@@ -43,7 +43,7 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
   shows the conflict notice ("Restore mine") and a version being viewed; `ArtifactVersionsDialog` lists versions with
   View (read-only) / Restore.
 - Find and replace in a document follows core's find (`src/features/find/CLAUDE.md`) and moves the comments'
-  passages with it (`followPassages`).
+  passages with it (`followPassages`; undoing a table move leaves them alone).
 
 ## Comments
 

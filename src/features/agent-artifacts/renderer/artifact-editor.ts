@@ -78,17 +78,20 @@ export function resolveTextAnchor(dt: DocText, anchor: TextAnchor): { from: numb
  * Passages through a find replacement (or its undo / redo): each range is mapped through the transaction and
  * widened to whatever was replaced across its edges, so a comment stays on its passage whatever it now says.
  * Returns the new anchor of each passage whose text or surroundings the transaction changed (none for a
- * passage whose text is all gone).
+ * passage whose text is all gone). A step over whole blocks (undoing a moved table row replaces the table) says
+ * nothing of the passage in it: its anchor stays, to be found by its text.
  */
 export function followPassages(tr: Transaction, ranges: Map<string, { from: number; to: number }>): Map<string, TextAnchor> {
   const anchors = new Map<string, TextAnchor>()
   for (const [id, range] of ranges) {
     let { from, to } = range
     let touched = false
-    for (const map of tr.mapping.maps) {
+    let inBlocks = false
+    for (const [step, map] of tr.mapping.maps.entries()) {
       map.forEach((start, end) => {
         if (start < to + CONTEXT && end > from - CONTEXT) touched = true
         if (start < to && end > from) {
+          if (!tr.docs[step].resolve(start).parent.isTextblock) inBlocks = true
           from = Math.min(from, start)
           to = Math.max(to, end)
         }
@@ -96,7 +99,7 @@ export function followPassages(tr: Transaction, ranges: Map<string, { from: numb
       from = map.map(from, -1)
       to = map.map(to, 1)
     }
-    if (touched && to > from) anchors.set(id, quoteAnchor(tr.doc, from, to))
+    if (touched && !inBlocks && to > from) anchors.set(id, quoteAnchor(tr.doc, from, to))
   }
   return anchors
 }

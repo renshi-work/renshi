@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { CommentHighlights, commentAfter, resolveTextAnchor, setCommentHighlights, type TextAnchor } from './artifact-editor'
+import { CommentHighlights, commentAfter, followPassages, resolveTextAnchor, setCommentHighlights, type TextAnchor } from './artifact-editor'
 
 // The editor's links take window.api as they load.
 vi.hoisted(() => {
@@ -51,6 +51,29 @@ describe('resolveTextAnchor (where a commented passage is now; null = outdated)'
   it('has nothing to find for an empty quote, or a quote no longer in the text', () => {
     expect(resolveTextAnchor(doc(before), anchor('', '', ''))).toBeNull()
     expect(resolveTextAnchor(doc(before), anchor('three items', 'with ', ''))).toBeNull()
+  })
+})
+
+describe('followPassages', () => {
+  const schema = new Schema({
+    nodes: { doc: { content: 'table' }, table: { content: 'row+' }, row: { content: 'p+' }, p: { content: 'text*' }, text: {} }
+  })
+  const row = (...cells: string[]) => schema.node('row', null, cells.map((c) => schema.node('p', null, [schema.text(c)])))
+  const page = (...rows: ReturnType<typeof row>[]) => schema.node('doc', null, [schema.node('table', null, rows)])
+  const before = page(row('one', 'see the site'), row('two', 'other'))
+  // "the" of "see the site".
+  const range = { from: 12, to: 15 }
+
+  it('widens a passage to the words replaced across its edge', () => {
+    expect(before.textBetween(range.from, range.to)).toBe('the')
+    const tr = EditorState.create({ doc: before }).tr.insertText('a place', range.from + 1, range.to + 5)
+    expect(followPassages(tr, new Map([['c1', range]])).get('c1')?.quote).toBe('ta place')
+  })
+
+  it('never stretches one over the table when its rows move', () => {
+    const tr = EditorState.create({ doc: before }).tr
+    tr.replaceWith(0, before.content.size, page(row('two', 'other'), row('one', 'see the site')).firstChild!)
+    expect(followPassages(tr, new Map([['c1', range]])).size).toBe(0)
   })
 })
 
