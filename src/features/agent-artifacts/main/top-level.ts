@@ -1,6 +1,7 @@
-import { readFileSync, statSync } from 'node:fs'
+import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { servedMediaType } from '../../../shared/core/media'
+import { MAX_FILE } from '../../files/main'
 
 /**
  * Which files at the top of the artifacts folder are artifacts: all of them, but for what nobody wrote to be read
@@ -15,13 +16,17 @@ const LEFTOVER = /^\.|^~\$|~$|\.(tmp|swp|part|crdownload)(\.[^.]+)*$|^(thumbs\.d
 
 export const isLeftover = (name: string) => LEFTOVER.test(name)
 
-/** Every address a markdown text loads something from: images, HTML media and their posters, reference definitions. */
+/**
+ * Every address a markdown text loads something from: images, HTML media and their posters, reference definitions.
+ * Runs in main on what the agent wrote: a pattern stops where the next one could start (`[`, `<`), so the time grows
+ * with the text, not with its square.
+ */
 function loadedBy(markdown: string): string[] {
   const found: string[] = []
   for (const pattern of [
-    /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g,
+    /!\[[^[\]]*\]\(\s*(?:<([^<>\n]+)>|([^)\s]+))/g,
     /\b(?:src|srcset|poster)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi,
-    /^[ \t>]*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))/gm
+    /^[ \t>]*\[[^[\]]+\]:\s*(?:<([^<>\n]+)>|(\S+))/gm
   ]) {
     for (const match of markdown.matchAll(pattern)) found.push(match[1] ?? match[2])
   }
@@ -42,6 +47,27 @@ function besideDocument(address: string): string | null {
 /** The names (lower case) of the files a document shows from beside it. */
 export const shownBy = (markdown: string): string[] => loadedBy(markdown).flatMap((address) => besideDocument(address) ?? [])
 
+/** A document's first part, at most as much of it as the app shows. */
+export function readStart(path: string, limit = MAX_FILE): string {
+  const handle = openSync(path, 'r')
+  try {
+    const bytes = Buffer.allocUnsafe(Math.min(statSync(path).size, limit))
+    return bytes.toString('utf8', 0, readSync(handle, bytes, 0, bytes.length, 0))
+  } finally {
+    closeSync(handle)
+  }
+}
+
+/** The first `# ` heading, without the `#`s that may close it. */
+export function headingIn(markdown: string): string | undefined {
+  const line = /^#[ \t]+(\S.*)$/m.exec(markdown)?.[1].trimEnd()
+  if (!line) return undefined
+  // By hand: a pattern for "spaces, then #s, then the end" tries every space of a long line again.
+  let end = line.length
+  while (end > 0 && line[end - 1] === '#') end--
+  return line.slice(0, end).trimEnd() || undefined
+}
+
 /** The files of the artifacts folder that are artifacts, and which of the others a document shows. Keeps what each document showed, so only changed ones are read again. */
 export class TopLevel {
   private shown = new Map<string, { mtime: number; names: string[] }>()
@@ -60,7 +86,7 @@ export class TopLevel {
     try {
       const mtime = statSync(path).mtimeMs
       if (known?.mtime === mtime) return known.names
-      const names = shownBy(readFileSync(path, 'utf8'))
+      const names = shownBy(readStart(path))
       this.shown.set(path, { mtime, names })
       return names
     } catch {
