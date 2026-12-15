@@ -14,9 +14,8 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   imported by `globals.css`.
 - Headings are levels 1 to 6; the "/" menu and the toolbar offer 1 to 3.
 - Markdown mode adds `MarkdownImage` (`markdown-image.ts`): an inline node wherever `![alt](src)` sits, an image, a video
-  or a sound by its extension (`src/shared/core/media.ts`). Without a node for images, TipTap left their alt text
-  loose in the document, which crashed it. `MarkdownParagraph` replaces StarterKit's paragraph in every mode; its one
-  change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
+  or a sound by its extension (`src/shared/core/media.ts`); without it TipTap crashes on images. `MarkdownParagraph`
+  replaces StarterKit's paragraph in every mode, to keep an image alone on its line inside its paragraph.
 - HTML mode (an app's text) has `MarkdownImage` too, for `<img>` and players: what is saved is `writtenHtml(editor.getHTML())`, which puts back the addresses as written
   (the editor's HTML has those `imageSrc` gave). `compact` drops the Notes tab's room below the
   text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
@@ -28,7 +27,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
 - Tables: every action is a `TableOp` in `note-table.ts` (one transaction, one step of undo; a dry run on a
   throwaway transaction disables what cannot apply), used by the grip menus (`NoteTableMenu`), the "/" list in a cell
   and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (never
-  in ProseMirror's DOM, nor in `EditorContent`'s, which TipTap empties on unmount); `table-geometry.ts` holds its maths.
+  in ProseMirror's DOM, nor in `EditorContent`'s, which TipTap empties on unmount; maths: `table-geometry.ts`).
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. Moves are
   off in tables with merged cells. Alignment is the cells' `align`, a width their `colwidth`: no new schema.
@@ -84,7 +83,6 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   the block is written by the serializer. So one item, cell or word of a long list or table changes alone.
 - Typed text is read back from the page by ProseMirror, so what the schema forbids or converts changes under an
   untouched word: `SoftLineBreaks` keeps a wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
-- Changed beyond the edit: numbered items after one added or removed (their number); a block where the merge finds no
-  reading that fits (HTML tags around it are then lost, its comments put after it); two lists left side by side by
-  removing what was between them read as one.
+- Changed beyond the edit: the numbers after an item added or removed; a block no merge fits (its HTML tags are lost,
+  its comments put after it); two lists left side by side read as one.
 - The tests run in Node, where HTML is text. Check a change on HTML in the built app (`pnpm try`).
