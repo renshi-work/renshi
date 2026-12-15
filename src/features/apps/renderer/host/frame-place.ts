@@ -91,15 +91,21 @@ export class FramePlace implements DragPlace {
     const win = windowSize()
     // A drag out of the page lifts it over the whole window, as a modal overlay: the drag stays over its own document.
     const lift = this.dragging ? { modal: true, rects: [] } : this.lift
-    const placed = JSON.stringify([place, win, lift, this.height, lift && shownRect(this.place)])
-    if (placed === this.placed && !force) return
+    const shown = lift && shownRect(this.place)
+    const clip = lift && shown ? (lift.modal ? 'none' : clipPath([shown, ...lift.rects], OVERLAY_PAD)) : ''
+    // The overlays' rectangles only change the clip. Placing the frame again flips the parity, a pixel of the
+    // viewport's height: a toast pinned to its bottom would move, be measured again, and shake without end.
+    const placed = JSON.stringify([place, win, !!lift, this.height, shown])
+    if (placed === this.placed && !force) {
+      if (lift) this.frame.style.clipPath = clip
+      return
+    }
     this.placed = placed
     this.parity = this.parity ? 0 : 1
     let geometry: FrameGeometry
-    if (lift) {
-      const shown = shownRect(this.place)
+    if (lift && shown) {
       geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
-      Object.assign(this.frame.style, liftedStyle(win, this.parity, lift.modal ? 'none' : clipPath([shown, ...lift.rects], OVERLAY_PAD)))
+      Object.assign(this.frame.style, liftedStyle(win, this.parity, clip))
     } else {
       const edges = edgesOf(place, win)
       const tall = this.tall ? (this.height ?? 0) : undefined
