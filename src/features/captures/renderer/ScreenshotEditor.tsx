@@ -135,8 +135,8 @@ const TOOL_CURSOR: Record<MarkTool, string> = {
 const PICTURE_PADDING = 16
 /** A pasted image is drawn on as if it were this many CSS pixels wide (marks keep a readable size on large ones). */
 const IMAGE_CSS_WIDTH = 1440
-/** Under this width the colours fold into one button and Copy loses its label. */
-const COMPACT_WIDTH = 860
+/** Under this width the colours fold into one button, Copy loses its label and Add to chat its key (the full toolbar needs about 1000 px). */
+const COMPACT_WIDTH = 1010
 
 function useBoxSize(ref: RefObject<HTMLElement | null>, key: unknown) {
   const [size, setSize] = useState({ width: 0, height: 0 })
