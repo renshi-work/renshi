@@ -574,7 +574,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
-      <ResizableHandle className={cn(fullScreen && 'invisible absolute')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
+      <ResizableHandle className={cn(fullScreen && 'invisible absolute', meta.draft && 'invisible')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
       {/* The browser's native view follows its slot through BrowserPanel's ResizeObserver while dragging. */}
       <ResizablePanel
         id="workspace"
