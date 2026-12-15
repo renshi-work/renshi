@@ -330,7 +330,7 @@ function projectInstructionsSection(meta: SessionMeta): string {
  * repository, project instructions); nothing about Renshi, its tools or the session. `folder`: the project folder now
  * (`ChatHost.session.folder`); `connectors`: the installed apps' connectors the chat's agent gets (`ChatHost.agent.connectors`).
  */
-export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: ChatConnector[]): string {
+export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
   const settings = getSettings()
   const profile = chatProfile(settings, chat)
   const variables = contextVariables(meta)

@@ -28,7 +28,7 @@ vi.mock('@microsoft/copilot-sdk', () => ({
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/copilot', onProviderStatuses: () => {}, startFailure: async (_: string, message: string) => message }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotEffort, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotEffort, copilotReported, copilotTurnFailure, writtenPaths } = await import('./copilot')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -241,6 +241,70 @@ describe('copilotBackground', () => {
   })
 })
 
+describe("a Copilot chat's MCP servers", () => {
+  it('say where they come from and how they are', () => {
+    const list = (status: string, source?: string) => copilotReported([{ name: 'x', status, source } as never], new Map([['x', 4]]))[0]
+    expect(list('connected', 'user')).toEqual({ name: 'x', status: 'connected', tools: 4, from: 'user' })
+    expect(list('failed', 'workspace')).toEqual({ name: 'x', status: 'failed', from: 'project' })
+    expect(list('needs-auth', 'managed')).toMatchObject({ status: 'needs-sign-in', from: 'organization' })
+    expect(list('pending', 'plugin')).toMatchObject({ status: 'connecting', from: 'plugin' })
+    expect(list('disabled', 'builtin')).toMatchObject({ status: 'off', from: 'agent' })
+    expect(list('stopped', 'account')).toMatchObject({ status: 'unknown', from: 'agent' })
+    expect(list('not_configured')).toMatchObject({ status: 'unknown', from: 'agent' })
+  })
+
+  /** A runner on a fake session. */
+  function running(servers: object[], login: object = {}) {
+    const fake = fakeRunnerHost('copilot')
+    const mcp = {
+      list: vi.fn(async () => ({ servers })),
+      listTools: vi.fn(async () => ({ tools: [{}, {}, {}] })),
+      restartServer: vi.fn(async () => {
+        throw new Error('no')
+      }),
+      oauth: { login: vi.fn(async () => login) }
+    }
+    const runner = new CopilotRunner(fake.host)
+    Object.assign(runner, { session: { rpc: { mcp }, disconnect: async () => {} }, servers: new Set(['qa']) })
+    return { runner, mcp, reports: () => fake.calls.filter(([name]) => name === 'setMcpServers').map(([, list]) => list) }
+  }
+
+  it('are counted once per connection, Renshi’s own left to Renshi', async () => {
+    const { runner, mcp, reports } = running([{ name: 'qa', status: 'connected' }, { name: 'gh', status: 'connected', source: 'user' }])
+    const changed = () => (runner as unknown as { handle(e: object): void }).handle({ type: 'session.mcp_server_status_changed', data: {} })
+    changed()
+    changed()
+    await vi.waitFor(() => expect(reports()).toHaveLength(2))
+    expect(reports()[1]).toEqual([{ name: 'qa', status: 'connected', from: 'agent' }, { name: 'gh', status: 'connected', tools: 3, from: 'user' }])
+    expect(mcp.listTools).toHaveBeenCalledOnce()
+  })
+
+  it('a check restarts the failed ones only', async () => {
+    const { runner, mcp, reports } = running([{ name: 'a', status: 'failed' }, { name: 'b', status: 'needs-auth' }, { name: 'c', status: 'connected' }])
+    await runner.checkMcpServers(true)
+    expect(mcp.restartServer.mock.calls).toEqual([[{ serverName: 'a' }]])
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('a sign-in gives its address, or reads the list again when it was done already', async () => {
+    const asked = running([], { authorizationUrl: 'https://sign.in' })
+    expect(await asked.runner.signInMcpServer('b')).toBe('https://sign.in')
+    expect(asked.mcp.oauth.login).toHaveBeenCalledWith({ serverName: 'b', clientName: 'Renshi' })
+    const done = running([])
+    expect(await done.runner.signInMcpServer('b')).toBe('')
+    expect(done.reports()).toEqual([[]])
+  })
+
+  it('are unknown on a runtime without the call, and gone with the process', async () => {
+    const { runner, mcp, reports } = running([])
+    mcp.list.mockRejectedValue(new Error('Method not found'))
+    await runner.checkMcpServers(false)
+    expect(reports()).toEqual(['unknown'])
+    runner.dispose()
+    expect(reports().at(-1)).toBeNull()
+  })
+})
+
 describe('GitHub’s own browsers', () => {
   const client = (discover: () => Promise<unknown>) => ({ rpc: { mcp: { discover } } }) as unknown as Parameters<typeof copilotBrowserServers>[0]
 
@@ -256,6 +320,19 @@ describe('GitHub’s own browsers', () => {
 
   it('are left out by name when Copilot cannot say where a server comes from', async () => {
     expect(await copilotBrowserServers(client(async () => Promise.reject(new Error('Unhandled method mcp.discover'))), '/work/shop')).toEqual(['browser-use', 'computer-use'])
+  })
+
+  it('left out by name: a plugin’s is not listed, the user’s own of that name stays, turned off by Renshi', async () => {
+    const leftOut = await copilotBrowserServers(client(async () => Promise.reject(new Error('Connection closed'))), '/work/shop')
+    const listed = [
+      { name: 'browser-use', status: 'disabled', source: 'user' },
+      { name: 'computer-use', status: 'disabled', source: 'plugin', sourcePlugin: 'computer-use' },
+      { name: 'mine', status: 'disabled', source: 'user' }
+    ] as never[]
+    expect(copilotReported(listed, new Map(), leftOut)).toEqual([
+      { name: 'browser-use', status: 'off', offByRenshi: true, from: 'user' },
+      { name: 'mine', status: 'off', from: 'user' }
+    ])
   })
 
   it('are left out by name when Copilot does not answer in time, and a late answer or failure changes nothing', async () => {
@@ -306,6 +383,10 @@ describe('GitHub’s own browsers', () => {
     const [options] = started
     expect(copilot.resumed).toEqual(providerSessionId ? [providerSessionId] : [])
     expect(options.mcp?.disabledServers).toEqual(['browser-use'])
+    // Turned off by Renshi, not by the user: not in the chat's list.
+    const listed = [{ name: 'browser-use', status: 'disabled', source: 'plugin' }, { name: 'my-browser', status: 'disabled', source: 'user' }] as never[]
+    const { leftOut } = runner as unknown as { leftOut: string[] }
+    expect(copilotReported(listed, new Map(), leftOut).map((s) => s.name)).toEqual(['my-browser'])
     expect(Object.keys(options.mcp?.servers ?? {})).toEqual(bare ? [] : ['playwright', 'qa', 'settings'])
     // Full names only: a skill of the user's own called `browser-use` stays.
     expect(options.skills?.disabledSkills).toEqual([

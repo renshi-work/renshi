@@ -123,7 +123,7 @@ const jsonError = (res: ServerResponse, status: number, code: number, message: s
  * Answers one MCP request with a fresh server (`make`), closed with the request: the app's own servers and app
  * connectors are stateless. A dropped request aborts `signal`, which cancels a pending approval.
  */
-async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (signal: AbortSignal) => Pick<McpServer, 'connect' | 'close'>) {
+async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (signal: AbortSignal) => Pick<McpServer, 'connect' | 'close'>, listed: (count: number) => void) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
     return jsonError(res, 405, -32000, 'Method not allowed.')
@@ -132,6 +132,7 @@ async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (
   const aborted = new AbortController()
   const server = make(aborted.signal)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  countTools(transport, listed)
   res.on('close', () => {
     aborted.abort()
     void transport.close()
@@ -139,6 +140,19 @@ async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (
   })
   await server.connect(transport)
   await transport.handleRequest(req, res, body)
+}
+
+/**
+ * Tells `listed` how many tools each answer to `tools/list` gives: the only message whose result has a `tools` array.
+ * The message itself goes out unchanged.
+ */
+function countTools(transport: StreamableHTTPServerTransport, listed: (count: number) => void) {
+  const send = transport.send.bind(transport)
+  transport.send = (message, options) => {
+    const tools = 'result' in message ? message.result.tools : undefined
+    if (Array.isArray(tools)) listed(tools.length)
+    return send(message, options)
+  }
 }
 
 const isToolCall = (body: unknown): boolean =>
@@ -244,7 +258,8 @@ export class ToolServer {
       try {
         // An app's connector: the vendor's server stays connected in main (features/apps).
         await serveStateless(req, res, (signal) =>
-          connectorServer(holderId, decodeURIComponent(serverName), { permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal)
+          connectorServer(holderId, decodeURIComponent(serverName), { permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal),
+          (count) => target.mcp.toolsListed(decodeURIComponent(serverName), count)
         )
       } catch (err) {
         jsonError(res, 500, -32603, err instanceof Error ? err.message : 'Internal error')
@@ -265,7 +280,7 @@ export class ToolServer {
           const mcp = new McpServer({ name: server, version: '0.2.0' })
           registerChatTools(mcp, server, chatToolContext(session, target, signal))
           return mcp
-        })
+        }, (count) => target.mcp.toolsListed(server, count))
     } catch (err) {
       jsonError(res, 500, -32603, (err as { message?: string } | undefined)?.message ?? 'Internal error')
     }
@@ -303,6 +318,7 @@ export class ToolServer {
         }
       }
     })
+    countTools(transport, (count) => chat.mcp.toolsListed('playwright', count))
     transport.onclose = () => {
       if (transport.sessionId) this.browserTransports.delete(transport.sessionId)
       void server.close().catch(() => {})

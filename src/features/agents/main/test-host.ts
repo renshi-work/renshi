@@ -88,6 +88,7 @@ export function fakeRunnerHost(provider: ProviderId, chat: Partial<RunnerChat> =
       return null
     },
     setBackground: record('setBackground'),
+    setMcpServers: record('setMcpServers'),
     turnStarted: record('turnStarted')
   }
   return {
