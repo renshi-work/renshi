@@ -34,6 +34,7 @@ export const CORE_SETTING_ROWS: SettingEntry[] = [
   { id: 'keep-awake', page: 'general', label: 'Keep the computer awake while agents run', keywords: 'sleep caffeinate power' },
   { id: 'expand-tools', page: 'general', label: 'Expand tool calls', keywords: 'collapse trace' },
   { id: 'your-name', page: 'general', label: 'Your name', keywords: 'user name call me identity' },
+  { id: 'feedback-email', page: 'general', label: 'Email for feedback', keywords: 'reply contact bug report send feedback address' },
   { id: 'data-sent', page: 'general', label: 'Data sent to the Renshi team', keywords: 'telemetry privacy policy analytics crash reports tracking usage data' },
   { id: 'theme', page: 'appearance', label: 'Theme', keywords: 'dark light system mode' },
   { id: 'shortcuts', page: 'shortcuts', label: 'Keyboard shortcuts', keywords: 'keys hotkeys' },

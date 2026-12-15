@@ -52,6 +52,24 @@ const sameBuild = (a: Build | null, b: Build) =>
 interface Mounted {
   place: FramePlace
   frame: PageFrame
+  /** Stops listening for the frame's loads (from its first start on). */
+  unwatchLoads?: () => void
+  /** Stops waiting for its place to leave the document (while an <Activity> hides it). */
+  unwatchRemoval?: () => void
+}
+
+/**
+ * Calls `gone` once `node` leaves the document, and returns what stops waiting. React runs no cleanup when it deletes an
+ * <Activity> that is already hidden: the removal of one of the node's ancestors is all there is to see.
+ */
+function whenRemoved(node: Node, gone: () => void): () => void {
+  const observer = new MutationObserver(() => {
+    if (node.isConnected) return
+    observer.disconnect()
+    gone()
+  })
+  for (let at = node.parentNode; at; at = at.parentNode) observer.observe(at, { childList: true })
+  return () => observer.disconnect()
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
@@ -61,7 +79,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
     build: { build: start.build.built, uses: start.build.uses, history: start.history.initial() },
-    state: { ...start.state, hidden: false },
+    state: { ...start.state, hidden: !shown.place.visible },
     embedded: start.embedded,
     geometry,
     pointer: document.documentElement.hasAttribute('data-pointer')
@@ -112,9 +130,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state })
+  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state, build })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, slot, opener, state }
+    latest.current = { onCount, onPath, onLeave, slot, opener, state, build }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement) => {
@@ -161,6 +179,54 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     [history]
   )
 
+  /**
+   * Starts the page connected on `port`, on `build`, and from then on connects it again each time its document loads
+   * anew (`reconnect`). Watched only now: a listener added while `load` is dispatched misses it, so the load this start
+   * waited for never counts as a reload.
+   */
+  const start = (shown: Mounted, port: MessagePort, build: Build) => {
+    sent.current = build.built
+    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build, history, embedded, state: startState(shown.place.place) })
+    setStarted(true)
+    if (shown.unwatchLoads) return
+    const { element } = shown.frame
+    const reloaded = () => mount.current === shown && reconnectNow.current(shown)
+    element.addEventListener('load', reloaded)
+    shown.unwatchLoads = () => element.removeEventListener('load', reloaded)
+  }
+
+  /** Connects the frame's page once `loaded` and starts it on the latest build (a newer one may have come meanwhile). */
+  const connect = async (shown: Mounted, loaded: Promise<void>, live = () => true) => {
+    const origin = await shown.frame.origin
+    await loaded
+    const build = latest.current.build
+    const target = shown.frame.element.contentWindow
+    if (!live() || mount.current !== shown || shown.place.host || !build || build.error || !target) return
+    const channel = new MessageChannel()
+    target.postMessage({ type: FRAME_CONNECT }, origin, [channel.port2])
+    start(shown, channel.port1, build)
+  }
+
+  /**
+   * The frame's document loaded again after it started (moved in the document, or reloaded): the page that ran is gone
+   * and the new one waits for a port. Connected and started again, on its build, at the page it was on.
+   */
+  const reconnect = (shown: Mounted) => {
+    shown.place.host?.dispose()
+    shown.place.host = null
+    // Its overlays and watched links went with the page.
+    shown.place.setOverlay(null)
+    setLinks([])
+    const ready = latest.current.build
+    if (!ready || ready.error) return
+    connect(shown, Promise.resolve()).catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
+  }
+  // The listener outlives the render that added it: it calls this render's.
+  const reconnectNow = useRef(reconnect)
+  useLayoutEffect(() => {
+    reconnectNow.current = reconnect
+  })
+
   // ---- the frame in its place: a spare moved in, else a new one. Kept while an <Activity> hides it.
   useLayoutEffect(() => {
     const place = placeRef.current!
@@ -173,12 +239,12 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       const ready = frame.prepared
       if (ready) {
         frame.element.title = ready.build.name ?? ''
-        sent.current = ready.build.built
-        startFrame(mount.current, ready.port, { source: app, ui, builtIn, build: ready.build, history, embedded, state: startState(place) })
+        start(mount.current, ready.port, ready.build)
         setBuild(ready.build)
-        setStarted(true)
       }
     } else {
+      mount.current.unwatchRemoval?.()
+      mount.current.unwatchRemoval = undefined
       mount.current.place.show()
       mount.current.place.host?.push({ hidden: false })
     }
@@ -186,11 +252,16 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     return () => {
       shown.place.hide()
       shown.place.host?.push({ hidden: true })
-      // Hidden by an <Activity>, the place stays in the document; gone, the frame goes with it.
-      setTimeout(() => {
-        if (place.isConnected) return
+      const gone = () => {
+        shown.unwatchLoads?.()
         shown.place.dispose()
         if (mount.current === shown) mount.current = null
+      }
+      // Unmounted, the place is out of the document already: the frame goes with it. Hidden by an <Activity>, it stays
+      // there until shown again or deleted while still hidden (a view dropped from those kept), which no cleanup tells.
+      setTimeout(() => {
+        if (!place.isConnected) gone()
+        else if (!shown.place.visible && !shown.unwatchRemoval) shown.unwatchRemoval = whenRemoved(place, gone)
       })
     }
     // One frame per app (AppHost keys AppFrame by it).
@@ -239,19 +310,12 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       return
     }
     let live = true
-    void (async () => {
-      const origin = await shown.frame.origin
-      await shown.frame.loaded
-      if (!live || shown.place.host || !shown.frame.element.contentWindow) return
-      const channel = new MessageChannel()
-      shown.frame.element.contentWindow.postMessage({ type: FRAME_CONNECT }, origin, [channel.port2])
-      sent.current = build.built
-      startFrame(shown, channel.port1, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build, history, embedded, state: startState(shown.place.place) })
-      setStarted(true)
-    })().catch((err: unknown) => live && setBuild({ built: build.built, error: errorMessage(err), uses: [] }))
+    connect(shown, shown.frame.loaded, () => live).catch((err: unknown) => live && setBuild({ built: build.built, error: errorMessage(err), uses: [] }))
     return () => {
       live = false
     }
+    // `connect` reads the latest build and start; these say when to connect again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [build, history, sourceKey, builtIn, embedded, ui])
 
   // Renshi's state as it changes (each field only when it did).

@@ -16,7 +16,7 @@ saved names keep `vqa` on purpose (the included apps' `vqa/` publisher, table `v
 Four agents (`ProviderId` `claude` | `codex` | `copilot` | `deepseek`): Claude Code, Codex and GitHub Copilot CLI,
 each driven by its vendor's SDK, and DeepSeek (`dsh`) over the Agent Client Protocol, always against the CLI the user
 installed, one `Runner` per chat. All of it (runners, statuses, connections,
-models, the pickers, Settings → Agents and Default models) is the `agents` feature: read `src/features/agents/CLAUDE.md`.
+models, the pickers, Settings → Agents and Default models): `src/features/agents/CLAUDE.md`.
 Anything keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in
 `pnpm typecheck`; avoid `provider === 'claude' ? a : b`.
 
@@ -88,8 +88,9 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
 - `skills` – the skill library, built-in skills, the skill tools.
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
-- `notifications` – what installed apps report; `updates` – the app's own updates.
+- `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
+- `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
 - `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
   `FilePreview`) and the path containment every kept file goes through (`keptFile`).
@@ -172,8 +173,7 @@ with its own `CLAUDE.md`.
   and becomes latest once all succeed. Signing: Developer ID and notarization on macOS, Azure Trusted Signing on
   Windows, each only when its secrets are set. Without a Developer ID the mac build is ad-hoc signed
   and cannot update itself; unsigned Windows builds trigger SmartScreen.
-- Updates (the app's own, electron-updater, the toast, Settings → General's row): `src/features/updates/`, see its
-  `CLAUDE.md`.
+- Updates (the app's own, electron-updater, the toast, Settings → General's row): `src/features/updates/CLAUDE.md`.
 
 ## TypeScript 7 note
 

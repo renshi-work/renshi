@@ -182,6 +182,11 @@ export class FramePlace implements DragPlace {
     this.shown = false
   }
 
+  /** Not hidden by an <Activity>. */
+  get visible() {
+    return this.shown
+  }
+
   /** The page box (in the frame's coordinates) in the window's. */
   windowRect(rect: Rect): Rect {
     const at = this.frame.getBoundingClientRect()

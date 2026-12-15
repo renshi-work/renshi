@@ -46,7 +46,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 `MessageActions.tsx`.
 - A row of icons under a message, shown on hover or focus, its height always kept, each named by a tooltip (its label): a user message Copy
   and Edit; a finished answer Copy (Markdown, with HTML for rich editors) and New chat from here; a stopped or failed
-  turn Retry. None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
+  turn Retry, and a failed one "Report this…" (Send feedback about its errors, when the build can send it). None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
   notices ("Copy error"), rows (`toolCopies`: command, path, URL or input, then output) and subagents ("Copy report")
   have the menu only. The palette: "Copy last answer", "New chat from last answer" (`lastAnswer`).
 - Edit opens a branch one message earlier and puts the message's words and attachments in its composer (`putDraft`
@@ -71,7 +71,8 @@ The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.
 - Any text of the chat's own transcript can be quoted: answers, notes, the user's messages, tool and subagent rows,
   each marked by `quoteMark` (`data-transcript-item` / `data-transcript-source` / `data-tool`); buttons, pills and
   `data-quote-skip` never count (`transcript-quote.ts`: `rangeText` reads a laid-out copy with `innerText`).
-- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" above it (`data-overlay-ignore`,
+- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" at its caret (`caretRef`: above the
+  first line when selected upward, below the last otherwise; `data-overlay-ignore`,
   so Renshi's browser stays live; or ⌘⌥C, `COMMENT_SELECTION_KEYS`, a document listener, not a menu accelerator), then
   `QuoteCommentForm` (`CommentQuote` + `CommentField`, shared with artifact comments): a comment is required, "Add to
   message" ⌘↵, Esc / Cancel drop it. The passage is painted meanwhile with `::highlight(renshi-quote)` (`paintQuote`).

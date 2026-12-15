@@ -110,6 +110,18 @@ export class BrowserViews {
     this.layout()
   }
 
+  /** The native views on screen now, bottom first: the shown tab's page, then its DevTools when open (Send feedback's screenshot). */
+  visibleViews(): WebContentsView[] {
+    if (!this.bounds || this.hidden || this.win.isDestroyed() || !this.host.anyActive()) return []
+    for (const { tabs, onScreen } of this.host.sources()) {
+      const active = onScreen ? tabs?.active : undefined
+      if (!active) continue
+      const devtools = this.devtoolsBounds ? active.devtoolsView : undefined
+      return devtools ? [active.view, devtools] : [active.view]
+    }
+    return []
+  }
+
   /** JPEG data URL of the active tab's page (or its DevTools), shown while the view is hidden. */
   async snapshot(tabs: BrowserTabs | null | undefined, target: 'page' | 'devtools' = 'page'): Promise<string | null> {
     const browser = tabs?.active

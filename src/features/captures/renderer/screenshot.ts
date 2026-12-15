@@ -51,6 +51,8 @@ export const TEXT_BASELINE = 0.95
 export const TEXT_HALO = 0.24
 export const HIGHLIGHT_OPACITY = 0.45
 export const BLUR_RADIUS = 10
+/** A blur at least this fraction of its area's short side: text as tall as the area is no longer readable. */
+export const BLUR_SHARE = 0.25
 /** A drag shorter than this (screen pixels) is a click, not a selection or a mark. */
 export const MIN_DRAG = 4
 /** How far from a mark (screen pixels) a click still picks it. */
@@ -277,6 +279,14 @@ function markPalette() {
   }
 }
 
+/**
+ * A blur mark's radius in picture pixels: `BLUR_RADIUS` CSS pixels, or more over a tall area (a quarter of its short
+ * side), so large text under it cannot be read either. `ScreenshotMarkLayer` and `renderScreenshot` both use it.
+ */
+export function blurRadius(m: RectMark, unit: number): number {
+  return Math.max(BLUR_RADIUS * unit, Math.min(m.w, m.h) * BLUR_SHARE)
+}
+
 /** A pin's label is dark on yellow, light on the others. */
 export const pinLabelDark = (color: MarkColor) => color === 'yellow'
 
@@ -300,7 +310,7 @@ export async function renderScreenshot(image: HTMLImageElement, crop: Box, marks
     ctx.beginPath()
     ctx.rect(m.x, m.y, m.w, m.h)
     ctx.clip()
-    ctx.filter = `blur(${BLUR_RADIUS * unit}px)`
+    ctx.filter = `blur(${blurRadius(m, unit)}px)`
     ctx.drawImage(image, 0, 0)
     ctx.restore()
   }

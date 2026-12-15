@@ -19,7 +19,7 @@ import type { ChatToolContext } from './context'
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
-vi.mock('../telemetry', () => ({ track: () => {} }))
+vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; their tools only call them when they run.
 vi.mock('../../features/notifications/main', () => ({}))

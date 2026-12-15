@@ -145,6 +145,11 @@ describe('folderNote', () => {
     )
   })
   it('does not report a folder that left git', () => expect(folderNote(before, { peers: before.peers })).toBe(''))
+  it('names a separate copy the worktree', () => {
+    expect(folderNote({ branch: 'renshi/pay', peers: [] }, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('Since your last message: the worktree is now on "fix-login".')
+    expect(folderNote(undefined, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('')
+    expect(folderNote({ branch: 'fix-login', peers: [] }, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('')
+  })
 })
 
 describe('branchNote', () => {

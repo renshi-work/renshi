@@ -6,7 +6,7 @@ import { oscryptKey } from './oscrypt'
  * Development only (`RENSHI_FIRST_LAUNCH_DEMO=<scenario>`, never in a packaged build): the first-launch screen without
  * a vQA install. Keys, the keychain and the old app are pretend; macOS's prompt is a 2 s wait. Nothing is written.
  * `settings` keeps the real keys and only pretends vQA's keychain item is there, for Settings' "Enter again" rows (its
- * "Bring over from vQA" then reads as refused).
+ * "Copy from vQA" then reads as refused).
  */
 export const DEMO_SCENARIOS = ['mac', 'mac-partial', 'mac-denied', 'mac-no-old-app', 'windows', 'linux', 'settings'] as const
 type Scenario = (typeof DEMO_SCENARIOS)[number]

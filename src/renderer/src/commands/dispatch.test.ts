@@ -69,6 +69,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     cloneRepo: record('cloneRepo'),
     sessionAction: record('sessionAction'),
     exportReport: record('exportReport'),
+    openFeedback: record('openFeedback'),
     setTheme: record('setTheme'),
     refreshAgents: record('refreshAgents'),
     focusedBrowser: () => state.focusedBrowser,
@@ -137,6 +138,12 @@ const ROWS: Row[] = [
   { name: 'search-sessions', command: { type: 'search-sessions' }, menu: [['searchSessions']], palette: [['searchSessions']] },
   { name: 'settings', command: { type: 'settings' }, menu: [['showSettings']], palette: [['showSettings']] },
   { name: 'settings on a page', command: { type: 'settings', page: 'apps' }, palette: [['showSettings', 'apps']] },
+  {
+    name: 'send feedback',
+    command: { type: 'send-feedback', entry: 'menu-bug' },
+    menu: [['openFeedback', 'menu-bug']],
+    palette: [['openFeedback', 'menu-bug']]
+  },
   { name: 'open-in', command: { type: 'open-in' }, menu: [['openIn.open', 's1']], palette: [['openIn.open', 's1']] },
   { name: 'open-in an app', command: { type: 'open-in', appId: 'zed' }, palette: [['openIn.open', 's1', 'zed']] },
   { name: 'open-in with no session', command: { type: 'open-in' }, state: { activeId: null }, menu: [], palette: [] },
@@ -170,6 +177,7 @@ const ROWS: Row[] = [
   { name: 'print-page', command: { type: 'print-page' }, menu: [own({ type: 'print-page' })], palette: [['post', { kind: 'print-page' }]] },
   { name: 'browser-history', command: { type: 'browser-history' }, menu: [own({ type: 'browser-history' })], palette: [['post', { kind: 'browser-history' }]] },
   { name: 'bookmark-page', command: { type: 'bookmark-page' }, menu: [own({ type: 'bookmark-page' })], palette: [['post', { kind: 'bookmark-page' }]] },
+  { name: 'browser-full-screen', command: { type: 'browser-full-screen' }, menu: [own({ type: 'browser-full-screen' })], palette: [['post', { kind: 'browser-full-screen' }]] },
   // A workspace tab and the list layout: the menu's are WorkspacePanel's commands (the layout one checks forwardToFind
   // first); the palette's are its own requests (no find check).
   {
@@ -319,6 +327,8 @@ describe('dispatch: the setup gate', () => {
   ] satisfies PaletteCommand[])
     it(`posts the menu's ${command.type} all the same`, () => expect(run(command, 'menu', gated)).toEqual([own(command)]))
   it("lets the menu's settings through", () => expect(run({ type: 'settings' }, 'menu', gated)).toEqual([['showSettings']]))
+  it("lets the menu's send feedback through", () =>
+    expect(run({ type: 'send-feedback', entry: 'menu-feedback' }, 'menu', gated)).toEqual([['openFeedback', 'menu-feedback']]))
   it("lets the menu's zoom through", () => expect(run({ type: 'zoom', direction: 'reset' }, 'menu', gated)).toEqual([['system.zoomApp', 'reset']]))
   it("lets the menu's edit-history through", () =>
     expect(run({ type: 'edit-history', action: 'undo' }, 'menu', gated)).toEqual([['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']]))

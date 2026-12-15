@@ -5,6 +5,7 @@
  */
 import type { ZoomDirection } from '../../features/browsers/shared'
 import type { FindCommand } from '../../features/find/shared'
+import type { FeedbackEntry } from './feedback'
 import type { ChatId } from './ids'
 import type { WorkspaceTab } from './workspace'
 
@@ -80,6 +81,8 @@ export type AppCommand =
   | { type: 'focus-address' }
   /** Bookmarks the page of the browser on screen (or edits its bookmark). */
   | { type: 'bookmark-page' }
+  /** The browser on screen fills the window, or leaves it (the palette's: the browser looked at last, shown first). */
+  | { type: 'browser-full-screen' }
   /** Shows or hides the bookmarks bar (Settings.bookmarksBar). */
   | { type: 'toggle-bookmarks-bar' }
   /** The zoom keys with focus outside a page: the browser on screen when focus is in its panel, else the app. */
@@ -87,3 +90,5 @@ export type AppCommand =
   | { type: 'close-browser-tab' }
   | { type: 'cycle-browser-tab'; offset: 1 | -1 }
   | { type: 'run' }
+  /** Send feedback (features/feedback): the Help menu's two items, the palette, the sidebar; `error` = the error it is about. */
+  | { type: 'send-feedback'; entry: FeedbackEntry; error?: string }

@@ -53,6 +53,10 @@ describe('what the place line says about the branch', () => {
     expect(sessionBranch(meta, undefined)).toBe('renshi/pay')
     expect(sessionBranch(meta, { ...clean, branch: 'renshi/renamed' })).toBe('renshi/renamed')
     expect(sessionBranch(meta, { ...clean, branch: null, head: 'abc1234' })).toBe('abc1234 (detached)')
+    const moved = { worktree: { ...meta.worktree, checkedOut: 'fix-login' } }
+    expect(sessionBranch(moved, undefined)).toBe('fix-login')
+    expect(sessionBranch(moved, clean)).toBe('renshi/pay')
+    expect(sessionBranch({}, undefined)).toBeUndefined()
   })
 })
 

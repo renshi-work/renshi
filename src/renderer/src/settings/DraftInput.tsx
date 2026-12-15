@@ -8,6 +8,8 @@ export function DraftInput({
   placeholder,
   mono = true,
   className,
+  type,
+  autoComplete,
   'aria-label': ariaLabel,
   onCommit
 }: {
@@ -15,6 +17,9 @@ export function DraftInput({
   placeholder: string
   mono?: boolean
   className?: string
+  /** The input's `type` (`email`…); text by default. */
+  type?: string
+  autoComplete?: string
   'aria-label'?: string
   onCommit: (v: string) => void
 }) {
@@ -22,6 +27,8 @@ export function DraftInput({
   const commit = () => draft.trim() !== value && onCommit(draft.trim())
   return (
     <Input
+      type={type}
+      autoComplete={autoComplete}
       aria-label={ariaLabel}
       className={cn('w-64', mono && 'font-mono text-xs', className)}
       spellCheck={false}
