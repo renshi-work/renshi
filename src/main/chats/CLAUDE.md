@@ -75,8 +75,8 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
 - "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):
   the briefing holds only what the user set up (environment, variables, app source, project instructions; empty when
   none, then no append, prefix or `chat-<slot>.md`), no app MCP servers or `renshi` skills, no `RENSHI_*` variables in
-  the Context tab. The app repository stays an additional directory. Without skills or settings tools, the
-  onboarding's setup session never uses it.
+  the Context tab. The app repository stays an extra directory. With no skills or settings tools,
+  it never runs the setup session.
 - `Settings.defaultProfile` (QA by default, may be `'none'`, as after deleting the default); `resolveProfile`
   falls back to the default, then "No profile". A new chat takes `lastProjectProfile` (the newest chat of the
   project's sessions, "No profile" included, else the default).
