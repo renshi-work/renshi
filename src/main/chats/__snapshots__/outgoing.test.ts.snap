@@ -19,7 +19,7 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
-- The boxes, arrows, numbers, highlights and notes drawn on it are the user's: they point at what the message is about.
+- The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json
 
@@ -94,7 +94,7 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
-- The boxes, arrows, numbers, highlights and notes drawn on it are the user's: they point at what the message is about.
+- The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json
 
@@ -279,7 +279,7 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
-- The boxes, arrows, numbers, highlights and notes drawn on it are the user's: they point at what the message is about.
+- The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json
 
