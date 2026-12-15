@@ -43,7 +43,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
   `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`
   (features/skills, `src/features/skills/CLAUDE.md`).
-- `project.ts`: `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,
+- `project.ts` (not registered in a No-project session, whose skill tools refuse the "this project" scope): `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,
   `remove_environment` (never the last); `declare_variable` (never a value; scope `global` is app-wide);
   `set_http_sign_in`, `remove_http_sign_in`; `set_setup_script`, `set_run_command`, `set_project_instructions`,
   `set_app_repository`, `set_test_config`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);

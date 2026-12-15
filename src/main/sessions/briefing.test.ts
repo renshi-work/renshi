@@ -4,6 +4,7 @@ import type { AppsHost } from '../../features/apps/main'
 import type { AppInstallation, AppManifest } from '../../features/apps/shared'
 import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } from '../../shared/profiles'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { EnvVar } from '../../shared/core/projects'
@@ -123,6 +124,14 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     const meta: SessionMeta = { ...session(first), cwd: PROJECT, worktree: undefined, chats: [first] }
     const folder = { branch: 'feature/cart', peers: [{ title: 'Search', agent: 'Claude Code' }] }
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
+  })
+
+  it('general in No project (Create app): its own folder, no project settings tools', async () => {
+    const first = chat(1, GENERAL_PROFILE_ID)
+    const meta: SessionMeta = { ...session(first), title: 'New app', project: NO_PROJECT, cwd: '/home/ada/renshi/no-project/s1', worktree: undefined, environment: undefined, startUrl: undefined, chats: [first] }
+    const briefing = chatBriefing(meta, first, { peers: [] }, connectors)
+    expect(briefing).not.toContain('get_project_settings')
+    await expect(briefing).toMatchFileSnapshot('__snapshots__/briefing-general-no-project.md')
   })
 
   it('tells Claude a profile without the browser has none, and nobody else', () => {
