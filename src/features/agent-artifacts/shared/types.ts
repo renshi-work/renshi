@@ -36,8 +36,8 @@ export interface ArtifactRef {
   comments: { id: string; file: string; anchor: CommentAnchor; body: string; replies: CommentReply[] }[]
 }
 
-/** A top-level `.md` file of the artifacts folder is a document, a top-level folder is a folder artifact. */
-export type AgentArtifactType = 'document' | 'folder'
+/** A top-level `.md` file of the artifacts folder is a document, any other top-level file a file, a top-level folder a folder artifact. */
+export type AgentArtifactType = 'document' | 'file' | 'folder'
 
 /**
  * Something the agent wrote for the user to read, edit and comment: a file or folder in
@@ -49,7 +49,7 @@ export interface AgentArtifact {
   /** Relative to the artifacts folder: "checkout-test-cases.md", "regression-pack". */
   path: string
   type: AgentArtifactType
-  /** What to call it: `customTitle`, else the document's first heading, else the file name. */
+  /** What to call it: `customTitle`, else the document's first heading, else the file's name. */
   title: string
   /** Set by Rename or by the agent (`set_artifact_title`). */
   customTitle?: string
@@ -60,11 +60,11 @@ export interface AgentArtifact {
   updatedBy: 'agent' | 'user'
   /** When the user last looked at its latest state; it is unread while the agent changed it since. */
   seenAt?: number
-  /** The agent is writing it right now: documents are read-only meanwhile. */
+  /** The agent is writing it right now: its files are read-only meanwhile. */
   writing?: boolean
   /** Folders: how many files they hold, nested ones included. */
   files?: number
-  /** Number of saved versions of a document (see ArtifactVersion). */
+  /** Number of saved versions of a document or a text file at the top (see ArtifactVersion). */
   versions?: number
 }
 
@@ -92,10 +92,8 @@ export interface CommentReply {
 /** open: saved, not sent yet; sent: went out with a message; resolved: done (by either side). */
 export type CommentStatus = 'open' | 'sent' | 'resolved'
 
-/** What the renderer may change on a comment: its text, status, `outdated`, and a text anchor found again after a replacement. */
-export type ArtifactCommentPatch = Partial<Pick<ArtifactComment, 'body' | 'status' | 'outdated'>> & {
-  anchor?: Extract<CommentAnchor, { type: 'text' }>
-}
+/** What the renderer may change on a comment: its text, status, `outdated`, and where its passage is after an edit (an anchor of the same type). */
+export type PageCommentPatch = Partial<Pick<PageComment, 'body' | 'status' | 'outdated' | 'anchor'>>
 
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
 export interface ArtifactComment extends PageComment {
@@ -121,7 +119,7 @@ export interface PageComment {
   sentIn?: ChatId
 }
 
-/** A saved state of a markdown file of an artifact. */
+/** A saved state of a text file of an artifact. */
 export interface ArtifactVersion {
   id: string
   /** 1, 2, 3… per file. */
@@ -132,13 +130,16 @@ export interface ArtifactVersion {
   label?: string
 }
 
-/** A text file of an artifact as read for the editor. `mtime` goes back with the next write. */
-export interface ArtifactText {
-  text: string
-  mtime: number
-}
+/** A file of an artifact as read for its page. `mtime` goes back with the next write. */
+export type ArtifactFile =
+  /** `readOnly`: not valid UTF-8, so saving it would damage it. */
+  | { kind: 'text'; text: string; mtime: number; size: number; readOnly?: 'encoding' }
+  | { kind: 'binary'; mtime: number; size: number }
+  /** Over 1 MB: `text` is its first part. */
+  | { kind: 'too-large'; mtime: number; size: number; text: string }
+  | { kind: 'missing' }
 
-/** The result of saving a document: `conflict` when the agent changed it first (the user's text was kept as a version). */
+/** The result of saving a file: `conflict` when the agent changed or deleted it first (the user's text was kept as a version). */
 export interface ArtifactWriteResult {
   mtime: number
   conflict?: boolean

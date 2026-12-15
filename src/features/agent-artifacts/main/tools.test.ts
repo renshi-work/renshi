@@ -47,7 +47,7 @@ describe('agent artifact tools', () => {
   it('list_artifact_comments lists the unresolved ones with their replies, all of them on request', async () => {
     const { call } = await agentWith({ comments, list: [plan], pathOf: () => '/p/.renshi/artifacts/plan.md' })
     expect(await call('list_artifact_comments')).toBe('- c-1 [sent] /p/.renshi/artifacts/plan.md, on "refund": More cases\n  - You: Added')
-    expect(await call('list_artifact_comments', { includeResolved: true })).toContain('- c-2 [resolved] /p/.renshi/artifacts/plan.md, on whole file: Old')
+    expect(await call('list_artifact_comments', { includeResolved: true })).toContain('- c-2 [resolved] /p/.renshi/artifacts/plan.md, on the whole file: Old')
   })
 
   it('reply_to_comment answers as the agent', async () => {

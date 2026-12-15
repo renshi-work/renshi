@@ -764,6 +764,8 @@ function registerIpc() {
     agentArtifactsHandlers({
       artifacts: (id) => sessions().session(id).agentArtifacts,
       chatArtifacts: (chatId) => sessions().chatSession(chatId).agentArtifacts,
+      openPath: (path) => shell.openPath(path),
+      fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track

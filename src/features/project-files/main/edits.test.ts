@@ -63,10 +63,12 @@ describe('reading a project file for the editor', () => {
 
   it('says why a file has no text: binary, too large, missing (its folder too), not a file, outside', async () => {
     put('src/x.bin', Buffer.from([1, 0, 2]))
-    put('src/big.txt', 'x'.repeat(MAX_FILE + 1))
+    put('src/big.txt', 'line\r\n'.repeat(MAX_FILE / 4))
+    put('src/big.bin', Buffer.alloc(MAX_FILE + 1))
     put('src/limit.txt', 'x'.repeat(MAX_FILE))
     expect(await edits.readText('src/x.bin')).toEqual({ kind: 'binary', version: expect.any(String), size: 3 })
-    expect(await edits.readText('src/big.txt')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE + 1 })
+    expect(await edits.readText('src/big.txt')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE * 1.5, text: expect.stringMatching(/^(line\n)+$/) })
+    expect(await edits.readText('src/big.bin')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE + 1 })
     expect(await edits.readText('src/limit.txt')).toMatchObject({ kind: 'text', size: MAX_FILE })
     expect(await edits.readText('src/gone.ts')).toEqual({ kind: 'missing' })
     expect(await edits.readText('no/such/gone.ts')).toEqual({ kind: 'missing' })

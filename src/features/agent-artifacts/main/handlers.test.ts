@@ -20,6 +20,8 @@ function setup() {
     artifacts: vi.fn(() => mine),
     chatArtifacts: vi.fn((chatId: ChatId) => (chatId === CHAT ? mine : theirs)),
     showInFolder: vi.fn(),
+    openPath: vi.fn(async () => ''),
+    fileManager: 'Finder',
     captureTarget: vi.fn(() => 'on_screen' as const),
     track: vi.fn()
   }
