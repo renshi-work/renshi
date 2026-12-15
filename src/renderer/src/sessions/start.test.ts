@@ -80,6 +80,10 @@ function setup(state: State = {}) {
       record('askProject')(...args)
       return state.pick ?? null
     },
+    pickProject: async (projects) => {
+      record('pickProject')(projects.map((p) => p.path))
+      return (state.pick as Project | undefined) ?? null
+    },
     rememberProject: record('rememberProject'),
     addProject: record('addProject'),
     drafts: {
@@ -116,6 +120,10 @@ function setup(state: State = {}) {
         draft: async (request: CreateSessionOptions) => {
           record('sessions.draft')(request)
           return draftMeta(`draft${++drafted}`, request.project)
+        },
+        moveDraft: async (id: string, path: string) => {
+          record('sessions.moveDraft')(id, path)
+          return draftMeta(id, path)
         },
         discardDraft: async (id: string) => record('sessions.discardDraft')(id),
         create: async (request: CreateSessionOptions) => {
@@ -180,7 +188,7 @@ const settle = () => vi.runAllTimersAsync()
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-describe('newSessionIn (⌘N, every "New session")', () => {
+describe('newSessionIn (a "New session" that names its project)', () => {
   it('opens the new session page of the project given: no session is created', async () => {
     const { starter, calls } = setup()
     starter.newSessionIn('/p2')
@@ -191,25 +199,99 @@ describe('newSessionIn (⌘N, every "New session")', () => {
     ])
   })
 
-  it('else the project of the session on screen, else the most recent one', async () => {
-    const onScreen = setup({ openMeta: meta('s9', '/p2') })
-    onScreen.starter.newSessionIn()
-    await settle()
-    expect(onScreen.calls[0]).toEqual(['sessions.draft', blankRequest('/p2')])
-    const recent = setup()
-    recent.starter.newSessionIn()
-    await settle()
-    expect(recent.calls[0]).toEqual(['sessions.draft', blankRequest('/p1')])
-  })
-
   it('with no agent ready: Settings → Agents; with no project: home', async () => {
     const noAgent = setup({ providers: NONE_READY })
     noAgent.starter.newSessionIn('/p1')
     const noProject = setup({ projects: [] })
-    noProject.starter.newSessionIn()
+    noProject.starter.newSessionIn('/gone')
     await settle()
     expect(noAgent.calls).toEqual([['showAgentSettings']])
     expect(noProject.calls).toEqual([['showHome']])
+  })
+})
+
+describe('newSession (the pencil, ⌘N, the palette)', () => {
+  it('asks among several projects, the one on screen first, then opens the page of the one picked', async () => {
+    const t = setup({ openMeta: meta('s9', '/p2'), pick: P1 })
+    await t.starter.newSession()
+    expect(t.calls).toEqual([
+      ['pickProject', ['/p2', '/p1']],
+      ['sessions.draft', blankRequest('/p1')],
+      ['open', 'draft1']
+    ])
+  })
+
+  it("the sidebar chip's project wins over the one on screen; else the latest is first", async () => {
+    const chip = setup({ openMeta: meta('s9', '/p2') })
+    await chip.starter.newSession({ current: '/p1' })
+    expect(chip.calls).toEqual([['pickProject', ['/p1', '/p2']]])
+    const recent = setup()
+    await recent.starter.newSession()
+    expect(recent.calls).toEqual([['pickProject', ['/p1', '/p2']]])
+  })
+
+  it('dismissed: nothing, whatever was typed in the palette', async () => {
+    const t = setup({ pick: null })
+    await t.starter.newSession({ text: 'Check the cart' })
+    expect(names(t.calls)).toEqual(['pickProject'])
+    expect(t.drafts.size).toBe(0)
+  })
+
+  it('one project: never asked; typed words are in the box', async () => {
+    const t = setup({ projects: [P2] })
+    await t.starter.newSession({ text: 'Check the cart' })
+    expect(t.calls).toEqual([
+      ['sessions.draft', blankRequest('/p2')],
+      ['open', 'draft1']
+    ])
+    expect(t.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Check the cart' })
+  })
+
+  it('no agent ready: Settings → Agents; no project: home', async () => {
+    const none = setup({ providers: NONE_READY })
+    await none.starter.newSession()
+    expect(none.calls).toEqual([['showAgentSettings']])
+    const empty = setup({ projects: [] })
+    await empty.starter.newSession()
+    expect(empty.calls).toEqual([['showHome']])
+  })
+})
+
+describe('moveDraft (the project under the message box)', () => {
+  it('the message follows to the new project', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    const before = vi.fn()
+    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(before).toHaveBeenCalledOnce()
+    expect(t.calls).toEqual([['sessions.moveDraft', 'here', '/p2']])
+    expect(t.ports.unsent.of('/p2')?.id).toBe('here')
+    expect(t.ports.unsent.of('/p1')).toBeUndefined()
+  })
+
+  it('a message already waits there: that one opens, both keep their words and projects', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    t.unsent('there', '/p2', 'Other')
+    const before = vi.fn()
+    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(before).not.toHaveBeenCalled()
+    expect(t.calls).toEqual([['open', 'there']])
+    expect([t.ports.unsent.of('/p1')?.id, t.ports.unsent.of('/p2')?.id]).toEqual(['here', 'there'])
+    expect([...t.drafts.values()]).toEqual([{ text: 'Hello' }, { text: 'Other' }])
+  })
+
+  it('the same project: nothing; refused: the error dialog, the message where it was', async () => {
+    const t = setup()
+    t.unsent('here', '/p1', 'Hello')
+    await t.starter.moveDraft(draftMeta('here'), P1, () => {})
+    expect(t.calls).toEqual([])
+    t.ports.clients.sessions.moveDraft = async () => {
+      throw new Error('That folder is gone')
+    }
+    await t.starter.moveDraft(draftMeta('here'), P2, () => {})
+    expect(t.calls).toEqual([['placeError', 'That folder is gone']])
+    expect(t.ports.unsent.of('/p1')?.id).toBe('here')
   })
 })
 

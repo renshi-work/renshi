@@ -40,8 +40,8 @@ export function NewSession({
   status: NewSessionState
   /** Most recently used first. */
   projects: Project[]
-  /** A blank session in that project. */
-  onNew: (project?: string) => void
+  /** The new session page of that project. */
+  onNew: (project: string) => void
   onRetry: (project: Project, retry: NewSessionRetry) => void
   onAddProject: (kind: AddProjectKind) => void
   onSettings: () => void

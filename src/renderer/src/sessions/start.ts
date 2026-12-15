@@ -49,6 +49,8 @@ export interface StarterPorts {
 
   /** "Start session in": the picker over the likely projects; a way to add one, or null when dismissed. */
   askProject(objects: AppObject[], current: string | undefined): Promise<Project | AddProjectKind | null>
+  /** New session: the same list in a dialog, its first project highlighted; null when dismissed. */
+  pickProject(projects: Project[]): Promise<Project | null>
   rememberProject(objects: AppObject[], path: string): void
   /** Adds a project that way; App calls `projectAdded` / `noProjectAdded` with the outcome. */
   addProject(kind: AddProjectKind): void
@@ -80,7 +82,7 @@ export interface StarterPorts {
   post(sessionId: string, request: SessionRequest): void
   toastError(title: string, description: string): void
   clients: {
-    sessions: Pick<Api['sessions'], 'quickStart' | 'create' | 'reconfigure' | 'rename' | 'draft' | 'discardDraft'>
+    sessions: Pick<Api['sessions'], 'quickStart' | 'create' | 'reconfigure' | 'rename' | 'draft' | 'moveDraft' | 'discardDraft'>
     projects: Pick<Api['projects'], 'hasCommits'>
     apps: Pick<Api['apps'], 'attachItem' | 'edit'>
     chats: Pick<Api['chats'], 'send' | 'activate'>
@@ -88,7 +90,11 @@ export interface StarterPorts {
 }
 
 export interface SessionStarter {
-  newSessionIn(path?: string): void
+  /** The pencil, ⌘N, the palette: asks for the project when there are several, `current` (a Project.path) first. */
+  newSession(options?: { current?: string; text?: string }): Promise<void>
+  /** Another project for the new session page on screen; `beforeMove` runs when its message goes there. */
+  moveDraft(meta: SessionMeta, project: Project, beforeMove: () => void): Promise<void>
+  newSessionIn(path: string): void
   /** The new session page of `project`; the session it opened, if any. */
   openDraft(project: Project, message?: QuickStartMessage): Promise<string | undefined>
   quickStart(project: Project, message?: QuickStartMessage): Promise<SessionMeta | undefined>
@@ -294,13 +300,37 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     startSession,
 
     /**
-     * ⌘N and every "New session": the new session page of `path`, else the current session's
-     * project, else the most recent one. With no agent ready, Settings → Agents; with no project, home.
+     * New session without a project named: asked, unless there is only one. `current` first (the sidebar chip's), else
+     * the project on screen, else the latest; the others by last use. `text` is written in the box. With no agent
+     * ready, Settings → Agents; with no project, home.
      */
+    async newSession({ current, text } = {}) {
+      if (noAgentReady(ports.providers())) return ports.showAgentSettings()
+      const projects = ports.orderedProjects()
+      const likely = current ?? ports.openMeta()?.project
+      const first = projects.find((p) => p.path === likely) ?? projects[0]
+      if (!first) return ports.showHome()
+      const project = projects.length > 1 ? await ports.pickProject([first, ...projects.filter((p) => p !== first)]) : first
+      if (project) await openDraft(project, text ? { prompt: text } : undefined)
+    },
+
+    /** The message follows to the new project, unless one already waits there: that one opens, this one stays. */
+    async moveDraft(meta, project, beforeMove) {
+      if (project.path === meta.project) return
+      const kept = ports.unsent.of(project.path)
+      if (kept) return ports.open(kept.id)
+      beforeMove()
+      try {
+        ports.unsent.add(await ports.clients.sessions.moveDraft(meta.id, project.path))
+      } catch (err) {
+        ports.placeError(errorMessage(err))
+      }
+    },
+
+    /** A "New session" that names its project: the new session page there. With no agent ready, Settings → Agents; with no project, home. */
     newSessionIn(path) {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const target = path ?? ports.openMeta()?.project ?? ports.orderedProjects()[0]?.path
-      const project = ports.projects().find((p) => p.path === target)
+      const project = ports.projects().find((p) => p.path === path)
       if (!project) return ports.showHome()
       void openDraft(project)
     },

@@ -652,6 +652,17 @@ export function replaceLeading(editor: Editor, length: number, insert: string) {
   editor.commands.focus()
 }
 
+/** Each pill of `texts` (by id) becomes its words where it is, as one edit; the caret stays in its place. */
+export function pillsToText(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'>, texts: ReadonlyMap<string, string>) {
+  if (editor.isDestroyed || !texts.size) return
+  const { tr, doc, schema } = editor.state
+  doc.descendants((node, pos) => {
+    const text = isPill(node) && texts.get(node.attrs.id as string)
+    if (text) tr.replaceWith(tr.mapping.map(pos), tr.mapping.map(pos + node.nodeSize), schema.text(text))
+  })
+  if (tr.docChanged) editor.view.dispatch(tr)
+}
+
 /** "Insert as text": the text takes the pill's place (the caret, when it has none), as one undoable edit. */
 export function replacePillWithText(editor: Editor, id: string, text: string) {
   if (editor.isDestroyed) return

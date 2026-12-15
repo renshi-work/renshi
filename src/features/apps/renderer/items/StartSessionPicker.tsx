@@ -1,8 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { FolderIcon } from 'lucide-react'
 import type { Project } from '../../../../shared/core/projects'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@renshi/design/components/command'
 import { Kbd } from '@renshi/design/components/kbd'
+import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { ADD_PROJECT, type AddProjectKind } from '@/lib/add-project'
 import { shortcutLabel } from '@/lib/shortcuts'
 
@@ -11,9 +11,17 @@ const FIND_FROM = 8
 
 /**
  * "Start session in": the projects, the likely one first and highlighted, so Enter starts there; with none, the ways to
- * add one. Typing goes to the project starting with those letters, or filters a long list.
+ * add one. `marked`: the projects holding an unsent message, which read "Draft". Typing goes to the project starting with those letters, or filters a long list.
  */
-export function StartSessionPicker({ projects, onPick }: { projects: Project[]; onPick: (choice: Project | AddProjectKind) => void }) {
+export function StartSessionPicker({
+  projects,
+  marked,
+  onPick
+}: {
+  projects: Project[]
+  marked?: (path: string) => boolean
+  onPick: (choice: Project | AddProjectKind) => void
+}) {
   const [highlighted, setHighlighted] = useState(projects[0]?.path ?? ADD_PROJECT[0].kind)
   const typed = useRef({ text: '', at: 0 })
   const find = projects.length >= FIND_FROM
@@ -25,8 +33,9 @@ export function StartSessionPicker({ projects, onPick }: { projects: Project[]; 
     const project = projects.find((p) => p.name.toLowerCase().startsWith(text))
     if (project) setHighlighted(project.path)
   }
-  const enter = (
-    <CommandShortcut className="invisible group-data-selected/command-item:visible">
+  // Beside a "Draft" mark the key takes its place; elsewhere its room is kept, so the name does not move.
+  const enter = (instead = false) => (
+    <CommandShortcut className={instead ? 'hidden group-data-selected/command-item:inline' : 'invisible group-data-selected/command-item:visible'}>
       <Kbd>{shortcutLabel('enter')}</Kbd>
     </CommandShortcut>
   )
@@ -44,13 +53,15 @@ export function StartSessionPicker({ projects, onPick }: { projects: Project[]; 
         <CommandEmpty>No project found</CommandEmpty>
         <CommandGroup heading="Start session in">
           {projects.map((project) => {
+            const draft = marked?.(project.path)
             const sameName = projects.some((p) => p !== project && p.name === project.name)
             return (
               <CommandItem key={project.path} value={project.path} keywords={[project.name]} onSelect={() => onPick(project)}>
-                <FolderIcon className="text-muted-foreground" />
+                <ProjectAvatar path={project.path} size="md" />
                 <span className="truncate">{project.name}</span>
                 {sameName && <span className="truncate text-xs text-muted-foreground">{project.path.split(/[\\/]/).at(-2)}</span>}
-                {enter}
+                {draft && <span className="ml-auto shrink-0 text-xs text-muted-foreground group-data-selected/command-item:sr-only">Draft</span>}
+                {enter(draft)}
               </CommandItem>
             )
           })}
@@ -59,7 +70,7 @@ export function StartSessionPicker({ projects, onPick }: { projects: Project[]; 
               <CommandItem key={kind} value={kind} onSelect={() => onPick(kind)}>
                 <Icon className="text-muted-foreground" />
                 {label}
-                {enter}
+                {enter()}
               </CommandItem>
             ))}
         </CommandGroup>

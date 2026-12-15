@@ -16,8 +16,8 @@ interface Request {
   choice?: Choice
 }
 
-/** `ask(projects)` opens `StartSessionPicker` where the user just pressed; null when it is dismissed. */
-export function useStartSessionPicker() {
+/** `marked`: the projects that hold an unsent message. `ask(projects)` opens `StartSessionPicker` where the user just pressed; null when it is dismissed. */
+export function useStartSessionPicker(marked?: (path: string) => boolean) {
   const [request, setRequest] = useState<Request | null>(null)
   const ask = (projects: Project[]) =>
     new Promise<Choice>((resolve) => {
@@ -50,7 +50,7 @@ export function useStartSessionPicker() {
           if (request.choice === null) request.from.focus()
         }}
       >
-        <StartSessionPicker projects={request.projects} onPick={answer} />
+        <StartSessionPicker projects={request.projects} marked={marked} onPick={answer} />
       </PopoverContent>
     </Popover>
   )

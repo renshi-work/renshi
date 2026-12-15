@@ -107,5 +107,8 @@ export const unsent = {
   }
 }
 
+/** A project holds an unsent message ("Draft" in the lists of projects). */
+export const hasUnsent = (project: string): boolean => !!unsent.of(project)
+
 /** Why a draft's session could not be created, while it still applies. */
 export const useUnsentError = (id: string): string | undefined => useStore(store, (list) => list.find((u) => u.id === id)?.error)

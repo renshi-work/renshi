@@ -114,8 +114,7 @@ export function AppSidebar({
   /** Sessions whose folder is being removed. */
   deleting: ReadonlySet<string>
   onOpen: (session: SessionMeta) => void
-  /** `project` is a Project.path. */
-  onNew: (project?: string) => void
+  onNew: () => void
   onSettings: (page?: SettingsPageId) => void
   /** Opens the command palette. */
   onPalette: () => void
@@ -300,7 +299,7 @@ export function AppSidebar({
             title="New session"
             aria-label="New session"
             aria-current={drafting ? 'page' : undefined}
-            onClick={() => onNew(project ?? undefined)}
+            onClick={onNew}
           >
             <SquarePenIcon />
           </Button>
@@ -351,7 +350,7 @@ export function AppSidebar({
                 title={project ? 'No session in this project' : 'No session yet'}
                 description={`Start one to test ${chosenName ?? 'a project'} with an agent.`}
               >
-                <Button variant="outline" size="sm" onClick={() => onNew(project ?? undefined)}>
+                <Button variant="outline" size="sm" onClick={onNew}>
                   <SquarePenIcon data-icon="inline-start" />
                   New session
                 </Button>

@@ -22,7 +22,7 @@ export type PaletteOnly =
   | { type: 'session-action'; action: SessionAction; session: SessionMeta }
   /** Text for the active chat's composer ("Draft test cases"); `append`: after what is written there, never in its place. */
   | { type: 'compose'; text: string; append?: true }
-  /** A blank session with `text` written in its composer, not sent. */
+  /** The new session page with `text` written in its box, not sent. */
   | { type: 'new-session-with'; text: string }
   /** Another open chat of the session on screen. */
   | { type: 'show-chat'; chatId: ChatId }
@@ -67,8 +67,8 @@ export interface CommandPorts {
   /** ⌘← / ⌘→ are not the chats' now: the focused field holds text, and its caret moved; or a dialog is open. */
   keepsArrow(offset: 1 | -1): boolean
 
-  /** A blank session in `project`, else the current session's project, else the latest one. */
-  newSessionIn(project?: string): void
+  /** The new session page of `project`; without one, the project is asked when there are several. */
+  newSession(project?: string): void
   /** The same, `text` written in its composer. */
   newSessionWith(text: string): void
   open(id: string, chatId?: ChatId): void
@@ -148,7 +148,7 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'find-use-selection':
       return p.find.command(command)
     case 'new-session':
-      return p.newSessionIn(command.project)
+      return p.newSession(command.project)
     case 'palette':
       return p.togglePalette(command.page)
     case 'toggle-sidebar':

@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
-import type { ProjectEnvironment } from '../../../../shared/core/projects'
+import type { Project, ProjectEnvironment } from '../../../../shared/core/projects'
 import type { SessionMeta, SessionPlaceChange } from '../../../../shared/core/sessions'
 import { Button } from '@renshi/design/components/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
 import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } from '@/chat/composer/FolderModeMenu'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
+import { StartSessionPicker } from '../../../../features/apps/renderer'
+import { hasUnsent } from '@/sessions/unsent'
 import { ignore } from '@/lib/report'
 
 /** What an unsent session needs to offer its environment and branch. */
@@ -19,16 +22,27 @@ export interface SessionPlace {
   onChange: (change: SessionPlaceChange) => Promise<void>
   /** Opens the project's settings at its environments. */
   onEditEnvironments: () => void
+  /** A draft's project, while there are others to choose. */
+  project?: {
+    /** The current one first. */
+    projects: Project[]
+    /** Resolves once changed or refused; `beforeMove` runs when the message goes to that project. */
+    onChange: (project: Project, beforeMove: () => void) => Promise<void>
+  }
 }
 
 /** Which picker's change is under way; the chat holds its message until it ends. */
-export type SessionPlacePending = 'environment' | 'folder' | null
+export type SessionPlacePending = 'project' | 'environment' | 'folder' | null
 
 /** What the chat showing the line gives its pickers: its own running state and the change it holds Send for. */
 export interface PlacePicking {
   disabled: boolean
   pending: SessionPlacePending
   onPendingChange: (pending: SessionPlacePending) => void
+  /** The message leaves its project: its references to that project's files become their paths. */
+  filesToText: () => void
+  /** Gives the keyboard back to the message box, its caret where it was. */
+  focusMessage: () => void
 }
 
 /**
@@ -61,10 +75,14 @@ export function PlaceLine({
   return (
     <div className="@container mt-1.5 flex h-6 min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
       <div className="flex min-w-0 flex-1 items-center">
-        <ProjectAvatar path={meta.project} className="mr-1.5" />
+        {place?.project ? (
+          <ProjectPicker meta={meta} name={project} project={place.project} picking={picking} />
+        ) : (
+          <ProjectAvatar path={meta.project} className="mr-1.5" />
+        )}
         {place ? (
           <>
-            <span className="mr-1 hidden shrink-0 @lg:inline">{project}</span>
+            {!place.project && <span className="mr-1 hidden shrink-0 @lg:inline">{project}</span>}
             <PlacePickers meta={meta} environment={environment} place={place} picking={picking} />
           </>
         ) : (
@@ -81,6 +99,55 @@ export function PlaceLine({
       </div>
       {status}
     </div>
+  )
+}
+
+/** The new session page's project: the list of "Start session in", above the line. */
+function ProjectPicker({ meta, name, project, picking }: { meta: SessionMeta; name: string; project: NonNullable<SessionPlace['project']>; picking: PlacePicking }) {
+  const { disabled, pending, onPendingChange, filesToText, focusMessage } = picking
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState(false)
+  const pick = (choice: Project) => {
+    setPicked(true)
+    setOpen(false)
+    if (pending || choice.path === meta.project) return
+    onPendingChange('project')
+    void project.onChange(choice, filesToText).finally(() => onPendingChange(null)).catch(ignore)
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) setPicked(false)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button variant="quiet" size="xs" className="shrink-0" disabled={disabled || !!pending} aria-label={`Project: ${name}`}>
+          <ProjectAvatar path={meta.project} />
+          <span className="hidden max-w-48 truncate @lg:inline">{name}</span>
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        className="w-60 gap-0 p-0"
+        aria-label="Start session in"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          const list = e.currentTarget as HTMLElement
+          ;(list.querySelector('input') ?? list.querySelector<HTMLElement>('[cmdk-root]'))?.focus()
+        }}
+        onCloseAutoFocus={(e) => {
+          if (!picked) return
+          e.preventDefault()
+          focusMessage()
+        }}
+      >
+        <StartSessionPicker projects={project.projects} marked={(path) => path !== meta.project && hasUnsent(path)} onPick={(choice) => typeof choice !== 'string' && pick(choice)} />
+      </PopoverContent>
+    </Popover>
   )
 }
 

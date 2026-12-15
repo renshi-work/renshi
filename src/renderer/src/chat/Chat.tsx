@@ -10,6 +10,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { MessagePart, PermissionRequest } from '../../../shared/core/transcript'
 import type { UploadItem } from '../../../features/uploads/shared'
 import { itemTitle, uploadsClient, useLeftOutNotice } from '../../../features/uploads/renderer'
+import { isFileRef } from '../../../features/project-files/shared'
 import { projectFilesClient } from '../../../features/project-files/renderer'
 import { Button } from '@renshi/design/components/button'
 import {
@@ -94,6 +95,7 @@ import {
   replacePillWithText,
   partsToDoc,
   pillBeforeCaret,
+  pillsToText,
   replaceText,
   resetDraft,
   settleFolded,
@@ -593,6 +595,10 @@ function ChatView({
       setError(errorMessage(err))
     }
   }
+  /** The message goes to another project: the files of this one are only their paths there. */
+  const filesToText = useStableCallback(() => {
+    if (editorRef.current) pillsToText(editorRef.current, new Map(attached.filter(isFileRef).map((a) => [a.id, a.file])))
+  })
   // The paperclip offers what each kind says (`paperclip`); the one-message references are not offered.
   const pickable = artifacts.filter((a) => paperclipGroup(a, attachedIds) !== null)
   // What the @ menu offers from the session: the agent's artifacts, captures, sent uploads, downloads, test batches.
@@ -1021,7 +1027,7 @@ function ChatView({
               </div>
             </div>
             {/* Under the card, at its width: the session's place and where its branch stands. */}
-            {placeLine({ disabled: running, pending: placePending, onPendingChange: setPlacePending })}
+            {placeLine({ disabled: running, pending: placePending, onPendingChange: setPlacePending, filesToText, focusMessage: focusComposer })}
           </div>
         </div>
       </div>

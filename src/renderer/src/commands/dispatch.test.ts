@@ -55,7 +55,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     sidebarOpen: state.sidebarOpen ?? true,
     dark: state.dark ?? true,
     bookmarksBar: state.bookmarksBar ?? true,
-    newSessionIn: record('newSessionIn'),
+    newSession: record('newSession'),
     newSessionWith: record('newSessionWith'),
     open: record('open'),
     step: record('step'),
@@ -123,8 +123,8 @@ function own(command: PaletteCommand): Call {
 
 const ROWS: Row[] = [
   // Both origins, the same thing.
-  { name: 'new-session', command: { type: 'new-session' }, menu: [['newSessionIn']], palette: [['newSessionIn']] },
-  { name: 'new-session in a project', command: { type: 'new-session', project: '/p' }, palette: [['newSessionIn', '/p']] },
+  { name: 'new-session', command: { type: 'new-session' }, menu: [['newSession']], palette: [['newSession']] },
+  { name: 'new-session in a project', command: { type: 'new-session', project: '/p' }, palette: [['newSession', '/p']] },
   { name: 'toggle-sidebar (open)', command: { type: 'toggle-sidebar' }, menu: [['setSidebar', false]], palette: [['setSidebar', false]] },
   {
     name: 'toggle-sidebar (closed)',

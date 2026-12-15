@@ -8,13 +8,14 @@ import { findEnvironment, projectEnvironments } from '../../../shared/core/envir
 import { lastProjectProfile } from '../../../shared/profiles'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName } from '@/lib/sessions'
+import { projectName, recentProjects } from '@/lib/sessions'
 import { Chat } from '@/chat/Chat'
 import { PlaceLine, type PlacePicking } from '@/chat/composer/PlaceLine'
 import { sessionBrowsers, browsersClient } from '../../../features/browsers/renderer'
@@ -124,15 +125,18 @@ interface SessionViewProps {
   onSettings: (page: SettingsPageId, target?: string) => void
   /** Another environment or folder while nothing was sent in the session (`sessionMovable`); resolves once done or refused. */
   onReconfigure: (change: SessionPlaceChange) => Promise<void>
+  /** A draft's other project; `beforeMove` runs when its message goes there. */
+  onMoveDraft: (project: Project, beforeMove: () => void) => Promise<void>
 }
 
-function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps & { meta: SessionMeta }) {
+function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: SessionViewProps & { meta: SessionMeta }) {
   // Every session: a new chat starts with the profile last used in the project.
   const sessions = useSessionList()
   const chats = openChats(meta)
   const chat = activeChat(meta)
   const settings = useSettings()
-  const project = useProjects().find((p) => p.path === meta.project)
+  const projects = useProjects()
+  const project = projects.find((p) => p.path === meta.project)
   const liveBrowsers = useOpenBrowsers()
   const browsers = sessionBrowsers({ meta, browsers: liveBrowsers }, settings)
   // The environment's current name; the snapshot when it was deleted since.
@@ -175,7 +179,14 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           unsent.clearError(meta.id)
           return onReconfigure(change)
         },
-        onEditEnvironments: () => onSettings(projectPage(meta.project), 'project-environments')
+        onEditEnvironments: () => onSettings(projectPage(meta.project), 'project-environments'),
+        project:
+          meta.draft && project && projects.length > 1
+            ? {
+                projects: [project, ...recentProjects(sessions, projects).flatMap((path) => projects.filter((p) => p.path === path && p !== project))],
+                onChange: onMoveDraft
+              }
+            : undefined
       }
     : undefined
   const gitChanged = useCallback(() => {

@@ -73,6 +73,10 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
           throw e
         })
       },
+      // Gone, so that the walk starts with no session.
+      'sessions.delete': async () => {
+        for (const { id } of await window.api.sessions.list()) await window.api.sessions.delete(id)
+      },
       // A browser that is not open: cancelling its pick does nothing.
       'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
       'browsers.historyCount': () => window.api.browsers.historyCount('no-such-identity'),

@@ -36,7 +36,8 @@ import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions
 import { Onboarding, SetupChecksDialog, setupComplete, useSetupGate, useSystemChecks } from '../../../features/onboarding/renderer'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft, putDraft } from '@/chat/chats'
-import { unsent } from '@/sessions/unsent'
+import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
+import { hasUnsent, unsent } from '@/sessions/unsent'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
@@ -175,7 +176,8 @@ export function App() {
     }
   }
 
-  const startPicker = useStartSessionPicker()
+  const startPicker = useStartSessionPicker(hasUnsent)
+  const newSessionDialog = useNewSessionDialog()
   // Apps reach Renshi through these (features/apps, its runtime).
   const appSessions = useMemo(
     () =>
@@ -216,6 +218,7 @@ export function App() {
     placeError: dialogs.placeError,
     askProject: (objects, current) =>
       startPicker.ask(likelyFirst(orderedProjects, objects, sessions, current)),
+    pickProject: newSessionDialog.ask,
     rememberProject: rememberStartProject,
     addProject: (kind) => void addProject(kind),
     drafts: {
@@ -353,6 +356,9 @@ export function App() {
   // The chat the toolbar, composer and agent commands act on.
   const chat = openMeta && !drafting ? activeChat(openMeta) : null
 
+  /** Asks for the project when there are several, the one chosen in the sidebar's chip first. */
+  const newSession = (text?: string) => void starter.newSession({ current: chipProject ?? undefined, text })
+
   // What the menu's and the palette's commands read and do (commands/dispatch.ts), rebuilt each render; menu commands
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
@@ -384,10 +390,8 @@ export function App() {
         }
       )
     },
-    // With a project chosen in the sidebar's chip, a new session starts there.
-    newSessionIn: (project) => starter.newSessionIn(project ?? chipProject ?? undefined),
-    newSessionWith: (text) =>
-      void starter.startFromApp([], { project: openMeta?.project ?? chipProject ?? orderedProjects[0]?.path, prompt: text }),
+    newSession: (project) => (project ? starter.newSessionIn(project) : newSession()),
+    newSessionWith: newSession,
     open: (id, chatId) => void open(id, chatId),
     step,
     goToSession: (index) => {
@@ -549,7 +553,7 @@ export function App() {
           deleting={deleting}
           // On the chat that needs the user (`cardChat`), not the one looked at last.
           onOpen={(session) => void open(session.id, cardChat(session).id)}
-          onNew={starter.newSessionIn}
+          onNew={() => newSession()}
           onSettings={showSettings}
           onPalette={() => dispatch({ type: 'palette' }, 'palette', ports)}
           onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
@@ -637,6 +641,7 @@ export function App() {
               key={openMeta.id}
               onSettings={(page, target) => showSettings(page, target, true)}
               onReconfigure={(change) => starter.reconfigure(openMeta, change)}
+              onMoveDraft={(project, beforeMove) => starter.moveDraft(openMeta, project, beforeMove)}
             />
           </SettingsLinkContext.Provider>
         ) : (
@@ -671,6 +676,7 @@ export function App() {
       )}
 
       {startPicker.picker}
+      {newSessionDialog.dialog}
       <CommandPalette
         open={paletteOpen && welcome === 'closed'}
         onOpenChange={setPaletteOpen}
