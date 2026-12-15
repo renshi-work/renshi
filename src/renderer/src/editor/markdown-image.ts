@@ -1,12 +1,16 @@
-import { mergeAttributes } from '@tiptap/react'
+import { type JSONContent } from '@tiptap/react'
 import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Paragraph } from '@tiptap/extension-paragraph'
+import { Plugin } from '@tiptap/pm/state'
+import { markdownAddress, markdownTitle } from './markdown-link'
+import { BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
 import { mediaView, type ResolveSrc } from './media-view'
 
 /*
  * Images in markdown: `![alt](src)` is an inline node wherever it sits (alone on its line, in a sentence, in a
  * table cell). Without a node for it the markdown parser left its alt text loose in the document, which
- * ProseMirror refuses (the page crashed). Videos and sounds are written the same way; how each shows: media-view.ts.
+ * ProseMirror refuses (the page crashed). Videos and sounds are written the same way, or as a tag (markdown-media.ts);
+ * how each shows: media-view.ts. A node keeps its source text, so a save writes back what was there.
  */
 
 export interface MarkdownImageOptions extends ImageOptions {
@@ -14,19 +18,106 @@ export interface MarkdownImageOptions extends ImageOptions {
   resolveSrc?: ResolveSrc
 }
 
+/** What a copy or a drag says a media node is: its source, as a tag. Its `src` is only ever what the gate gave. */
+const SOURCE = 'data-renshi-media'
+
+/** An attribute read by the parse rules as a whole, from the element's source. `rendered: false`: not in the page's HTML. */
+const attribute = (rendered: boolean) => ({ default: null, rendered, parseHTML: () => null })
+
+/** `attrs.link`: the link around the node (`liftMediaMarks`). */
+function toMarkdown(attrs: MediaNodeAttrs & { link?: { href?: string; title?: string | null } }): string {
+  const simple = (!attrs.kind || attrs.kind === 'image') && !attrs.width && !attrs.height
+  const alt = (attrs.alt ?? '').replace(/\s+/g, ' ').replace(/([\\[\]])/g, '\\$1')
+  const media = attrs.raw ?? (simple ? `![${alt}](${markdownAddress(attrs.src ?? '')}${markdownTitle(attrs.title)})` : mediaToHtml(attrs))
+  return attrs.link ? `[${media}](${markdownAddress(attrs.link.href ?? '')}${markdownTitle(attrs.link.title)})` : media
+}
+
+/**
+ * The document as it is serialized: a media node's marks taken off it, its link kept as its own. TipTap's serializer opens
+ * and closes marks around text only, and left a stray `[` or `**` beside an image a mark covers.
+ */
+export function liftMediaMarks(node: JSONContent): JSONContent {
+  if (node.type === 'image') {
+    const { marks, ...rest } = node
+    return marks ? { ...rest, attrs: { ...node.attrs, link: marks.find((m) => m.type === 'link')?.attrs } } : node
+  }
+  return node.content ? { ...node, content: node.content.map(liftMediaMarks) } : node
+}
+
+const IMG_TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
+
 export const MarkdownImage = Image.extend<MarkdownImageOptions>({
   addOptions() {
     return { ...this.parent!(), inline: true, resolveSrc: undefined }
   },
-  renderHTML({ HTMLAttributes }) {
-    const src: unknown = HTMLAttributes.src
+  addExtensions() {
+    return [InlineMedia, BlockMedia]
+  },
+  addAttributes() {
+    return {
+      src: attribute(true),
+      alt: attribute(true),
+      title: attribute(true),
+      width: attribute(true),
+      height: attribute(true),
+      raw: attribute(false),
+      kind: attribute(false),
+      sources: attribute(false),
+      poster: attribute(false),
+      loop: attribute(false),
+      muted: attribute(false)
+    }
+  },
+  parseHTML() {
+    const read = (html: string | null) => {
+      const attrs = mediaFromHtml(html ?? '')
+      return attrs && (attrs.src || attrs.sources) ? { ...attrs } : false
+    }
+    return [
+      { tag: `[${SOURCE}]`, getAttrs: (el) => read(el.getAttribute(SOURCE)) },
+      ...['img', 'picture', 'video', 'audio'].map((tag) => ({ tag, getAttrs: (el: HTMLElement) => read(el.outerHTML) }))
+    ]
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const attrs = node.attrs as MediaNodeAttrs
+    const src = attrs.src ?? ''
+    const image = !attrs.kind || attrs.kind === 'image'
     // Never an address the gate refused: this is what a copy or a drag carries. null leaves the attribute out.
-    const shown = typeof src === 'string' && this.options.resolveSrc ? { src: this.options.resolveSrc(src) || null } : {}
-    return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, shown)]
+    const shown = (image && (this.options.resolveSrc ? this.options.resolveSrc(src) : src)) || null
+    // What an <img> says by itself needs nothing more; a pasted `data:` image is only taken when it is one of ours.
+    const plain = shown === src && !/^\s*data:/i.test(src) && !attrs.raw?.startsWith('<')
+    const source = plain ? {} : { [SOURCE]: attrs.raw?.startsWith('<') ? attrs.raw : mediaToHtml(attrs) }
+    return ['img', { ...this.options.HTMLAttributes, ...HTMLAttributes, src: shown, ...source }]
   },
   addNodeView() {
     return this.options.resolveSrc ? mediaView(this.options.resolveSrc) : null
-  }
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          // Another page's `data:` image would put all its bytes in the file.
+          transformPastedHTML: (html) => html.replace(IMG_TAG, (tag) => (/\ssrc\s*=\s*["']?\s*data:/i.test(tag) && !tag.includes(SOURCE) ? '' : tag))
+        }
+      })
+    ]
+  },
+  onBeforeCreate() {
+    // `Markdown` is listed before this extension: its manager is there.
+    const manager = this.editor.markdown
+    if (!manager) return
+    const serialize = manager.serialize.bind(manager)
+    manager.serialize = (content) => serialize(liftMediaMarks(content))
+  },
+  // A reference image (`![a][1]`) is written with its address: the editor drops the line that defines `[1]`.
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode('image', {
+      src: token.href as string,
+      title: token.title as string | null,
+      alt: token.text,
+      raw: token.raw && /\]\([^]*\)$/.test(token.raw) ? token.raw : null
+    }),
+  renderMarkdown: (node) => toMarkdown(node.attrs ?? {})
 })
 
 /** StarterKit's paragraph, keeping an image alone on its line inside the paragraph (TipTap's takes it out as a block). */

@@ -38,3 +38,11 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   placeholder with the path (`retryMedia` tries the failed ones again). What a copy or a drag carries never holds a
   refused address as a `src` either.
 - The players never start by themselves, keep their own clicks and keys, and are selected with the block handle.
+- Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown (TipTap dropped
+  them), and a node keeps its source text (`raw`), written back as it was. Media that was pasted, dragged from elsewhere
+  or wrapped in other HTML is written from a short list of attributes (`mediaToHtml`). A copy carries its source in
+  `data-renshi-media`.
+- Marks on a media node are taken off before serializing (`liftMediaMarks`), its link written around it: TipTap's
+  serializer leaves a stray `[` or `**` otherwise. `MarkdownLink` (`markdown-link.ts`) replaces StarterKit's link to put
+  the mark on images too, and to write addresses with spaces or parentheses as `<…>`.
+- Still lost or flattened at the next edit: HTML comments, `<iframe>`, `<details>`.

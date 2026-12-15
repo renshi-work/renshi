@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { getSchema } from '@tiptap/react'
-import { Node } from '@tiptap/pm/model'
+import { Fragment, Node } from '@tiptap/pm/model'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
-import { MarkdownImage, MarkdownParagraph } from './markdown-image'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { MarkdownImage, MarkdownParagraph, liftMediaMarks } from './markdown-image'
+import { MarkdownLink } from './markdown-link'
+import { mediaFromHtml, mediaToHtml } from './markdown-media'
 
 // NoteEditor's markdown-mode schema, as far as images are concerned.
-const extensions = [StarterKit.configure({ paragraph: false }), MarkdownParagraph, Table, TableRow, TableHeader, TableCell, MarkdownImage]
+const extensions = [StarterKit.configure({ paragraph: false, link: false }), MarkdownLink, MarkdownParagraph, TaskList, TaskItem.configure({ nested: true }), Table, TableRow, TableHeader, TableCell, MarkdownImage]
 const schema = getSchema(extensions)
 const markdown = new MarkdownManager({ extensions, markedOptions: { gfm: true } })
 
@@ -21,6 +24,9 @@ function parse(text: string) {
   check(doc)
   return doc
 }
+
+/** What the editor saves. */
+const save = (doc: Node) => markdown.serialize(liftMediaMarks(doc.toJSON())).trim()
 
 describe('markdown images', () => {
   it.each([
@@ -47,10 +53,93 @@ describe('markdown images', () => {
 
 describe('what the editor writes as HTML (a copy, a drag)', () => {
   it('never holds an address the gate refused', () => {
-    const gated = [StarterKit.configure({ paragraph: false }), MarkdownParagraph, MarkdownImage.configure({ resolveSrc: (src) => (src.startsWith('https:') ? '' : `app://${src}`) })]
+    const gated = [StarterKit.configure({ paragraph: false, link: false }), MarkdownLink, MarkdownParagraph, MarkdownImage.configure({ resolveSrc: (src) => (src.startsWith('https:') ? '' : `app://${src}`) })]
     const image = getSchema(gated).nodes.image
     const written = (src: string) => JSON.stringify(image.spec.toDOM!(image.create({ src })))
     expect(written('a.png')).toContain('"src":"app://a.png"')
     expect(written('https://example.com/a.png')).toContain('"src":null')
+  })
+})
+
+describe('saving keeps media as written', () => {
+  it.each([
+    ['a video tag', '<video src="v.webm" controls></video>'],
+    ['an audio tag in a sentence', 'a <audio src="x.mp3"></audio> b'],
+    ['over several lines', '<video controls>\n<source src="v.webm">\n</video>'],
+    ['with blank lines in it', '<video>\n\n<source src="v.webm">\n\n</video>'],
+    ['between paragraphs', 'One\n\n<video controls>\n<source src="v.webm">\n</video>\n\nTwo'],
+    ['with text on the next line', '<video src="a.webm"></video>\nmore'],
+    ['with text around it', 'text\n<video src="a.webm"></video>\nmore'],
+    ['two on a line', '<video src="a.webm"></video> <video src="b.webm"></video>'],
+    ['in a list', '- a\n\n  <video controls>\n  <source src="v.webm">\n  </video>\n- b'],
+    ['in a quote', '> <video controls>\n> <source src="v.webm">\n> </video>'],
+    ['unclosed', 'x\n\n<video src="a.webm">\n\n# T\n\n<video src="b.webm"></video>\n\nend'],
+    ['unclosed in a sentence', 'a <video src="b.webm"> unclosed'],
+    ['in capitals', '<VIDEO SRC=a.webm CONTROLS></VIDEO>'],
+    ['with what is never applied', '<video src="a.webm" autoplay onplay="x()" style="width:9px" data-x=\'a > b\'></video>'],
+    ['a picture', '<picture><source srcset="z.webp"><img src="a.png"></picture>'],
+    ['an image with a size', '<img src="a.png" width="200" alt="x">'],
+    ['a linked image', '[![a](b.png)](https://u.v)'],
+    ['a linked image with titles', '[![b](a.png "t")](u.md "to \\"it\\"")'],
+    ['a linked video tag', '[<video src="a.webm"></video>](https://u.v)'],
+    ['a name with spaces', '![a](<a b.png>)'],
+    ['a name with parentheses', '![a](a(1).png)'],
+    ['a quoted title', '![a "q" [x]](a.png "T \\"q\\"")'],
+    ['a link to a name with spaces', '[x](<a b.md>)'],
+    ['an image in a heading', '# H ![x](a.png)'],
+    ['a tag in code', '`<video src=x></video>` z'],
+    ['a tag in a code block', '```\n<video src=x></video>\n```']
+  ])('%s', (_, text) => {
+    expect(save(parse(text))).toBe(text)
+  })
+
+  it('in a table, whose cells it aligns', () => {
+    const once = save(parse('| a |\n| - |\n| <img src="a.png" width="2"> ![p\\|q](a.png) <video src="v.webm"></video> |'))
+    expect(once).toContain('<img src="a.png" width="2"> ![p\\|q](a.png) <video src="v.webm"></video> |')
+    expect(save(parse(once))).toBe(once)
+  })
+
+  it('an image in a linked sentence: links side by side to the same address, the same at the next save', () => {
+    const once = save(parse('[pre ![b](a.png) post](https://u.v) x'))
+    expect(once).toContain('[![b](a.png)](https://u.v)')
+    expect(once.match(/\]\(https:\/\/u\.v\)/g)).toHaveLength(3)
+    expect(save(parse(once))).toBe(once)
+  })
+
+  it('writes the address of a reference image, whose definition the editor drops', () => {
+    expect(save(parse('![a][1]\n\n[1]: p.png'))).toBe('![a](p.png)')
+  })
+
+  it.each(['link', 'bold'])('a %s put over text and an image leaves nothing behind', (name) => {
+    const doc = parse('pre ![b](a.png) post')
+    const mark = schema.marks[name].create(name === 'link' ? { href: 'https://u.v' } : null)
+    const paragraph = doc.firstChild!
+    const marked = doc.copy(doc.content.replaceChild(0, paragraph.copy(Fragment.fromArray(paragraph.children.map((n) => n.mark(mark.addToSet(n.marks)))))))
+    const text = save(marked)
+    expect(text).toContain(name === 'link' ? '[![b](a.png)](https://u.v)' : ' ![b](a.png) ')
+    expect(save(parse(text))).toBe(text)
+    const shown: string[] = []
+    parse(text).descendants((n) => void (n.isText && shown.push(n.text!)))
+    expect(shown.join('')).toBe('pre  post')
+  })
+})
+
+describe('mediaFromHtml', () => {
+  it('reads what shows, entities decoded', () => {
+    expect(mediaFromHtml('<img SRC="a.png?x=1&amp;y=2" alt=\'it&#39;s\' width=20>')).toMatchObject({ kind: 'image', src: 'a.png?x=1&y=2', alt: "it's", width: '20' })
+    expect(mediaFromHtml('<video poster="p.png" loop>\n<source src="a.webm"><source src="a.mp4">\n</video>')).toMatchObject({ kind: 'video', src: null, sources: ['a.webm', 'a.mp4'], poster: 'p.png', loop: true, muted: false })
+    expect(mediaFromHtml('<picture><source srcset="b.webp"><img src="a.png" alt="A"></picture>')).toMatchObject({ kind: 'image', src: 'a.png', alt: 'A' })
+  })
+
+  it('takes exactly one media element, and nothing beside it', () => {
+    for (const html of ['', 'text', '<p>x</p>', '<img src="a.png"><img src="b.png">', '<img src="a.png"><script>x</script>', 'x <video src="a.webm"></video>', '<iframe src="a"></iframe>']) {
+      expect(mediaFromHtml(html)).toBeNull()
+    }
+  })
+
+  it('a copy is written from the attributes that show, and nothing else', () => {
+    const read = mediaFromHtml('<video src="a.webm" autoplay onerror="x()" style="a" data-secret="s" muted title=\'a "b"\'></video>')!
+    expect(mediaToHtml(read)).toBe('<video src="a.webm" title="a &quot;b&quot;" controls muted></video>')
+    expect(mediaFromHtml(mediaToHtml(read))).toEqual(read)
   })
 })

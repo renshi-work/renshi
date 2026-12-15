@@ -11,6 +11,7 @@ import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
+import { MarkdownLink } from './markdown-link'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
@@ -89,9 +90,10 @@ export function NoteEditor({
         StarterKit.configure({
           paragraph: false,
           heading: { levels: [1, 2, 3] },
-          link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
+          link: false,
           dropcursor: { width: 2, class: 'note-dropcursor' }
         }),
+        MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
         MarkdownParagraph,
         TaskList,
         TaskItem.configure({ nested: true }),

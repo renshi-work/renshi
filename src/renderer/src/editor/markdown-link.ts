@@ -1,0 +1,22 @@
+import { Link } from '@tiptap/extension-link'
+
+/** An address as markdown writes it: between `<>` when a space or a parenthesis would end it early. */
+export const markdownAddress = (href: string) => {
+  const line = href.replace(/[\n\r]+/g, '')
+  return /[\s()<>]/.test(line) ? `<${line.replace(/[<>]/g, encodeURIComponent)}>` : line
+}
+
+/** What follows the address: ` "title"`, or nothing. */
+export const markdownTitle = (title: string | null | undefined) => (title ? ` "${title.replace(/(["\\])/g, '\\$1')}"` : '')
+
+/**
+ * StarterKit's link, saved whole: TipTap puts the mark of `[![a](b.png)](url)` on text only, so the link around an image
+ * was lost, and writes an address with a space or a parenthesis as it is, which is no link any more.
+ */
+export const MarkdownLink = Link.extend({
+  parseMarkdown: (token, helpers) => {
+    const mark = { type: 'link', attrs: { href: token.href as string, title: (token.title as string | undefined) || null } }
+    return helpers.parseInline(token.tokens ?? []).map((node) => ({ ...node, marks: [...(node.marks ?? []), mark] }))
+  },
+  renderMarkdown: (node, helpers) => `[${helpers.renderChildren(node)}](${markdownAddress((node.attrs?.href as string | null) ?? '')}${markdownTitle(node.attrs?.title as string | null)})`
+})
