@@ -426,9 +426,9 @@ function OpenWorkspacePanel({
     watched.current = watch
   })
   const exitDot = fullScreen && fullScreenDot({ waiting: waitingChats.length > 0, working: watch.running, news: fullScreen.news })
-  // From every open chat's transcript (their agents share the worktree): the files touched, the attachments sent, and
+  // From every open chat's transcript (their agents share the worktree): the attachments sent, and
   // the git keys: a finished call that may write changes the status; a turn's end may have opened a pull request.
-  const { touched: touchedKey, sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
+  const { sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
   const seenKeys = useRef({ status: statusKey, pr: prKey })
   useEffect(() => {
     if (statusKey !== seenKeys.current.status) onRefreshStatus()
@@ -436,7 +436,6 @@ function OpenWorkspacePanel({
     seenKeys.current = { status: statusKey, pr: prKey }
   }, [statusKey, prKey, onRefreshStatus, onRefreshPr])
 
-  const touched = useMemo(() => new Set(touchedKey ? touchedKey.split('\n') : []), [touchedKey])
   const sent = useMemo(() => new Set(sentKey ? sentKey.split('\n') : []), [sentKey])
   const attachedRefs = useMemo(
     () => attached.map((id) => artifacts.find((a) => a.id === id)).filter((a): a is ArtifactRef => !!a && isArtifactRef(a)),
@@ -457,7 +456,6 @@ function OpenWorkspacePanel({
     project,
     status,
     onGitChanged,
-    touched,
     commitFocus,
     onCompose,
     draftCommand,
