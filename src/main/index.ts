@@ -41,6 +41,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
+import { mcpServersHandlers } from '../features/mcp-servers/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -693,6 +694,17 @@ function registerIpc() {
     quotesHandlers({
       chatQuotes: (chatId) => sessions().chatSession(chatId).quotes,
       added: (source) => track('quote_added', { source })
+    })
+  )
+  contracts.implement(
+    CONTRACTS.mcpServers,
+    mcpServersHandlers({
+      chatServers: (chatId) => sessions().chat(chatId).mcp,
+      opener: {
+        url: (url) => shell.openExternal(url),
+        // No editor for it: its folder, with the file selected.
+        file: async (path) => void ((await shell.openPath(path)) && shell.showItemInFolder(path))
+      }
     })
   )
   contracts.implement(

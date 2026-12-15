@@ -5,6 +5,7 @@ import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
 import { EVENT_CHANNEL, type ContractEvent } from '../../shared/ipc-contract'
+import { mcpServersContract } from '../../features/mcp-servers/shared'
 import { chatsContract } from '../../shared/contracts/chats'
 import { sessionsContract } from '../../shared/contracts/sessions'
 import { attachablesContract } from '../../shared/contracts/attachables'
@@ -71,7 +72,8 @@ export class SessionManager {
     findings: emitter(findingsContract, (event) => this.emit(event)),
     agentArtifacts: emitter(agentArtifactsContract, (event) => this.emit(event)),
     captures: emitter(capturesContract, (event) => this.emit(event)),
-    browsers: emitter(browsersContract, (event) => this.emit(event))
+    browsers: emitter(browsersContract, (event) => this.emit(event)),
+    mcpServers: emitter(mcpServersContract, (event) => this.emit(event))
   }
   /** The agents' changes to each working folder since a run of the project's code was last allowed (`Chat.approveProjectCode`). */
   readonly folderWrites = new FolderWritesByFolder()

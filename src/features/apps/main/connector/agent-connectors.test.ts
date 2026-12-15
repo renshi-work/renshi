@@ -26,7 +26,7 @@ vi.mock('../keys/holders', () => ({
   sourceHolder: () => undefined
 }))
 
-const { agentConnectors, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
+const { agentConnectors, chatApps, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
 
 const qa = { id: 'builtin:qa', name: 'QA', instructions: '', tools: { browser: true, results: true, artifacts: true } } as AgentProfile
 
@@ -46,6 +46,20 @@ describe('chatConnectors', () => {
     const odoo = (id: string, error: string) => ({ id, app: 'vqa/odoo', name: `Odoo ${id}`, keys: ['ODOO_API_KEY'], connector: { error } })
     apps.installed = [odoo('a', 'missing'), odoo('b', 'unreachable')]
     expect(chatConnectors('deepseek', qa, 'http://x', 's1').servers.map((s) => s.installationId)).toEqual(['b'])
+  })
+})
+
+describe('chatApps', () => {
+  it('lists the installed apps with a connector and its keys, with the agent’s own when it has one', () => {
+    const odoo = { app: 'vqa/odoo', name: 'Odoo', keys: ['ODOO_API_KEY'] }
+    apps.installed = [{ ...odoo, id: 'a', connector: { error: 'refused' } }, { ...odoo, id: 'no-key', keys: [] }, { id: 'no-mcp', app: 'x/y', name: 'Y', keys: ['K'] }]
+    expect(chatApps('deepseek', qa)).toEqual([{ id: 'a', label: 'Odoo', service: 'Odoo', error: 'refused' }])
+    fs.existsSync.mockReturnValue(true)
+    fs.readFileSync.mockReturnValue('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
+    expect(chatApps('codex', qa)[0].own).toEqual({ name: 'erp' })
+    expect(chatApps('codex', { ...qa, id: 'none' })).toEqual([])
+    fs.existsSync.mockReturnValue(false)
+    fs.readFileSync.mockReturnValue('{}')
   })
 })
 

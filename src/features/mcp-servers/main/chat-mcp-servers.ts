@@ -1,0 +1,207 @@
+import type { ProviderId } from '../../../shared/core/agents'
+import type { AgentProfile } from '../../../shared/core/profiles'
+import { isWebUrl } from '../../../shared/core/links'
+import { errorMessage } from '../../../shared/core/errors'
+import { shellInvocation } from '../../../main/platform'
+import { AGENT_NAMES } from '../../agents/shared'
+import type { ReportedServer, Runner } from '../../agents/main'
+import type { ChatApp } from '../../apps/main'
+import type { ChatMcpServers as ChatMcpServersList, McpServerRow } from '../shared'
+import { configuredServers, serverFile, serversDigest, type ConfigScope, type FileServer } from './config'
+import { mcpRows, type Connectors } from './rows'
+import { cleanError } from './scrub'
+
+/** What one chat gives its list: its agent, its folder, its apps. */
+export interface ChatMcpHost {
+  provider(): ProviderId
+  profile(): AgentProfile
+  /** The session's folder, and the project's main checkout. */
+  cwd(): string
+  project(): string
+  runner(): Pick<Runner, 'checkMcpServers' | 'signInMcpServer'> | null
+  /** The connectors the agent's next start gives it. */
+  connectors(): Connectors
+  /** The installed apps with a connector, as this agent has them. */
+  apps(): ChatApp[]
+  /** The servers in the agent's own file. */
+  agentServers(): FileServer[]
+  /** Claude Code is signed in with a Claude account: its claude.ai connectors count. */
+  claudeAi(): boolean
+  /** The agent has work running in the background, which a new process would end. */
+  background(): boolean
+  /** The session's secret variables' values and the chat's token. */
+  secrets(): string[]
+  changed(): void
+}
+
+/** Opens things outside Renshi. `file` shows the file in its folder when nothing opens it. */
+export interface Opener {
+  url(url: string): Promise<void>
+  file(path: string): Promise<void>
+}
+
+const CLAUDE_AI_CONNECTORS = 'https://claude.ai/customize/connectors'
+
+/** The sign-in command of the agents that have one, shown when the page could not be opened. */
+const SIGN_IN_COMMAND: Partial<Record<ProviderId, string>> = { claude: 'claude', codex: 'codex' }
+
+const sameConnectors = (a: Connectors, b: Connectors) => {
+  const key = (c: Connectors) => JSON.stringify([c.servers.map((s) => [s.installationId, s.name]), c.exclude.map((s) => s.name)])
+  return key(a) === key(b)
+}
+
+/**
+ * A chat's MCP servers: what its running agent was given, what it says of them, what it asked of Renshi's. In memory, for
+ * the life of the agent's process (`cleared`): it describes that process.
+ */
+export class ChatMcpServers {
+  private reported: ReportedServer[] | 'unknown' | null = null
+  /** The connectors the process started with, those it is to have since the last check, and its files' servers then. */
+  private process?: { given: Connectors; connectors: Connectors; digest: string }
+  private listed = new Map<string, number>()
+  /** claude.ai was opened from the list: a connector added there only appears in a new process. */
+  private visitedClaudeAi = false
+  private checking?: Promise<void>
+
+  constructor(private host: ChatMcpHost) {}
+
+  private scope(): ConfigScope {
+    return { provider: this.host.provider(), cwd: this.host.cwd(), project: this.host.project() }
+  }
+
+  /** A new agent process is about to start, with these connectors. */
+  started(connectors: Connectors) {
+    this.process = { given: connectors, connectors, digest: serversDigest(this.scope()) }
+    this.visitedClaudeAi = false
+  }
+
+  /** What the agent says of its servers (`RunnerHost.setMcpServers`). */
+  report(servers: ReportedServer[] | 'unknown' | null) {
+    if (!servers) return this.cleared()
+    // The runner started a new process by itself, after the last one ended.
+    if (!this.process) this.started(this.host.connectors())
+    if (JSON.stringify(servers) === JSON.stringify(this.reported)) return
+    this.reported = servers
+    this.host.changed()
+  }
+
+  /** The agent asked one of Renshi's servers for its tools and got `count` of them. */
+  toolsListed(server: string, count: number) {
+    if (this.listed.get(server) === count) return
+    this.listed.set(server, count)
+    this.host.changed()
+  }
+
+  /** The process is gone, and what was known of its servers with it. */
+  cleared() {
+    const known = this.reported !== null || this.listed.size > 0
+    this.process = undefined
+    this.reported = null
+    this.listed.clear()
+    this.visitedClaudeAi = false
+    if (known) this.host.changed()
+  }
+
+  list(): ChatMcpServersList {
+    const { host, reported } = this
+    const provider = host.provider()
+    const scope = this.scope()
+    const running = reported !== null
+    const connectors = (running && this.process?.connectors) || host.connectors()
+    return {
+      started: running,
+      canCheck: running && !!host.runner()?.checkMcpServers,
+      unseen: provider === 'deepseek',
+      servers: mcpRows({
+        provider,
+        profile: host.profile(),
+        reported,
+        configured: configuredServers(scope, host.agentServers(), host.claudeAi()),
+        apps: host.apps(),
+        given: running ? this.process?.given : undefined,
+        connectors,
+        listed: running ? this.listed : new Map(),
+        file: (server) => serverFile(scope, server),
+        secrets: host.secrets()
+      })
+    }
+  }
+
+  /**
+   * Reconnects the servers that are not connected and reads every status. A sign-in may have changed which connector
+   * this agent is to use (its own again): the rows say so at once, the agent follows at the next message.
+   */
+  check(): Promise<void> {
+    this.checking ??= this.readAgain().finally(() => (this.checking = undefined))
+    return this.checking
+  }
+
+  private async readAgain() {
+    const { process } = this
+    const runner = this.host.runner()
+    if (!process || !runner?.checkMcpServers) return
+    await runner.checkMcpServers(true)
+    if (this.process !== process) return
+    const now = this.host.connectors()
+    if (sameConnectors(now, process.connectors)) return
+    process.connectors = now
+    this.host.changed()
+  }
+
+  /** The next message needs a new process for the servers to be what the list says, or the files do. */
+  needsRestart(): boolean {
+    const { process } = this
+    if (!process) return false
+    if (!sameConnectors(process.given, process.connectors)) return true
+    if (this.visitedClaudeAi && !this.host.background()) return true
+    return process.digest !== serversDigest(this.scope())
+  }
+
+  /** Opens a row's place outside Renshi. The row is looked up again from its id: the window knows no path and no address. */
+  async open(id: string, opener: Opener): Promise<void> {
+    const row = this.list().servers.find((s) => s.id === id)
+    switch (row?.place?.kind) {
+      case 'claude.ai':
+        await opener.url(CLAUDE_AI_CONNECTORS)
+        this.visitedClaudeAi = true
+        return
+      case 'sign-in':
+        return this.signIn(row, opener)
+      case 'agent-file': {
+        const server = this.known().find((s) => `own:${s.name}` === id)
+        const file = server && serverFile(this.scope(), server)
+        if (!file) throw new Error('That file is gone.')
+        return opener.file(file.path)
+      }
+      default:
+        throw new Error('This server is no longer in the list.')
+    }
+  }
+
+  private known(): ReportedServer[] {
+    const configured = configuredServers(this.scope(), this.host.agentServers(), this.host.claudeAi())
+    return [...(Array.isArray(this.reported) ? this.reported : []), ...configured]
+  }
+
+  private async signIn({ name }: McpServerRow, opener: Opener) {
+    const provider = this.host.provider()
+    const runner = this.host.runner()
+    let failure: string | undefined
+    const address = await (runner?.signInMcpServer?.(name) ?? Promise.reject(new Error(`${AGENT_NAMES[provider]} is not running.`))).catch((err: unknown) => {
+      failure = errorMessage(err)
+    })
+    // It comes from the server: nothing but a web page is opened.
+    if (address && !isWebUrl(address)) failure = 'The server gave no web page.'
+    // A new error, without the first one as its cause: Electron logs what a handler throws.
+    if (failure !== undefined) throw new Error(this.signInFailure(name, failure))
+    // None: it was signed in already.
+    if (address) await opener.url(address)
+  }
+
+  private signInFailure(name: string, message: string): string {
+    const secrets = [...this.host.secrets(), ...this.known().flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
+    const why = (cleanError(message, secrets) ?? 'The server did not say why').replace(/[.\s]*$/, '.')
+    const cli = SIGN_IN_COMMAND[this.host.provider()]
+    return `Could not sign in to ${name}. ${why}${cli ? ` You can also run: ${shellInvocation(cli, ['mcp', 'login', name])}` : ''}`
+  }
+}

@@ -1,0 +1,66 @@
+import type { ChatId } from '../../../shared/core/ids'
+
+/** How a chat's MCP server is. `unknown`: nothing says it, so the row says nothing. */
+export type McpStatus =
+  | 'connected'
+  | 'used'
+  | 'checking'
+  | 'needs-sign-in'
+  | 'failed'
+  | 'not-used'
+  | 'key-refused'
+  | 'unreachable'
+  | 'missing'
+  | 'unknown'
+
+/** Where a server is set up or fixed: what a click on its row opens. Main opens the first three (`open`), the window the others. */
+export type McpPlace =
+  | { kind: 'claude.ai' }
+  | { kind: 'sign-in' }
+  /** A file outside the session's folder: only its name, never its path. */
+  | { kind: 'agent-file'; name: string }
+  /** `path`: in the session's folder. */
+  | { kind: 'project-file'; name: string; path: string }
+  | { kind: 'app'; installation: string }
+  | { kind: 'profile'; profile: string }
+
+/** One row of the list. Built by main's `mcpRows` only, which keeps every address, argument and key out of it. */
+export interface McpServerRow {
+  /** `renshi:qa`, `app:<installation>`, `own:<name>`. */
+  id: string
+  name: string
+  /** Who answers for it: Renshi itself, an app installed in it, the user's own agent. */
+  owner: 'renshi' | 'app' | 'own'
+  installation?: string
+  status: McpStatus
+  tools?: number
+  /** The card's sentence: "Failed. Executable not found: pg-mcp". */
+  reason?: string
+  /** "pg-mcp · .mcp.json in the project". */
+  where?: string
+  /** None: the row leads nowhere. */
+  place?: McpPlace
+}
+
+export interface ChatMcpServers {
+  /** The chat's agent runs: before that only names are known. */
+  started: boolean
+  canCheck: boolean
+  /** The agent may have servers of the user's that Renshi cannot list (DeepSeek). */
+  unseen: boolean
+  servers: McpServerRow[]
+}
+
+/** What the window asks of main: `window.api.mcpServers`. */
+export interface McpServersCalls {
+  list(chatId: ChatId): Promise<ChatMcpServers>
+  /** Reads every status again, after reconnecting the servers that are not connected; resolves once they settled. */
+  check(chatId: ChatId): Promise<void>
+  /** Opens a row's place outside Renshi (claude.ai, the sign-in page, a file); rejects with a message to show. */
+  open(chatId: ChatId, id: string): Promise<void>
+}
+
+export interface McpServersEvents {
+  /** The chat's list changed: ask for it again. */
+  changed: { chatId: ChatId }
+}

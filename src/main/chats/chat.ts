@@ -12,8 +12,9 @@ import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
-import { ChatApps } from '../../features/apps/main'
+import { ASK_TOOLS, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
+import { agentFileServers, ChatApps } from '../../features/apps/main'
+import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
 import { ChatBrowsers } from '../../features/browsers/main'
@@ -121,6 +122,22 @@ export class Chat implements RunnerHost {
       this.ask({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName: 'check_app', input: undefined, canAlwaysAllow: false, appKey }, signal, title),
     notice: (text) => this.notice('info', text),
     briefingsChanged: () => this.host.session.briefingsChanged('all')
+  })
+
+  /** The list of its MCP servers: what its agent was given and says of them (features/mcp-servers). */
+  readonly mcp = new ChatMcpServers({
+    provider: () => this.meta.provider,
+    profile: () => this.profile,
+    cwd: () => this.session.cwd,
+    project: () => this.session.project,
+    runner: () => this.runner,
+    connectors: () => this.connectors(),
+    apps: () => this.host.agent.apps(this.meta.provider, this.profile),
+    agentServers: () => agentFileServers(this.meta.provider),
+    claudeAi: () => activeConnection(getSettings().connections, 'claude').def.kind === 'cli',
+    background: () => this.background.length > 0,
+    secrets: () => [this.mcpUrls.token, ...sessionVariableList(this.session.project, this.session.environment?.id).flatMap((v) => (v.secret && v.value ? [v.value] : []))],
+    changed: () => this.host.mcpServersChanged()
   })
 
   /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
@@ -322,7 +339,9 @@ export class Chat implements RunnerHost {
     this.host.emit.background({ sessionId: this.session.id, chatId: this.id, tasks: this.background })
   }
 
-  setMcpServers() {}
+  setMcpServers(servers: ReportedServer[] | 'unknown' | null) {
+    this.mcp.report(servers)
+  }
 
   async stopBackgroundTask(id: string) {
     if (!this.runner?.stopTask) throw new Error('This agent cannot stop its background work one by one.')
@@ -603,6 +622,7 @@ export class Chat implements RunnerHost {
   private createRunner(): Runner {
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
+    this.mcp.started(this.connectors())
     return this.host.agent.createRunner(this.meta.provider, this)
   }
 
@@ -946,6 +966,7 @@ export class Chat implements RunnerHost {
     this.runner?.dispose()
     this.runner = null
     this.restartPending = false
+    this.mcp.cleared()
     this.setBackground([])
   }
 
@@ -978,6 +999,8 @@ export class Chat implements RunnerHost {
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
+    // The agent and the profile decide the servers.
+    if (profile || options.provider) this.host.mcpServersChanged()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,

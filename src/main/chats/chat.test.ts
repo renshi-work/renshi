@@ -716,6 +716,51 @@ describe('what the host gives the chat', () => {
   })
 })
 
+describe("the chat's MCP servers", () => {
+  const started = (t: ReturnType<typeof open>) => t.chat.mcp.list().started
+
+  it('are known from its agent, kept between turns, and forgotten with its process', async () => {
+    const t = open()
+    expect(started(t)).toBe(false)
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers([{ name: 'github', status: 'connected', tools: 4, from: 'user' }])
+    t.chat.mcp.toolsListed('qa', 18)
+    t.runner().finish()
+    expect(t.chat.mcp.list().servers).toMatchObject([
+      { name: 'Browser', status: 'unknown' },
+      { name: 'Renshi tools', status: 'connected', tools: 18 },
+      { name: 'Settings', status: 'unknown' },
+      { name: 'github', status: 'connected', tools: 4 }
+    ])
+    const before = t.callsOf('mcpServersChanged').length
+    t.chat.restartAgent()
+    expect(started(t)).toBe(false)
+    expect(t.chat.mcp.list().servers.map((s) => s.status)).toEqual(['unknown', 'unknown', 'unknown'])
+    expect(t.callsOf('mcpServersChanged')).toHaveLength(before + 1)
+  })
+
+  it('are forgotten when the process ends by itself, and known again from the one its runner starts next', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers('unknown')
+    t.chat.mcp.toolsListed('qa', 18)
+    t.chat.setMcpServers(null)
+    expect(t.chat.mcp.list()).toMatchObject({ started: false, canCheck: false })
+    t.chat.setMcpServers('unknown')
+    expect(t.chat.mcp.list()).toMatchObject({ started: true, canCheck: true })
+    expect(t.chat.mcp.list().servers[1].status).toBe('unknown')
+  })
+
+  it('change with the agent and the profile', () => {
+    const t = open()
+    t.chat.configure({ permissionMode: 'bypass' })
+    expect(t.callsOf('mcpServersChanged')).toEqual([])
+    t.chat.configure({ provider: 'deepseek' })
+    expect(t.callsOf('mcpServersChanged')).toHaveLength(1)
+    expect(t.chat.mcp.list()).toMatchObject({ unseen: true })
+  })
+})
+
 describe('retry', () => {
   it('sends a message of the transcript again as a new turn, with its attachments in place', async () => {
     const t = open({ attachables: [unsentUpload('u1')] })

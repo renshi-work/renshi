@@ -1,4 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { describe, expect, it, vi } from 'vitest'
@@ -179,5 +180,27 @@ describe("the tools that run the project's code", () => {
     const allowed = await settingsTools(true, run)
     expect(await allowed.call()).toMatch(/^The setup script succeeded\./)
     expect(started).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the tools an agent asked for', () => {
+  it('are counted for the chat, by server, as the profile gives them', async () => {
+    const listed = vi.fn()
+    const profile = { ...PROFILES.QA, tools: { ...PROFILES.QA.tools, artifacts: false } }
+    const { chat, session } = fakeContext(profile, 'claude')
+    Object.assign(chat, { mcp: { toolsListed: listed } })
+    const tools = new ToolServer(() => ({ chat, session }))
+    await tools.start()
+    try {
+      const client = new Client({ name: 'agent', version: '0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(tools.urlsFor('s1', 's1-c1' as ChatId).report)))
+      expect(listed).not.toHaveBeenCalled()
+      const { tools: got } = await client.listTools()
+      await client.close()
+      expect(listed.mock.calls).toEqual([['qa', got.length]])
+      expect(got).toHaveLength((await toolsOn('qa', profile, 'claude')).length)
+    } finally {
+      tools.stop()
+    }
   })
 })

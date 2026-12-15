@@ -17,6 +17,7 @@ import { notificationsContract } from '../features/notifications/shared'
 import { appsContract } from '../features/apps/shared'
 import { vqaImportContract } from '../features/vqa-import/shared'
 import { quotesContract } from '../features/quotes/shared'
+import { mcpServersContract } from '../features/mcp-servers/shared'
 import { attachablesContract } from './contracts/attachables'
 import { chatsContract } from './contracts/chats'
 import { projectsContract } from './contracts/projects'
@@ -55,6 +56,7 @@ export const CONTRACTS = {
   notifications: notificationsContract,
   apps: appsContract,
   quotes: quotesContract,
+  mcpServers: mcpServersContract,
   vqaImport: vqaImportContract
 } as const
 

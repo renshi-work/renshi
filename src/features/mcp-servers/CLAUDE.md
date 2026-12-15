@@ -1,0 +1,44 @@
+# MCP servers
+
+The list of a chat's MCP servers, opened from an icon in the message box: Renshi's own (Browser, Renshi tools,
+Settings), the installed apps' connectors and the user's own. Each row says how its server is and leads to the place
+where it is set up or fixed. Nothing is configured in the list.
+
+## Rules
+
+- A status is only what Renshi or the agent knows, else the row is bare (`unknown`). Renshi's own servers and the
+  connectors are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
+  Codex's own servers read "Used" or "Failed" after a call, never connected; DeepSeek's are not seen (`unseen`).
+- `mcpRows` (`main/rows.ts`) is the only place that builds what the window gets, from named fields. An address is cut to
+  its host, a command to its name, an error goes through `cleanError` (`main/scrub.ts`) with the known secrets. Never
+  send a `ReportedServer`, log one or put one in telemetry. A path outside the session's folder stays in main: `open`
+  takes a row's id and finds the file again.
+- The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.
+
+## Pieces
+
+- The runners report (`RunnerHost.setMcpServers`: a list, `'unknown'` for a process that cannot say, `null` for none):
+  `src/features/agents/main/runner.ts` `ReportedServer`, `claude-mcp.ts`, `codex-mcp.ts`.
+- `main/chat-mcp-servers.ts` `ChatMcpServers`: one per chat (`Chat.mcp`), in memory for the life of the agent's
+  process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
+  servers' part of the files.
+- `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
+- The event `changed` carries no list: the window asks again (`list`).
+
+## Starting the agent again
+
+`needsRestart` at the next message: a check found that the agent is to use another connector (the user signed in to their
+own Linear: the app's reads "Not used" at once), claude.ai was opened from the list (not with background work, which a
+restart would end), or the files' servers changed since the start (Claude Code and Copilot read them once). Only a
+check in this chat compares connectors: what Claude Code reports is kept in one file for the whole computer.
+
+## Signing in
+
+The agent gives the address, the browser opens it, http(s) only: Claude Code's `mcpAuthenticate` (not in the SDK's types:
+`claudeSignInUrl`, with a test that fails when an update drops it), `codex mcp login --no-browser` with its input kept
+open, Copilot's `mcp.oauth.login`. If Claude's call goes, `claude mcp login <name>` in a hidden pseudo-terminal was
+tested and works. Try sign-ins only with a throwaway home and no session bus: Codex writes to the keyring.
+
+## Tests
+
+Node only. `rows.test.ts` and `scrub.test.ts` plant secrets: a new field of a row needs a planted one there.
