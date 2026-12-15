@@ -6,7 +6,7 @@ The Notes tab of the session workspace (⌘⇧N, `SHORTCUTS.showNotes`): a per-s
 
 - `NotesPanel` loads the session's notes when the tab shows and saves them 500 ms after typing stops, on blur and
   when the tab goes away. The editor is core's TipTap stack (`@/editor` `NoteEditor`, JSON mode;
-  `src/renderer/src/editor/CLAUDE.md`), with find and replace under the tab strip (features/find `useFind` on
+  `src/renderer/src/editor/CLAUDE.md`), with find and replace floating over the note's top right corner (features/find `useFind` on
   `editorFindTarget`, marks along the scrollbar).
 - Notes live in `userData/notes/<session id>.json` (`{ doc, updatedAt }`, TipTap JSON), never in the session file or
   its folder: they are removed with the session, follow it when a blank session is made again elsewhere

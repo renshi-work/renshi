@@ -17,6 +17,7 @@ import { settingsToolRegistrar, settingsWriter } from './write'
 /** Where the user-only settings are, for their links (Advanced otherwise). */
 const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
   userName: 'general',
+  feedbackEmail: 'general',
   defaultPermissionMode: 'models',
   executables: 'agents',
   profiles: 'profiles',

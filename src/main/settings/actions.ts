@@ -3,7 +3,7 @@ import { appSettingsPatch } from '../../features/apps/main'
 import { preferencePatch } from './preferences'
 import { editSignIn, forgetProject, projectAvatarPatch, projectFields, projectPinned, projectWorktrees, removeEnvironment, removeSignIn, saveEnvironment, saveSignIn } from './project'
 import { declareProjectVariable, deleteProjectVariable, editVariable, importProjectVariables, removeVariable, setVariable } from './variables'
-import { executablePatch, onboardedPatch, userNamePatch } from './general'
+import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } from './general'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
@@ -72,6 +72,7 @@ const HANDLERS: Handlers = {
   'project.pin': (s, a) => projectPinned(s, a.project, a.pinned),
   'project.forget': (s, a) => forgetProject(s, a.project),
   'user.name': (_s, a) => userNamePatch(a.name),
+  'feedback.email': (_s, a) => feedbackEmailPatch(a.email),
   onboarded: () => onboardedPatch(),
   executable: (s, a) => executablePatch(s, a.tool, a.path),
   'profile.save': (s, a) => saveProfile(s, a.profile),

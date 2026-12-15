@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import type { ViewportPreset } from '../../../shared/core/browsers'
-import type { PageContext, Recording, RecordingVideo } from '../shared'
+import type { PageContext, Recording, RecordingPointer, RecordingVideo } from '../shared'
 import { ElementPicker } from './picker'
 import { BrowserRecorder, type CdpLease } from './recorder'
 import type { PickResult } from './write'
@@ -75,11 +75,18 @@ export class TabCaptures {
     return !!this.picker?.active
   }
 
-  /** Starts recording what the user does in this tab into `folder`'s new folder; screencast frames go to `onFrame`. */
-  async startRecording(folder: (id: string, startedAt: number) => string, onFrame: (jpeg: Buffer) => void) {
+  /**
+   * Starts recording what the user does in this tab into `folder`'s new folder; screencast frames go to `onFrame`, the
+   * mouse pointer's place on them to `onPointer`.
+   */
+  async startRecording(
+    folder: (id: string, startedAt: number) => string,
+    onFrame: (jpeg: Buffer) => void,
+    onPointer: (at: RecordingPointer) => void
+  ) {
     if (this.recorder) throw new Error('This browser is already being recorded.')
     if (this.picking) throw new Error('Finish commenting on the element first.')
-    const recorder = new BrowserRecorder(this.wc, () => this.host.lease(), folder, onFrame, () => this.host.changed())
+    const recorder = new BrowserRecorder(this.wc, () => this.host.lease(), folder, onFrame, () => this.host.changed(), onPointer)
     this.recorder = recorder
     try {
       await recorder.start()

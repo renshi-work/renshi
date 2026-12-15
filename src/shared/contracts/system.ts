@@ -31,6 +31,8 @@ export interface SystemCalls {
   track(event: UiEvent): Promise<void>
   /** What this build sends to the Renshi team (the onboarding line and Settings → General's row say it). */
   telemetry(): Promise<TelemetryScope>
+  /** An error the window caught (React's, an error boundary's), kept in main's app log: never sent by itself. */
+  logError(message: string): void
 }
 
 export interface SystemEvents {
@@ -51,7 +53,8 @@ export const systemContract = defineContract<SystemCalls, SystemEvents>('system'
     editHistory: 'send',
     setFindAvailable: 'send',
     track: 'invoke',
-    telemetry: 'invoke'
+    telemetry: 'invoke',
+    logError: 'send'
   },
   events: { command: true }
 })

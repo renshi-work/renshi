@@ -253,7 +253,7 @@ async function walk(app, win, errors, page) {
   })
 
   await step('settings open', async () => {
-    await (await find(sidebar.locator('[data-sidebar="footer"] button[title="Settings"]'), 'the Settings button')).click()
+    await (await find(sidebar.locator('[data-sidebar="footer"] button[aria-label="Settings"]'), 'the Settings button')).click()
     await find(win.locator('button[title="Back (Esc)"]'), 'the Settings sidebar')
   })
   if (ui['settings open'] === 'ok') {
@@ -282,7 +282,14 @@ async function walk(app, win, errors, page) {
 
   await step('command palette', async () => {
     await menu('Command Palette…')
-    const field = await find(win.getByPlaceholder('Search sessions, projects and actions…'), 'the palette')
+    const field = await find(win.getByPlaceholder('Search or run a command…'), 'the palette')
+    const row = (name) => win.locator('[cmdk-item]').filter({ hasText: name }).first()
+    await find(row(/^New chat/), 'New chat before anything is typed')
+    await find(row(/^Open terminal/), 'the Open group')
+    await field.fill('next turn')
+    await find(win.locator('[cmdk-item][data-selected="true"]').filter({ hasText: /^Next turn/ }), 'the best match selected')
+    await field.fill('qqq zzz')
+    await find(row(/^Write in Chat/), 'the text offered as a message')
     await field.press('Escape')
     await gone(field, 'the palette')
   })
@@ -342,7 +349,7 @@ async function walk(app, win, errors, page) {
   })
   await step('sidebar footer', async () => {
     const footer = sidebar.locator('[data-sidebar="footer"]')
-    await find(footer.locator('button[title="Settings"]'), 'Settings')
+    await find(footer.locator('button[aria-label="Settings"]'), 'Settings')
     if (await footer.locator('button[aria-label^="Notifications"]').count()) throw new Error('the bell is still in the footer')
   })
 

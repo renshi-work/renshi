@@ -2,8 +2,8 @@
 
 The app around the sessions: the menu (`menu.ts`: every shortcut of `src/shared/core/shortcuts.ts` as an accelerator,
 `updateMenu`), the data folder's name and the moves from earlier names (`app-identity.ts`), the keychain (`secrets.ts`: `secretStore`, its files written
-atomically with mode 0o600 on every save, an unreadable one kept aside) and sounds
-(`sound.ts`). The window itself is created in `src/main/index.ts`, the composition root.
+atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
+(`sound.ts`) and ⌘←/→ in a page or an app's view (`chat-arrows.ts`). The window itself is created in `src/main/index.ts`, the composition root.
 
 - Window: macOS `hiddenInset`; Windows/Linux a hidden title bar with
   `titleBarOverlay` (OS window controls on the right, colours `WINDOW_FOREGROUND` in `index.ts`, restyled on theme change)
@@ -31,6 +31,8 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   `~/vqa/apps` moves to `~/renshi/apps`. On a data folder given with --user-data-dir (`pnpm smoke`) nothing outside it
   moves (`mayMoveOutsideDataFolder`, also read by the sessions' files folder move). Keychain secrets (safeStorage is
   keyed by app name) do not follow: the vQA import recovers them.
+- Screen Recording (`screen-recording.ts`): macOS's leave for Send feedback's recording of the window (asked once,
+  its System Settings pane); given elsewhere.
 - While the earlier app still has its data folder open (`dataFolderInUse`: Chromium's lock, or a process started on
   that folder; on Windows also a rename refused on its locked files) nothing moves and `index.ts` stops at `ready`
   with "Quit vQA first" (`quitIfLegacyAppOpen`), before the window or any data. The apps folder stays at `~/vqa/apps`

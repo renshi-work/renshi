@@ -30,6 +30,8 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
     browserIdentities: Array.isArray(stored.browserIdentities) ? stored.browserIdentities : [],
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
+    defaultPermissionMode: storedPermissionMode(stored),
+    autoPermissionDefault: true,
     defaultProfile: typeof stored.defaultProfile === 'string' && stored.defaultProfile ? stored.defaultProfile : DEFAULT_SETTINGS.defaultProfile,
     projects: migrateAppVariableNames(migrateSignIns(migrateProjects(stored.projects ?? {}), stored.env)),
     skills: (stored.skills ?? DEFAULT_SETTINGS.skills).map((s) => ({ ...s, description: renameLegacyText(s.description), body: renameLegacyToolNames(renameLegacyText(s.body)) }))
@@ -57,6 +59,15 @@ function storedProfiles(stored: Partial<Settings>) {
   const offered = new Set(stored.starterProfiles ?? FIRST_STARTER_IDS)
   const added = STARTER_PROFILES.filter((p) => !offered.has(p.id) && !profiles.some((own) => own.id === p.id))
   return [...profiles, ...structuredClone(added)]
+}
+
+/**
+ * Auto became the default for new chats: a file saved before then (no `autoPermissionDefault`) has its "Ask first",
+ * the old default, moved to Auto once. Saved after, "Ask first" was chosen and stays. Chats keep their own mode.
+ */
+function storedPermissionMode(stored: Partial<Settings>): Settings['defaultPermissionMode'] {
+  const mode = stored.defaultPermissionMode ?? DEFAULT_SETTINGS.defaultPermissionMode
+  return !stored.autoPermissionDefault && mode === 'ask' ? 'auto' : mode
 }
 
 /** Apps' views placed in the Inbox vQA had move to the sidebar, after the ones already there. */

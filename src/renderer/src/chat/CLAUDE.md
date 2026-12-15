@@ -54,7 +54,7 @@ context ring and Send never shrink. The placeholder is one line, cut with an ell
   items, 6 chats open, types under 16 ms a key and streams without dropped frames; past that, Activity on the
   transcript only, then virtualization.
 - Activating (`chats.activate`) clears unread in main and leaves the workspace showing what it showed. Keys: ⌃⇥ /
-  ⌃⇧⇥ cycle, ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
+  ⌃⇧⇥ cycle (on macOS ⌘→ / ⌘← too, but in a field holding text, whose caret they move: `shared/core/caret.ts`, `hooks/use-chat-arrows.ts`), ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
   `transcript/CLAUDE.md`); the Chat menu lists the chats with Stop agent.
 - Drafts live outside React (`drafts` in `chats.ts`, one TipTap document per chat), so opening Settings or another
   session never loses them; `moveDraft` carries one to the chat of a session made again elsewhere.

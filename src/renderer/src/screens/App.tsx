@@ -6,12 +6,14 @@ import type { BrowserId } from '../../../shared/core/ids'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
+import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { CommandPalette } from '@/palette/CommandPalette'
+import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
 import { sessionChannel } from '@/commands/session-channel'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
@@ -19,9 +21,12 @@ import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SettingsSidebar } from '@/settings/SettingsSidebar'
 import { Splash } from '@/screens/Splash'
 import { UpdateToast } from '../../../features/updates/renderer'
+import { StarPrompt } from '../../../features/star-prompt/renderer'
 import { RenshiWelcome, useFirstLaunchPhase } from '../../../features/vqa-import/renderer'
 import { findingsClient } from '../../../features/findings/renderer'
+import { FeedbackHost, openFeedback, useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { openInClient } from '../../../features/open-in/renderer'
+import { keepsChatArrows, useChatArrows } from '@/hooks/use-chat-arrows'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useProjects } from '@/hooks/use-projects'
 import { refreshProviders, useProviders } from '../../../features/agents/renderer'
@@ -55,7 +60,7 @@ import { SessionView } from './SessionView'
 import { Settings } from './Settings'
 import { systemClient, chatsClient, projectsClient, sessionsClient, settingsClient } from '@/lib/clients'
 import { browsersClient } from '../../../features/browsers/renderer'
-import { report } from '@/lib/report'
+import { report, setErrorReport } from '@/lib/report'
 
 export function App() {
   const sessions = useSessionList()
@@ -82,6 +87,8 @@ export function App() {
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Where the keyboard was when the palette opened: its first commands act there.
+  const [paletteFocus, setPaletteFocus] = useState<PaletteFocus>({ area: 'chat' })
   const dialogs = useAppDialogs()
   const projects = useProjects()
   const [sidebarOpen, setSidebarOpen] = useState(() =>
@@ -115,6 +122,13 @@ export function App() {
 
   // ⌘B reaches both the sidebar's own key handler and the menu accelerator
   // (src/main/shell/menu.ts), depending on which view has focus; act on the first only.
+  // In the browser's full screen the sidebar steps aside: reaching for it (⌘B, the menu) only leaves full screen, and the
+  // pref is never toggled while it is hidden.
+  const browserFullScreen = useFullScreen() !== null
+  const toggleSidebarTo = (value: boolean) => {
+    if (readFullScreen()) return leaveFullScreen()
+    setSidebar(value)
+  }
   const setSidebar = (value: boolean) => {
     const now = performance.now()
     if (now - lastToggle.current < 150) return
@@ -173,6 +187,8 @@ export function App() {
     [sessions],
   )
   useEffect(() => setViewSessions(appSessions), [appSessions])
+  // Main checks the Browser menu's Full Screen while the browser fills the window.
+  useEffect(() => onFullScreenChange((on) => browsersClient.setFullScreen(on)), [])
   useEffect(() => setViewProjects(projects), [projects])
   // Apps' pages in their own frame open on a spare booted at idle (features/apps renderer/host/spare-frames.ts).
   useSpareAppFrames()
@@ -274,6 +290,10 @@ export function App() {
   // Main reveals the saved report in the file manager.
   const exportReport = (id: string) => report(findingsClient.exportReport(id), 'Could not export the report')
 
+  // Send feedback (features/feedback): only in a build that can send it. Error toasts get "Report this…".
+  const feedbackAvailable = useFeedbackAvailable()
+  useEffect(() => setErrorReport(feedbackAvailable ? (error) => void openFeedback('error-toast', error) : null), [feedbackAvailable])
+
   /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
   const deleteSession = (id: string) => {
     setDeleting((now) => new Set(now).add(id))
@@ -291,6 +311,8 @@ export function App() {
       // In place, in the sidebar (shown for it; Settings has its own sidebar, so it closes first).
       case 'rename':
         if (screen.kind === 'settings') closeSettings()
+        // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+        leaveFullScreen()
         setSidebar(true)
         return setRenaming(session.id)
       case 'settle':
@@ -340,6 +362,7 @@ export function App() {
           '[data-browser-id]',
         ) as HTMLElement | null
       )?.dataset.browserId as BrowserId | undefined,
+    keepsArrow: keepsChatArrows,
     focusedEditor: () => {
       const editor = (
         document.activeElement?.closest('.ProseMirror') as
@@ -356,21 +379,28 @@ export function App() {
     },
     // With a project chosen in the sidebar's chip, a new session starts there.
     newSessionIn: (project) => starter.newSessionIn(project ?? chipProject ?? undefined),
+    newSessionWith: (text) =>
+      void starter.startFromApp([], { project: openMeta?.project ?? chipProject ?? orderedProjects[0]?.path, prompt: text }),
     open: (id, chatId) => void open(id, chatId),
     step,
     goToSession: (index) => {
       const target = orderedSessions(sessions, chipProject)[index]
       if (target) void open(target.id)
     },
-    showSettings: (page) => showSettings(page as SettingsPageId | undefined),
+    showSettings: (page, target) => showSettings(page as SettingsPageId | undefined, target),
     showNotifications: (id) => {
       openNotifications(id)
       showNotifications()
     },
     showApp: (installation) => showApp(installation),
-    togglePalette: () => setPaletteOpen((o) => !o),
-    setSidebar,
+    togglePalette: (page) => {
+      if (!paletteOpen) setPaletteFocus(readPaletteFocus(screen.kind === 'session' ? openMeta : null, page))
+      setPaletteOpen(!paletteOpen)
+    },
+    setSidebar: toggleSidebarTo,
     searchSessions: () => {
+      // The browser's full screen hides the sidebar: it ends first, so the field is seen.
+      leaveFullScreen()
       setSidebar(true)
       // Settings has its own sidebar: back to where it was opened from, where the field is.
       if (screen.kind === 'settings') closeSettings()
@@ -380,6 +410,7 @@ export function App() {
     cloneRepo: dialogs.clone,
     sessionAction: runSessionAction,
     exportReport,
+    openFeedback: (entry, error) => void openFeedback(entry, error),
     setTheme: (theme) => saveSettings({ type: 'preference', key: 'theme', value: theme }),
     refreshAgents: () => void refreshProviders(),
     find: {
@@ -397,6 +428,7 @@ export function App() {
       settings: settingsClient,
     },
   }
+  useChatArrows((offset) => dispatch({ type: 'cycle-chat', offset }, 'menu', ports))
   const portsRef = useRef(ports)
   useEffect(() => {
     portsRef.current = ports
@@ -452,8 +484,8 @@ export function App() {
 
   return (
     <SidebarProvider
-      open={sidebarOpen}
-      onOpenChange={setSidebar}
+      open={sidebarOpen && !browserFullScreen}
+      onOpenChange={toggleSidebarTo}
       className="h-full min-h-0"
     >
       {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (
@@ -492,6 +524,8 @@ export function App() {
           onOpen={(session) => void open(session.id, cardChat(session).id)}
           onNew={starter.newSessionIn}
           onSettings={showSettings}
+          onPalette={() => dispatch({ type: 'palette' }, 'palette', ports)}
+          onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
           onAction={runSessionAction}
           onAddProject={(kind) => void addProject(kind)}
           onProjectAction={runProjectAction}
@@ -588,6 +622,7 @@ export function App() {
       {/* Sized to the sidebar's foot: clear of the embedded browser (a native view over the renderer) while the sidebar is open. */}
       {/* An update that is ready waits until the first-launch screen is gone. */}
       {welcome === 'closed' && <UpdateToast />}
+      {welcome === 'closed' && <StarPrompt />}
       {/* Renshi's own toasts (toasterId RENSHI_TOASTER); an app's go to the Toaster its host mounts. */}
       <Toaster id={RENSHI_TOASTER} theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'} />
       <SetupChecksDialog
@@ -615,11 +650,12 @@ export function App() {
         sessions={sessions}
         project={chipProject}
         projects={orderedProjects}
-        active={openMeta ?? null}
+        active={screen.kind === 'session' ? (openMeta ?? null) : null}
+        focus={paletteFocus}
         artifacts={openArtifacts}
-        onOpenSession={(id) => void open(id)}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
+      <FeedbackHost chatId={screen.kind === 'session' ? (chat?.id ?? null) : null} />
       <AppDialogs
         dialogs={dialogs}
         sessions={sessions}

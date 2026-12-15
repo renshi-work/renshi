@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
-vi.mock('../telemetry', () => ({ track: () => {} }))
+vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
@@ -142,6 +142,12 @@ describe('opening chats', () => {
     const chat = session.createChat({})
     expect(chat.meta.slot).toBe(3)
     expect(meta.activeChat).toBe(chat.id)
+  })
+
+  it('starts in Auto by default: Claude Code runs it, Codex runs it as Auto-accept edits', () => {
+    const { session } = open({ chats: 1 })
+    expect(session.createChat({ provider: 'claude' }).meta.permissionMode).toBe('auto')
+    expect(session.createChat({ provider: 'codex' }).meta.permissionMode).toBe('acceptEdits')
   })
 })
 
@@ -547,6 +553,15 @@ describe('a pull request', () => {
     session.pullRequestSeen('open')
     expect(read).not.toHaveBeenCalled()
     expect(meta.pullRequest).toBeUndefined()
+  })
+})
+
+describe('the branch the Changes tab compares with', () => {
+  it('is kept with the session, which choosing it does not count as work on', () => {
+    const { session, meta } = open()
+    const before = meta.updatedAt
+    session.setTargetBranch('origin/develop')
+    expect(meta).toMatchObject({ targetBranch: 'origin/develop', updatedAt: before })
   })
 })
 

@@ -16,8 +16,10 @@ imports the app or `@renshi/app-sdk`.
   move them to the root `package.json` (the app installs the primitives' packages, one copy of each) and `pnpm install`.
 - `packages/design/src/components/` – shadcn primitives (`@renshi/design/components/<name>`), owned by the CLI. Only edit
   to add/adjust variants; otherwise re-add with `pnpm dlx shadcn@latest add <name> -o` from the root. Local edits a
-  re-add must keep: `Button`'s `quiet` and `sidebar` variants; `TooltipContent` on the menus' surface (popover, border,
-  shadow), no arrow, `sideOffset` 6, a 0.1 s fade (and `Kbd` without the inverted-tooltip classes).
+  re-add must keep: `Button`'s `quiet` and `sidebar` variants; `CommandDialog`'s `onCloseAutoFocus` (the palette's); `TooltipContent` on the menus' surface (popover, border,
+  shadow), no arrow, `sideOffset` 6, a 0.1 s fade (and `Kbd` without the inverted-tooltip classes); Chrome's tooltip
+  timing on `TooltipProvider` (0.5 s delay, 0.3 s skip window, not hoverable) and `Tooltip` closing when the pointer
+  leaves the window or the window blurs, so a tooltip goes as soon as the pointer leaves its control.
 
 ## Theme
 

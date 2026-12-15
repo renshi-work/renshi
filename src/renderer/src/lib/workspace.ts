@@ -1,5 +1,5 @@
 import type { AppCommand } from '../../../shared/core/commands'
-import type { BrowserId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 
 /** DataTransfer type of a workspace pill dragged along the session bar to reorder the pills. */
@@ -28,7 +28,8 @@ export const WORKSPACE_COMMANDS = [
   'print-page',
   'browser-history',
   'focus-address',
-  'bookmark-page'
+  'bookmark-page',
+  'browser-full-screen'
 ] as const satisfies readonly AppCommand['type'][]
 export type WorkspaceCommand = Extract<AppCommand, { type: (typeof WORKSPACE_COMMANDS)[number] }>
 
@@ -41,6 +42,10 @@ export type WorkspaceRequest =
   /** A menu command the workspace runs as it always did (`WORKSPACE_COMMANDS`). */
   | { kind: 'command'; command: WorkspaceCommand }
   | { kind: 'show-tab'; tab: WorkspaceTab }
+  /** The Terminal, shown with a shell (the palette's Open terminal; ⌘J's command toggles it). */
+  | { kind: 'open-terminal' }
+  /** An app's view placed in this session, shown (its `DynamicWorkspaceTab.value`; the palette). */
+  | { kind: 'open-view'; value: string }
   /** Tree ↔ strip in the list tab on screen (Uploads), else in Artifacts, which it shows. */
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
@@ -61,9 +66,14 @@ export type WorkspaceRequest =
   /** History over the page, or bookmark the page, of the browser on screen or the one looked at last (the palette). */
   | { kind: 'browser-history' }
   | { kind: 'bookmark-page' }
+  /** Full screen for the browser on screen, or the one looked at last, shown first (the palette). */
+  | { kind: 'browser-full-screen' }
 
-/** What the chat pane is asked to do: text for the active chat's composer, or a chat command (the menu's, the palette's). */
-export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand }
+/**
+ * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there), another
+ * of the session's chats on screen, or a chat command (the menu's, the palette's).
+ */
+export type ChatPaneRequest = { kind: 'compose'; text: string; append?: true } | { kind: 'show-chat'; chatId: ChatId } | { kind: 'chat'; command: ChatCommand }
 
 /** Something the app asks one session's screen to do (GLOSSARY: Session request), posted on `commands/session-channel`. */
 export type SessionRequest = WorkspaceRequest | ChatPaneRequest

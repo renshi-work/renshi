@@ -13,6 +13,7 @@ import { FieldGroup } from '@renshi/design/components/field'
 import { AppKeyFields, useAppKeys, keyRefusedLine, keyWithArticle, keyHostsLine, appsClient } from '../../../../features/apps/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
 import { isPermission, isTextField, permissionKey, pressesOnEnter } from '@/chat/composer/ask-keys'
+import { askFocusAfter, askFocusTake, type AskFocus } from './ask-focus'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { errorMessage } from '@/lib/errors'
@@ -35,10 +36,13 @@ export function AskCard({
   scope,
   onRespond,
   onAnswer,
-  onLeave
+  onLeave,
+  focusKey = 0
 }: {
   requests: PermissionRequest[]
   takeFocus: boolean
+  /** Bumped to give the card the keyboard (Review from the browser's full screen), once the chat is shown. */
+  focusKey?: number
   /** The chat is the one shown: only then do keys outside the card answer. */
   active: boolean
   /** The chat's pane: keys pressed in it (or with nothing focused) answer a permission. */
@@ -57,6 +61,16 @@ export function AskCard({
     // `takeFocus` is read when a request arrives, not followed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.id])
+  // A changed `focusKey` gives the card the keyboard once its chat is the one shown (`askFocusAfter`: the value it
+  // mounted with does not, and another chat's Review drops a waiting one).
+  const asked = useRef<AskFocus>({ key: focusKey, pending: false })
+  useEffect(() => {
+    const taken = askFocusTake(askFocusAfter(asked.current, focusKey), { active, request: !!request })
+    asked.current = taken.state
+    if (!taken.focus) return
+    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[data-ask-default], [data-ask-fields] input')?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [focusKey, active, request])
   // A permission's keys from outside the card: the transcript, a tool row, nothing focused. Not from a text field (the
   // message box decides itself), not while a dialog or menu is open, and Enter never instead of a focused button.
   const overlay = useOverlayOpen()

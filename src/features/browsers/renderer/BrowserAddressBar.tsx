@@ -4,7 +4,6 @@ import type { Bookmark, HistoryPage } from '../shared'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { shortUrl } from '@/lib/artifacts'
 import { displayUrl, suggest, type Suggestion } from './browser-suggestions'
@@ -164,14 +163,9 @@ export function BrowserAddressBar({
         className
       )}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className={cn('absolute left-2 flex items-center text-muted-foreground', info.tone)} aria-label={loading ? 'Loading' : info.label}>
-            {loading ? <Spinner className="size-3.5" /> : <Icon className="size-3.5" />}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top">{loading ? 'Loading…' : info.label}</TooltipContent>
-      </Tooltip>
+      <span className={cn('absolute left-2 flex items-center text-muted-foreground', info.tone)} aria-label={loading ? 'Loading' : info.label}>
+        {loading ? <Spinner className="size-3.5" /> : <Icon className="size-3.5" />}
+      </span>
       <input
         ref={(el) => {
           field.current = el

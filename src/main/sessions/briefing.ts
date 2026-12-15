@@ -5,6 +5,7 @@ import { app } from 'electron'
 import { basename, join, resolve } from 'node:path'
 import { otherChats } from '../../shared/chats'
 import { findEnvironment } from '../../shared/core/environments'
+import { isCommitId, refLabel } from '../../shared/core/git-refs'
 import { checkSignInAddress } from '../../shared/core/http-sign-in'
 import { sessionArtifactsDir, sessionContextDir, sessionFilesDir } from '../../shared/core/session-files'
 import { contextSkills as projectContextSkills, skillsBriefing } from '../../features/skills/main'
@@ -61,7 +62,7 @@ function environmentSection(meta: SessionMeta, tools: ProfileTools): string {
   if (!meta.environment) return meta.startUrl ? `\n# Target\n${start}\n` : ''
   const name = environment?.name ?? meta.environment.name
   const lines = [`This session runs against the "${name}" environment of the application.`]
-  if (meta.worktree) lines.push(`The worktree was branched from ${meta.worktree.base}, the branch of this environment.`)
+  if (meta.worktree) lines.push(`The worktree was branched from ${refLabel(meta.worktree.base)}${isCommitId(meta.worktree.base) ? '' : ', the branch of this environment'}.`)
   else if (environment?.branch) lines.push(`Its code is on the "${environment.branch}" branch.`)
   if (meta.startUrl) lines.push(start)
   return `\n# Environment\n${lines.join(' ')}\n`
@@ -165,8 +166,8 @@ function workspaceSection(meta: SessionMeta, others: ChatMeta[], folder: FolderF
     const live = folder.branch ?? meta.worktree.branch
     const branch =
       live === meta.worktree.branch
-        ? `on branch "${live}" created from ${meta.worktree.base}`
-        : `on branch "${live}" (the session started on "${meta.worktree.branch}", created from ${meta.worktree.base})`
+        ? `on branch "${live}" created from ${refLabel(meta.worktree.base)}`
+        : `on branch "${live}" (the session started on "${meta.worktree.branch}", created from ${refLabel(meta.worktree.base)})`
     return `\n# Workspace\nThis session has its own git worktree at ${meta.cwd}, ${branch}. The user's main checkout is ${meta.project}: read it if useful, but do not change files there. ${rule}\n`
   }
   const notMine = "- Changes you did not make are the user's or another agent's, including ones that were there before you started. Do not revert or reformat them."
@@ -257,7 +258,7 @@ The user can capture things in the browser and attach them to a message. They ar
 - "Browser recording": the steps they took, console errors and failed requests captured meanwhile, a screenshot after each step, and a video. Look at the step screenshots before acting so you understand what the user saw; replay the steps with the browser tools when you need to reproduce or investigate.
 ${DOWNLOADED_FILE_BRIEFING}
 - "Comment on a page element": feedback the user wrote about one element they pointed at, with the page URL, viewport size, a CSS selector and Playwright locator for the element, the components that render it when the app exposes them, its HTML, and a screenshot with the element outlined. Look at the screenshot first. To act on it in the browser, open the same URL at the same viewport and use the locator. To find the code, start from the component names and source location, then search the source for the element's text or attributes.
-- When filing a ticket from an artifact, write the reproduction steps (or the location of the element and what should change), quote the captured errors, and upload the video or screenshot if the tracker's tools accept files (for Linear, its file upload tools). If the expected behaviour is unclear, ask the user before creating the ticket.
+- When filing a ticket from an artifact, write the reproduction steps (or the location of the element and what should change), quote the captured errors, and upload the video or screenshot with the tracker's tools when they accept files (for Linear, its file upload tools), else attach it in the tracker's page through the browser. If the expected behaviour is unclear, ask the user before creating the ticket.
 - The .renshi folder ignores itself in git. Do not commit it.
 `
 }

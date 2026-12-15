@@ -100,10 +100,23 @@ export interface Waiting {
 
 /** The other open chats blocked on the user: questions and keys in every mode, approvals except in Full access. */
 export function waitingElsewhere(meta: SessionMeta, chats: SessionData['chats']): Waiting[] {
-  return otherChats(meta, activeChat(meta).id).flatMap((c) => {
-    const request = chats[c.id]?.permissions.find((p) => p.questions || p.appKey || c.permissionMode !== 'bypass')
-    return request ? [{ chat: c, request }] : []
-  })
+  return otherChats(meta, activeChat(meta).id).flatMap((c) => waitingOn(c, chats))
+}
+
+function waitingOn(c: ChatMeta, chats: SessionData['chats']): Waiting[] {
+  const request = chats[c.id]?.permissions.find((p) => p.questions || p.appKey || c.permissionMode !== 'bypass')
+  return request ? [{ chat: c, request }] : []
+}
+
+/** Every open chat blocked on the user, the active one first (`waitingElsewhere`'s rule): the browser's full screen hides them all. */
+export function waitingChats(meta: SessionMeta, chats: SessionData['chats']): Waiting[] {
+  const active = activeChat(meta)
+  return [active, ...otherChats(meta, active.id)].flatMap((c) => waitingOn(c, chats))
+}
+
+/** `waitingChats` as a primitive, for `useStore`. */
+export function waitingChatsKey(s: SessionsState): string {
+  return s.open ? waitingChats(s.open.meta, s.open.chats).map((w) => `${w.chat.id}:${w.request.id}`).join('|') : ''
 }
 
 /** `waitingElsewhere` as a primitive (`chatId:requestId` joined), for `useStore`: the list itself is derived from it. */
@@ -122,3 +135,22 @@ export function permissionsKey(s: SessionsState): string {
     .map(([id, chat]) => `${id}:${chat!.permissions.map((p) => p.id).join(',')}`)
     .join('|')
 }
+
+/**
+ * Every loaded chat's attached ids in the session on screen, as one key (a line per chat: its id, a tab, the ids in
+ * order): a string, so a hook re-renders only when an attachment comes or goes. Empty with no session open.
+ */
+export function attachedKey(s: SessionsState): string {
+  return Object.entries(s.open?.chats ?? {})
+    .map(([id, c]) => `${id}\t${c.attached.join(' ')}`)
+    .join('\n')
+}
+
+/** The chats and their attached ids, from `attachedKey`. */
+export const parseAttachedKey = (key: string): { id: ChatId; attached: string[] }[] =>
+  key
+    ? key.split('\n').map((line) => {
+        const [id, ids] = line.split('\t')
+        return { id: id as ChatId, attached: ids ? ids.split(' ') : [] }
+      })
+    : []

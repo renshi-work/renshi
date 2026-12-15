@@ -294,6 +294,14 @@
   }
 }
 
+/* A commented passage: in the document, and in the card of a sent message's comments (ArtifactRefComments). */
+@utility comment-highlight {
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--warning) 22%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--warning) 60%, transparent);
+  box-decoration-break: clone;
+}
+
 /*
  * Artifact documents (ArtifactDocument, the same editor as the notepad): the commented passages,
  * as ProseMirror inline decorations set from lib/artifact-editor.ts, never marks, so nothing of
@@ -301,9 +309,7 @@
  */
 @utility artifact-prose {
   & .renshi-comment {
-    border-radius: 2px;
-    background: color-mix(in oklch, var(--warning) 22%, transparent);
-    box-shadow: 0 1px 0 color-mix(in oklch, var(--warning) 60%, transparent);
+    @apply comment-highlight;
     cursor: pointer;
   }
   & .renshi-comment-draft,

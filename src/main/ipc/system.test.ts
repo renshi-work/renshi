@@ -16,6 +16,7 @@ function handlersWith(patch: Partial<SystemHandlersDeps> = {}) {
     setFindAvailable: vi.fn(),
     track: vi.fn(),
     telemetry: () => ({ crashReports: true, usageData: true }),
+    logError: vi.fn(),
     ...patch
   }
   return { handlers: systemHandlers(deps), deps, page }
@@ -26,6 +27,14 @@ describe('systemHandlers', () => {
     const scope = { crashReports: true, usageData: false }
     const { handlers } = handlersWith({ telemetry: () => scope })
     await expect(handlers.telemetry()).resolves.toEqual(scope)
+  })
+
+  it("keeps the window's errors in the app log, nothing empty", () => {
+    const { handlers, deps } = handlersWith()
+    handlers.logError('TypeError: x is undefined')
+    handlers.logError('')
+    expect(deps.logError).toHaveBeenCalledTimes(1)
+    expect(deps.logError).toHaveBeenCalledWith('TypeError: x is undefined')
   })
 
   it('opens only web links', async () => {

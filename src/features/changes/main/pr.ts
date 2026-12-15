@@ -1,4 +1,5 @@
 import { runTool } from '../../../main/platform/git'
+import { isCommitId } from '../../../shared/core/git-refs'
 import type { CiCheck, MergeMethod, PullRequest, PullRequestInfo } from '../shared'
 import { push } from './git'
 import { errorMessage } from '../../../shared/core/errors'
@@ -89,7 +90,8 @@ export async function pullRequest(cwd: string): Promise<PullRequestInfo> {
 export async function createPullRequest(cwd: string, opts: { base?: string; draft?: boolean }): Promise<string> {
   await push(cwd)
   const args = ['pr', 'create', '--fill']
-  if (opts.base) args.push('--base', opts.base.replace(/^origin\//, ''))
+  // A copy made from a commit, not a branch: gh takes the repository's default branch.
+  if (opts.base && opts.base !== 'HEAD' && !isCommitId(opts.base)) args.push('--base', opts.base.replace(/^origin\//, ''))
   if (opts.draft) args.push('--draft')
   return (await gh(cwd, args, 60_000)).trim()
 }

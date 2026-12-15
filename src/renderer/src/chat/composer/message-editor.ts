@@ -314,7 +314,7 @@ export function jsonPillIds(doc: JSONContent | undefined): string[] {
   return (doc.content ?? []).flatMap(jsonPillIds)
 }
 
-/** The message for `chats:send`: lines joined by "\n", each pill where it is, adjacent text merged. */
+/** The message for `chats:send`: lines joined by "\n", each pill where it is, adjacent text merged, no blank lines at its ends. */
 export function docToParts(doc: JSONContent): MessagePart[] {
   const parts: MessagePart[] = []
   const push = (part: MessagePart) => {
@@ -329,7 +329,34 @@ export function docToParts(doc: JSONContent): MessagePart[] {
       else if (node.type === ATTACHMENT_NODE && node.attrs?.id) push({ artifactId: node.attrs.id as string })
     }
   })
-  return parts.filter((p) => !('text' in p) || p.text)
+  return trimMessageParts(parts.filter((p) => !('text' in p) || p.text))
+}
+
+/**
+ * A message without the blank lines at its start and end (the composer's empty last paragraph): whitespace-only text
+ * at either end goes, the last text loses its trailing whitespace, the first its leading blank lines (not its
+ * indentation). Blank lines inside stay. Also run on messages already saved, when a sent message is drawn.
+ */
+export function trimMessageParts(parts: MessagePart[]): MessagePart[] {
+  const out = [...parts]
+  const blank = (p: MessagePart | undefined) => !!p && 'text' in p && !p.text.trim()
+  while (blank(out[0])) out.shift()
+  while (blank(out.at(-1))) out.pop()
+  const first = out[0]
+  if (first && 'text' in first) out[0] = { text: first.text.replace(/^\s*\n/, '') }
+  const last = out.at(-1)
+  if (last && 'text' in last) out[out.length - 1] = { text: last.text.trimEnd() }
+  return out
+}
+
+/**
+ * What a sent message's bubble holds: its parts, or when it has no words, only the pills not drawn as a card
+ * (`carded`: the attachments that have one). Empty: the cards are the message, no bubble.
+ */
+export function bubbleParts(saved: MessagePart[], carded: ReadonlySet<string>): MessagePart[] {
+  const parts = trimMessageParts(saved)
+  if (parts.some((p) => 'text' in p && p.text.trim())) return parts
+  return trimMessageParts(parts.filter((p) => !('artifactId' in p && carded.has(p.artifactId))))
 }
 
 /** A message back as a draft (a queued message being edited): its words in lines, each attachment as a pill titled by `title`. */

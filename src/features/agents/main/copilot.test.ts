@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 vi.mock('@microsoft/copilot-sdk', () => ({ CopilotClient: class {}, RuntimeConnection: {} }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { approvedWithoutAsking, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { approvedWithoutAsking, copilotBackground, copilotTurnFailure, writtenPaths } = await import('./copilot')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -164,5 +164,38 @@ describe('copilotTurnFailure', () => {
     expect(copilotTurnFailure(new Error('pipe closed'), false)).toEqual({ error: 'pipe closed', reset: true })
     expect(copilotTurnFailure(new Error('Request timed out'), false)).toEqual({ error: 'Request timed out', reset: true })
     expect(copilotTurnFailure('exited', false)).toEqual({ error: 'exited', reset: true })
+  })
+})
+
+describe('copilotBackground', () => {
+  type Task = Parameters<typeof copilotBackground>[0][number]
+  const at = '2026-12-10T10:00:00.000Z'
+  const agent = (id: string, status: string, extra: object = {}) =>
+    ({ type: 'agent', id, toolCallId: `call-${id}`, description: `task ${id}`, status, startedAt: at, executionMode: 'background', ...extra }) as unknown as Task
+  const shell = (id: string, status: string) =>
+    ({ type: 'shell', id, description: '', command: 'pnpm dev', status, startedAt: at, executionMode: 'background' }) as unknown as Task
+
+  it('lists a background agent while it runs', () => {
+    expect(copilotBackground([agent('a', 'running', { displayName: 'Explore' })])).toEqual([
+      { id: 'a', kind: 'agent', description: 'Explore', startedAt: Date.parse(at), toolUseId: 'call-a' }
+    ])
+  })
+
+  it('drops an agent that has finished its work, idle or ended', () => {
+    expect(copilotBackground(['idle', 'completed', 'failed', 'cancelled'].map((s, i) => agent(String(i), s)))).toEqual([])
+  })
+
+  it('keeps an idle shell: a live process waiting for input', () => {
+    expect(copilotBackground([shell('s', 'idle'), shell('t', 'completed')])).toEqual([
+      { id: 's', kind: 'shell', description: 'pnpm dev', startedAt: Date.parse(at) }
+    ])
+  })
+
+  it('leaves out a sync task', () => {
+    expect(copilotBackground([agent('a', 'running', { executionMode: 'sync' })])).toEqual([])
+  })
+
+  it('falls back to now without a start time', () => {
+    expect(copilotBackground([agent('a', 'running', { startedAt: '' })], 42)[0].startedAt).toBe(42)
   })
 })
