@@ -124,6 +124,16 @@ export const STARTER_PROFILES: AgentProfile[] = [
 /** Starter agents that existed before `Settings.starterProfiles` recorded which ones a settings file was offered. */
 export const FIRST_STARTER_IDS = [QA_PROFILE_ID, GENERAL_PROFILE_ID]
 
+/**
+ * What older versions (0.6 and before) read from a stored profile: `tools`, its switches. This version never reads it,
+ * but writes it on every saved profile and chat profile copy (`withLegacyTools`), all on (all off for "No profile"), so
+ * going back to an older version keeps every tool on, and its chats do not fail reading `profile.tools.browser`.
+ */
+export function withLegacyTools<P extends Pick<AgentProfile, 'id'>>(profile: P): P {
+  const on = hasAppTools(profile)
+  return { ...profile, tools: { browser: on, results: on, artifacts: on } }
+}
+
 /** `ChatMeta.profile` / `Settings.defaultProfile` of a chat without an agent (defined in ./no-profile.ts, a leaf). */
 export { NO_PROFILE_ID, hasAppTools, isNoProfile } from './core/no-profile'
 
@@ -196,7 +206,8 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 
 /**
  * Profiles saved by an older or hand-edited settings file: every field present and of its type. The `tools` switches
- * profiles once had are dropped: every profile now has all of the app's tools.
+ * profiles once had are ignored (every profile has all of the app's tools) and written back all on for older versions
+ * (`withLegacyTools`).
  */
 export function normalizeProfiles(profiles: unknown): AgentProfile[] {
   if (!Array.isArray(profiles)) return []
@@ -212,14 +223,14 @@ export function normalizeProfiles(profiles: unknown): AgentProfile[] {
         })
       : undefined
     return [
-      {
+      withLegacyTools({
         id: p.id,
         name: text(p.name) ?? 'Untitled profile',
         description: text(p.description),
         instructions: typeof p.instructions === 'string' ? p.instructions : '',
         placeholder: text(p.placeholder),
         quickPrompts
-      }
+      })
     ]
   })
 }

@@ -1,6 +1,6 @@
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, LEGACY_LOADOUT } from '../features/agents/shared'
 import type { Settings } from './app-settings'
-import { QA_PROFILE_ID, STARTER_PROFILES } from './profiles'
+import { QA_PROFILE_ID, STARTER_PROFILES, withLegacyTools } from './profiles'
 
 export const DEFAULT_SETTINGS: Settings = {
   sendWith: 'enter',
@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   env: [],
   skills: [],
   disabledSkills: [],
-  profiles: structuredClone(STARTER_PROFILES),
+  profiles: structuredClone(STARTER_PROFILES).map(withLegacyTools),
   starterProfiles: STARTER_PROFILES.map((p) => p.id),
   defaultProfile: QA_PROFILE_ID,
   projects: {},

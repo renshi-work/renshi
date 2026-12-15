@@ -65,7 +65,7 @@ prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that
 ## Agent profiles
 
 A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`:
-`instructions`, `tools` = `browser` / `results` / `artifacts`, placeholder, quick prompts). Rules in
+`instructions`, placeholder, quick prompts). Rules in
 `src/shared/profiles.ts`, settings actions in `src/main/settings/profiles.ts`.
 
 - None is built in: every profile lives in `Settings.profiles`, editable and deletable. A new install starts with
@@ -83,12 +83,11 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
 - A chat keeps the profile it started with: `Chat.freezeProfile` copies it into `ChatMeta.profileSnapshot` at the first
   message, and `chatProfile` returns that copy, else `ChatMeta.profile` as Settings define it (unset = QA). Editing or deleting a profile reaches only unstarted chats; `chats.configure { profile }` is
   refused once started.
-- A profile never restricts the app's tools (DUC-1550): every chat with one gets all of the app's servers
-  (`chatMcpServers` in `src/shared/core/app-servers.ts`, `hasAppTools`), "No profile" none; a `tools` field left in an
-  older settings file or a started chat's snapshot is ignored. Which tools each server registers:
-  `src/main/tools/CLAUDE.md`. Only a chat with a profile can drive a browser; an unstarted chat switched to "No
-  profile" lets go of its browsers (`Chat.syncProfile`). "Draft test cases" and Export report: any chat with a profile.
-- `profiles` and `defaultProfile` are user-only for the agent: they decide its own instructions and tools. Settings → Profiles saves
+- A profile never restricts the app's tools: every chat with one gets all of the app's servers (`chatMcpServers`,
+  `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
+  older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
+  before its first message lets go of its browsers (`Chat.syncProfile`).
+- `profiles` and `defaultProfile` are user-only for the agent: they decide its instructions, and whether it has the app's tools. Settings → Profiles saves
   explicitly, like Skills. Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
 
 Skills (the library, built-in ones, the `renshi` plugin, the skill tools): `src/features/skills/CLAUDE.md`.

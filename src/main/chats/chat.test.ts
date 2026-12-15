@@ -26,7 +26,7 @@ vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 vi.mock('../../features/notifications/main', () => ({}))
 vi.mock('../projects/projects', () => ({ getProject: () => ({ path: '/work/shop', name: 'shop', addedAt: 0, git: true }) }))
 
-const { Chat } = await import('./chat')
+const { Chat, freezeChatProfile } = await import('./chat')
 
 /** Lets the chat's promises run (a queued message goes out from a turn's end without being awaited). */
 const flush = async () => {
@@ -51,6 +51,18 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('the frozen profile', () => {
+  it('keeps the `tools` older versions read: all on with a profile, all off with "No profile"', () => {
+    const meta = (profile: string) => ({ id: 's1-c1', profile }) as unknown as Parameters<typeof freezeChatProfile>[0]
+    const general = meta('builtin:general')
+    expect(freezeChatProfile(general)).toBe(true)
+    expect(general.profileSnapshot).toMatchObject({ id: 'builtin:general', tools: { browser: true, results: true, artifacts: true } })
+    const none = meta('none')
+    freezeChatProfile(none)
+    expect(none.profileSnapshot).toMatchObject({ id: 'none', tools: { browser: false, results: false, artifacts: false } })
+  })
 })
 
 describe('the queue', () => {

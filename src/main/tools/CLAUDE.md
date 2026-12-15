@@ -1,7 +1,7 @@
 # Tools (the agent's MCP servers)
 
 `mcp.ts` is the `ToolServer`: the HTTP transport at `/mcp/<token>/<session>/<chat>/<server>`, the chat's own token (an
-HMAC of session and chat under a per-run secret: no agent process reaches another chat's tools), the 403 for a server the chat's profile lacks, and the gating table that registers each server's tools. `context.ts` is the
+HMAC of session and chat under a per-run secret: no agent process reaches another chat's tools), the 403 for a chat with "No profile", and the gating table that registers each server's tools. `context.ts` is the
 per-request `ChatToolContext`; `registrar.ts` (`toolRegistrar`, `text`, `ToolResult`) is how every tool, a feature's
 included, turns its errors into text for the agent. `settings-server/` holds the `settings` server's own tools. A
 feature registers its tools through `register<X>Tools(server, ctx)` on a narrowed context, which the gating table

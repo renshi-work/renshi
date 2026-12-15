@@ -7,7 +7,7 @@ import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } fr
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
-import { chatProfile, hasAppTools, isNoProfile, profileTelemetry } from '../../shared/profiles'
+import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
@@ -45,7 +45,8 @@ export function freezeChatProfile(meta: ChatMeta): boolean {
   if (meta.profileSnapshot) return false
   const profile = chatProfile(getSettings(), meta)
   meta.profile = profile.id
-  meta.profileSnapshot = structuredClone(profile)
+  // With the `tools` older versions read (`withLegacyTools`).
+  meta.profileSnapshot = structuredClone(withLegacyTools(profile))
   return true
 }
 
@@ -1072,7 +1073,7 @@ export class Chat implements RunnerHost {
   }
 
   /**
-   * Another profile, before the first message (no agent has read a briefing yet). Without a browser in the new one,
+   * Another profile, before the first message (no agent has read a briefing yet). Switched to "No profile" (no browser),
    * the browser goes.
    */
   private setProfile(profile: string) {

@@ -16,7 +16,7 @@ export interface ChatBrowsersHost {
   readonly chatId: ChatId
   /** Its badge number ("chat 2"). */
   slot(): number
-  /** Its profile gives its agent the browser tools. */
+  /** Its agent has the browser tools: it has a profile (not "No profile"). */
   hasBrowser(): boolean
   /** Its agent is working (a turn is running). */
   running(): boolean

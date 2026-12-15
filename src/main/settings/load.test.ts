@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
-import { STARTER_PROFILES } from '../../shared/profiles'
+import { STARTER_PROFILES, withLegacyTools } from '../../shared/profiles'
 import { settingsFromFile } from './load'
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf8')) as Record<string, unknown>
@@ -133,7 +133,7 @@ describe('settingsFromFile', () => {
 
   describe('profiles', () => {
     it('starts a file without profiles with the starter profiles', () => {
-      expect(settingsFromFile({ theme: 'dark' }).profiles).toEqual(STARTER_PROFILES)
+      expect(settingsFromFile({ theme: 'dark' }).profiles).toEqual(STARTER_PROFILES.map(withLegacyTools))
     })
 
     it('keeps a deleted starter profile deleted', () => {
@@ -148,7 +148,7 @@ describe('settingsFromFile', () => {
       expect(ids).toEqual(['own-1', ...starterIds.filter((id) => !['builtin:qa', 'builtin:general'].includes(id))])
     })
 
-    it('loads profiles saved with the old tool switches, dropping them, and rewrites General’s old description', () => {
+    it('loads profiles saved with the old tool switches, turns them all on, and rewrites General’s old description', () => {
       const general = {
         id: 'builtin:general',
         name: 'General',
@@ -158,13 +158,23 @@ describe('settingsFromFile', () => {
       }
       const own = { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '', tools: { browser: false, results: false, artifacts: false } }
       const profiles = settingsFromFile({ starterProfiles: starterIds, profiles: [general, own] }).profiles
+      // Older versions still read `tools`: written back all on, never read by this one.
+      const on = { browser: true, results: true, artifacts: true }
       expect(profiles).toEqual([
-        { id: 'builtin:general', name: 'General', description: 'A coding assistant for the project.', instructions: 'Help.' },
-        { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '' }
+        { id: 'builtin:general', name: 'General', description: 'A coding assistant for the project.', instructions: 'Help.', tools: on },
+        { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '', tools: on }
       ])
-      expect(profiles.some((p) => 'tools' in p)).toBe(false)
       // Loading it again changes nothing.
       expect(settingsFromFile(JSON.parse(JSON.stringify({ starterProfiles: starterIds, profiles })) as Record<string, unknown>).profiles).toEqual(profiles)
+    })
+
+    it('writes every profile with all the tools older versions read, starters and new ones included', () => {
+      const on = { browser: true, results: true, artifacts: true }
+      for (const file of [{}, { starterProfiles: ['builtin:qa'], profiles: [] }, { defaultProfile: 'builtin:qa' }]) {
+        const { profiles } = settingsFromFile(file)
+        expect(profiles.length).toBeGreaterThan(0)
+        for (const p of profiles) expect((p as unknown as { tools: unknown }).tools).toEqual(on)
+      }
     })
 
     it('falls back to the default profile when none is saved', () => {

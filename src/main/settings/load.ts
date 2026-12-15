@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { projectEnvironments } from '../../shared/core/environments'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
 import { freeVariableName } from '../../shared/core/http-sign-in'
-import { FIRST_STARTER_IDS, GENERAL_PROFILE_ID, STARTER_PROFILES, normalizeProfiles } from '../../shared/profiles'
+import { FIRST_STARTER_IDS, GENERAL_PROFILE_ID, STARTER_PROFILES, normalizeProfiles, withLegacyTools } from '../../shared/profiles'
 import type { AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
@@ -49,6 +49,11 @@ const GENERAL_DESCRIPTION = STARTER_PROFILES.find((p) => p.id === GENERAL_PROFIL
  * A starter profile added since the file was saved (not in `starterProfiles`) is added once, after the user's own.
  */
 function storedProfiles(stored: Partial<Settings>) {
+  // Each with the `tools` older versions still read (all on).
+  return profilesFromFile(stored).map(withLegacyTools)
+}
+
+function profilesFromFile(stored: Partial<Settings>) {
   if (!Array.isArray(stored.profiles)) return structuredClone(STARTER_PROFILES)
   // Instructions written before the rename may name the app's variables or skills by the old name.
   const profiles = normalizeProfiles(stored.profiles).map((p) => ({

@@ -20,8 +20,8 @@ import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { cn } from '@/lib/utils'
 
 /**
- * Agent profiles: what a chat's agent is for (its instructions) and which of the app's tools it
- * gets. Every one is the user's to edit or delete (a new install starts with QA and General), and
+ * Agent profiles: what a chat's agent is for (its instructions; every profile gets all of the app's
+ * tools). Every one is the user's to edit or delete (a new install starts with QA and General), and
  * a chat can also run with no agent at all. The editor takes the page over for one profile. The
  * list is the search anchor (`profiles`).
  */
