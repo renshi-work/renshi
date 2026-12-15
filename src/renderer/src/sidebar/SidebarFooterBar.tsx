@@ -1,4 +1,4 @@
-import { SettingsIcon } from 'lucide-react'
+import { MessageSquareIcon, SettingsIcon } from 'lucide-react'
 import type { ProviderStatus } from '../../../features/agents/shared'
 import { agentList, providerUsable } from '../../../features/agents/shared'
 import { UpdateButton } from '../../../features/updates/renderer'
@@ -8,11 +8,20 @@ import { ICON_BUTTON } from '@/sidebar/SidebarViewsRow'
 import type { SettingsPageId } from '@/settings/page-ids'
 
 /**
- * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear, alone
- * on the left, and on the right the update button once an update is ready. Nothing else lives down here: Notifications
- * and the views are in `SidebarViewsRow`, at the top.
+ * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear and
+ * Send feedback as a speech bubble (only in a build that can send it) on the left, and on the right the update button
+ * once an update is ready. Nothing else lives down here: Notifications and the views are in `SidebarViewsRow`, at
+ * the top.
  */
-export function SidebarFooterBar({ providers, onSettings }: { providers: ProviderStatus[]; onSettings: (page?: SettingsPageId) => void }) {
+export function SidebarFooterBar({
+  providers,
+  onSettings,
+  onFeedback
+}: {
+  providers: ProviderStatus[]
+  onSettings: (page?: SettingsPageId) => void
+  onFeedback?: () => void
+}) {
   const noAgent = providers.length > 0 && !providers.some((p) => providerUsable(providers, p.id))
   return (
     <div className="flex flex-col gap-1.5">
@@ -31,6 +40,11 @@ export function SidebarFooterBar({ providers, onSettings }: { providers: Provide
         <Button variant="sidebar" size="icon-sm" title="Settings" aria-label="Settings" className={ICON_BUTTON} onClick={() => onSettings()}>
           <SettingsIcon />
         </Button>
+        {onFeedback && (
+          <Button variant="sidebar" size="icon-sm" title="Send feedback" aria-label="Send feedback" className={ICON_BUTTON} onClick={onFeedback}>
+            <MessageSquareIcon />
+          </Button>
+        )}
         <UpdateButton className="ml-auto" />
       </div>
     </div>

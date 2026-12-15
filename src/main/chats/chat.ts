@@ -20,7 +20,7 @@ import { ChatBrowsers } from '../../features/browsers/main'
 import { agentEnv, getSettings, sessionVariableList, sessionVariables } from '../settings'
 import type { ChatConnectors, ChatHost, StoredChat } from './host'
 import { skillTelemetry } from '../../shared/telemetry'
-import { track } from '../telemetry'
+import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
 import { errorMessage } from '../../shared/core/errors'
 
@@ -352,7 +352,7 @@ export class Chat implements RunnerHost {
     return chatBriefing(this.session, this.meta, this.folderFacts(), this.connectors().servers)
   }
 
-  /** The project folder now, for the briefing of a session working there: its branch and who else works there. */
+  /** The session's folder now, for the briefing: its branch and, in the project folder, who else works there. */
   folderFacts(): FolderFacts {
     return this.host.session.folder()
   }
@@ -641,6 +641,7 @@ export class Chat implements RunnerHost {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
+        appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
         this.notice('error', runnerError)
         this.host.session.activity('stopped')
         this.setStatus('error')
@@ -659,7 +660,10 @@ export class Chat implements RunnerHost {
       }
     }
     this.stopRequested = false
-    if (error) this.notice('error', error)
+    if (error) {
+      appLog.error('agent', `${this.meta.provider}: ${error}`)
+      this.notice('error', error)
+    }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
     this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
     const sendNow = this.sendNowPending
@@ -889,20 +893,19 @@ export class Chat implements RunnerHost {
     return outgoing.variablesSetNote(before, now)
   }
 
-  /** The project folder as the agent last heard of it (briefing or note), in memory. */
+  /** The folder as the agent last heard of it (briefing or note), in memory. */
   private folderSeen?: FolderFacts
 
   /**
-   * The project folder's Catch-up note (`outgoing.folderNote`), and the facts the next one compares against. The
+   * The folder's Catch-up note (`outgoing.folderNote`), and the facts the next one compares against. The
    * briefing only says how things were when the agent started, and these changes never restart it. `fresh`: a new
    * process, briefed just now.
    */
   private folderNote(fresh: boolean): string {
-    if (this.session.worktree) return ''
     const now = this.folderFacts()
     const before = fresh ? undefined : this.folderSeen
     this.folderSeen = now
-    return outgoing.folderNote(before, now)
+    return outgoing.folderNote(before, now, this.session.worktree ? 'worktree' : 'folder')
   }
 
   /**

@@ -60,9 +60,10 @@ status under the message box (`BranchStatus`), and the git polling both read.
 - `main/git.ts` (status, diff, commit, push; `parseStatus` / `parseNumstat` pure) and `main/pr.ts` (`parsePullRequest`,
   `pullRequestFailure`, `pullRequestStateOf` pure; `pullRequestState`: `--json state` alone, the session's turn-end read), both on core's `runTool` (`main/platform/git.ts`, which stays core: worktrees use it).
   `main/ops.ts`: `ChangesGit`, the operations the handlers run (`nodeGit` in the app).
-- `main/changesHandlers({ folder, setTargetBranch, git, pullRequestSeen, pullRequestMerged })`: registered by `main/index.ts`; `folder`
+- `main/changesHandlers({ folder, setTargetBranch, git, pullRequestSeen, branchSeen, pullRequestMerged })`: registered by `main/index.ts`; `folder`
   gives a session's `cwd`, base and target branch (`setTargetBranch` keeps it: `Session.setTargetBranch`); each pull request read and merge is told to the session
-  (`Session.pullRequestSeen`, which settles it as a pull request it saw open closes). No session slice.
+  (`Session.pullRequestSeen`, which settles it as a pull request it saw open closes), each status's branch too
+  (`Session.syncCheckedOut`: a checkout from the Terminal reaches the sidebar). No session slice.
 - `renderer/`: `changesTab` (`ChangesTabContext`: `status`, `onGitChanged`, `commitFocus`), `showLatestChanges`, `BranchStatus`,
   `useBranchWork`, `useWorkspaceStatus`, `sessionBranch`, `STATUS_LETTER` / `STATUS_TONE` (also the Files tab's),
   `changesClient`; `lib.ts` holds the pure helpers (`branchState`, `parseDiff`, `commitPaths`, prompts).

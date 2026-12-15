@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CheckIcon, CopyIcon, GitBranchIcon, PencilIcon, RotateCcwIcon, type LucideIcon } from 'lucide-react'
+import { BugIcon, CheckIcon, CopyIcon, GitBranchIcon, PencilIcon, RotateCcwIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@renshi/design/components/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
@@ -15,7 +15,7 @@ export function copyText(text: string, html?: string): void {
 }
 
 /** What an action does to a message (`copy` swaps its icon for a tick for a moment). */
-export type MessageActionKind = 'copy' | 'edit' | 'branch' | 'retry'
+export type MessageActionKind = 'copy' | 'edit' | 'branch' | 'retry' | 'report'
 
 export interface MessageAction {
   kind: MessageActionKind
@@ -26,7 +26,7 @@ export interface MessageAction {
   menuOnly?: boolean
 }
 
-const ICONS: Record<MessageActionKind, LucideIcon> = { copy: CopyIcon, edit: PencilIcon, branch: GitBranchIcon, retry: RotateCcwIcon }
+const ICONS: Record<MessageActionKind, LucideIcon> = { copy: CopyIcon, edit: PencilIcon, branch: GitBranchIcon, retry: RotateCcwIcon, report: BugIcon }
 
 /**
  * The quiet row of icons under a message: shown while the

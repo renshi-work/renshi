@@ -29,6 +29,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 - The app runs at 1440×900 with fake agent CLIs (`fake-agent.cjs`, first on the PATH and set as Settings → executables):
   Claude Code and Codex answer any message with one canned reply, Copilot and DeepSeek fail it. Nothing reaches a real
   agent.
+- To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
+  "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.

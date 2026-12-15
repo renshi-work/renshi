@@ -1,4 +1,4 @@
-import { extname, relative, sep } from 'node:path'
+import { extname, relative, resolve, sep } from 'node:path'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { createConnection } from '@playwright/mcp'
 import { containedPath } from '../../../main/platform'
@@ -50,6 +50,9 @@ export const REVIEWED_OFF: Readonly<Record<string, string>> = {
   browser_run_code_unsafe: 'runs code in Renshi itself'
 }
 
+/** Renshi's own tool on the same server, which pastes files into a page (`paste-files.ts`): not Playwright's. */
+export const PASTE_FILES = 'browser_paste_files'
+
 /** The agent's list: only the reviewed tools. */
 export function reviewedTools(tools: Tool[]): Tool[] {
   return tools.filter((tool) => BROWSER_TOOLS.has(tool.name))
@@ -57,14 +60,14 @@ export function reviewedTools(tools: Tool[]): Tool[] {
 
 /** The answer to a call of a tool that is not reviewed, or null when the call may go on to the browser. */
 export function browserToolRefusal(name: string): CallToolResult | null {
-  if (BROWSER_TOOLS.has(name)) return null
+  if (BROWSER_TOOLS.has(name) || name === PASTE_FILES) return null
   return { content: [{ type: 'text', text: `${name} is not available in Renshi's browser.` }], isError: true }
 }
 
 /**
  * The reviewed tools that save a file the agent names, and the argument naming it. Playwright MCP lets such a name go
  * anywhere in the session's folder; the bridge keeps it in the output folder (`browserCallArgs`). Files the agent gives
- * a page (`browser_file_upload`'s and `browser_drop`'s `paths`) are inputs and keep Playwright's own check.
+ * a page are inputs (`INPUT_FILE_PARAMS`).
  */
 export const OUTPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
   browser_console_messages: 'filename',
@@ -76,6 +79,26 @@ export const OUTPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
   browser_take_screenshot: 'filename'
 }
 
+/**
+ * The tools that give a page files the agent names, and the argument listing them: each must be in the session's
+ * folder or the output folder, as Playwright MCP's own check wants, but refused here with what to do instead
+ * (`browserCallArgs`).
+ */
+export const INPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
+  browser_drop: 'paths',
+  browser_file_upload: 'paths',
+  browser_paste_files: 'paths'
+}
+
+/**
+ * A file the agent gives a page, as an absolute path (a relative one is in `workspace`), or undefined when it is
+ * outside both `workspace` and `outputDir`, links resolved.
+ */
+export function inputFilePath(path: string, workspace: string, outputDir: string): string | undefined {
+  const absolute = resolve(workspace, path)
+  return containedPath(workspace, absolute, { real: true }) ?? containedPath(outputDir, absolute, { real: true })
+}
+
 /** What a browser file may be: images, PDFs, videos, data and text. Nothing a code loader (a test runner, Node) picks up. */
 const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.webp', '.pdf', '.webm', '.json', '.txt', '.log', '.md', '.yml', '.yaml', '.csv'])
 
@@ -83,11 +106,35 @@ const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg',
  * A reviewed tool's arguments as they go on to the browser, or the answer refusing the call. `_meta` is dropped (its
  * `cwd` would move where file names resolve), and a file name the agent gives is made a path inside `outputDir` with a
  * safe extension (`OUTPUT_EXTENSIONS`) and no hidden folder or file (`.claude/…`), links resolved. Without a name,
- * Playwright MCP names the file in `outputDir` itself.
+ * Playwright MCP names the file in `outputDir` itself. Files given to a page are made absolute; one outside `workspace`
+ * and `outputDir` is refused with the way out (copy it into `outputDir`).
  */
-export function browserCallArgs(name: string, args: Record<string, unknown>, outputDir: string): { args: Record<string, unknown> } | { refusal: CallToolResult } {
+export function browserCallArgs(
+  name: string,
+  args: Record<string, unknown>,
+  outputDir: string,
+  workspace: string
+): { args: Record<string, unknown> } | { refusal: CallToolResult } {
   const { _meta, ...rest } = args
   void _meta
+  const input = INPUT_FILE_PARAMS[name]
+  const paths = input ? rest[input] : undefined
+  if (Array.isArray(paths)) {
+    const checked: unknown[] = []
+    for (const path of paths) {
+      if (typeof path !== 'string') {
+        checked.push(path)
+        continue
+      }
+      const inside = inputFilePath(path, workspace, outputDir)
+      if (!inside) {
+        const text = `${path} is outside the session's folder: copy it into ${outputDir} first, then give that path.`
+        return { refusal: { content: [{ type: 'text', text }], isError: true } }
+      }
+      checked.push(inside)
+    }
+    return { args: { ...rest, [input]: checked } }
+  }
   const param = OUTPUT_FILE_PARAMS[name]
   const filename = param ? rest[param] : undefined
   if (typeof filename !== 'string') return { args: rest }

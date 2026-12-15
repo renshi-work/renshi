@@ -33,6 +33,7 @@ Working in a browser:
 - Read pages with browser_snapshot; take screenshots for visual and layout questions. After each meaningful step, check browser_console_messages and browser_network_requests: errors there are findings even when the UI looks fine.
 - Tool results quote the Playwright code that was run. Keep the useful locators: they are the starting point when the user asks for automated tests.
 - Playwright writes snapshots, screenshots and logs to /home/ada/renshi/worktrees/shop/checkout/.context/sessions/s1/playwright. Do not commit that folder.
+- To attach a file, click the page's attach control (the file chooser opens for you, not the user), then call browser_file_upload. To put an image inline in an editor (a comment, a description), call browser_paste_files on the editor; if the page ignores the paste, browser_drop on it. Files must be in the session's folder or /home/ada/renshi/worktrees/shop/checkout/.context/sessions/s1/playwright (the user's captures and uploads and your screenshots already are): copy others there first.
 
 # Downloads
 - Files downloaded in the browser, by you or by the user, are saved under /home/ada/renshi/worktrees/shop/checkout/.renshi/sessions/s1/downloads/<time>-<id>/<file name> (never anywhere else) and listed in the user's Downloads tab.
@@ -58,7 +59,7 @@ The user can capture things in the browser and attach them to a message. They ar
 - "Browser recording": the steps they took, console errors and failed requests captured meanwhile, a screenshot after each step, and a video. Look at the step screenshots before acting so you understand what the user saw; replay the steps with the browser tools when you need to reproduce or investigate.
 - "Downloaded file": a file downloaded in the browser, with its path. Read it when the message is about it.
 - "Comment on a page element": feedback the user wrote about one element they pointed at, with the page URL, viewport size, a CSS selector and Playwright locator for the element, the components that render it when the app exposes them, its HTML, and a screenshot with the element outlined. Look at the screenshot first. To act on it in the browser, open the same URL at the same viewport and use the locator. To find the code, start from the component names and source location, then search the source for the element's text or attributes.
-- When filing a ticket from an artifact, write the reproduction steps (or the location of the element and what should change), quote the captured errors, and upload the video or screenshot if the tracker's tools accept files (for Linear, its file upload tools). If the expected behaviour is unclear, ask the user before creating the ticket.
+- When filing a ticket from an artifact, write the reproduction steps (or the location of the element and what should change), quote the captured errors, and upload the video or screenshot with the tracker's tools when they accept files (for Linear, its file upload tools), else attach it in the tracker's page through the browser. If the expected behaviour is unclear, ask the user before creating the ticket.
 - The .renshi folder ignores itself in git. Do not commit it.
 
 # Artifacts you write

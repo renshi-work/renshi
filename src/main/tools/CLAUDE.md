@@ -34,21 +34,24 @@ MCP server `settings` (`/mcp/<token>/<session>/<chat>/settings`, `registerSettin
 writes through `settingsWriter` (`write.ts`): the action is checked first (no question about a change that would be
 refused), then asked with a plain `change` line + `detail` (full value, edit diff) and `scope` through
 the request context's `approve` (`SettingsToolsContext`, `tools/settings-server/context.ts`; `permissionDetail` says "every project" or "this project"), then applied. App-wide changes are
-always asked, project ones not in bypass chats; a decline tells the agent to give the link instead.
+always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline tells the agent to give the link instead.
 - `app.ts`: `get_settings` (page by page as the sidebar, values, accepted values, links, USER ONLY ones with their
   reason straight from `access.ts`, agent connections without secrets),
-  `change_setting` (every `PREFERENCES` entry), `set_default_models` (loadout + fast mode, models the connection
+  `change_setting` (every `PREFERENCES` entry), `set_app_notifications` (an installed app's list, banner and sound), `set_view_order`
+  (the apps' views), `set_default_models` (loadout + fast mode, models the connection
   offers), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
-  `userOnlyField` and refused).
+  `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`
   (features/skills, `src/features/skills/CLAUDE.md`).
 - `project.ts`: `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,
   `remove_environment` (never the last); `declare_variable` (never a value; scope `global` is app-wide);
   `set_http_sign_in`, `remove_http_sign_in`; `set_setup_script`, `set_run_command`, `set_project_instructions`,
   `set_app_repository`, `set_test_config`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);
-  `set_browser_identity` (creates the identity by name when none exists, as an app-wide change; never its agent
-  access); `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
+  `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
+- `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass
+  chats: `Change.alwaysAsk`); `set_browser_identity` (creates the identity by name when none exists, as an app-wide
+  change; never its agent access), `set_browser_identity_pages`, `rename_browser_identity`; `set_bookmark`, `remove_bookmark`.
 
 Codex gets `default_tools_approval_mode: 'approve'` on all our servers (with exec's approval policy "never" it
 otherwise refuses their tools); its transcript item ids get a per-turn prefix (each `codex exec` numbers from item_0).

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import type { Capture, PageContext, Recording, ScreenshotSave } from '../shared'
+import type { Capture, PageContext, Recording, RecordingPointer, ScreenshotSave } from '../shared'
 import { SessionCaptures, type CaptureChat, type CapturesHost, type CaptureSource } from './session-captures'
 import type { TabCaptures } from './tab-captures'
 import type { PngCodec } from './write'
@@ -69,7 +69,8 @@ beforeEach(() => {
     chat: (id) => chats.get(id),
     chatOnScreen: () => C1,
     images,
-    frame: vi.fn()
+    frame: vi.fn(),
+    pointer: vi.fn()
   }
 })
 
@@ -173,8 +174,10 @@ describe('SessionCaptures', () => {
   it('gives a recording to the chat it was started for, another one picked at stop, or none for a new chat', async () => {
     const recording = (): Recording => ({ kind: 'recording', id: crypto.randomUUID(), dir: root, createdAt: 0 } as Recording)
     let onFrame: ((jpeg: Buffer) => void) | undefined
-    browser!.tab.startRecording = async (_folder, frame) => {
+    let onPointer: ((at: RecordingPointer) => void) | undefined
+    browser!.tab.startRecording = async (_folder, frame, pointer) => {
       onFrame = frame
+      onPointer = pointer
       browser!.tab.recording = true
     }
     browser!.tab.stopRecording = async () => {
@@ -186,6 +189,8 @@ describe('SessionCaptures', () => {
     expect(captures.recordingFor(B1)).toBe(C2)
     onFrame!(Buffer.from('frame'))
     expect(host.frame).toHaveBeenCalledWith(B1, Buffer.from('frame'))
+    onPointer!({ x: 0.5, y: 0.25, size: 0.02 })
+    expect(host.pointer).toHaveBeenCalledWith(B1, { x: 0.5, y: 0.25, size: 0.02 })
     expect((await captures.stopRecording(B1, null))?.capturedIn).toBe(C2)
     expect(captures.recordingFor(B1)).toBeUndefined()
 

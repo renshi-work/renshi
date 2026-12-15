@@ -80,6 +80,7 @@ export async function nameBranch(cwd: string, root: string, worktree: Worktree, 
   return branch
 }
 
+/** Removes the worktree and, when the settings say so, the branch Renshi created (`branch`), never one checked out later (`checkedOut`). */
 export async function disposeWorktree(root: string, cwd: string, worktree: Worktree): Promise<void> {
   await removeWorktree(root, cwd)
   if (getSettings().deleteBranches) await deleteBranch(root, worktree.branch)

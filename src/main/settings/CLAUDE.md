@@ -10,7 +10,8 @@ everything goes through `index.ts`.
   copy), `profiles.ts` and the features' own actions (the agents', skills', browsers'…). Reads: `store.ts`
   (`getSettings`) and `session.ts` (`agentEnv`, `sessionVariables`…).
 - Loading: `load.ts` `settingsFromFile` brings an older file to today's `Settings`. Its migrations run on every
-  load, so each must leave a migrated file as it is: `load.test.ts` checks that on the `fixtures/` files.
+  load, so each must leave a migrated file as it is: `load.test.ts` checks that on the `fixtures/` files. A one-time
+  change keeps a marker in the file (`autoPermissionDefault`, `starterProfiles`) so a later choice of the user stays.
 - Screens call `applySettings(action)` (`hooks/use-settings`), which rejects with the reason: the project,
   environment, sign-in, variable and path editors show it; the simple rows (switches, menus) call `saveSettings`,
   whose refusal is a toast. `useSettings()` only reads. There is no whole-settings write: `settings:apply` refuses

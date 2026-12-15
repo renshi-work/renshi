@@ -50,6 +50,8 @@ export const SHORTCUTS = {
   showNotes: { label: 'Show notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
   showContext: { label: 'Show context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
   toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
+  // ⌃⌘F / F11 stay the window's own full screen (the View menu); ⌃⇧F is another key than searchSessions' ⌘⇧F.
+  browserFullScreen: { label: 'Browser full screen', keys: keys('ctrl+shift+f', 'shift+f11'), command: { type: 'browser-full-screen' } },
   toggleDevtools: { label: 'Toggle browser DevTools', keys: keys('mod+alt+i', 'mod+shift+i'), command: { type: 'toggle-devtools' } },
   takeScreenshot: { label: 'Take screenshot', keys: 'mod+shift+s', command: { type: 'take-screenshot' } },
   commentElement: { label: 'Comment on an element', keys: 'mod+shift+k', command: { type: 'comment-element' } },
@@ -78,7 +80,9 @@ export const SHORTCUTS = {
   searchSessions: { label: 'Search sessions', keys: keys('mod+shift+f', 'mod+shift+j'), command: { type: 'search-sessions' } },
   previousSession: { label: 'Previous session', keys: keys('mod+alt+up', 'alt+up'), command: { type: 'previous-session' } },
   nextSession: { label: 'Next session', keys: keys('mod+alt+down', 'alt+down'), command: { type: 'next-session' } },
-  stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } }
+  stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } },
+  // Send feedback (features/feedback), only in a build with Sentry (the Help menu holds it). F1 is Help off macOS.
+  reportBug: { label: 'Report a bug', keys: keys('mod+alt+r', 'f1'), command: { type: 'send-feedback', entry: 'menu-bug' } }
 } satisfies Record<string, { label: string; keys: string; command: AppCommand }>
 
 /**

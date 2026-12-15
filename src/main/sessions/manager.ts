@@ -270,7 +270,8 @@ export class SessionManager {
       page,
       find: page || this.findAvailable,
       report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
-      reopen: !!session && closedChats(session.meta).length > 0
+      reopen: !!session && closedChats(session.meta).length > 0,
+      fullScreen: page && this.browsers.fullScreen
     })
   }
 

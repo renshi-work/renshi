@@ -76,7 +76,7 @@ export function CommitBox({
       />
       {error && <p className="text-xs text-destructive">{error}</p>}
       <ButtonGroup className="w-full">
-        <Button size="sm" className="flex-1" disabled={disabled} onClick={() => void run(false)} title={shortcutLabel('mod+enter')}>
+        <Button size="sm" className="min-w-0 flex-1 shrink" disabled={disabled} onClick={() => void run(false)} title={shortcutLabel('mod+enter')}>
           {busy === 'commit' ? <Spinner data-icon="inline-start" /> : <GitCommitHorizontalIcon data-icon="inline-start" />}
           <span className="truncate">
             Commit {paths.length} file{paths.length === 1 ? '' : 's'}

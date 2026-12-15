@@ -8,14 +8,16 @@ import { Marker, MarkerContent, MarkerIcon } from '@renshi/design/components/mar
 import { Message, MessageContent } from '@renshi/design/components/message'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { AttachmentPill } from '@/chat/composer/AttachmentPill'
+import { bubbleParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
 import { ChatLink, linkify } from '../../../../features/links/renderer'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 
 /**
  * The user's message: a soft bubble on the right. Written with attachments inline (`parts`), they
- * are pills in its words, as in the composer, and the comments that went with an agent artifact
- * follow it. Older messages show their pills above it. Plain text (no markdown), its URLs are `ChatLink`s.
+ * are pills in its words, as in the composer. Older messages show their pills above it. In both, an
+ * agent artifact that went with comments follows as a card; sent without words, the cards are the message.
+ * Plain text (no markdown), its URLs are `ChatLink`s.
  */
 export const UserMessage = memo(function UserMessage({
   itemId,
@@ -39,33 +41,48 @@ export const UserMessage = memo(function UserMessage({
   if (parts)
     return <InlineUserMessage itemId={itemId} sessionId={sessionId} parts={parts} artifacts={artifacts ?? []} onOpenArtifact={onOpenArtifact} onOpenInApp={onOpenInApp} />
   // Sent without places in the text (older messages, the browser's Reply): the pills above the bubble.
+  const pills = text.trim() ? artifacts : artifacts?.filter((a) => !hasCard(a))
   return (
     <Message align="end" className="mt-2" {...quoteMark(itemId, 'user')}>
       <MessageContent className="items-end gap-1.5">
-        {artifacts && artifacts.length > 0 && (
+        {pills && pills.length > 0 && (
           <div className="flex flex-wrap justify-end gap-1.5">
-            {artifacts.map((a) => (
+            {pills.map((a) => (
               <AttachmentPill key={a.id} sessionId={sessionId} target={{ artifact: a }} title="" onOpen={() => onOpenArtifact(a.id)} />
             ))}
           </div>
         )}
-        {artifacts && <AfterMessage artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
-        <Bubble align="end" variant="muted">
-          <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 whitespace-pre-wrap">
-            <LinkedText text={text} onOpenInApp={onOpenInApp} />
-          </BubbleContent>
-        </Bubble>
+        {text.trim() && (
+          <Bubble align="end" variant="muted">
+            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 whitespace-pre-wrap">
+              <LinkedText text={text} onOpenInApp={onOpenInApp} />
+            </BubbleContent>
+          </Bubble>
+        )}
+        {artifacts && <AttachmentCards artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
       </MessageContent>
     </Message>
   )
 })
 
-/** What its kinds draw under a sent message (an agent artifact's comments that went with it). */
-function AfterMessage({ artifacts, onOpenArtifact }: { artifacts: Attachable[]; onOpenArtifact: (artifactId: string) => void }) {
-  return artifacts.map((a) => {
-    const After = rendererKind(a).pill.AfterMessage
-    return After && <After key={a.id} attachable={a} onOpen={() => onOpenArtifact(a.id)} />
-  })
+/** Whether its kind draws it as a card under a sent message (an agent artifact that went with comments). */
+function hasCard(a: Attachable): boolean {
+  const { AfterMessage: Card, count } = rendererKind(a).pill
+  return !!Card && (!count || count(a, 0) > 0)
+}
+
+/** The attachments drawn as cards, in the message's order, on the bubble's right edge. */
+function AttachmentCards({ artifacts, onOpenArtifact }: { artifacts: Attachable[]; onOpenArtifact: (artifactId: string) => void }) {
+  const carded = artifacts.filter(hasCard)
+  if (!carded.length) return null
+  return (
+    <div className="flex w-full min-w-0 flex-col items-end gap-1.5">
+      {carded.map((a) => {
+        const Card = rendererKind(a).pill.AfterMessage
+        return Card && <Card key={a.id} attachable={a} onOpen={() => onOpenArtifact(a.id)} />
+      })}
+    </div>
+  )
 }
 
 /** A user message's words, its URLs as `ChatLink`s (written by the user: their sites' icons are fetched). */
@@ -90,7 +107,7 @@ function LinkedText({ text, onOpenInApp }: { text: string; onOpenInApp?: (href: 
 function InlineUserMessage({
   itemId,
   sessionId,
-  parts,
+  parts: saved,
   artifacts,
   onOpenArtifact,
   onOpenInApp
@@ -102,9 +119,12 @@ function InlineUserMessage({
   onOpenArtifact: (artifactId: string) => void
   onOpenInApp?: (href: string) => void
 }) {
+  const carded = new Set(artifacts.filter(hasCard).map((a) => a.id))
+  const parts = bubbleParts(saved, carded)
+  const words = parts.some((p) => 'text' in p && p.text.trim())
   const inline = new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
   // Attached without a place in the text (sent from the browser's Reply, or attached meanwhile): after the words.
-  const after = artifacts.filter((a) => !inline.has(a.id))
+  const after = artifacts.filter((a) => !inline.has(a.id) && (words || !carded.has(a.id)))
   const pill = (id: string, key: string) => {
     const artifact = artifacts.find((a) => a.id === id)
     return (
@@ -120,18 +140,20 @@ function InlineUserMessage({
   return (
     <Message align="end" className="mt-2" {...quoteMark(itemId, 'user')}>
       <MessageContent className="items-end gap-1.5">
-        <Bubble align="end" variant="muted">
-          <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 leading-6 whitespace-pre-wrap">
-            {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} onOpenInApp={onOpenInApp} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
-            {after.map((a) => (
-              <span key={a.id}>
-                {' '}
-                {pill(a.id, a.id)}
-              </span>
-            ))}
-          </BubbleContent>
-        </Bubble>
-        <AfterMessage artifacts={artifacts} onOpenArtifact={onOpenArtifact} />
+        {(parts.length > 0 || after.length > 0) && (
+          <Bubble align="end" variant="muted">
+            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 leading-6 whitespace-pre-wrap">
+              {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} onOpenInApp={onOpenInApp} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
+              {after.map((a) => (
+                <span key={a.id}>
+                  {' '}
+                  {pill(a.id, a.id)}
+                </span>
+              ))}
+            </BubbleContent>
+          </Bubble>
+        )}
+        <AttachmentCards artifacts={artifacts} onOpenArtifact={onOpenArtifact} />
       </MessageContent>
     </Message>
   )

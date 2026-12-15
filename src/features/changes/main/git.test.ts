@@ -1,5 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseNumstat, parseStatus } from './git'
+import { gitStatus, parseNumstat, parseStatus } from './git'
 
 const z = (...fields: string[]) => fields.join('\0') + '\0'
 
@@ -47,5 +51,24 @@ describe('reading git status', () => {
       'src/cart.ts': { additions: 2, deletions: 0 },
       'logo.png': { additions: 0, deletions: 0 }
     })
+  })
+})
+
+describe('the status of a real repository', () => {
+  it('follows a checkout: the branch under the message box is what git has checked out now', async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-status-')))
+    try {
+      const run = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+      run('init', '-q', '-b', 'renshi/oslo')
+      for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) run('config', key, value)
+      writeFileSync(join(cwd, 'readme.md'), 'hi')
+      run('add', 'readme.md')
+      run('commit', '-q', '-m', 'readme')
+      expect((await gitStatus(cwd))?.branch).toBe('renshi/oslo')
+      run('checkout', '-q', '-b', 'fix-login')
+      expect((await gitStatus(cwd))?.branch).toBe('fix-login')
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
   })
 })
