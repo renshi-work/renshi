@@ -71,7 +71,7 @@ feature, it is the host features plug into). The app stays at the repo root.
 
 Stays core: sessions and chats (composer, transcript, queue, ask card), profiles, the settings platform
 (`applySettingsAction`, access.ts, settings tools' write path, Settings shell, page registry), projects / worktrees /
-git / environments / variables / HTTP sign-in / setup script, telemetry and tracing, the ToolServer transport, the
+git / environments / variables / HTTP sign-in / setup script, telemetry, the ToolServer transport, the
 workspace shell and list-tab shell, the TipTap editor stack, platform, secrets, menu, window.
 
 ## Decisions

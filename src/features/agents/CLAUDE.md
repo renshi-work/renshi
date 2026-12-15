@@ -99,6 +99,6 @@ each process and when model or agent change (`chatPermission`). An account witho
 
 `src/shared/core/app-servers.ts` (which of the app's MCP servers a profile gets: `chatMcpServers`, core because the
 ToolServer gates on it too), `ProviderId` / `PermissionMode` / `ContextUsage` / `TurnUsage` / `AgentItem` (core
-`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry and traces of turns), the apps'
+`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry), the apps'
 connectors (`src/features/apps/main/connector/agent-connectors.ts`), `listCommands` (`src/main/chats/commands.ts`) and
 the keychain store (`src/main/shell/secrets.ts`).

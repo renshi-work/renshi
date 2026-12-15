@@ -10,7 +10,7 @@ export type ToolId = ProviderId | 'git'
 /** How much the agent may do in the project folder without asking. `auto`: Claude Code's classifier decides (AUTO_MODE). */
 export type PermissionMode = 'ask' | 'acceptEdits' | 'auto' | 'bypass'
 
-/** Tokens and cost of a turn as the agent reports them (usage events and traces). */
+/** Tokens and cost of a turn as the agent reports them (usage events). */
 export interface TurnUsage {
   /** Every input token, cache reads and writes included. */
   inputTokens: number
