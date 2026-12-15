@@ -572,6 +572,15 @@ describe('a pull request', () => {
   })
 })
 
+describe('the branch the Changes tab compares with', () => {
+  it('is kept with the session, which choosing it does not count as work on', () => {
+    const { session, meta } = open()
+    const before = meta.updatedAt
+    session.setTargetBranch('origin/develop')
+    expect(meta).toMatchObject({ targetBranch: 'origin/develop', updatedAt: before })
+  })
+})
+
 describe('the branch checked out in a separate copy', () => {
   /** A session in a separate copy on `fix-login`, whose HEAD the test writes. */
   function copy() {

@@ -5,6 +5,7 @@ import { app } from 'electron'
 import { basename, join, resolve } from 'node:path'
 import { otherChats } from '../../shared/chats'
 import { findEnvironment } from '../../shared/core/environments'
+import { isCommitId, refLabel } from '../../shared/core/git-refs'
 import { checkSignInAddress } from '../../shared/core/http-sign-in'
 import { sessionArtifactsDir, sessionContextDir, sessionFilesDir } from '../../shared/core/session-files'
 import { contextSkills as projectContextSkills, skillsBriefing } from '../../features/skills/main'
@@ -61,7 +62,7 @@ function environmentSection(meta: SessionMeta, tools: ProfileTools): string {
   if (!meta.environment) return meta.startUrl ? `\n# Target\n${start}\n` : ''
   const name = environment?.name ?? meta.environment.name
   const lines = [`This session runs against the "${name}" environment of the application.`]
-  if (meta.worktree) lines.push(`The worktree was branched from ${meta.worktree.base}, the branch of this environment.`)
+  if (meta.worktree) lines.push(`The worktree was branched from ${refLabel(meta.worktree.base)}${isCommitId(meta.worktree.base) ? '' : ', the branch of this environment'}.`)
   else if (environment?.branch) lines.push(`Its code is on the "${environment.branch}" branch.`)
   if (meta.startUrl) lines.push(start)
   return `\n# Environment\n${lines.join(' ')}\n`
@@ -165,8 +166,8 @@ function workspaceSection(meta: SessionMeta, others: ChatMeta[], folder: FolderF
     const live = folder.branch ?? meta.worktree.branch
     const branch =
       live === meta.worktree.branch
-        ? `on branch "${live}" created from ${meta.worktree.base}`
-        : `on branch "${live}" (the session started on "${meta.worktree.branch}", created from ${meta.worktree.base})`
+        ? `on branch "${live}" created from ${refLabel(meta.worktree.base)}`
+        : `on branch "${live}" (the session started on "${meta.worktree.branch}", created from ${refLabel(meta.worktree.base)})`
     return `\n# Workspace\nThis session has its own git worktree at ${meta.cwd}, ${branch}. The user's main checkout is ${meta.project}: read it if useful, but do not change files there. ${rule}\n`
   }
   const notMine = "- Changes you did not make are the user's or another agent's, including ones that were there before you started. Do not revert or reformat them."

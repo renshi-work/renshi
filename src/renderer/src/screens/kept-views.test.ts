@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keepView, type KeptView } from './kept-views'
+import { keepView, mountOrder, type KeptView } from './kept-views'
 
 const v = (view: string, installation = 'linear'): KeptView => ({ installation, view })
 const all = () => true
@@ -17,5 +17,14 @@ describe('keepView', () => {
     const kept = [v('a'), v('b')]
     expect(keepView(kept, null, all)).toEqual(kept)
     expect(keepView(kept, null, (k) => k.view !== 'a')).toEqual([v('b')])
+  })
+})
+
+describe('mountOrder', () => {
+  it('keeps each view where it was mounted, new ones after, dropped ones out', () => {
+    // Shown a, b, then a again: a stays first (moving its node would reload its iframe).
+    expect(mountOrder([v('a'), v('b')], [v('b'), v('a')]).map((k) => k.view)).toEqual(['a', 'b'])
+    expect(mountOrder([v('a'), v('b')], [v('a'), v('c'), v('b')]).map((k) => k.view)).toEqual(['a', 'b', 'c'])
+    expect(mountOrder([v('a'), v('b'), v('c')], [v('c'), v('a')]).map((k) => k.view)).toEqual(['a', 'c'])
   })
 })

@@ -16,7 +16,7 @@ saved names keep `vqa` on purpose (the included apps' `vqa/` publisher, table `v
 Four agents (`ProviderId` `claude` | `codex` | `copilot` | `deepseek`): Claude Code, Codex and GitHub Copilot CLI,
 each driven by its vendor's SDK, and DeepSeek (`dsh`) over the Agent Client Protocol, always against the CLI the user
 installed, one `Runner` per chat. All of it (runners, statuses, connections,
-models, the pickers, Settings → Agents and Default models) is the `agents` feature: read `src/features/agents/CLAUDE.md`.
+models, the pickers, Settings → Agents and Default models): `src/features/agents/CLAUDE.md`.
 Anything keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in
 `pnpm typecheck`; avoid `provider === 'claude' ? a : b`.
 
@@ -173,8 +173,7 @@ with its own `CLAUDE.md`.
   and becomes latest once all succeed. Signing: Developer ID and notarization on macOS, Azure Trusted Signing on
   Windows, each only when its secrets are set. Without a Developer ID the mac build is ad-hoc signed
   and cannot update itself; unsigned Windows builds trigger SmartScreen.
-- Updates (the app's own, electron-updater, the toast, Settings → General's row): `src/features/updates/`, see its
-  `CLAUDE.md`.
+- Updates (the app's own, electron-updater, the toast, Settings → General's row): `src/features/updates/CLAUDE.md`.
 
 ## TypeScript 7 note
 
