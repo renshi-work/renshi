@@ -89,12 +89,18 @@ export function pageLabel(id: SettingsPageId): string {
   return SETTINGS_PAGES.find((p) => p.id === id)?.label ?? id
 }
 
-/** The rows matching every word of the query: the fixed pages', the groups' pages of the moment (installed apps), the projects'. */
+/** Every searchable row: the fixed pages', the groups' pages of the moment (installed apps), the projects'. */
+export const allSettingRows = (projects: string[], settings: Settings): SettingEntry[] => [
+  ...SETTING_ROWS,
+  ...SETTINGS_PAGE_GROUPS.flatMap((g) => g.searchRows(settings)),
+  ...projects.flatMap(projectSettingRows)
+]
+
+/** The rows matching every word of the query. */
 export function searchSettings(query: string, projects: string[], settings: Settings): SettingEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return []
-  const groupRows = SETTINGS_PAGE_GROUPS.flatMap((g) => g.searchRows(settings))
-  return [...SETTING_ROWS, ...groupRows, ...projects.flatMap(projectSettingRows)].filter((e) => {
+  return allSettingRows(projects, settings).filter((e) => {
     const haystack = `${e.label} ${pageLabel(e.page)} ${e.description ?? ''} ${e.keywords ?? ''}`.toLowerCase()
     return words.every((w) => haystack.includes(w))
   })

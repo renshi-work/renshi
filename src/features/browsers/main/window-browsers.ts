@@ -73,6 +73,14 @@ export class WindowBrowsers {
     this.host.menuChanged()
   }
 
+  /** The interface reloaded, without its panel's cleanups: none is shown nor placed until it says so. The pages stay open. */
+  reset() {
+    this.shown = null
+    this.fullScreen = false
+    this.views.reset()
+    this.host.menuChanged()
+  }
+
   /** The browser is the one the workspace of the session on screen shows. */
   onScreen(browser: WorkspaceBrowser): boolean {
     return this.host.activeSessionId() === browser.sessionId && this.shown === browser.id

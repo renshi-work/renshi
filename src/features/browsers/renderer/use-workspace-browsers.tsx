@@ -47,7 +47,7 @@ export interface StripSession<C extends StripChat> {
 /** What the workspace gives its browsers: the session, the browser its pills show and the ways out to the rest of the screen. */
 export interface WorkspaceBrowsersOptions<C extends StripChat> {
   data: StripSession<C>
-  /** The active chat: Show browser falls back to a browser it drives; captures go to it. */
+  /** The active chat: Open browser falls back to a browser it drives; captures go to it. */
   chatId: ChatId
   /** The chats a browser can be given to: open, with the browser tools. */
   drivers: C[]
@@ -91,7 +91,7 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   // The session's browsers in identity order (their pills' first order), and the one the workspace shows.
   const list = inIdentityOrder(sessionBrowsers(data, settings), settings, meta.project)
   const shown = list.find((b) => b.id === shownId) ?? null
-  // The browser looked at last, for Show browser and a link's new tab.
+  // The browser looked at last, for Open browser and a link's new tab.
   useEffect(() => {
     if (shownId) rememberShownBrowser(meta.id, shownId)
   }, [meta.id, shownId])

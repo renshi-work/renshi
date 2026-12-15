@@ -57,7 +57,7 @@ export function inIdentityOrder<C extends BrowserChat>(browsers: WorkspaceBrowse
   return browsers.map((b, i) => ({ b, i, r: rank(b) })).sort((x, y) => x.r - y.r || x.i - y.i).map(({ b }) => b)
 }
 
-/** The browser each session showed last (for "Show browser" and coming back to the session). Per launch. */
+/** The browser each session showed last (for "Open browser" and coming back to the session). Per launch. */
 const lastShown = new Map<string, BrowserId>()
 
 export function lastShownBrowser(sessionId: string): BrowserId | undefined {

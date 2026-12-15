@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { appKey, parsePreviewTabLink } from '../../shared'
 import type { FrameLinkState } from '../../shared/frame'
-import type { Rect } from '../../frame/geometry'
 import { parseSettingsLink } from '../../../../shared/core/settings-links'
 import { usePreviewNotifications } from '../../../notifications/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { useArtifactReveal } from '@/lib/artifact-reveal'
-import { settingsLinkLook, VariableChipButton } from '@/settings/SettingsLinkChip'
+import type { VariableLink } from '@/settings/asked-variables'
+import { settingsLinkLook } from '@/settings/SettingsLinkChip'
 import { useSettingsLinkTarget } from '@/settings/settings-link-context'
-import { VariableValuePopover } from '@/settings/VariableValuePopover'
+import { VariablesDialog } from '@/settings/VariablesDialog'
 import { requestPreviewTab } from '../install/preview-tab-requests'
 
 /**
@@ -52,13 +52,13 @@ function PreviewLinkState({ href, send }: { href: string; send: (href: string, s
   return null
 }
 
-/** What pressing a link's chip in the page opens. */
-export function useOpenFrameLink(): { open(href: string, at: Rect): void; popover: React.ReactNode } {
+/** What pressing a link's chip in the page opens (a variable's: its value's `dialog`, over the page's pane). */
+export function useOpenFrameLink(): { open(href: string): void; dialog: React.ReactNode } {
   const target = useSettingsLinkTarget()
   const reveal = useArtifactReveal()
   const settings = useSettings()
-  const [variable, setVariable] = useState<{ href: string; at: Rect; n: number } | null>(null)
-  const open = (href: string, at: Rect) => {
+  const [variable, setVariable] = useState<{ link: VariableLink; open: boolean; n: number } | null>(null)
+  const open = (href: string) => {
     const preview = parsePreviewTabLink(href)
     if (preview) {
       if (!reveal) return
@@ -69,47 +69,19 @@ export function useOpenFrameLink(): { open(href: string, at: Rect): void; popove
     const link = parseSettingsLink(href)
     const look = target && link && settingsLinkLook(link, settings, target.project)
     if (!target || !look) return
-    if (look.kind === 'variable') setVariable((before) => ({ href, at, n: (before?.n ?? 0) + 1 }))
+    if (look.kind === 'variable') setVariable((before) => ({ link: { kind: 'variable', key: look.key, scope: look.scope }, open: true, n: (before?.n ?? 0) + 1 }))
     else target.openSettings(look.page, look.row)
   }
-  const link = variable && parseSettingsLink(variable.href)
-  const look = target && link ? settingsLinkLook(link, settings, target.project) : null
-  const popover =
-    variable && target && look?.kind === 'variable' ? (
-      <VariableAt key={variable.n} at={variable.at}>
-        {(trigger) => (
-          <VariableValuePopover
-            project={target.project}
-            variable={look.key}
-            scope={look.scope}
-            description={look.description}
-            set={look.set}
-            onOpenSettings={() => target.openSettings(look.page, look.row)}
-          >
-            {trigger}
-          </VariableValuePopover>
-        )}
-      </VariableAt>
+  const dialog =
+    variable && target ? (
+      <VariablesDialog
+        key={variable.n}
+        open={variable.open}
+        onClose={() => setVariable((before) => before && { ...before, open: false })}
+        project={target.project}
+        variables={[variable.link]}
+        clicked={variable.link}
+      />
     ) : null
-  return { open, popover }
-}
-
-/**
- * A variable's value field, as its chip in Renshi opens it: the chip is in the page's frame, so an unseen copy of it at the
- * same place in the window anchors the popover, and opens it.
- */
-function VariableAt({ at, children }: { at: Rect; children: (trigger: React.ReactElement) => React.ReactNode }) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => trigger.current?.click(), [])
-  return children(
-    <VariableChipButton
-      ref={trigger}
-      name=""
-      set
-      tabIndex={-1}
-      aria-hidden
-      className="pointer-events-none fixed opacity-0"
-      style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
-    />
-  )
+  return { open, dialog }
 }

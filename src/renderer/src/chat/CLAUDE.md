@@ -9,9 +9,15 @@ bar and every open chat's `Chat`. Main's side is `src/main/chats/` (`Chat`). Rea
 
 The message box's toolbar (`Chat.tsx`) has two groups that never trade places. Left: attach, profile (a static label
 once the chat started). Right, `ml-auto` and never wrapping: the agent's mark, model, permissions, the context ring,
-Send; nothing there moves at the first message. The card is a `@container`: in a narrow one the profile's and
-permissions' labels hide (`@lg:`). A press on the card outside its controls puts the caret in the box (`composer/composer-focus.ts`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
+Stop while the agent works, Send; nothing there moves at the first message. A press on the card outside its controls
+puts the caret in the box (`composer/composer-focus.ts`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
 once for the session; `Chat` gives its pickers the chat's state.
+
+The toolbar is one row at any width, in CSS only: the card is a `@container`. Under `@lg` the profile, agent and
+permissions are icons alone (24 px squares, named by `components/IconOnlyTooltip.tsx`) and a started chat's profile hides; under `@sm` the model's effort hides.
+When the row is still too long the model's name truncates, from `@lg` after the profile's (a name with no
+readable width left: the picker gets its tooltip, the static label hides). Attach, permissions, the
+context ring, Stop and Send never shrink. The placeholder is one line, cut with an ellipsis (`message-field`).
 
 ## Chat pills
 
@@ -48,7 +54,7 @@ once for the session; `Chat` gives its pickers the chat's state.
   items, 6 chats open, types under 16 ms a key and streams without dropped frames; past that, Activity on the
   transcript only, then virtualization.
 - Activating (`chats.activate`) clears unread in main and leaves the workspace showing what it showed. Keys: ⌃⇥ /
-  ⌃⇧⇥ cycle, ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
+  ⌃⇧⇥ cycle (on macOS ⌘→ / ⌘← too, but in a field holding text, whose caret they move: `shared/core/caret.ts`, `hooks/use-chat-arrows.ts`), ⌘⇧T new, ⌥⌘W close; ⌘⇧P Go to Turn, ⌘⇧↑ / ⌘⇧↓ Previous / Next Turn (the turn rail,
   `transcript/CLAUDE.md`); the Chat menu lists the chats with Stop agent.
 - Drafts live outside React (`drafts` in `chats.ts`, one TipTap document per chat), so opening Settings or another
   session never loses them; `moveDraft` carries one to the chat of a session made again elsewhere.

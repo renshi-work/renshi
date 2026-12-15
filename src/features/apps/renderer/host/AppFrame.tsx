@@ -170,9 +170,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         if (mount.current) mount.current.place.inEffect = effect
       },
       onLink: (href, watch) => setLinks((before) => (watch ? (before.includes(href) ? before : [...before, href]) : before.filter((h) => h !== href))),
-      onOpenLink: (href, rect) => {
-        const at = mount.current?.place.windowRect(rect)
-        if (at) latest.current.opener.open(href, at)
+      onOpenLink: (href) => {
+        if (mount.current) latest.current.opener.open(href)
       }
     }),
     [history]
@@ -408,7 +407,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         </div>
       )}
       <FrameLinkStates hrefs={links} send={send} />
-      {opener.popover}
+      {opener.dialog}
     </div>
   )
 }

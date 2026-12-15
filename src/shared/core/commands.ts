@@ -16,12 +16,13 @@ import type { WorkspaceTab } from './workspace'
 export type AppCommand =
   /** ⌘N: a blank session in `project` (the palette's "New session in ‹project›"), else the current or latest one. */
   | { type: 'new-session'; project?: string }
-  | { type: 'palette' }
+  /** `page`: the keyboard was in a browser's page (main says it: the renderer cannot see a page's focus). */
+  | { type: 'palette'; page?: true }
   | { type: 'toggle-sidebar' }
   /** Shows the sidebar and puts the cursor in its search field. */
   | { type: 'search-sessions' }
-  /** Settings on `page` (a Settings page id, renderer/src/settings/page-ids.ts; the palette's pages), else General. */
-  | { type: 'settings'; page?: string }
+  /** Settings on `page` (a Settings page id, renderer/src/settings/page-ids.ts) and its row `target` (the palette's), else General. */
+  | { type: 'settings'; page?: string; target?: string }
   | { type: 'export-report' }
   /** The session's folder in `appId` (the palette's "Open in …"), else in the preferred app. */
   | { type: 'open-in'; appId?: string }
@@ -38,8 +39,8 @@ export type AppCommand =
   | { type: 'reopen-chat'; chatId?: ChatId }
   /** Closes the active chat at once (it comes back from Closed chats). */
   | { type: 'close-chat' }
-  /** Activates the next / previous open chat of the active session, by slot. */
-  | { type: 'cycle-chat'; offset: 1 | -1 }
+  /** Activates the next / previous open chat of the active session, by slot. `arrow`: pressed as ⌘→ / ⌘← (`CHAT_ARROWS`), the caret's in a field with text. */
+  | { type: 'cycle-chat'; offset: 1 | -1; arrow?: true }
   /** Opens the active chat's list of turns (the turn rail's), the caret in its search. */
   | { type: 'go-to-turn' }
   /** Scrolls the active chat's thread to the previous / next message the user sent. */

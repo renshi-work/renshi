@@ -70,7 +70,7 @@ describe('browserCommandEffect', () => {
   const shown = { id: id('a'), state: state({ devtools: true }) }
   const picked = { id: id('b'), state: state() }
 
-  it('opens a private browser when there is none, for Show browser, New tab and DevTools only', () => {
+  it('opens a private browser when there is none, for Open browser, New tab and DevTools only', () => {
     const none = { shown: null, picked: undefined }
     expect(browserCommandEffect({ type: 'show-browser' }, none)).toEqual([{ type: 'open-private' }])
     expect(browserCommandEffect({ type: 'new-browser-tab' }, none)).toEqual([{ type: 'open-private', then: 'focus-address' }])
@@ -79,7 +79,7 @@ describe('browserCommandEffect', () => {
     expect(browserCommandEffect({ type: 'print-page' }, none)).toEqual([])
   })
 
-  it('shows the picked browser (its pill, the workspace with it) for Show browser, New tab and DevTools', () => {
+  it('shows the picked browser (its pill, the workspace with it) for Open browser, New tab and DevTools', () => {
     const show = [{ type: 'show', id: id('b') }]
     expect(browserCommandEffect({ type: 'show-browser' }, { shown: null, picked })).toEqual(show)
     expect(browserCommandEffect({ type: 'new-browser-tab' }, { shown: null, picked })).toEqual([...show, { type: 'new-tab', id: id('b'), focus: true }])

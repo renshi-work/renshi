@@ -4,7 +4,7 @@ import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { docText } from './doc-text'
-import { FIND_LIMIT, NO_RESULT, matchBlock, reveal, type FindResult, type FindTarget, type TextMatch } from '../../../features/find/renderer'
+import { FIND_LIMIT, NO_RESULT, coveredTop, matchBlock, reveal, type FindResult, type FindTarget, type TextMatch } from '../../../features/find/renderer'
 
 /*
  * Find and replace in the TipTap editors (Notes, markdown artifacts): a plugin holding the query's
@@ -136,14 +136,16 @@ export function editorFindTarget(editor: Editor, scroller: () => HTMLElement | n
     const b = m && coords(m.to)
     if (a && b) reveal(scroller(), Math.min(a.top, b.top), Math.max(a.bottom, b.bottom))
   }
-  /** The first position on screen: matches above it are skipped by a new search. */
+  /** The first position on screen, under the find widget: matches above it are skipped by a new search. */
   const topOnScreen = () => {
-    const box = scroller()?.getBoundingClientRect()
-    if (!box) return 0
-    const at = editor.view.posAtCoords({ left: box.left + box.width / 2, top: box.top + 1 })
+    const el = scroller()
+    if (!el) return 0
+    const box = el.getBoundingClientRect()
+    const top = box.top + coveredTop(el)
+    const at = editor.view.posAtCoords({ left: box.left + box.width / 2, top: top + 1 })
     if (at) return at.pos
     // Over the page's margin: the first match whose top is in view.
-    const first = state().matches.find((m) => (coords(m.from)?.top ?? -Infinity) >= box.top)
+    const first = state().matches.find((m) => (coords(m.from)?.top ?? -Infinity) >= top)
     return first?.from ?? 0
   }
   const make = (fn: (groups: string[]) => string, m: EditorMatch) => fn(m.groups)
@@ -193,7 +195,7 @@ export function editorFindTarget(editor: Editor, scroller: () => HTMLElement | n
       const el = scroller()
       const s = state()
       if (!el || s.matches.length === 0) return []
-      const content = el.firstElementChild?.getBoundingClientRect().top ?? el.getBoundingClientRect().top - el.scrollTop
+      const content = el.getBoundingClientRect().top - el.scrollTop
       const height = el.scrollHeight || 1
       return s.matches.flatMap((m, i) => {
         const c = coords(m.from)

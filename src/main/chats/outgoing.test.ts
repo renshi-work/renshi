@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { branchNote, folderNote, outgoingMessage, variablesSetNote, type OutgoingInput } from './outgoing'
+import { branchNote, folderNote, outgoingMessage, resumeNote, variablesSetNote, type OutgoingInput } from './outgoing'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { Attachable } from '../../shared/attachables'
 import type { MessagePart } from '../../shared/core/transcript'
@@ -133,6 +133,27 @@ describe('variablesSetNote', () => {
     expect(variablesSetNote({ A: '1', B: '', C: '3' }, { A: '1', B: 'secret', C: '4', D: 'new', E: '' })).toBe('Set since your last message: B, C, D')
   })
   it('says nothing when nothing was set', () => expect(variablesSetNote({ A: '1' }, { A: '1', B: '' })).toBe(''))
+})
+
+describe('resumeNote', () => {
+  const end = 'The user entered the values you asked for: continue.'
+  const at = (key: string, used = true, place = used ? 'Production environment' : 'Staging environment') => ({ key, place, used })
+  it('names what the user entered and where, never a value, also when there is no baseline (after a launch)', () => {
+    expect(resumeNote([at('A'), at('B', true, 'All environments')], 'Production environment', undefined, { A: 'one', B: 'two', C: 'three' })).toBe(
+      `Set since your last message: A (Production environment), B (All environments). ${end}`
+    )
+  })
+  it('adds what else was set meanwhile, once each', () => {
+    expect(resumeNote([at('A')], 'Production environment', { A: '', C: '' }, { A: 'one', C: 'three' })).toBe(`Set since your last message: A (Production environment), C. ${end}`)
+  })
+  it('keeps apart what this session does not use, even when it has a value of that name', () => {
+    expect(resumeNote([at('A'), at('B', false)], 'Production environment', {}, { A: 'one' })).toBe(
+      `Set since your last message: A (Production environment). Saved but not used in this session, which works in the Production environment: B (Staging environment). A value this session has under such a name is another one. ${end}`
+    )
+    expect(resumeNote([at('B', false)], undefined, { B: 'own' }, { B: 'own' })).toBe(
+      `Saved but not used in this session: B (Staging environment). A value this session has under such a name is another one. ${end}`
+    )
+  })
 })
 
 describe('folderNote', () => {

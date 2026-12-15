@@ -315,6 +315,16 @@ export class SessionManager {
     this.updateMenu()
   }
 
+  /**
+   * The window has a new document (View › Reload, a full reload in `pnpm dev`): the old one ran no cleanup, so what it
+   * had put on screen is forgotten here, as the new one starts on home. Sessions, agents and browsers go on.
+   */
+  windowReloaded() {
+    this.findAvailable = false
+    this.browsers.reset()
+    this.activate(null)
+  }
+
   // ---- sessions ------------------------------------------------------------
 
   list(): SessionMeta[] {

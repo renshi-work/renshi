@@ -11,6 +11,8 @@ interface FakeChat extends ChatHandle {
   id: ChatId
 }
 
+const EMAIL = { key: 'TEST_EMAIL', scope: 'project' as const }
+
 function fakeChat(id: ChatId): FakeChat {
   return {
     id,
@@ -28,7 +30,8 @@ function fakeChat(id: ChatId): FakeChat {
     editQueued: vi.fn(),
     stopBackgroundTask: vi.fn(async () => {}),
     stopSubagent: vi.fn(async () => {}),
-    retry: vi.fn(async () => {})
+    retry: vi.fn(async () => {}),
+    continueWithVariables: vi.fn(async () => {})
   }
 }
 
@@ -96,6 +99,20 @@ describe('chatsHandlers', () => {
     owner.placeChanging = true
     expect(() => handlers.send(A, 'Hi', 'composer')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
+    expect(deps.track).not.toHaveBeenCalled()
+  })
+
+  it('refuses to carry on with variables while the session changes its environment or branch', () => {
+    const { handlers, owner, chat } = handlersWith()
+    owner.placeChanging = true
+    expect(() => handlers.continueWithVariables(A, [EMAIL])).toThrow('still changing its environment')
+    expect(chat(A).continueWithVariables).not.toHaveBeenCalled()
+  })
+
+  it('carries on with the names of the variables entered, which is no message sent', async () => {
+    const { handlers, deps, chat } = handlersWith()
+    await handlers.continueWithVariables(A, [EMAIL])
+    expect(chat(A).continueWithVariables).toHaveBeenCalledWith([EMAIL])
     expect(deps.track).not.toHaveBeenCalled()
   })
 

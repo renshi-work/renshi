@@ -13,6 +13,7 @@ export const appViewTabs: DynamicWorkspaceTabs = {
     placedViews(settings, 'sessions', project).map(({ installation, view }) => ({
       value: `app:${view.id}`,
       name: view.name,
+      app: installation.name,
       icon: (shown) => <AppViewMark installation={installation} shown={shown} />,
       label: () => <AppViewLabel installation={installation} view={view} />,
       menu: () => <AppViewPlaceMenuItems installation={installation} view={view} menu="context" />,

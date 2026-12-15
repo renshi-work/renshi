@@ -11,6 +11,7 @@ import { AttachmentPill } from '@/chat/composer/AttachmentPill'
 import { bubbleParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
 import { ChatLink, linkify } from '../../../../features/links/renderer'
+import { AnswerItemContext } from '@/settings/ask-variables-context'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 
 /**
@@ -164,7 +165,9 @@ export const AssistantMessage = memo(function AssistantMessage({ itemId, text, o
   return (
     <Message {...quoteMark(itemId, 'agent')}>
       <MessageContent>
-        <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+        <AnswerItemContext.Provider value={itemId}>
+          <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+        </AnswerItemContext.Provider>
       </MessageContent>
     </Message>
   )

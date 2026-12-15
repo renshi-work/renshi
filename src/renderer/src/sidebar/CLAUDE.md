@@ -1,17 +1,17 @@
 # Sidebar
 
 The app sidebar, after T3 Code's: a list of what needs the user, not a folder tree. Decided in the "Renshi Sidebar
-Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed.
+Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed at rest (⌘1–9 show in the slot only while ⌘ / Ctrl is held: `useKeyHints`, `sessionShortcuts`).
 
 - `AppSidebar`: the title-bar row (the hide toggle), `SidebarViewsRow` (the Notifications bell, then every view
   placed in the sidebar as its app's logo, each named in a tooltip after 0.1 s; it wraps, no overflow menu; drag or ⌥← ⌥→ reorders), then one line: the
   search field, `ProjectChip` and New session. Under it the cards where it is the user's turn, then Working and
   Settled at the bottom of the list area (each remembered open or closed in `PREFS`; Settled closed by default, 20
-  cards at a time), then `SidebarFooterBar` (the Connect notice, Settings, Feedback when the build can send it, the update button). An empty list
+  cards at a time), then `SidebarFooterBar` (the Connect notice, Settings, the command palette's bolt, Feedback when the build can send it, the update button). An empty list
   shows `ListEmpty`: no project yet, no session in the project, all settled, no search result.
 - The groups and their order are `sidebarSessions` (`lib/sessions.ts`): waiting sessions pinned on top, then by
   `activityAt`, which does not move while an agent writes. ⌘1–9 and previous / next follow `orderedSessions` (the
-  list then Working, of the chip's project); the palette lists every session, settled ones last.
+  list then Working, of the chip's project); the palette finds every session but the one on screen, settled ones after the others at equal match.
 - `SessionCard`: two lines (`lib/session-card.ts`): avatar, project and the time on line 1, the title on line 2 (bold
   when it is the user's turn). No status icon or word: the word is the slot's tooltip; while working, a pulsing dot
   and the turn's length. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard

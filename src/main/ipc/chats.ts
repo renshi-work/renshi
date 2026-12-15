@@ -1,3 +1,4 @@
+import type { VariableAt } from '../../shared/variables'
 import { messageSentProperties, type ChatsCalls } from '../../shared/contracts/chats'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
@@ -34,6 +35,7 @@ export interface ChatHandle {
   stopBackgroundTask(taskId: string): Promise<void>
   stopSubagent(toolUseId: string): Promise<void>
   retry(itemId: string): Promise<void>
+  continueWithVariables(entered: VariableAt[]): Promise<void>
 }
 
 /** The session manager's lookups the `chats` handlers reach chats through (`SessionManager`). */
@@ -64,15 +66,19 @@ export interface ChatsHandlersDeps<C extends ChatHandle> {
 /** Main's side of `window.api.chats`: each call goes straight to the chat (or its session) it names. */
 export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>): Handlers<ChatsCalls> {
   const chat = (id: ChatId) => deps.manager().chat(id)
+  /** A chat about to start a turn: refused while its session's folder is made again. */
+  const sendingChat = (id: ChatId) => {
+    const target = chat(id)
+    if (deps.manager().chatSession(id).placeChanging) throw new Error('The session is still changing its environment or branch. Send again in a moment.')
+    return target
+  }
   return {
     send(chatId, message, source) {
-      const target = chat(chatId)
-      if (deps.manager().chatSession(chatId).placeChanging) throw new Error('The session is still changing its environment or branch. Send again in a moment.')
       // Counted once the chat accepts it (it rejects only a message that never went out); a source outside the list (it
       // comes from the renderer, smoke calls without one) is left out, like older versions.
-      return target.send(typeof message === 'string' ? [{ text: message }] : message).then(() => {
-        deps.track('message_sent', messageSentProperties(source))
-      })
+      return sendingChat(chatId)
+        .send(typeof message === 'string' ? [{ text: message }] : message)
+        .then(() => deps.track('message_sent', messageSentProperties(source)))
     },
     interrupt: (chatId) => chat(chatId).interrupt(),
     configure(chatId, options) {
@@ -119,6 +125,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
     },
     retry(chatId, itemId) {
       return chat(chatId).retry(itemId).then(() => deps.track('message_retried'))
-    }
+    },
+    continueWithVariables: (chatId, entered) => sendingChat(chatId).continueWithVariables(entered)
   }
 }

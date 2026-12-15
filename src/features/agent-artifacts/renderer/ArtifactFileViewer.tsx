@@ -128,18 +128,16 @@ function FileBody({ sessionId, artifact, file, onError }: { sessionId: string; a
   return <Findable>{(scrollerRef) => <CodeLines text={text} language={language} scrollerRef={scrollerRef} />}</Findable>
 }
 
-/** Code, JSON and CSV get the find row, its options and find in selection, without replace (not edited here). */
+/** Code, JSON and CSV get the find widget, its options and find in selection, without replace (not edited here). */
 function Findable({ children }: { children: (scrollerRef: (el: HTMLDivElement | null) => void) => ReactNode }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const find = useFind({ target: useDomFind(scroller, scroller), scroller })
   return (
-    <>
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {find.bar}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {children(setScroller)}
-        {find.marks}
-      </div>
-    </>
+      {children(setScroller)}
+      {find.marks}
+    </div>
   )
 }
 

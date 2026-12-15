@@ -30,11 +30,10 @@ findings or a chat whose profile records results.
 - `main/` text: `resultsSection(browser)` (the briefing's "# Recording results", placed by `sessions/briefing.ts` for chats whose
   profile records results), `summarize` (the "finished" notification's line, used by core's `Chat`), `countFindings`,
   `renderReport`.
-- `renderer/`: `FindingStat` (passed checks and problems, like a diff stat: the sidebar and the palette),
-  `findingsClient`.
+- `renderer/`: `findingsClient`.
 
 ## Still outside this folder
 
-`SessionMeta.counts` / `ChatMeta.counts` and `SessionData.findings` (shared/core/sessions.ts; the counts show in the
-palette, no longer in the sidebar); `sessionHasReport` (shared/profiles.ts), the menu's Export Report state (`SessionManager.updateMenu`),
+`SessionMeta.counts` / `ChatMeta.counts` and `SessionData.findings` (shared/core/sessions.ts; the counts are on no
+screen; they say whether there is a report); `sessionHasReport` (shared/profiles.ts), the menu's Export Report state (`SessionManager.updateMenu`),
 `SHORTCUTS.exportReport` and the `export-report` command, the session menu's and the palette's entries.
