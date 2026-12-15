@@ -83,7 +83,7 @@ export function projectSettingRows(cwd: string): SettingEntry[] {
       id: 'project-identities',
       page,
       label: 'Browser identities',
-      keywords: `${cwd} browser identity sign-ins signed in login account role admin customer agent access allow ask never clear`
+      keywords: `${cwd} browser identity sign-ins signed in login account role admin customer manage`
     },
     { id: 'project-skills', page, label: 'Skills', keywords: `${cwd} skill values parameters placeholders prompt` },
     { id: 'project-app-repo', page, label: 'App repository', keywords: `${cwd} source code application repo folder investigate` },

@@ -17,7 +17,6 @@ export interface PermissionDetail {
 const SUMMARIES: Record<string, string> = {
   call_app_api: 'call an app’s service',
   check_app: 'let an app’s code reach outside its folders',
-  open_browser: 'open a browser with an identity’s sign-ins',
   switch_browser: 'use one of your browsers',
   Bash: 'run a shell command',
   Edit: 'edit a file',

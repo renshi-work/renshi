@@ -10,20 +10,20 @@ import type { SettingsToolsContext } from './context'
 import { settingsToolRegistrar, settingsWriter } from './write'
 
 /**
- * `set_bookmark` and `remove_bookmark`: the bookmarks of the Private browsers and of the identities the session's
- * project uses, app-wide. Registered in every session, No project included (only the Private browsers' there).
+ * `set_bookmark` and `remove_bookmark`: the bookmarks of the Private browsers and of the identities given to the
+ * session's project, app-wide. Registered in every session, No project included (only the Private browsers' there).
  */
 export function registerBookmarkTools(server: McpServer, ctx: SettingsToolsContext) {
   const tool = settingsToolRegistrar(server)
   const write = settingsWriter(ctx)
   const project = ctx.session.project
 
-  /** Whose bookmarks `browser` names: "private", or an identity this project lets agents use. */
+  /** Whose bookmarks `browser` names: "private", or an identity given to this project. */
   const bookmarkOwner = (browser: string): { owner: string; label: string; link: string } => {
     const wanted = browser.replace(/\s+/g, ' ').trim().toLowerCase()
     if (wanted === 'private') return { owner: PRIVATE_BOOKMARKS, label: 'Private browsers', link: settingsLink({ kind: 'page', page: 'browser', row: 'private-bookmarks' }) }
-    const identity = projectIdentities(getSettings(), project).find((i) => i.agentAccess !== 'never' && i.name.toLowerCase() === wanted)
-    if (!identity) throw new Error(`"${browser}" is neither "private" nor a browser identity of this project you may use.`)
+    const identity = projectIdentities(getSettings(), project).find((i) => i.name.toLowerCase() === wanted)
+    if (!identity) throw new Error(`"${browser}" is neither "private" nor a browser identity of this project.`)
     return { owner: identity.identity, label: identity.name, link: settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.identity}` }) }
   }
 

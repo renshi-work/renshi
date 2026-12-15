@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
@@ -7,6 +7,7 @@ import { normalizeProfiles } from '../../shared/profiles'
 import type { Settings } from '../../shared/app-settings'
 import { isRecord, keepAside, readJson, writeJsonAtomic } from '../platform'
 import { settingsFromFile } from './load'
+import { hasLegacyProjectIdentities, historyFolderName, lastUseByProject } from '../../features/browsers/shared'
 
 /**
  * settings.json: loading (the migrations of older files are in load.ts), saving and change listeners.
@@ -17,6 +18,15 @@ import { settingsFromFile } from './load'
 
 export const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
+/** When each project last browsed on an identity, from its history (read only when the identities' migration needs it). */
+function identityLastUse(identity: string): Record<string, number> {
+  try {
+    return lastUseByProject(readFileSync(join(app.getPath('userData'), 'browser-history', historyFolderName(identity), 'visits.jsonl'), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
 let current: Settings | null = null
 const listeners = new Set<(settings: Settings) => void>()
 
@@ -24,11 +34,22 @@ export function getSettings(): Settings {
   if (!current) {
     // A file that will not parse is kept aside by readJson; one a migration throws on, here: never written over.
     const stored = readJson<Record<string, unknown> | null>(settingsFile(), { fallback: null, guard: isRecord })
+    let migrated = false
     try {
-      current = stored ? settingsFromFile(stored) : structuredClone(DEFAULT_SETTINGS)
+      current = stored ? settingsFromFile(stored, identityLastUse) : structuredClone(DEFAULT_SETTINGS)
+      migrated = !!stored && hasLegacyProjectIdentities(stored.projects)
     } catch (err) {
       keepAside(settingsFile(), err)
       current = structuredClone(DEFAULT_SETTINGS)
+    }
+    // The identities' migration read the browsing history, which changes from one launch to the next: saved once, so
+    // the description it kept stays the same. A file that cannot be written is migrated again at the next launch.
+    if (migrated) {
+      try {
+        writeJsonAtomic(settingsFile(), current, { space: 2 })
+      } catch {
+        // Kept in memory; the next change tries the file again.
+      }
     }
   }
   return current
