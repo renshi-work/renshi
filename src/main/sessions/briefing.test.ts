@@ -112,6 +112,20 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
   })
 
+  it('tells Claude a profile without the browser has none, and nobody else', () => {
+    const browser = (profile: string, provider: ChatMeta['provider'] = 'claude') => {
+      const first = chat(1, profile, { provider })
+      return chatBriefing(session(first), first, { peers: [] }, connectors).split('# Browser\n')[1]?.split('\n\n')[0]
+    }
+    const general = browser(GENERAL_PROFILE_ID)
+    expect(general).toContain('You have no browser in this chat')
+    expect(general).toContain('suggest a new chat with a profile that has it')
+    expect(browser(QA_PROFILE_ID)).toContain('Do not start any other browser')
+    expect(browser(QA_PROFILE_ID)).not.toContain('You have no browser')
+    expect(browser(NO_PROFILE_ID)).toBeUndefined()
+    for (const provider of ['codex', 'copilot', 'deepseek'] as const) expect(browser(GENERAL_PROFILE_ID, provider)).toBeUndefined()
+  })
+
   it('in a separate copy, names the branch checked out now, and the hash taken without it stays the same', () => {
     const first = chat(1, QA_PROFILE_ID)
     const meta = session(first)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, Extension, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -16,12 +16,25 @@ import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
-import { SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { NoteTableControls } from './NoteTableControls'
+import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
 import type { LinkAuthor } from '../../../features/links/renderer'
 
-// Stable: the drag handle re-registers its plugin when this changes.
-const HANDLE_POSITION = { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(6)] }
+/**
+ * Where the block handle sits: stable (the drag handle re-registers its plugin when it changes), further from a table
+ * than from a line, clear of the table's row grips.
+ */
+function handlePosition() {
+  let table = false
+  return {
+    position: { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(() => (table ? 12 : 6))] },
+    overTable: (yes: boolean) => {
+      table = yes
+    }
+  }
+}
 
 const placeholder = ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
   if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
@@ -77,7 +90,11 @@ export function NoteEditor({
 }) {
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
+  const [handle] = useState(handlePosition)
+  // A table grip's menu or drag is on: the selection toolbar stays hidden.
+  const tableBusy = useRef(false)
   // The callbacks the editor's extensions see; kept current without re-creating the editor.
   const callbacks = useRef({ onChange, onComment, onReady })
   useEffect(() => {
@@ -97,15 +114,17 @@ export function NoteEditor({
         MarkdownParagraph,
         TaskList,
         TaskItem.configure({ nested: true }),
-        Table,
+        // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column takes
+        // what is left, so a table never grows past the page.
+        Table.configure({ resizable: contentType === 'json', lastColumnResizable: false }),
         TableRow,
         TableHeader,
         TableCell,
         Placeholder.configure({ placeholder, includeChildren: true }),
-        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle }),
+        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
         FindHighlights,
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
-        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
+        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownTableKeys, MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
         ...(onComment
           ? [
               Extension.create({
@@ -130,6 +149,11 @@ export function NoteEditor({
       autofocus,
       editorProps: {
         attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
+        // A double-click on a column's border forgets its width.
+        handleDOMEvents: {
+          mousedown: (view, event) => collapseCellSelection(view, event),
+          dblclick: (view) => resetColumnWidthAtHandle(view)
+        },
         // Without `linkAuthor`, links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
@@ -156,6 +180,17 @@ export function NoteEditor({
     callbacks.current.onReady?.(editor)
   }, [editor])
 
+  const onTableBusy = useCallback(
+    (busy: boolean) => {
+      if (tableBusy.current === busy || editor.isDestroyed) return
+      tableBusy.current = busy
+      // An empty step, so the selection toolbar asks again whether to show.
+      editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false))
+    },
+    [editor]
+  )
+  const isTableBusy = useCallback(() => tableBusy.current, [])
+
   /** Under the hovered block (or in it, when it is an empty line): a new line with the "/" menu open. */
   const addBlock = () => {
     const { node, pos } = hovered.current
@@ -178,9 +213,10 @@ export function NoteEditor({
       {editable && (
         <DragHandle
           editor={editor}
-          computePositionConfig={HANDLE_POSITION}
+          computePositionConfig={handle.position}
           onNodeChange={({ node, pos }) => {
             hovered.current = { node, pos }
+            handle.overTable(node?.type.name === 'table')
           }}
           className="note-drag-handle"
         >
@@ -210,8 +246,12 @@ export function NoteEditor({
           </div>
         </DragHandle>
       )}
-      <EditorContent editor={editor} className={cn('relative min-h-full', className)} />
-      <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
+      <div ref={setFrame} className={cn('relative min-h-full', className)}>
+        <EditorContent editor={editor} className="min-h-full" />
+        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
+      </div>
+      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
       {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>

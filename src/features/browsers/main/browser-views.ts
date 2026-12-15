@@ -110,6 +110,14 @@ export class BrowserViews {
     this.layout()
   }
 
+  /** Forgets what the interface had placed: every view is hidden, still attached, until bounds come again. */
+  reset() {
+    this.bounds = null
+    this.devtoolsBounds = null
+    this.hidden = false
+    this.layout()
+  }
+
   /** The native views on screen now, bottom first: the shown tab's page, then its DevTools when open (Send feedback's screenshot). */
   visibleViews(): WebContentsView[] {
     if (!this.bounds || this.hidden || this.win.isDestroyed() || !this.host.anyActive()) return []

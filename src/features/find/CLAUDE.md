@@ -1,7 +1,7 @@
 # Find
 
-Find (and replace) in documents: VS Code's find widget docked as a 36 px row at the top of the pane (design: the
-find-in-document page). Renderer only: it has no IPC contract of its own.
+Find (and replace) in documents: a small widget floating in the document's top right corner, as VS Code's; the browser
+has the same controls docked as a row. Renderer only: it has no IPC contract of its own.
 
 ## Behaviour
 
@@ -22,12 +22,17 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
   hidden while the workspace is collapsed or off screen, `setFindScopeHidden`). Hosts: the browser on screen
   (features/browsers `useWorkspaceBrowsers`, Chromium's find), else a document's `useFind`, else Settings' search
   (`SettingsSidebar`, which also keeps its own ⌘F keydown) and the Notifications screen.
-- `useFind({ target, scroller, replace })` (`use-find.tsx`): drives a `FindTarget` and returns the `FindBar` row and the
-  `FindMarks` scrollbar lane for the view to place. `replace` absent = no replace row; `'disabled'` keeps it greyed.
+- `useFind({ target, scroller, replace })` (`use-find.tsx`): drives a `FindTarget` and returns the `FindBar` widget and the
+  `FindMarks` scrollbar lane for the view to place in a `relative` wrapper of the scroller (the widget before it). `replace` absent = no replace row; `'disabled'` keeps it greyed.
+- Placement (`FindBar`, `use-find-room.ts`): under 30rem of pane the widget spans it, the field shrinks to 6rem, then
+  the count goes (`sr-only`). While open, the scroller gets a blank band of the widget's height: its inline
+  `padding-top`, and `scroll-padding-top`, which `coveredTop` reads. At the very top the text slides down by it;
+  scrolled, `scrollTop` makes up for it and nothing moves. `reveal` and a target's first match on screen count what is
+  behind the widget as off screen. The message ("Replaced 12") goes with the next key, wherever it is pressed.
 - Targets: core's `editorFindTarget` (`editor/find-editor.ts`, TipTap: the `FindHighlights` plugin in `NoteEditor`'s
   base list, decorations `renshi-find`/`-current`/`-range` styled in `note-prose`; Replace = one transaction with
-  `closeHistory`, Replace all = one transaction, both tagged `REPLACE_META`) for Notes (under the tab strip) and
-  markdown artifacts (`ArtifactDocument`, after its status bar; replace `disabled` while the agent writes or a version
+  `closeHistory`, Replace all = one transaction, both tagged `REPLACE_META`) for Notes and markdown artifacts
+  (`ArtifactDocument`, never over the Comments panel: beside it, or above it under 36rem (`useFind`'s `bottom`); replace `disabled` while the agent writes or a version
   is shown). The editor's side stays with the TipTap stack so this feature never imports TipTap or the editor.
 - `useDomFind` (`use-dom-find.ts`, CSS Custom Highlight API over `[data-find-block]`s, skipping `[data-find-skip]`) for
   a folder's code / JSON / CSV (`ArtifactFileViewer`, no replace). Images, PDFs: none.
@@ -55,8 +60,8 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
 ## Seams
 
 - `shared/`: `FindCommand` (types only), composed into `AppCommand` by core.
-- `renderer/`: `FindBar` (also the look of the browser's `BrowserFindBar`, which stays with the browsers), `useFind`,
-  `useDomFind`, the matching helpers a target needs (`matchBlock`, `FIND_LIMIT`, `NO_RESULT`, `reveal`, `countLabel`,
+- `renderer/`: `FindBar` (`docked` for the browser's `BrowserFindBar`, which stays with the browsers), `useFind`,
+  `useDomFind`, the matching helpers a target needs (`matchBlock`, `FIND_LIMIT`, `NO_RESULT`, `reveal`, `coveredTop`, `countLabel`,
   `FindTarget`, `FindResult`, `TextMatch`), the host registry (`registerFindHost`, `findHost`, `setFindScopeHidden`,
   `forwardToFind`, `setFindMemory`). `FindMarks` and the memory's internals stay inside.
 - No main side: the menu items and their state stay core menu code; `system.setFindAvailable` stays in the core

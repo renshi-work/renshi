@@ -164,6 +164,39 @@ describe('WindowBrowsers', () => {
     expect(a1.tab.devtoolsView.setVisible).toHaveBeenLastCalledWith(false)
   })
 
+  it('a reloaded interface starts with no view over it, nor over a session opened next, until its panel places one', () => {
+    const { browsers, host, a1, a2, b1, asBrowser, setActive } = setup()
+    const rect = { x: 10, y: 20, width: 300, height: 200 }
+    const visible = () => [a1, a2, b1].flatMap((b) => [b.tab.view, b.tab.devtoolsView]).filter((v) => v.setVisible.mock.lastCall?.[0])
+    browsers.views.setBounds(rect)
+    browsers.views.setDevtoolsBounds(rect)
+    browsers.show(a1.id)
+    browsers.setFullScreen(true)
+    expect(visible()).toContain(a1.tab.view)
+    expect(visible()).toContain(a1.tab.devtoolsView)
+    // An overlay hid the page as the interface reloaded.
+    browsers.views.setHidden(true)
+    host.menuChanged.mockClear()
+
+    browsers.reset()
+    expect(visible()).toEqual([])
+    expect(browsers.fullScreen).toBe(false)
+    expect(browsers.onScreen(asBrowser(a1))).toBe(false)
+    expect(host.menuChanged).toHaveBeenCalled()
+
+    setActive('s2')
+    browsers.views.layout()
+    expect(visible()).toEqual([])
+
+    setActive('s1')
+    browsers.show(a1.id)
+    expect(visible()).toEqual([])
+    browsers.views.setBounds(rect)
+    expect(visible()).toContain(a1.tab.view)
+    // Its DevTools wait for their own bounds.
+    expect(visible()).not.toContain(a1.tab.devtoolsView)
+  })
+
   it('zooms the focused page, else its DevTools, else reports that no page has focus', () => {
     const { browsers, a2, b1 } = setup()
     expect(browsers.zoomFocused('in')).toBe(false)

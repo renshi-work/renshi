@@ -54,5 +54,5 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
   character, the rest of the link still opens); ⌘/Ctrl-click and the link's card open the link.
 - One thread at a time opens in a `Popover` anchored to its passage. `ArtifactCommentThread` is the same card there and
   in `ArtifactCommentsPanel`, the side panel on the right: hidden by default; beside the page from 672 px, else laid
-  over it; all threads in document order, a Resolved toggle; clicking one scrolls to its passage.
+  over it (under 576 px, starting below the find widget and its callout while Find is open); all threads in document order, a Resolved toggle; clicking one scrolls to its passage.
 - An artifact comment's "Add to chat" picks its chat like any capture: `src/renderer/src/chat/CLAUDE.md`.

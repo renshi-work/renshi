@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
+import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
 
@@ -114,6 +115,31 @@ describe('claudeConfigGuard', () => {
     Object.assign(fake.host.chat, { permissionMode: 'bypass' })
     expect(await hook('/work/shop/.github/mcp.json')).toEqual({})
     expect(await bash('cp x.json .github/mcp.json')).toEqual({})
+    runner.dispose()
+  })
+})
+
+describe('Anthropic’s own browsers', () => {
+  it.each([
+    ['a profile with the browser', { id: 'builtin:qa', name: 'QA', tools: { browser: true, results: true, artifacts: true } }],
+    ['a profile without it', { id: 'builtin:general', name: 'General', tools: { browser: false, results: false, artifacts: true } }],
+    ['"No profile"', { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } }]
+  ])('are off for %s: no Claude in Chrome, none of the three synced skills', async (_name, profile) => {
+    started.length = 0
+    const fake = fakeRunnerHost('claude')
+    Object.assign(fake.host, { profile })
+    const runner = new ClaudeRunner(fake.host)
+    await runner.send('hi')
+    const [options] = started
+    expect(options.extraArgs).toEqual({ 'no-chrome': null })
+    expect(options.settings).toEqual({
+      fastMode: false,
+      skillOverrides: { 'anthropic-skills:chrome-browser': 'off', 'anthropic-skills:built-in-browser': 'off', 'anthropic-skills:computer-use': 'off' }
+    })
+    // The user's own setup still loads, and only a profile with the browser gets Renshi's.
+    expect(options.settingSources).toEqual(['user', 'project', 'local'])
+    expect(options.disallowedTools).toBeUndefined()
+    expect(Object.keys(options.mcpServers ?? {}).includes('playwright')).toBe(profile.tools.browser)
     runner.dispose()
   })
 })
@@ -255,7 +281,7 @@ describe('claudeConnection', () => {
     started.length = 0
     const runner = new ClaudeRunner(fakeRunnerHost('claude').host)
     await runner.send('hi')
-    expect(started[0].settings).toEqual({ fastMode: false })
+    expect(started[0].settings).not.toHaveProperty('apiKeyHelper')
     runner.dispose()
   })
 })

@@ -11,11 +11,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
+import { IconOnlyTooltip } from '@/components/IconOnlyTooltip'
 import { PERMISSIONS } from './pickers'
 
 const ICONS: Record<PermissionMode, typeof ShieldIcon> = { ask: ShieldIcon, acceptEdits: ShieldCheckIcon, auto: ShieldHalfIcon, bypass: ShieldOffIcon }
 
-/** How much the agent may do without asking, next to the model picker. Its label hides in a narrow composer (`@container`). */
+/** How much the agent may do without asking, next to the model picker. In a narrow composer (`@container`) its button is the icon alone, named in a tooltip. */
 export function PermissionsMenu({
   value,
   provider,
@@ -32,15 +33,18 @@ export function PermissionsMenu({
   const current = PERMISSIONS.find((p) => p.id === mode) ?? PERMISSIONS[0]
   const offered = PERMISSIONS.filter((p) => p.id !== 'auto' || AUTO_MODE[provider])
   const Icon = ICONS[current.id]
+  const label = `Permissions: ${current.label}`
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="quiet" size="xs" disabled={disabled} title={current.hint[provider]} aria-label={`Permissions: ${current.label}`}>
-          <Icon data-icon="inline-start" />
-          <span className="hidden @lg:inline">{current.label}</span>
-          <ChevronDownIcon data-icon="inline-end" />
-        </Button>
-      </DropdownMenuTrigger>
+      <IconOnlyTooltip label={label}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="quiet" size="xs" className="@max-lg:w-6 @max-lg:has-data-icon:px-0" disabled={disabled} aria-label={label}>
+            <Icon data-icon="inline-start" />
+            <span className="hidden @lg:inline">{current.label}</span>
+            <ChevronDownIcon data-icon="inline-end" className="hidden @lg:block" />
+          </Button>
+        </DropdownMenuTrigger>
+      </IconOnlyTooltip>
       <DropdownMenuContent align="start" side="top" className="w-72">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Permissions</DropdownMenuLabel>
