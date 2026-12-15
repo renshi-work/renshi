@@ -869,10 +869,11 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. In a narrow box the left
-                  gives way first, then the model's name, so Stop and Send never leave the card. */}
+                  together at the right, in the same place before and after the first message. The left takes what the
+                  right leaves (flex-1): its profile label gives way first, the model's name only once the left is down to
+                  its icons, so Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-10 shrink-99 items-center gap-0.5">
+                <div className="flex min-w-8.5 flex-1 items-center gap-0.5">
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
