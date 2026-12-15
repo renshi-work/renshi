@@ -41,8 +41,8 @@ stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; 
   project's one if it has one, at most one per project, else one created with no message on the starting defaults,
   the default environment and folder mode). Why: the composer and every workspace tab need a real session and chat
   before the first message.
-- Blank = `sessionBlank(data)`, computed and never stored (one chat, not started, nothing attached or written, title
-  still `NEW_SESSION_TITLE`, only private browsers); `Session.blank()` also asks the slices (notes). A launch deletes
+- Blank = `sessionBlank(data)`, computed and never stored (one chat, not started, nothing attached or written, a
+  placeholder title (`isPlaceholderTitle`), only private browsers); `Session.blank()` also asks the slices (notes). A launch deletes
   the blank sessions left over (`deleteBlankSessions`), except one whose worktree is dirty; nothing disappears while
   the app runs.
 - While a session is blank, or only holds apps' items in its unsent first message (`sessionMovable`), its environment

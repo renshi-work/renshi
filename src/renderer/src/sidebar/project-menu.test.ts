@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta } from '../../../shared/core/sessions'
-import { projectMenuOrder, projectsNeedingYou } from './project-menu'
+import { NO_PROJECT } from '../../../shared/core/no-project'
+import { projectMenuOrder, projectsNeedingYou, showsNoProject } from './project-menu'
 
 const project = (name: string, addedAt: number): Project => ({ path: `/work/${name}`, name, addedAt, git: true })
 const PROJECTS = [project('web-shop', 1), project('mobile-api', 2), project('odoo', 3), project('crm', 4)]
@@ -27,6 +28,19 @@ describe('projectMenuOrder', () => {
     const renamed = [{ ...PROJECTS[0], name: 'Shop' }]
     expect(names(projectMenuOrder(renamed, [], {}, 'web'))).toEqual(['Shop'])
     expect(projectMenuOrder(PROJECTS, SESSIONS, {}, 'work')).toEqual([])
+  })
+})
+
+describe('showsNoProject', () => {
+  const withApp = [...SESSIONS, { project: NO_PROJECT, updatedAt: 50 }]
+  it('only while a session is in No project, never among the projects (it is its own last row)', () => {
+    expect(showsNoProject(SESSIONS)).toBe(false)
+    expect(showsNoProject(withApp)).toBe(true)
+    expect(names(projectMenuOrder(PROJECTS, withApp, {}))).toEqual(['odoo', 'web-shop', 'crm', 'mobile-api'])
+  })
+  it('a query keeps it when its name holds it', () => {
+    expect(showsNoProject(withApp, 'NO')).toBe(true)
+    expect(showsNoProject(withApp, 'odoo')).toBe(false)
   })
 })
 

@@ -8,8 +8,9 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 
 ## Entries
 
-- `newSessionIn(path?)`: ⌘N and every "New session": the blank session of `path`, else of the session on screen's
-  project, else of the most recent project. No agent ready → Settings → Agents; no project → home.
+- `newSessionIn(path?)`: ⌘N and every "New session": the blank session of `path` (`NO_PROJECT`: the chip is on No
+  project), else of the session on screen's project (never No project), else of the most recent project. No agent
+  ready → Settings → Agents; no project → home.
 - `quickStart(project, message?)`: main's `sessions.quickStart` on the starting defaults (`startingModel`, default
   permissions, `lastProjectProfile`), then opens it. `message` goes in the composer's draft (`drafts`), never over a
   draft already there; a blank session holding a different draft gets a session of its own (`sessions.create`). App
@@ -23,8 +24,10 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
   dialog (`placeError`).
 - `startFromApp(objects, { project, prompt, send })`: an app's `startSession`. The project the app named, else the only
   one, else asked (`askProject`: "Start session in", `likelyFirst`; the pick is remembered); dismissed = nothing.
-- `buildApp()`: "Create app": the most recent project's blank session, its draft calling `build-app`.
-- `editApp(installation, prompt?)`: "Edit with the agent": a blank session with the prompt drafted, the app's latest
+- `buildApp()`: "Create app": No project's blank session (default profile, no environment), its draft calling
+  `build-app`, renamed "New app" while still "New session". Works before any project; a chip on a project goes back
+  to All projects (`showAllProjects`), so the card shows.
+- `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest
   version as a folder artifact there (`apps.edit`), renamed "Edit ‹app›", opened, then an `open-artifact` Session
   request posted to it (`commands/CLAUDE.md`). A failure is a toast.
 - `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; its session opens and the
