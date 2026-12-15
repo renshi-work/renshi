@@ -11,6 +11,7 @@ import {
   PILL_CHAR,
   docToParts,
   trimMessageParts,
+  bubbleParts,
   foldPastedText,
   hasText,
   jsonPillIds,
@@ -86,6 +87,16 @@ describe('the message as parts (chats:send) and back (a queued message edited)',
     expect(trimMessageParts([{ artifactId: 'a' }, { text: '\n' }])).toEqual([{ artifactId: 'a' }])
     expect(trimMessageParts([{ text: '\n \n' }, { artifactId: 'a' }, { text: ' and\n\n' }])).toEqual([{ artifactId: 'a' }, { text: ' and' }])
     expect(trimMessageParts([])).toEqual([])
+  })
+
+  it('leaves the pills that have a card out of a bubble without words', () => {
+    const a = { artifactId: 'a' }
+    const b = { artifactId: 'b' }
+    const carded = new Set(['a'])
+    expect(bubbleParts([a, { text: '\n' }], carded)).toEqual([])
+    expect(bubbleParts([a, { text: ' ' }, b], carded)).toEqual([b])
+    expect(bubbleParts([b], carded)).toEqual([b])
+    expect(bubbleParts([{ text: 'see ' }, a], carded)).toEqual([{ text: 'see ' }, a])
   })
 
   it('an empty draft is one empty paragraph', () => {

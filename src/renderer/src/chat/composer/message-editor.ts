@@ -349,6 +349,16 @@ export function trimMessageParts(parts: MessagePart[]): MessagePart[] {
   return out
 }
 
+/**
+ * What a sent message's bubble holds: its parts, or when it has no words, only the pills not drawn as a card
+ * (`carded`: the attachments that have one). Empty: the cards are the message, no bubble.
+ */
+export function bubbleParts(saved: MessagePart[], carded: ReadonlySet<string>): MessagePart[] {
+  const parts = trimMessageParts(saved)
+  if (parts.some((p) => 'text' in p && p.text.trim())) return parts
+  return trimMessageParts(parts.filter((p) => !('artifactId' in p && carded.has(p.artifactId))))
+}
+
 /** A message back as a draft (a queued message being edited): its words in lines, each attachment as a pill titled by `title`. */
 export function partsToDoc(parts: Array<{ text: string } | { artifactId: string }>, title: (id: string) => string): JSONContent {
   const paragraphs: JSONContent[] = [{ type: 'paragraph', content: [] }]
