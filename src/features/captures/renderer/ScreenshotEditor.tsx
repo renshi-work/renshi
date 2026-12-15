@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import {
   ArrowUpRightIcon,
   CheckIcon,
+  ChevronDownIcon,
   CopyIcon,
   EyeOffIcon,
   HighlighterIcon,
@@ -16,6 +17,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FullPageCapture, MarkColor, ScreenshotMark, ScreenshotSave, ScreenshotScope, ScreenshotSource } from '../shared'
 import { Button } from '@renshi/design/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -55,6 +57,7 @@ import {
   SWATCH_CLASS,
   TEXT_LINE,
   TEXT_SIZE,
+  toolbarFolds,
   type Box,
   type Handle,
   type MarkDrag,
@@ -135,8 +138,6 @@ const TOOL_CURSOR: Record<MarkTool, string> = {
 const PICTURE_PADDING = 16
 /** A pasted image is drawn on as if it were this many CSS pixels wide (marks keep a readable size on large ones). */
 const IMAGE_CSS_WIDTH = 1440
-/** Under this width the colours fold into one button, Copy loses its label and Add to chat its key (the full toolbar needs about 1000 px). */
-const COMPACT_WIDTH = 1010
 
 function useBoxSize(ref: RefObject<HTMLElement | null>, key: unknown) {
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -222,7 +223,10 @@ export function ScreenshotEditor({
   const [family] = useState(() => getComputedStyle(document.body).fontFamily || 'sans-serif')
 
   const width = useElementWidth(root)
-  const compact = width > 0 && width < COMPACT_WIDTH
+  const folds = toolbarFolds(width)
+  const compact = folds.colours
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const dismissed = useRef<Event | null>(null)
   const pic = pictures[current]
   const full = current === 'full'
   const area = useBoxSize(full ? scroller : body, current)
@@ -509,6 +513,9 @@ export function ScreenshotEditor({
 
   const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target instanceof HTMLTextAreaElement || e.nativeEvent.isComposing) return
+    // Keys in a menu or popover of the toolbar (portalled out of the editor) are theirs, and so is the Escape that
+    // closed the tools (the focus stays on their button): it closes only them.
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target) || e.nativeEvent === dismissed.current) return
     const mod = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
     if (e.key === 'Escape') {
@@ -682,6 +689,27 @@ export function ScreenshotEditor({
   }
   const cursor = cropMode && !crop ? 'cursor-crosshair' : TOOL_CURSOR[tool]
   const minimap = full && pic && stageSize.height > area.height * 1.25
+  const scopeLabel = cropMode ? 'Area' : WHOLE_LABELS[current]
+  const toolInfo = TOOLS.find((t) => t.tool === tool) ?? TOOLS[0]
+  const toolIcon = (Icon: LucideIcon | null) =>
+    Icon ? <Icon /> : <span className="flex size-4 items-center justify-center rounded-full border-2 border-current text-xs leading-none font-bold">1</span>
+  const toolButtons = (picked?: () => void) =>
+    TOOLS.map(({ tool: t, label, key, icon }) => (
+      <ToolbarButton
+        key={t}
+        tooltip={label}
+        shortcut={key}
+        aria-label={label}
+        aria-pressed={tool === t}
+        variant={tool === t ? 'secondary' : 'ghost'}
+        onClick={() => {
+          pickTool(t)
+          picked?.()
+        }}
+      >
+        {toolIcon(icon)}
+      </ToolbarButton>
+    ))
   const swatch = (c: MarkColor) => <span className={cn('size-3.5 rounded-full', SWATCH_CLASS[c])} />
 
   return (
@@ -693,43 +721,69 @@ export function ScreenshotEditor({
       onKeyDown={keyDown}
     >
       <div role="toolbar" aria-label="Screenshot" className="scrollbar-none flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b px-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          aria-label="What to keep"
-          value={cropMode ? 'area' : current}
-          onValueChange={(v) => void changeScope(v)}
-          className="shrink-0"
-        >
-          <ToggleGroupItem value="area">Area</ToggleGroupItem>
-          {wholes.map((of) => (
-            <ToggleGroupItem key={of} value={of} disabled={of === 'full' && loadingFull}>
-              {of === 'full' && loadingFull && <Spinner />}
-              {WHOLE_LABELS[of]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        {folds.scope ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" aria-label={`What to keep: ${scopeLabel}`} className="shrink-0">
+                {loadingFull && <Spinner />}
+                {scopeLabel}
+                <ChevronDownIcon data-icon="inline-end" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuRadioGroup value={cropMode ? 'area' : current} onValueChange={(v) => void changeScope(v)}>
+                <DropdownMenuRadioItem value="area">Area</DropdownMenuRadioItem>
+                {wholes.map((of) => (
+                  <DropdownMenuRadioItem key={of} value={of} disabled={of === 'full' && loadingFull}>
+                    {WHOLE_LABELS[of]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="What to keep"
+            value={cropMode ? 'area' : current}
+            onValueChange={(v) => void changeScope(v)}
+            className="shrink-0"
+          >
+            <ToggleGroupItem value="area">Area</ToggleGroupItem>
+            {wholes.map((of) => (
+              <ToggleGroupItem key={of} value={of} disabled={of === 'full' && loadingFull}>
+                {of === 'full' && loadingFull && <Spinner />}
+                {WHOLE_LABELS[of]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
         <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-        <div className="flex shrink-0 items-center gap-0.5">
-          {TOOLS.map(({ tool: t, label, key, icon: Icon }) => (
-            <ToolbarButton
-              key={t}
-              tooltip={label}
-              shortcut={key}
-              aria-label={label}
-              aria-pressed={tool === t}
-              variant={tool === t ? 'secondary' : 'ghost'}
-              onClick={() => pickTool(t)}
+        {folds.tools ? (
+          <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0">
+                {toolIcon(toolInfo.icon)}
+              </Button>
+            </PopoverTrigger>
+            {/* Focus stays on the trigger: a tool's tooltip would open over the row as it shows. */}
+            <PopoverContent
+              side="bottom"
+              align="start"
+              className="w-auto flex-row gap-0.5 p-1"
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              onEscapeKeyDown={(e) => {
+                dismissed.current = e
+              }}
             >
-              {Icon ? (
-                <Icon />
-              ) : (
-                <span className="flex size-4 items-center justify-center rounded-full border-2 border-current text-xs leading-none font-bold">1</span>
-              )}
-            </ToolbarButton>
-          ))}
-        </div>
+              {toolButtons(() => setToolsOpen(false))}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5">{toolButtons()}</div>
+        )}
         <Separator orientation="vertical" className="mx-1 h-4 self-center" />
         {compact ? (
           <Popover>
@@ -738,7 +792,7 @@ export function ScreenshotEditor({
                 {swatch(color)}
               </Button>
             </PopoverTrigger>
-            <PopoverContent side="bottom" align="start" className="flex w-auto gap-0.5 p-1">
+            <PopoverContent side="bottom" align="start" className="w-auto flex-row gap-0.5 p-1">
               {MARK_COLORS.map((c) => (
                 <Button key={c} variant={color === c ? 'secondary' : 'ghost'} size="icon-sm" aria-label={COLOR_LABELS[c]} aria-pressed={color === c} onClick={() => pickColor(c)}>
                   {swatch(c)}

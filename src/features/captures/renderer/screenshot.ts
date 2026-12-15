@@ -61,6 +61,21 @@ export const MIN_DRAG = 4
 /** How far from a mark (screen pixels) a click still picks it. */
 export const HIT_SLOP = 6
 
+/**
+ * Editor widths (CSS pixels) under which the toolbar folds, so it fits and Add to chat stays in view. The full toolbar
+ * needs about 1000 px. Compact (about 715 px): the colours are one button, Copy loses its label, Add to chat its key,
+ * and Area / Visible / Full page are one menu. Narrow (about 500 px, Edit in Captures beside its list): the tools are
+ * one button too.
+ */
+export const COMPACT_WIDTH = 1010
+export const NARROW_WIDTH = 720
+
+/** What the toolbar folds at `width` (0: not measured yet, nothing folds). */
+export function toolbarFolds(width: number): { colours: boolean; scope: boolean; tools: boolean } {
+  const compact = width > 0 && width < COMPACT_WIDTH
+  return { colours: compact, scope: compact, tools: compact && width < NARROW_WIDTH }
+}
+
 /** The rectangle two corners span. */
 export function spanBox(x1: number, y1: number, x2: number, y2: number): Box {
   return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }

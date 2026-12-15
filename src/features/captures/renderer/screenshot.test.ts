@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ScreenshotMark } from '../shared'
-import { arrowGeometry, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, draggedTo, dragMoved, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, penPath, PIN_RADIUS, PIN_RING, resized, resizedPen, simplifyPoints, spanBox, type MarkDrag, type PenMark } from './screenshot'
+import { arrowGeometry, COMPACT_WIDTH, NARROW_WIDTH, toolbarFolds, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, draggedTo, dragMoved, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, penPath, PIN_RADIUS, PIN_RING, resized, resizedPen, simplifyPoints, spanBox, type MarkDrag, type PenMark } from './screenshot'
 
 const box = (id: string, x: number, y: number, w: number, h: number): ScreenshotMark => ({ id, kind: 'box', color: 'red', x, y, w, h })
 
@@ -220,5 +220,20 @@ describe('freehand drawings', () => {
   it('draws a straight line through two points and curves through the midpoints of more', () => {
     expect(penPath([[0, 0], [10, 5]])).toBe('M0 0L10 5')
     expect(penPath([[0, 0], [10, 0], [10, 10]])).toBe('M0 0Q10 0 10 5L10 10')
+  })
+})
+
+describe('the toolbar folding', () => {
+  it('folds the colours and the scope under the compact width, and the tools under the narrow one', () => {
+    expect(toolbarFolds(1200)).toEqual({ colours: false, scope: false, tools: false })
+    expect(toolbarFolds(COMPACT_WIDTH - 1)).toEqual({ colours: true, scope: true, tools: false })
+    // The browser beside the chat on a 1440 px window keeps its tools in view.
+    expect(toolbarFolds(733)).toEqual({ colours: true, scope: true, tools: false })
+    expect(toolbarFolds(NARROW_WIDTH - 1)).toEqual({ colours: true, scope: true, tools: true })
+    expect(toolbarFolds(492).tools).toBe(true)
+  })
+
+  it('folds nothing before the editor is measured', () => {
+    expect(toolbarFolds(0)).toEqual({ colours: false, scope: false, tools: false })
   })
 })
