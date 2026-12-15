@@ -201,6 +201,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       },
       connection: () => options.connection?.() ?? '',
       errorNote: (...args) => options.errorNote?.(...args),
+      version: () => '1.2.3',
       mcpUrls: () => ({ browser: 'http://mcp/browser', report: 'http://mcp/report', settings: 'http://mcp/settings', apps: 'http://mcp/app', token: '' }),
       closeTools: () => call('agent.closeTools'),
       connectors: () => ({ servers: options.connectors ?? [], exclude: [] }),

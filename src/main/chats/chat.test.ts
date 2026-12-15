@@ -17,7 +17,8 @@ import { fakeChatHost, type FakeChatHostOptions } from './test-host'
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
-vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
+const tracked: Array<[string, Record<string, unknown>]> = []
+vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 // The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The
@@ -119,6 +120,21 @@ describe('the queue', () => {
     expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'The model is overloaded' })
     expect(t.callsOf('app.notify')).toEqual([{ kind: 'finish', text: 'Stopped with an error: The model is overloaded' }])
     expect(t.sent()).toEqual([['First']])
+  })
+
+  it('a turn is counted with the agent’s version, and a failed one with what its error is about, never its words', async () => {
+    const t = open()
+    const turns = async (error?: string) => {
+      await t.chat.send([{ text: 'Go' }])
+      t.runner().finish(error)
+      await flush()
+      return tracked.filter(([event]) => event === 'agent_turn_ended').at(-1)?.[1]
+    }
+    expect(await turns()).toMatchObject({ outcome: 'done', agent_version: '1.2.3', error_cause: undefined })
+    expect(await turns('Too many requests for /Users/me/secret')).toMatchObject({ outcome: 'error', error_cause: 'limit' })
+    const failed = await turns('Could not read /Users/me/secret')
+    expect(failed).toMatchObject({ outcome: 'error', error_cause: 'unknown' })
+    expect(JSON.stringify(failed)).not.toContain('secret')
   })
 
   it('a failed turn says under its error what the version of its agent may have to do with it', async () => {
