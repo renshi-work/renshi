@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@renshi/design/components/alert-dialog'
+import { useRef, useState } from 'react'
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@renshi/design/components/alert-dialog'
 import { Button } from '@renshi/design/components/button'
+import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 
 /** A file with unsaved edits, as the dialog lists it. */
@@ -12,29 +13,37 @@ export interface UnsavedFile {
 }
 
 /**
- * Asked before something that holds unsaved files closes (the tab, the session, the window): save them all, drop their
- * edits, or stay. A file that could not be saved (it changed on disk, or the save failed) keeps the dialog's caller
- * where it is: `onSaveAll` resolves false, and the file's own strip says why.
+ * Asked before something that holds unsaved files closes (the tab, a session, the window): save them all, drop their
+ * edits, or stay. While they are being saved, the two other answers still work: a save that never ends holds nobody.
  */
-export function UnsavedFilesDialog({ files, onSaveAll, onDiscard, onCancel, onClosed }: {
+export function UnsavedFilesDialog({ files, onSaveAll, onSaved, onNotSaved, onDiscard, onCancel }: {
   /** Null or none: closed. */
   files: UnsavedFile[] | null
+  /** Whether all of them are on disk. */
   onSaveAll: () => Promise<boolean>
+  onSaved: () => void
+  /** One at least could not be saved (it changed on disk, or the save failed): its own strip says why. */
+  onNotSaved: () => void
   onDiscard: () => void
   onCancel: () => void
-  /** Everything was saved or dropped: what asked may close. */
-  onClosed: () => void
 }) {
   const [saving, setSaving] = useState(false)
+  /** The save whose end is waited for: another answer meanwhile, and it no longer is. */
+  const waited = useRef(0)
   const open = !!files?.length
+  const answer = (then: () => void) => {
+    waited.current++
+    setSaving(false)
+    then()
+  }
   const save = async () => {
+    const mine = ++waited.current
     setSaving(true)
-    const saved = await onSaveAll().finally(() => setSaving(false))
-    if (saved) onClosed()
-    else onCancel()
+    const saved = await onSaveAll().catch(() => false)
+    if (waited.current === mine) answer(saved ? onSaved : onNotSaved)
   }
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
+    <AlertDialog open={open} onOpenChange={(next) => !next && answer(onCancel)}>
       <AlertDialogContent className="gap-4 p-5 data-[size=default]:sm:max-w-105">
         <AlertDialogTitle>{files?.length === 1 ? 'Save changes to 1 file?' : `Save changes to ${files?.length ?? 0} files?`}</AlertDialogTitle>
         <AlertDialogDescription className="sr-only">These files have edits that are not saved.</AlertDialogDescription>
@@ -48,22 +57,14 @@ export function UnsavedFilesDialog({ files, onSaveAll, onDiscard, onCancel, onCl
           ))}
         </ul>
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mr-auto -ml-2.5 text-destructive hover:text-destructive"
-            disabled={saving}
-            onClick={() => {
-              onDiscard()
-              onClosed()
-            }}
-          >
+          <Button variant="ghost" size="sm" className="mr-auto -ml-2.5 text-destructive hover:text-destructive" onClick={() => answer(onDiscard)}>
             Don’t save
           </Button>
-          <AlertDialogCancel size="sm" disabled={saving}>
+          <Button variant="outline" size="sm" onClick={() => answer(onCancel)}>
             Cancel
-          </AlertDialogCancel>
+          </Button>
           <Button size="sm" autoFocus disabled={saving} onClick={() => void save()}>
+            {saving && <Spinner data-icon="inline-start" />}
             Save all
           </Button>
         </div>

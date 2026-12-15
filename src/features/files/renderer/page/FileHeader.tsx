@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, CodeIcon, EllipsisIcon, MessageSquareTextIcon, PaperclipIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import {
@@ -13,11 +13,12 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
+import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import { ToolbarButton } from '@/components/ToolbarButton'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
-import type { PageHeaderProps, PageMenuItem, PathSegment } from './types'
+import type { PageHeaderProps, PageMenuItem, PathFile, PathSegment } from './types'
 
 /**
  * The header of an open file: its path, what its state adds after the name (`status`: the Save chip), then the icons,
@@ -119,6 +120,31 @@ export function FileHeader({
   )
 }
 
+function FolderFiles({ files }: { files: NonNullable<PathSegment['files']> }) {
+  const [listed, setListed] = useState<PathFile[] | null>(Array.isArray(files) ? files : null)
+  const [load] = useState(() => files)
+  useEffect(() => {
+    if (Array.isArray(load)) return
+    let gone = false
+    load().then(
+      (found) => !gone && setListed(found),
+      () => !gone && setListed([])
+    )
+    return () => {
+      gone = true
+    }
+  }, [load])
+  if (!listed) return <Spinner className="mx-auto my-2 size-3.5" />
+  if (!listed.length) return <p className="px-2 py-1.5 text-xs text-muted-foreground">No files</p>
+  return listed.map((file) => (
+    <DropdownMenuItem key={file.label} onSelect={file.onSelect}>
+      <FileTypeIcon file={file.label} />
+      <span className="min-w-0 flex-1 truncate">{file.label}</span>
+      {file.current && <CheckIcon aria-label="Open" className="ml-auto" />}
+    </DropdownMenuItem>
+  ))
+}
+
 const PRESSED = 'aria-pressed:bg-muted'
 
 function MenuItem({ item }: { item: PageMenuItem }) {
@@ -149,7 +175,8 @@ function Segment({ segment, last }: { segment: PathSegment; last: boolean }) {
   const tone = last ? 'font-medium text-foreground' : 'text-muted-foreground'
   // A long folder gives way before the file's name does.
   const shrink = last ? 'shrink' : 'shrink-4'
-  if (segment.files?.length) {
+  const { files } = segment
+  if (typeof files === 'function' || files?.length) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -158,13 +185,8 @@ function Segment({ segment, last }: { segment: PathSegment; last: boolean }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-58">
-          {segment.files.map((file) => (
-            <DropdownMenuItem key={file.label} onSelect={file.onSelect}>
-              <FileTypeIcon file={file.label} />
-              <span className="min-w-0 flex-1 truncate">{file.label}</span>
-              {file.current && <CheckIcon aria-label="Open" className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
+          {/* Mounted as the menu opens: a folder is listed then. */}
+          <FolderFiles files={files} />
         </DropdownMenuContent>
       </DropdownMenu>
     )

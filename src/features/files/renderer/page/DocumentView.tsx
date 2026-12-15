@@ -44,7 +44,8 @@ export function DocumentView({
   imageSrc,
   mediaVersion,
   linkAuthor,
-  onOpenInApp
+  onOpenInApp,
+  onOpenFile
 }: TextViewProps & {
   /** Where a picture, video or sound of the document loads from, "" to refuse it (`documentMediaSrc`). */
   imageSrc: (src: string) => string
@@ -52,6 +53,8 @@ export function DocumentView({
   mediaVersion: string
   linkAuthor: 'agent' | 'user'
   onOpenInApp?: (href: string) => void
+  /** A link to a file was clicked; left out, such links lead nowhere. */
+  onOpenFile?: (href: string) => void
 }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   /** The document as it is now, after every edit: the passages moved. */
@@ -239,6 +242,7 @@ export function DocumentView({
             linkAuthor={linkAuthor}
             claimsClick={claimsClick}
             onOpenInApp={onOpenInApp}
+            onOpenFile={onOpenFile}
             onReady={onReady}
             className="artifact-prose"
           />

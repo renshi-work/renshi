@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createOpenFiles, isEditable, mergedText, SAVE_DELAY, type DiskFile, type FilesAdapter, type OpenFiles, type WriteResult } from './open-files'
+import { BACKUP_DELAY, createOpenFiles, isEditable, mergedText, SAVE_DELAY, type DiskFile, type FilesAdapter, type OpenFiles, type WriteResult } from './open-files'
 
 const BASE = 'one\ntwo\nthree\nfour\nfive\n'
 
@@ -48,6 +48,20 @@ describe('open files', () => {
   }
 
   describe('saved by hand', () => {
+    it('is saved once a file found read-only while it had edits can be written again', async () => {
+      const { file } = await opened('manual')
+      files.edit('a.ts', 'mine\n')
+      on.there.set('a.ts', { ...(file().disk as DiskFile & { kind: 'text' }), readOnly: 'permission' })
+      on.adapter.write.mockRejectedValueOnce(new Error('read-only'))
+      files.open('a.ts')
+      await settled()
+      expect(await files.save('a.ts')).toBe(false)
+      expect(file()).toMatchObject({ dirty: true, text: 'mine\n', error: { doing: 'save' }, disk: { readOnly: 'permission' } })
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('mine\n')
+      expect(isEditable(file(), 'manual')).toBe(true)
+    })
+
     it('is unsaved until it is saved, or until the edit is undone', async () => {
       const { file } = await opened('manual')
       expect(file()).toMatchObject({ text: BASE, dirty: false, revision: 1 })
@@ -210,6 +224,98 @@ describe('open files', () => {
       expect(await files.saveAgain('a.ts')).toBe(true)
       expect(on.textOf('a.ts')).toBe('mine\n')
       expect(file()).toMatchObject({ deleted: false, dirty: false })
+    })
+  })
+
+  describe('a window that goes without asking', () => {
+    /** A disk that also keeps the copies. */
+    function backedDisk() {
+      on = disk('manual')
+      const copies = new Map<string, { text: string; base: { text: string; version: string } }>()
+      const adapter = {
+        ...on.adapter,
+        backUp: vi.fn(async (id: string, edits: { text: string; base: { text: string; version: string } } | null) => void (edits ? copies.set(id, edits) : copies.delete(id))),
+        backedUp: async () => [...copies].map(([id, edits]) => ({ id, ...edits }))
+      } satisfies FilesAdapter
+      return { adapter, copies }
+    }
+
+    it('finds the edits again, at most a second of them lost, and saves them', async () => {
+      const { adapter, copies } = backedDisk()
+      on.put('a.ts', BASE)
+      files = createOpenFiles(adapter)
+      files.open('a.ts')
+      await settled()
+      files.edit('a.ts', 'one')
+      await vi.advanceTimersByTimeAsync(BACKUP_DELAY / 2)
+      files.edit('a.ts', () => 'one two')
+      await vi.advanceTimersByTimeAsync(BACKUP_DELAY / 2)
+      expect(copies.get('a.ts')).toEqual({ text: 'one two', base: { text: BASE, version: 'v1' } })
+      expect(adapter.backUp).toHaveBeenCalledTimes(1)
+      // Crashed.
+      files = createOpenFiles(adapter)
+      expect(await files.restored).toEqual(['a.ts'])
+      await settled()
+      expect(files.get('a.ts')).toMatchObject({ text: 'one two', dirty: true, theirs: null })
+      expect(files.unsaved()).toEqual(['a.ts'])
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('one two')
+      expect(copies.size).toBe(0)
+    })
+
+    it('keeps the last edits as it reloads, and asks when the file changed meanwhile', async () => {
+      const { adapter, copies } = backedDisk()
+      on.put('a.ts', BASE)
+      files = createOpenFiles(adapter)
+      files.open('a.ts')
+      await settled()
+      files.edit('a.ts', () => BASE.replace('one', 'ONE'))
+      files.leaving()
+      expect(copies.get('a.ts')?.text).toBe(BASE.replace('one', 'ONE'))
+      on.put('a.ts', BASE.replace('five', 'FIVE'))
+      files = createOpenFiles(adapter)
+      // The page opens before the copies are back: they come first all the same.
+      files.open('a.ts')
+      await settled()
+      expect(files.get('a.ts')).toMatchObject({ text: BASE.replace('one', 'ONE'), dirty: true })
+      expect(mergedText(files.get('a.ts')!)).toBe(BASE.replace('one', 'ONE').replace('five', 'FIVE'))
+    })
+
+    it('has no copy left once the edits are undone, dropped, or the same as on disk', async () => {
+      const { adapter, copies } = backedDisk()
+      on.put('a.ts', BASE)
+      files = createOpenFiles(adapter)
+      files.open('a.ts')
+      await settled()
+      for (const end of [() => files.edit('a.ts', BASE), () => files.discard(['a.ts'])]) {
+        files.edit('a.ts', 'x')
+        await vi.advanceTimersByTimeAsync(BACKUP_DELAY)
+        expect(copies.size).toBe(1)
+        end()
+        await settled()
+        expect(copies.size).toBe(0)
+      }
+      files.edit('a.ts', 'same')
+      await vi.advanceTimersByTimeAsync(BACKUP_DELAY)
+      on.put('a.ts', 'same')
+      files = createOpenFiles(adapter)
+      await files.restored
+      await settled()
+      expect([copies.size, files.store.get().size]).toEqual([0, 0])
+    })
+
+    it('saves what saves by itself, and keeps a copy of what waits for a choice', async () => {
+      await opened('auto')
+      files.edit('a.ts', 'mine')
+      files.leaving()
+      await settled()
+      expect(on.textOf('a.ts')).toBe('mine')
+      files.edit('a.ts', 'mine, more')
+      on.put('a.ts', 'theirs')
+      await files.save('a.ts')
+      files.edit('a.ts', 'mine, more still')
+      files.leaving()
+      expect(on.adapter.keepCopy).toHaveBeenCalledWith('a.ts', 'mine, more still')
     })
   })
 

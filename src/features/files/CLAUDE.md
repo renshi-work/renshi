@@ -1,6 +1,6 @@
 # Files
 
-The page of an open file, shared by the Artifacts, Uploads and Downloads tabs (and made for Files), and the file helpers
+The page of an open file, shared by the Artifacts, Files, Uploads and Downloads tabs, and the file helpers
 every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names (`sanitizeFilename`,
 `nameBesideRecord`), `folderEntries`, merging (`mergeEdits`, `lineEdits`), `CsvTable`.
 
@@ -14,9 +14,10 @@ app uses `FileHeader` alone.
   `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
 - `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
-  cut at 1 MB, why it is read-only. `CompareView` puts both versions side by side (`compareRows`).
+  cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`).
 - "Copy contents" is added to ⋯ by the page. `PageHeaderProps.leading` is the place of "Show the list".
 - File › Save (⌘S) works while a file saved by hand shows: `registerSaveHost` turns the menu item on.
+- A document's links to files open through `onOpenFile`; `linkedPaths` says which files one may mean.
 - `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message being written.
 
 ## The text: `open-files.ts`
@@ -34,6 +35,9 @@ their choice.
   agent writes, so its refusal leaves a copy with the tab (Artifacts: a version); `keepCopy` does when edits are dropped.
 - The tab tells `changed(id, { by, version, writing })`. Only the agent's `writing` makes the file read-only.
 - `revision` counts the texts put in from outside: a view shows its text anew only then.
+- A window can go without asking (`pagehide`: closed, reloaded): `leaving()` saves what saves by itself or keeps its
+  text, and backs up the rest (`backUp`, every `BACKUP_DELAY` while typing too); the next window starts from `backedUp`.
+- `anyUnsaved`: something is not on disk yet. `saveByThemselves()` waits for `auto` files, at most 5 s.
 - To close with unsaved edits: `unsaved()`, `UnsavedFilesDialog`, `saveAll()` (false: something stays) or `discard()`.
 
 ## Comments on the page

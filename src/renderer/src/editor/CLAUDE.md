@@ -36,7 +36,8 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 - A drag, a shift-click, a middle click and the second click of a double click open nothing. Every click on an `<a>` is
   cancelled: in a read-only page the browser would follow it too. `claimsClick` lets the owner keep a plain click (a
   commented passage).
-- Other links (a file, an anchor, mailto) lead nowhere: quiet look, the caret's pointer. Without `linkAuthor` links are
+- With `onOpenFile`, links to files (`isFileLink`) are links too: a page icon, opened by a click, no card.
+- Other links (an anchor, mailto, a file without it) lead nowhere: quiet look, the caret's pointer. Without `linkAuthor` links are
   plain and open on ⌘-click.
 
 ## Media

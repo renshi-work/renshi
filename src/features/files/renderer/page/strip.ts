@@ -9,7 +9,7 @@ import { mergedText, type OpenFile, type ReadOnlyReason } from './open-files'
 export type StripAction = 'keep-both' | 'keep-mine' | 'use-theirs' | 'compare' | 'end-compare' | 'try-again' | 'save-again' | 'close' | 'open'
 
 export interface Strip {
-  icon: 'writing' | 'alert' | 'compare' | 'deleted' | 'lock' | null
+  icon: 'writing' | 'alert' | 'compare' | 'deleted' | 'lock' | 'link' | null
   tone: 'agent' | 'error' | 'neutral'
   message: string
   /** The first one is the suggested one. */
@@ -58,5 +58,6 @@ export function stripOf(file: OpenFile, { noun, comparing }: { noun: 'file' | 'd
     return { icon: null, tone: 'neutral', message: `Showing the first 1 MB of ${formatSize(file.disk.size)}. Read-only.`, actions: [{ id: 'open', label: 'Open' }] }
   }
   if (file.disk?.kind === 'text' && file.disk.readOnly) return { icon: 'lock', tone: 'neutral', message: READ_ONLY[file.disk.readOnly], actions: [] }
+  if (file.disk?.kind === 'text' && file.disk.linkedTo) return { icon: 'link', tone: 'neutral', message: `A link: saving changes ${file.disk.linkedTo}`, actions: [] }
   return null
 }

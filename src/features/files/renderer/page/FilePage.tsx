@@ -51,6 +51,8 @@ export interface FilePageProps {
   documentMedia: (src: string) => string
   /** Changes when the files beside a document may have: the missing ones are tried again. */
   mediaVersion?: string | number
+  /** A link of a document to another file was clicked (`linkedPaths`); left out, they lead nowhere. */
+  onOpenFile?: (href: string) => void
   /** Left out: no comments here. */
   comments?: PageComments
   /** Left out: no "Add to chat" over a selection. */
@@ -116,7 +118,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', comments, onAddToChat, elsewhere, onClose, version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', onOpenFile, comments, onAddToChat, elsewhere, onClose, version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -251,7 +253,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       {disk.kind === 'missing' ? `This ${noun} is no longer there` : disk.kind === 'too-large' ? `Too large to show here · ${formatSize(disk.size)}` : `Not a text file · ${formatSize(disk.size)}`}
     </NotText>
   ) : other === 'markdown' && !source ? (
-    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} linkAuthor="agent" onOpenInApp={openInBrowser} />
+    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
   ) : other === 'csv' && !source ? (
     <TableView name={name} text={shownText} findSlot={findSlot} onFindBottom={setFindBottom} />
   ) : (

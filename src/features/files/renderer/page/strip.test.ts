@@ -39,5 +39,6 @@ describe('the state strip', () => {
   it('says why a file is read-only, and how much of a large one shows', () => {
     expect(said(file({ disk: { kind: 'too-large', version: 'v', size: 6.4 * 1024 * 1024, text: 'x' } }))).toEqual(['neutral', 'Showing the first 1 MB of 6.4 MB. Read-only.', 'Open'])
     expect(said(file({ disk: { ...text('x'), readOnly: 'encoding' } }))).toEqual(['neutral', 'This file is not UTF-8 text. Read-only.'])
+    expect(said(file({ disk: { ...text('x'), linkedTo: '/etc/shop.yaml' } }))).toEqual(['neutral', 'A link: saving changes /etc/shop.yaml'])
   })
 })

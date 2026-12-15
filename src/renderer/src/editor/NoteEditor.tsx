@@ -58,6 +58,7 @@ export function NoteEditor({
   linkAuthor,
   claimsClick,
   onOpenInApp,
+  onOpenFile,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -84,6 +85,8 @@ export function NoteEditor({
   claimsClick?: (target: Element) => boolean
   /** With `linkAuthor`: opens a link in Renshi's browser. */
   onOpenInApp?: (href: string) => void
+  /** With `linkAuthor`: opens a link to a file, which then looks like one (read once when the editor is created). */
+  onOpenFile?: (href: string) => void
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
@@ -107,7 +110,7 @@ export function NoteEditor({
         Placeholder.configure({ placeholder, includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
         FindHighlights,
-        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(onComment
           ? [
@@ -238,7 +241,7 @@ export function NoteEditor({
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
       </div>
       <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
-      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>
   )

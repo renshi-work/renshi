@@ -13,16 +13,18 @@ interface PageLink {
   element: Element
   href: string
   words: string
+  /** It names a file: a click opens it, with no card. */
+  file?: boolean
   /** Its place in the text, for Edit; absent when it has no words to edit. */
   range?: { from: number; to: number }
 }
 
 /** The web link drawn by `a`, or null for a link that leads nowhere. */
-function pageLink(view: EditorView, a: Element): PageLink | null {
+function pageLink(view: EditorView, a: Element, files: boolean): PageLink | null {
   // An image of the web: its address, under its description.
   if (a.classList.contains(MEDIA_LINK)) return { element: a, href: a.getAttribute('href') ?? '', words: a.querySelector('.note-link')?.textContent ?? '' }
-  const link = linkFrom(view.state, view.posAtDOM(a, 0))
-  return link && { element: a, href: link.href, words: link.words, range: link.words ? { from: link.from, to: link.to } : undefined }
+  const link = linkFrom(view.state, view.posAtDOM(a, 0), files)
+  return link && { element: a, href: link.href, words: link.words, file: link.file, range: link.words ? { from: link.from, to: link.to } : undefined }
 }
 
 /** The link under the pointer; a player inside one keeps its own clicks. */
@@ -46,20 +48,23 @@ export function NoteLinkCard({
   editor,
   editable,
   claimsClick,
-  onOpenInApp
+  onOpenInApp,
+  onOpenFile
 }: {
   editor: Editor
   editable: boolean
   /** The page keeps this plain click on a link for itself (a comment's passage). */
   claimsClick?: (target: Element) => boolean
   onOpenInApp: (href: string) => void
+  /** A link to a file was clicked; left out, such links lead nowhere. */
+  onOpenFile?: (href: string) => void
 }) {
   const card = useLinkCard<PageLink>()
   const { close, rest, leave, keepOpen, openMenu } = card
   const apps = useContext(AppLinksContext)
-  const callbacks = useRef({ claimsClick, onOpenInApp, apps })
+  const callbacks = useRef({ claimsClick, onOpenInApp, onOpenFile, apps })
   useEffect(() => {
-    callbacks.current = { claimsClick, onOpenInApp, apps }
+    callbacks.current = { claimsClick, onOpenInApp, onOpenFile, apps }
   })
   useEffect(() => setLinkApps(editor.view, apps), [editor, apps])
 
@@ -75,7 +80,7 @@ export function NoteLinkCard({
       if (hovered) leave()
       hovered = a
       if (!a || e.pointerType === 'touch' || e.buttons || selecting(view)) return
-      const link = pageLink(view, a)
+      const link = pageLink(view, a, false)
       if (!link) return
       // Back on the link whose card is open.
       if (a === shown) keepOpen()
@@ -97,12 +102,13 @@ export function NoteLinkCard({
       if (!a) return
       // The page opens links itself: in a read-only one the browser would follow them too.
       e.preventDefault()
-      const link = pageLink(view, a)
+      const link = pageLink(view, a, !!callbacks.current.onOpenFile)
       // `detail` is 0 for Enter on a focused link, 2 for the second click of a double click.
       const dragged = e.detail > 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > DRAG_PX && selecting(view)
       if (!link || e.button !== 0 || e.detail > 1 || e.shiftKey || dragged) return
       // Chromium leaves a selected link selected when it is clicked: the toolbar would stay over it.
       if (link.range && selecting(view)) document.getSelection()?.collapseToEnd()
+      if (link.file) return void (!callbacks.current.claimsClick?.(e.target as Element) && callbacks.current.onOpenFile?.(link.href))
       if (e.metaKey || e.ctrlKey) callbacks.current.onOpenInApp(link.href)
       else if (!callbacks.current.claimsClick?.(e.target as Element)) openLink(link.href, link.words.trim(), callbacks.current.apps?.targets(link.href) ?? [])
     }
@@ -111,7 +117,7 @@ export function NoteLinkCard({
     }
     const onContextMenu = (e: MouseEvent) => {
       const a = anchorOf(e.target)
-      const link = a && pageLink(view, a)
+      const link = a && pageLink(view, a, false)
       if (!link) return
       e.preventDefault()
       shown = a
@@ -121,7 +127,7 @@ export function NoteLinkCard({
       if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
       // Read-only: a link reached with Tab. Editable: the caret's.
       const a = anchorOf(e.target) ?? selectedAnchor(view) ?? caretAnchor(view)
-      const link = a && pageLink(view, a)
+      const link = a && pageLink(view, a, false)
       if (!link) return
       e.preventDefault()
       openMenu(link)

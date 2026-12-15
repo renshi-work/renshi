@@ -1,4 +1,4 @@
-import { GitCompareIcon, LockIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
+import { GitCompareIcon, LinkIcon, LockIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { StatusBar } from './StatusBar'
 import type { Strip, StripAction } from './strip'
@@ -8,7 +8,8 @@ const ICONS = {
   alert: <TriangleAlertIcon />,
   compare: <GitCompareIcon />,
   deleted: <Trash2Icon />,
-  lock: <LockIcon />
+  lock: <LockIcon />,
+  link: <LinkIcon />
 }
 
 /** The state of the open file in one line, with what can be done about it (`stripOf`). */
