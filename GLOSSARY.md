@@ -26,7 +26,7 @@ What the agent receives for one user message: **Catch-up notes**, the user's wor
 A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
 
 **Target branch**:
-The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from, unless the user picks another. A pull request keeps its own base.
+The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from (in the project folder, the remote branch of the branch checked out, else the repository's default branch), unless the user picks another. A pull request keeps its own base.
 _Avoid_: base branch (what the **Session**'s branch was made from)
 
 **Settled**:

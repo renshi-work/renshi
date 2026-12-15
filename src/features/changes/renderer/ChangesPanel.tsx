@@ -8,7 +8,7 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { changeRows } from './change-rows'
-import { pickView, setChangesLayout, shownView, useChangesLayout, usePickedView, viewCommit } from './changes-view'
+import { nothingChanged, pickView, setChangesLayout, shownView, useChangesLayout, usePickedView, viewCommit } from './changes-view'
 import { ChangesList } from './ChangesList'
 import { ChangesMenu } from './ChangesMenu'
 import { changesClient, projectFilesClient } from './client'
@@ -93,7 +93,7 @@ export function ChangesPanel({
     )
   }
 
-  if (!uncommitted.length && changes && !changes.error && !changes.files.length && !changes.commits.length) {
+  if (nothingChanged(uncommitted.length, changes, { projectFolder, targetBranch })) {
     return (
       <Empty>
         <EmptyHeader>

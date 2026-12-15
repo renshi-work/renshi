@@ -50,11 +50,7 @@ export function changesHandlers({ folder, setTargetBranch, git, pullRequestSeen,
       // An untracked file is in no commit: its diff is the same whatever the changes start from.
       return range && file.status !== 'untracked' ? git.rangeDiff(cwd, file, range) : git.diff(cwd, file)
     },
-    async commit(sessionId, message, paths, andPush) {
-      const { cwd } = folder(sessionId)
-      await git.commit(cwd, message, paths)
-      if (andPush) await git.push(cwd)
-    },
+    commit: (sessionId, message, paths) => git.commit(folder(sessionId).cwd, message, paths),
     push: (sessionId) => git.push(folder(sessionId).cwd),
     async pullRequest(sessionId) {
       const info = await git.pullRequest(folder(sessionId).cwd)

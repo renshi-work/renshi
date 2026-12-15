@@ -49,7 +49,7 @@ export function ChangesMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 w-64">
-        <TargetBranch sessionId={sessionId} target={target} />
+        <TargetBranch sessionId={sessionId} target={target} none={!!changes && !target} />
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup value={view} onValueChange={(v) => onPick(v as ChangesView)}>
           <ViewItem view="all" title="All changes" detail={all} />
@@ -86,7 +86,7 @@ function ViewItem({ view, title, detail, disabled }: { view: ChangesView; title:
 }
 
 /** The menu's first row: the target branch, and the repository's branches in its submenu. Picking one leaves the menu open on the new counts. */
-function TargetBranch({ sessionId, target }: { sessionId: string; target: string | undefined }) {
+function TargetBranch({ sessionId, target, none }: { sessionId: string; target: string | undefined; /** Read, and there is none. */ none: boolean }) {
   const [open, setOpen] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   const pick = (branch: string) => {
@@ -99,7 +99,7 @@ function TargetBranch({ sessionId, target }: { sessionId: string; target: string
     <DropdownMenuSub open={open} onOpenChange={setOpen}>
       <DropdownMenuSubTrigger ref={row}>
         <span className="shrink-0 text-muted-foreground">Target branch</span>
-        <span className="min-w-0 flex-1 truncate text-right">{target}</span>
+        <span className="min-w-0 flex-1 truncate text-right">{none ? 'None' : target}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-56 p-0">
         <BranchList sessionId={sessionId} target={target} onPick={pick} />

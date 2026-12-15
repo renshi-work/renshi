@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { branchChanges, commitFiles, compareBranches, parseBranches, parseNameStatus, rangeDiff } from './branch-changes'
+import { gitStatus } from './git'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-changes-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -113,12 +114,32 @@ describe('what a session\'s branch changed', () => {
     expect(await branchChanges(s.cwd, {})).toMatchObject({ target: 'origin/main', files: [{ path: 'a.ts' }] })
   })
 
+  it('with the remote branch deleted, starts from the default branch, and counts the commits to push from the base', async () => {
+    const s = session('pruned')
+    s.write('a.ts', 'a\n')
+    s.commit('A')
+    run(s.cwd, 'push', '-q', '-u', 'origin', 'fix')
+    expect((await gitStatus(s.cwd, 'origin/main'))?.unpushed).toBe(0)
+    run(s.cwd, 'update-ref', '-d', 'refs/remotes/origin/fix')
+    const changes = await branchChanges(s.cwd, {})
+    expect(changes).toMatchObject({ target: 'origin/main', files: [{ path: 'a.ts' }], commits: [{ subject: 'A' }] })
+    expect(changes.error).toBeUndefined()
+    expect(await gitStatus(s.cwd, 'origin/main')).toMatchObject({ upstream: 'origin/fix', unpushed: 1 })
+  })
+
   it('works without a remote and without a commit', async () => {
     const local = repository('local')
     local.write('a.ts', 'a\n')
     expect(await branchChanges(local.cwd, {})).toEqual({ files: [{ path: 'a.ts', status: 'untracked', staged: false }], commits: [] })
     local.commit('A')
-    expect(await branchChanges(local.cwd, {})).toMatchObject({ target: 'main', files: [], commits: [] })
+    // The branch itself is nothing to compare with.
+    const own = await branchChanges(local.cwd, {})
+    expect(own).toMatchObject({ files: [], commits: [] })
+    expect(own.target).toBeUndefined()
+    run(local.cwd, 'checkout', '-q', '-b', 'fix')
+    local.write('b.ts', 'b\n')
+    local.commit('B')
+    expect(await branchChanges(local.cwd, { target: 'main' })).toMatchObject({ target: 'main', files: [{ path: 'b.ts' }], commits: [{ subject: 'B' }] })
   })
 })
 

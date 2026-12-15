@@ -3,11 +3,11 @@ import type { BranchChanges, GitFile, GitStatus } from '../shared'
 import { errorMessage } from '@/lib/errors'
 import { ignore } from '@/lib/report'
 import { changesClient } from './client'
-import { keepSame, singleFlight, type Of } from './lib'
+import { afterFailedRead, keepSame, singleFlight, type Of } from './lib'
 
 /**
  * What the session's branch changed, read when first shown and again when its git status (the same object while nothing
- * moves) or its target branch changes. The last one read stays meanwhile; undefined until there is one.
+ * moves) or its target branch changes. The last one read stays meanwhile, and when a read fails; undefined until there is one.
  */
 export function useBranchChanges(sessionId: string, status: GitStatus | null | undefined, target: string | undefined): BranchChanges | undefined {
   const [changes, setChanges] = useState<Of<BranchChanges> | undefined>(undefined)
@@ -16,8 +16,10 @@ export function useBranchChanges(sessionId: string, status: GitStatus | null | u
       singleFlight(() =>
         changesClient
           .branchChanges(sessionId)
-          .catch((err: unknown): BranchChanges => ({ files: [], commits: [], error: errorMessage(err) }))
-          .then((next) => setChanges((prev) => keepSame(prev, sessionId, next)))
+          .then(
+            (next) => setChanges((prev) => keepSame(prev, sessionId, next)),
+            (err: unknown) => setChanges((prev) => afterFailedRead(prev, sessionId, errorMessage(err)))
+          )
       ),
     [sessionId]
   )

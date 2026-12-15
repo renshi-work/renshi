@@ -20,8 +20,8 @@ export interface ChangesCalls {
   setTargetBranch(sessionId: string, branch: string): Promise<void>
   /** Unified diff of one file: against HEAD without a `range`; an untracked one against nothing. */
   diff(sessionId: string, file: GitFile, range?: DiffRange): Promise<string>
-  /** Commits exactly `paths`, then pushes when asked. */
-  commit(sessionId: string, message: string, paths: string[], push: boolean): Promise<void>
+  /** Commits exactly `paths`. */
+  commit(sessionId: string, message: string, paths: string[]): Promise<void>
   /** Pushes the branch, setting its upstream on the first push. */
   push(sessionId: string): Promise<void>
   /** The branch's pull request (gh), or why it cannot be shown. */

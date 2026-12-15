@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BranchChanges, GitFile } from '../shared'
-import { commitView, shownView, viewCommit } from './changes-view'
+import { commitView, nothingChanged, shownView, viewCommit } from './changes-view'
 
 const file: GitFile = { path: 'a.ts', status: 'modified', staged: false }
 const changes = (patch: Partial<BranchChanges> = {}): BranchChanges => ({
@@ -29,6 +29,18 @@ describe('which changes the tab shows', () => {
     expect(shownView(commitView('c1'), 2, undefined)).toBe('commit:c1')
     // Amended or rebased away.
     expect(shownView(commitView('c0'), 2, changes())).toBe('uncommitted')
+  })
+
+  it('gives the whole tab to "No changes yet" only where no other target could show some', () => {
+    const none = changes({ files: [], commits: [] })
+    const copy = { projectFolder: false }
+    expect(nothingChanged(0, none, copy)).toBe(true)
+    expect(nothingChanged(0, none, { projectFolder: true })).toBe(false)
+    expect(nothingChanged(0, none, { projectFolder: false, targetBranch: 'origin/fix' })).toBe(false)
+    expect(nothingChanged(1, none, copy)).toBe(false)
+    expect(nothingChanged(0, undefined, copy)).toBe(false)
+    expect(nothingChanged(0, changes({ files: [] }), copy)).toBe(false)
+    expect(nothingChanged(0, { ...none, error: 'gone' }, copy)).toBe(false)
   })
 
   it('tells a commit\'s view from the others', () => {

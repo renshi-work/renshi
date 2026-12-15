@@ -25,6 +25,15 @@ function hasContent(view: ChangesView, uncommitted: number, changes: BranchChang
   return changes.commits.some((c) => c.sha === sha)
 }
 
+/**
+ * Whether the whole tab says "No changes yet": a separate copy with no file and no commit. In the project folder, or
+ * with a target the user chose, the list and its menu stay: another target may well have changes to show.
+ */
+export function nothingChanged(uncommitted: number, changes: BranchChanges | undefined, where: { projectFolder: boolean; targetBranch?: string }): boolean {
+  if (where.projectFolder || where.targetBranch) return false
+  return !uncommitted && !!changes && !changes.error && !changes.files.length && !changes.commits.length
+}
+
 /** What the user picked, by session, until Renshi quits. */
 const picks = createStore<Readonly<Record<string, ChangesView | undefined>>>({})
 

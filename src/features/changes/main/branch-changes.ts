@@ -9,7 +9,7 @@ import { parseNumstat, parseStatus } from './git'
 
 const git = (cwd: string, args: string[]) => runTool('git', args, cwd)
 
-/** The menu's commits, at most: a branch further from its base than this is not read commit by commit. */
+/** The commits listed, at most: the newest ones, the older left out. */
 const MAX_COMMITS = 200
 
 /** Files from `git diff --name-status -z` (or `git show`'s). */
@@ -53,11 +53,15 @@ const isCommit = (cwd: string, ref: string) =>
     () => false
   )
 
-/** Where a session's branch started: its separate copy's base, else the remote branch of the branch checked out, else the repository's default. */
-async function startOf(cwd: string, base: string | undefined, upstream: string | undefined): Promise<string | undefined> {
-  if (base ?? upstream) return base ?? upstream
+/**
+ * Where a session's branch started: its separate copy's base, else the remote branch of the branch checked out (git
+ * still names one deleted since), else the repository's default. Unset when that is only the branch itself (no remote).
+ */
+async function startOf(cwd: string, base: string | undefined, { branch, upstream }: { branch: string | null; upstream?: string }): Promise<string | undefined> {
+  if (base) return base
+  if (upstream && (await isCommit(cwd, upstream))) return upstream
   const fallback = await defaultBase(cwd)
-  return fallback === 'HEAD' ? undefined : fallback
+  return fallback === 'HEAD' || fallback === branch ? undefined : fallback
 }
 
 /**
@@ -68,7 +72,7 @@ export async function branchChanges(cwd: string, opts: { base?: string; target?:
   const status = parseStatus(await git(cwd, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']))
   // No commit yet: every file is uncommitted, and there is nothing to compare with.
   if (!status.head) return { files: sorted(status.files), commits: [] }
-  const start = await startOf(cwd, opts.base, status.upstream)
+  const start = await startOf(cwd, opts.base, status)
   const target = opts.target ?? start
   // The branch's start may be gone (a merged branch deleted): its commits are then counted from the target.
   const [startExists, targetExists] = await Promise.all([start ? isCommit(cwd, start) : false, target ? isCommit(cwd, target) : false])

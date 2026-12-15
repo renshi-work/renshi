@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitStatus, PullRequest, PullRequestInfo } from '../shared'
-import { branchState, commitAge, commitPaths, keepSame, fixChecksPrompt, gitRefreshFor as refreshFor, parseDiff, poll, sessionBranch, singleFlight, splitPath } from './lib'
+import { afterFailedRead, branchState, commitAge, commitPaths, keepSame, fixChecksPrompt, gitRefreshFor as refreshFor, parseDiff, poll, sessionBranch, singleFlight, splitPath } from './lib'
 
 const clean: GitStatus = { branch: 'renshi/pay', upstream: 'origin/renshi/pay', ahead: 0, behind: 0, unpushed: 0, files: [] }
 const pr = (patch: Partial<PullRequest> = {}): PullRequestInfo => ({
@@ -73,6 +73,16 @@ describe('diffs and files', () => {
     expect(commitPaths({ path: 'b.ts', oldPath: 'a.ts', status: 'renamed', staged: true })).toEqual(['a.ts', 'b.ts'])
     expect(splitPath('src/pay/a.ts')).toEqual({ dir: 'src/pay/', name: 'a.ts' })
     expect(splitPath('a.ts')).toEqual({ dir: '', name: 'a.ts' })
+  })
+})
+
+describe('a read of the branch\'s changes that fails', () => {
+  it('keeps the last one of the session, else says why', () => {
+    const read = { sessionId: 's1', value: { target: 'origin/main', files: [], commits: [{ sha: 'c1', subject: 'Pay', at: 0, pushed: true }] } }
+    expect(afterFailedRead(read, 's1', 'timed out')).toBe(read)
+    const error = { sessionId: 's2', value: { files: [], commits: [], error: 'timed out' } }
+    expect(afterFailedRead(undefined, 's2', 'timed out')).toEqual(error)
+    expect(afterFailedRead(read, 's2', 'timed out')).toEqual(error)
   })
 })
 

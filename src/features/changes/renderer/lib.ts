@@ -1,4 +1,4 @@
-import type { GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
+import type { BranchChanges, GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
 import { ignore } from '@/lib/report'
 import { relativeTime } from '@/lib/time'
 
@@ -39,6 +39,11 @@ export type Of<T> = { sessionId: string; value: T }
  */
 export function keepSame<T>(prev: Of<T> | undefined, sessionId: string, value: T): Of<T> {
   return prev?.sessionId === sessionId && JSON.stringify(prev.value) === JSON.stringify(value) ? prev : { sessionId, value }
+}
+
+/** A failed read of the branch's changes keeps the session's last one; with none yet, it says why. */
+export function afterFailedRead(prev: Of<BranchChanges> | undefined, sessionId: string, error: string): Of<BranchChanges> {
+  return prev?.sessionId === sessionId ? prev : { sessionId, value: { files: [], commits: [], error } }
 }
 
 /** `run`, never twice at once: a call while one runs waits for it, then runs once more however many came meanwhile. */

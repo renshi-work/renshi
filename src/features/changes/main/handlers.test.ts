@@ -67,11 +67,12 @@ describe('changes handlers', () => {
     expect(await handlers.diff('folder', { ...file, status: 'untracked' }, { from: 'abc1234' })).toBe('diff')
   })
 
-  it('commits then pushes only when asked', async () => {
+  it('commits, pushes and acts on the pull request in the session\'s folder', async () => {
     const git = fakeGit()
     const handlers = changesHandlers({ folder, setTargetBranch, git })
-    await handlers.commit('folder', 'Fix the cart', ['a.ts'], false)
-    await handlers.commit('copy', 'Pay', ['b.ts'], true)
+    await handlers.commit('folder', 'Fix the cart', ['a.ts'])
+    await handlers.commit('copy', 'Pay', ['b.ts'])
+    await handlers.push('copy')
     await handlers.mergePullRequest('copy', 'squash')
     await handlers.markReady('copy')
     expect(git.calls).toEqual([
