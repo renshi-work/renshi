@@ -510,7 +510,8 @@ export function ArtifactDocument({
         {/* Never over the Comments panel: beside it while that one lies over the page, above it in a pane too narrow for both. */}
         <div className={cn('pointer-events-none absolute inset-0 z-20', showComments && '@min-[36rem]:@max-2xl:right-80')}>{find.bar}</div>
         <div ref={setScroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-5 py-6 @lg:px-10 @lg:pt-8">
+          {/* Room on the left for the block handle ("+" and grip), which the scroller would clip. */}
+          <div className="mx-auto w-full max-w-3xl py-6 pr-5 pl-14 @lg:px-14 @lg:pt-8">
             <NoteEditor
               key={`${artifact.id}/${file}`}
               content={loaded.body}
