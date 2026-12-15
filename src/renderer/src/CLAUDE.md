@@ -77,8 +77,8 @@ rendering shows there.
 ## Session bar
 
 - `SessionBar` spans both panes above the split: the chats over the chat pane (`--chat-pane`, `chat/CLAUDE.md`), then
-  the workspace's slot (its pills and +, also while it is hidden: `workspace/CLAUDE.md`), `OpenInButton`
-  (`src/features/open-in/CLAUDE.md`), `TitleBarSpacer`.
+  the workspace's tabs and + (also while hidden: `workspace/CLAUDE.md`), `OpenInButton`, the toggle hiding it,
+  `TitleBarSpacer`.
 - `project › branch · environment` (the branch is git's, polled every 3 s) and `BranchStatus` (PR, CI, the one action:
   `src/features/changes/CLAUDE.md`) sit under each chat's message box (`PlaceLine`, `chat/CLAUDE.md`). `SessionView`
   polls git and passes the status to it and to `WorkspacePanel`.

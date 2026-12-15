@@ -115,6 +115,7 @@ function OpenWorkspacePanel({
   onRefreshStatus,
   onRefreshPr,
   pillsSlot,
+  toggleSlot,
   launcherSlot,
   onCompose,
   onShowChat,
@@ -134,6 +135,8 @@ function OpenWorkspacePanel({
   onRefreshPr: () => void
   /** Where the pills go: the session bar's workspace slot. */
   pillsSlot: HTMLElement | null
+  /** Where the button hiding the workspace goes: the session bar's far right. */
+  toggleSlot: HTMLElement | null
   /** Where the launcher goes while there are no pills: the chat pane. */
   launcherSlot: HTMLElement | null
   /** Puts text in the chat composer and focuses it. */
@@ -543,6 +546,7 @@ function OpenWorkspacePanel({
           tabDot={tabDot}
           onLaunch={launch}
           terminal={{ running, onClose: closeTerminal }}
+          toggleSlot={toggleSlot}
         />,
         pillsSlot
       )}

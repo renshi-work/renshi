@@ -11,7 +11,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   workspace is `collapsible` to 0. One width for both modes, so switching between chat and browser never moves the
   handle. The split (`renshi:session-split`, saved only from a drag of the handle) is shared by every session; whether
   the workspace shows is each session's (its pills' `hidden`) and glides, except under reduced motion.
-- The toggle at the end of the workspace's part of the bar (`WorkspaceToggle`, while there are pills), a
+- The toggle at the session bar's far right (`WorkspaceToggle`, in its own slot after Open in, while there are pills), a
   double-click on the handle and dragging it closed hide (`hide`, as the user) or show it. While hidden, the toggle
   carries its pills' most urgent dot (`workspaceDot`: an approval, then something at work, something new, and last a
   shell running something, which a dev server does for hours). One map gives every dot its colour and words (`DOTS`, `PillDot.tsx`).
@@ -52,7 +52,11 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   pill's dot; `onShown` hears it on screen, `onClosed` its ×. A feature opens them by dispatching to the pills: `add`,
   `open`, `agentOpened` with several keys (the first shown), `replace` (one takes another's place). A feature makes a
   tab known before its pill: `pruneAbsent` closes a pill without one, reading the tabs as they are then.
-- `WorkspacePills`: the chats' pill style, a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view),
+- The pills look like tabs while the workspace shows: they stand on the bar's bottom edge and the selected one, 1 px taller
+  in `bg-background`, covers the bar's line, one surface with the content, which starts flush under it. Their scroller
+  clips, so it covers that line too and focus rings are inset. Hidden, none is selected: the chats' pill style. An
+  unselected one's × comes over the end of its label on hover.
+- `WorkspacePills`: a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view),
   dragged to reorder; browsers show the globe, the agent's dot and, when chats share browsers, the driver's badge;
   Changes its count; the Terminal a `success` dot while a shell runs something; Artifacts, Captures, Downloads,
   Uploads and Test Results a dot (`countedTabDot`, Artifacts' its own): pulsing while
@@ -68,5 +72,5 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   Playwright config), Files, Changes, Notes, Context; then the apps' views and the Terminal
   (`src/features/terminal/CLAUDE.md`). The launcher and the + menu leave out a tab its `offered` holds back (Captures
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
-  open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. The list layout toggle of
-  Artifacts and Uploads sits after the + while one of them shows.
+  open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. Where a list sits is
+  its own header's menu, never the bar's (`list-tab/CLAUDE.md`).
