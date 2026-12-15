@@ -17,7 +17,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   or a sound by its extension (`src/shared/core/media.ts`); without it TipTap crashes on images. `MarkdownParagraph`
   replaces StarterKit's paragraph in every mode, to keep an image alone on its line inside its paragraph.
 - HTML mode (an app's text) has `MarkdownImage` too, for `<img>` and players: what is saved is `writtenHtml(editor.getHTML())`, which puts back the addresses as written
-  (the editor's HTML has those `imageSrc` gave). `compact` drops the Notes tab's room below the
+  (not those of `imageSrc`). `compact` drops the Notes tab's room below the
   text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
 - `onChange` is the user's edits only: a transaction that changed the document, not one whose appended transactions
   merely tidied the text as loaded (TipTap's own `update` fires for those, and owners save on change).
@@ -31,9 +31,8 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. Moves are
   off in tables with merged cells. Alignment is the cells' `align`, a width their `colwidth`: no new schema.
-- `kept-document.ts`: the document, the selection and the undo history as data, for another editor: each TipTap editor has
-  its own schema, so steps go through JSON. prosemirror-history's branches are private: its tests hold this to the version
-  installed, and what cannot be read only costs the history.
+- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each has its own schema).
+  prosemirror-history's branches are private: tests hold this to the installed version; failing costs only the history.
 - The selection's toolbar stays over the pane that scrolls the page, and drops its words under 490 px.
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button.
 
@@ -77,7 +76,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   `joinFrontMatter` hold what the editor is not given.
 - `markdown-source.ts`: the text is cut into marked's tokens, each parsed alone; their nodes must be the document's, one
   for one, else the stretch that differs is one block. Blocks whose nodes are still there are copied (line endings and
-  blank lines too), moved ones keep their text. Blocks without nodes (comments, reference definitions) always stay.
+  blank lines too), also when moved. Blocks without nodes (comments, reference definitions) always stay.
 - An edited block keeps its own text with the edit made in it (`markdown-merge.ts`: the difference between the editor's
   writing of the block before and after, carried over). Only a result that reads back as the edited nodes is used; else
   the block is written by the serializer. So one item, cell or word of a long list or table changes alone.
@@ -85,4 +84,4 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   untouched word: `SoftLineBreaks` keeps a wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
 - Changed beyond the edit: the numbers after an item added or removed; a block no merge fits (its HTML tags are lost,
   its comments put after it); two lists left side by side read as one.
-- The tests run in Node, where HTML is text. Check a change on HTML in the built app (`pnpm try`).
+- In the tests (Node) HTML is text: check a change on HTML in the built app (`pnpm try`).
