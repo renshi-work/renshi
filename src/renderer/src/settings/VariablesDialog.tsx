@@ -103,21 +103,24 @@ export function VariablesDialog({
             void save()
           }}
         >
-          {/* Past the dialog's padding, so a focused field's ring is not cut where the list scrolls. */}
-          <FieldGroup className="-mx-4 -my-1 min-h-0 overflow-y-auto px-4 py-1">
-            {rows.map((row) => (
-              <VariableField
-                key={row.id}
-                row={row}
-                place={places ? scopeLabel(row.scope, settings.projects[project]) : undefined}
-                inputRef={row.id === focused ? first : undefined}
-                draft={drafts[row.id]}
-                error={failed?.id === row.id ? failed.message : undefined}
-                readOnly={busy}
-                onType={(value) => type(row.id, value)}
-              />
-            ))}
-          </FieldGroup>
+          {/* Past the dialog's padding, so a focused field's ring is not cut where the list scrolls. The scrollbar keeps its place
+              (10px, the rest of the right padding): the fields always end where the buttons do. */}
+          <div className="-mx-4 -my-1 min-h-0 scrollbar-gutter-stable overflow-y-auto py-1 pr-1.5 pl-4">
+            <FieldGroup>
+              {rows.map((row) => (
+                <VariableField
+                  key={row.id}
+                  row={row}
+                  place={places ? scopeLabel(row.scope, settings.projects[project]) : undefined}
+                  inputRef={row.id === focused ? first : undefined}
+                  draft={drafts[row.id]}
+                  error={failed?.id === row.id ? failed.message : undefined}
+                  readOnly={busy}
+                  onType={(value) => type(row.id, value)}
+                />
+              ))}
+            </FieldGroup>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               Cancel

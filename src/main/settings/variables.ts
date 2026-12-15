@@ -31,7 +31,7 @@ function checkScope(settings: Settings, project: string, scope: VariableScope) {
   if (scope === 'global') return
   if (!project) throw new Error('Name the project the variable belongs to.')
   const id = scopeEnvironmentId(scope)
-  if (id !== undefined && !findEnvironment(settings.projects[project] ?? {}, id)) throw new Error(`No environment "${id}" in this project.`)
+  if (id !== undefined && !findEnvironment(settings.projects[project] ?? {}, id)) throw new Error('That environment no longer exists.')
 }
 
 /** A name the project does not have yet must be one the shells take, and not one Renshi sets. */
