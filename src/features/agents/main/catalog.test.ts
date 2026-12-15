@@ -109,7 +109,9 @@ describe('the agents’ model lists', () => {
     asks = false
     look()
     expect(reads).toHaveLength(0)
-    expect(codex()).toBe(FALLBACK_CATALOGS.codex)
+    // On another service: Renshi's list, without OpenAI's Fast.
+    expect(codex().source).toBe('fallback')
+    expect(codex().models.some((m) => m.fast)).toBe(false)
   })
 
   it('keep the last good one when a read fails or finds nothing', async () => {

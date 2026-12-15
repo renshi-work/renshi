@@ -68,8 +68,8 @@ Agreed on 2026-12-15:
 - DeepSeek's first two modes are almost the same: also Sandboxed and Full access.
 - Codex's `ultra` stays hidden until its delegated work shows in the transcript.
 - The loadout, Default models, new sessions and `set_default_models` use the same functions.
-- Any effort or fast change restarts Claude's process today, which ends background work. Try the SDK's
-  `applyFlagSettings` before fitting values on a running chat.
+- Claude Code takes model, effort, Fast and permissions on its running process (`applyFlagSettings`, tried on 2.1.346),
+  so background work goes on. A refused change starts a new process.
 
 ## CLI versions
 
@@ -78,8 +78,8 @@ Agreed on 2026-12-15:
 - **Too new: never blocked.** When a turn fails on a CLI newer than the one we tested, the error says so.
 - **Noticing first:** a nightly CI job installs the latest CLIs and runs the runners against a mock model server:
   start, list models, one turn, one tool call, one refused tool. A failure opens a Linear ticket.
-- **Telemetry:** `agent_turn_ended` gains the CLI version and a fixed error category; an unknown event type is counted.
-  No message text.
+- **Telemetry:** `agent_turn_ended` gains the CLI version and a fixed error category.
+  No message text. Unknown event types are listed by the nightly check, not counted in the app.
 
 ## Bugs found on the way
 

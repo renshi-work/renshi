@@ -655,6 +655,22 @@ describe('a new agent process', () => {
     expect(t.runners).toHaveLength(1)
   })
 
+  it('a message waits for what was just picked', async () => {
+    let answer = () => {}
+    const t = open({ runner: { live: true, takesChange: () => new Promise((resolve) => (answer = resolve)) } })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    await flush()
+    t.chat.configure({ model: 'claude-sonnet-5' })
+    const sent = t.chat.send([{ text: 'Second' }])
+    await flush()
+    expect(t.sent()).toEqual([['First']])
+    answer()
+    await sent
+    expect(t.runner().changes).toHaveLength(1)
+    expect(t.sent()).toEqual([['First', 'Second']])
+  })
+
   it('a stale briefing that changed restarts Claude Code', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])

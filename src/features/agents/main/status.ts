@@ -333,13 +333,14 @@ async function deepseekStatus(): Promise<ProviderStatus> {
 let cache: Promise<ProviderStatus[]> | undefined
 /** The statuses of the last look, once it answered (kept while a new one runs). */
 let last: ProviderStatus[] | undefined
-let watched = ''
+/** The executables and connections the last look was about. */
+let watched: string | undefined
+const lookedAt = (settings: { executables: unknown; connections: unknown }) => JSON.stringify([settings.executables, settings.connections])
 // A changed executable path or connection invalidates the detected status.
 whenConfigured((host) =>
   host.onSettingsChange((settings) => {
-    const next = JSON.stringify([settings.executables, settings.connections])
-    if (next !== watched) cache = last = undefined
-    watched = next
+    if (watched === undefined || lookedAt(settings) === watched) return
+    cache = last = watched = undefined
   })
 )
 
@@ -357,6 +358,7 @@ export function onProviderStatuses(listener: (statuses: ProviderStatus[]) => voi
 
 export function providerStatuses(refresh = false): Promise<ProviderStatus[]> {
   if (!cache || refresh) {
+    watched = lookedAt(agentsHost().settings())
     const look = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
     cache = look
     void look.then(

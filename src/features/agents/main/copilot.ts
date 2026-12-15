@@ -101,8 +101,10 @@ const ERROR_CAUSE: Partial<Record<string, TurnErrorCause>> = {
 
 /** The effort to ask of a model as the signed-in CLI lists it: fitted to its levels, undefined when it has none. */
 export function copilotEffort(info: Model, effort: string): string | undefined {
-  if (!info.capabilities.supports?.reasoningEffort) return undefined
-  return fitEffort({ efforts: info.supportedReasoningEfforts ?? [], defaultEffort: info.defaultReasoningEffort }, effort)
+  const efforts = info.supportedReasoningEfforts ?? []
+  const takes = info.capabilities.supports?.reasoningEffort ?? efforts.length > 0
+  if (!takes) return undefined
+  return fitEffort({ efforts, defaultEffort: info.defaultReasoningEffort }, effort)
 }
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */

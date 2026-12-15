@@ -228,17 +228,18 @@ export class CodexRunner implements Runner {
     // The connection picked in Settings → Agents: `codex login`, an API key or another provider.
     const connection = codexConnection()
     const settings = agentsHost().settings()
-    let model = chatModel(settings, chat)
+    let wants = { ...chat, model: chatModel(settings, chat) }
     // On the `codex login` connection, OpenAI decides which models the account gets: checked before the first turn.
     if (activeConnection(settings.connections, 'codex').def.kind === 'cli') {
       // A session with a CODEX_HOME of its own is signed in on its own: the lists are not its account's.
       const sameHome = this.host.env().CODEX_HOME === agentsHost().agentEnv('', undefined, undefined).CODEX_HOME
-      const choice = codexModelChoice(model, sameHome ? await accountModels(model) : undefined)
+      const choice = codexModelChoice(wants.model, sameHome ? await accountModels(wants.model) : undefined)
       if (choice.notice) this.host.notice('info', choice.notice)
-      model = choice.model
+      // Another model than the one picked: with the effort the picker showed, and without Fast, which costs more.
+      if (choice.model !== wants.model) wants = { ...wants, ...launchOptions(settings, agentCatalogs(), wants), fast: false, model: choice.model }
     }
     // Effort and Fast fitted to the model that runs.
-    const run = launchOptions(settings, agentCatalogs(), { ...chat, model })
+    const run = launchOptions(settings, agentCatalogs(), wants)
 
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
