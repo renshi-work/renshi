@@ -1,26 +1,7 @@
-import type { GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
+import type { BranchChanges, GitFile, GitFileStatus, GitStatus, PullRequest, PullRequestInfo } from '../shared'
 import { ignore } from '@/lib/report'
+import { relativeTime } from '@/lib/time'
 import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
-
-/** A transcript item as `touchedFiles` reads it (core's `TranscriptItem`; only tool calls count). */
-type ToolCallLike = { kind: string; input?: unknown }
-
-/** Paths (relative to `cwd`) the agent wrote through its edit tools in this session (its transcript's `items`). */
-export function touchedFiles(items: readonly ToolCallLike[], cwd: string): Set<string> {
-  const root = cwd.endsWith('/') ? cwd : `${cwd}/`
-  const rel = (path: string) => (path.startsWith(root) ? path.slice(root.length) : path)
-  const touched = new Set<string>()
-  for (const item of items) {
-    if (item.kind !== 'tool' || !item.input || typeof item.input !== 'object') continue
-    const input = item.input as { file_path?: unknown; notebook_path?: unknown; changes?: unknown }
-    for (const path of [input.file_path, input.notebook_path]) if (typeof path === 'string') touched.add(rel(path))
-    // Codex file_change items.
-    if (Array.isArray(input.changes)) {
-      for (const change of input.changes as Array<{ path?: unknown }>) if (typeof change.path === 'string') touched.add(rel(change.path))
-    }
-  }
-  return touched
-}
 
 /** Kinds of calls (the agents feature's `ToolKind`) that never change the working tree: their end is no reason to look at git again. */
 const READ_ONLY_KINDS: ReadonlySet<string> = new Set(['read', 'search', 'browser', 'web'])
@@ -59,6 +40,11 @@ export type Of<T> = { sessionId: string; value: T }
  */
 export function keepSame<T>(prev: Of<T> | undefined, sessionId: string, value: T): Of<T> {
   return prev?.sessionId === sessionId && JSON.stringify(prev.value) === JSON.stringify(value) ? prev : { sessionId, value }
+}
+
+/** A failed read of the branch's changes keeps the session's last one; with none yet, it says why. */
+export function afterFailedRead(prev: Of<BranchChanges> | undefined, sessionId: string, error: string): Of<BranchChanges> {
+  return prev?.sessionId === sessionId ? prev : { sessionId, value: { files: [], commits: [], error } }
 }
 
 /** `run`, never twice at once: a call while one runs waits for it, then runs once more however many came meanwhile. */
@@ -189,6 +175,17 @@ export interface BranchState {
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** "3 files", "No files". */
+export const fileCount = (n: number) => (n ? plural(n, 'file') : 'No files')
+
+const HOUR = 60 * 60_000
+
+/** "5 min ago", "2 h ago", then the day. */
+export function commitAge(at: number, now = Date.now()): string {
+  const hours = Math.floor((now - at) / HOUR)
+  return hours >= 1 && hours < 24 ? `${hours} h ago` : relativeTime(at, now)
+}
 
 /**
  * What the line under the message box says about the session's branch, kept short. Local work

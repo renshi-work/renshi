@@ -21,11 +21,10 @@ describe('workspaceKeys: what the workspace reads from every transcript, as stri
     expect(workspaceKeys(streamed.open!)).toEqual(before)
   })
 
-  it('a finished edit changes the files touched and the git status key; a user message the sent ids', () => {
+  it('a finished edit changes the git status key; a user message the sent ids', () => {
     const state = opened()
     const before = workspaceKeys(state.open!)
     const edited = add(state, { id: 'e1', kind: 'tool', name: 'Edit', input: { file_path: '/p/src/a.ts' }, status: 'done', ts: 1 })
-    expect(workspaceKeys(edited.open!).touched).toBe('src/a.ts')
     expect(workspaceKeys(edited.open!).status).not.toBe(before.status)
     const sent = add(edited, { id: 'u1', kind: 'user', text: 'see', artifacts: [{ id: 'cap-1' }], ts: 2 })
     expect(workspaceKeys(sent.open!).sent).toBe('cap-1')

@@ -83,10 +83,10 @@ export async function gitStatus(cwd: string, base?: string): Promise<GitStatus |
   const files: GitFile[] = status.files.map((f) => ({ ...f, ...counts.get(f.path) }))
   files.sort((a, b) => a.path.localeCompare(b.path))
 
-  // Without an upstream (a fresh worktree branch), what is not pushed is
-  // everything committed since the branch left its base.
+  // Without an upstream (a fresh worktree branch), or with one deleted since (git names it but cannot count), what is
+  // not pushed is everything committed since the branch left its base.
   let unpushed = status.ahead
-  if (!status.upstream && base) {
+  if (base && !out.includes('\0# branch.ab ')) {
     unpushed = Number(await git(cwd, ['rev-list', '--count', `${base}..HEAD`]).catch(() => '0')) || 0
   }
   return { ...status, files, base, unpushed }

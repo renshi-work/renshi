@@ -134,6 +134,8 @@ export interface SessionMeta {
   settledAt?: number
   /** Its branch's pull request as last seen (saved at each turn's end), for the automatic settle rule only. */
   pullRequest?: 'open' | 'merged' | 'closed'
+  /** The branch the Changes tab compares its changes with, once the user chose one; unset: where its branch started. */
+  targetBranch?: string
   /** Findings of all its chats. */
   counts?: FindingCounts
   /** Every chat of the session, open and closed, by slot. */

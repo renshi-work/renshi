@@ -31,7 +31,7 @@ export interface WorkspaceTabEntry<C extends WorkspaceTabContext = WorkspaceTabC
 
 /**
  * The session on screen as the tabs read it: no transcripts, so that a streamed item does not render the workspace
- * (what it derives from them comes as its own field: `sent`, the Changes tab's `touched`).
+ * (what it derives from them comes as its own field: `sent`).
  */
 export type WorkspaceSession = Pick<SessionData, 'meta' | 'artifacts' | 'agentArtifacts' | 'comments'>
 

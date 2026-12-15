@@ -1,3 +1,4 @@
+import { refLabel } from '../../../shared/core/git-refs'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ChatId } from '../../../shared/core/ids'
 import { worktreeBranch, type Worktree } from '../../../shared/core/worktree'
@@ -65,7 +66,7 @@ export function renderReport(
     `- Date: ${new Date().toLocaleString()}`,
     `- Project: \`${meta.project}\``,
     ...(meta.environment ? [`- Environment: ${meta.environment.name}`] : []),
-    ...(meta.worktree ? [`- Branch: \`${worktreeBranch(meta.worktree)}\` (from ${meta.worktree.base})`] : []),
+    ...(meta.worktree ? [`- Branch: \`${worktreeBranch(meta.worktree)}\` (from ${refLabel(meta.worktree.base)})`] : []),
     ...(meta.startUrl ? [`- Target: ${meta.startUrl}`] : []),
     `- Agent: ${[...new Set(meta.chats.map((c) => agentName(c.provider)))].join(', ')}`,
     '',

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { GitFileStatus, GitStatus } from '../../changes/shared'
+import { showLatestChanges } from '../../changes/renderer'
 import { selectItem, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import { FileTree } from './FileTree'
 import { FileViewer } from './FileViewer'
@@ -24,7 +25,11 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
         sessionId={ctx.data.meta.id}
         path={selected}
         changed={!!selected && changes.has(selected)}
-        onShowDiff={(path) => ctx.reveal('changes', { id: path })}
+        onShowDiff={(path) => {
+          // The diff is of its uncommitted changes, whatever the tab was left on.
+          showLatestChanges(ctx.data.meta.id)
+          ctx.reveal('changes', { id: path })
+        }}
       />
     </>
   )
