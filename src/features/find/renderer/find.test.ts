@@ -17,6 +17,7 @@ import {
   withCaseOf,
   type TextMatch
 } from './find'
+import { setRoom } from './use-find-room'
 
 const plain = { matchCase: false, wholeWord: false, regex: false }
 const matches = (text: string, query: string, options = plain) => {
@@ -176,5 +177,42 @@ describe('reveal', () => {
     reveal(el, 130, 150)
     // To the middle of the open part, 140 to 500.
     expect(el.scrollTop).toBe(500 + 140 - 320)
+  })
+})
+
+describe('setRoom', () => {
+  /** A scroller whose own padding (a class) is `own`. */
+  const scroller = (scrollTop: number, own = 0) => {
+    const el = { scrollTop, style: { paddingTop: '', scrollPaddingTop: '' } }
+    vi.stubGlobal('getComputedStyle', () => ({ paddingTop: el.style.paddingTop || `${own}px` }))
+    return el as unknown as HTMLElement
+  }
+  const state = (el: HTMLElement) => [el.style.paddingTop, el.style.scrollPaddingTop, el.scrollTop]
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lets the text move at the very top', () => {
+    const el = scroller(0)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['46px', '46px', 0])
+    setRoom(el, 0)
+    expect(state(el)).toEqual(['', '', 0])
+  })
+
+  it('keeps a scrolled text in place as the widget opens, unfolds and closes', () => {
+    const el = scroller(300)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['46px', '46px', 346])
+    setRoom(el, 78)
+    expect(state(el)).toEqual(['78px', '78px', 378])
+    setRoom(el, 0)
+    expect(state(el)).toEqual(['', '', 300])
+  })
+
+  it("adds to the scroller's own padding", () => {
+    const el = scroller(0, 16)
+    setRoom(el, 46)
+    expect(state(el)).toEqual(['62px', '46px', 0])
+    setRoom(el, 78)
+    expect(state(el)).toEqual(['94px', '78px', 0])
   })
 })

@@ -56,6 +56,7 @@ export function FindBar({
   replace,
   onHistory,
   onUndo,
+  onKey,
   focusRequest,
   widgetRef,
   docked = false
@@ -69,7 +70,7 @@ export function FindBar({
   canStep: boolean
   /** The pattern does not compile: a red field. */
   invalid?: boolean
-  /** A callout under the field: the regex error, "Replaced 12". */
+  /** A callout under the widget: the regex error, "Replaced 12". */
   message?: { text: string; tone: 'error' | 'info' } | null
   onStep: (offset: 1 | -1) => void
   onClose: () => void
@@ -93,6 +94,8 @@ export function FindBar({
   onHistory?: (field: FindField, direction: -1 | 1) => void
   /** ⌘Z / ⇧⌘Z in a field; true when the document took it (right after a replacement). */
   onUndo?: (field: FindField, action: 'undo' | 'redo') => boolean
+  /** Any key pressed in it, before what the key does. */
+  onKey?: () => void
   /** A field to take the caret (⌘F, ⌥⌘F); `claim` is true only the first time a row sees it. */
   focusRequest?: { field: FindField; claim: () => boolean }
   /** The floating surface, for the room the document leaves it (use-find-room.ts). */
@@ -121,6 +124,7 @@ export function FindBar({
   const canReplace = !!replace && unfolded && !replace.disabled
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    onKey?.()
     const field: FindField | null = e.target === findRef.current ? 'find' : replaceRef && e.target === replaceRef.current ? 'replace' : null
     const mod = isMac ? e.metaKey : e.ctrlKey
     // The options: the physical key, since ⌥ changes the character on macOS (⌥C is "ç").
@@ -247,7 +251,7 @@ export function FindBar({
           aria-describedby={message?.tone === 'error' ? 'find-message' : undefined}
           spellCheck={false}
           autoComplete="off"
-          className="text-xs"
+          className="text-xs md:text-xs"
           onChange={(e) => onQueryChange(e.target.value)}
         />
         {toggles && (
@@ -295,7 +299,7 @@ export function FindBar({
               disabled={replace.disabled}
               spellCheck={false}
               autoComplete="off"
-              className="text-xs"
+              className="text-xs md:text-xs"
               onChange={(e) => replace.onChange(e.target.value)}
             />
             <InputGroupAddon align="inline-end" className="pr-0.5">

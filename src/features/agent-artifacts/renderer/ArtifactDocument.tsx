@@ -507,7 +507,7 @@ export function ArtifactDocument({
       {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
       <div className="@container relative flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1">
-        {/* Find keeps beside the Comments panel while that one lies over the page, when there is room beside it. */}
+        {/* Never over the Comments panel: beside it while that one lies over the page, above it in a pane too narrow for both. */}
         <div className={cn('pointer-events-none absolute inset-0 z-20', showComments && '@min-[36rem]:@max-2xl:right-80')}>{find.bar}</div>
         <div ref={setScroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-5 py-6 @lg:px-10 @lg:pt-8">
@@ -528,7 +528,14 @@ export function ArtifactDocument({
         </div>
         {find.marks}
         </div>
-        {showComments && <ArtifactCommentsPanel comments={ordered} renderThread={thread} onPick={(c) => locate(c.id)} />}
+        {showComments && (
+          <ArtifactCommentsPanel
+            className={cn(find.rows === 1 && '@max-[36rem]:top-11.5', find.rows === 2 && '@max-[36rem]:top-19.5')}
+            comments={ordered}
+            renderThread={thread}
+            onPick={(c) => locate(c.id)}
+          />
+        )}
       </div>
       {anchor && (
         <Popover open={!!open && (open === 'draft' ? !!draft : !!openComment)} onOpenChange={(o) => !o && close()}>

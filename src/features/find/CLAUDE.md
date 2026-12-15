@@ -28,11 +28,11 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
   the count goes (`sr-only`). While open, the scroller gets a blank band of the widget's height: its inline
   `padding-top`, and `scroll-padding-top`, which `coveredTop` reads. At the very top the text slides down by it;
   scrolled, `scrollTop` makes up for it and nothing moves. `reveal` and a target's first match on screen count what is
-  behind the widget as off screen.
+  behind the widget as off screen. The message ("Replaced 12") goes with the next key.
 - Targets: core's `editorFindTarget` (`editor/find-editor.ts`, TipTap: the `FindHighlights` plugin in `NoteEditor`'s
   base list, decorations `renshi-find`/`-current`/`-range` styled in `note-prose`; Replace = one transaction with
   `closeHistory`, Replace all = one transaction, both tagged `REPLACE_META`) for Notes and markdown artifacts
-  (`ArtifactDocument`, where it stays beside the Comments panel when there is room; replace `disabled` while the agent writes or a version
+  (`ArtifactDocument`, never over the Comments panel: beside it, or above it under 36rem; replace `disabled` while the agent writes or a version
   is shown). The editor's side stays with the TipTap stack so this feature never imports TipTap or the editor.
 - `useDomFind` (`use-dom-find.ts`, CSS Custom Highlight API over `[data-find-block]`s, skipping `[data-find-skip]`) for
   a folder's code / JSON / CSV (`ArtifactFileViewer`, no replace). Images, PDFs: none.

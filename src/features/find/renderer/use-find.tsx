@@ -24,15 +24,13 @@ import {
 
 /** A regular expression waits this long after typing: a pattern can backtrack for a long time. */
 const REGEX_DELAY_MS = 150
-/** How long "Replaced 12" stays. */
-const MESSAGE_MS = 2000
 
 /**
  * The find widget of a document on screen (an artifact's page or file, Notes), floating in its top right corner
  * as VS Code's. Takes the menu's find commands while mounted (find.ts), searches `target`, and returns
  * the widget and the scrollbar's marks for the view to place, both inside a `relative` wrapper of the scroller: `bar`
  * before the scroller (reading and Tab order), `marks` after it. While it is open the scroller gets a blank band at
- * its top (use-find-room.ts). `replace`: whether the document can be edited now ('disabled' keeps the replace row
+ * its top (use-find-room.ts). `rows`: the widget's, 0 while closed. `replace`: whether the document can be edited now ('disabled' keeps the replace row
  * in place, greyed); absent, no replace at all.
  */
 export function useFind({
@@ -43,13 +41,14 @@ export function useFind({
   target: FindTarget | null
   scroller: HTMLElement | null
   replace?: 'enabled' | 'disabled'
-}): { bar: ReactNode; marks: ReactNode } {
+}): { bar: ReactNode; marks: ReactNode; rows: 0 | 1 | 2 } {
   const memory = useFindMemory()
   const { open, query, options } = memory
   const [result, setResult] = useState<FindResult | null>(null)
   // Find in selection is on for this document while the row is open.
   const [rangeOn, setRangeOn] = useState<FindTarget | null>(null)
   const inSelection = open && !!target && rangeOn === target
+  /** "Replaced 12", until the next key pressed in the widget, the next find command or Find closes. */
   const [message, setMessage] = useState<string | null>(null)
   const findRef = useRef<HTMLInputElement>(null)
   const replaceRef = useRef<HTMLInputElement>(null)
@@ -82,13 +81,8 @@ export function useFind({
   }, [target, open, pattern])
 
   const hasReplace = !!replace && !!target?.replace
-  useFindRoom(scroller, widgetRef, !open || !target ? 0 : hasReplace && memory.unfolded ? 2 : 1)
-
-  useEffect(() => {
-    if (!message) return
-    const timer = setTimeout(() => setMessage(null), MESSAGE_MS)
-    return () => clearTimeout(timer)
-  }, [message])
+  const rows = !open || !target ? 0 : hasReplace && memory.unfolded ? 2 : 1
+  useFindRoom(scroller, widgetRef, rows)
 
   const canReplace = replace === 'enabled' && !!target?.replace
   const replacement = (groups: string[]) => replacementFor(findMemory().replacement, groups, { ...findMemory().options, preserveCase: findMemory().preserveCase })
@@ -107,6 +101,7 @@ export function useFind({
       rememberFind('find', findMemory().query)
       setFindMemory({ open: false })
       setRangeOn(null)
+      setMessage(null)
       target?.close()
     },
     toggle(name: keyof FindOptions | 'preserveCase') {
@@ -139,6 +134,7 @@ export function useFind({
     /** Undo / redo from a field right after a replacement: the document's, the focus stays. */
     undo(field: FindField, action: 'undo' | 'redo'): boolean {
       if (!undoable.current[field] || !target) return false
+      setMessage(null)
       if (action === 'undo') target.undo?.()
       else target.redo?.()
       return true
@@ -148,6 +144,7 @@ export function useFind({
   // The menu's commands (⌘F, ⌥⌘F, ⌘G, ⇧⌘G, ⌘E) and the accelerators forwarded from a find field.
   const handle = (command: FindCommand) => {
     if (!target) return
+    setMessage(null)
     const m = findMemory()
     if (command.type === 'find-use-selection') {
       const seed = seedQuery(target.selectionText(), m.options)
@@ -189,7 +186,7 @@ export function useFind({
   const focus = memory.focus
   const focusRequest = useMemo(() => ({ field: focus.field, claim: () => claimFocusRequest(focus.n) }), [focus])
 
-  if (!open || !target) return { bar: null, marks: null }
+  if (!open || !target) return { bar: null, marks: null, rows }
 
   const bar = (
     <FindBar
@@ -231,8 +228,9 @@ export function useFind({
       }
       onHistory={actions.history}
       onUndo={actions.undo}
+      onKey={() => setMessage(null)}
       focusRequest={focusRequest}
     />
   )
-  return { bar, marks: <FindMarks target={target} scroller={scroller} result={result} /> }
+  return { bar, marks: <FindMarks target={target} scroller={scroller} result={result} />, rows }
 }

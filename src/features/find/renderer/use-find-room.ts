@@ -8,7 +8,7 @@ const SLIDE_MS = 150
  * Sets the blank band above a scroller's first line. Scrolled, the text stays where it is on screen (the band comes
  * and goes out of sight); at the very top it moves by the band's height.
  */
-function setRoom(scroller: HTMLElement, height: number) {
+export function setRoom(scroller: HTMLElement, height: number) {
   const before = coveredTop(scroller)
   if (height === before) return
   const at = scroller.scrollTop
