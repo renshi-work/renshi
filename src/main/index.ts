@@ -48,7 +48,7 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
-import { loadWindowPage } from './shell/window-load'
+import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
   APP_FRAME_PRIVILEGES,
   APP_FRAME_SCHEME,
@@ -275,6 +275,8 @@ async function createWindow() {
     manager?.shutdown()
     manager = null
   })
+
+  onWindowReload(win.webContents, () => manager?.windowReloaded())
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   await loadWindowPage(win, {

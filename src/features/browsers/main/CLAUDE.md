@@ -1,6 +1,6 @@
 # Browsers in main
 
-From the outside in: `WindowBrowsers` (the app window's browsers, every open session) → `SessionBrowsers`
+From the outside in: `WindowBrowsers` (the app window's, every open session) → `SessionBrowsers`
 (`session.browsers`, one session's) and `ChatBrowsers` (`chat.browsers`, one chat's side) → `WorkspaceBrowser` (one
 browser) → `BrowserTabs` → `BrowserController` (one tab, `browser.ts`). Map, seams and rules: `../CLAUDE.md`;
 identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
@@ -33,13 +33,13 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   keep rendering) and share the bounds the renderer reports (CSS px × the window's zoom factor). All are hidden while
   no session is on screen; only the shown browser of that session shows its DevTools.
 - `show(id)`: the browser the workspace shows, whatever chat is active. Its pages open if needed, its active tab is
-  raised. `pageOnScreen()` is what the menu's page and find items read, `shownIn(session)` the paperclip's
+  raised. `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's
   "Screenshot the page".
+- `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so; pages live on.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
 - An identity deleted closes its browsers in every session, clears its partition and drops its history;
   `clearIdentity` clears the partition and reloads its open browsers signed out, keeping the history.
-- Electron stays behind `electron.ts` and the window: `window-browsers.test.ts` runs in Node.
 
 ## Tabs and the Playwright bridge
 
