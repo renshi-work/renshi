@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Neocap SRL",
   "description": "Your Odoo project tasks across every client, one click from a session.",
   "scripts": {
     "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
