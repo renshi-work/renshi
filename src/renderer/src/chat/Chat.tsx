@@ -550,7 +550,7 @@ function ChatView({
     // A reply: its comment is edited beside its pill while in the message box; once sent, its passage is shown.
     if (artifact && isQuote(artifact)) return quotes.open(artifact, element)
     const action = artifact
-      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
+      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, sessionId: session.id, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
       : 'reveal'
     if (typeof action === 'function') action()
     // Deleted since it was sent: its files are gone, so there is nothing to preview or show (the sent copy only names it).

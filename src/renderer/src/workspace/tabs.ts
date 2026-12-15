@@ -1,3 +1,4 @@
+import { useMemo, useSyncExternalStore } from 'react'
 import { BookOpenIcon, CameraIcon, DiffIcon, DownloadIcon, FileTextIcon, FlaskConicalIcon, FolderIcon, ListChecksIcon, NotebookPenIcon, UploadIcon, type LucideIcon } from 'lucide-react'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS } from '../../../shared/core/workspace-tabs'
@@ -11,7 +12,9 @@ import { artifactsTab } from '../../../features/agent-artifacts/renderer'
 import { contextTab, type CoreTabContext } from './core-tabs'
 import { capturesTab } from '../../../features/captures/renderer'
 import { appPageTabs, appViewTabs } from '../../../features/apps/renderer'
-import type { DynamicWorkspaceTabs, OfferedSession, TabSession, WorkspaceTabEntry } from './tab-entry'
+import type { Settings } from '../../../shared/app-settings'
+import { useSettings } from '@/hooks/use-settings'
+import type { DynamicWorkspaceTab, DynamicWorkspaceTabs, OfferedSession, TabSession, WorkspaceTabEntry } from './tab-entry'
 
 /**
  * Every fixed tab of the session workspace, by id: a tab of shared/core/workspace-tabs.ts without an entry here fails
@@ -47,7 +50,28 @@ export const WORKSPACE_TAB_ICONS: Record<WorkspaceTab, LucideIcon> = {
 }
 
 /** The tabs features add while Renshi runs, after the fixed ones, in this order. */
-export const DYNAMIC_WORKSPACE_TABS: DynamicWorkspaceTabs[] = [appViewTabs, appPageTabs]
+const DYNAMIC_WORKSPACE_TABS: DynamicWorkspaceTabs[] = [appViewTabs, appPageTabs]
+
+/** A session's tabs of those kinds as they are now. */
+export const dynamicWorkspaceTabs = (session: { id: string; project: string; settings: Settings }): DynamicWorkspaceTab[] =>
+  DYNAMIC_WORKSPACE_TABS.flatMap((kind) => kind.tabs(session))
+
+const subscribeDynamic = (listener: () => void) => {
+  const offs = DYNAMIC_WORKSPACE_TABS.map((kind) => kind.subscribe?.(listener))
+  return () => offs.forEach((off) => off?.())
+}
+// Each kind's only grows: so does their sum, which changes when one of them does.
+const dynamicVersion = () => DYNAMIC_WORKSPACE_TABS.reduce((sum, kind) => sum + (kind.version?.() ?? 0), 0)
+
+/** `dynamicWorkspaceTabs`, followed: they change with the settings, or when their kind says so. None without a session. */
+export function useDynamicWorkspaceTabs(id: string | undefined, project: string | undefined): DynamicWorkspaceTab[] {
+  const settings = useSettings()
+  const version = useSyncExternalStore(subscribeDynamic, dynamicVersion)
+  return useMemo(() => {
+    void version
+    return id && project ? dynamicWorkspaceTabs({ id, project, settings }) : []
+  }, [id, project, settings, version])
+}
 
 /** The entry of a tab. */
 export const workspaceTabEntry = (tab: WorkspaceTab): WorkspaceTabEntry<CoreTabContext> => WORKSPACE_TAB_ENTRIES[tab]

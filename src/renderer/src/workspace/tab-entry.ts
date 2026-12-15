@@ -128,7 +128,7 @@ export interface DynamicWorkspaceTab {
   dot?: () => TabDot
   /** It is on screen (its pill shown, the workspace not hidden). */
   onShown?: () => void
-  /** Its pill closed. */
+  /** The user closed its pill. */
   onClosed?: () => void
   /** Its content while it shows. */
   panel: () => ReactNode
