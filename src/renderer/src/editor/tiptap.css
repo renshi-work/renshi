@@ -119,6 +119,42 @@
     text-underline-offset: 3px;
     text-decoration-color: color-mix(in oklch, var(--foreground) 40%, transparent);
   }
+  /* A link that leads nowhere keeps that quiet look, and the caret's pointer; a web link (editor/note-links.ts) reads
+     and points as the chat's: the link colour, its site's icon in front, underlined on hover. */
+  & a {
+    cursor: text;
+  }
+  & a:has(.note-link) {
+    color: var(--info);
+    cursor: pointer;
+    text-decoration-color: transparent;
+    transition: text-decoration-color 150ms;
+  }
+  & a:has(.note-link):hover {
+    text-decoration-color: currentColor;
+  }
+  /* The icon sits in the padding of inline text, not beside it: a line never breaks between it and the link's words. */
+  & .note-link-mark {
+    position: relative;
+    padding-left: 1.25rem;
+    user-select: none;
+  }
+  & .note-link-icon {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1rem;
+    height: 1rem;
+    margin-block: auto;
+    color: var(--muted-foreground);
+  }
+  & .note-link-icon img,
+  & .note-link-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    object-fit: contain;
+  }
   & strong {
     font-weight: 600;
   }
@@ -345,8 +381,8 @@
     box-shadow: 0 1px 0 color-mix(in oklch, var(--success) 40%, transparent);
   }
   /* Markdown images (inline nodes, editor/markdown-image.ts): a screenshot fits the page's width. Not ProseMirror's own
-     separator images, which it puts beside an inline node at the end of a line. */
-  & img:not(.ProseMirror-separator) {
+     separator images, which it puts beside an inline node at the end of a line, nor a link's icon. */
+  & img:not(.ProseMirror-separator, .note-link-icon img) {
     display: inline-block;
     max-width: 100%;
     height: auto;
@@ -355,6 +391,73 @@
     border-radius: var(--radius-md);
   }
   & img.ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+  }
+  /* Video and audio take a line of their own, a video as wide as the page unless it says its size. */
+  & .note-media:is([data-media='video'], [data-media='audio']) {
+    display: inline-block;
+    width: 100%;
+    vertical-align: bottom;
+  }
+  & .note-media :is(video, audio) {
+    display: block;
+    max-width: 100%;
+  }
+  & .note-media video {
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--muted);
+  }
+  & .note-media video:not([width]) {
+    width: 100%;
+  }
+  /* A table column may shrink to its header's width: an image stays legible (never above its own
+     size) and a player keeps enough for its controls, the table scrolls. */
+  & :is(th, td) .note-media img:not([width]) {
+    min-width: min(var(--image-width, 0px), 14rem);
+  }
+  & :is(th, td) .note-media:is([data-media='video'], [data-media='audio']):not(:has(> [width])) {
+    min-width: 14rem;
+  }
+  /* What cannot be shown: its kind's struck icon and its path, in place. */
+  & .note-media-missing {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 100%;
+    height: 1.75rem;
+    padding-inline: 0.5rem;
+    vertical-align: bottom;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+  & .note-media-icon {
+    flex-shrink: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  & .note-media-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  & .note-media-path {
+    overflow: hidden;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .note-media.ProseMirror-selectednode {
+    background: transparent;
+  }
+  & .note-media.ProseMirror-selectednode > * {
+    border-radius: var(--radius-md);
     outline: 2px solid var(--ring);
   }
 }

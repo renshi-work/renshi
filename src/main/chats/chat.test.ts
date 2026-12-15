@@ -17,7 +17,8 @@ import { fakeChatHost, type FakeChatHostOptions } from './test-host'
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
-vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
+const tracked: Array<[string, Record<string, unknown>]> = []
+vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 // The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The
@@ -119,6 +120,51 @@ describe('the queue', () => {
     expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'The model is overloaded' })
     expect(t.callsOf('app.notify')).toEqual([{ kind: 'finish', text: 'Stopped with an error: The model is overloaded' }])
     expect(t.sent()).toEqual([['First']])
+  })
+
+  it('a turn is counted with the agent’s version, and a failed one with what its error is about, never its words', async () => {
+    const t = open()
+    const turns = async (error?: string) => {
+      await t.chat.send([{ text: 'Go' }])
+      t.runner().finish(error)
+      await flush()
+      return tracked.filter(([event]) => event === 'agent_turn_ended').at(-1)?.[1]
+    }
+    expect(await turns()).toMatchObject({ outcome: 'done', agent_version: '1.2.3', error_cause: undefined })
+    expect(await turns('Too many requests for /Users/me/secret')).toMatchObject({ outcome: 'error', error_cause: 'limit' })
+    const failed = await turns('Could not read /Users/me/secret')
+    expect(failed).toMatchObject({ outcome: 'error', error_cause: 'unknown' })
+    expect(JSON.stringify(failed)).not.toContain('secret')
+  })
+
+  it('a failed turn says under its error what the version of its agent may have to do with it', async () => {
+    const asked: unknown[][] = []
+    let fail = false
+    const t = open({
+      errorNote: (...args) => {
+        asked.push(args)
+        return args[2] ? undefined : 'You have a newer version.'
+      },
+      beforeSend: () => {
+        if (fail) throw new Error('Disk full')
+      }
+    })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish('Unknown event')
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Unknown event', note: 'You have a newer version.' })
+    // Renshi failed before the agent was asked anything.
+    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Third' }])
+    fail = true
+    t.runner().finish()
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Disk full' })
+    expect(t.items('notice').at(-1)).not.toHaveProperty('note')
+    expect(asked).toEqual([
+      ['claude', 'Unknown event', undefined],
+      ['claude', 'Disk full', 'renshi']
+    ])
   })
 
   it('a queued message that fails before it goes out is kept first in the queue, which pauses', async () => {
@@ -609,6 +655,22 @@ describe('a new agent process', () => {
     expect(t.runners).toHaveLength(1)
   })
 
+  it('a message waits for what was just picked', async () => {
+    let answer = () => {}
+    const t = open({ runner: { live: true, takesChange: () => new Promise((resolve) => (answer = resolve)) } })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    await flush()
+    t.chat.configure({ model: 'claude-sonnet-5' })
+    const sent = t.chat.send([{ text: 'Second' }])
+    await flush()
+    expect(t.sent()).toEqual([['First']])
+    answer()
+    await sent
+    expect(t.runner().changes).toHaveLength(1)
+    expect(t.sent()).toEqual([['First', 'Second']])
+  })
+
   it('a stale briefing that changed restarts Claude Code', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])
@@ -678,6 +740,66 @@ describe('a new agent process', () => {
     await t.chat.send([{ text: 'Second' }])
     expect(t.runners).toHaveLength(2)
     expect(t.runners[0].disposed).toBe(true)
+  })
+})
+
+describe('a chat’s model, options and permissions', () => {
+  const modes = (t: ReturnType<typeof open>) => [t.meta.permissionMode, t.meta.chosenPermission]
+
+  it('an old Codex chat saved with a mode Codex lacks opens Sandboxed, its choice kept for another agent', () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'acceptEdits' } })
+    expect(modes(t)).toEqual(['ask', 'acceptEdits'])
+    t.chat.configure({ provider: 'claude' })
+    expect(modes(t)).toEqual(['acceptEdits', undefined])
+    expect(modes(open({ chat: { provider: 'deepseek', model: 'deepseek-flash', permissionMode: 'auto' } }))).toEqual(['ask', 'auto'])
+    expect(modes(open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'bypass' } }))).toEqual(['bypass', undefined])
+  })
+
+  it('a Codex chat whose choice was Auto runs Auto once it is Claude Code’s', () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'ask', chosenPermission: 'auto' } })
+    expect(modes(t)).toEqual(['ask', 'auto'])
+    t.chat.configure({ provider: 'claude' })
+    expect(modes(t)).toEqual(['auto', undefined])
+  })
+
+  it('a model without Auto runs Auto-accept edits, and the next one with it Auto again', async () => {
+    const t = open({ chat: { permissionMode: 'auto' }, runner: { live: true } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ model: 'claude-haiku-4-5' })
+    expect(modes(t)).toEqual(['acceptEdits', 'auto'])
+    t.chat.configure({ model: 'claude-opus-5-5' })
+    expect(modes(t)).toEqual(['auto', undefined])
+    await flush()
+    // The agent hears of the mode with the model.
+    expect(t.runner().changes).toEqual([expect.objectContaining({ model: true, permissionMode: true }), expect.objectContaining({ model: true, permissionMode: true })])
+    // A mode picked since replaces the choice.
+    t.chat.configure({ model: 'claude-haiku-4-5' })
+    t.chat.configure({ permissionMode: 'ask' })
+    t.chat.configure({ model: 'claude-opus-5-5' })
+    expect(modes(t)).toEqual(['ask', undefined])
+  })
+
+  it('fits the effort and Fast to a picked model, and tells the agent once', async () => {
+    const t = open({ chat: { effort: 'xhigh', fast: true }, runner: { live: true } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ model: 'claude-opus-4-6' })
+    await flush()
+    expect([t.meta.effort, t.meta.fast]).toEqual(['high', undefined])
+    expect(t.runner().changes).toEqual([expect.objectContaining({ model: true, options: true, permissionMode: false })])
+  })
+
+  it('a Fast saved as false is no change', async () => {
+    const t = open({ chat: { fast: false } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ fast: false })
+    t.runner().finish()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+  })
+
+  it('opening a chat changes nothing else that is saved', () => {
+    const t = open({ chat: { model: 'claude-haiku-4-5', effort: 'xhigh', fast: true } })
+    expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-haiku-4-5', 'xhigh', true])
   })
 })
 

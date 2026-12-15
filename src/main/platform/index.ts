@@ -5,10 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, extname, join, resolve } from 'node:path'
-import type { ToolId } from '../../shared/core/agents'
+import type { ProviderId, ToolId } from '../../shared/core/agents'
+import { AGENT_PACKAGES, updateArgs } from './update-command'
 import { compareVersions, parseVersion } from './versions'
 
 export * from './json-file'
+export { AGENT_PACKAGES } from './update-command'
 export * from './keychain'
 export * from './locked'
 export * from './paths'
@@ -237,6 +239,41 @@ export function installCommand(id: ToolId): string {
     case 'deepseek':
       return 'npm install -g @deepseek-ai/dsh'
   }
+}
+
+/**
+ * How to update the agent installed at `path`: by what installed that copy (Homebrew, npm…), else the install command,
+ * which for Claude Code's own installer updates it in place. Another copy would leave this one old.
+ */
+export function updateCommand(id: ProviderId, path: string): string {
+  let file = path
+  try {
+    file = cmdShimTarget(path) ?? realpathSync(path)
+  } catch {
+    // keep the path itself
+  }
+  const args = updateArgs(file, AGENT_PACKAGES[id])
+  if (!args) return installCommand(id)
+  // Plain words stay unquoted, as the user would type them (PowerShell reads a bare @ as its own).
+  return !isWindows && args.every((arg) => /^[\w@./:-]+$/.test(arg)) ? args.join(' ') : shellInvocation(args[0], args.slice(1))
+}
+
+/** `engines.node` of the npm package `name` whose files hold `path` (an agent's executable); undefined when it is not one. */
+export function packageNodeRange(path: string, name: string): string | undefined {
+  try {
+    let dir = dirname(cmdShimTarget(path) ?? realpathSync(path))
+    while (dir !== dirname(dir)) {
+      const file = join(dir, 'package.json')
+      if (existsSync(file)) {
+        const pkg = JSON.parse(readFileSync(file, 'utf8')) as { name?: string; engines?: { node?: string } }
+        if (pkg.name === name) return pkg.engines?.node
+      }
+      dir = dirname(dir)
+    }
+  } catch {
+    // not readable: not known
+  }
+  return undefined
 }
 
 /** How to install the GitHub CLI (optional: pull requests and cloning with the user's sign-in). */

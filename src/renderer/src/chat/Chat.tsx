@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
-import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP } from '../../../features/agents/shared'
+import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId } from '../../../shared/core/ids'
@@ -39,7 +39,7 @@ import { MessageEditor, type FieldState, type PillChange } from '@/chat/composer
 import { ArtifactPicker } from '@/chat/composer/ArtifactPicker'
 import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
-import { AgentPicker, ModelPicker, PermissionsMenu } from '../../../features/agents/renderer'
+import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -649,14 +649,28 @@ function ChatView({
     pendingComments
   }
 
-  const configure = (options: ChatOptionsPatch) =>
-    void chatsClient.configure(chat.id, options).catch((err) => setError(errorMessage(err)))
+  /** `dropped`: what the model or agent picked cannot keep, told once main has it. */
+  const configure = (options: ChatOptionsPatch, dropped?: string) =>
+    void chatsClient
+      .configure(chat.id, options)
+      .then(() => tellDropped(dropped))
+      .catch((err) => setError(errorMessage(err)))
+  const modelValue: ModelValue = {
+    provider: chat.provider,
+    // The model main launches: fitted to the agent's connection (Settings → Agents).
+    model: connectionModel(settings.connections, chat.provider, chat.model || defaults.model),
+    effort: chat.effort || defaults.effort,
+    fast: !!chat.fast
+  }
+  const chosenPermission = chat.chosenPermission ?? chat.permissionMode
 
   const hasWords = /[^\s\uFFFC]/.test(field.text)
   const hasContent = hasWords || pillOrder.length > 0
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
-  const canSend = !placePending && hasContent
+  // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
+  const outdated = useOutdatedAgent(chat.provider)
+  const canSend = !placePending && !outdated && hasContent
   const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
@@ -822,6 +836,7 @@ function ChatView({
             onLeave={() => editorRef.current?.commands.focus()}
             focusKey={askFocusKey}
           />
+          {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
             {mentions.open && (mentions.items.length > 0 || mentions.loading) && (
@@ -939,24 +954,22 @@ function ChatView({
                     value={chat.provider}
                     fixed={!!chat.providerSessionId}
                     disabled={running}
-                    onChange={(provider) => configure({ provider })}
+                    onChange={(provider) => configure({ provider }, pickAgent(agentCatalogs(), settings, modelValue, chosenPermission, provider).dropped)}
                     onAddAgent={onAddAgent}
                   />
                   <ModelPicker
                     narrow
-                    value={{
-                      provider: chat.provider,
-                      // The model main launches: fitted to the agent's connection (Settings → Agents).
-                      model: connectionModel(settings.connections, chat.provider, chat.model || defaults.model),
-                      effort: chat.effort || defaults.effort,
-                      fast: !!chat.fast
-                    }}
-                    onChange={(patch) => configure(patch)}
+                    value={modelValue}
+                    permission={chosenPermission}
+                    onChange={configure}
                     onEditDefaults={onEditDefaults}
                   />
                   <PermissionsMenu
                     value={chat.permissionMode}
+                    chosen={chat.chosenPermission}
                     provider={chat.provider}
+                    model={modelValue.model}
+                    fixed={!!chat.providerSessionId}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">

@@ -1,3 +1,4 @@
+import { agentsContract } from '../features/agents/shared'
 import { downloadsContract } from '../features/downloads/shared'
 import { updatesContract } from '../features/updates/shared'
 import { testsContract } from '../features/tests/shared'
@@ -37,6 +38,7 @@ export const CONTRACTS = {
   sessions: sessionsContract,
   chats: chatsContract,
   attachables: attachablesContract,
+  agents: agentsContract,
   downloads: downloadsContract,
   updates: updatesContract,
   uploads: uploadsContract,

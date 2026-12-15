@@ -15,7 +15,7 @@ export interface AppLinkTarget {
 }
 
 /**
- * The apps that open a link of the chat. SessionView gives it, so the links never import the apps; without it (an app's
+ * The apps that open a link of the chat, a document or the notes. SessionView gives it, so the links never import the apps; without it (an app's
  * page, the Marketplace) links open in the browser.
  */
 export interface AppLinks {

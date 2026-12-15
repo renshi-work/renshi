@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, ut
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { attachableDir, ensureFilesDir, serveArtifactFile } from './files'
+import { artifactImage, attachableDir, ensureFilesDir, serveArtifactFile } from './files'
 
 /** The renshi-artifact:// protocol over a temporary session: what it serves, and every way out it refuses. */
 
@@ -69,6 +69,38 @@ describe('serveArtifactFile', () => {
     expect((await get('shot.png', { range: 'bytes=10-' })).status).toBe(416)
     expect((await get('shot.png', { range: 'bytes=-0' })).status).toBe(416)
     expect(await get('shot.png', { range: 'bytes=a-b' })).toMatchObject({ status: 200, body: '0123456789' })
+  })
+})
+
+describe('serveArtifactFile, media', () => {
+  it.each([
+    ['call.mp3', 'audio/mpeg'],
+    ['call.m4a', 'audio/mp4'],
+    ['call.wav', 'audio/wav'],
+    ['CALL.OGG', 'audio/ogg'],
+    ['run.webm', 'video/webm']
+  ])('serves %s as %s, with ranges', async (file, type) => {
+    writeFileSync(join(dir, file), '0123456789')
+    const part = await get(file, { range: 'bytes=2-4' })
+    expect(part).toMatchObject({ status: 206, body: '234' })
+    expect(part.headers.get('content-type')).toBe(type)
+  })
+
+  it('serves names and folders that hold # or ?', async () => {
+    const inside = join(root, 'C# app?', '.renshi', 'sessions', 's1', 'screenshots', 'shot-1')
+    mkdirSync(inside, { recursive: true })
+    writeFileSync(join(inside, 'a.png'), 'x')
+    writeFileSync(join(dir, 'run #2.webm'), 'y')
+    expect(await get('a.png', {}, () => inside)).toMatchObject({ status: 200, body: 'x' })
+    expect(await get('run%20%232.webm')).toMatchObject({ status: 200, body: 'y' })
+    writeFileSync(join(dir, 'shot #2.png'), 'z')
+    expect(artifactImage({ dir: inside }, 'a.png')).toBe('data:image/png;base64,eA==')
+    expect(artifactImage({ dir }, 'shot #2.png')).toBe('data:image/png;base64,eg==')
+  })
+
+  it('refuses a format the window cannot play', async () => {
+    writeFileSync(join(dir, 'run.mov'), 'x')
+    expect((await get('run.mov')).status).toBe(403)
   })
 })
 

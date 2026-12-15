@@ -26,7 +26,7 @@ import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
-import { useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, useProviders } from '../../../features/agents/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { BranchStatus, sessionBranch, useBranchWork, useWorkspaceStatus } from '../../../features/changes/renderer'
 import { ChatColorsContext, drafts } from '@/chat/chats'
@@ -238,7 +238,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
-    const model = startingModel(settings, providers)
+    const model = startingModel(settings, providers, agentCatalogs())
     // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
     // instead of ending (it shows when the user leaves).
     const inFullScreen = !!capture && !!readFullScreen()
@@ -359,7 +359,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const showArtifactRef = useRef(showArtifact)
   // A chip in an answer that opens one of this session's artifacts (an app being built's tab).
   const artifactReveal = useMemo(() => ({ sessionId: meta.id, reveal: (id: string) => showArtifactRef.current(meta.id, id), PreviewLinkChip }), [meta.id])
-  // The installed apps that open the links of the chats (a link's card, its click).
+  // The installed apps that open the links of the chats, the documents and the notes (a link's card, its click).
   const appLinks = useAppLinks(meta.id)
   useEffect(() => {
     showArtifactRef.current = showArtifact
@@ -540,6 +540,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
+        <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
           onGitChanged={gitChanged}
@@ -554,6 +555,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onNewChat={newChat}
           onSettings={onSettings}
         />
+        </AppLinksContext.Provider>
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>
