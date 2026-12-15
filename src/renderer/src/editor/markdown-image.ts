@@ -2,7 +2,7 @@ import { type JSONContent } from '@tiptap/react'
 import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Plugin } from '@tiptap/pm/state'
-import { markdownAddress, markdownTitle } from './markdown-link'
+import { markdownAddress, markdownTitle, oneLine } from './markdown-link'
 import { BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
 import { mediaView, type ResolveSrc } from './media-view'
 
@@ -35,13 +35,30 @@ function toMarkdown(attrs: MediaNodeAttrs & { link?: { href?: string; title?: st
 /**
  * The document as it is serialized: a media node's marks taken off it, its link kept as its own. TipTap's serializer opens
  * and closes marks around text only, and left a stray `[` or `**` beside an image a mark covers.
+ * Its source goes on one line wherever markdown would not read several back as one node (`keepsLines`).
  */
 export function liftMediaMarks(node: JSONContent): JSONContent {
+  return lift(node, false)
+}
+
+/** `lines`: a media node here may be written over several lines. */
+function lift(node: JSONContent, lines: boolean): JSONContent {
   if (node.type === 'image') {
     const { marks, ...rest } = node
-    return marks ? { ...rest, attrs: { ...node.attrs, link: marks.find((m) => m.type === 'link')?.attrs } } : node
+    const raw = node.attrs?.raw as string | null | undefined
+    return { ...rest, attrs: { ...node.attrs, raw: raw && !lines ? oneLine(raw) : raw, link: marks?.find((m) => m.type === 'link')?.attrs } }
   }
-  return node.content ? { ...node, content: node.content.map(liftMediaMarks) } : node
+  return node.content ? { ...node, content: node.content.map((child, i) => lift(child, node.type === 'paragraph' ? lines : keepsLines(child, node, i))) } : node
+}
+
+/**
+ * Media alone in its paragraph reads back as a block, whatever its lines hold. Not beside text or inside a link, where a
+ * blank line or a tag on its own line ends the paragraph; nor in a heading, a table cell or a list item's first line.
+ */
+function keepsLines(block: JSONContent, parent: JSONContent, index: number): boolean {
+  const alone = block.type === 'paragraph' && block.content?.length === 1 && !block.content[0].marks?.some((m) => m.type === 'link')
+  if (parent.type === 'doc' || parent.type === 'blockquote') return alone
+  return alone && index > 0 && (parent.type === 'listItem' || parent.type === 'taskItem')
 }
 
 const IMG_TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi

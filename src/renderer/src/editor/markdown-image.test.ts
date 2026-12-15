@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getSchema } from '@tiptap/react'
+import { getSchema, type JSONContent } from '@tiptap/react'
 import { Fragment, Node } from '@tiptap/pm/model'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
@@ -121,6 +121,57 @@ describe('saving keeps media as written', () => {
     const shown: string[] = []
     parse(text).descendants((n) => void (n.isText && shown.push(n.text!)))
     expect(shown.join('')).toBe('pre  post')
+  })
+})
+
+describe('media moved where markdown cannot hold its line breaks', () => {
+  const sources = [
+    '<video controls>\n<source src="v.webm">\n</video>',
+    '<video src="v.webm"\n  title="a\n\nb">\n\n<track src="c.vtt">\n- no player\n</video>',
+    '<picture>\n<source srcset="z.webp">\n<img src="a.png">\n</picture>',
+    '![a\nb](a.png "x\ny")'
+  ]
+  const text = { type: 'text', text: 'words' }
+  const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content })
+  const heading = (...content: JSONContent[]): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content })
+  const list = (...content: JSONContent[]): JSONContent => ({ type: 'bulletList', content: [{ type: 'listItem', content }] })
+  const task = (...content: JSONContent[]): JSONContent => ({ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content }] })
+  const row = (type: string, content: JSONContent): JSONContent => ({ type: 'tableRow', content: [{ type, content: [content] }] })
+  const places: [string, (media: JSONContent) => JSONContent][] = [
+    ['a heading', (media) => heading(media)],
+    ['a heading with words', (media) => heading(text, media)],
+    ['after words', (media) => paragraph(text, media)],
+    ['before words', (media) => paragraph(media, text)],
+    ['beside another', (media) => paragraph(media, media)],
+    ['a list', (media) => list(paragraph(media))],
+    ['a heading in a list', (media) => list(paragraph(text), heading(media))],
+    ['under a list item', (media) => list(paragraph(text), paragraph(media))],
+    ['a task', (media) => task(paragraph(media))],
+    ['a quote', (media) => ({ type: 'blockquote', content: [paragraph(media)] })],
+    ['a list in a quote', (media) => ({ type: 'blockquote', content: [list(paragraph(media))] })],
+    ['a table', (media) => ({ type: 'table', content: [row('tableHeader', paragraph(media)), row('tableCell', paragraph(media))] })],
+    ['a link', (media) => paragraph({ ...media, marks: [{ type: 'link', attrs: { href: 'https://u.v', title: 'p\n\nq' } }] })]
+  ]
+  /** The text and the media of a document, in order. */
+  const contents = (doc: Node) => {
+    const found: string[] = []
+    doc.descendants((n) => void (n.isText ? found.push(n.text!.trim()) : n.type.name === 'image' && found.push(`${n.attrs.kind ?? 'image'} ${n.attrs.src ?? n.attrs.sources}`)))
+    return found
+  }
+
+  it.each(places)('%s', (_, place) => {
+    for (const source of sources) {
+      const media = parse(source).firstChild!.firstChild!.toJSON() as JSONContent
+      const doc = Node.fromJSON(schema, { type: 'doc', content: [place(media), paragraph(text)] })
+      const saved = save(doc)
+      expect(contents(parse(saved)), saved).toEqual(contents(doc))
+      expect(save(parse(saved))).toBe(saved)
+    }
+  })
+
+  it('a link whose title has a line break, in a heading', () => {
+    const mark = { type: 'link', attrs: { href: 'https://u.v', title: 'p\nq' } }
+    expect(save(Node.fromJSON(schema, { type: 'doc', content: [heading({ ...text, marks: [mark] })] }))).toBe('## [words](https://u.v "p q")')
   })
 })
 

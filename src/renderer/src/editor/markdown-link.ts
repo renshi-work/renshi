@@ -6,8 +6,11 @@ export const markdownAddress = (href: string) => {
   return /[\s()<>]/.test(line) ? `<${line.replace(/[<>]/g, encodeURIComponent)}>` : line
 }
 
+/** Text on one line, for what a markdown line break would cut in two. */
+export const oneLine = (text: string) => text.replace(/\s*[\n\r]\s*/g, ' ')
+
 /** What follows the address: ` "title"`, or nothing. */
-export const markdownTitle = (title: string | null | undefined) => (title ? ` "${title.replace(/(["\\])/g, '\\$1')}"` : '')
+export const markdownTitle = (title: string | null | undefined) => (title ? ` "${oneLine(title).replace(/(["\\])/g, '\\$1')}"` : '')
 
 /**
  * StarterKit's link, saved whole: TipTap puts the mark of `[![a](b.png)](url)` on text only, so the link around an image

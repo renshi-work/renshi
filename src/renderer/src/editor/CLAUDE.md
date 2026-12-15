@@ -39,7 +39,8 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   refused address as a `src` either.
 - The players never start by themselves, keep their own clicks and keys, and are selected with the block handle.
 - Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown (TipTap dropped
-  them), and a node keeps its source text (`raw`), written back as it was. Media that was pasted, dragged from elsewhere
+  them), and a node keeps its source text (`raw`), written back as it was, its line breaks
+  made spaces unless it is alone in a paragraph that can hold them (`keepsLines`: not in a heading, a link, beside text). Media that was pasted, dragged from elsewhere
   or wrapped in other HTML is written from a short list of attributes (`mediaToHtml`). A copy carries its source in
   `data-renshi-media`.
 - Marks on a media node are taken off before serializing (`liftMediaMarks`), its link written around it: TipTap's
