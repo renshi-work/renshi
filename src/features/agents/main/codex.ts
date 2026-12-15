@@ -9,7 +9,7 @@ import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
 import { activeConnection, CODEX_TOOL_NAMES, connectionModel, sessionDefaults } from '../shared'
-import { codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
+import { codexCallSays, codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
 import { codexContextUsage } from './codex-usage'
 import { CODEX_KEY_VAR, codexConnection } from './connections'
 import { agentsHost } from './host'
@@ -276,9 +276,9 @@ export class CodexRunner implements Runner {
         })
         break
       case 'mcp_tool_call':
-        // Only an error of the server itself: a tool that answers with one means the server works.
         if (done) {
-          this.called.set(item.server, item.error ? { status: 'failed', error: item.error.message } : { status: 'used' })
+          const said = codexCallSays(item.error?.message)
+          if (said) this.called.set(item.server, said)
           this.reportMcpServers()
         }
         this.tool(item.id, { name: mcpRowName(item.server, item.tool), input: item.arguments }, {
@@ -315,7 +315,7 @@ export class CodexRunner implements Runner {
     this.host.setMcpServers(
       this.listed?.map((s) => {
         const call = this.called.get(s.name)
-        if (!call || s.status === 'off' || (s.status === 'needs-sign-in' && call.status === 'failed')) return s
+        if (!call || call.status === 'unknown' || s.status === 'off' || (s.status === 'needs-sign-in' && call.status === 'failed')) return s
         return { ...s, ...call }
       }) ?? 'unknown'
     )

@@ -61,6 +61,22 @@ export async function codexMcpList(cli: CodexCli): Promise<ReportedServer[] | un
   })
 }
 
+/** Codex's own words, under its "tool call failed for `server/tool`", for a server that is gone or never started. */
+const SERVER_GONE =
+  /\btransport (?:is )?(?:closed|error|send error|channel closed)|\b(?:mcp (?:client|server) )?startup (?:failed|timed out)|\bhandshaking with MCP server failed|\bfailed to (?:get client|start MCP server)|\bconnection (?:refused|reset|closed)\b|\berror sending request\b|\bdns error\b/i
+
+/**
+ * What a finished call tells of its server (`error`: the call's). An answer, an error of its own included ("Mcp error:
+ * -32603"), means it works. Failed only when Codex could not reach it. Nothing for a call Codex refused or cancelled, or
+ * that took too long: those say nothing of the server. `unknown` for a sign-in missing: only the list tells one that can
+ * be made, so it is the list's word again.
+ */
+export function codexCallSays(error: string | undefined): Pick<ReportedServer, 'status' | 'error'> | undefined {
+  if (error === undefined || /\bmcp error: -?\d+/i.test(error)) return { status: 'used' }
+  if (/\bauth(?:entication|orization)? required\b|\bunauthorized\b|\b401\b/i.test(error)) return { status: 'unknown' }
+  return SERVER_GONE.test(error) ? { status: 'failed', error } : undefined
+}
+
 /** How long Codex may take to give the address, and how long it waits for the user to sign in. */
 const ADDRESS_MS = 15_000
 const LOGIN_MS = 10 * 60_000

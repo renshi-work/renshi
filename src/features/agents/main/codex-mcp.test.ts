@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
+import { codexCallSays, codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
 
 const root = mkdtempSync(join(tmpdir(), 'renshi-codex-mcp-'))
 const project = join(root, 'project')
@@ -81,5 +81,34 @@ setTimeout(() => process.exit(0), 300)`
     expect(alive(second)).toBe(true)
     process.kill(Number(second.split('/').at(-1)))
     expect(done).not.toHaveBeenCalled()
+  })
+})
+
+describe('what a call tells of its server', () => {
+  const failed = (cause: string) => `tool call error: tool call failed for \`pg/query\`\n\nCaused by:\n    ${cause}`
+
+  // `failed(…)` and the approval are what codex 0.175.0 said of a fake server that died, answered with an error, hung, and had a tool to approve.
+  it('it failed only when Codex could not reach it', () => {
+    expect(codexCallSays(failed('Transport closed'))).toEqual({ status: 'failed', error: failed('Transport closed') })
+    for (const error of ['failed to get client', 'MCP startup failed: handshaking with MCP server failed: x', 'MCP client startup timed out after 10s', 'connection refused']) expect(codexCallSays(error)?.status).toBe('failed')
+  })
+
+  it('it works when it answered, with an error of its own too', () => {
+    expect(codexCallSays(undefined)).toEqual({ status: 'used' })
+    expect(codexCallSays(failed('Mcp error: -32603: database connection refused'))).toEqual({ status: 'used' })
+  })
+
+  it('a sign-in is missing: what was known of it before goes', () => {
+    expect(codexCallSays('MCP authentication required. Reconnect to continue using this server.')).toEqual({ status: 'unknown' })
+  })
+
+  it('a call refused, cancelled or too long says nothing', () => {
+    for (const error of [
+      failed('timed out awaiting tools/call after 3s'),
+      'MCP tool call requires approval, but approval policy is never',
+      'user cancelled MCP tool call',
+      'MCP tool call cancelled: interactive approval is unavailable in exec mode'
+    ])
+      expect(codexCallSays(error)).toBeUndefined()
   })
 })
