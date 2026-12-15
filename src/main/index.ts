@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { agentsHandlers, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -158,6 +158,7 @@ configureAgents({
   agentEnv,
   secrets: agentSecrets,
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
+  modelsFile: join(app.getPath('userData'), 'agent-models.json'),
   catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
   track,
   noteClaudeServers,
@@ -784,6 +785,8 @@ app.whenReady().then(async () => {
   void adoptUserPath()
   // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
+  // The saved model lists, before anything asks; the agents are asked once their statuses are known.
+  startAgentCatalogs(CATALOG_PROBES)
   registerIpc()
   checkContracts()
   try {

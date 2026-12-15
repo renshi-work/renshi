@@ -191,3 +191,14 @@ export function connectionFingerprint(provider: ProviderId): string {
   const { def, values } = resolved(provider)
   return createHash('sha256').update(JSON.stringify([def.id, values])).digest('hex')
 }
+
+/**
+ * A name for the agent's connection in files (the saved model lists): a digest of its method and fields, with only whether
+ * each secret is set, since a short token could be guessed from a digest of it.
+ */
+export function connectionKey(provider: ProviderId): string {
+  const { def, connection } = activeConnection(getSettings().connections, provider)
+  const saved = savedSecrets(provider)
+  const fields = def.fields.map((f) => [f.key, f.secret ? saved.includes(`${def.id}:${f.key}`) : fieldValue(connection, def, f)])
+  return createHash('sha256').update(JSON.stringify([def.id, fields])).digest('hex').slice(0, 32)
+}
