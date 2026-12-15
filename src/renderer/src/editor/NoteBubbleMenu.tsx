@@ -25,9 +25,9 @@ const withScheme = (url: string) => (/^[a-z][a-z\d+.-]*:/i.test(url) ? url : `ht
 /**
  * The formatting toolbar over a text selection in the notepad: marks and a link field. With
  * `onComment` (artifact documents) a Comment action comes first; it is the only action while the
- * document is read-only.
+ * document is read-only. Not while `hidden` says so (a table grip's menu or drag is on).
  */
-export function NoteBubbleMenu({ editor, onComment }: { editor: Editor; onComment?: () => void }) {
+export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; hidden?: () => boolean; onComment?: () => void }) {
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const active = useEditorState({
     editor,
@@ -63,6 +63,7 @@ export function NoteBubbleMenu({ editor, onComment }: { editor: Editor; onCommen
       appendTo={() => document.body}
       options={{ placement: 'top', offset: 8, strategy: 'fixed' }}
       shouldShow={({ editor: e, view, state, from, to, element }) => {
+        if (hidden?.()) return false
         if (element.contains(document.activeElement)) return true
         if (!view.hasFocus() || state.selection.empty || state.selection instanceof NodeSelection) return false
         // Read-only (the agent is writing): only commenting is offered.

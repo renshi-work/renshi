@@ -386,7 +386,7 @@ export function tableActions(state: EditorState, mode: TableMode): TableAction[]
     ['center', 'Align center', TextAlignCenterIcon],
     ['right', 'Align right', TextAlignEndIcon]
   ]
-  const current = columnAlign(state.doc, table, col)
+  const current = columnAlign(state.doc, table, col) ?? 'left'
   const header = hasHeaderRow(state.doc, table)
   const all: (TableAction | false)[] = [
     { id: 'row-above', title: 'Insert row above', icon: ArrowUpIcon, keywords: ['add'], op: insertRow(ref, 'above') },
@@ -397,7 +397,7 @@ export function tableActions(state: EditorState, mode: TableMode): TableAction[]
     { id: 'row-down', title: 'Move row down', icon: MoveDownIcon, keywords: [], op: moveRow(table, row, row + 1) },
     { id: 'col-move-left', title: 'Move column left', icon: MoveLeftIcon, keywords: [], op: moveColumn(table, col, col - 1) },
     { id: 'col-move-right', title: 'Move column right', icon: MoveRightIcon, keywords: [], op: moveColumn(table, col, col + 1) },
-    ...aligns.map(([align, title, icon]): TableAction | false => align !== current && { id: `align-${align}`, title, icon, keywords: ['alignment'], op: setColumnAlign(table, col, align) }),
+    ...aligns.map(([align, title, icon]): TableAction | false => align !== current && { id: `align-${align}`, title, icon, keywords: ['alignment'], op: setColumnAlign(table, col, align === 'left' ? null : align) }),
     mode === 'json' && { id: 'header-row', title: header ? 'Remove header row' : 'Header row', icon: PanelTopIcon, keywords: ['heading', 'title'], op: toggleHeaderRow(table) },
     { id: 'delete-row', title: 'Delete row', icon: Trash2Icon, keywords: ['remove'], op: deleteRow(ref), destructive: true },
     { id: 'delete-column', title: 'Delete column', icon: Trash2Icon, keywords: ['remove'], op: deleteColumn(ref), destructive: true },

@@ -157,6 +157,11 @@
   & > .tableWrapper:last-child {
     margin-bottom: 0;
   }
+  /* Room for the add-row bar under an editable table (NoteTableControls). */
+  &[contenteditable="true"] > .tableWrapper,
+  &[contenteditable="true"] > .tableWrapper:last-child {
+    margin-bottom: 1.5rem;
+  }
   & table {
     width: 100%;
     border-collapse: collapse;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, Extension, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -13,12 +13,25 @@ import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteSlashMenu } from './NoteSlashMenu'
+import { NoteTableControls } from './NoteTableControls'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { resetColumnWidthAt } from './note-table'
 import { cn } from '@/lib/utils'
 
-// Stable: the drag handle re-registers its plugin when this changes.
-const HANDLE_POSITION = { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(6)] }
+
+/**
+ * Where the block handle sits: stable (the drag handle re-registers its plugin when it changes), further from a table
+ * than from a line, clear of the table's row grips.
+ */
+function handlePosition() {
+  let table = false
+  return {
+    position: { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(() => (table ? 12 : 6))] },
+    overTable: (yes: boolean) => {
+      table = yes
+    }
+  }
+}
 
 const placeholder = ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
   if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
@@ -63,6 +76,9 @@ export function NoteEditor({
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
+  const [handle] = useState(handlePosition)
+  // A table grip's menu or drag is on: the selection toolbar stays hidden.
+  const tableBusy = useRef(false)
   // The callbacks the editor's extensions see; kept current without re-creating the editor.
   const callbacks = useRef({ onChange, onComment, onReady })
   useEffect(() => {
@@ -144,6 +160,17 @@ export function NoteEditor({
     callbacks.current.onReady?.(editor)
   }, [editor])
 
+  const onTableBusy = useCallback(
+    (busy: boolean) => {
+      if (tableBusy.current === busy || editor.isDestroyed) return
+      tableBusy.current = busy
+      // An empty step, so the selection toolbar asks again whether to show.
+      editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false))
+    },
+    [editor]
+  )
+  const isTableBusy = useCallback(() => tableBusy.current, [])
+
   /** Under the hovered block (or in it, when it is an empty line): a new line with the "/" menu open. */
   const addBlock = () => {
     const { node, pos } = hovered.current
@@ -166,9 +193,10 @@ export function NoteEditor({
       {editable && (
         <DragHandle
           editor={editor}
-          computePositionConfig={HANDLE_POSITION}
+          computePositionConfig={handle.position}
           onNodeChange={({ node, pos }) => {
             hovered.current = { node, pos }
+            handle.overTable(node?.type.name === 'table')
           }}
           className="note-drag-handle"
         >
@@ -199,7 +227,8 @@ export function NoteEditor({
         </DragHandle>
       )}
       <EditorContent editor={editor} className={cn('relative min-h-full', className)} />
-      <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {editable && <NoteTableControls editor={editor} mode={contentType} onBusy={onTableBusy} />}
+      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>
   )

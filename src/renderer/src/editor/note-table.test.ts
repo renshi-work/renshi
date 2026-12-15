@@ -225,6 +225,7 @@ describe('table actions ("/" in a cell)', () => {
     const actions = ids(stateOf(md(s), 'b1'), 'markdown')
     expect(actions).toContain('align-left')
     expect(actions).not.toContain('align-right')
+    expect(ids(stateOf(TABLE, 'b1'), 'markdown')).not.toContain('align-left')
   })
 
   it('is empty outside a table and filters by words', () => {
