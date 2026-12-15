@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { FileIcon } from 'lucide-react'
 import type { GitFileStatus, GitStatus } from '../../changes/shared'
 import { showLatestChanges } from '../../changes/renderer'
@@ -7,7 +7,7 @@ import { placeName } from '@/lib/sessions'
 import { useProjects } from '@/hooks/use-projects'
 import { useStore } from '@/lib/store'
 import { useFileComments } from '@/store/sessions/hooks'
-import { pathInFolder, ShowListButton, useFilesListHidden } from '@/workspace/list-tab'
+import { changeList, focusList, pathInFolder, ShowListButton, useFilesListHidden, workspaceOf } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { selectItem, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import { commentCounts, isFileRef } from '../shared'
@@ -47,6 +47,12 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
   )
   const listHidden = useFilesListHidden()
   const selected = selection.selected
+  const [shownFolder, setShownFolder] = useState<{ folder: string } | null>(null)
+  /** A folder of the path: it opens in the tree, which shows. */
+  const showFolder = (folder: string) => {
+    changeList('files', 'show')
+    setShownFolder({ folder })
+  }
   const attachedRef = (path: string) => {
     const absolute = pathInFolder(meta.cwd, path)
     return artifacts.find((a) => isFileRef(a) && a.path === absolute && ctx.attached.includes(a.id))?.id
@@ -82,6 +88,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           stacked={stacked}
           states={states}
           selected={selected}
+          shownFolder={shownFolder}
           onSelect={onSelect}
           sessionId={meta.id}
           chatId={ctx.chat.id}
@@ -103,8 +110,13 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           leading={!onBack && listHidden && <ShowListButton list="files" />}
           onBack={onBack}
           onOpen={onSelect}
+          onOpenFolder={showFolder}
           onShowDiff={showDiff}
-          onClose={() => onSelect(null)}
+          onClose={() => {
+            const workspace = workspaceOf()
+            onSelect(null)
+            focusList(workspace)
+          }}
         />
       )}
     />

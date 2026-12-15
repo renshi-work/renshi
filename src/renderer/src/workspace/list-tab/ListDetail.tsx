@@ -1,8 +1,9 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { usePanelRef } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { ScrollArea } from '@renshi/design/components/scroll-area'
+import { focusList, focusListPlace, workspaceOf } from './focus-list'
 import { useElementWidth } from '@/hooks/use-element-width'
 import { cn } from '@/lib/utils'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
@@ -83,6 +84,18 @@ export function ListDetail<T extends { id: string }>({
   const stacked = width > 0 && width < STACKED_BELOW
   const roomy = width === 0 || width >= ROOMY_FROM
   const defaultRail = wide ? (roomy ? 288 : 240) : roomy ? 240 : 208
+  // Hidden with the keyboard in it: that goes to the button that brings the list back.
+  const railElement = useRef<HTMLDivElement>(null)
+  const wasHidden = useRef(listHidden)
+  useEffect(() => {
+    if (listHidden && !wasHidden.current) {
+      requestAnimationFrame(() => {
+        const { activeElement } = document
+        if (activeElement === document.body || railElement.current?.contains(activeElement)) focusListPlace(root.current)
+      })
+    }
+    wasHidden.current = listHidden
+  }, [listHidden])
   const picked = items.find((item) => item.id === selected)
   const current = picked ?? (stacked || placeholder ? undefined : items[0])
   const covered = stacked && !!current
@@ -115,7 +128,13 @@ export function ListDetail<T extends { id: string }>({
           <div inert={covered} className={cn('flex min-w-0 flex-1 flex-col', covered && 'invisible')}>
             {list}
           </div>
-          {covered && current && <div className="absolute inset-0 flex bg-background">{renderDetail(current, { onBack: () => onSelect(null) })}</div>}
+          {covered && current && <div className="absolute inset-0 flex bg-background">{renderDetail(current, {
+                onBack: () => {
+                  const workspace = workspaceOf()
+                  onSelect(null)
+                  focusList(workspace, current.id)
+                }
+              })}</div>}
         </>
       ) : (
         <ResizablePanelGroup
@@ -131,6 +150,7 @@ export function ListDetail<T extends { id: string }>({
           <ResizablePanel
             id="list"
             panelRef={rail}
+            elementRef={railElement}
             defaultSize={readRail(wide) ?? defaultRail}
             minSize={RAIL_MIN}
             groupResizeBehavior="preserve-pixel-size"

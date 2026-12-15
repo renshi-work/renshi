@@ -39,6 +39,12 @@ export function treeKeyMove(rows: TreeKeyRow[], at: number, key: string): TreeKe
   }
 }
 
+/** The row to go to when `key` left: of those before and after it in the old `order`, the next still in `keys`, else the one before. */
+export function nearestKept(order: readonly string[], key: string, keys: readonly string[]): string | undefined {
+  const at = order.indexOf(key)
+  return order.slice(at + 1).find((k) => keys.includes(k)) ?? order.slice(0, Math.max(at, 0)).findLast((k) => keys.includes(k)) ?? keys[0]
+}
+
 /** Type-ahead: the next row whose name starts with `text`, around the end; the focused one too once several letters are typed. */
 export function typeAhead(rows: TreeKeyRow[], at: number, text: string): string | undefined {
   const from = text.length === 1 ? at + 1 : at

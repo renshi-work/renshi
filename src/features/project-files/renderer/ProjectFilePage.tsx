@@ -30,6 +30,7 @@ export function ProjectFilePage({
   leading,
   onBack,
   onOpen,
+  onOpenFolder,
   onShowDiff,
   onClose
 }: {
@@ -49,6 +50,8 @@ export function ProjectFilePage({
   leading?: ReactNode
   onBack?: () => void
   onOpen: (path: string) => void
+  /** A folder of the path's menus: it opens in the tree. */
+  onOpenFolder: (path: string) => void
   onShowDiff: (path: string) => void
   /** It was deleted, and the user closed it. */
   onClose: () => void
@@ -67,7 +70,12 @@ export function ProjectFilePage({
   const onAddToChat = useAddToChat(sessionId, path)
 
   const filesIn = (dir: string) => async (): Promise<PathFile[]> =>
-    (await client.list(sessionId, dir)).filter((entry) => !entry.dir).map((entry) => ({ label: entry.name, current: entry.path === path, onSelect: () => onOpen(entry.path) }))
+    (await client.list(sessionId, dir)).map((entry) => ({
+      label: entry.name,
+      folder: entry.dir,
+      current: entry.path === path,
+      onSelect: () => (entry.dir ? onOpenFolder(entry.path) : onOpen(entry.path))
+    }))
   const folders = folder ? folder.split('/') : []
   const segments: PathSegment[] = [
     { label: project, files: filesIn('') },

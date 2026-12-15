@@ -85,8 +85,8 @@ export function UploadView({
   const above = target ? target.split('/').slice(0, -1) : []
   const filesIn = (dir: string) =>
     (listing?.entries ?? [])
-      .filter((e) => e.type === 'file' && e.path === (dir ? `${dir}/` : '') + baseName(e.path))
-      .map((e) => ({ label: baseName(e.path), current: e.path === target, onSelect: () => onOpen(e.path) }))
+      .filter((e) => e.path === (dir ? `${dir}/` : '') + baseName(e.path))
+      .map((e) => ({ label: baseName(e.path), folder: e.type === 'dir', current: e.path === target, onSelect: () => onOpen(e.path) }))
   const header: PageHeaderProps = {
     path: !target
       ? [{ label: uploadTitle(upload) }]

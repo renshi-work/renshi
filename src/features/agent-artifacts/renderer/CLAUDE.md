@@ -16,6 +16,8 @@ comments: `src/features/files/CLAUDE.md`.
 - The path is the artifact, the folders (each opens a menu of its files), the file; a title alone renames on a click.
   Attach, Copy path and Show in Finder act on what is open; Rename and Delete on the artifact, then reading "Rename
   folder" / "Delete folder". Paths use the OS's separators (`pathInFolder`).
+- With none picked the newest shows, and stays while others are written: none takes its place under the user. A row's
+  right-click menu in the tree has ⋯'s entries for that row (`rowMenu`).
 - Two seconds on screen count as having seen the artifact's latest state (`seen`).
 
 ## Layouts
