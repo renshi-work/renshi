@@ -16,7 +16,7 @@ import { fakeChatHost, type FakeChatHostOptions } from './test-host'
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
-vi.mock('../telemetry', () => ({ track: () => {} }))
+vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 // The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The

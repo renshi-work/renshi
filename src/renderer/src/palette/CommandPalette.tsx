@@ -4,9 +4,12 @@ import {
   ArrowUpIcon,
   BellIcon,
   BookmarkIcon,
+  BugIcon,
+  MessageSquareIcon,
   CopyIcon,
   GitBranchIcon,
   HistoryIcon,
+  Maximize2Icon,
   StarIcon,
   CameraIcon,
   CircleDotIcon,
@@ -59,6 +62,7 @@ import { FindingStat } from '../../../features/findings/renderer'
 import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
 import { useOpenInApps } from '../../../features/open-in/renderer'
 import { useSettings } from '@/hooks/use-settings'
+import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { projectLocation } from '../../../features/onboarding/renderer'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
 import { chatProfile, draftsTestCases, sessionHasReport } from '../../../shared/profiles'
@@ -110,6 +114,7 @@ export function CommandPalette({
   onCommand: (command: PaletteCommand) => void
 }) {
   const settings = useSettings()
+  const feedback = useFeedbackAvailable()
   // ⌘1…⌘9: the sidebar's first nine cards.
   const shortcutOf = new Map(orderedSessions(sessions, project).slice(0, 9).map((s, i) => [s.id, i + 1]))
   const activeChatMeta = active ? activeChat(active) : null
@@ -214,6 +219,7 @@ export function CommandPalette({
               { label: 'Print page', icon: PrinterIcon, shortcut: SHORTCUTS.printPage.keys, command: { type: 'print-page' }, keywords: ['browser', 'pdf'] },
               { label: 'Browser history', icon: HistoryIcon, shortcut: SHORTCUTS.browserHistory.keys, command: { type: 'browser-history' }, keywords: ['browser', 'visited', 'pages'] },
               { label: 'Bookmark this page', icon: StarIcon, shortcut: SHORTCUTS.bookmarkPage.keys, command: { type: 'bookmark-page' }, keywords: ['browser', 'favorite', 'save', 'pin'] },
+              { label: 'Browser full screen', icon: Maximize2Icon, shortcut: SHORTCUTS.browserFullScreen.keys, command: { type: 'browser-full-screen' }, keywords: ['browser', 'maximize', 'expand', 'window', 'fullscreen'] },
               {
                 label: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar',
                 icon: BookmarkIcon,
@@ -277,7 +283,20 @@ export function CommandPalette({
       icon: RefreshCwIcon,
       command: { type: 'refresh-agents' },
       keywords: ['claude', 'code', 'codex', 'copilot', 'deepseek', 'login', 'agent']
-    }
+    },
+    // Send feedback (features/feedback), only in a build that can send it.
+    ...(feedback
+      ? [
+          { label: 'Send feedback…', icon: MessageSquareIcon, command: { type: 'send-feedback', entry: 'palette-feedback' }, keywords: ['idea', 'help', 'contact', 'support'] },
+          {
+            label: 'Report a bug…',
+            icon: BugIcon,
+            shortcut: SHORTCUTS.reportBug.keys,
+            command: { type: 'send-feedback', entry: 'palette-bug' },
+            keywords: ['problem', 'issue', 'error', 'help', 'feedback']
+          }
+        ] satisfies Action[]
+      : [])
   ]
 
   const settingsPages: Action[] = [

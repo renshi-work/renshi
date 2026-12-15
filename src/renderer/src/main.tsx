@@ -12,6 +12,7 @@ import { notificationsApps } from '../../features/apps/renderer'
 import { configureNotificationsApps } from '../../features/notifications/renderer'
 import './styles/globals.css'
 import { ignore } from '@/lib/report'
+import { systemClient } from '@/lib/clients'
 import type * as SentryRenderer from '@sentry/electron/renderer'
 
 // The UI feedback widget of `pnpm dev` (features/dev-feedback). The constant
@@ -37,11 +38,20 @@ if (!import.meta.env.DEV && import.meta.env.VITE_SENTRY_DSN) {
     .catch(ignore)
 }
 
+/** A window error, kept in main's app log (Send feedback's "Recent errors"; never sent by itself). */
+function logError(error: unknown, extra?: string) {
+  const text = error instanceof Error ? error.stack || `${error.name}: ${error.message}` : String(error)
+  systemClient.logError(extra ? `${text}\n${extra}` : text)
+}
+window.addEventListener('error', (e) => logError(e.error ?? e.message))
+window.addEventListener('unhandledrejection', (e) => logError(e.reason))
+
 createRoot(document.getElementById('root')!, {
   // What an `ErrorBoundary` caught (a tab, a file, the window) is reported as an uncaught error would be: React 19
   // only logs it to the console, which Sentry does not read.
   onCaughtError(error, info) {
     console.error(error, info.componentStack)
+    logError(error, info.componentStack)
     sentry?.captureException(error, { contexts: { react: { componentStack: info.componentStack } } })
   }
 }).render(

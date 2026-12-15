@@ -40,6 +40,12 @@ export interface RecordingIssue {
   url: string
 }
 
+/**
+ * Where the mouse pointer is over a recording's page, for the video: `x` and `y` place its tip and `size` is its
+ * height, each a fraction (0..1) of the screencast frame's width or height. Null: the pointer is off the page.
+ */
+export type RecordingPointer = { x: number; y: number; size: number } | null
+
 /** A browser recording the user made to hand to the agent. */
 export interface Recording {
   kind: 'recording'

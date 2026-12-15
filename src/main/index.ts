@@ -3,14 +3,14 @@ import { launchBlocked, primaryInstance, quitIfLegacyAppOpen } from './shell/app
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
 import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
-import { adoptUserPath, fileManagerName, findOnPath, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
+import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
 import { contractServer, emitter, type EventSender } from './ipc/contract'
 import { chatsHandlers } from './ipc/chats'
 import { projectsHandlers } from './ipc/projects'
@@ -19,11 +19,15 @@ import { settingsHandlers } from './ipc/settings'
 import { systemHandlers } from './ipc/system'
 import { attachablesHandlers } from './ipc/attachables'
 import { attachableMainFile } from './attachables'
+import { attachableTitle } from '../shared/attachables'
 import { CONTRACTS } from '../shared/contracts'
 import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
 import { testsHandlers } from '../features/tests/main'
 import { findingsHandlers } from '../features/findings/main'
+import { feedbackHandlers, recordingGate } from '../features/feedback/main'
+import { askScreenAccess, openScreenRecordingSettings, screenAccess } from './shell/screen-recording'
+import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
@@ -69,13 +73,28 @@ import { secretStore } from './shell/secrets'
 import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
 import { AGENT_NAMES } from '../features/agents/shared'
 import type { ProviderId } from '../shared/core/agents'
-import { flushTelemetry, initTelemetry, reportError, reportUnreadableFile, track } from './telemetry'
+import { appLog, flushTelemetry, initTelemetry, installAppLog, reportError, reportUnreadableFile, sendFeedback, sentryOn, setLogRoots, track } from './telemetry'
+import { redactPaths, type RedactRoots } from './telemetry/app-log'
 import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
 
 // A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
-if (primaryInstance && !launchBlocked()) initTelemetry()
+if (primaryInstance && !launchBlocked()) {
+  initTelemetry()
+  installAppLog()
+}
+
+/** The folders the app log and Send feedback's chat text never name: each becomes a word. */
+const redactRoots = (): RedactRoots => [
+  { path: homedir(), as: '~' },
+  { path: app.getPath('userData'), as: '<data>' },
+  { path: app.getAppPath(), as: '<app>' },
+  { path: workspacesDir(), as: '<workspaces>' },
+  { path: reposDir(), as: '<repos>' },
+  ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
+]
+setLogRoots(redactRoots)
 
 /** What a data file is, in the launch dialog and the crash reports (never its path: a chat's file is named by its id). */
 function dataFileKind(file: string): string {
@@ -185,6 +204,9 @@ function titleBarOverlay() {
   return { color: '#00000000', symbolColor: darkTheme() ? WINDOW_FOREGROUND.dark : WINDOW_FOREGROUND.light, height: 44 }
 }
 
+/** Send feedback's one-time grant for the window to record itself (`prepareRecording` arms it). */
+const windowRecording = recordingGate()
+
 async function createWindow() {
   const win = new BrowserWindow({
     width: 1480,
@@ -218,6 +240,11 @@ async function createWindow() {
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   guardAppFrames(win.webContents)
+  // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
+  // other request to record the screen (an app's frame, any page) is refused, as with no handler.
+  win.webContents.session.setDisplayMediaRequestHandler((request, callback) =>
+    callback(windowRecording.allows(request, win.webContents.mainFrame) ? { video: { id: win.getMediaSourceId(), name: 'Renshi' } } : null)
+  )
 
   win.once('ready-to-show', () => win.show())
 
@@ -299,6 +326,9 @@ async function askPath(kind: 'open' | 'save', options: OpenDialogOptions | SaveD
   const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, open) : await dialog.showOpenDialog(open)
   return canceled ? [] : filePaths
 }
+
+/** A captured picture's PNG bytes; null when it came back empty (a page not painted yet). */
+const pngOrNull = (image: NativeImage): Uint8Array | null => (image.isEmpty() ? null : image.toPNG())
 
 /** Main's side of the contracts in CONTRACTS (shared/contracts.ts). */
 const contracts = contractServer(appContents)
@@ -450,7 +480,8 @@ function registerIpc() {
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
       track,
-      telemetry: telemetryScope
+      telemetry: telemetryScope,
+      logError: (message) => appLog.error('renderer', message)
     })
   )
   contracts.implement(
@@ -584,6 +615,55 @@ function registerIpc() {
     })
   )
   contracts.implement(
+    CONTRACTS.feedback,
+    feedbackHandlers({
+      capture: {
+        window() {
+          const win = appWindow()
+          if (!win) return null
+          const [width, height] = win.getContentSize()
+          return { capture: async () => pngOrNull(await win.webContents.capturePage()), size: { width, height } }
+        },
+        visibleViews: () =>
+          (manager?.browsers.views.visibleViews() ?? []).map((view) => ({
+            capture: async () => pngOrNull(await view.webContents.capturePage()),
+            bounds: view.getBounds()
+          }))
+      },
+      diagnostics: {
+        appVersion: app.getVersion(),
+        os: () => `${osName()} ${process.getSystemVersion()}`,
+        arch: process.arch,
+        locale: () => app.getLocale(),
+        agents: async () => (await providerStatuses()).map((p) => ({ name: AGENT_NAMES[p.id], installed: p.installed, version: p.version })),
+        errors: () => appLog.recentErrors(),
+        log: () => appLog.recentLines()
+      },
+      recording: {
+        access: screenAccess,
+        ask: askScreenAccess,
+        grantedOnRelaunch: screenRecordingAllowedNow,
+        openSettings: openScreenRecordingSettings,
+        relaunch: async () => {
+          app.relaunch()
+          app.quit()
+        },
+        arm: () => windowRecording.arm()
+      },
+      keptDraftFile: join(app.getPath('userData'), 'feedback-draft.bin'),
+      chatItems: (chatId) => sessions().chat(chatId).items,
+      chatAgent: (chatId) => {
+        const { provider, model } = sessions().chat(chatId).meta
+        return { agent: AGENT_NAMES[provider], model }
+      },
+      attachmentTitle: attachableTitle,
+      chatMarkdown: (items) => conversationLines(items, { user: 'User', agent: 'Agent' }).join('\n'),
+      redact: (text) => redactPaths(text, redactRoots()),
+      send: sendFeedback,
+      track
+    })
+  )
+  contracts.implement(
     CONTRACTS.openIn,
     openInHandlers({
       apps: openInApps,
@@ -651,6 +731,7 @@ function registerIpc() {
       setBounds: (rect) => manager?.browsers.views.setBounds(rect),
       setDevtoolsBounds: (rect) => manager?.browsers.views.setDevtoolsBounds(rect),
       setHidden: (hidden) => manager?.browsers.views.setHidden(hidden),
+      setFullScreen: (on) => manager?.browsers.setFullScreen(on),
       snapshot: async (browser, target) => (manager ? manager.browsers.views.snapshot(browser?.tabsIfOpen, target) : null),
       clearIdentity: (id) => sessions().browsers.clearIdentity(id),
       track
@@ -739,7 +820,9 @@ app.whenReady().then(async () => {
       const ours = BrowserWindow.getAllWindows()[0]?.webContents
       if (focused && focused !== ours) return void (action === 'undo' ? focused.undo() : focused.redo())
       events.system.command({ command: { type: 'edit-history', action } })
-    }
+    },
+    // Send feedback goes to Sentry: no Help menu in a build without it (pnpm dev, forks).
+    { feedback: sentryOn() }
   )
   await createWindow()
   // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.
