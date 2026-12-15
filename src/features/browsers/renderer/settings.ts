@@ -11,7 +11,7 @@ export const browserSettingRows: SettingEntry[] = [
     id: 'browser-identities',
     page: 'browser',
     label: 'Identities',
-    keywords: 'browser identity identities new sign-ins signed in login account cookies profile clear sign out rename delete private language locale accept-language time zone timezone appearance light dark mode'
+    keywords: 'browser identity identities new sign-ins signed in login account cookies profile clear sign out rename delete private language locale accept-language time zone timezone appearance light dark mode description projects give'
   },
   { id: 'bookmarks-bar', page: 'browser', label: 'Bookmarks bar', keywords: 'browser bookmarks bar favorites show hide toolbar' },
   { id: 'private-bookmarks', page: 'browser', label: "Private browsers' bookmarks", keywords: 'browser bookmarks favorites pages links private star mailbox' }

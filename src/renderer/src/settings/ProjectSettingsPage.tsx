@@ -9,8 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@renshi/design/components/switch'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
-import { Textarea } from '@renshi/design/components/textarea'
 import { DraftInput } from '@/settings/DraftInput'
+import { DraftTextarea } from '@/settings/DraftTextarea'
 import { ProjectBrowserIdentities } from '../../../features/browsers/renderer'
 import { ProjectEnvironments } from '@/settings/ProjectEnvironments'
 import { ProjectSkills } from '../../../features/skills/renderer'
@@ -352,30 +352,5 @@ export function ProjectSettingsPage({
         </TabsContent>
       </Tabs>
     </div>
-  )
-}
-
-function DraftTextarea({
-  value,
-  placeholder,
-  mono,
-  onCommit
-}: {
-  value: string
-  placeholder: string
-  mono?: boolean
-  onCommit: (v: string) => void
-}) {
-  const [draft, setDraft] = useState(value)
-  return (
-    <Textarea
-      rows={6}
-      spellCheck={!mono}
-      className={mono ? 'font-mono text-xs' : undefined}
-      placeholder={placeholder}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-    />
   )
 }

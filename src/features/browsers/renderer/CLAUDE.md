@@ -67,7 +67,8 @@ registers the shown browser as the `workspace` find host (features/find).
 ## Settings
 
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
-identities, each opening `IdentitySettings` (rename in place, language, time zone, appearance, bookmarks, Clear
-sign-ins, Clear history, Delete), and the Private browsers' bookmarks. Project settings → Browser
+identities, each opening `IdentitySettings`, an identity's one editor (rename in place, its Description, its
+Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
+bookmarks, Clear sign-ins, Clear history, Delete), and the Private browsers' bookmarks. Project settings → Browser
 (`ProjectBrowserIdentities`): the identities given to the project, with their description.
 `ClearIdentityDialog` names every project a clear signs out.
