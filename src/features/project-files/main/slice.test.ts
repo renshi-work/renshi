@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
+import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../../shared/core/legacy-names'
 import type { FileRef } from '../shared'
 import { projectFilesHandlers } from './handlers'
 import { SessionProjectFiles } from './slice'
@@ -78,6 +79,12 @@ describe('a session\'s project files', () => {
     expect(await files.read('src/pay.ts')).toEqual({ kind: 'text', text: 'export {}\n', size: 10 })
     await expect(files.read('../elsewhere.txt')).rejects.toThrow('outside the session folder')
     expect(() => files.path('../..')).toThrow('outside the session folder')
+  })
+
+  it('hides Renshi\'s files folder, under both its names, at the top only; .context stays', async () => {
+    for (const dir of [FILES_FOLDER, LEGACY_FILES_FOLDER, '.context', join('src', FILES_FOLDER)]) mkdirSync(join(cwd, dir), { recursive: true })
+    expect((await files.list('')).map((e) => e.name)).toEqual(['.context', 'src', '.gitignore'])
+    expect((await files.list('src')).map((e) => e.name)).toEqual([FILES_FOLDER, 'pay.ts'])
   })
 
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
