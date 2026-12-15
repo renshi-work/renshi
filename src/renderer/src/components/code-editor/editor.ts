@@ -3,11 +3,12 @@ import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lin
 import { bracketMatching } from '@codemirror/language'
 import { redo, undo } from '@codemirror/commands'
 import type { FindTarget } from '../../../../features/find/renderer'
+import { flash } from '@/lib/flash'
 import { loadHighlighter } from '@/lib/highlighter'
 import { languageFor } from '@/lib/workspace'
 import { IS_MAC, IS_WINDOWS } from '../../../../shared/core/platform'
 import { COMMENT_SELECTION_KEYS } from '../../../../shared/core/shortcuts'
-import { documentText, lineEndings } from './eol'
+import { documentText, lineEndings, readLineEndings, setLineEndings } from './eol'
 import { codeFindTarget, revealRange } from './find-target'
 import { registerHistory } from './focused-history'
 import { highlighting } from './highlight'
@@ -15,7 +16,8 @@ import { indentation, tabIndentsOnFocus } from './indentation'
 import { editorKeys } from './keys'
 import { currentMarks, setMarks, type CodeMark } from './marks'
 import { markRange, marks } from './marks-view'
-import { fromOutside, outsideChange, undoHistory } from './outside-change'
+import { changesTo, fromOutside, outsideChange, undoHistory } from './outside-change'
+import { keptState, resumedState, type KeptCode } from './kept'
 import { rangeRect } from './range-rect'
 import { readSelection, selectionReports, type CodeSelection } from './selection'
 import { theme } from './theme'
@@ -30,6 +32,10 @@ export interface CodeEditorHandle {
   markRect(id: string): DOMRect | null
   /** Scrolls to a mark, unless it is in view. */
   showMark(id: string): void
+  /** Scrolls as little as it takes to have the caret in view. */
+  showCaret(): void
+  /** Makes the text `text` as a change of the user's, which undo takes back. Always true: see the document's. */
+  replaceText(text: string): boolean
 }
 
 export interface EditorEvents {
@@ -67,14 +73,36 @@ const access = (path: string, readOnly: boolean): Extension => [
 
 export interface Editor {
   handle: CodeEditorHandle
-  setText(text: string): void
+  /** Text from outside. `show`: the place it changed first comes into view. */
+  setText(text: string, show?: boolean): void
   setReadOnly(readOnly: boolean): void
   setMarks(marks: readonly CodeMark[]): void
+  /** What the next editor on this file goes on from. */
+  keep(): KeptCode
   destroy(): void
 }
 
-/** A CodeMirror editor on one file, in `parent`. */
-export function createEditor(parent: HTMLElement, { text, path, readOnly, events }: { text: string; path: string; readOnly: boolean; events: EditorEvents }): Editor {
+/** Rows kept between the caret and the pane's edge when it is brought into view, in px. */
+const CARET_MARGIN = 24
+
+/** The rows drawn for a range of the text. */
+function linesIn(view: EditorView, { from, to }: { from: number; to: number }): Element[] {
+  const rows: Element[] = []
+  // A range that ends with a line break ends on the line before.
+  const last = view.state.doc.lineAt(to > from && view.state.sliceDoc(to - 1, to) === '\n' ? to - 1 : to).number
+  for (let n = view.state.doc.lineAt(from).number; n <= last; n++) {
+    const line = view.state.doc.line(n)
+    if (line.to < view.viewport.from || line.from > view.viewport.to) continue
+    const { node } = view.domAtPos(line.from)
+    const row = (node instanceof Element ? node : node.parentElement)?.closest('.cm-line')
+    if (row) rows.push(row)
+  }
+  return rows
+}
+
+/** A CodeMirror editor on one file, in `parent`. `kept`: what an earlier one left; its text is then the one to start from. */
+export function createEditor(parent: HTMLElement, { text: given, path, readOnly, kept, events }: { text: string; path: string; readOnly: boolean; kept?: KeptCode; events: EditorEvents }): Editor {
+  const text = kept ? documentText(kept.state) : given
   const language = languageFor(path)
   const accessSlot = new Compartment()
   const colours = new Compartment()
@@ -93,40 +121,37 @@ export function createEditor(parent: HTMLElement, { text, path, readOnly, events
     if (moved.some((m, i) => m.from !== before[i].from || m.to !== before[i].to || m.column !== before[i].column || m.text !== before[i].text)) events.onMarksMoved(moved)
   })
 
-  const { doc } = EditorState.create({ doc: text })
-  const view = new EditorView({
-    parent,
-    doc,
-    extensions: [
-      accessSlot.of(access(path, readOnly)),
-      lineEndings(text),
-      undoHistory,
-      indentation(doc, language, path),
-      tabIndentsOnFocus,
-      EditorState.languageData.of(() => [{ commentTokens: COMMENTS[language] }]),
-      keymap.of([
-        {
-          key: commentKey,
-          run: (view) => {
-            const selection = readSelection(view)
-            return !!selection && events.onComment(selection)
-          }
-        },
-        ...editorKeys(IS_MAC ? 'mac' : IS_WINDOWS ? 'win' : 'linux')
-      ]),
-      marks(events.onMarkClick),
-      lineNumbers(),
-      highlightActiveLine(),
-      highlightActiveLineGutter(),
-      bracketMatching(),
-      find.extension,
-      colours.of([]),
-      EditorView.lineWrapping,
-      selectionReports(events.onSelection),
-      reports,
-      theme
-    ]
-  })
+  const { doc } = kept?.state ?? EditorState.create({ doc: text })
+  const extensions: Extension = [
+    accessSlot.of(access(path, readOnly)),
+    lineEndings(text),
+    undoHistory,
+    indentation(doc, language, path),
+    tabIndentsOnFocus,
+    EditorState.languageData.of(() => [{ commentTokens: COMMENTS[language] }]),
+    keymap.of([
+      {
+        key: commentKey,
+        run: (view) => {
+          const selection = readSelection(view)
+          return !!selection && events.onComment(selection)
+        }
+      },
+      ...editorKeys(IS_MAC ? 'mac' : IS_WINDOWS ? 'win' : 'linux')
+    ]),
+    marks(events.onMarkClick),
+    lineNumbers(),
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
+    bracketMatching(),
+    find.extension,
+    colours.of([]),
+    EditorView.lineWrapping,
+    selectionReports(events.onSelection),
+    reports,
+    theme
+  ]
+  const view = new EditorView({ parent, ...(kept ? { state: resumedState(kept.state, extensions), scrollTo: kept.scroll } : { doc, extensions }) })
 
   // CodeMirror hides all its gutters from screen readers; ours hold the signs, which are buttons. The numbers stay hidden.
   view.dom.querySelector('.cm-gutters')?.removeAttribute('aria-hidden')
@@ -164,12 +189,26 @@ export function createEditor(parent: HTMLElement, { text, path, readOnly, events
       showMark(id) {
         const range = markRange(view, id)
         if (range) revealRange(view, range.from, range.to)
+      },
+      showCaret: () => view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: CARET_MARGIN }) }),
+      replaceText(next) {
+        if (next === known) return true
+        view.dispatch({ changes: changesTo(view.state, next), effects: setLineEndings.of(readLineEndings(next)), userEvent: 'input.replace', scrollIntoView: true })
+        return true
       }
     },
-    setText(next) {
+    setText(next, show = false) {
       if (next === known) return
       known = next
+      const changed = show ? changesTo(view.state, next)[0] : undefined
       for (const spec of outsideChange(view.state, next)) view.dispatch(spec)
+      if (changed) {
+        const at = { from: changed.from, to: Math.min(changed.from + changed.insert.length, view.state.doc.length) }
+        view.dispatch({ effects: EditorView.scrollIntoView(at.from, { y: 'center' }) })
+        // Once it is drawn there.
+        view.requestMeasure({ read: () => linesIn(view, at), write: (lines) => lines.forEach((line) => flash(line)) })
+        return
+      }
       // Reading a position measures now. CodeMirror holds the text on screen in place at the next measure, and an update
       // before it (colours, marks) would make it forget what to hold.
       view.coordsAtPos(view.viewport.from)
@@ -178,6 +217,7 @@ export function createEditor(parent: HTMLElement, { text, path, readOnly, events
       if (next !== view.state.readOnly) view.dispatch({ effects: accessSlot.reconfigure(access(path, next)) })
     },
     setMarks: (next) => view.dispatch({ effects: setMarks.of(next) }),
+    keep: () => ({ state: keptState(view.state), scroll: view.scrollSnapshot(), focused: view.hasFocus }),
     destroy() {
       destroyed = true
       view.destroy()

@@ -46,9 +46,12 @@ const editedPlaces = StateField.define<Place[]>({
 /** The undo history, with what `outsideChange` needs to know about it. */
 export const undoHistory: Extension = [undoSteps.of(history()), editedPlaces]
 
+/** What makes the document `text` (any line endings). */
+export const changesTo = (state: EditorState, text: string) => textChanges(state.doc.toString(), text.replace(/\r\n?/g, '\n'))
+
 /** The transactions that make the document `text` (any line endings), one after the other. */
 export function outsideChange(state: EditorState, text: string): TransactionSpec[] {
-  const changes = textChanges(state.doc.toString(), text.replace(/\r\n?/g, '\n'))
+  const changes = changesTo(state, text)
   const places = state.field(editedPlaces)
   const clash = changes.some((change) => places.some((place) => touches(change, place)))
   const replacement = {

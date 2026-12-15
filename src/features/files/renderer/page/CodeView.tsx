@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CommentAnchor, PageComment } from '../../shared'
-import { CodeEditor, type CodeEditorHandle, type CodeMark, type CodeSelection } from '@/components/code-editor'
+import { CodeEditor, type CodeEditorHandle, type CodeMark, type CodeSelection, type KeptCode } from '@/components/code-editor'
 import { useFind } from '../../../find/renderer'
 import { findLines, findLoosely, lineAnchor, type LineAnchor, type Lines } from './anchors'
 import { SelectionToolbar } from './SelectionToolbar'
@@ -22,11 +22,16 @@ function linesOf(text: string, anchor: CommentAnchor): Lines | null {
  * Code, config, text or a document's source in the code editor, with the comments on its lines. The editor moves the
  * marks with the edits; `findLines` places them when the text is opened.
  */
-export function CodeView({ name, text, revision, readOnly, onEdit, marks, onComment, onAddToChat, judges, findSlot, onFindBottom }: TextViewProps) {
+export function CodeView({ name, text, revision, readOnly, textNow, keep, showsChange, onHandle, onEdit, marks, onComment, onAddToChat, judges, findSlot, onFindBottom }: TextViewProps) {
   const [editor, setEditor] = useState<CodeEditorHandle | null>(null)
   const [selection, setSelection] = useState<CodeSelection | null>(null)
   const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller ?? null, replace: readOnly ? 'disabled' : 'enabled' })
   useEffect(() => onFindBottom(find.bottom), [onFindBottom, find.bottom])
+  useEffect(() => {
+    onHandle(editor)
+    return () => onHandle(null)
+  }, [editor, onHandle])
+  const place = keep?.<KeptCode>('code')
 
   const { comments, anchorOf, draft, active, onPick, onPlaces, onMoved, onOutdated, onOrder } = marks
   /** Where each comment is: found once, then followed by the editor. Looked for again when it was not there. */
@@ -115,6 +120,8 @@ export function CodeView({ name, text, revision, readOnly, onEdit, marks, onComm
         onMarksMoved={onMarksMoved}
         onSelection={setSelection}
         onComment={onComment && comment}
+        keep={place && { get: place.get, set: (kept) => place.set(kept, kept.state.doc.length), text: textNow }}
+        showsChange={showsChange}
         onReady={setEditor}
       />
       {find.marks}

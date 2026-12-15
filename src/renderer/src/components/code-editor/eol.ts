@@ -87,6 +87,9 @@ const undoable = invertedEffects.of((tr) => {
   return deleted.length > 0 ? [restoreOdd.of(deleted)] : []
 })
 
+/** The line endings alone, with no text to read them from: for a state that has them. */
+export const lineEndingsField: Extension = field
+
 /** Keeps the line endings of `text`, the document's first text. */
 export const lineEndings = (text: string): Extension => [field.init(() => readLineEndings(text)), undoable]
 

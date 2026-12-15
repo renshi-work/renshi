@@ -12,6 +12,8 @@ export interface Strip {
   icon: 'writing' | 'alert' | 'compare' | 'deleted' | 'lock' | 'link' | null
   tone: 'agent' | 'error' | 'neutral'
   message: string
+  /** A path the message ends with: shortened in its middle where there is no room for it. */
+  path?: string
   /** The first one is the suggested one. */
   actions: { id: StripAction; label: string }[]
 }
@@ -58,6 +60,6 @@ export function stripOf(file: OpenFile, { noun, comparing }: { noun: 'file' | 'd
     return { icon: null, tone: 'neutral', message: `Showing the first 1 MB of ${formatSize(file.disk.size)}. Read-only.`, actions: [{ id: 'open', label: 'Open' }] }
   }
   if (file.disk?.kind === 'text' && file.disk.readOnly) return { icon: 'lock', tone: 'neutral', message: READ_ONLY[file.disk.readOnly], actions: [] }
-  if (file.disk?.kind === 'text' && file.disk.linkedTo) return { icon: 'link', tone: 'neutral', message: `A link: saving changes ${file.disk.linkedTo}`, actions: [] }
+  if (file.disk?.kind === 'text' && file.disk.linkedTo) return { icon: 'link', tone: 'neutral', message: 'A link: saving changes', path: file.disk.linkedTo, actions: [] }
   return null
 }

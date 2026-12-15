@@ -24,6 +24,10 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. Moves are
   off in tables with merged cells. Alignment is the cells' `align`, a width their `colwidth`: no new schema.
+- `kept-document.ts`: the document, the selection and the undo history as data, for another editor: each TipTap editor has
+  its own schema, so steps go through JSON. prosemirror-history's branches are private: its tests hold this to the version
+  installed, and what cannot be read only costs the history.
+- The selection's toolbar stays over the pane that scrolls the page, and drops its words under 490 px.
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button.
 
 ## Links
@@ -31,12 +35,12 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 - With `linkAuthor` (documents `agent`, Notes `user`: who wrote the links, `src/features/links/CLAUDE.md`), http(s) links look
   and open as the chat's. `note-links.ts`: which ones (`webLinks`), their icon and colour as decorations (nothing reaches
   the saved text). `NoteLinkCard`: a click opens the installed app that knows the link (its logo is then the icon:
-  `setLinkApps`) else the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the chat's card with an Edit row (the link's words selected; none while read-only). The context-menu key or Shift+F10
+  `setLinkApps`) else the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the chat's card with Edit link (`LinkField` in the card's place, also the toolbar's) and Remove link, neither while read-only. `linkAddress` makes a typed address. The context-menu key or Shift+F10
   opens the card from the caret.
 - A drag, a shift-click, a middle click and the second click of a double click open nothing. Every click on an `<a>` is
   cancelled: in a read-only page the browser would follow it too. `claimsClick` lets the owner keep a plain click (a
   commented passage).
-- With `onOpenFile`, links to files (`isFileLink`) are links too: a page icon, opened by a click, no card.
+- With `onOpenFile`, links to files (`isFileLink`) are links too: a page icon, opened by a click, a card with Open in place of the browsers.
 - Other links (an anchor, mailto, a file without it) lead nowhere: quiet look, the caret's pointer. Without `linkAuthor` links are
   plain and open on ⌘-click.
 

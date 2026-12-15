@@ -23,6 +23,8 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
 - Line endings (`eol.ts`): `value` and `onChange` carry the file's own, CRLF included. Every line keeps the one it had,
   also in a file that mixes them; a new line gets the file's usual one. Find, marks and selections see `\n`.
 - `path` gives the language and the accessible name. Another path is another editor: no undo history, no selection.
+- `keep` gives the next editor on the file what this one leaves (`kept.ts`: undo, the caret, the scroll, the line endings;
+  not the extensions, which are each editor's own). `showsChange`: text from outside is shown where it changed.
 - `readOnly` keeps the caret, selecting, copying, find and comments; Tab then moves the focus.
 - Marks (`marks.ts`): lines from 1, `text` the passage, `column` where it starts in its first line. They move with the
   edits and `onMarksMoved` reports all of them; `text: ''` means the passage was deleted (undo brings it back). The
@@ -32,7 +34,7 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
   out of the pane. A mouse selection is reported once it is let go. Losing the focus does not end a selection.
 - `onComment`: the comment key (`COMMENT_SELECTION_KEYS`) with a selection, as in documents.
 - `CodeEditorHandle` (`onReady`): `find` and `scroller` for `useFind`, `focus()`, `markRect(id)` for a popover,
-  `showMark(id)` to scroll to one.
+  `showMark(id)` to scroll to one, `showCaret()`, `replaceText(text)` as an edit undo takes back.
 
 ## How it works
 

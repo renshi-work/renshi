@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareRows, type ComparedLine, type ComparedRow } from './compare'
+import { compareRows, differences, type ComparedLine, type ComparedRow } from './compare'
 
 /** Each row as "theirs | mine", a line as its number and who changed it. */
 const shown = (rows: ComparedRow[] | null) => {
@@ -26,5 +26,21 @@ describe('compareRows', () => {
     const rows = compareRows(base, theirs, mine)!
     expect(rows.flatMap((r) => r.theirs?.number ?? [])).toEqual([1, 2, 3, 4, 5, 6])
     expect(rows.flatMap((r) => r.mine?.number ?? [])).toEqual([1, 2, 3, 4, 5, 6])
+  })
+})
+
+describe('differences', () => {
+  const runs = (base: string, theirs: string, mine: string) => differences(compareRows(base, theirs, mine)!)
+
+  it('are the runs of rows someone changed, lines with no match included', () => {
+    expect(runs('a\nb\nc\nd\ne', 'a\nB\nnew\nc\nd\ne', 'a\nb\nc\nd')).toEqual([
+      { from: 1, to: 3 },
+      { from: 5, to: 6 }
+    ])
+  })
+
+  it('are none for the same text, and one for two changes side by side', () => {
+    expect(runs('a\nb', 'a\nb', 'a\nb')).toEqual([])
+    expect(runs('a\nb\nc', 'A\nb\nc', 'a\nB\nc')).toEqual([{ from: 0, to: 2 }])
   })
 })

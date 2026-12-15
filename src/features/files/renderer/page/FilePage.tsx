@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CopyIcon, EyeIcon, RotateCcwIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CopyIcon, EyeIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react'
 import type { PageComment } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
@@ -17,6 +17,7 @@ import { CommentThread } from './CommentThread'
 import { CompareView } from './CompareView'
 import { DocumentView } from './DocumentView'
 import { FileHeader } from './FileHeader'
+import { keptView } from './kept-views'
 import { MediaView } from './MediaView'
 import { NotText } from './NotText'
 import { isEditable, type OpenFile, type OpenFiles } from './open-files'
@@ -27,8 +28,10 @@ import { StatusBar } from './StatusBar'
 import { stripOf, type StripAction } from './strip'
 import { TableView } from './TableView'
 import type { OpenElsewhere, PageComments, PageHeaderProps, Passage, ShownVersion } from './types'
+import { useSteadyText } from './use-steady-text'
 import { useCommentsPanel } from './use-comments-panel'
 import { useThreads } from './use-threads'
+import type { ViewHandle } from './view-props'
 import { fileView, isTextView, nameOf } from './views'
 
 export interface FilePageProps {
@@ -145,9 +148,62 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   const save = useCallback(() => void files.save(id), [files, id])
   useEffect(() => (saving === 'manual' ? registerSaveHost(save) : undefined), [saving, save])
 
+  // ---- the editor ----------------------------------------------------------------------------
+
+  const [handle, setHandle] = useState<ViewHandle | null>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  useSteadyText(pane, handle)
+  /** The next text from outside is shown where it changed. */
+  const shows = useRef(false)
+  const showsChange = useCallback(() => {
+    const now = shows.current
+    shows.current = false
+    return now
+  }, [])
+  const textNow = useCallback(() => {
+    files.settle(id)
+    return files.get(id)?.text ?? ''
+  }, [files, id])
+  const keep = useCallback(<T,>(kind: 'code' | 'document') => keptView<T>(files, id, kind), [files, id])
+
+  /** What the next editor does as it is there. */
+  const next = useRef<{ focus?: boolean; discard?: boolean }>({})
+  const onHandle = useCallback(
+    (ready: ViewHandle | null) => {
+      setHandle(ready)
+      if (!ready) return
+      const { focus, discard: dropped } = next.current
+      next.current = {}
+      const disk = files.get(id)?.disk
+      if (dropped && disk?.kind === 'text') ready.replaceText(disk.text)
+      if (focus) ready.focus()
+    },
+    [files, id]
+  )
+  /** A choice was made outside the text: typing goes on in it. */
+  const goOn = () => (handle ? handle.focus() : void (next.current.focus = true))
+  /** "Discard changes", as an edit: undo brings them back. A table, or a page whose front matter was edited, does it in its source. */
+  const discard = () => {
+    files.settle(id)
+    discarded.current = true
+    if (disk.kind !== 'text' || handle?.replaceText(disk.text)) return
+    next.current = { discard: true, focus: true }
+    setInSource(true)
+  }
+  const discarded = useRef(false)
+  /** The ⋯ menu closed: the text takes the focus after Discard. */
+  const onMenuClosed = () => {
+    if (!discarded.current) return false
+    discarded.current = false
+    goOn()
+    return true
+  }
+
   // ---- the state ----------------------------------------------------------------------------
 
   const [comparing, setComparing] = useState(false)
+  /** Where Compare puts its "1 of 3", in the strip. */
+  const [compareSlot, setCompareSlot] = useState<HTMLElement | null>(null)
   const { theirs } = file
   const compared = comparing && theirs?.disk.kind === 'text' && text && !file.writing ? { base: disk.text, theirs: theirs.disk.text, by: theirs.by, at: theirs.at } : null
   if (comparing && !theirs) setComparing(false)
@@ -159,8 +215,10 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     actions: strip.actions.filter((a) => (a.id !== 'open' || open) && (a.id !== 'close' || onClose) && (a.id !== 'compare' || theirs?.disk.kind === 'text')).map((a) => (a.id === 'open' ? { ...a, label: openLabel } : a))
   }
   const act = (action: StripAction) => {
+    if (action !== 'compare' && action !== 'close' && action !== 'open') goOn()
     switch (action) {
       case 'keep-both':
+        shows.current = true
         return files.keepBoth(id)
       case 'keep-mine':
         return files.keepMine(id)
@@ -238,6 +296,10 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     text: shownText,
     revision: version ? `version ${version.id}` : `${file.revision}`,
     readOnly,
+    textNow: version ? () => version.text : textNow,
+    keep: version ? undefined : keep,
+    showsChange,
+    onHandle,
     onEdit: (edited: string | (() => string)) => files.edit(id, edited),
     marks: threads.marks,
     onComment: takesComments ? threads.start : undefined,
@@ -247,10 +309,10 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     onFindBottom: setFindBottom
   }
   const body = compared ? (
-    <CompareView name={name} base={compared.base} theirs={compared.theirs} mine={file.text} by={compared.by} at={compared.at} onUseTheirs={() => files.useTheirs(id)} onKeepMine={() => files.keepMine(id)} />
+    <CompareView name={name} base={compared.base} theirs={compared.theirs} mine={file.text} by={compared.by} at={compared.at} slot={compareSlot} onUseTheirs={() => act('use-theirs')} onKeepMine={() => act('keep-mine')} />
   ) : !text && !partial ? (
     <NotText name={name} elsewhere={elsewhere}>
-      {disk.kind === 'missing' ? `This ${noun} is no longer there` : disk.kind === 'too-large' ? `Too large to show here · ${formatSize(disk.size)}` : `Not a text file · ${formatSize(disk.size)}`}
+      {disk.kind === 'missing' ? `This ${noun} is no longer there` : `Not a text file · ${formatSize(disk.size)}`}
     </NotText>
   ) : other === 'markdown' && !source ? (
     <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
@@ -265,13 +327,18 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     run(navigator.clipboard.writeText(files.get(id)?.text ?? file.text))
   }
   const [first = [], ...rest] = header?.menu ?? []
+  const own = [
+    { icon: CopyIcon, label: 'Copy contents', onSelect: copyContents },
+    ...(saving === 'manual' && file.dirty && !file.theirs && !file.deleted && !readOnly ? [{ icon: Undo2Icon, label: 'Discard changes', onSelect: discard }] : [])
+  ]
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {header && (
         <FileHeader
           {...header}
-          menu={text ? [[{ icon: CopyIcon, label: 'Copy contents', onSelect: copyContents }, ...first], ...rest] : header.menu}
-          status={saving === 'manual' && text && <SaveChip file={file} onSave={save} />}
+          menu={text ? [[...own, ...first], ...rest] : header.menu}
+          onMenuClosed={onMenuClosed}
+          status={saving === 'manual' && text && <SaveChip file={file} onSave={() => (save(), goOn())} />}
           source={other && !compared ? { shown: source, onToggle: toggleSource } : undefined}
           comments={takesComments ? { open: comments.list.filter((c) => c.status !== 'resolved').length, shown: panel.shown, onToggle: panel.toggle } : undefined}
         />
@@ -294,10 +361,14 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
           Viewing {version.label} · read-only
         </StatusBar>
       )}
-      {shownStrip && <StateStrip strip={shownStrip} busy={file.saving} onAction={act} />}
+      {shownStrip && (
+        <StateStrip strip={shownStrip} busy={file.saving} onAction={act}>
+          {compared && <span ref={setCompareSlot} className="flex items-center" />}
+        </StateStrip>
+      )}
       {(failed || tabError || file.error?.doing === 'read') && <ErrorLine>{failed || tabError || file.error!.message}</ErrorLine>}
       {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
-      <div className="@container relative flex min-h-0 min-w-0 flex-1">
+      <div ref={pane} className="@container relative flex min-h-0 min-w-0 flex-1">
         {body}
         {showComments && <CommentsPanel findBottom={findBottom} comments={threads.ordered} active={threads.open ?? threads.flash} renderThread={thread} onPick={pick} />}
       </div>

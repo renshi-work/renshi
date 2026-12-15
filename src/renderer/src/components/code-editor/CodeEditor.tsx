@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useStableCallback } from '@/hooks/use-stable-callback'
+import { resumeFocus } from '@/lib/resume-focus'
 import { createEditor, type CodeEditorHandle, type Editor } from './editor'
+import type { KeptCode } from './kept'
 import type { CodeMark } from './marks'
 import type { CodeSelection } from './selection'
 
@@ -25,6 +27,14 @@ export interface CodeEditorProps {
   onSelection?: (selection: CodeSelection | null) => void
   /** The comment key (⌥⌘C) with a selection. */
   onComment?: (selection: CodeSelection) => void
+  /**
+   * Where the next editor on this file finds what this one leaves (undo, the caret, the scroll) and what an earlier one
+   * left. Read as the editor is made, with `text`: the file's text then, what was typed a moment ago included (`value`
+   * may be from just before).
+   */
+  keep?: { get(): KeptCode | undefined; set(kept: KeptCode): void; text(): string }
+  /** Asked when text comes from outside: true has the first place it changed shown. */
+  showsChange?: () => boolean
   /** The editor once it is there, null when it goes: for `useFind`, popovers and the focus. */
   onReady?: (editor: CodeEditorHandle | null) => void
 }
@@ -36,7 +46,7 @@ export function CodeEditor(props: CodeEditorProps) {
 
 const NO_MARKS: readonly CodeMark[] = []
 
-function OneFile({ value, path, readOnly = false, onChange, marks = NO_MARKS, onMarkClick, onMarksMoved, onSelection, onComment, onReady }: CodeEditorProps) {
+function OneFile({ value, path, readOnly = false, onChange, marks = NO_MARKS, onMarkClick, onMarksMoved, onSelection, onComment, keep, showsChange, onReady }: CodeEditorProps) {
   const parent = useRef<HTMLDivElement>(null)
   const editor = useRef<Editor | null>(null)
   const change = useStableCallback((text: string) => onChange?.(text))
@@ -48,26 +58,40 @@ function OneFile({ value, path, readOnly = false, onChange, marks = NO_MARKS, on
     return !!onComment
   })
   const ready = useStableCallback((handle: CodeEditorHandle | null) => onReady?.(handle))
-  const first = useStableCallback(() => ({ text: value, readOnly }))
+  const first = useStableCallback(() => ({ text: keep?.text() ?? value, readOnly, kept: keep?.get() }))
+  const leave = useStableCallback((left: Editor) => keep?.set(left.keep()))
+  const shows = useStableCallback(() => !!showsChange?.())
+  /** The `value` the editor was made beside: `keep.text` was read then, and is newer. */
+  const passed = useRef<string | null>(null)
 
   useLayoutEffect(() => {
+    const { text, ...start } = first()
     const created = createEditor(parent.current!, {
       path,
-      ...first(),
+      text,
+      ...start,
       events: { onChange: change, onMarkClick: markClick, onMarksMoved: marksMoved, onSelection: selection, onComment: comment }
     })
     editor.current = created
+    if (start.kept) {
+      created.setText(text, shows())
+      if (start.kept.focused) resumeFocus(created.handle.focus)
+    }
     ready(created.handle)
     return () => {
+      leave(created)
       ready(null)
       selection(null)
       editor.current = null
       created.destroy()
     }
-  }, [path, first, change, markClick, marksMoved, selection, comment, ready])
+  }, [path, first, change, markClick, marksMoved, selection, comment, ready, leave, shows])
 
   // In this order: new marks are places in the new text.
-  useLayoutEffect(() => editor.current?.setText(value), [value])
+  useLayoutEffect(() => {
+    if (passed.current === null) passed.current = value
+    else editor.current?.setText(value, shows())
+  }, [value, shows])
   useLayoutEffect(() => editor.current?.setReadOnly(readOnly), [readOnly])
   useLayoutEffect(() => editor.current?.setMarks(marks), [marks])
 

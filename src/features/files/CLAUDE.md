@@ -14,8 +14,13 @@ app uses `FileHeader` alone.
   `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
 - `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
-  cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`).
-- "Copy contents" is added to ⋯ by the page. `PageHeaderProps.leading` is the place of "Show the list".
+  cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`), on the first of its `differences`.
+- The header's path gives way from the left, behind a "…" that lists the folders dropped (`path-room.ts`), then the name
+  in its middle (`MiddleText`); a tooltip has it whole.
+- The editor on screen is the page's `ViewHandle`. A choice made outside the text (Save, the strip, Discard) gives the focus
+  back to it; `useSteadyText` scrolls the text by as much as a strip moved it and keeps the caret in view; after Keep both
+  the first place that changed comes into view (`showsChange`).
+- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit like any other, which undo takes back. `PageHeaderProps.leading` is the place of "Show the list".
 - File › Save (⌘S) works while a file saved by hand shows: `registerSaveHost` turns the menu item on.
 - A document's links to files open through `onOpenFile`; `linkedPaths` says which files one may mean.
 - `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message being written.
@@ -39,6 +44,10 @@ their choice.
   text, and backs up the rest (`backUp`, every `BACKUP_DELAY` while typing too); the next window starts from `backedUp`.
 - `anyUnsaved`: something is not on disk yet. `saveByThemselves()` waits for `auto` files, at most 5 s.
 - To close with unsaved edits: `unsaved()`, `UnsavedFilesDialog`, `saveAll()` (false: something stays) or `discard()`.
+
+What an editor leaves as another file or tab shows (undo, the caret, the scroll) is in `kept-views.ts`, apart from the
+text: 50 views and 20 million characters at most, the least used go first. Coming back, `textNow` (what was typed a moment
+ago settled) is compared with it: other text is a change from outside, with the rule each editor has for undo.
 
 ## Comments on the page
 
