@@ -7,12 +7,15 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
 
 - An identity is app-wide (`Settings.browserIdentities`): a name, its sign-ins (the partition
   `persist:renshi-identity-<id>`) and what its pages get: language (BCP 47), time zone (IANA) and light / dark; unset =
-  this computer's. Each project picks the ones it uses (`ProjectSettings.browserIdentities`) with a description the
-  agent reads and the agent's access: Allow / Ask (the default) / Never.
-- Creating by name reuses the identity of that name (case aside): an identity is never created twice. A project that
-  starts using one gets it last, on Ask.
-- Opening a browser on one moves its "last used" (`identity.used`). A rename, and any bookmark change, marks every open
-  briefing stale (names and bookmarks are in every briefing's Browser section); a project's change does as any project
+  this computer's, and one description the agent reads in every project that has it. A project has an identity or
+  not (`ProjectSettings.browserIdentities`, in the order they were given): given, the agent opens it without asking.
+- Creating by name reuses the identity of that name (case aside): an identity is never created twice. A project given
+  one gets it last; a description given on creation becomes the identity's own (trimmed, '' removes it).
+- Files saved with Allow / Ask / Never and a description per project are migrated on load
+  (`shared/identity-migration.ts`): Never is taken out of the project, the others are given, and where projects
+  described an identity differently the project that browsed on it last (its history) keeps its text.
+- Opening a browser on one moves its "last used" (`identity.used`). A rename, a description and any bookmark change
+  mark every open briefing stale (names and bookmarks are in every briefing's Browser section); a project's change does as any project
   setting.
 - Deleting one closes its browsers in every session, clears its partition and drops its history (`WindowBrowsers`,
   `../CLAUDE.md`). Clear sign-ins keeps the history; Clear history keeps the sign-ins.
@@ -29,8 +32,7 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
 
 ## What the agent may change
 
-Field by field in `src/main/tools/settings-server/access.ts`: through `set_browser_identity` it puts an identity in the
-project (creating one by name, asked as an app-wide change) and sets its description; through
-`set_browser_identity_pages` the page settings (app-wide, asked); through `set_bookmark` / `remove_bookmark` the
-bookmarks of Private browsers or of an identity it may use (app-wide, always asked). The name and the agent's access
-are the user's: an agent never widens its own access.
+Field by field in `src/main/tools/settings-server/access.ts`, each change asked: through `set_browser_identity` it
+gives an identity to the project (creating one by name) and sets its description (app-wide); through
+`set_browser_identity_pages` the page settings; through `rename_browser_identity` the name; through `set_bookmark` /
+`remove_bookmark` the bookmarks of Private browsers or of an identity the project has.

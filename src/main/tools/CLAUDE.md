@@ -13,7 +13,7 @@ Playwright connections are stateful (one per agent process, `BrowserConnections`
 connection of a chat closes its older ones that run no call and were quiet for 2 minutes (Codex makes one per turn);
 a client still using one gets a 404 and connects again. Closing a chat or session closes its own.
 
-A tool that asks the user (a settings change, `call_app_api` off the app's host, an identity set to Ask, a connector's
+A tool that asks the user (a settings change, `call_app_api` off the app's host, a switch to the user's browser, a connector's
 Ask tool, a run of the project's code after the agent's changes) holds its HTTP response until the answer; an agent that gives up first closes the request, which cancels the
 question. How long each agent waits is one table, `APP_SERVER_TIMEOUT_S` / `CONNECTOR_TIMEOUT_S` in
 `src/shared/core/app-servers.ts`, given to all three agents (`claudeMcpServers`, `codexMcpServers`, `copilotMcpServers`).

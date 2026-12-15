@@ -22,7 +22,7 @@ const settings: Settings = {
   userName: 'Ada',
   env: [{ key: 'GLOBAL_TOKEN', value: 'g-secret', description: 'Token for the shared test service' }],
   browserIdentities: [
-    { id: 'id-admin', name: 'Admin', createdAt: 0, bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }] },
+    { id: 'id-admin', name: 'Admin', createdAt: 0, description: 'Signed in as the shop admin.', bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }] },
     { id: 'id-customer', name: 'Customer', createdAt: 0 },
     { id: 'id-root', name: 'Root', createdAt: 0 }
   ],
@@ -45,11 +45,8 @@ const settings: Settings = {
       defaultEnvironment: 'env-staging',
       env: [{ key: 'API_BASE', value: 'https://api.shop.test', secret: false }],
       instructions: 'Always test in Dutch first.',
-      browserIdentities: [
-        { identity: 'id-admin', description: 'Signed in as the shop admin.', agentAccess: 'allow' },
-        { identity: 'id-customer', agentAccess: 'ask' },
-        { identity: 'id-root', agentAccess: 'never' }
-      ]
+      // Root is not given to the project: the agent never hears of it.
+      browserIdentities: [{ identity: 'id-admin' }, { identity: 'id-customer' }]
     }
   }
 }

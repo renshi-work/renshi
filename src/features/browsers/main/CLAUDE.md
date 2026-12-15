@@ -62,7 +62,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   folder and the output folder, saying to copy them in.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
 - Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking each
-  time would change every QA flow); controls: the identities' Allow / Ask / Never, `secrets`.
+  time would change every QA flow); controls: which identities a project has, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
   browser is chosen. `REVIEWED_OFF` says why one is off. `webmcp: false`. `@playwright/mcp` pinned;
@@ -89,11 +89,11 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 
 ## The agent's browser tools (`agent-browsers.ts`, `tools.ts`, `briefing.ts`)
 
-- `list_browsers`, `open_browser`, `rename_browser`, `switch_browser`, `close_browser` on the `qa` server. An Ask
-  identity asks once per chat ("Open a browser as Admin", with Allow for this chat; Full access chats are never asked,
-  here or for a switch); a Never identity, or one the project does not use, is refused and never listed. Rename: only
-  the chat's own browsers. Switch: its own at once, the user's after asking ("Let chat 2 use Customer"), another chat's
-  never. Close: only the ones its agent opened. The prompts' words: `@/chat/composer/permissions.ts`.
+- `list_browsers`, `open_browser`, `rename_browser`, `switch_browser`, `close_browser` on the `qa` server. An
+  identity given to the project opens unasked; one it lacks is refused and its browsers never listed (checked on each
+  call: one taken from the project leaves its browsers to the user). Rename: only the chat's own. Switch: its own at
+  once, the user's after asking ("Let chat 2 use Customer"; not in Full access), another chat's never. Close: only
+  the ones its agent opened. The prompts' words: `@/chat/composer/permissions.ts`.
 - The briefing's Browser section gives the kinds it may open, their bookmarks and the rules for choosing (Private for
   tests and sign-in flows, an identity for signed-in exploration, never sign out, one browser per user, close what you
   opened, never another chat's). What is open now is `list_browsers`' job.

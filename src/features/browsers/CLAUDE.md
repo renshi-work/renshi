@@ -10,7 +10,9 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 
 - `shared/`: the types (`SessionBrowser`, `BrowserState`, `BrowserIdentity`, `Bookmark`, `HistoryVisit`,
   `BrowserSettings` = the part of Settings the browsers read), names and partitions (`shared/browsers.ts`), identity
-  page settings (`shared/identity-settings.ts`) and the contract `browsersContract` (`window.api.browsers`).
+  page settings (`shared/identity-settings.ts`), the settings.json migration from Allow / Ask / Never
+  (`shared/identity-migration.ts`, run by `src/main/settings/load.ts`) and the contract `browsersContract`
+  (`window.api.browsers`).
   `BrowserKind` and `ViewportPreset` live in `src/shared/core/browsers.ts` so captures need not reach here.
 - `main/`: a session's browsers, a chat's side of them, the window's browsers, tabs, the Playwright bridge, the agent
   in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks) and
@@ -39,11 +41,11 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   `persist:renshi-identity-<id>`, shared by every browser on it in every session (signing in is saving; nothing converts
   a Private browser into one); legacy = a chat's own partition from before session browsers.
 - One driver per browser: two chats never drive one, and a browser is not taken while its driver's agent acts in it.
-- The agent never widens its own access: a project identity's `agentAccess` (Allow / Ask / Never) and an identity's
-  name are `userOnly` in `src/main/tools/settings-server/access.ts` (field by field: `IDENTITY_ACCESS`,
-  `PROJECT_IDENTITY_ACCESS`); a Never identity and its browsers are invisible to the agent (the user may still hand one
-  to a chat). The agent's bookmark and page-setting changes, and an identity it creates by name, are app-wide and
-  always asked.
+- An identity is given to a project or not: given, it is in the project's New browser menu and the agent opens it
+  without asking; not given, it and its browsers are invisible to the agent (the user may still hand one to a chat).
+  The agent never widens its own access unasked: giving an identity, its description, its name, page settings and
+  bookmarks are always asked (`src/main/tools/settings-server/access.ts`, field by field: `IDENTITY_ACCESS`,
+  `PROJECT_IDENTITY_ACCESS`).
 - HTTP sign-in is the environment's, never an identity's: its matching rules are in `src/main/projects/CLAUDE.md`, the
   browser side (when a tab answers) in `main/CLAUDE.md`.
 - The history never reaches the agent, settings.json or the network (`main/history/CLAUDE.md`).

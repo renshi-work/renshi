@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
@@ -7,6 +7,7 @@ import { normalizeProfiles } from '../../shared/profiles'
 import type { Settings } from '../../shared/app-settings'
 import { isRecord, keepAside, readJson, writeJsonAtomic } from '../platform'
 import { settingsFromFile } from './load'
+import { historyFolderName, lastUseByProject } from '../../features/browsers/shared'
 
 /**
  * settings.json: loading (the migrations of older files are in load.ts), saving and change listeners.
@@ -17,6 +18,15 @@ import { settingsFromFile } from './load'
 
 export const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
+/** When each project last browsed on an identity, from its history (read only when the identities' migration needs it). */
+function identityLastUse(identity: string): Record<string, number> {
+  try {
+    return lastUseByProject(readFileSync(join(app.getPath('userData'), 'browser-history', historyFolderName(identity), 'visits.jsonl'), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
 let current: Settings | null = null
 const listeners = new Set<(settings: Settings) => void>()
 
@@ -25,7 +35,7 @@ export function getSettings(): Settings {
     // A file that will not parse is kept aside by readJson; one a migration throws on, here: never written over.
     const stored = readJson<Record<string, unknown> | null>(settingsFile(), { fallback: null, guard: isRecord })
     try {
-      current = stored ? settingsFromFile(stored) : structuredClone(DEFAULT_SETTINGS)
+      current = stored ? settingsFromFile(stored, identityLastUse) : structuredClone(DEFAULT_SETTINGS)
     } catch (err) {
       keepAside(settingsFile(), err)
       current = structuredClone(DEFAULT_SETTINGS)

@@ -147,6 +147,8 @@ export interface BrowserIdentity {
   colorScheme?: 'light' | 'dark'
   /** Its pages kept at hand, in every project, in the bookmarks bar's order. */
   bookmarks?: Bookmark[]
+  /** What it is ("Shop admin, all permissions"): the agent reads it in every project that has it. */
+  description?: string
 }
 
 /** Whose bookmarks: a browser identity's id, or `'private'` (PRIVATE_BOOKMARKS) for every Private browser. */
@@ -155,17 +157,13 @@ export type BookmarkOwner = string
 /** The settings of an identity its pages see, as `identity.configure` changes them (null: back to the computer's). */
 export type IdentityPageSettings = Pick<BrowserIdentity, 'language' | 'timeZone' | 'colorScheme'>
 
-/** What the agent may do with an identity in a project: open it without asking, ask once per chat, or never see it. */
-export type IdentityAccess = 'allow' | 'ask' | 'never'
-
-/** An identity as a project uses it (project settings → Browser). */
+/**
+ * An identity given to a project: it is in the project's New browser menu and its agent opens it without asking. An
+ * object (not a bare id) so an older Renshi still reads the file.
+ */
 export interface ProjectBrowserIdentity {
   /** BrowserIdentity.id */
   identity: string
-  /** What it is in this project ("Ops admin, all permissions"): the agent reads it. */
-  description?: string
-  /** Default 'ask'. */
-  agentAccess: IdentityAccess
 }
 
 /**

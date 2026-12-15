@@ -1,4 +1,4 @@
-import { browserBaseName, type IdentityAccess } from '../shared'
+import { browserBaseName } from '../shared'
 import type { ChatBrowsers, ChatBrowsersHost } from './chat-browsers'
 import { projectIdentities } from './identities/settings'
 import type { WorkspaceBrowser } from './workspace-browser'
@@ -11,14 +11,11 @@ export interface BrowserRequest {
 
 /**
  * The agent's side of the session's browsers (list_browsers, open_browser, switch_browser, close_browser on the `qa`
- * server): what it may see and open follows each identity's agent access in the project (allow, ask once per chat,
- * never: hidden and refused); it only takes one of the user's browsers with their approval, never another chat's, and
- * only closes the ones it opened.
+ * server): it sees and opens, without asking, the identities given to the project, and no other (hidden and refused,
+ * their open browsers too, unless the user gives one to the chat); it only takes one of the user's browsers with their
+ * approval, never another chat's, and only closes the ones it opened.
  */
 export class AgentBrowsers {
-  /** Identities the user allowed for the rest of this chat ("Allow for this chat"). */
-  private allowed = new Set<string>()
-
   constructor(
     private chat: ChatBrowsers,
     private chatHost: Pick<ChatBrowsersHost, 'session' | 'project' | 'startUrl' | 'permissionMode' | 'settings' | 'requestPermission'>
@@ -28,14 +25,17 @@ export class AgentBrowsers {
     return this.chatHost.session()
   }
 
-  /** The project's agent access to an identity; undefined when the project does not use it. */
-  private access(identityId: string | undefined): IdentityAccess | undefined {
-    return projectIdentities(this.chatHost.settings(), this.chatHost.project()).find((i) => i.identity === identityId)?.agentAccess
+  /** The identity is given to the project. */
+  private given(identityId: string | undefined): boolean {
+    return projectIdentities(this.chatHost.settings(), this.chatHost.project()).some((i) => i.identity === identityId)
   }
 
-  /** Never identities and their browsers do not exist for the agent. */
+  /**
+   * A browser on an identity the project does not have does not exist for these tools (the user may still give one to
+   * the chat). Checked on every call: an identity taken from the project leaves its open browsers to the user.
+   */
   private visible(browser: WorkspaceBrowser): boolean {
-    return browser.meta.kind !== 'identity' || this.access(browser.meta.identity) !== 'never'
+    return browser.meta.kind !== 'identity' || this.given(browser.meta.identity)
   }
 
   private browsers(): WorkspaceBrowser[] {
@@ -69,11 +69,10 @@ export class AgentBrowsers {
     }
   }
 
-  /** Asks the user; true when they allow. Bypass chats are not asked. `rememberIdentity`: "Allow for this chat" covers it from then on. */
-  private async ask(tool: string, request: BrowserRequest, signal: AbortSignal, rememberIdentity?: string): Promise<boolean> {
+  /** Asks the user; true when they allow. Bypass chats are not asked. */
+  private async ask(tool: string, request: BrowserRequest, signal: AbortSignal): Promise<boolean> {
     if (this.chatHost.permissionMode() === 'bypass') return true
-    const decision = await this.chatHost.requestPermission(`mcp__qa__${tool}`, request, !!rememberIdentity, signal)
-    if (decision === 'always' && rememberIdentity) this.allowed.add(rememberIdentity)
+    const decision = await this.chatHost.requestPermission(`mcp__qa__${tool}`, request, false, signal)
     return decision !== 'deny'
   }
 
@@ -91,36 +90,21 @@ export class AgentBrowsers {
     lines.push('', 'Kinds you can open with open_browser:')
     lines.push('- private: blank, nothing saved, discarded on close.')
     for (const i of projectIdentities(this.chatHost.settings(), this.chatHost.project())) {
-      if (i.agentAccess === 'never') continue
-      const asks = i.agentAccess === 'ask' && !this.allowed.has(i.identity) && this.chatHost.permissionMode() !== 'bypass'
-      lines.push(`- ${i.name}: kept sign-ins${asks ? ', the user is asked first' : ''}.${i.description ? ` ${i.description}` : ''}`)
+      lines.push(`- ${i.name}: kept sign-ins.${i.description ? ` ${i.description}` : ''}`)
     }
     return lines.join('\n')
   }
 
   /** open_browser: a private browser or one on an identity, for this chat, made current. */
-  async open(kind: string, url: string | undefined, name: string | undefined, signal: AbortSignal): Promise<string> {
+  open(kind: string, url: string | undefined, name: string | undefined): string {
     const wanted = kind.trim().toLowerCase()
     if (wanted === 'private') {
       const browser = this.session.open({ kind: 'private', driver: this.chat, url, name })
       return `Opened "${browser.name}" (private, id ${browser.id}): your browser tools now act on it.`
     }
     const identity = this.chatHost.settings().browserIdentities.find((i) => i.name.toLowerCase() === wanted)
-    const access = this.access(identity?.id)
-    if (!identity || !access || access === 'never') {
+    if (!identity || !this.given(identity.id)) {
       throw new Error(`No browser kind "${kind}" for this project. Call list_browsers for the kinds you can open; use private for a blank one.`)
-    }
-    if (access === 'ask' && !this.allowed.has(identity.id)) {
-      const host = this.host()
-      const allowed = await this.ask(
-        'open_browser',
-        { change: `Open a browser as ${identity.name}`, ...(host && { detail: `Signed in on ${host}` }) },
-        signal,
-        identity.id
-      )
-      if (!allowed) {
-        throw new Error(`The user declined. Use a private browser and sign in with the project's variables, or ask the user to sign in as ${identity.name}.`)
-      }
     }
     const browser = this.session.open({ kind: 'identity', identity: identity.id, driver: this.chat, url, name })
     return `Opened "${browser.name}" (identity ${identity.name}, id ${browser.id}): your browser tools now act on it. It keeps its sign-ins: if it shows a sign-in page, sign in with the project's variables or ask the user.`

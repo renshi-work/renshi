@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import { browserName, browserPartition, type BrowserIdentity, type IdentityAccess, type SessionBrowser } from '../shared'
+import { browserName, browserPartition, type BrowserIdentity, type SessionBrowser } from '../shared'
 import { ChatBrowsers } from './chat-browsers'
 import type { BrowserSettings } from './identities/types'
 import { SessionBrowsers } from './session-browsers'
@@ -42,16 +42,16 @@ function fakeBrowser(meta: SessionBrowser, settings: () => BrowserSettings) {
 }
 type FakeBrowser = ReturnType<typeof fakeBrowser>
 
-function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browserPartition?: string; hasBrowser?: boolean }[]; access?: Record<string, IdentityAccess> } = {}) {
+function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browserPartition?: string; hasBrowser?: boolean }[] } = {}) {
   const identities: BrowserIdentity[] = [
     { id: 'admin', name: 'Admin', createdAt: 0 },
     { id: 'customer', name: 'Customer', createdAt: 0 },
     { id: 'root', name: 'Root', createdAt: 0 }
   ]
-  const access = opts.access ?? { admin: 'allow', customer: 'ask', root: 'never' }
+  // Admin and Customer are given to the project, Root is not.
   const settings: BrowserSettings = {
     browserIdentities: identities,
-    projects: { [PROJECT]: { browserIdentities: Object.entries(access).map(([identity, agentAccess]) => ({ identity, agentAccess })) } }
+    projects: { [PROJECT]: { browserIdentities: [{ identity: 'admin' }, { identity: 'customer' }] } }
   }
   const chatMetas = (opts.chats ?? [{ id: C1 }, { id: C2 }]).map((c) => ({ ...c, slot: c.id === C1 ? 1 : 2, running: false, permissionMode: 'ask' as const }))
   const meta = { browsers: opts.browsers, chats: chatMetas, startUrl: 'https://shop.test' }
@@ -239,31 +239,43 @@ describe('ChatBrowsers', () => {
 })
 
 describe('AgentBrowsers', () => {
-  it('never shows a Never identity or its browsers to the agent', () => {
-    const { session, chat } = setup()
+  it('lists only the identities given to the project, with their description, and hides the browsers of the others', () => {
+    const { session, chat, settings } = setup()
+    settings.browserIdentities[0] = { ...settings.browserIdentities[0], description: 'Shop admin.' }
     session.open({ kind: 'identity', identity: 'root' })
     const list = chat(C1).agent.list()
     expect(list).not.toContain('Root')
-    expect(list).toContain('- Admin: kept sign-ins.')
-    expect(list).toContain('- Customer: kept sign-ins, the user is asked first.')
+    expect(list).toContain('- Admin: kept sign-ins. Shop admin.')
+    expect(list).toContain('- Customer: kept sign-ins.')
+    expect(list).not.toContain('asked')
   })
 
-  it('refuses a Never identity and one the project does not use', async () => {
-    const { chat } = setup({ access: { admin: 'allow', root: 'never' } })
-    await expect(chat(C1).agent.open('Root', undefined, undefined, signal)).rejects.toThrow('No browser kind "Root"')
-    await expect(chat(C1).agent.open('Customer', undefined, undefined, signal)).rejects.toThrow('No browser kind "Customer"')
+  it('opens a given identity without asking, in a chat that asks too', () => {
+    const { chat, asks, meta } = setup()
+    expect(meta(C1).permissionMode).toBe('ask')
+    expect(chat(C1).agent.open('Customer', undefined, undefined)).toContain('Opened "Customer"')
+    expect(chat(C1).agent.open('Admin', undefined, undefined)).toContain('identity Admin')
+    expect(asks).toEqual([])
   })
 
-  it('asks once per chat for an Ask identity when the user allows it for the chat', async () => {
-    const { chat, asks, answer } = setup()
-    answer('always')
-    await chat(C1).agent.open('Customer', undefined, undefined, signal)
-    await chat(C1).agent.open('Customer', undefined, undefined, signal)
-    expect(asks).toEqual(['mcp__qa__open_browser: Open a browser as Customer'])
-    // Another chat is asked again.
-    answer('deny')
-    await expect(chat(C2).agent.open('Customer', undefined, undefined, signal)).rejects.toThrow('The user declined.')
-    expect(asks).toHaveLength(2)
+  it('refuses an identity the project lacks, and loses a browser whose identity is taken from the project', () => {
+    const { session, chat, settings } = setup()
+    expect(() => chat(C1).agent.open('Root', undefined, undefined)).toThrow('No browser kind "Root"')
+    session.open({ kind: 'identity', identity: 'customer', name: 'Shop' })
+    expect(chat(C1).agent.list()).toContain('"Shop"')
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'admin' }] }
+    expect(chat(C1).agent.list()).not.toContain('"Shop"')
+    expect(() => chat(C1).agent.close('Shop')).toThrow('No browser "Shop"')
+    // The browser stays open for the user.
+    expect(session.list().map((b) => b.name)).toContain('Shop')
+  })
+
+  it('still drives a browser on an identity the project lacks when the user gives it to the chat', () => {
+    const { session, chat } = setup()
+    const root = session.open({ kind: 'identity', identity: 'root' })
+    session.setDriver(root.id, C1)
+    expect(root.driver).toBe(C1)
+    expect(chat(C1).current()).toBe(root)
   })
 
   it('switches to its own browsers at once, asks for the user’s, and never takes another chat’s', async () => {

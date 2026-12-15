@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDownIcon, EllipsisIcon, EraserIcon, XIcon } from 'lucide-react'
-import type { BrowserIdentity, IdentityAccess } from '../shared'
+import type { BrowserIdentity } from '../shared'
 import { BrowserKindMark } from './BrowserKindMark'
 import { ClearIdentityDialog } from './ClearIdentityDialog'
 import { NewIdentityForm } from './NewIdentityForm'
@@ -8,7 +8,6 @@ import { identityLastUsed, projectIdentities, unusedIdentities } from './identit
 import { Button } from '@renshi/design/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { DraftInput } from '@/settings/DraftInput'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
@@ -16,16 +15,10 @@ import { errorMessage } from '@/lib/errors'
 /** A settings change, as `applySettings` takes it. */
 type SettingsAction = Parameters<typeof applySettings>[0]
 
-const ACCESS: { value: IdentityAccess; label: string }[] = [
-  { value: 'allow', label: 'Allow' },
-  { value: 'ask', label: 'Ask' },
-  { value: 'never', label: 'Never' }
-]
-
 /**
- * The browser identities a project uses (its Browser tab): what each is in this project (the agent reads it), what
- * the agent may do with it, when it was last used; then the app's other identities to use and a new one. Every row
- * has the same fixed columns, so the fields line up.
+ * The browser identities given to a project (its Browser tab): what each is (the agent reads it, in every project
+ * that has it), when it was last used; then the app's other identities to give and a new one. Every row has the same
+ * fixed columns, so the fields line up.
  */
 export function ProjectBrowserIdentities({ cwd }: { cwd: string }) {
   const settings = useSettings()
@@ -43,38 +36,21 @@ export function ProjectBrowserIdentities({ cwd }: { cwd: string }) {
     <>
       {rows.length > 0 && (
         <div className="flex flex-col gap-2">
-          {rows.map(({ identity, use }) => (
+          {rows.map(({ identity }) => (
             <div key={identity.id} className="flex items-center gap-3 text-sm">
               <span className="flex w-36 shrink-0 items-center gap-2">
                 <BrowserKindMark kind="identity" className="text-muted-foreground" />
                 <span className="truncate font-medium">{identity.name}</span>
               </span>
               <DraftInput
-                key={use.description ?? ''}
+                key={identity.description ?? ''}
                 mono={false}
                 className="w-auto min-w-0 flex-1"
-                aria-label={`What ${identity.name} is in this project`}
-                value={use.description ?? ''}
-                placeholder="What it is in this project"
-                onCommit={(description) => apply({ type: 'identity.describe', project: cwd, id: identity.id, description })}
+                aria-label={`What ${identity.name} is`}
+                value={identity.description ?? ''}
+                placeholder="What it is"
+                onCommit={(description) => apply({ type: 'identity.describe', id: identity.id, description })}
               />
-              <Select
-                value={use.agentAccess}
-                onValueChange={(access) => apply({ type: 'identity.access', project: cwd, id: identity.id, access: access as IdentityAccess })}
-              >
-                <SelectTrigger className="w-24 shrink-0" aria-label={`What the agent may do with ${identity.name}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {ACCESS.map((a) => (
-                      <SelectItem key={a.value} value={a.value}>
-                        {a.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
               <span className="w-28 shrink-0 truncate text-muted-foreground">{identityLastUsed(identity)}</span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

@@ -362,12 +362,12 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
     }
   )
 
-  /** Whose bookmarks `browser` names: "private", or an identity this project lets agents use. */
+  /** Whose bookmarks `browser` names: "private", or an identity given to this project. */
   const bookmarkOwner = (browser: string): { owner: string; label: string; link: string } => {
     const wanted = browser.replace(/\s+/g, ' ').trim().toLowerCase()
     if (wanted === 'private') return { owner: PRIVATE_BOOKMARKS, label: 'Private browsers', link: settingsLink({ kind: 'page', page: 'browser', row: 'private-bookmarks' }) }
-    const identity = projectIdentities(getSettings(), project).find((i) => i.agentAccess !== 'never' && i.name.toLowerCase() === wanted)
-    if (!identity) throw new Error(`"${browser}" is neither "private" nor a browser identity of this project you may use.`)
+    const identity = projectIdentities(getSettings(), project).find((i) => i.name.toLowerCase() === wanted)
+    if (!identity) throw new Error(`"${browser}" is neither "private" nor a browser identity of this project.`)
     return { owner: identity.identity, label: identity.name, link: settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.identity}` }) }
   }
 
@@ -493,22 +493,22 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     `Settings: ${settingsLink({ kind: 'project', row: 'project-avatar' })}`
   )
 
-  lines.push('', '## Browser identities', 'Named sign-ins kept on this computer, used by this project. Agent access: allow (no question), ask (the user approves once per chat), never (agents cannot use it).')
+  lines.push('', '## Browser identities', 'Named sign-ins kept on this computer, given to this project: agents open them without asking. A description is the same in every project that has the identity.')
   const identities = projectIdentities(settings, path)
   if (!identities.length) lines.push('None yet.')
   for (const i of identities) {
     const pages = describePageSettings(identityPageSettings(settings.browserIdentities.find((b) => b.id === i.identity)))
-    lines.push(`- **${i.name}**${i.description ? `: ${i.description}` : ''} (agent access: ${i.agentAccess}; pages get ${pages || "the computer's language, time zone and appearance"})`)
+    lines.push(`- **${i.name}**${i.description ? `: ${i.description}` : ''} (pages get ${pages || "the computer's language, time zone and appearance"})`)
   }
   const others = settings.browserIdentities.filter((i) => !identities.some((p) => p.identity === i.id))
   if (others.length) lines.push(`Other identities on this computer: ${others.map((i) => i.name).join(', ')}`)
-  lines.push('Add or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
-  lines.push(`Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`)
+  lines.push('Give or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
+  lines.push(`Settings: ${settingsLink({ kind: 'page', page: 'browser' })}`)
 
   lines.push('', '## Bookmarks', "Pages kept at hand on the bookmarks bar, per kind of browser and in every project: the Private browsers', then each identity's (set_bookmark, remove_bookmark; an app-wide change).")
   const owners = [
     { label: 'Private browsers', owner: PRIVATE_BOOKMARKS, row: 'private-bookmarks' },
-    ...identities.filter((i) => i.agentAccess !== 'never').map((i) => ({ label: i.name, owner: i.identity, row: `identity:${i.identity}` }))
+    ...identities.map((i) => ({ label: i.name, owner: i.identity, row: `identity:${i.identity}` }))
   ]
   for (const { label, owner, row } of owners) {
     const bookmarks = bookmarksOf(settings, owner)
