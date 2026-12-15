@@ -1,7 +1,7 @@
 # Scripts
 
 Build, release and check scripts run with plain Node. `pnpm smoke` (`smoke.cjs`) and `pnpm try` (`try.cjs`) launch the
-built app the same way (`app-launch.cjs`): a throwaway data folder, Playwright's Electron launch, the app's menu, a close
+built app the same way (`app-launch.cjs`): a throwaway data folder, fake agent CLIs, Playwright's Electron launch, the app's menu, a close
 killed after 5 s.
 
 ## Trying a change in the built app: `pnpm try`

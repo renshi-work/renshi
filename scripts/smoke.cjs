@@ -7,7 +7,7 @@
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
 // The launch, the data folder, the menu and the close are pnpm try's too: scripts/app-launch.cjs.
 const fs = require('fs'), path = require('path')
-const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
+const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
 ;(async () => {
   const { data, project, remove } = throwawayData('smoke', { userName: 'Smoke' })
   fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
@@ -15,11 +15,12 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
   const errors = []
-  const app = await launchApp(data)
+  const app = await launchApp(data, fakeAgents(data))
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
-  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed/
+  // The fake Copilot only prints and exits: its sign-in check and its models fail.
+  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)/
   app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
   const win = await app.firstWindow()
   win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
@@ -153,6 +154,7 @@ async function walk(app, win, errors, page) {
     await box.fill('Smoke')
     await box.press('Enter')
     await find(sidebar.locator('[data-session]'), 'the card of the session the message created', 10000)
+    await find(win.getByText('A canned reply').first(), 'the fake agent’s reply', 20000)
   })
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })

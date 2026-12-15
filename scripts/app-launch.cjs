@@ -77,8 +77,9 @@ async function menu(app, label, top) {
 const AGENT_BINARIES = { claude: 'claude', codex: 'codex', copilot: 'copilot', deepseek: 'dsh' }
 
 /**
- * Fake agent CLIs in `dir/bin` (scripts/fake-agent.cjs behind each name): `bin` goes first on the PATH, `executables`
- * into settings.json (Settings → executables wins over the login shell's PATH and the usual install folders).
+ * Fake agent CLIs in the data folder's `bin` (scripts/fake-agent.cjs behind each name), so a message never reaches a real
+ * agent: written into its settings.json (Settings → executables wins over the login shell's PATH and the usual install
+ * folders). Returns the environment to launch the app with, `bin` first on its PATH.
  */
 function fakeAgents(dir) {
   const bin = path.join(dir, 'bin')
@@ -94,7 +95,9 @@ function fakeAgents(dir) {
     )
     executables[id] = file
   }
-  return { bin, executables }
+  const settingsFile = path.join(dir, 'settings.json')
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), executables }))
+  return { ...process.env, PATH: bin + path.delimiter + process.env.PATH }
 }
 
 /**
