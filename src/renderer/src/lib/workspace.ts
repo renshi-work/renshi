@@ -50,7 +50,7 @@ export type WorkspaceRequest =
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
   | { kind: 'open-artifact'; id: string }
-  /** A file of the session's folder, in Files (one whose edits could not be saved as it closed). */
+  /** A file of the session's folder, in Files: one whose edits could not be saved as it closed, or a server's, from the list of MCP servers. `path`: in that folder. */
   | { kind: 'open-file'; path: string }
   /** A chat attachment clicked, or the artifact an agent checks: its tab, with it selected (`revealTarget`). */
   | { kind: 'reveal'; id: string; /** What to open in a folder artifact; '' = the folder itself. */ file?: string }

@@ -50,7 +50,7 @@ export interface UpdaterHost {
   track(event: string, properties?: Record<string, string | undefined>): void
   /** Whether the app may quit now, once the user was asked about unsaved files. Asked before anything starts to install: an installer already running would not wait. */
   mayQuit(): Promise<boolean>
-  /** Sends telemetry and traces still queued, before the app quits to install. */
+  /** Sends telemetry still queued, before the app quits to install. */
   flush(): Promise<unknown>
   /** Timers (the global ones in the app). */
   setTimeout(fn: () => void, ms: number): unknown

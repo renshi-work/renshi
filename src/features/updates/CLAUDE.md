@@ -13,7 +13,7 @@ AppImage (a .deb is updated by installing the next .deb, so it reports `unavaila
 - `main/createUpdater(host)`: the state machine. `UpdaterHost` gives the running version, `availability`
   (`updateAvailability({ packaged, linux, appImage })`: `yes`, `dev` or `package`), the release feed (`source()`, only
   asked when it can update), `changed` (main/index.ts emits the contract's `changed`), `track` and `flush` (telemetry
-  and traces sent before quitting to install) and the timers. The feed is an `UpdateSource` (`start(events)`, `check`,
+  sent before quitting to install) and the timers. The feed is an `UpdateSource` (`start(events)`, `check`,
   `quitAndInstall`): `electronUpdateSource` is electron-updater's `autoUpdater` (autoDownload, autoInstallOnAppQuit),
   the tests use a fake, so they run in plain Node.
 - `main/updatesHandlers(updater)`: main's side of the contract, registered by `main/index.ts` with
@@ -29,7 +29,7 @@ AppImage (a .deb is updated by installing the next .deb, so it reports `unavaila
   never replaces a ready update with an error.
 - `install` does nothing until an update is `ready`, nor while the user stays for unsaved files (`mayQuit`, asked before
   anything installs: false then); it tracks `update_installed` (`from`, `to`) and flushes telemetry
-  and traces before `quitAndInstall`.
+  before `quitAndInstall`.
 
 ## Still outside this folder
 

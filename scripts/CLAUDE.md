@@ -31,6 +31,10 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   agent.
 - To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
   "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
+- The user's own MCP servers (the list behind the message box's MCP icon) come from the JSON file `RENSHI_TRY_MCP` names,
+  read at each request: write it again in the check to play a sign-in (its keys: the top of `fake-agent.cjs`). Run such a
+  check with a throwaway `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME` (the list reads the agents' files), and
+  replace `shell.openExternal` and `shell.openPath` through `app.evaluate`, so nothing opens on the computer.
 - To make it ask for something (variables, by their `renshi://settings/…` links), write `try-reply.md` in the session's
   folder (`project`): Claude Code's next answer is its text, once.
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the

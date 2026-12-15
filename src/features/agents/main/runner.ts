@@ -67,6 +67,58 @@ export interface RunnerConnectors {
 }
 
 /**
+ * One MCP server of a chat's agent, as the agent reports it. Main only: its address, error and `secrets` may hold keys,
+ * so it is never logged nor sent to the window (features/mcp-servers makes what the window gets).
+ */
+export interface ReportedServer {
+  name: string
+  /** `used`: the agent called it and it answered (an agent that reports no status); `off`: turned off in the agent's settings. */
+  status: 'connected' | 'failed' | 'needs-sign-in' | 'connecting' | 'off' | 'used' | 'unknown'
+  /** Renshi turned it off in this chat, not the user. */
+  offByRenshi?: true
+  tools?: number
+  error?: string
+  /** Where it is set up; `agent`: it comes with the agent (or Renshi gave it). */
+  from: 'user' | 'project' | 'claude.ai' | 'plugin' | 'organization' | 'agent'
+  url?: string
+  command?: string
+  /** Its arguments and the values of its headers and variables: what an error must never repeat. */
+  secrets?: string[]
+}
+
+/** A name whose value is a secret, whatever the value is. */
+export const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth|bearer|basic|cookie|signature/i
+
+/** What a server's plain settings say: hidden, its errors would lose their own words. */
+export const PLAIN_SETTINGS = new Set(
+  (
+    'error warn warning info debug trace verbose silent fatal notice log level true false null none yes no on off auto default enabled disabled ' +
+    'production development staging test local remote start stop serve run connect dev build install exec read write readonly all ' +
+    'mcp sse api http https stdio server servers stream streamable-http localhost npx npm node uvx python docker ' +
+    'application/json application json text/event-stream text/html text html event-stream utf-8'
+  ).split(' ')
+)
+
+/**
+ * The values of a server's configuration that stay in main (`ReportedServer.secrets`): all but a plain setting word
+ * (`LOG_LEVEL=error`). Under a secret's name such a word counts too (`DB_PASSWORD=error`, `--password error`), and so does each
+ * word of the value (`Authorization: Digest test`).
+ */
+export function configSecrets(config: { args?: unknown; env?: unknown; headers?: unknown } | undefined): string[] {
+  const values = (v: unknown, named: boolean): string[] => {
+    const entries = v && typeof v === 'object' ? Object.entries(v) : []
+    return entries.flatMap(([name, value], i) => {
+      if (typeof value !== 'string') return []
+      const label = named ? name : String(entries[i - 1]?.[1] ?? '')
+      if (!SECRET_NAME.test(label)) return PLAIN_SETTINGS.has(value.toLowerCase()) ? [] : [value]
+      const words = value.split(/[\s"'`,;=&]+/).filter((word) => word.length > 2 && !/^(?:bearer|basic|digest)$/i.test(word))
+      return [...new Set([value, ...words])]
+    })
+  }
+  return config ? [...values(config.args, false), ...values(config.env, true), ...values(config.headers, true)] : []
+}
+
+/**
  * What a provider needs from the chat that owns it (core's `Chat` implements it). What every runner needs app-wide
  * (settings, secrets) is the feature's `AgentsHost` (./host.ts).
  */
@@ -148,6 +200,11 @@ export interface RunnerHost {
   askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null>
   /** What the agent has running in the background now (replaces the last list). */
   setBackground(tasks: BackgroundTask[]): void
+  /**
+   * The MCP servers the agent has, each time it says something new of them. null: no process runs; 'unknown': one does
+   * and cannot say (yet, or ever: DeepSeek, an older CLI).
+   */
+  setMcpServers(servers: ReportedServer[] | 'unknown' | null): void
   /** The agent started a turn by itself (it reacts to background work that ended): the chat works again without a user message. */
   turnStarted(): void
 }
@@ -174,6 +231,10 @@ export interface Runner {
    * (true), so it keeps its background work; false or a throw: the next message starts a new process with them.
    */
   update?(change: RunnerChange): Promise<boolean>
+  /** Reads its MCP servers' state again; `reconnect`: first connects again those that are not connected, never a working one. */
+  checkMcpServers?(reconnect: boolean): Promise<void>
+  /** Starts the sign-in to one of its MCP servers: the address to open in the browser ('' when it was signed in already). */
+  signInMcpServer?(name: string): Promise<string>
 }
 
 export function truncate(text: string, max = 6000): string {

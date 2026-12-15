@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AppManifest } from '../../shared'
+import type { AppConnectorState, AppManifest } from '../../shared'
 import type { ConnectorTarget } from './connector'
 
 const state = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
   transports: [] as { url: URL; options: Record<string, unknown> }[],
   clients: [] as { connect: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; listTools: ReturnType<typeof vi.fn> }[],
+  /** The holder's connector, and the tools the vendor's server lists. */
+  connector: undefined as AppConnectorState | undefined,
+  tools: [] as unknown[],
   /** How the next client's connect ends: at once, or when the test says. */
   connect: undefined as (() => Promise<void>) | undefined,
-  tools: [] as unknown[],
   call: (() => Promise.resolve({ content: [] })) as () => Promise<unknown>,
   connectorUsed: vi.fn()
 }))
@@ -16,7 +18,7 @@ const state = vi.hoisted(() => ({
 vi.mock('../electron', () => ({ appVersion: () => '0.0.0' }))
 vi.mock('../host', () => ({ getSettings: () => ({ apps: [] }), appsHost: () => ({ connectorUsed: state.connectorUsed }) }))
 vi.mock('../keys/holders', () => ({
-  holder: (id: string) => ({ id, keys: ['K'], ...(!id.startsWith('artifact:') && { installation: { id, keyValues: { SITE: 'https://acme.example' } } }) }),
+  holder: (id: string) => ({ id, keys: ['K'], connector: state.connector, ...(!id.startsWith('artifact:') && { installation: { id, keyValues: { SITE: 'https://acme.example' } } }) }),
   holderManifest: () => state.manifest,
   holderName: () => 'Test app',
   appManifest: () => state.manifest,
@@ -121,9 +123,9 @@ describe('a connection that fails', () => {
 })
 
 describe('a chat listing the tools of a connector that fails', () => {
-  const listed = async (status: number) => {
+  const listed = async (status?: number) => {
     state.manifest = manifest('https://api.example.com/mcp')
-    state.connect = () => Promise.reject(new StreamableHTTPError(status, 'Error POSTing to endpoint'))
+    if (status) state.connect = () => Promise.reject(new StreamableHTTPError(status, 'Error POSTing to endpoint'))
     const connectorDown = vi.fn()
     const target = { permissionMode: () => 'default', apps: { approveTool: vi.fn(), connectorDown } } as unknown as ConnectorTarget
     const server = connectorServer('h', 'test_app', target, new AbortController().signal)
@@ -131,6 +133,16 @@ describe('a chat listing the tools of a connector that fails', () => {
     const answer = await list({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { signal: new AbortController().signal })
     return { answer, connectorDown }
   }
+
+  it('leaves out the tools set to Off', async () => {
+    state.tools = ['search', 'remove'].map((name) => ({ name, inputSchema: { type: 'object' } }))
+    state.connector = { access: { remove: 'off' } }
+    const { answer } = await listed()
+    state.tools = []
+    state.connector = undefined
+    expect(answer).toMatchObject({ tools: [{ name: 'search' }] })
+    expect((answer as { tools: unknown[] }).tools).toHaveLength(1)
+  })
 
   it('gives no tools and no notice when there is no MCP server at the address', async () => {
     for (const status of [404, 405]) {
