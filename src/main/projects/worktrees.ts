@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../../shared/core/projects'
 import type { Worktree } from '../../shared/core/sessions'
@@ -7,6 +7,7 @@ import {
   branchExists,
   deleteBranch,
   fetchBase,
+  git,
   githubUser,
   removeWorktree,
   renameBranch,
@@ -34,12 +35,19 @@ async function branchPrefix(): Promise<string> {
   return clean ? `${clean}/` : ''
 }
 
-/** `${prefix}${slug}`, numbered when the name is taken. */
-async function freeBranch(root: string, slug: string): Promise<string> {
+/** The folders, and branches (by repository), of the worktrees being made: taken, though nothing exists yet. */
+const planned = new Set<string>()
+
+/** `${prefix}${slug}`, numbered when the name is taken; `reserve` keeps it in `planned` (removed by the caller). */
+async function freeBranch(root: string, slug: string, reserve = false): Promise<string> {
   const prefix = await branchPrefix()
   for (let n = 1; ; n++) {
     const name = `${prefix}${n === 1 ? slug : `${slug}-${n}`}`
-    if (!(await branchExists(root, name))) return name
+    const key = `${root}\n${name}`
+    // Asked again after the wait: another session may have taken it meanwhile.
+    if (planned.has(key) || (await branchExists(root, name)) || planned.has(key)) continue
+    if (reserve) planned.add(key)
+    return name
   }
 }
 
@@ -48,27 +56,108 @@ function freeFolder(parent: string): string {
   for (let n = 1; ; n++) {
     for (const place of shuffled) {
       const name = n === 1 ? place : `${place}-${n}`
-      if (!existsSync(join(parent, name))) return name
+      if (!planned.has(join(parent, name)) && !existsSync(join(parent, name))) return name
     }
   }
 }
 
-/** Creates the worktree a new session works in: its own folder and branch, off its environment's branch. */
+/** How long a new session waits for the remote; the fetch itself goes on behind (`fetchBase`). */
+export const REMOTE_WAIT_MS = 5_000
+/** A base fetched this recently is not fetched again. */
+const FRESH_MS = 60_000
+
+/** Each base's last fetch, by repository and base: running, or ended at `doneAt`. */
+const fetches = new Map<string, { done: Promise<boolean>; doneAt?: number }>()
+
+/**
+ * Brings a base branch up to date ahead of a new session (it creates nothing): the fetch running for it, or the one
+ * that ended less than a minute ago, else a new one. Resolves to whether the remote answered; a failure is tried again.
+ */
+export function prepareBase(root: string, base: string): Promise<boolean> {
+  const key = `${root}\n${base}`
+  const last = fetches.get(key)
+  if (last && (last.doneAt === undefined || Date.now() - last.doneAt < FRESH_MS)) return last.done
+  const fetch: { done: Promise<boolean>; doneAt?: number } = {
+    done: fetchBase(root, base).then((answered) => {
+      if (answered) fetch.doneAt = Date.now()
+      else if (fetches.get(key) === fetch) fetches.delete(key)
+      return answered
+    })
+  }
+  fetches.set(key, fetch)
+  return fetch.done
+}
+
+/** The worktree `createWorktree` is about to make. */
+export interface PlannedWorktree {
+  branch: string
+  base: string
+  cwd: string
+}
+
+/** What `createWorktree` made, and the commit it starts from. */
+export interface CreatedWorktree {
+  cwd: string
+  worktree: Worktree
+  start: { sha: string; subject: string }
+  /** False: the remote failed or did not answer in time, so this is the last commit fetched. */
+  remoteAnswered: boolean
+}
+
+/**
+ * Creates the worktree a new session works in: its own folder and branch, off its environment's branch. `onBranch` hears
+ * the branch and folder before the remote is waited for (`waitMs` at most), so before anything exists.
+ */
 export async function createWorktree(
   project: Project,
   title: string | undefined,
-  baseBranch: string | undefined
-): Promise<{ cwd: string; worktree: Worktree }> {
+  baseBranch: string | undefined,
+  { onBranch, waitMs = REMOTE_WAIT_MS }: { onBranch?: (planned: PlannedWorktree) => void; waitMs?: number } = {}
+): Promise<CreatedWorktree> {
   const base = await worktreeBase(project.path, baseBranch)
-  await fetchBase(project.path, base)
+  const fetched = prepareBase(project.path, base)
   const parent = join(workspacesDir(), project.name)
-  mkdirSync(parent, { recursive: true })
   const folder = freeFolder(parent)
-  const named = slugify(title ?? '')
-  const branch = await freeBranch(project.path, named || folder)
   const cwd = join(parent, folder)
-  await addWorktree(project.path, cwd, branch, base)
-  return { cwd, worktree: { branch, base, autoNamed: !named } }
+  planned.add(cwd)
+  const named = slugify(title ?? '')
+  let branch = ''
+  try {
+    branch = await freeBranch(project.path, named || folder, true)
+    onBranch?.({ branch, base, cwd })
+    let timer: NodeJS.Timeout | undefined
+    const remoteAnswered = await Promise.race([fetched, new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), waitMs)))])
+    clearTimeout(timer)
+    mkdirSync(parent, { recursive: true })
+    // Made outside Renshi during the wait: not ours to remove below.
+    if (await branchExists(project.path, branch)) throw new Error(`A branch named ${branch} already exists.`)
+    try {
+      await addWorktree(project.path, cwd, branch, base)
+      const [sha, ...subject] = (await git(cwd, ['log', '-1', '--format=%h %s'])).split(' ')
+      return { cwd, worktree: { branch, base, autoNamed: !named }, start: { sha, subject: subject.join(' ') }, remoteAnswered }
+    } catch (err) {
+      await undoWorktree(project.path, { cwd, branch, base })
+      throw err
+    }
+  } finally {
+    planned.delete(cwd)
+    planned.delete(`${project.path}\n${branch}`)
+  }
+}
+
+/**
+ * Removes a worktree whose session never came to be, and its branch whatever the settings say: nobody worked there. A
+ * branch holding commits its base does not have is somebody's, and stays.
+ */
+export async function undoWorktree(root: string, { cwd, branch, base }: PlannedWorktree): Promise<void> {
+  await removeWorktree(root, cwd)
+  // Git leaves the folder when it never became a worktree (an interrupted or failed creation).
+  rmSync(cwd, { recursive: true, force: true })
+  const untouched = await git(root, ['merge-base', '--is-ancestor', branch, base]).then(
+    () => true,
+    () => false
+  )
+  if (untouched) await deleteBranch(root, branch)
 }
 
 /** Gives a generated branch the session's title once there is one. Returns the new name, or null when unchanged. */

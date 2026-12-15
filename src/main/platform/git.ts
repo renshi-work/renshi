@@ -158,10 +158,16 @@ export async function worktreeBase(root: string, configured?: string): Promise<s
 /** False for a repository with no commit yet (`git init` only): no branch to make a worktree from. */
 export const hasCommits = (root: string) => verify(root, 'HEAD')
 
-/** Brings a remote base branch up to date. Offline or unauthenticated is fine: the last fetched commit is used. */
-export async function fetchBase(root: string, base: string): Promise<void> {
-  if (!base.startsWith('origin/')) return
-  await git(root, ['fetch', 'origin', base.slice('origin/'.length)], 20_000).catch(() => {})
+/**
+ * Brings a remote base branch up to date; whether the remote answered. Offline or unauthenticated is fine: the last
+ * fetched commit is used. A local base has nothing to fetch.
+ */
+export async function fetchBase(root: string, base: string): Promise<boolean> {
+  if (!base.startsWith('origin/')) return true
+  return git(root, ['fetch', 'origin', base.slice('origin/'.length)], 20_000).then(
+    () => true,
+    () => false
+  )
 }
 
 /** Local and origin branches, without the "origin/" prefix, sorted and deduplicated. */
