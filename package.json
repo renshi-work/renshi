@@ -95,7 +95,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electron/asar": "3.4.1",
+    "@electron/asar": "4.3.4",
     "@eslint/js": "^10.0.1",
     "@renshi/app-sdk": "workspace:*",
     "@renshi/design": "workspace:*",
@@ -137,11 +137,13 @@
     "onlyBuiltDependencies": [
       "node-pty"
     ],
-    "ignoredBuiltDependencies": [
-      "electron-winstaller"
-    ],
     "overrides": {
-      "cross-spawn@<7.1.1": "^7.1.1"
+      "cross-spawn@<7.1.1": "^7.1.1",
+      "tar@<8.0.2": "8.1.8",
+      "minimatch@>=7 <11.0.8": "11.0.13",
+      "@electron/asar@<4": "4.3.4",
+      "app-builder-lib>electron-builder-squirrel-windows": "-",
+      "@electron/rebuild>node-gyp": "13.2.0"
     }
   }
 }
