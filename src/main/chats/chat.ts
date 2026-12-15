@@ -322,6 +322,8 @@ export class Chat implements RunnerHost {
     this.host.emit.background({ sessionId: this.session.id, chatId: this.id, tasks: this.background })
   }
 
+  setMcpServers() {}
+
   async stopBackgroundTask(id: string) {
     if (!this.runner?.stopTask) throw new Error('This agent cannot stop its background work one by one.')
     await this.runner.stopTask(id)

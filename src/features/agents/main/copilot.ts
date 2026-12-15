@@ -21,7 +21,7 @@ import { agentPermission, connectionModel, sessionDefaults } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { writesAgentConfig, writesInside } from './agent-config'
 import { agentsHost } from './host'
-import type { Runner, RunnerConnectors, RunnerHost } from './runner'
+import type { ReportedServer, Runner, RunnerConnectors, RunnerHost } from './runner'
 import { providerPath } from './status'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
 import { errorMessage } from '../../../shared/core/errors'
@@ -55,6 +55,34 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
   // Their Ask tools wait for the user in the app.
   for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
   return config
+}
+
+type CopilotServer = Awaited<ReturnType<CopilotSession['rpc']['mcp']['list']>>['servers'][number]
+
+/** Where Copilot says a server comes from; one it names no source for was given by Renshi. */
+const SERVER_FROM: Record<string, ReportedServer['from']> = { user: 'user', workspace: 'project', plugin: 'plugin', managed: 'organization' }
+const SERVER_STATUS: Record<string, ReportedServer['status']> = {
+  connected: 'connected',
+  failed: 'failed',
+  'needs-auth': 'needs-sign-in',
+  pending: 'connecting',
+  disabled: 'off'
+}
+
+/** Copilot's `mcp.list()` in Renshi's shape (`stopped` and `not_configured` say nothing of the server); `tools`: the counts known. */
+export function copilotReported(servers: CopilotServer[], tools: ReadonlyMap<string, number>): ReportedServer[] {
+  return servers.map((s) => {
+    const status = SERVER_STATUS[s.status] ?? 'unknown'
+    const count = status === 'connected' ? tools.get(s.name) : undefined
+    return {
+      name: s.name,
+      status,
+      ...(count !== undefined && { tools: count }),
+      ...(s.error && { error: s.error }),
+      from: SERVER_FROM[s.source ?? ''] ?? 'agent',
+      ...(s.url && { url: s.url })
+    }
+  })
 }
 
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
@@ -201,6 +229,10 @@ export class CopilotRunner implements Runner {
   private unclaimed: string[] = []
   /** A turn Copilot started by itself (a background task's follow-up), until it goes idle. */
   private selfTurn = false
+  /** How many tools each connected MCP server of the user's has, asked once per connection. */
+  private toolCounts = new Map<string, number>()
+  private serversRead: Promise<void> | undefined
+  private serversChanged = false
 
   constructor(private host: RunnerHost) {}
 
@@ -283,6 +315,8 @@ export class CopilotRunner implements Runner {
     this.host.setProviderSessionId(session.sessionId)
     this.host.briefingDelivered()
     void this.listSkills(session)
+    this.host.setMcpServers('unknown')
+    void this.readMcpServers()
     return session
   }
 
@@ -348,6 +382,60 @@ export class CopilotRunner implements Runner {
     } catch {
       /* an older runtime: the disk scan (commands.ts) stays */
     }
+  }
+
+  /** Its MCP servers' state, told to the chat. Changes that come while it is read (one event per server) make one more read. */
+  private readMcpServers(): Promise<void> {
+    this.serversChanged = true
+    this.serversRead ??= (async () => {
+      while (this.serversChanged) {
+        this.serversChanged = false
+        await this.readMcpServersOnce()
+      }
+    })().finally(() => (this.serversRead = undefined))
+    return this.serversRead
+  }
+
+  private async readMcpServersOnce() {
+    const session = this.session
+    if (!session) return
+    try {
+      const { servers } = await session.rpc.mcp.list()
+      const connected = servers.filter((s) => s.status === 'connected')
+      for (const name of this.toolCounts.keys()) if (!connected.some((s) => s.name === name)) this.toolCounts.delete(name)
+      // Renshi counts its own servers' tools itself.
+      await Promise.all(
+        connected
+          .filter((s) => !this.toolCounts.has(s.name) && !this.servers.has(s.name))
+          .map(async (s) => {
+            const tools = await session.rpc.mcp.listTools({ serverName: s.name }).catch(() => undefined)
+            if (tools) this.toolCounts.set(s.name, tools.tools.length)
+          })
+      )
+      if (session === this.session) this.host.setMcpServers(copilotReported(servers, this.toolCounts))
+    } catch {
+      // An older runtime.
+      if (session === this.session) this.host.setMcpServers('unknown')
+    }
+  }
+
+  async checkMcpServers(reconnect: boolean) {
+    const session = this.session
+    if (!session) return
+    if (reconnect) {
+      const servers = await session.rpc.mcp.list().then((l) => l.servers, () => [])
+      // One that needs a sign-in is only read again: a restart does not read it (the sign-in itself connects it).
+      await Promise.all(servers.filter((s) => s.status === 'failed').map((s) => session.rpc.mcp.restartServer({ serverName: s.name }).catch(() => {})))
+    }
+    this.toolCounts.clear()
+    await this.readMcpServers()
+  }
+
+  async signInMcpServer(name: string) {
+    if (!this.session) throw new Error('Copilot is not running.')
+    const { authorizationUrl } = await this.session.rpc.mcp.oauth.login({ serverName: name, clientName: 'Renshi' })
+    if (!authorizationUrl) await this.readMcpServers()
+    return authorizationUrl ?? ''
   }
 
   private finishStreaming() {
@@ -475,6 +563,9 @@ export class CopilotRunner implements Runner {
         // The CLI's own words (an expired login, a policy that disables the CLI, a rate limit…).
         this.turnError = event.data.message
         break
+      case 'session.mcp_server_status_changed':
+        void this.readMcpServers()
+        break
       case 'session.skills_loaded':
         if (this.session) void this.listSkills(this.session)
         break
@@ -542,6 +633,7 @@ export class CopilotRunner implements Runner {
     } finally {
       turn.abort()
       if (!this.disposed) {
+        void this.readMcpServers()
         this.finishStreaming()
         this.host.turnEnded(this.turnError ?? error)
       }
@@ -555,7 +647,9 @@ export class CopilotRunner implements Runner {
     this.client = null
     this.subagents.clear()
     this.unclaimed = []
+    this.toolCounts.clear()
     this.host.setBackground([])
+    this.host.setMcpServers(null)
     if (client) await stopCopilotClient(client)
   }
 
@@ -570,6 +664,7 @@ export class CopilotRunner implements Runner {
     const { session, client } = this
     this.session = null
     this.client = null
+    this.host.setMcpServers(null)
     void (async () => {
       await session?.disconnect().catch(() => {})
       if (client) await stopCopilotClient(client)

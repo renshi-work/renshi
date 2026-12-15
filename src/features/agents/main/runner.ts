@@ -64,6 +64,30 @@ export interface RunnerConnectors {
 }
 
 /**
+ * One MCP server of a chat's agent, as the agent reports it. Main only: its address, error and `secrets` may hold keys,
+ * so it is never logged nor sent to the window (features/mcp-servers makes what the window gets).
+ */
+export interface ReportedServer {
+  name: string
+  /** `used`: the agent called it and it answered (an agent that reports no status); `off`: turned off in the agent's settings. */
+  status: 'connected' | 'failed' | 'needs-sign-in' | 'connecting' | 'off' | 'used' | 'unknown'
+  tools?: number
+  error?: string
+  /** Where it is set up; `agent`: it comes with the agent (or Renshi gave it). */
+  from: 'user' | 'project' | 'claude.ai' | 'plugin' | 'organization' | 'agent'
+  url?: string
+  command?: string
+  /** Its arguments and the values of its headers and variables: what an error must never repeat. */
+  secrets?: string[]
+}
+
+/** The values of a server's configuration that stay in main (`ReportedServer.secrets`). */
+export function configSecrets(config: { args?: unknown; env?: unknown; headers?: unknown } | undefined): string[] {
+  const values = (v: unknown): string[] => (v && typeof v === 'object' ? Object.values(v).filter((x): x is string => typeof x === 'string') : [])
+  return config ? [config.args, config.env, config.headers].flatMap(values) : []
+}
+
+/**
  * What a provider needs from the chat that owns it (core's `Chat` implements it). What every runner needs app-wide
  * (settings, secrets) is the feature's `AgentsHost` (./host.ts).
  */
@@ -142,6 +166,11 @@ export interface RunnerHost {
   askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null>
   /** What the agent has running in the background now (replaces the last list). */
   setBackground(tasks: BackgroundTask[]): void
+  /**
+   * The MCP servers the agent has, each time it says something new of them. null: no process runs; 'unknown': one does
+   * and cannot say (yet, or ever: DeepSeek, an older CLI).
+   */
+  setMcpServers(servers: ReportedServer[] | 'unknown' | null): void
   /** The agent started a turn by itself (it reacts to background work that ended): the chat works again without a user message. */
   turnStarted(): void
 }
@@ -160,6 +189,10 @@ export interface Runner {
    * keeps its background work; false: the next message starts a new process with them.
    */
   update?(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean>
+  /** Reads its MCP servers' state again; `reconnect`: first connects again those that are not connected, never a working one. */
+  checkMcpServers?(reconnect: boolean): Promise<void>
+  /** Starts the sign-in to one of its MCP servers: the address to open in the browser ('' when it was signed in already). */
+  signInMcpServer?(name: string): Promise<string>
 }
 
 export function truncate(text: string, max = 6000): string {

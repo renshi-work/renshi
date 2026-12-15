@@ -9,10 +9,11 @@ import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
 import { activeConnection, CODEX_TOOL_NAMES, connectionModel, sessionDefaults } from '../shared'
+import { codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
 import { codexContextUsage } from './codex-usage'
 import { CODEX_KEY_VAR, codexConnection } from './connections'
 import { agentsHost } from './host'
-import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
+import { contentToText, truncate, type ReportedServer, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
 import { providerPath } from './status'
 import { mcpRowName } from './tool-rows'
 import { briefedMessage } from './briefing'
@@ -200,6 +201,11 @@ export class CodexRunner implements Runner {
   private disposed = false
   /** Codex numbers a turn's items from item_0 again in each `codex exec` run: the transcript ids get a per-turn prefix. */
   private turnId = ''
+  /** The CLI this chat runs, to ask it about its MCP servers. */
+  private cli: CodexCli | null = null
+  /** The user's MCP servers as Codex last listed them, and how each one's last call went. */
+  private listed: ReportedServer[] | undefined
+  private called = new Map<string, Pick<ReportedServer, 'status' | 'error'>>()
 
   constructor(private host: RunnerHost) {}
 
@@ -220,11 +226,13 @@ export class CodexRunner implements Runner {
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
     const sandbox = codexSandbox(chat.permissionMode, this.host.skillsPluginDir(), agentsHost().keysFolder)
+    const env = withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs)
+    this.cli = { executable, env, cwd: session.cwd }
     const codex = new Codex({
       codexPathOverride: executable,
       apiKey: connection.apiKey,
       baseUrl: connection.baseUrl,
-      env: withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs),
+      env,
       // Added on top of the MCP servers in the user's ~/.codex/config.toml, which stay available.
       config: { ...codexConfig(connection, mcpServers), ...sandbox.config },
       configOverrides: sandbox.configOverrides
@@ -268,6 +276,11 @@ export class CodexRunner implements Runner {
         })
         break
       case 'mcp_tool_call':
+        // Only an error of the server itself: a tool that answers with one means the server works.
+        if (done) {
+          this.called.set(item.server, item.error ? { status: 'failed', error: item.error.message } : { status: 'used' })
+          this.reportMcpServers()
+        }
         this.tool(item.id, { name: mcpRowName(item.server, item.tool), input: item.arguments }, {
           status: item.status === 'in_progress' ? 'running' : item.status === 'failed' ? 'error' : 'done',
           output: item.error ? item.error.message : item.result ? truncate(contentToText(item.result.content)) : undefined
@@ -297,8 +310,37 @@ export class CodexRunner implements Runner {
     else this.host.toolEnded(id, { status: state.status, output: state.output, call })
   }
 
+  /** The list with the last calls on it: Codex reports no connection, so a call is all that tells one. */
+  private reportMcpServers() {
+    this.host.setMcpServers(
+      this.listed?.map((s) => {
+        const call = this.called.get(s.name)
+        if (!call || s.status === 'off' || (s.status === 'needs-sign-in' && call.status === 'failed')) return s
+        return { ...s, ...call }
+      }) ?? 'unknown'
+    )
+  }
+
+  async checkMcpServers() {
+    if (!this.cli) return
+    const listed = await codexMcpList(this.cli)
+    if (this.disposed) return
+    this.listed = listed
+    this.reportMcpServers()
+  }
+
+  async signInMcpServer(name: string) {
+    if (!this.cli) throw new Error('Codex is not running.')
+    return codexSignInUrl(this.cli, name, () => {
+      this.called.delete(name)
+      void this.checkMcpServers()
+    })
+  }
+
   async send(text: string, images: string[] = []) {
     const thread = await this.ensureThread()
+    if (!this.listed) this.reportMcpServers()
+    void this.checkMcpServers()
     // Codex has no system-prompt option, so the briefing rides on the first turn (and an update on a later one).
     const input = briefedMessage(this.host, text, !this.host.chat.providerSessionId)
     this.abort = new AbortController()

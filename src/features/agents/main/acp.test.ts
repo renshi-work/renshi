@@ -61,6 +61,7 @@ interface Stub extends RunnerHost {
   notices: Array<{ level: string; text: string }>
   ended: Array<string | undefined>
   delivered: number
+  servers: Array<Parameters<RunnerHost['setMcpServers']>[0]>
   stale: boolean
   permission: 'allow' | 'always' | 'deny' | 'hold'
   permissionsAsked: number
@@ -83,6 +84,8 @@ function host(chat: Partial<RunnerHost['chat']> = {}): Stub {
     notices: [],
     ended: [],
     delivered: 0,
+    servers: [],
+    setMcpServers: (servers) => void stub.servers.push(servers),
     stale: false,
     permission: 'allow',
     permissionsAsked: 0,
@@ -184,6 +187,15 @@ describe('AcpRunner', () => {
     expect(created.params.mcpServers).toEqual([{ type: 'http', name: 'qa', url: 'http://127.0.0.1:1/qa', headers: [] }])
     expect(texts(stub)[0]).toContain('model:m2|effort:low')
     expect(stub.notices.some((n) => n.text.includes('does not take the "medium" reasoning effort'))).toBe(true)
+  })
+
+  it("cannot tell the agent's MCP servers while its process runs, and has none after", async () => {
+    const stub = host()
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'echo one')
+    expect(stub.servers).toEqual(['unknown'])
+    runner.dispose()
+    expect(stub.servers.at(-1)).toBeNull()
   })
 
   // The launch files (DeepSeek's patch holds the tool server's URLs with the chat's token) last only until the agent

@@ -20,6 +20,7 @@ import { CLAUDE_IMAGE_MAX_SIDE } from '../../uploads/shared'
 import { imageForAgent } from '../../uploads/main'
 import { connectionModel, sessionDefaults } from '../shared'
 import { commandNamesConfig, writesAgentConfig, writesInside } from './agent-config'
+import { CLAUDE_POLL_MS, CLAUDE_SETTLE_MS, claudeReported, claudeSignInUrl } from './claude-mcp'
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
@@ -339,6 +340,7 @@ export class ClaudeRunner implements Runner {
     this.tasks.clear()
     this.host.setBackground([])
     this.q = query({ prompt: this.input, options })
+    this.host.setMcpServers('unknown')
     void this.pump(this.q)
   }
 
@@ -359,6 +361,7 @@ export class ClaudeRunner implements Runner {
       this.keyFile?.dispose()
       this.keyFile = undefined
       if (!this.disposed) {
+        this.host.setMcpServers(null)
         this.finishStreaming()
         // The CLI process ended: the next message starts a new one and resumes.
         this.host.turnEnded(error ?? undefined)
@@ -398,6 +401,7 @@ export class ClaudeRunner implements Runner {
           )
           // Which connectors the user's Claude Code has of its own (a claude.ai Linear…), once they settled.
           this.noteOwnServers()
+          void this.readMcpServers()
           if (failed.length) {
             this.host.notice(
               'error',
@@ -522,6 +526,7 @@ export class ClaudeRunner implements Runner {
         this.finishStreaming()
         this.readContextWindow(message.modelUsage)
         this.reportUsage(message.modelUsage, message.total_cost_usd)
+        void this.readMcpServers()
         if (message.subtype === 'success') {
           this.host.turnEnded(message.is_error ? message.result || 'The turn ended with an error.' : undefined)
         } else {
@@ -597,6 +602,42 @@ export class ClaudeRunner implements Runner {
         .then((statuses) => agentsHost().noteClaudeServers(statuses, new Set(this.servers)))
         .catch(() => {})
     }, 8_000)
+  }
+
+  /**
+   * Its MCP servers' state, told to the chat; asked again while one is still connecting, for a while. `note`: once they
+   * settled, also told to the apps (`noteClaudeServers`), whose choice of a connector depends on it.
+   */
+  private async readMcpServers(note = false) {
+    const q = this.q
+    const until = Date.now() + CLAUDE_SETTLE_MS
+    while (q && this.q === q && !this.disposed) {
+      const statuses = await q.mcpServerStatus().catch(() => undefined)
+      if (this.q !== q || this.disposed) return
+      if (!statuses) return this.host.setMcpServers('unknown')
+      const pending = statuses.some((s) => s.status === 'pending')
+      const wait = pending && Date.now() < until
+      this.host.setMcpServers(claudeReported(statuses, wait))
+      if (!pending && note) agentsHost().noteClaudeServers(statuses, new Set(this.servers))
+      if (!wait) return
+      await new Promise((resolve) => setTimeout(resolve, CLAUDE_POLL_MS))
+    }
+  }
+
+  async checkMcpServers(reconnect: boolean) {
+    const q = this.q
+    if (!q) return
+    if (reconnect) {
+      const before = await q.mcpServerStatus().catch(() => [])
+      // A refusal says nothing more than the status read after it.
+      await Promise.all(before.filter((s) => s.status === 'failed' || s.status === 'needs-auth').map((s) => q.reconnectMcpServer(s.name).catch(() => {})))
+    }
+    await this.readMcpServers(true)
+  }
+
+  async signInMcpServer(name: string) {
+    if (!this.q) throw new Error('Claude Code is not running.')
+    return claudeSignInUrl(this.q, name)
   }
 
   /**

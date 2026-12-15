@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 vi.mock('@microsoft/copilot-sdk', () => ({ CopilotClient: class {}, RuntimeConnection: {} }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { approvedWithoutAsking, copilotBackground, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { approvedWithoutAsking, copilotBackground, copilotReported, CopilotRunner, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { fakeRunnerHost } = await import('./test-host')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -197,5 +198,69 @@ describe('copilotBackground', () => {
 
   it('falls back to now without a start time', () => {
     expect(copilotBackground([agent('a', 'running', { startedAt: '' })], 42)[0].startedAt).toBe(42)
+  })
+})
+
+describe("a Copilot chat's MCP servers", () => {
+  it('say where they come from and how they are', () => {
+    const list = (status: string, source?: string) => copilotReported([{ name: 'x', status, source } as never], new Map([['x', 4]]))[0]
+    expect(list('connected', 'user')).toEqual({ name: 'x', status: 'connected', tools: 4, from: 'user' })
+    expect(list('failed', 'workspace')).toEqual({ name: 'x', status: 'failed', from: 'project' })
+    expect(list('needs-auth', 'managed')).toMatchObject({ status: 'needs-sign-in', from: 'organization' })
+    expect(list('pending', 'plugin')).toMatchObject({ status: 'connecting', from: 'plugin' })
+    expect(list('disabled', 'builtin')).toMatchObject({ status: 'off', from: 'agent' })
+    expect(list('stopped', 'account')).toMatchObject({ status: 'unknown', from: 'agent' })
+    expect(list('not_configured')).toMatchObject({ status: 'unknown', from: 'agent' })
+  })
+
+  /** A runner on a fake session. */
+  function running(servers: object[], login: object = {}) {
+    const fake = fakeRunnerHost('copilot')
+    const mcp = {
+      list: vi.fn(async () => ({ servers })),
+      listTools: vi.fn(async () => ({ tools: [{}, {}, {}] })),
+      restartServer: vi.fn(async () => {
+        throw new Error('no')
+      }),
+      oauth: { login: vi.fn(async () => login) }
+    }
+    const runner = new CopilotRunner(fake.host)
+    Object.assign(runner, { session: { rpc: { mcp }, disconnect: async () => {} }, servers: new Set(['qa']) })
+    return { runner, mcp, reports: () => fake.calls.filter(([name]) => name === 'setMcpServers').map(([, list]) => list) }
+  }
+
+  it('are counted once per connection, Renshi’s own left to Renshi', async () => {
+    const { runner, mcp, reports } = running([{ name: 'qa', status: 'connected' }, { name: 'gh', status: 'connected', source: 'user' }])
+    const changed = () => (runner as unknown as { handle(e: object): void }).handle({ type: 'session.mcp_server_status_changed', data: {} })
+    changed()
+    changed()
+    await vi.waitFor(() => expect(reports()).toHaveLength(2))
+    expect(reports()[1]).toEqual([{ name: 'qa', status: 'connected', from: 'agent' }, { name: 'gh', status: 'connected', tools: 3, from: 'user' }])
+    expect(mcp.listTools).toHaveBeenCalledOnce()
+  })
+
+  it('a check restarts the failed ones only', async () => {
+    const { runner, mcp, reports } = running([{ name: 'a', status: 'failed' }, { name: 'b', status: 'needs-auth' }, { name: 'c', status: 'connected' }])
+    await runner.checkMcpServers(true)
+    expect(mcp.restartServer.mock.calls).toEqual([[{ serverName: 'a' }]])
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('a sign-in gives its address, or reads the list again when it was done already', async () => {
+    const asked = running([], { authorizationUrl: 'https://sign.in' })
+    expect(await asked.runner.signInMcpServer('b')).toBe('https://sign.in')
+    expect(asked.mcp.oauth.login).toHaveBeenCalledWith({ serverName: 'b', clientName: 'Renshi' })
+    const done = running([])
+    expect(await done.runner.signInMcpServer('b')).toBe('')
+    expect(done.reports()).toEqual([[]])
+  })
+
+  it('are unknown on a runtime without the call, and gone with the process', async () => {
+    const { runner, mcp, reports } = running([])
+    mcp.list.mockRejectedValue(new Error('Method not found'))
+    await runner.checkMcpServers(false)
+    expect(reports()).toEqual(['unknown'])
+    runner.dispose()
+    expect(reports().at(-1)).toBeNull()
   })
 })

@@ -122,6 +122,8 @@ export class AcpRunner implements Runner {
       }
       this.launch = launch
       this.init = await this.spawn(launch)
+      // ACP has no word for the MCP servers' state.
+      this.host.setMcpServers('unknown')
       // It has read its launch files (DeepSeek's patch, with the chat's token in its URLs): they go now.
       launch.dispose()
     } finally {
@@ -280,6 +282,7 @@ export class AcpRunner implements Runner {
     this.options = []
     this.allowed.clear()
     this.turn.abort()
+    this.host.setMcpServers(null)
     conn?.close()
     if (child) killTree(child)
     launch?.dispose()
@@ -499,6 +502,7 @@ export class AcpRunner implements Runner {
   dispose() {
     this.disposed = true
     this.turn.abort()
+    this.host.setMcpServers(null)
     const { conn, child, launch, sessionId, init } = this
     this.conn = null
     this.child = null

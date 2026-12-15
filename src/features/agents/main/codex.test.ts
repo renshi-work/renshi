@@ -99,3 +99,30 @@ describe('a failed Codex turn', () => {
     expect(fake.calls.find(([name]) => name === 'turnEnded')).toEqual(['turnEnded', refused])
   })
 })
+
+describe("a Codex chat's MCP servers", () => {
+  it('read as used or failed after the last call, an error of the tool itself counting as used', () => {
+    const fake = fakeRunnerHost('codex')
+    const runner = new CodexRunner(fake.host) as unknown as { listed: unknown; handleItem(item: unknown, done: boolean): void }
+    const last = () => fake.calls.findLast(([name]) => name === 'setMcpServers')?.[1]
+    const call = (extra: object, done = true) => runner.handleItem({ id: 'i', type: 'mcp_tool_call', server: 'pg', tool: 'query', arguments: {}, ...extra }, done)
+    // The list could not be read: what one call says is not the whole list.
+    call({ status: 'completed' })
+    expect(last()).toBe('unknown')
+    const pg = { name: 'pg', status: 'unknown', from: 'user' }
+    runner.listed = [pg, { name: 'other', status: 'unknown', from: 'user' }]
+    call({ status: 'in_progress' }, false)
+    expect(last()).toBe('unknown')
+    call({ status: 'failed', error: { message: 'connection refused' } })
+    expect(last()).toEqual([{ ...pg, status: 'failed', error: 'connection refused' }, { name: 'other', status: 'unknown', from: 'user' }])
+    call({ status: 'failed', result: { content: [], isError: true } })
+    expect(last()).toMatchObject([{ status: 'used' }, { status: 'unknown' }])
+    // Turned off since, or still not signed in: the list says more than an old call.
+    runner.listed = [{ ...pg, status: 'off' }]
+    call({ status: 'completed' })
+    expect(last()).toMatchObject([{ status: 'off' }])
+    runner.listed = [{ ...pg, status: 'needs-sign-in' }]
+    call({ status: 'failed', error: { message: '401' } })
+    expect(last()).toEqual([{ ...pg, status: 'needs-sign-in' }])
+  })
+})
