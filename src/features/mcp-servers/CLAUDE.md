@@ -19,7 +19,7 @@ where it is set up or fixed. Nothing is configured in the list.
 - What a call throws reaches the window as a fixed message, unless it is a `PlainError` (`main/handlers.ts`); the log
   gets its class and place (`logUnexpected`), never its words.
 - The vendors' own browsers, which Renshi turns off (`src/features/agents/main/CLAUDE.md`), are not listed: `codex mcp list` runs
-  with the same plugins off, `copilotReported` drops them.
+  with the same plugins off, `copilotReported` drops them, but keeps a server of the user's own that had to go with them.
 - The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.
 
 ## Pieces
@@ -31,7 +31,7 @@ where it is set up or fixed. Nothing is configured in the list.
   servers' part of the files.
 - `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
 - `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet), `McpServerList`, `McpServerCard`,
-  and `view.ts`, the pure part: order, words, what a row's click does, the card's place. Opening the list only reads;
+  and `view.ts`, the pure part: order, words, what a row's click does, the card's place. Opening the list only reads, and never starts an agent again;
   "Check again", and the window getting the focus while the list is open, reconnect what the agent says is not connected.
 - `seen.ts`: the problems seen, shared by every chat. `noteServers` runs when a chat's list changes or opens, never when
   the store does: the same server can work in one chat and not in another, and they would undo each other for ever.
@@ -40,11 +40,13 @@ where it is set up or fixed. Nothing is configured in the list.
 ## Starting the agent again
 
 `needsRestart` at the next message: a check found that the agent is to use another connector (the user signed in to their
-own Linear: the app's reads "Not used" at once), claude.ai was opened from the list, or the files' servers changed since the start (Claude Code and Copilot read them once). Only a
-check in this chat compares connectors: what Claude Code reports is kept in one file for the whole computer.
+own Linear: the app's reads "Not used" at once), claude.ai was opened from the list, or the files' servers changed
+since the start (Claude Code and Copilot read them once). Only a check that reconnects compares connectors, in its chat:
+what Claude Code reports is kept in one file for the whole computer.
 
-None of them ends the chat's background work (a dev server): `needsRestart` waits for it, and so does a briefing that
-changed only in the connectors it names (`Chat.needsNewProcess`).
+None of these ends the chat's background work (a dev server): `needsRestart` waits for it, and so does a briefing that
+changed only in the connectors a check chose (`beforeCheck`, `Chat.checkWaits`). Nothing else
+waits: an app installed, changed or removed starts the agent again at the next message.
 
 ## Signing in
 
