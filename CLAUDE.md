@@ -33,14 +33,14 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 - `pnpm typecheck` – TypeScript (main + renderer)
 - `pnpm typecheck:apps` – the included apps against `@renshi/app-sdk`'s declarations (part of `check`)
 - `pnpm lint` / `pnpm lint:fix` – ESLint incl. Tailwind/design-token rules and the style (single quotes, no semicolons; no formatter)
-- `pnpm test` – Vitest, the `*.test.ts` files (see Feature modules)
-- `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
-- `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, workspace tabs, a browser, terminal, Settings pages, palette), prints errors
-  (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
+- `pnpm test` – Vitest, the `*.test.ts` files (Feature modules)
+- `pnpm check` – typecheck (app and included apps) + lint + test (before finishing any change)
+- `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, tabs, a browser, terminal, Settings, palette), prints errors
+  (more calls: paths under `window.api`, JSON arguments: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
 - `pnpm try <check>` – after `pnpm build`: a few lines that drive the built app (`scripts/CLAUDE.md`)
 - `pnpm dist` – build the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`,
   `dist:linux`; unsigned unless signing credentials are present)
-- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`
+- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): in `pnpm dev`, macOS names the menu bar and Dock after it
 
 ## Platforms
 
@@ -88,8 +88,9 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
 - `skills` – the skill library, built-in skills, the skill tools.
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
-- `notifications` – what installed apps report; `updates` – the app's own updates.
+- `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
+- `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
 - `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
   `FilePreview`) and the path containment every kept file goes through (`keptFile`).

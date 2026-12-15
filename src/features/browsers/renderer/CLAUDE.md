@@ -51,7 +51,9 @@ registers the shown browser as the `workspace` find host (features/find).
   top bar (44 px, dragged by its empty space, no tooltips); Esc leaves when `escapeLeavesFullScreen` agrees (in the page
   the page keeps Esc). `banner` is a row right under the toolbar.
 - Find in page has its own row between toolbar and page (nothing floats over the native view); the field takes the
-  caret only once no menu or dialog is open. The pick row takes its place.
+  caret only once no menu or dialog is open. The pick row takes its place. After Stop, captures' `RecordingSavedRow`
+  sits above the error row while the recording waits in a message box (`recording-notice.ts`: kept per browser for the
+  launch, so it is back when the browser shows again; `noticeChat`).
 - The address bar shows the page's identity at rest and the full URL on focus. Its suggestions (`browser-suggestions.ts`,
   tested): what Enter does, then bookmarks, the project's environments (the session's first), then history pages
   (this project's first; typed ones count more, the agent's less). Pages are read once at focus and filtered per key;

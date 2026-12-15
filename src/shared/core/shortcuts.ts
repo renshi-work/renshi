@@ -80,7 +80,9 @@ export const SHORTCUTS = {
   searchSessions: { label: 'Search sessions', keys: keys('mod+shift+f', 'mod+shift+j'), command: { type: 'search-sessions' } },
   previousSession: { label: 'Previous session', keys: keys('mod+alt+up', 'alt+up'), command: { type: 'previous-session' } },
   nextSession: { label: 'Next session', keys: keys('mod+alt+down', 'alt+down'), command: { type: 'next-session' } },
-  stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } }
+  stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } },
+  // Send feedback (features/feedback), only in a build with Sentry (the Help menu holds it). F1 is Help off macOS.
+  reportBug: { label: 'Report a bug', keys: keys('mod+alt+r', 'f1'), command: { type: 'send-feedback', entry: 'menu-bug' } }
 } satisfies Record<string, { label: string; keys: string; command: AppCommand }>
 
 /**

@@ -2,3 +2,4 @@
 export { UpdateToast } from './UpdateToast'
 export { UpdateButton } from './UpdateButton'
 export { updatesSettingRow } from './settings-row'
+export { useUpdateState } from './use-update-state'

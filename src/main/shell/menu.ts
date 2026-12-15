@@ -36,7 +36,8 @@ function accelerator(keys: string): string {
 export function installMenu(
   send: (command: AppCommand) => void,
   zoom: (direction: ZoomDirection) => void,
-  history: (action: 'undo' | 'redo') => void
+  history: (action: 'undo' | 'redo') => void,
+  options: { feedback: boolean } = { feedback: false }
 ) {
   const item = (
     shortcut: { label: string; keys: string; command: AppCommand },
@@ -217,7 +218,21 @@ export function installMenu(
     },
     // Elsewhere the window menu is Minimize and Close, and its Close would take Ctrl+W from
     // the browser tab; the title bar's own buttons do both.
-    ...(isMac ? [{ role: 'windowMenu' as const }] : [])
+    ...(isMac ? [{ role: 'windowMenu' as const }] : []),
+    // Send feedback (features/feedback). The bar is hidden off macOS: the sidebar's Feedback button and the palette
+    // reach the same dialog there.
+    ...(options.feedback
+      ? [
+          {
+            label: 'Help',
+            role: 'help' as const,
+            submenu: [
+              item(SHORTCUTS.reportBug, 'Report a Bug…'),
+              { label: 'Send Feedback…', click: () => send({ type: 'send-feedback', entry: 'menu-feedback' }) }
+            ]
+          }
+        ]
+      : [])
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

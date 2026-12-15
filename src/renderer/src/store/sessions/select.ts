@@ -135,3 +135,22 @@ export function permissionsKey(s: SessionsState): string {
     .map(([id, chat]) => `${id}:${chat!.permissions.map((p) => p.id).join(',')}`)
     .join('|')
 }
+
+/**
+ * Every loaded chat's attached ids in the session on screen, as one key (a line per chat: its id, a tab, the ids in
+ * order): a string, so a hook re-renders only when an attachment comes or goes. Empty with no session open.
+ */
+export function attachedKey(s: SessionsState): string {
+  return Object.entries(s.open?.chats ?? {})
+    .map(([id, c]) => `${id}\t${c.attached.join(' ')}`)
+    .join('\n')
+}
+
+/** The chats and their attached ids, from `attachedKey`. */
+export const parseAttachedKey = (key: string): { id: ChatId; attached: string[] }[] =>
+  key
+    ? key.split('\n').map((line) => {
+        const [id, ids] = line.split('\t')
+        return { id: id as ChatId, attached: ids ? ids.split(' ') : [] }
+      })
+    : []

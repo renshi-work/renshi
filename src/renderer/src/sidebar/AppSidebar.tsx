@@ -83,6 +83,7 @@ export function AppSidebar({
   onOpen,
   onNew,
   onSettings,
+  onFeedback,
   onAction,
   onAddProject,
   onProjectAction
@@ -111,6 +112,8 @@ export function AppSidebar({
   /** `project` is a Project.path. */
   onNew: (project?: string) => void
   onSettings: (page?: SettingsPageId) => void
+  /** Send feedback; absent in a build that cannot send it. */
+  onFeedback?: () => void
   onAction: (action: SessionAction, session: SessionMeta) => void
   onAddProject: (kind: AddProjectKind) => void
   onProjectAction: (action: ProjectAction, path: string) => void
@@ -386,7 +389,7 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="p-0 pt-1">
-        <SidebarFooterBar providers={providers} onSettings={onSettings} />
+        <SidebarFooterBar providers={providers} onSettings={onSettings} onFeedback={onFeedback} />
       </SidebarFooter>
     </Sidebar>
   )

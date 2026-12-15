@@ -26,7 +26,7 @@ vi.mock('electron', () => ({
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
 const { track } = vi.hoisted(() => ({ track: vi.fn() }))
-vi.mock('../telemetry', () => ({ track }))
+vi.mock('../telemetry', () => ({ track, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
@@ -158,6 +158,12 @@ describe('opening chats', () => {
     const chat = session.createChat({})
     expect(chat.meta.slot).toBe(3)
     expect(meta.activeChat).toBe(chat.id)
+  })
+
+  it('starts in Auto by default: Claude Code runs it, Codex runs it as Auto-accept edits', () => {
+    const { session } = open({ chats: 1 })
+    expect(session.createChat({ provider: 'claude' }).meta.permissionMode).toBe('auto')
+    expect(session.createChat({ provider: 'codex' }).meta.permissionMode).toBe('acceptEdits')
   })
 })
 

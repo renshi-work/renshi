@@ -7,6 +7,7 @@ import { FileTypeIcon } from '@/components/FileTypeIcon'
 import { useArtifactImage } from '@/hooks/use-artifact-image'
 import { attachableProblems, attachableThumbnail, attachableTitle, attachableWithheld, rendererKind, withholds } from '@/attachables'
 import { cn } from '@/lib/utils'
+import { useArrived } from './arrivals'
 
 /** What a pill stands for: an artifact of the session. */
 export type PillTarget = { artifact: Attachable }
@@ -77,6 +78,8 @@ export function AttachmentPill({
   const errors = artifact && !withholds(artifact) ? attachableProblems(artifact) : 0
   const title = artifact ? attachableTitle(artifact) : fallbackTitle || 'Attachment'
   const gone = !pending && !target
+  // Just landed in the message box (a recording at Stop): ringed for a moment, as when selected.
+  const arrived = useArrived(artifact?.id) && !!onRemove
   const [detailsOpen, setDetailsOpen] = useState(false)
   // While its comment is edited the card stays shut, and does not come back when the editing ends.
   if (noDetails && detailsOpen) setDetailsOpen(false)
@@ -103,7 +106,8 @@ export function AttachmentPill({
       aria-label={problem ? `${title}, ${problem}` : title}
       className={cn(
         'group/pill inline-flex h-5 max-w-48 min-w-0 cursor-pointer items-center gap-1 rounded-md border bg-muted/50 pr-1 pl-0.5 align-middle text-xs leading-none text-foreground outline-none select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50',
-        selected && 'border-ring/70 bg-muted ring-2 ring-ring/30',
+        'transition-[box-shadow,border-color,background-color] duration-300 motion-reduce:transition-none',
+        (selected || arrived) && 'border-ring/70 bg-muted ring-2 ring-ring/30',
         problem && 'border-destructive/40 bg-destructive/10 text-destructive',
         gone && 'text-muted-foreground'
       )}

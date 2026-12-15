@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ScreenshotMark } from '../shared'
-import { arrowGeometry, clampBox, draftArea, draftMarks, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, PIN_RADIUS, PIN_RING, resized, spanBox, type MarkDrag } from './screenshot'
+import { arrowGeometry, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, PIN_RADIUS, PIN_RING, resized, spanBox, type MarkDrag } from './screenshot'
 
 const box = (id: string, x: number, y: number, w: number, h: number): ScreenshotMark => ({ id, kind: 'box', color: 'red', x, y, w, h })
 
@@ -144,5 +144,18 @@ describe('the marks while dragging', () => {
     const crop = { x: 1, y: 2, w: 3, h: 4 }
     expect(draftArea(null, crop, 100, 100)).toBe(crop)
     expect(draftArea({ kind: 'move', id: 'a', ...at(0, 0, 5, 5) }, crop, 100, 100)).toBe(crop)
+  })
+})
+
+describe('blurRadius', () => {
+  const blur = (w: number, h: number) => ({ id: 'b', kind: 'blur' as const, color: 'red' as const, x: 0, y: 0, w, h })
+
+  it('blurs a small area by the base radius, in picture pixels', () => {
+    expect(blurRadius(blur(200, 20), 2)).toBe(BLUR_RADIUS * 2)
+  })
+
+  it('blurs a tall area by a quarter of its short side, so big text is hidden too', () => {
+    expect(blurRadius(blur(400, 160), 1)).toBe(40)
+    expect(blurRadius(blur(120, 600), 1)).toBe(30)
   })
 })

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { ContextUsage } from '../../../../shared/core/agents'
 import { useStore } from '@/lib/store'
 import type { ChatData, ChatId, SessionData, SessionMeta } from './reduce'
-import { contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
+import { attachedKey, contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
 import { sessionStore } from './store'
 
 const NONE: never[] = []
@@ -98,6 +98,10 @@ export const useAgentArtifacts = (): NonNullable<SessionData['agentArtifacts']> 
 
 /** The user's comments on the agent's artifacts in the session on screen. */
 export const useArtifactComments = (): NonNullable<SessionData['comments']> => useStore(sessionStore, (s) => s.open?.comments ?? NONE)
+
+/** Every loaded chat's attached ids in the session on screen, as one key (`attachedKey`; `parseAttachedKey` reads it). */
+export { parseAttachedKey } from './select'
+export const useAttachedKey = (): string => useStore(sessionStore, attachedKey)
 
 /** The ids attached to a chat's next message in the session on screen (a streamed item keeps the same array). */
 export const useChatAttached = (id: ChatId): string[] => useStore(sessionStore, (s) => s.open?.chats[id]?.attached ?? NONE)
