@@ -323,3 +323,68 @@ describe('set_view_order', () => {
     expect(h.approve).not.toHaveBeenCalled()
   })
 })
+
+describe('set_browser_identity', () => {
+  const withIdentity = (given: boolean, description?: string) => {
+    store.settings.browserIdentities = [{ id: 'admin', name: 'Admin', createdAt: 0, ...(description && { description }) }]
+    if (given) store.settings.projects[PROJECT] = { browserIdentities: [{ identity: 'admin' }] }
+  }
+
+  it('asks before giving an identity, even in a full-access chat, scoped to the project', async () => {
+    withIdentity(false)
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('set_browser_identity', { name: 'admin' })
+    expect(isError).toBe(false)
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toEqual({ change: 'Give Admin to this project', scope: 'project' })
+    expect(store.settings.projects[PROJECT]?.browserIdentities).toEqual([{ identity: 'admin' }])
+    expect(text).toContain('renshi://settings/')
+    expect(text).toContain('identity%3Aadmin')
+  })
+
+  it('asks app-wide when it creates the identity or changes its description, with the text as detail', async () => {
+    const h = await harness({ permissionMode: 'bypass' })
+    await h.call('set_browser_identity', { name: 'Customer', description: ' A buyer ' })
+    expect(h.approve.mock.calls[0][1]).toEqual({ change: 'Create Customer and give it to this project', scope: 'app', detail: 'A buyer' })
+    const customer = store.settings.browserIdentities.find((i) => i.name === 'Customer')!
+    expect(customer.description).toBe('A buyer')
+    expect(store.settings.projects[PROJECT]?.browserIdentities).toEqual([{ identity: customer.id }])
+
+    await h.call('set_browser_identity', { name: 'customer', description: 'A returning buyer' })
+    expect(h.approve.mock.calls[1][1]).toEqual({ change: 'Describe Customer (every project)', scope: 'app', detail: 'A returning buyer' })
+    expect(store.settings.browserIdentities.find((i) => i.id === customer.id)?.description).toBe('A returning buyer')
+  })
+
+  it('asks nothing when nothing changes', async () => {
+    withIdentity(true, 'Shop admin')
+    const h = await harness({ permissionMode: 'ask' })
+    for (const args of [{ name: 'Admin' }, { name: 'Admin', description: 'Shop admin' }]) {
+      const { text, isError } = await h.call('set_browser_identity', args)
+      expect(isError).toBe(false)
+      expect(text).toContain('Nothing changed')
+    }
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing when the user declines', async () => {
+    withIdentity(false)
+    const before = structuredClone(store.settings)
+    const h = await harness({ answer: false })
+    const { text, isError } = await h.call('set_browser_identity', { name: 'Admin', description: 'Shop admin' })
+    expect(isError).toBe(true)
+    expect(text).toContain('declined')
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: 'Give Admin to this project and describe it (every project)', scope: 'app' })
+    expect(store.settings).toEqual(before)
+  })
+})
+
+describe('set_bookmark', () => {
+  it('refuses an identity the project does not have', async () => {
+    store.settings.browserIdentities = [{ id: 'admin', name: 'Admin', createdAt: 0 }]
+    const h = await harness()
+    const { text, isError } = await h.call('set_bookmark', { browser: 'Admin', name: 'Orders', url: 'https://shop.test/orders' })
+    expect(isError).toBe(true)
+    expect(text).toContain('neither "private" nor a browser identity of this project')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})

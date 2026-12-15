@@ -286,31 +286,35 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
 
   tool(
     'set_browser_identity',
-    'Make this project use a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer") and say what it is here. An identity of that name already on this computer is used as it is; otherwise it is created (an app-wide change). The user signs in to it themselves, in a browser opened on it. You cannot change whether agents may use it: tell the user, with the link, if it matters. The user approves the change first.',
+    'Give this project a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer"), or say what one is. An identity of that name already on this computer is given as it is; otherwise it is created. Once given, agents in this project open it without asking. Its description is one text, read in every project that has it. The user signs in to it themselves, in a browser opened on it. The user approves every change first, even in a full-access chat.',
     {
       name: z.string().describe('The identity\'s name, e.g. "Admin"'),
-      description: z.string().optional().describe('What it is in this project, e.g. "Ops admin with every permission". Omit to keep the current one.')
+      description: z.string().optional().describe('What it is, in every project that has it, e.g. "Ops admin with every permission". Omit to keep the current one.')
     },
     async ({ name, description }) => {
       const clean = name.replace(/\s+/g, ' ').trim()
-      const settings = getSettings()
-      const existing = settings.browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())
-      const used = !!existing && (settingsOf().browserIdentities ?? []).some((p) => p.identity === existing.id)
-      const what = description?.trim() ? ` as "${description.trim()}"` : ''
+      const existing = getSettings().browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())
+      const given = !!existing && (settingsOf().browserIdentities ?? []).some((p) => p.identity === existing.id)
+      const said = description?.trim() ?? ''
+      const describes = !!said && said !== (existing?.description ?? '')
+      const page = (id: string) => settingsLink({ kind: 'page', page: 'browser', row: `identity:${id}` })
+      if (existing && given && !describes) return text(`"${existing.name}" is already given to this project${said ? ', with that description' : ''}. Nothing changed. Settings: ${page(existing.id)}`)
+      const label = existing?.name ?? clean
       const change = !existing
-        ? `Create the browser identity "${clean}" (for every project) and use it in this project${what}`
-        : used
-          ? `Describe the browser identity "${existing.name}" in this project${what}`
-          : `Use the browser identity "${existing.name}" in this project${what}`
-      await write({
+        ? `Create ${label} and give it to this project`
+        : given
+          ? `Describe ${label} (every project)`
+          : `Give ${label} to this project${describes ? ' and describe it (every project)' : ''}`
+      const { settings } = await write({
         tool: 'set_browser_identity',
-        scope: existing ? 'project' : 'app',
+        scope: !existing || describes ? 'app' : 'project',
+        alwaysAsk: true,
         change,
-        action: { type: 'identity.create', name: clean, project, description }
+        ...(describes && { detail: said }),
+        action: existing && given ? { type: 'identity.describe', id: existing.id, description: said } : { type: 'identity.create', name: clean, project, ...(describes && { description: said }) }
       })
-      return text(
-        `${change}. New identities start with agents asking the user before using them (the user can change that). Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`
-      )
+      const id = existing?.id ?? settings.browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())?.id
+      return text(`${change}. Agents in this project open it without asking.${id ? ` Settings: ${page(id)}` : ''}`)
     }
   )
 

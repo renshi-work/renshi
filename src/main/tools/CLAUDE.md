@@ -50,8 +50,9 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
   `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass
-  chats: `Change.alwaysAsk`); `set_browser_identity` (creates the identity by name when none exists, as an app-wide
-  change; never its agent access), `set_browser_identity_pages`, `rename_browser_identity`; `set_bookmark`, `remove_bookmark`.
+  chats: `Change.alwaysAsk`); `set_browser_identity` (gives the identity to the project, creating it by name
+  when none exists, and sets its app-wide description; asked even in bypass chats, nothing asked when nothing changes),
+  `set_browser_identity_pages`, `rename_browser_identity`; `set_bookmark`, `remove_bookmark`.
 - Not settings, but for the same chats: `open_app_page`, `current_app_page` (`src/features/apps/main/CLAUDE.md`), a row
   of `TOOL_GROUPS` of their own, not in `SETTINGS_TOOLS`. They ask nothing.
 
