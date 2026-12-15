@@ -26,7 +26,7 @@ by project path) hold environments, shared variables, app repository, project in
 - Non-git projects are always the project folder and show no choice; so is a repository with no commit yet
   (`hasCommits`) until its first commit.
 - The project's default is `ProjectSettings.worktrees` (true = separate copy; user-only for the agent);
-  `CreateSessionOptions.worktree` overrides it per session (a blank session's picker, starting from the default).
+  `CreateSessionOptions.worktree` overrides it per session (the new session page's picker, starting from the default).
 - Each session keeps its own files under `.renshi/sessions/<id>/` and `.context/sessions/<id>/` of its folder
   (`SessionMeta.files: 'session'`, paths in `src/shared/core/session-files.ts`), so sessions sharing the project folder
   never see or overwrite each other's; older sessions keep the top of `.renshi` / `.context` (no migration). Deleting a
