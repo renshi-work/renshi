@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { labelReadable, opensIconOnlyTooltip } from './icon-only-tooltip'
+import { labelReadable, opensIconOnlyTooltip } from '@/lib/icon-only-tooltip'
 
 /**
  * Names a button that a narrow `@container` reduces to its icon, and only then. Read as the tooltip opens: its chevron

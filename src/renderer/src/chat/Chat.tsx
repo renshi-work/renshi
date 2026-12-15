@@ -859,9 +859,11 @@ function ChatView({
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
                   together at the right, in the same place before and after the first message. One row at any width: the
-                  model's name gives way, from `@lg` after the profile's (its group shrinks 999 times as fast). */}
+                  model's name gives way, from `@lg` after the profile's (its group shrinks so much faster that
+                  the other's share is under a fraction of a pixel, which would already draw an ellipsis). */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex shrink-0 items-center gap-0.5 @lg:min-w-16 @lg:shrink-999">
+                {/* Never under attach and the profile picker's icon and chevron; a started chat's label may go entirely. */}
+                <div className={cn('flex shrink-0 items-center gap-0.5 @lg:shrink-999999', chat.profileSnapshot ? '@lg:min-w-6' : '@lg:min-w-16')}>
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
