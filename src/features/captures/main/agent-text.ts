@@ -67,6 +67,7 @@ function drawnMarks(marks: ScreenshotMarks): string[] {
   return [
     marks.boxes && plural(marks.boxes, 'box', 'boxes'),
     marks.arrows && plural(marks.arrows, 'arrow'),
+    marks.pens && plural(marks.pens, 'freehand drawing'),
     marks.numbers && plural(marks.numbers, 'numbered marker'),
     marks.highlights && plural(marks.highlights, 'highlighted area'),
     marks.texts?.length && plural(marks.texts.length, 'note'),
@@ -97,8 +98,8 @@ export function screenshotPrompt(s: Screenshot): string {
       ]
   if (!page && s.scope === 'area') lines.push(`- Cropped to x ${r.x}, y ${r.y}, ${r.width}×${r.height} px of the original`)
   if (marks.texts?.length) lines.push(`- Written on it: ${marks.texts.map((t) => JSON.stringify(t)).join('; ')}`)
-  if (marks.boxes || marks.arrows || marks.numbers || marks.highlights || marks.texts?.length) {
-    lines.push("- The boxes, arrows, numbers, highlights and notes drawn on it are the user's: they point at what the message is about.")
+  if (marks.boxes || marks.arrows || marks.pens || marks.numbers || marks.highlights || marks.texts?.length) {
+    lines.push("- The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.")
   }
   if (marks.blurs) lines.push('- The blurred areas are hidden on purpose: never ask what they contain.')
   lines.push(`- Machine-readable copy: ${join(s.dir, 'screenshot.json')}`)
