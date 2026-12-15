@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { projectFileLabel, searchProjectFiles } from './search'
+import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
 
 /** A folder outside git (walked) holding a small project, and an app repository beside it. */
 let root: string
@@ -20,6 +21,41 @@ beforeAll(() => {
   writeFileSync(join(appRepo, 'api', 'pay.go'), 'x')
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+describe('the Files tab\'s search', () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' })
+  let repo: string
+  beforeAll(() => {
+    repo = join(root, 'repo')
+    for (const file of ['src/promo/apply-promo.ts', 'src/promo/apply-promo.test.ts', 'docs/promo-codes.md', '.context/promo.md', '.renshi/sessions/promo.md', 'src/.renshi/promo.md', 'dist/promo.js', 'src/prices/round-money.ts']) {
+      mkdirSync(join(repo, file, '..'), { recursive: true })
+      writeFileSync(join(repo, file), 'x')
+    }
+    writeFileSync(join(repo, '.gitignore'), 'dist\n')
+    git('init')
+  })
+
+  it('finds files only, the best first: those the tree lists, without Renshi\'s files folder nor what git ignores', async () => {
+    expect(await findProjectFiles(repo, 'promo')).toEqual({
+      files: ['.context/promo.md', 'docs/promo-codes.md', 'src/.renshi/promo.md', 'src/promo/apply-promo.ts', 'src/promo/apply-promo.test.ts'].sort(
+        (a, b) => Number(a.includes('apply')) - Number(b.includes('apply')) || a.length - b.length
+      ),
+      more: false
+    })
+  })
+
+  it('a folder of the path counts too; letters merely in order only when nothing holds the query', async () => {
+    expect((await findProjectFiles(repo, 'src/prices')).files).toEqual(['src/prices/round-money.ts'])
+    expect((await findProjectFiles(repo, 'rndmny')).files).toEqual(['src/prices/round-money.ts'])
+    expect((await findProjectFiles(repo, 'zzz')).files).toEqual([])
+    expect((await findProjectFiles(repo, ' ')).files).toEqual([])
+  })
+
+  it('stops at its limit and says so; a folder outside git is searched too, the app repository never', async () => {
+    expect(await findProjectFiles(repo, 'promo', 1)).toEqual({ files: ['.context/promo.md'], more: true })
+    expect((await findProjectFiles(cwd, 'pay')).files).toEqual(['tests/pay.spec.ts', 'src/checkout/pay.ts'])
+  })
+})
 
 describe('searching the project files', () => {
   it('ranks equal matches by shorter path, the app repository\'s under its name, and never offers Renshi\'s folders or node_modules', async () => {

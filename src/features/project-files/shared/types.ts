@@ -36,6 +36,14 @@ export interface FileMatch {
   type: 'file' | 'dir'
 }
 
+/** What the Files tab's search finds (`find`). */
+export interface FoundFiles {
+  /** Relative to the session's folder, best first; "/"-separated. */
+  files: string[]
+  /** More match than are listed. */
+  more: boolean
+}
+
 export interface DirEntry {
   name: string
   /** Relative to the session's cwd. */

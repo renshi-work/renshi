@@ -6,12 +6,12 @@ import type { Emitter } from '../../../shared/ipc-contract'
 import { isInside } from '../../../main/platform'
 import type { FileContent } from '../../files/shared'
 import { insideFolder, readFileContent } from '../../files/main'
-import { isFileRef, type DirEntry, type FileMatch, type FileRef, type ProjectFile, type ProjectFilesEvents, type ProjectFileWriteResult, type WatchedFile } from '../shared'
+import { isFileRef, type DirEntry, type FileMatch, type FileRef, type FoundFiles, type ProjectFile, type ProjectFilesEvents, type ProjectFileWriteResult, type WatchedFile } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
 import { isProtected } from './disk'
 import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
-import { projectFileLabel, searchProjectFiles } from './search'
+import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
 import { ProjectFileWatch } from './watch'
 
 /** What a session's project files need from the session. */
@@ -66,6 +66,11 @@ export class SessionProjectFiles {
   /** Files and folders matching `query`, best first: the session's folder, then the app repository's under its name. */
   search(query: string): Promise<FileMatch[]> {
     return searchProjectFiles(this.host.cwd(), this.host.appRepository(), query)
+  }
+
+  /** The files of the session's folder matching `query`, best first: the Files tab's search. */
+  find(query: string): Promise<FoundFiles> {
+    return findProjectFiles(this.host.cwd(), query)
   }
 
   /** One level of the session's folder. */

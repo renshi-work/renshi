@@ -1,7 +1,7 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FileContent } from '../../files/shared'
-import type { DirEntry, FileMatch, ProjectFile, ProjectFileChange, ProjectFileWriteResult, WatchedFile } from './types'
+import type { DirEntry, FileMatch, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileWriteResult, WatchedFile } from './types'
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
@@ -16,6 +16,8 @@ export interface ProjectFilesCalls {
   search(chatId: ChatId, query: string): Promise<FileMatch[]>
   /** Attaches a project file or folder (absolute path, from the @ menu or the Files tab) to the chat's next message as a reference: the new (or already attached) ref's id. */
   attach(chatId: ChatId, path: string): Promise<string>
+  /** The files of the session's folder whose path matches `query`, best first (the Files tab's search): those its tree lists, without the gitignored ones. */
+  find(sessionId: string, query: string): Promise<FoundFiles>
   /** One folder level of the session's folder (the Files tab), folders first, gitignored entries flagged. */
   list(sessionId: string, path: string): Promise<DirEntry[]>
   /** A file of the session's folder for the viewer. */
@@ -33,6 +35,8 @@ export interface ProjectFilesCalls {
   watch(sessionId: string, files: WatchedFile[]): Promise<void>
   /** Opens a file or folder of the session's folder with the OS default app. */
   open(sessionId: string, path: string): Promise<void>
+  /** Shows a file or folder of the session's folder in the file manager. */
+  reveal(sessionId: string, path: string): Promise<void>
 }
 
 export interface ProjectFilesEvents {
@@ -41,6 +45,6 @@ export interface ProjectFilesEvents {
 }
 
 export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFilesEvents>('projectFiles', {
-  calls: { search: 'invoke', attach: 'invoke', list: 'invoke', read: 'invoke', readText: 'invoke', write: 'invoke', watch: 'invoke', open: 'invoke' },
+  calls: { search: 'invoke', find: 'invoke', attach: 'invoke', list: 'invoke', read: 'invoke', readText: 'invoke', write: 'invoke', watch: 'invoke', open: 'invoke', reveal: 'invoke' },
   events: { fileChanged: true }
 })

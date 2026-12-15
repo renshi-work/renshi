@@ -694,7 +694,8 @@ function registerIpc() {
     projectFilesHandlers({
       files: (id) => sessions().session(id).projectFiles,
       chatFiles: (chatId) => sessions().chatSession(chatId).projectFiles,
-      openPath: (path) => shell.openPath(path)
+      openPath: (path) => shell.openPath(path),
+      showInFolder: (path) => shell.showItemInFolder(path)
     })
   )
   contracts.implement(
