@@ -338,7 +338,7 @@
   }
 }
 
-/* A row that scrolls sideways without a scrollbar eating its height (the Artifacts strip, the workspace's fixed tabs). */
+/* Scrolls without a visible scrollbar, so a scrollbar neither eats a row's height nor shifts a page's width when it appears. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

@@ -84,7 +84,7 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     openSession: (session: string) => port.tell('openSession', { session }),
     attach: (item: AppItemData, chat?: string) => port.tell('attach', { item, ...(chat !== undefined && { chat }) }),
     addView: (view: ViewDraft) => port.tell('addView', { view }),
-    renameView: async (view: string, name: string) => void (await port.ask('renameView', { view, name })),
+    renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),

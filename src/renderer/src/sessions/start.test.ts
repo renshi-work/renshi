@@ -649,20 +649,24 @@ describe('attachObject (Attach to chat)', () => {
   const s1 = meta('s1')
   const s2 = { ...meta('s2'), chats: [{ id: 's2-c1' }, { id: 's2-c2' }] } as unknown as SessionMeta
 
-  it('into the chat given: its session opens and the chat is activated', async () => {
+  it('into the chat given: its session opens, the chat is activated, its composer takes the caret', async () => {
     const { starter, calls } = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
     await starter.attachObject(ITEM, 's2-c2' as ChatId)
     expect(calls).toEqual([
       ['apps.attachItem', 's2-c2', 'ENG-1'],
       ['open', 's2'],
-      ['chats.activate', 's2-c2']
+      ['chats.activate', 's2-c2'],
+      ['post', 's2', { kind: 'focus-chat', chat: 's2-c2' }]
     ])
   })
 
   it('else into the chat on screen; no chat: nothing', async () => {
     const onScreen = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
     await onScreen.starter.attachObject(ITEM)
-    expect(onScreen.calls).toEqual([['apps.attachItem', 's1-c1', 'ENG-1']])
+    expect(onScreen.calls).toEqual([
+      ['apps.attachItem', 's1-c1', 'ENG-1'],
+      ['post', 's1', { kind: 'focus-chat', chat: 's1-c1' }]
+    ])
     const off = setup({ sessions: [s1, s2], activeId: null, onSessionScreen: false, openMeta: s1 })
     await off.starter.attachObject(ITEM)
     expect(off.calls).toEqual([])

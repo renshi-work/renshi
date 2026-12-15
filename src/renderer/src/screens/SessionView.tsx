@@ -345,6 +345,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const runRequest = (request: ChatPaneRequest) => {
     if (request.kind === 'compose') return composeText(request.text, request.append)
     if (request.kind === 'show-chat') return showChat(request.chatId)
+    if (request.kind === 'focus-chat') return setFocusChat(request.chat)
     runCommand(request.command)
   }
   const chatPaneRequest = useRef(runRequest)

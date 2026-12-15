@@ -27,6 +27,8 @@ interface State {
   fieldWithText?: boolean
   /** What the find row answers to Undo / Redo (forwardToFind). */
   findTakes?: boolean
+  /** The focus is in an app's page: Undo / Redo go there. */
+  appTakes?: boolean
 }
 
 const C1 = 'c1' as ChatId
@@ -74,6 +76,10 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     setTheme: record('setTheme'),
     refreshAgents: record('refreshAgents'),
     focusedBrowser: () => state.focusedBrowser,
+    appHistory: (action) => {
+      record('appHistory')(action)
+      return state.appTakes ?? false
+    },
     keepsArrow: () => state.fieldWithText ?? false,
     focusedEditor: () =>
       state.editor && {
@@ -229,24 +235,30 @@ const ROWS: Row[] = [
     menu: [['find.forward', 'undo']]
   },
   {
+    name: "edit-history, an app's page focused",
+    command: { type: 'edit-history', action: 'undo' },
+    state: { appTakes: true, editor: { isDestroyed: false, isEditable: true } },
+    menu: [['find.forward', 'undo'], ['appHistory', 'undo']]
+  },
+  {
     name: 'edit-history, an editor focused',
     command: { type: 'edit-history', action: 'redo' },
     state: { editor: { isDestroyed: false, isEditable: true } },
-    menu: [['find.forward', 'redo'], ['editor.redo']]
+    menu: [['find.forward', 'redo'], ['appHistory', 'redo'], ['editor.redo']]
   },
   {
     name: 'edit-history, a read-only editor',
     command: { type: 'edit-history', action: 'undo' },
     state: { editor: { isDestroyed: false, isEditable: false } },
-    menu: [['find.forward', 'undo']]
+    menu: [['find.forward', 'undo'], ['appHistory', 'undo']]
   },
   {
     name: 'edit-history, a destroyed editor',
     command: { type: 'edit-history', action: 'undo' },
     state: { editor: { isDestroyed: true, isEditable: true } },
-    menu: [['find.forward', 'undo'], ['system.editHistory', 'undo']]
+    menu: [['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']]
   },
-  { name: 'edit-history, no editor', command: { type: 'edit-history', action: 'undo' }, menu: [['find.forward', 'undo'], ['system.editHistory', 'undo']] },
+  { name: 'edit-history, no editor', command: { type: 'edit-history', action: 'undo' }, menu: [['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']] },
   // The session's own, posted as they are from either.
   ...(
     [
@@ -338,5 +350,5 @@ describe('dispatch: the setup gate', () => {
     expect(run({ type: 'send-feedback', entry: 'menu-feedback' }, 'menu', gated)).toEqual([['openFeedback', 'menu-feedback']]))
   it("lets the menu's zoom through", () => expect(run({ type: 'zoom', direction: 'reset' }, 'menu', gated)).toEqual([['system.zoomApp', 'reset']]))
   it("lets the menu's edit-history through", () =>
-    expect(run({ type: 'edit-history', action: 'undo' }, 'menu', gated)).toEqual([['find.forward', 'undo'], ['system.editHistory', 'undo']]))
+    expect(run({ type: 'edit-history', action: 'undo' }, 'menu', gated)).toEqual([['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']]))
 })

@@ -1,10 +1,10 @@
 # The TipTap editor stack
 
-Core, entry `@/editor`; Notes and markdown artifacts both use it.
+Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`src/features/apps/frame/kit/`) use it.
 
 - `NoteEditor` is TipTap v3 (its blocks and marks: `noteBlocks`, note-schema.ts; markdown mode for artifacts): markdown
   shortcuts, `NoteSlashMenu` (the "/" block menu, the table's actions in a cell; blocks and the `SlashCommand`
-  suggestion extension in `note-editor.ts`), a drag handle (+ adds a block below with the "/" menu open; it hides once the pointer leaves ProseMirror's element, so that
+  suggestion extension in `note-editor.ts`), a drag handle (+ adds a block below with the "/" menu open, `blockHandle={false}` drops it; it hides once the pointer leaves ProseMirror's element, so that
   element has a left gutter as wide as the handle, and pages leave room for it) and `NoteBubbleMenu` (marks + link
   over a selection), appended to `body` because the main area's entrance transform would capture `position: fixed`.
 - `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
@@ -17,6 +17,14 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   or a sound by its extension (`src/shared/core/media.ts`). Without a node for images, TipTap left their alt text
   loose in the document, which crashed it. `MarkdownParagraph` replaces StarterKit's paragraph in every mode; its one
   change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
+- HTML mode (an app's text) has `MarkdownImage` too, for `<img>` and players: what is saved is `writtenHtml(editor.getHTML())`, which puts back the addresses as written
+  (the editor's HTML has those `imageSrc` gave). `compact` drops the Notes tab's room below the
+  text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
+- `onChange` is the user's edits only: a transaction that changed the document, not one whose appended transactions
+  merely tidied the text as loaded (TipTap's own `update` fires for those, and owners save on change).
+- `mentions` (`mentions.ts`): "@" opens `NoteMentionMenu` with what the owner's `search` finds (async, debounced, by
+  `@tiptap/suggestion`); the pick is replaced by the owner's `insert` HTML. Outside markdown, `selector` makes `MentionNode`:
+  that element, an atom kept with its tag, attributes and text. Both menus are a `CaretMenu`.
 - Tables: every action is a `TableOp` in `note-table.ts` (one transaction, one step of undo; a dry run on a
   throwaway transaction disables what cannot apply), used by the grip menus (`NoteTableMenu`), the "/" list in a cell
   and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (never
