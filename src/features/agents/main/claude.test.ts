@@ -1,10 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
 import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
+import type { RunnerChat, RunnerChange } from './runner'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
 
@@ -12,14 +13,27 @@ import { fakeRunnerHost } from './test-host'
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', isPackaged: false }, clipboard: {}, nativeImage: {} }))
 // A started runner hands its options to this `query`, which never spawns Claude Code.
 const started: Options[] = []
+/** What a running one was told, in order: `[method, argument]`. `refuse`: the methods that reject. */
+const told: Array<[string, unknown]> = []
+const refuse = new Set<string>()
+const tell = (method: string) => async (argument: unknown) => {
+  told.push([method, argument])
+  if (refuse.has(method)) throw new Error(`${method} refused`)
+}
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
   ...(await original<object>()),
   query: ({ options }: { options: Options }) => {
     started.push(options)
-    return { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }), interrupt: async () => {} }
+    return {
+      [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
+      interrupt: async () => {},
+      setModel: tell('setModel'),
+      setPermissionMode: tell('setPermissionMode'),
+      applyFlagSettings: tell('applyFlagSettings')
+    }
   }
 }))
-vi.mock('./status', () => ({ providerPath: async () => '/usr/local/bin/claude' }))
+vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/claude', startFailure: async (_id: string, error: string) => error }))
 
 const { ClaudeRunner, claudeCanUseTool, claudeConfigGuard } = await import('./claude')
 const { claudeConnection } = await import('./connections')
@@ -187,13 +201,32 @@ describe('Claude Code’s stream ending', () => {
     const { r, calls } = runner()
     r.abort.abort()
     await r.pump(failing('Claude Code process aborted by user'))
-    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', undefined]])
+    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', undefined, undefined]])
   })
 
   it('shows the error when the process failed on its own', async () => {
     const { r, calls } = runner()
     await r.pump(failing('Claude Code process exited with code 1'))
-    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', 'Claude Code process exited with code 1']])
+    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', 'Claude Code process exited with code 1', undefined]])
+  })
+
+  it('says what a failed turn is about when Claude Code does, for that turn only', async () => {
+    const { r, calls } = runner()
+    const usage = { input_tokens: 1, output_tokens: 1 }
+    const failed = (error?: string) => [
+      { type: 'assistant', uuid: 'u', parent_tool_use_id: null, message: { id: 'm', content: [], usage }, ...(error && { error }) },
+      { type: 'result', subtype: 'success', is_error: true, result: 'It failed', usage, modelUsage: {}, total_cost_usd: 0 }
+    ]
+    const messages = [...failed('authentication_failed'), ...failed()]
+    await r.pump(
+      (async function* () {
+        yield* messages
+      })()
+    )
+    expect(calls.filter(([name]) => name === 'turnEnded').slice(0, 2)).toEqual([
+      ['turnEnded', 'It failed', 'account'],
+      ['turnEnded', 'It failed', undefined]
+    ])
   })
 })
 
@@ -283,5 +316,88 @@ describe('claudeConnection', () => {
     await runner.send('hi')
     expect(started[0].settings).not.toHaveProperty('apiKeyHelper')
     runner.dispose()
+  })
+})
+
+// Last: its host replaces claudeConnection's.
+describe('a chat’s model, options and permissions', () => {
+  beforeEach(() => {
+    configureAgents({ settings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }), keysFolder: '/nowhere' } as unknown as AgentsHost)
+    started.length = 0
+    told.length = 0
+    refuse.clear()
+  })
+  const start = async (chat: Partial<RunnerChat>) => {
+    const fake = fakeRunnerHost('claude', chat)
+    const runner = new ClaudeRunner(fake.host)
+    await runner.send('hi')
+    const change = (patch: Partial<RunnerChat>, what: RunnerChange) => {
+      Object.assign(fake.host.chat, patch)
+      return runner.update(what)
+    }
+    return { ...fake, runner, change, options: started[0] }
+  }
+
+  it('starts with its effort and Fast fitted to the model', async () => {
+    expect((await start({ model: 'claude-opus-4-6', effort: 'xhigh', fast: true })).options).toMatchObject({ model: 'claude-opus-4-6', effort: 'high', settings: { fastMode: false } })
+    started.length = 0
+    const { options } = await start({ model: 'claude-haiku-4-5-20251001', effort: 'high' })
+    expect(options.effort).toBeUndefined()
+  })
+
+  it('a new effort or Fast reaches the running process', async () => {
+    const { change } = await start({ model: 'claude-opus-5-5', effort: 'low' })
+    expect(await change({ effort: 'max', fast: true }, { options: true })).toBe(true)
+    expect(await change({ fast: undefined }, { options: true })).toBe(true)
+    expect(told).toEqual([
+      ['applyFlagSettings', { effortLevel: 'max', fastMode: true }],
+      ['applyFlagSettings', { effortLevel: 'max', fastMode: false }]
+    ])
+  })
+
+  it('a new model gets its options with it, and one without levels no effort', async () => {
+    const { change } = await start({ model: 'claude-haiku-4-5-20251001', effort: 'high' })
+    // The process started without an effort: the model it moves to needs the chat's.
+    expect(await change({ model: 'claude-opus-5-5' }, { model: true })).toBe(true)
+    expect(await change({ model: 'claude-haiku-4-5-20251001' }, { model: true })).toBe(true)
+    expect(told).toEqual([
+      ['setModel', 'claude-opus-5-5'],
+      ['applyFlagSettings', { effortLevel: 'high', fastMode: false }],
+      ['setModel', 'claude-haiku-4-5-20251001'],
+      ['applyFlagSettings', { effortLevel: null, fastMode: false }]
+    ])
+  })
+
+  it('leaves Auto before the model that lacks it, and enters it after the one that has it', async () => {
+    const { change } = await start({ model: 'claude-opus-5-5', effort: 'low', permissionMode: 'auto' })
+    await change({ model: 'claude-haiku-4-5-20251001', permissionMode: 'acceptEdits' }, { model: true, permissionMode: true })
+    await change({ model: 'claude-opus-5-5', permissionMode: 'auto' }, { model: true, permissionMode: true })
+    expect(told.filter(([method]) => method !== 'applyFlagSettings')).toEqual([
+      ['setPermissionMode', 'acceptEdits'],
+      ['setModel', 'claude-haiku-4-5-20251001'],
+      ['setModel', 'claude-opus-5-5'],
+      ['setPermissionMode', 'auto']
+    ])
+  })
+
+  it('the modes passed through during a change do not say Auto is missing', async () => {
+    const { change, calls, runner } = await start({ model: 'claude-haiku-4-5-20251001', permissionMode: 'acceptEdits' })
+    const says = (permissionMode: string) => (runner as unknown as { handle(m: unknown): void }).handle({ type: 'system', subtype: 'status', permissionMode })
+    const notices = () => calls.filter(([name]) => name === 'notice').length
+    const changing = change({ model: 'claude-opus-5-5', permissionMode: 'auto' }, { model: true, permissionMode: true })
+    says('acceptEdits')
+    expect(notices()).toBe(0)
+    await changing
+    // Afterwards it does: Claude Code fell back by itself.
+    says('default')
+    expect(notices()).toBe(1)
+  })
+
+  it('anything refused leaves the change to a new process', async () => {
+    const { change } = await start({ model: 'claude-opus-5-5', effort: 'low' })
+    refuse.add('applyFlagSettings')
+    await expect(change({ effort: 'high' }, { options: true })).rejects.toThrow('refused')
+    // Full access needs a process started with it.
+    expect(await change({ permissionMode: 'bypass' }, { permissionMode: true })).toBe(false)
   })
 })

@@ -137,7 +137,7 @@ describe('the askers', () => {
   })
 
   it('runs Codex read-only, never asking, without web search or the user’s MCP servers', () => {
-    expect(codexTitleThread('gpt-6-luna')).toMatchObject({
+    expect(codexTitleThread('gpt-6-luna', 'low')).toMatchObject({
       model: 'gpt-6-luna',
       modelReasoningEffort: 'low',
       sandboxMode: 'read-only',
@@ -145,9 +145,10 @@ describe('the askers', () => {
       webSearchMode: 'disabled',
       skipGitRepoCheck: true
     })
-    expect(codexTitleConfig({ env: {} })).toEqual({ mcp_servers: {} })
+    // Never Fast, whatever the user's config.toml says.
+    expect(codexTitleConfig({ env: {} })).toEqual({ features: { fast_mode: false }, mcp_servers: {} })
     const provider = { model_provider: 'renshi_ollama', model_providers: { renshi_ollama: { name: 'Ollama' } } }
-    expect(codexTitleConfig({ config: provider, env: {} })).toEqual({ ...provider, mcp_servers: {} })
+    expect(codexTitleConfig({ config: provider, env: {} })).toEqual({ ...provider, features: { fast_mode: false }, mcp_servers: {} })
   })
 
   it('gives Copilot no tools, no discovery or memory, and refuses every permission', async () => {

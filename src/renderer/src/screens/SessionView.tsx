@@ -26,7 +26,7 @@ import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
-import { useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, useProviders } from '../../../features/agents/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { BranchStatus, sessionBranch, useBranchWork, useWorkspaceStatus } from '../../../features/changes/renderer'
 import { ChatColorsContext, drafts } from '@/chat/chats'
@@ -238,7 +238,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
-    const model = startingModel(settings, providers)
+    const model = startingModel(settings, providers, agentCatalogs())
     // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
     // instead of ending (it shows when the user leaves).
     const inFullScreen = !!capture && !!readFullScreen()

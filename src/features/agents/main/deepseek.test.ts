@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { acpOutdated, type AcpContext } from './acp-agents'
+import { acpOutdated, nodeNeeded, type AcpContext } from './acp-agents'
 import { DEEPSEEK, DEEPSEEK_BASE_URL, deepseekConnectionEnv, deepseekCredential, deepseekPatch, readDeepseekCredential } from './deepseek'
 
 describe('deepseekCredential', () => {
@@ -171,9 +171,28 @@ describe('acpOutdated', () => {
     expect(acpOutdated(DEEPSEEK, 'dsh 0.2.2-rc.1')).toBe('agent')
     // No version: the CLI did not run, most likely on an old Node.js.
     expect(acpOutdated(DEEPSEEK, '')).toBe('node')
-    expect(acpOutdated(DEEPSEEK, '', 'v22.1.0')).toBe('node')
-    expect(acpOutdated(DEEPSEEK, '', '')).toBe('node')
-    expect(acpOutdated(DEEPSEEK, '', 'v24.9.0')).toBeUndefined()
+    expect(acpOutdated(DEEPSEEK, '', { version: 'v22.1.0' })).toBe('node')
+    expect(acpOutdated(DEEPSEEK, '', { version: '' })).toBe('node')
+    expect(acpOutdated(DEEPSEEK, '', { version: 'v24.22.3' })).toBeUndefined()
     expect(acpOutdated({ ...DEEPSEEK, runtime: 'native' }, '')).toBeUndefined()
+  })
+
+  it('holds one that answers to the Node.js its own package.json asks for', () => {
+    const on = (version: string, range?: string) => acpOutdated(DEEPSEEK, 'dsh 0.3.0-rc.2', { version, range })
+    const range = DEEPSEEK.nodeRange
+    // It starts on these, and is not made for them.
+    for (const old of ['v24.22.2', 'v25.9.0', 'v26.0.0', 'v26.13.0']) expect(on(old, range), old).toBe('node')
+    for (const good of ['v24.22.3', 'v24.30.0', 'v26.13.1', 'v27.0.0']) expect(on(good, range), good).toBeUndefined()
+    // 0.2.2 takes Node.js 25.
+    expect(on('v25.9.0', '>=24.9.0')).toBeUndefined()
+    // No range read: it runs, so it is let be.
+    expect(on('v25.9.0')).toBeUndefined()
+  })
+
+  it('says which Node.js to install', () => {
+    expect(nodeNeeded(DEEPSEEK.nodeRange)).toBe('Node.js 24.22.3 or a later 24, or 26.13.1 or newer')
+    expect(nodeNeeded('>=24.9.0')).toBe('Node.js 24.9.0 or newer')
+    expect(nodeNeeded('24.x')).toBe('a newer Node.js')
+    expect(nodeNeeded(undefined)).toBe('a newer Node.js')
   })
 })

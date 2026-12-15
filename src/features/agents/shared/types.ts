@@ -3,8 +3,11 @@
  */
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 
-/** What is too old for an installed agent to run: the agent itself, or the Node.js it runs on. */
-export type AgentOutdated = 'agent' | 'node'
+/**
+ * What is too old for an installed agent to run: the agent itself, the Node.js it runs on, or Renshi (an agent newer
+ * than its SDK speaks with).
+ */
+export type AgentOutdated = 'agent' | 'node' | 'renshi'
 
 export interface ProviderStatus {
   id: ProviderId
@@ -21,8 +24,10 @@ export interface ProviderStatus {
   facts?: Array<{ label: string; value: string }>
   /** This agent's secrets saved in the keychain, as `connection:field`. */
   secrets: string[]
-  /** Installed but too old for Renshi (`agent`: "Update") or on a Node.js too old for it (`node`): never usable until then. */
+  /** Installed, but it cannot run until something is updated (`detail` says what is installed and needed): never usable until then. */
   outdated?: AgentOutdated
+  /** With `outdated: 'agent'`: the command that updates the copy at `path` ("Update" runs it in a terminal). */
+  updateCommand?: string
   /**
    * Usable, but not as set up in Renshi: what the user should know, shown under the connection and marking the agent's
    * tab (DeepSeek's own saved key wins over the API key saved in Renshi).
@@ -34,9 +39,48 @@ export interface AgentDefaults {
   /** Empty means the agent's own default. */
   model: string
   effort: string
-  /** Claude Code only. */
+  /** Fast mode, where the model has it (its first loadout model's). */
   fast?: boolean
 }
+
+/** What a model can be asked for. */
+export interface ModelCapabilities {
+  /** Its effort levels, lowest first; empty for a model without any (the pickers show no effort). */
+  efforts: string[]
+  /** The level it runs at by itself, when the agent says. */
+  defaultEffort?: string
+  /** It has a fast mode: faster output from the same model, for more of the user's plan. */
+  fast: boolean
+  /** It runs in the agent's Auto permission mode (Claude Code's classifier). */
+  auto: boolean
+}
+
+/** A model an agent lists, with what it can be asked for. */
+export interface CatalogModel extends ModelCapabilities {
+  id: string
+  label: string
+  /** Other names the agent knows it by (Claude Code's `opus` for the current Opus). */
+  aliases?: string[]
+  /** When it first appeared in the agent's list, for a model that came out after Renshi knew that list: "New" in the pickers. */
+  newSince?: number
+}
+
+/** An agent's models: what its installed CLI lists, else the last list saved, else the one shipped with Renshi. */
+export interface AgentCatalog {
+  source: 'live' | 'saved' | 'fallback'
+  /** In the agent's order. Never empty for an agent with a fallback list. */
+  models: CatalogModel[]
+  /** The agent lists every model it runs: only then is a model missing from `models` no longer offered. */
+  complete: boolean
+  /** When the agent gave this list (none: the fallback). */
+  readAt?: number
+  /** The list is being read again. */
+  refreshing?: boolean
+  /** The agent did not answer the last time it was asked. */
+  failed?: boolean
+}
+
+export type AgentCatalogs = Record<ProviderId, AgentCatalog>
 
 /** How an agent reaches its models (Settings → Agents). */
 export interface AgentConnection {
@@ -53,6 +97,8 @@ export interface LoadoutModel {
   provider: ProviderId
   model: string
   effort: string
+  /** Fast mode, for a model that has it. */
+  fast: boolean
 }
 
 /** Every agent's connection (`Settings.connections`). */
@@ -72,7 +118,6 @@ export interface AgentSettings {
 /** The agents' settings actions (part of `SettingsAction`, applied by `applySettingsAction`; rules in main/settings.ts). */
 export type AgentAction =
   | { type: 'loadout'; loadout: LoadoutModel[] }
-  | { type: 'fast-mode'; enabled: boolean }
   | { type: 'agent-connection'; provider: ProviderId; method: string; values?: Record<string, string> }
   /** The models the user listed for a connection that takes its own (`custom` / `catalog+custom`). */
   | { type: 'agent-models'; provider: ProviderId; method: string; models: string[] }
@@ -94,4 +139,8 @@ export interface ModelChoice {
   provider: ProviderId
   id: string
   label: string
+  /** It came out recently (`CatalogModel.newSince`). */
+  isNew?: boolean
+  /** The agent no longer lists it: a chat, a default or the loadout still has it. */
+  unlisted?: boolean
 }

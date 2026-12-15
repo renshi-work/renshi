@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { SystemChecks } from '../shared'
-import { publishProviders } from '../../agents/renderer'
-import { setupComplete } from './checks'
+import { startLook } from '../../agents/renderer'
+import { gatePasses } from './checks'
 import { systemClient } from '@/lib/clients'
 
 // What Renshi needs on this machine (git, one agent connected), checked by the main process.
@@ -35,10 +35,11 @@ export function refreshSystemChecks(refresh = true): Promise<void> {
   }
   queued = null
   publish({ checking: true })
+  const showAgents = startLook()
   running = systemClient.checks(refresh)
     .then((checks) => {
       publish({ checks })
-      publishProviders(checks.agents)
+      showAgents(checks.agents)
     })
     .catch(() => {})
     .finally(() => {
@@ -68,7 +69,7 @@ export function useSystemChecks(): State {
  */
 export function useSetupGate(active: boolean): State & { blocked: boolean } {
   const current = useSystemChecks()
-  const blocked = active && !!current.checks && !setupComplete(current.checks)
+  const blocked = active && !!current.checks && !gatePasses(current.checks)
   // The launch check is already running when the gate first opens.
   const activated = useRef(false)
 
