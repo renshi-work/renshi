@@ -71,7 +71,7 @@ export function PlaceLine({
           <>
             <span className="hidden shrink-0 @lg:inline">
               {project}
-              {(branch || environment) && <span aria-hidden>&nbsp;›&nbsp;</span>}
+              {(branch || environment) && <span aria-hidden>&nbsp;{meta.draft ? '·' : '›'}&nbsp;</span>}
             </span>
             {branch && <span className="min-w-0 truncate">{branch}</span>}
             {branch && environment && <span className="shrink-0">&nbsp;·&nbsp;</span>}
@@ -89,7 +89,7 @@ function PlacePickers({ meta, environment, place, picking }: { meta: SessionMeta
   const { disabled, pending, onPendingChange } = picking
   const selected = place.environments.find((e) => e.id === meta.environment?.id)
   const branches = useProjectBranches(meta.project, place.git, selected?.branch)
-  const separate = !!meta.worktree
+  const separate = meta.draft?.separate ?? !!meta.worktree
   const change = (kind: 'environment' | 'folder', value: SessionPlaceChange) => {
     if (pending) return
     onPendingChange(kind)

@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils'
  * sidebar is hidden, then the chats (`chats`: pills or "New chat", the +, Closed chats). The right section, over the
  * workspace: its pills and + (`children`), then Open in and `TitleBarSpacer`. While the workspace is shown the bar draws
  * a 1 px line at the split, continuing the handle; while it is hidden the chats take the bar's width, the workspace's
- * pills (if any) at its right end, which scroll before they cover the chats.
+ * pills (if any) at its right end, which scroll before they cover the chats. The new session page (`SessionMeta.draft`) has no
+ * chats, pills or Open in.
  */
 export function SessionBar({
   meta,
@@ -50,7 +51,7 @@ export function SessionBar({
       </div>
       <div className={cn('flex h-full min-w-0 items-center gap-2 pr-2', workspaceShown && 'flex-1 border-l pl-2')}>
         <div className="flex min-w-0 flex-1 items-center">{children}</div>
-        <OpenInButton sessionId={meta.id} cwd={meta.cwd} />
+        {!meta.draft && <OpenInButton sessionId={meta.id} cwd={meta.cwd} />}
         <TitleBarSpacer />
       </div>
     </div>

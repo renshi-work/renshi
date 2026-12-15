@@ -72,6 +72,7 @@ export function AppSidebar({
   projects,
   providers,
   activeId,
+  drafting,
   notifications,
   onNotifications,
   appView,
@@ -95,6 +96,8 @@ export function AppSidebar({
   projects: Project[]
   providers: ProviderStatus[]
   activeId: string | null
+  /** The new session page is showing: its button is lit. */
+  drafting: boolean
   /** The Notifications screen is showing. */
   notifications: boolean
   onNotifications: () => void
@@ -296,6 +299,7 @@ export function AppSidebar({
             size="icon-sm"
             title="New session"
             aria-label="New session"
+            aria-current={drafting ? 'page' : undefined}
             onClick={() => onNew(project ?? undefined)}
           >
             <SquarePenIcon />

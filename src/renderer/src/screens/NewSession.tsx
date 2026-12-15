@@ -19,8 +19,8 @@ export type NewSessionState =
   | { state: 'creating'; project: Project; /** In a separate copy rather than the project folder. */ separate: boolean }
   | { state: 'error'; project: Project; error: string; retry: NewSessionRetry }
 
-/** What "Try again" does: the blank session (with the first message it was for), or the session with its first message. */
-export type NewSessionRetry = { kind: 'blank'; message?: QuickStartMessage } | { kind: 'create'; request: CreateSessionOptions }
+/** What "Try again" does: the new session page or the blank session (with the first message it was for), or the session with its first message. */
+export type NewSessionRetry = { kind: 'draft'; message?: QuickStartMessage } | { kind: 'blank'; message?: QuickStartMessage } | { kind: 'create'; request: CreateSessionOptions }
 
 /**
  * What a blank session starts with: a first message written in the composer, with the apps' items it starts on as

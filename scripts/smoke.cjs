@@ -1,5 +1,5 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
-// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
+// the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
@@ -142,7 +142,13 @@ async function walk(app, win, errors, page) {
 
   await step('open session', async () => {
     await (await find(sidebar.locator('button[title="New session"]'), 'the New session button', 10000)).click()
-    await find(composer, 'the composer', 10000)
+    const box = await find(composer, 'the composer', 10000)
+    // The new session page: no session yet, so no card and nothing to open in the workspace.
+    if (await sidebar.locator('[data-session]').count()) throw new Error('a session card before the first message')
+    if (await win.getByRole('toolbar', { name: 'Open in the workspace' }).count()) throw new Error('the launcher before the first message')
+    await box.fill('Smoke')
+    await box.press('Enter')
+    await find(sidebar.locator('[data-session]'), 'the card of the session the message created', 10000)
   })
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })

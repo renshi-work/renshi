@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PlusIcon } from 'lucide-react'
+import { AlertCircleIcon, PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
 import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
@@ -9,6 +9,7 @@ import { lastProjectProfile } from '../../../shared/profiles'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { ChatMeta, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
+import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
@@ -41,6 +42,7 @@ import { sessionChannel } from '@/commands/session-channel'
 import { readOpenSession, useChatLoaded, useOpenBrowsers, useOpenMeta, useSessionList, useSessionMovable, useSessionStarted, useWaitingElsewhere } from '@/store/sessions/hooks'
 import { chatsClient } from '@/lib/clients'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
+import { unsent, useUnsentError } from '@/sessions/unsent'
 import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
@@ -88,12 +90,33 @@ function readSplit(): Layout {
  * chat's conversation stays mounted (hidden when it is not the active one), so drafts and scroll positions survive
  * switching. New chat opens a chat at once (the session's empty one if it has one); closing one asks nothing, since
  * it comes back from Closed chats.
+ *
+ * A draft (`SessionMeta.draft`, the new session page) is the same tree without what needs a session: New chat, Open in,
+ * the workspace and its launcher, the branch's state. Its first message makes it a session in place: nothing remounts.
  */
 export function SessionView(props: SessionViewProps) {
   // The session on screen (store/sessions); App only mounts this view once it is loaded. Its meta only: the chats read
   // their own state (`useChat`), so a streamed item re-renders the chat it is in, not this view.
   const meta = useOpenMeta()
   return meta ? <OpenSessionView meta={meta} {...props} /> : null
+}
+
+/** Above a draft's message box: its session could not be created, and why (Send tries again). */
+function CreationError({ id, project, onSettings }: { id: string; project: string; onSettings: () => void }) {
+  const error = useUnsentError(id)
+  if (!error) return null
+  return (
+    <div className="relative">
+      <Alert variant="destructive" className="pr-36">
+        <AlertCircleIcon />
+        <AlertTitle>Could not start a session in {project}</AlertTitle>
+        <AlertDescription className="wrap-anywhere">{error}</AlertDescription>
+      </Alert>
+      <Button variant="outline" size="sm" className="absolute top-2 right-2" onClick={onSettings}>
+        Project settings
+      </Button>
+    </div>
+  )
 }
 
 interface SessionViewProps {
@@ -137,18 +160,21 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // What New chat says when it cannot open a chat (the limit, an error); shown in a popover on it.
   const [addNotice, setAddNotice] = useState<string | null>(null)
   // The branch and its pull request: shown under each chat's message box, used by the workspace's Changes tab.
-  const { status, pr, refresh, refreshPr } = useWorkspaceStatus(meta.id)
+  const { status, pr, refresh, refreshPr } = useWorkspaceStatus(meta.draft ? null : meta.id)
   const branch = sessionBranch(meta, status)
   // While nothing was sent in the session (`sessionMovable`), its environment and branch can still change: the line under the message box offers them.
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
-  const gap = launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
+  const gap = meta.draft ? null : launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
   const place = movable
     ? {
         environments: projectEnvironments(settings.projects[meta.project]),
-        git: !!project?.git,
-        onChange: onReconfigure,
+        git: meta.draft?.git ?? !!project?.git,
+        onChange: (change: SessionPlaceChange) => {
+          unsent.clearError(meta.id)
+          return onReconfigure(change)
+        },
         onEditEnvironments: () => onSettings(projectPage(meta.project), 'project-environments')
       }
     : undefined
@@ -402,7 +428,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     />
   )
   // The chat side of the session bar: pills from two chats on, else "New chat" by name; then Closed chats.
-  const chatSide = (
+  const chatSide = meta.draft ? null : (
     <>
       {bar.pills && (
         <ChatTabs
@@ -506,7 +532,13 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
                 focusKey={active ? focusKey : 0}
                 askFocusKey={askFocus?.chat === c.id ? askFocus.n : 0}
                 launcherGap={gap}
-                banner={active ? pill('rounded-lg border') : undefined}
+                banner={
+                  !active ? undefined : meta.draft ? (
+                    <CreationError id={meta.id} project={project?.name ?? projectName(meta.project)} onSettings={() => onSettings(projectPage(meta.project))} />
+                  ) : (
+                    pill('rounded-lg border')
+                  )
+                }
                 recordingIn={browsers.filter((b) => b.driver?.id === c.id && b.state?.recording).map((b) => b.id)}
                 onOpenInApp={(href) => {
                   // ⌘/Ctrl-click on a link of the thread: a new tab in the chat's current browser (the agent's page stays), else a
@@ -540,6 +572,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
+        {!meta.draft && (
         <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
@@ -556,6 +589,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onSettings={onSettings}
         />
         </AppLinksContext.Provider>
+        )}
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>
