@@ -546,6 +546,15 @@ describe('a pull request', () => {
   })
 })
 
+describe('the branch the Changes tab compares with', () => {
+  it('is kept with the session, which choosing it does not count as work on', () => {
+    const { session, meta } = open()
+    const before = meta.updatedAt
+    session.setTargetBranch('origin/develop')
+    expect(meta).toMatchObject({ targetBranch: 'origin/develop', updatedAt: before })
+  })
+})
+
 describe('the title', () => {
   /** Claude's answer, given when the test says so. */
   const answer = () => {

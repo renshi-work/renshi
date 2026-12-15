@@ -618,8 +618,9 @@ function registerIpc() {
     changesHandlers({
       folder(id) {
         const { meta } = sessions().session(id)
-        return { cwd: meta.cwd, base: meta.worktree?.base }
+        return { cwd: meta.cwd, base: meta.worktree?.base, target: meta.targetBranch }
       },
+      setTargetBranch: (id, branch) => sessions().session(id).setTargetBranch(branch),
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()

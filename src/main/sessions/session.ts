@@ -365,6 +365,13 @@ export class Session {
     this.manager.events.sessions.meta({ meta: this.meta })
   }
 
+  /** The branch the Changes tab compares this session's changes with (`SessionMeta.targetBranch`). */
+  setTargetBranch(branch: string) {
+    if (branch === this.meta.targetBranch) return
+    this.meta.targetBranch = branch
+    this.changed()
+  }
+
   /**
    * A chat was sent a message, stopped or asked the user something (`ChatSessionHost.activity`): `activityAt` moves.
    * A message also brings a settled session back. Saved by the chat's touch that follows.

@@ -9,7 +9,11 @@ function fakeGit(): ChangesGit & { calls: string[] } {
   return {
     calls,
     status: vi.fn(async () => null),
+    branchChanges: vi.fn(async () => ({ files: [], commits: [] })),
+    commitFiles: vi.fn(async () => []),
+    branches: vi.fn(async () => ['origin/main', 'origin/develop']),
     diff: vi.fn(async () => 'diff'),
+    rangeDiff: vi.fn(async () => 'range diff'),
     commit: log('commit'),
     push: log('push'),
     pullRequest: vi.fn(async () => ({ pr: null })),
@@ -21,15 +25,16 @@ function fakeGit(): ChangesGit & { calls: string[] } {
 }
 
 describe('changes handlers', () => {
-  const folders: Record<string, { cwd: string; base?: string }> = { copy: { cwd: '/w/copy', base: 'origin/main' }, folder: { cwd: '/p' } }
+  const folders: Record<string, { cwd: string; base?: string; target?: string }> = { copy: { cwd: '/w/copy', base: 'origin/main' }, folder: { cwd: '/p' } }
   const folder = (id: string) => {
     if (!folders[id]) throw new Error('That session no longer exists.')
     return folders[id]
   }
+  const setTargetBranch = (id: string, branch: string) => void (folders[id] = { ...folder(id), target: branch })
 
   it('runs git in the session\'s folder, with its base branch for the status and a new pull request', async () => {
     const git = fakeGit()
-    const handlers = changesHandlers({ folder, git })
+    const handlers = changesHandlers({ folder, setTargetBranch, git })
     await handlers.status('copy')
     expect(git.status).toHaveBeenCalledWith('/w/copy', 'origin/main')
     const file: GitFile = { path: 'a.ts', status: 'modified', staged: false }
@@ -40,9 +45,31 @@ describe('changes handlers', () => {
     expect(() => handlers.status('gone')).toThrow('That session no longer exists.')
   })
 
+  it('compares the changes with the chosen target, only a branch the repository has', async () => {
+    const git = fakeGit()
+    const handlers = changesHandlers({ folder, setTargetBranch, git })
+    await handlers.branchChanges('copy')
+    expect(git.branchChanges).toHaveBeenLastCalledWith('/w/copy', { base: 'origin/main', target: undefined })
+    await expect(handlers.setTargetBranch('copy', 'origin/gone')).rejects.toThrow('There is no branch origin/gone in this repository.')
+    await handlers.setTargetBranch('copy', 'origin/develop')
+    await handlers.branchChanges('copy')
+    expect(git.branchChanges).toHaveBeenLastCalledWith('/w/copy', { base: 'origin/main', target: 'origin/develop' })
+    // The pull request keeps its base.
+    await handlers.createPullRequest('copy', false)
+    expect(git.createPullRequest).toHaveBeenLastCalledWith('/w/copy', { base: 'origin/main', draft: false })
+  })
+
+  it('diffs a file in the range asked, a new one against nothing', async () => {
+    const git = fakeGit()
+    const handlers = changesHandlers({ folder, setTargetBranch, git })
+    const file: GitFile = { path: 'a.ts', status: 'modified', staged: false }
+    expect(await handlers.diff('folder', file, { commit: 'abc1234' })).toBe('range diff')
+    expect(await handlers.diff('folder', { ...file, status: 'untracked' }, { from: 'abc1234' })).toBe('diff')
+  })
+
   it('commits then pushes only when asked', async () => {
     const git = fakeGit()
-    const handlers = changesHandlers({ folder, git })
+    const handlers = changesHandlers({ folder, setTargetBranch, git })
     await handlers.commit('folder', 'Fix the cart', ['a.ts'], false)
     await handlers.commit('copy', 'Pay', ['b.ts'], true)
     await handlers.mergePullRequest('copy', 'squash')
@@ -62,6 +89,7 @@ describe('changes handlers', () => {
     const merged: string[] = []
     const handlers = changesHandlers({
       folder,
+      setTargetBranch,
       git,
       pullRequestSeen: (id, state) => seen.push([id, state]),
       pullRequestMerged: (id) => merged.push(id)

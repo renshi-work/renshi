@@ -1,5 +1,5 @@
 import { defineContract } from '../../../shared/ipc-contract'
-import type { GitFile, GitStatus, MergeMethod, PullRequestInfo } from './types'
+import type { BranchChanges, DiffRange, GitFile, GitStatus, MergeMethod, PullRequestInfo } from './types'
 
 export type * from './types'
 
@@ -10,8 +10,16 @@ export type * from './types'
 export interface ChangesCalls {
   /** The branch, its sync state and every uncommitted file; null outside git. */
   status(sessionId: string): Promise<GitStatus | null>
-  /** Unified diff of one file against HEAD (an untracked one against nothing). */
-  diff(sessionId: string, file: GitFile): Promise<string>
+  /** Everything the branch changed since it left the session's target branch, and its commits. */
+  branchChanges(sessionId: string): Promise<BranchChanges>
+  /** The files of one commit. */
+  commitFiles(sessionId: string, commit: string): Promise<GitFile[]>
+  /** The branches the changes can be compared with. */
+  branches(sessionId: string): Promise<string[]>
+  /** Compares the session's changes with this branch from now on (its pull request keeps its base). */
+  setTargetBranch(sessionId: string, branch: string): Promise<void>
+  /** Unified diff of one file: against HEAD without a `range`; an untracked one against nothing. */
+  diff(sessionId: string, file: GitFile, range?: DiffRange): Promise<string>
   /** Commits exactly `paths`, then pushes when asked. */
   commit(sessionId: string, message: string, paths: string[], push: boolean): Promise<void>
   /** Pushes the branch, setting its upstream on the first push. */
@@ -28,6 +36,10 @@ export interface ChangesCalls {
 export const changesContract = defineContract<ChangesCalls>('changes', {
   calls: {
     status: 'invoke',
+    branchChanges: 'invoke',
+    commitFiles: 'invoke',
+    branches: 'invoke',
+    setTargetBranch: 'invoke',
     diff: 'invoke',
     commit: 'invoke',
     push: 'invoke',

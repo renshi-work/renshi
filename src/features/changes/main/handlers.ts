@@ -7,12 +7,16 @@ import { pullRequestStateOf, type PullRequestState } from './pr'
 export interface SessionFolder {
   cwd: string
   base?: string
+  /** The branch the user chose to compare its changes with. */
+  target?: string
 }
 
 /** What the IPC handlers need from the app. */
 export interface ChangesHandlersDeps {
   /** The folder of a session (throws when it is gone). */
   folder(sessionId: string): SessionFolder
+  /** Keeps the branch the session's changes are compared with (`Session.setTargetBranch`). */
+  setTargetBranch(sessionId: string, branch: string): void
   /** git and gh in a folder (`nodeGit` in the app, a fake in the tests). */
   git: ChangesGit
   /**
@@ -25,13 +29,27 @@ export interface ChangesHandlersDeps {
 }
 
 /** Main's side of `window.api.changes`. */
-export function changesHandlers({ folder, git, pullRequestSeen, pullRequestMerged }: ChangesHandlersDeps): Handlers<ChangesCalls> {
+export function changesHandlers({ folder, setTargetBranch, git, pullRequestSeen, pullRequestMerged }: ChangesHandlersDeps): Handlers<ChangesCalls> {
   return {
     status(sessionId) {
       const { cwd, base } = folder(sessionId)
       return git.status(cwd, base)
     },
-    diff: (sessionId, file) => git.diff(folder(sessionId).cwd, file),
+    branchChanges(sessionId) {
+      const { cwd, base, target } = folder(sessionId)
+      return git.branchChanges(cwd, { base, target })
+    },
+    commitFiles: (sessionId, commit) => git.commitFiles(folder(sessionId).cwd, commit),
+    branches: (sessionId) => git.branches(folder(sessionId).cwd),
+    async setTargetBranch(sessionId, branch) {
+      if (!(await git.branches(folder(sessionId).cwd)).includes(branch)) throw new Error(`There is no branch ${branch} in this repository.`)
+      setTargetBranch(sessionId, branch)
+    },
+    diff(sessionId, file, range) {
+      const { cwd } = folder(sessionId)
+      // An untracked file is in no commit: its diff is the same whatever the changes start from.
+      return range && file.status !== 'untracked' ? git.rangeDiff(cwd, file, range) : git.diff(cwd, file)
+    },
     async commit(sessionId, message, paths, andPush) {
       const { cwd } = folder(sessionId)
       await git.commit(cwd, message, paths)
