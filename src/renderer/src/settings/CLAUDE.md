@@ -21,9 +21,9 @@ path `src/main/settings/CLAUDE.md`; projects, environments, variables and HTTP s
   Authentication (target `agent:<provider>`), where the user views and changes its API keys. `get_settings` gives
   these links for every agent: the agent never sees a key, it sends the user to the screen.
 - A variable chip reads its status live and opens `VariablesDialog` in its pane (`PaneContext`), with every variable its
-  answer links to (`asked-variables.ts`); from an artifact, an app or the Context tab, its own alone. Name, field, then
+  answer links to (`asked-variables.ts`); from a subagent's report, an artifact, an app or the Context tab, its own alone. Name, field, then
   description; a secret is masked (Show / Hide) and a saved one never loaded, only replaced. Values go straight to
   settings, one `variable.set` each; a failure stays on its field, with what was typed. Scope and secrecy: Project settings.
-- `ChatView` holds the dialog (`AskVariablesContext`), not the chip. "Save and continue" shows when the answer is the
+- `ChatView` holds the dialog of every chip in the chat (`AskVariablesContext`): it closes when another chat is shown. "Save and continue" shows when the answer is the
   chat's latest, the agent is idle and the last missing value comes in: the agent carries on by itself
-  (`chats.continueWithVariables`, names only). Otherwise "Save".
+  (`chats.continueWithVariables`: names and scopes of what was entered since it asked, never a value). Otherwise "Save".

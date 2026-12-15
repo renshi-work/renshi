@@ -25,9 +25,9 @@ ones until the app quits. Auto and Full access never ask.
 ## Outgoing message
 
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
-`folderNote`); its snapshots in `outgoing.test.ts` change only when the agent should read new text. `Chat.deliver`
-keeps the side effects in order (beforeSend → user item → markSent → changed → sweep) and the notes' memory. A throw
-before the user item gives the message back: a queued one goes first again (the error pauses the queue), a direct
+`resumeNote`, `folderNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
+keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep) and the notes' memory. A throw
+before that item gives the message back: a queued one goes first again (the error pauses the queue), a direct
 one rejects with its attachments, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
@@ -59,8 +59,8 @@ do. Settling, the 14-day rule and the pull request read at turn end: `Session.se
 
 Any change to a project's settings, the global variables or the skills it gets marks its open chats' briefings stale
 (`SessionManager.projectSettingsChanged`). When the variables differ from the ones the agent process started with
-(`Chat.runnerVariables`), the next message restarts it (resume), so its shell and Playwright secrets are current, and is
-prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that turn after a `resumed` notice.
+(`Chat.runnerVariables`), the next message restarts it (resume), so its shell and secrets are current, and is
+prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that turn, opened by a `resumed` notice.
 
 ## Agent profiles
 
