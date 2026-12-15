@@ -17,6 +17,7 @@ import {
   type ProjectFileComment,
   type ProjectFilesEvents,
   type ProjectFileWriteResult,
+  type UnsavedEdits,
   type WatchedFile
 } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
@@ -25,6 +26,7 @@ import { isProtected } from './disk'
 import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
 import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
+import { UnsavedFiles } from './unsaved'
 import { ProjectFileWatch } from './watch'
 
 /** What a session's project files need from the session. */
@@ -43,6 +45,10 @@ export interface ProjectFilesHost {
   agentWorking(except?: ChatId): boolean
   /** The `projectFiles` contract's events. */
   readonly events: Emitter<ProjectFilesEvents>
+  /** Where the copies of unsaved edits go: in the app's own data, removed with the session. */
+  readonly unsavedDir: string
+  /** The user saved a file of the folder: the session is no longer one where nothing happened. */
+  edited(): void
   /** Saves the session's file (without telling the renderer: `commentsChanged` does). */
   save(): void
 }
@@ -59,6 +65,8 @@ export type ProjectFilesLedger = Pick<AttachablesView<FileRef>, 'list' | 'add' |
 export class SessionProjectFiles {
   /** The user's comments on the folder's files. */
   readonly comments: ProjectFileComments
+  /** Copies of the edits not saved yet. */
+  readonly unsaved: UnsavedFiles
   private edits: ProjectFileEdits
   private watcher: ProjectFileWatch
   private disposed = false
@@ -67,6 +75,7 @@ export class SessionProjectFiles {
     private host: ProjectFilesHost,
     watching?: ConstructorParameters<typeof ProjectFileWatch>[1]
   ) {
+    this.unsaved = new UnsavedFiles(host.unsavedDir)
     this.comments = new ProjectFileComments(
       host.data,
       () => host.cwd(),
@@ -116,8 +125,15 @@ export class SessionProjectFiles {
   }
 
   /** The user's edit of a file read at `base` (null: it was deleted); nothing is written over someone else's change. */
-  write(rel: string, text: string, base: string | null): Promise<ProjectFileWriteResult> {
-    return this.edits.write(rel, text, base)
+  async write(rel: string, text: string, base: string | null): Promise<ProjectFileWriteResult> {
+    const result = await this.edits.write(rel, text, base)
+    if (result.ok) this.host.edited()
+    return result
+  }
+
+  keepUnsaved(rel: string, edits: Omit<UnsavedEdits, 'path'> | null) {
+    // The session is gone, its copies with it: nothing is put back.
+    if (!this.disposed) this.unsaved.keep(rel, edits)
   }
 
   /** The files open in the window: `fileChanged` is told for these until the next call, or the session goes. */
@@ -207,6 +223,11 @@ export class SessionProjectFiles {
       const sent: FileRef = { ...ref, comments, ...(!existsSync(ref.path) && { gone: true }) }
       attachables[i] = sent
     })
+  }
+
+  /** Unsaved edits keep the session: a launch deletes the blank ones, and ⌘N reuses them. */
+  blocksBlank(): boolean {
+    return this.unsaved.any()
   }
 
   turnEnded(chatId: ChatId) {

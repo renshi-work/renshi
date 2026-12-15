@@ -24,6 +24,11 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
 - The window's page load (`window-load.ts` `loadWindowPage`) never stops startup: ignored when the window is gone,
   retried once, then logged and reported without its path (`loadErrorCode`: the Chromium code only). A reload of it
   (`onWindowReload`) runs no React cleanup: `SessionManager.windowReloaded` clears what main kept of the old interface.
+- Closing the window, quitting and restarting (an update, Send feedback's relaunch) wait for unsaved files: `leaving.ts`.
+  The page says whether it has any (`system.setUnsaved`) and answers the question (`leaving`, `leavingHeard`,
+  `leavingAnswer`); `guardClose` holds the window's `close` meanwhile. A page that does not say it heard within 3 s is
+  stuck: the OS's dialog offers Wait or Close anyway. One that crashed is not waited for. Anything new that quits asks
+  `mayQuit` first.
 - Secrets on Linux need a desktop keyring (`safeStorage` `basic_text` is refused).
 - Data folder: Electron names it after the app. `app-identity.ts` (imported first in `index.ts`) runs
   `runLegacyMoves` (`legacy-folders.ts`): the latest earlier folder holding app data (`vQA/`, else `Our Conductor/`)

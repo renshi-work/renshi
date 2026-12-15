@@ -140,6 +140,8 @@ export interface SessionMeta {
   pullRequest?: 'open' | 'merged' | 'closed'
   /** The branch the Changes tab compares its changes with, once the user chose one; unset: where its branch started. */
   targetBranch?: string
+  /** The user saved a file of its folder in Files: it is no blank session, and stays where it works. */
+  filesEdited?: true
   /** Findings of all its chats. */
   counts?: FindingCounts
   /** Every chat of the session, open and closed, by slot. */

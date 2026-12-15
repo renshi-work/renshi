@@ -80,6 +80,8 @@ export type ProjectFile =
       size: number
       /** Why `write` would refuse it; unset when it can be edited. */
       readOnly?: ReadOnlyReason
+      /** The file is a link, or under one, that leads out of the session's folder: where it really is, which a save changes. */
+      linkedTo?: string
     }
   /** Not text: never editable. */
   | { kind: 'binary'; version: string; size: number }
@@ -92,6 +94,13 @@ export type ProjectFile =
  * `protected`: git's own data or Renshi's files folder; `permission`: the file itself may not be written.
  */
 export type ReadOnlyReason = 'encoding' | 'protected' | 'permission'
+
+/** Text typed in Files and not saved, as kept for a window that goes without asking (a reload, a crash). `base`: what the edits start from. */
+export interface UnsavedEdits {
+  path: string
+  text: string
+  base: { text: string; version: string }
+}
 
 /** `write`'s answer: the version now on disk, or, when nothing was written, what is there instead of `base`. */
 export type ProjectFileWriteResult = { ok: true; version: string } | { ok: false; disk: ProjectFile }

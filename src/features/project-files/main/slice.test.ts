@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,9 @@ describe('a session\'s project files', () => {
   let drafts: Record<string, string[]>
   let changed: ReturnType<typeof vi.fn<() => void>>
   let files: SessionProjectFiles
+  let edited: ReturnType<typeof vi.fn<() => void>>
   beforeEach(() => {
+    edited = vi.fn<() => void>()
     root = mkdtempSync(join(tmpdir(), 'renshi-file-refs-'))
     cwd = join(root, 'shop')
     mkdirSync(join(cwd, 'src'), { recursive: true })
@@ -48,6 +50,8 @@ describe('a session\'s project files', () => {
       agentWorking: () => false,
       data: { fileComments: [] },
       events: { fileChanged: () => {}, commentsChanged: () => {} },
+      unsavedDir: join(root, 'unsaved'),
+      edited,
       save: () => {}
     })
   })
@@ -87,6 +91,46 @@ describe('a session\'s project files', () => {
     expect(await files.read('src/pay.ts')).toEqual({ kind: 'text', text: 'export {}\n', size: 10 })
     await expect(files.read('../elsewhere.txt')).rejects.toThrow('outside the session folder')
     expect(() => files.path('../..')).toThrow('outside the session folder')
+  })
+
+  it('keeps copies of unsaved edits outside the project, until they are saved or dropped, and the session with them', async () => {
+    expect(files.blocksBlank()).toBe(false)
+    const base = { text: 'export {}\n', version: 'v1' }
+    files.keepUnsaved('src/pay.ts', { text: 'one', base })
+    files.keepUnsaved('src/pay.ts', { text: 'two', base })
+    files.keepUnsaved('gone.ts', { text: 'x', base })
+    expect(files.blocksBlank()).toBe(true)
+    expect(files.unsaved.list()).toContainEqual({ path: 'src/pay.ts', text: 'two', base })
+    if (process.platform !== 'win32') for (const name of readdirSync(join(root, 'unsaved'))) expect(statSync(join(root, 'unsaved', name)).mode & 0o777).toBe(0o600)
+    writeFileSync(join(root, 'unsaved', 'broken.json'), '{"path":')
+    expect(files.unsaved.list()).toHaveLength(2)
+    files.keepUnsaved('src/pay.ts', null)
+    files.keepUnsaved('gone.ts', null)
+    expect(files.unsaved.list()).toEqual([])
+    files.dispose()
+    files.keepUnsaved('src/pay.ts', { text: 'late', base })
+    expect(files.unsaved.list()).toEqual([])
+  })
+
+  it('says the user edited the folder at a save, not at a refused one, and never makes a folder that is gone', async () => {
+    const read = await files.readText('src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    expect((await files.write('src/pay.ts', 'x', 'other')).ok).toBe(false)
+    expect(edited).not.toHaveBeenCalled()
+    expect((await files.write('src/pay.ts', 'x\n', read.version)).ok).toBe(true)
+    expect(edited).toHaveBeenCalledTimes(1)
+    rmSync(cwd, { recursive: true })
+    await expect(files.write('src/pay.ts', 'y\n', null)).rejects.toThrow('no longer there')
+    expect(existsSync(cwd)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('says where a file really is when a link leads out of the folder', async () => {
+    writeFileSync(join(root, 'shared.yaml'), 'a: 1\n')
+    symlinkSync(join(root, 'shared.yaml'), join(cwd, 'config.yaml'))
+    symlinkSync(join(cwd, 'src'), join(cwd, 'inside'))
+    expect(await files.readText('config.yaml')).toMatchObject({ kind: 'text', linkedTo: join(realpathSync(root), 'shared.yaml') })
+    expect(await files.readText('inside/pay.ts')).not.toHaveProperty('linkedTo')
+    expect(await files.readText('src/pay.ts')).not.toHaveProperty('linkedTo')
   })
 
   it('hides Renshi\'s files folder, under both its names, at the top only; .context stays', async () => {

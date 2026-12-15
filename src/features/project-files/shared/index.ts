@@ -1,7 +1,7 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FileContent, PageComment, PageCommentCalls } from '../../files/shared'
-import type { DirEntry, FileMatch, FileRef, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, WatchedFile } from './types'
+import type { DirEntry, FileMatch, FileRef, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, UnsavedEdits, WatchedFile } from './types'
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
@@ -21,7 +21,7 @@ export interface ProjectFilesCalls extends PageCommentCalls {
   find(sessionId: string, query: string): Promise<FoundFiles>
   /** One folder level of the session's folder (the Files tab), folders first, gitignored entries flagged. */
   list(sessionId: string, path: string): Promise<DirEntry[]>
-  /** A file of the session's folder for the viewer. */
+  /** A file of the session's folder to show as it is (a test case's spec); the Files tab reads with `readText`. */
   read(sessionId: string, path: string): Promise<FileContent>
   /** A file of the session's folder for the editor: its text and version, or why it has none. */
   readText(sessionId: string, path: string): Promise<ProjectFile>
@@ -32,6 +32,10 @@ export interface ProjectFilesCalls extends PageCommentCalls {
    * deletion. Rejects for a file that cannot be edited (`ReadOnlyReason`, not text, over 1 MB).
    */
   write(sessionId: string, path: string, text: string, base: string | null): Promise<ProjectFileWriteResult>
+  /** Keeps a copy of a file's unsaved edits until the next call for it; null once they are saved or dropped. Nothing in the project changes. */
+  keepUnsaved(sessionId: string, path: string, edits: Omit<UnsavedEdits, 'path'> | null): Promise<void>
+  /** The copies kept, for a window that starts over. */
+  unsaved(sessionId: string): Promise<UnsavedEdits[]>
   /** The session's files open in the window, replacing the ones before ([] stops): `fileChanged` tells about these only. */
   watch(sessionId: string, files: WatchedFile[]): Promise<void>
   /** Opens a file or folder of the session's folder with the OS default app. */
@@ -68,6 +72,8 @@ export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFil
     read: 'invoke',
     readText: 'invoke',
     write: 'invoke',
+    keepUnsaved: 'invoke',
+    unsaved: 'invoke',
     watch: 'invoke',
     open: 'invoke',
     reveal: 'invoke',

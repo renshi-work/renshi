@@ -276,6 +276,12 @@ export class Session {
       agentWorking: (except) => openChats(this.meta).some((c) => c.id !== except && c.status === 'running'),
       data,
       events: manager.events.projectFiles,
+      unsavedDir: join(sessionDataDir(data.meta.id), 'unsaved'),
+      edited: () => {
+        if (this.meta.filesEdited) return
+        this.meta.filesEdited = true
+        this.touch()
+      },
       save: () => this.save()
     })
     this.quotes = new SessionQuotes({ attachables: this.attachables.view('quote') })

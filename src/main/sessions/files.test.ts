@@ -117,6 +117,8 @@ describe('serveProjectFile', () => {
       agentWorking: () => false,
       data: { fileComments: [] },
       events: { fileChanged: () => {}, commentsChanged: () => {} },
+      unsavedDir: join(root, 'unsaved'),
+      edited: () => {},
       save: () => {}
     })
     const response = await serveProjectFile(new Request(url, { headers }), (sessionId, file) => {

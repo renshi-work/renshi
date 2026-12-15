@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { constants, statSync, type BigIntStats } from 'node:fs'
 import { access, open, stat } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
-import { realTarget } from '../../../main/platform'
+import { isInside, realTarget } from '../../../main/platform'
 import { isFilesFolderName } from '../../../shared/core/legacy-names'
 import { MAX_FILE, firstPart, isBinary } from '../../files/main'
 import type { ProjectFile, ReadOnlyReason } from '../shared'
@@ -112,7 +112,7 @@ export async function projectFile(folder: string, path: string, real: string, di
   if (disk.kind === 'too-large') return { kind: 'too-large', version, size, ...(disk.text !== undefined && { text: disk.text }) }
   if (disk.kind === 'binary') return { kind: 'binary', version, size }
   const readOnly = await readOnlyReason(folder, path, real, disk.utf8)
-  return { kind: 'text', text: withLf(disk.text), version, size, ...(readOnly && { readOnly }) }
+  return { kind: 'text', text: withLf(disk.text), version, size, ...(readOnly && { readOnly }), ...(!isInside(realTarget(folder) ?? folder, real) && { linkedTo: real }) }
 }
 
 /**

@@ -43,6 +43,11 @@ describe('sessionMovable', () => {
     expect(sessionMovable(commented)).toBe(false)
     expect(sessionBlank(commented)).toBe(false)
   })
+  it('files the user edited in its folder keep it in place', () => {
+    const edited = { ...session([]), meta: { ...meta, filesEdited: true as const } }
+    expect(sessionMovable(edited)).toBe(false)
+    expect(sessionBlank(edited)).toBe(false)
+  })
   it('any other kind keeps it in place', () => {
     for (const a of FIXTURES.filter((x) => x.kind !== 'app-item')) expect(sessionMovable(session([a])), a.id).toBe(false)
   })

@@ -32,6 +32,8 @@ function open(heard: ProjectFileChange[], sessionId = 's1') {
       agentWorking: (except) => [...working].some((id) => id !== except),
       data: { fileComments: [] },
       events: { fileChanged: (change) => heard.push(change), commentsChanged: () => {} },
+      unsavedDir: join(cwd, 'unsaved'),
+      edited: () => {},
       save: () => {}
     },
     { lookMs: LOOK, settleMs: SETTLE }

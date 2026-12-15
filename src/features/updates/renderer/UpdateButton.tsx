@@ -22,7 +22,7 @@ export function UpdateButton({ className }: { className?: string }) {
       className={cn('rounded-full', className)}
       onClick={() => {
         setInstalling(true)
-        void updatesClient.install().catch(() => setInstalling(false))
+        void updatesClient.install().then(setInstalling, () => setInstalling(false))
       }}
     >
       {installing ? <Spinner /> : <ArrowUpIcon />}

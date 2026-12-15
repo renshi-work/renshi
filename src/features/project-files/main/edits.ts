@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { lstatSync, renameSync } from 'node:fs'
+import { existsSync, lstatSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { isLocked, isWindows, realTarget } from '../../../main/platform'
@@ -66,6 +66,8 @@ export class ProjectFileEdits {
     if (isProtected(folder, asked, real)) throw new Error(REFUSED.protected)
     // Half a character (a lone surrogate) has no UTF-8 form: it would be saved as something else.
     if (/\p{Surrogate}/u.test(text)) throw new Error('The text holds a broken character that cannot be saved.')
+    // Writing a file again makes its folders, never the session's own: a separate copy that was removed stays so.
+    if (!existsSync(folder)) throw new Error('The folder this session works in is no longer there.')
     return inTurn(real, async () => {
       const disk = await readDisk(real)
       this.saw(real, disk.version)

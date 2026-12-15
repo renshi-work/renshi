@@ -28,6 +28,12 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     read: (sessionId, path) => deps.files(sessionId).read(path),
     readText: (sessionId, path) => deps.files(sessionId).readText(path),
     write: (sessionId, path, text, base) => deps.files(sessionId).write(path, text, base),
+    async keepUnsaved(sessionId, path, edits) {
+      deps.files(sessionId).keepUnsaved(path, edits)
+    },
+    async unsaved(sessionId) {
+      return deps.files(sessionId).unsaved.list()
+    },
     watch: (sessionId, files) => deps.files(sessionId).watch(files),
     async open(sessionId, path) {
       const error = await deps.openPath(deps.files(sessionId).path(path))

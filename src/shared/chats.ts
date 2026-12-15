@@ -263,6 +263,8 @@ export function sessionMovable(data: SessionState): boolean {
     !data.agentArtifacts.length &&
     // Comments on this folder's files: another folder would lose them.
     !data.fileComments?.length &&
+    // So would the files the user edited in it.
+    !meta.filesEdited &&
     (meta.browsers ?? []).every((b) => b.kind === 'private')
   )
 }

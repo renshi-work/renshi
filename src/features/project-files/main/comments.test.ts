@@ -48,6 +48,8 @@ describe('comments on the project\'s files', () => {
       cwd: () => cwd,
       appRepository: () => undefined,
       agentWorking: () => false,
+      unsavedDir: join(root, 'unsaved'),
+      edited: () => {},
       events: { fileChanged: () => {}, commentsChanged: vi.fn() },
       save: vi.fn()
     }

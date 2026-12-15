@@ -377,6 +377,7 @@ export class SessionManager {
    */
   windowReloaded() {
     this.findAvailable = false
+    this.saveAvailable = false
     this.browsers.reset()
     this.activate(null)
   }
@@ -467,7 +468,7 @@ export class SessionManager {
   async reconfigure(id: string, change: SessionPlaceChange): Promise<SessionMeta> {
     const s = this.require(id)
     if (s.placeChanging) throw new Error('This session is already moving. Wait for it, then try again.')
-    if (!sessionMovable(s.data)) throw new Error('Something already happened in this session, so its environment and folder stay as they are.')
+    if (!sessionMovable(s.data) || s.projectFiles.blocksBlank()) throw new Error('Something already happened in this session, so its environment and folder stay as they are.')
     s.placeChanging = true
     try {
       return await this.replace(s, change)
@@ -512,7 +513,7 @@ export class SessionManager {
     })
     // Nothing can be sent meanwhile, but a capture or an upload may have come in during the wait: then
     // the session stays where it is and the new one goes.
-    if (!sessionMovable(s.data) || !this.sessions.has(id)) {
+    if (!sessionMovable(s.data) || s.projectFiles.blocksBlank() || !this.sessions.has(id)) {
       void this.delete(meta.id).catch((err: unknown) => console.warn('Could not delete the new session:', errorMessage(err)))
       throw new Error('Something happened in this session meanwhile, so its environment and folder stay as they are.')
     }
