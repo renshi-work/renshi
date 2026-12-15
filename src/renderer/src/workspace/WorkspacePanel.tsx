@@ -2,7 +2,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { activeChat, chatsShareBrowsers, openChats } from '../../../shared/chats'
-import { chatProfile, draftsTestCases } from '../../../shared/profiles'
+import { chatProfile, draftsTestCases, hasAppTools } from '../../../shared/profiles'
 import { sessionArtifactsDir } from '../../../shared/core/session-files'
 import type { Attachable } from '../../../shared/attachables'
 import type { ArtifactRef } from '../../../features/agent-artifacts/shared'
@@ -210,7 +210,8 @@ function OpenWorkspacePanel({
   const browsers = useWorkspaceBrowsers({
     data: stripSession,
     chatId: chat.id,
-    drivers: openChats(meta).filter((c) => chatProfile(settings, c).tools.browser),
+    // Every chat with a profile can drive a browser ("No profile" has none of the app's tools).
+    drivers: openChats(meta).filter((c) => hasAppTools(chatProfile(settings, c))),
     projectName: place,
     environments,
     shownId: target?.kind === 'browser' ? target.id : null,
@@ -425,6 +426,8 @@ function OpenWorkspacePanel({
         return setCommitFocus((n) => n + 1)
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
+      case 'open-file':
+        return reveal('files', { id: request.path })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()

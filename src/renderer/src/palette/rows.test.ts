@@ -109,8 +109,11 @@ describe('typing', () => {
   })
   it('gives nothing for a sentence, which can become a message', () => {
     expect(search('rebase onto main')).toEqual([])
-    expect(messageRows('rebase onto main', active, project('renshi-web')).map((r) => r.label)).toEqual(['Write in Chat 42', 'New session'])
-    expect(messageRows('x', null, undefined).map((r) => r.label)).toEqual(['New session'])
+    expect(messageRows('rebase onto main', active, [project('renshi-web')]).map((r) => r.label)).toEqual(['Write in Chat 42', 'New session'])
+    expect(messageRows('x', null, []).map((r) => r.label)).toEqual(['New session'])
+    // The project is named when there is only one: else New session asks for it.
+    expect(messageRows('x', null, [project('renshi-web')])[0]).toMatchObject({ detail: 'renshi-web' })
+    expect(messageRows('x', null, [project('renshi-web'), project('docs')])[0]).toMatchObject({ detail: '', project: undefined })
   })
   it('gives every row its own id', () => {
     const ids = paletteRows(sources()).map((r) => r.id)

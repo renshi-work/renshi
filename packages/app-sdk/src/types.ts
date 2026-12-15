@@ -173,3 +173,65 @@ export interface KeysDescription {
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }
+
+/**
+ * SDK 1.2: `@renshi/ui`'s RichTextEditor, the editor of Renshi's Notes tab for an app's text (a ticket's description):
+ * formatted as it reads, never as markup; Markdown shortcuts as you type, "/" for blocks, a toolbar over a selection.
+ */
+export interface RichTextEditorProps {
+  /** The text it starts from. Read once: give the editor a new `key` to start it again from another text. */
+  value: string
+  /** What `value` is written in, and what `onChange` gives back: the app never converts. */
+  format: 'html' | 'markdown'
+  /** After each edit the user makes (never for `value` itself): the whole text, '' when it is empty. */
+  onChange: (value: string) => void
+  /** The editor lost the focus: a good moment to save at once. */
+  onBlur?: () => void
+  /** What it says while empty. */
+  placeholder?: string
+  autoFocus?: boolean
+  /**
+   * Where a picture of the text loads from, by its address as written (the text keeps that address): for pictures behind
+   * the app's keys (`fetchDataUrl`). Those of `value` are asked before the editor shows.
+   */
+  imageSrc?: (src: string) => string | Promise<string>
+  /** Attributes of a link kept as written (a mention's id, `data-…`); others are dropped. */
+  linkAttributes?: string[]
+  /** "@" opens a menu of the people `mentions.search` finds; picking one puts its mention where "@" was. Read once. */
+  mentions?: RichTextMentions
+  /** false: no handle beside the hovered block (dragging it, + adding one below), for a box too narrow for it. */
+  blockHandle?: boolean
+  /** The editor, once it shows: to put something where the caret is (a mention picked from a menu). */
+  onReady?: (editor: RichTextEditorHandle) => void
+  className?: string
+}
+
+/** Someone "@" can mention, as the app's search found them. */
+export interface RichTextMention {
+  /** The app's id for them, unique in the list. */
+  id: string
+  /** Their name, as the menu (and usually the mention) shows it. */
+  label: string
+  /** A quieter second line: an address. */
+  detail?: string
+}
+
+/** What "@" does in a RichTextEditor: the app searches its people and writes the mention in its own markup. */
+export interface RichTextMentions {
+  /** Who matches what follows "@" ('' right after it), asked after a short pause. A rejection's message shows in the menu. */
+  search: (query: string) => Promise<RichTextMention[]>
+  /** The HTML that replaces "@query" once one is picked (also with `format: 'markdown'`). A rejection leaves the text as typed. */
+  insert: (mention: RichTextMention) => string | Promise<string>
+  /**
+   * `format: 'html'`: the element a mention is (`a[data-vss-mention]`), in `value` and in what `insert` gives. The editor
+   * shows it as a name the caret steps over and Backspace removes whole, and writes it back as it came.
+   */
+  selector?: string
+}
+
+/** What an app may do to its RichTextEditor besides the user's typing. */
+export interface RichTextEditorHandle {
+  /** HTML (whatever the editor's format) put where the caret is, the editor focused. */
+  insert(html: string): void
+  focus(): void
+}

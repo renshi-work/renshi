@@ -117,10 +117,7 @@ async function dump() {
     killGroup(app?.process())
     try { remove() } catch { /* left for the OS's temporary files */ }
   })
-  const agents = fakeAgents(data)
-  const settingsFile = path.join(data, 'settings.json')
-  fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), executables: agents.executables }))
-  const env = { ...process.env, PATH: agents.bin + path.delimiter + process.env.PATH, ...(screen.display && { DISPLAY: screen.display }) }
+  const env = { ...fakeAgents(data), ...(screen.display && { DISPLAY: screen.display }) }
 
   app = await launchApp(data, env)
   cleanups.push(() => closeApp(app))

@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils'
  * workspace: its tabs and + (`children`), then Open in, the workspace's toggle (`toggle`) and `TitleBarSpacer`. While the
  * workspace is shown that section is its tab bar: the `tab-bar` ground and a line under it, which the selected tab covers
  * to join the content below, and a 1 px line at the split, continuing the handle. While it is hidden the chats take the
- * bar's width, the workspace's tabs (if any) at its right end, plain pills that scroll before they cover the chats.
+ * bar's width, the workspace's tabs (if any) at its right end, plain pills that scroll before they cover the chats. The
+ * new session page (`SessionMeta.draft`) has no chats, tabs or Open in.
  */
 export function SessionBar({
   meta,
@@ -56,7 +57,7 @@ export function SessionBar({
         <div className={cn('flex min-w-0 flex-1 items-center', workspaceShown && 'items-end')}>{children}</div>
         {/* On the tabs' line: they sit on the bar's bottom edge. */}
         <div className={cn('flex shrink-0', workspaceShown && 'pb-1.5')}>
-          <OpenInButton sessionId={meta.id} cwd={meta.cwd} />
+          {!meta.draft && <OpenInButton sessionId={meta.id} cwd={meta.cwd} />}
         </div>
         {toggle}
         <TitleBarSpacer />

@@ -7,7 +7,11 @@ listed as a row of `dispatch.test.ts` (the origin table; add a row with any new 
 dispatch reads and does; App builds it each render and gives the menu's subscription the latest through a ref.
 
 App is the only subscriber to main's `command` event. The setup gate holds the menu's commands but Settings, zoom and
-Edit › Undo / Redo; the palette is not gated. What a command asks of the session's screen is a **Session request**
+Edit › Undo / Redo; the palette is not gated.
+Edit › Undo / Redo goes to the find row, then the app page holding the focus (`appEditHistory`), then the focused
+editor, else main.
+
+What a command asks of the session's screen is a **Session request**
 (`SessionRequest` in `lib/workspace.ts`), posted to the active session: `commands/session-channel.ts`
 `post(sessionId, request)` / `subscribe(sessionId, target, handler)`, target `workspace` (WorkspacePanel) or
 `chat-pane` (SessionView, `requestTarget`); synchronous to a mounted subscriber, else held per session and target and

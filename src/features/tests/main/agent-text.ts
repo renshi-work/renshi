@@ -95,15 +95,14 @@ export function testCasesPrompt(s: TestCaseSelection): string {
 }
 
 /**
- * The briefing's "# Automated tests" (chats whose profile records results, in a project with a Playwright config):
- * run_tests when the user asks for a run, the shell for the agent's own quick checks. `browser`: the chat also has the
- * browser tools. Empty without a config.
+ * The briefing's "# Automated tests" (every chat with a profile, in a project with a Playwright config):
+ * run_tests when the user asks for a run, the shell for the agent's own quick checks. Empty without a config.
  */
-export function automatedTestsSection(config: string | undefined, cwd: string, browser: boolean): string {
+export function automatedTestsSection(config: string | undefined, cwd: string): string {
   if (!config) return ''
   return `\n# Automated tests
 The project has a Playwright test suite (config ${config}, relative to ${cwd}). The user sees its test cases in the Test Cases tab and every run, as a numbered test batch, in the Test Results tab.
 - When the user asks to run tests (some, those of a feature, all of them), use the "qa" server: list_test_cases with a query (words of the titles, file names, @tags) to find them, then run_tests with their ids, or all: true for the whole suite. The batch runs with the session's environment and variables, and the user follows it live in Test Results. If it is still running when the call returns, call wait_for_test_batch. Then report what passed and, for each failure, what failed and whether it looks like a bug in the app or a problem in the test; look at the screenshots and traces it lists before deciding.
-- For your own quick checks (a test you are writing or fixing, one run to see whether something works), you may run Playwright from the shell, e.g. \`npx playwright test --config=${config} <file>:<line>\`: the session's variables are in your environment. The user does not see those runs, so they never replace run_tests when the user asked for a run, and do not run the whole suite that way.${browser ? ' This is not the "other browser" the browser rules forbid.' : ''}
+- For your own quick checks (a test you are writing or fixing, one run to see whether something works), you may run Playwright from the shell, e.g. \`npx playwright test --config=${config} <file>:<line>\`: the session's variables are in your environment. The user does not see those runs, so they never replace run_tests when the user asked for a run, and do not run the whole suite that way. This is not the "other browser" the browser rules forbid.
 `
 }

@@ -1,6 +1,7 @@
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
+import type { MessagePart } from '../../shared/core/transcript'
 import type { Runner, RunnerChange, RunnerHost } from '../../features/agents/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { ChatConnector } from '../../features/apps/main'
@@ -8,6 +9,9 @@ import type { FolderFacts } from '../sessions/briefing'
 import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
 import type { ChatHost, StoredChat } from './host'
+
+// A chat reads the agents' own files (its MCP servers): never the computer's in a test.
+for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) process.env[variable] = '/nowhere'
 
 /**
  * A test's stand-in for the agent's process: it records what it was sent and how it was stopped, and ends a turn only
@@ -55,6 +59,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
       host.turnEnded(error)
     },
     async stopSubagent() {},
+    async checkMcpServers() {},
     ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
@@ -73,8 +78,10 @@ export interface FakeChatHostOptions {
   runner?: FakeRunnerOptions
   /** What the first message waits for (the setup script); resolves at once by default. */
   beforeFirstSend?: () => Promise<void>
-  /** The installed apps' connectors the chat's agent gets (none by default). */
-  connectors?: ChatConnector[]
+  /** The session is a draft until this resolves (`ChatSessionHost.place`). */
+  place?: (words: string, parts: MessagePart[]) => Promise<void>
+  /** The installed apps' connectors the chat's agent gets (none by default); a function, when they change. */
+  connectors?: ChatConnector[] | (() => ChatConnector[])
   /** The agent's connection digest (`ChatAgentHost.connection`): change it to see the next message restart the process. */
   connection?: () => string
   /** The line under a failed turn's error (`ChatAgentHost.errorNote`). None by default. */
@@ -156,6 +163,12 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
   const emit = new Proxy({} as ChatHost['emit'], {
     get: (_, event: string) => (payload: unknown) => call(`emit.${event}`, payload)
   })
+  let draft = !!options.place
+  const place = async (words: string, parts: MessagePart[]) => {
+    call('session.place', { words, parts })
+    await options.place?.(words, parts)
+    draft = false
+  }
   const host: ChatHost = {
     session: {
       get meta() {
@@ -166,6 +179,9 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       metaChanged: () => call('session.metaChanged'),
       saveChat: () => call('session.saveChat'),
       adoptTitle: (words) => call('session.adoptTitle', words),
+      get place() {
+        return draft ? place : undefined
+      },
       beforeFirstSend: async () => {
         call('session.beforeFirstSend')
         await options.beforeFirstSend?.()
@@ -209,14 +225,16 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       version: () => '1.2.3',
       mcpUrls: () => ({ browser: 'http://mcp/browser', report: 'http://mcp/report', settings: 'http://mcp/settings', apps: 'http://mcp/app', token: '' }),
       closeTools: () => call('agent.closeTools'),
-      connectors: () => ({ servers: options.connectors ?? [], exclude: [] }),
+      connectors: () => ({ servers: (typeof options.connectors === 'function' ? options.connectors() : options.connectors) ?? [], exclude: [] }),
+      apps: () => [],
       browsers: () => ({}) as SessionBrowsers,
       browserServer: (target: BrowserTarget) => {
         call('agent.browserServer', target)
         return Promise.reject(new Error('No browser in this test.'))
       }
     },
-    emit
+    emit,
+    mcpServersChanged: () => call('mcpServersChanged')
   }
   return {
     host,

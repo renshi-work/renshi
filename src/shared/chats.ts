@@ -184,7 +184,7 @@ export function folderPeers(meta: SessionMeta, sessions: SessionMeta[]): Session
 /** The title of a session nobody named yet: the first message's words replace it. */
 export const NEW_SESSION_TITLE = 'New session'
 
-/** The title of a blank No-project session started by Create app: a placeholder too, replaced the same way. */
+/** What Create app titled its session while it made one before any message: such sessions are still untitled. */
 export const NEW_APP_TITLE = 'New app'
 
 /** A title nobody chose: "New session" or "New app". */
@@ -229,8 +229,8 @@ type SessionState = {
 
 /**
  * A session nothing happened in yet (computed, never stored): one chat that has not started, nothing captured,
- * uploaded, downloaded or written, the title untouched, no browser but private ones. ⌘N reopens it rather than making
- * another, and a launch deletes it (main's `Session.blank` also wants empty notes, and the launch a clean worktree).
+ * uploaded, downloaded or written, the title untouched, no browser but private ones. `quickStart` reopens it rather than
+ * making another, and a launch deletes it (main's `Session.blank` also wants empty notes, and the launch a clean worktree).
  */
 export const sessionBlank = (data: SessionState): boolean => sessionMovable(data) && !data.artifacts.length
 
@@ -247,10 +247,12 @@ export function sessionStarted(data: Pick<SessionState, 'meta' | 'chats'>): bool
 
 /**
  * Its environment and folder can still change (`sessions:reconfigure`): a blank session, or one whose first message,
- * not sent yet, holds apps' items (Start session), which move with it.
+ * not sent yet, holds apps' items (Start session), which move with it; a draft until it is sent.
  */
 export function sessionMovable(data: SessionState): boolean {
   const { meta } = data
+  // A draft has no folder or branch yet, whatever is attached: only its creation holds its place still.
+  if (meta.draft) return meta.chats.every((c) => c.status !== 'running')
   return (
     isPlaceholderTitle(meta.title) &&
     meta.chats.length === 1 &&

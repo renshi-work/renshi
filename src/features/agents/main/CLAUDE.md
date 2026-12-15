@@ -6,13 +6,14 @@ runners keep their SDK imports; nothing else of the app reaches them.
 ## The host seams
 
 - App-wide: `configureAgents(AgentsHost)` at startup (`src/main/index.ts`): app version, `settings()`,
-  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `modelsFile`, `track`, `noteClaudeServers` (the apps keep what
-  Claude Code reports of its MCP servers).
+  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `modelsFile`, `track`, `noteClaudeServers` (for
+  the apps).
 - Per chat, `RunnerHost`: reads `session` (`RunnerSession`: id, cwd), `chat` (`RunnerChat`), `profile`, `mcpUrls`;
   asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (the apps', from core's `chatConnectors`), the
   briefing, the transcript (`upsert`: words, notices, a running call; its end
-  `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage and commands (`setCommands`;
-  core's `fromReported` shapes Claude's raw `reportCommands`).
+  `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage, commands (`setCommands`;
+  `fromReported` shapes Claude's `reportCommands`) and the MCP servers (`setMcpServers`,
+  `src/features/mcp-servers/`).
 - `settings.ts`: `loadoutPatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
@@ -35,7 +36,7 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
   (0700 / 0600) for that process only (removed when it ends; a dead pid's swept at launch), the helper prints it
   (`printFileCommand`: `cat`, cmd's `type` on Windows). A deliberate read stays possible (Claude asks).
 - Accepted: Bedrock's and Foundry's keys stay in Claude Code's env (no helper takes a bearer key; only a local auth
-  proxy would). Traces redact them (core telemetry).
+  proxy would).
 
 ## Copilot
 
@@ -107,4 +108,4 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Tests
 
-Node only, no SDK process or network: pure parts, fake clients and installs.
+Node only, no SDK or network: pure parts, fake clients and installs.

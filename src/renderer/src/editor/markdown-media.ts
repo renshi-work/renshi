@@ -32,7 +32,8 @@ const decode = (text: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : all
   })
 
-function attributes(text: string): Map<string, string> {
+/** A tag's attributes by lower-case name, their entities read. */
+export function attributes(text: string): Map<string, string> {
   const found = new Map<string, string>()
   for (const [, name, double, single, bare] of text.matchAll(ATTRIBUTE)) {
     const key = name.toLowerCase()

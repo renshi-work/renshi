@@ -65,6 +65,7 @@ describe('parseFrameOp', () => {
       height: { height: 400 },
       focus: {},
       key: { key: 'j', code: 'KeyJ', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false },
+      history: { action: 'undo' },
       modality: { pointer: true },
       rendered: {},
       missing: { missing: true },

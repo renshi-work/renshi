@@ -32,7 +32,7 @@ import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS, WORKSPACE_TAB_LABELS } from '../../../shared/core/workspace-tabs'
-import { chatProfile, sessionHasReport } from '../../../shared/profiles'
+import { chatProfile, hasAppTools, sessionHasReport } from '../../../shared/profiles'
 import type { PaletteCommand } from '@/commands/dispatch'
 import { ActivityIcon } from '@/components/ActivityIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
@@ -341,7 +341,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   const { active, settings } = src
   const chat = active && activeChat(active)
   const open = active ? openChats(active).length : 0
-  const browserTools = !!chat && chatProfile(settings, chat).tools.browser
+  const browserTools = !!chat && hasAppTools(chatProfile(settings, chat))
   const preferred = preferredOpenInApp(src.openInApps, settings.openInApp)
   const commands = shortcutRows(
     {
@@ -410,8 +410,9 @@ export function openingGroups(
   return groups.filter((g) => g.rows.length)
 }
 
-/** What can always be done with a text nothing matches: give it to the agent. */
-export function messageRows(text: string, active: SessionMeta | null, project: Project | undefined): PaletteRow[] {
+/** What can always be done with a text nothing matches: give it to the agent. Several projects: New session asks which, so none is named. */
+export function messageRows(text: string, active: SessionMeta | null, projects: Project[]): PaletteRow[] {
+  const project = projects.length === 1 ? projects[0] : undefined
   return [
     ...(active
       ? [commandRow({ id: 'text:write', area: 'chat', label: `Write in Chat ${activeChat(active).slot}`, icon: <MessageSquareIcon />, command: { type: 'compose', text, append: true } })]

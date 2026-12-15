@@ -3,6 +3,11 @@
 exports[`the tools each chat gets > Functional Analyst: the qa and settings servers, for Claude Code and Codex 1`] = `
 {
   "claude qa": [
+    "record_check",
+    "report_bug",
+    "list_test_cases",
+    "run_tests",
+    "wait_for_test_batch",
     "list_browsers",
     "open_browser",
     "rename_browser",
@@ -57,6 +62,11 @@ exports[`the tools each chat gets > Functional Analyst: the qa and settings serv
     "current_app_page",
   ],
   "codex qa": [
+    "record_check",
+    "report_bug",
+    "list_test_cases",
+    "run_tests",
+    "wait_for_test_batch",
     "list_browsers",
     "open_browser",
     "rename_browser",
@@ -117,6 +127,18 @@ exports[`the tools each chat gets > Functional Analyst: the qa and settings serv
 exports[`the tools each chat gets > General: the qa and settings servers, for Claude Code and Codex 1`] = `
 {
   "claude qa": [
+    "record_check",
+    "report_bug",
+    "list_test_cases",
+    "run_tests",
+    "wait_for_test_batch",
+    "list_browsers",
+    "open_browser",
+    "rename_browser",
+    "switch_browser",
+    "close_browser",
+    "list_downloads",
+    "wait_for_download",
     "create_artifact",
     "check_app",
     "edit_app",
@@ -164,6 +186,18 @@ exports[`the tools each chat gets > General: the qa and settings servers, for Cl
     "current_app_page",
   ],
   "codex qa": [
+    "record_check",
+    "report_bug",
+    "list_test_cases",
+    "run_tests",
+    "wait_for_test_batch",
+    "list_browsers",
+    "open_browser",
+    "rename_browser",
+    "switch_browser",
+    "close_browser",
+    "list_downloads",
+    "wait_for_download",
     "create_artifact",
     "check_app",
     "edit_app",
@@ -216,10 +250,10 @@ exports[`the tools each chat gets > General: the qa and settings servers, for Cl
 
 exports[`the tools each chat gets > No profile: the qa and settings servers, for Claude Code and Codex 1`] = `
 {
-  "claude qa": "This chat runs without a profile and has no access to the app's reporting tools. The user can start a new chat with a profile that has it.",
-  "claude settings": "This chat runs without a profile and has no access to Renshi's settings tools. The user can start a new chat with a profile that has it.",
-  "codex qa": "This chat runs without a profile and has no access to the app's reporting tools. The user can start a new chat with a profile that has it.",
-  "codex settings": "This chat runs without a profile and has no access to Renshi's settings tools. The user can start a new chat with a profile that has it.",
+  "claude qa": "This chat runs without a profile and has no access to the app's reporting tools. The user can start a new chat with a profile.",
+  "claude settings": "This chat runs without a profile and has no access to Renshi's settings tools. The user can start a new chat with a profile.",
+  "codex qa": "This chat runs without a profile and has no access to the app's reporting tools. The user can start a new chat with a profile.",
+  "codex settings": "This chat runs without a profile and has no access to Renshi's settings tools. The user can start a new chat with a profile.",
 }
 `;
 

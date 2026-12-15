@@ -42,6 +42,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
+import { mcpServersHandlers } from '../features/mcp-servers/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -368,6 +369,7 @@ const sessions = () => {
 configureApps({
   settings: getSettings,
   apply: (action) => applySettingsAction(action),
+  agentEnv: () => agentEnv('', undefined, undefined),
   secretVariables: () => {
     const settings = getSettings()
     return [...settings.env, ...Object.values(settings.projects).flatMap((p) => [...(p.env ?? []), ...(p.environments ?? []).flatMap((e) => e.env ?? [])])]
@@ -470,7 +472,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.attachables,
     attachablesHandlers({
-      ledgerOf: (id) => sessions().session(id).attachables,
+      ledgerOf: (id) => sessions().sessionOrDraft(id).attachables,
       ledgerOfChat: (chatId) => sessions().chatSession(chatId).attachables,
       releaseClipboards: () => sessions().releaseClipboards(),
       reveal: (attachable) => shell.showItemInFolder(attachableMainFile(attachable))
@@ -580,13 +582,13 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.uploads,
     uploadsHandlers({
-      uploads: (id) => sessions().session(id).uploads,
+      uploads: (id) => sessions().sessionOrDraft(id).uploads,
       chatUploads: (chatId) => sessions().chatSession(chatId).uploads,
       clipboardPaths: clipboardFilePaths,
       pick: () => askPath('open', { title: 'Attach files', buttonLabel: 'Attach', properties: ['openFile', 'openDirectory', 'multiSelections'] }),
       async screenshot(chatId) {
         const chat = sessions().chat(chatId)
-        if (!chat.hasBrowser) throw new Error("This chat's profile has no browser.")
+        if (!chat.hasBrowser) throw new Error('This chat runs without a profile and has no browser.')
         // The page the user sees, else the chat's current one; never a browser opened for it (it would be blank).
         const page = sessions().browsers.shownIn(chat.session.id)?.tabsIfOpen?.active ?? chat.browsers.currentPage()
         if (!page) throw new Error('No page to take: show a browser first.')
@@ -711,6 +713,17 @@ function registerIpc() {
     })
   )
   contracts.implement(
+    CONTRACTS.mcpServers,
+    mcpServersHandlers({
+      chatServers: (chatId) => sessions().chat(chatId).mcp,
+      opener: {
+        url: (url) => shell.openExternal(url),
+        // No editor for it: its folder, with the file selected.
+        file: async (path) => void ((await shell.openPath(path)) && shell.showItemInFolder(path))
+      }
+    })
+  )
+  contracts.implement(
     CONTRACTS.changes,
     changesHandlers({
       folder(id) {
@@ -821,7 +834,7 @@ app.whenReady().then(async () => {
     new URL(request.url).host === 'project'
       ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
       : serveArtifactFile(request, (id, artifactId, host) =>
-          host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().session(id).attachables.require(artifactId)
+          host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
         )
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)

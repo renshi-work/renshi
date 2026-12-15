@@ -15,7 +15,7 @@ export interface UploadsHandlersDeps {
   clipboardPaths(): Promise<string[]>
   /** The open dialog for "Upload from computer…" (files and folders, several); empty when cancelled. */
   pick(): Promise<string[]>
-  /** A JPEG of the page the chat's browser shows; throws when its profile has no browser. */
+  /** A JPEG of the page the chat's browser shows; throws for a chat with "No profile" (no browser). */
   screenshot(chatId: ChatId): Promise<Buffer>
   /** The save dialog, starting at `name` in the user's Downloads folder; the path picked, null when cancelled. */
   saveAs(name: string): Promise<string | null>

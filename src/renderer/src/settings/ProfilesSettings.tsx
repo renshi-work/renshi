@@ -14,21 +14,27 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { DeleteProfileDialog } from '@/settings/DeleteProfileDialog'
-import { PROFILE_TOOLS, ProfileEditor } from '@/settings/ProfileEditor'
+import { ProfileEditor } from '@/settings/ProfileEditor'
+import type { SettingsPageProps } from '@/settings/page-entry'
 import { SettingRows, SettingsPage } from '@/settings/SettingsPage'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { cn } from '@/lib/utils'
 
 /**
- * Agent profiles: what a chat's agent is for (its instructions) and which of the app's tools it
- * gets. Every one is the user's to edit or delete (a new install starts with QA and General), and
+ * Agent profiles: what a chat's agent is for (its instructions; every profile gets all of the app's
+ * tools). Every one is the user's to edit or delete (a new install starts with QA and General), and
  * a chat can also run with no agent at all. The editor takes the page over for one profile. The
- * list is the search anchor (`profiles`).
+ * list is the search anchor (`profiles`); a target `profile:<id>` opens that one.
  */
-export function ProfilesSettings() {
+export function ProfilesSettings({ target }: Pick<SettingsPageProps, 'target'>) {
   const settings = useSettings()
   const profiles = allProfiles(settings)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [seenTarget, setSeenTarget] = useState<number>()
+  if (target && target.nonce !== seenTarget) {
+    setSeenTarget(target.nonce)
+    if (target.id.startsWith('profile:')) setEditing(target.id.slice('profile:'.length))
+  }
   const [deleting, setDeleting] = useState<AgentProfile | null>(null)
 
   const close = () => setEditing(null)
@@ -67,7 +73,7 @@ export function ProfilesSettings() {
     <>
       <SettingsPage
         title="Profiles"
-        description="The instructions and app tools a chat's agent starts with. New sessions and chats take the profile last used in their project, else the default one. Changes apply to new chats."
+        description="The instructions a chat's agent starts with. New sessions and chats take the profile last used in their project, else the default one. Changes apply to new chats."
         actions={
           <Button size="sm" onClick={() => setEditing('new')}>
             <PlusIcon data-icon="inline-start" />
@@ -128,7 +134,6 @@ function ProfileRow({
   onEdit?: () => void
   onDelete?: () => void
 }) {
-  const tools = PROFILE_TOOLS.filter((t) => profile.tools[t.key])
   const body = (
     <>
       <span className="flex items-center gap-2">
@@ -136,19 +141,6 @@ function ProfileRow({
         {isDefault && <Badge variant="secondary">Default</Badge>}
       </span>
       {profile.description && <span className="line-clamp-2 text-sm text-muted-foreground">{profile.description}</span>}
-      {!isNoProfile(profile) && (
-        <span className="flex flex-wrap items-center gap-1.5">
-          {tools.length ? (
-            tools.map((t) => (
-              <Badge key={t.key} variant="outline">
-                {t.label}
-              </Badge>
-            ))
-          ) : (
-            <Badge variant="outline">No app tools</Badge>
-          )}
-        </span>
-      )}
     </>
   )
   const hasMenu = !isDefault || onEdit || onDelete

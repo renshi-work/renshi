@@ -70,7 +70,7 @@ fails typecheck. Features import the entry types, never `workspace/tabs` or `set
 One component per file, named export, PascalCase file name. `CodeLines` shows code,
 `CodeEditor` edits it (`components/code-editor/CLAUDE.md`). `ActivityIcon` is a chat's or session's state
 (a spinner, or a mark per state: approval, question, error, queue paused, done; `chatActivity` / `sessionActivity` in
-`shared/chats.ts`, the card's `cardStatus` in `lib/session-card.ts`). New chats and blank sessions start on `startingModel`
+`shared/chats.ts`, the card's `cardStatus` in `lib/session-card.ts`). New chats and sessions start on `startingModel`
 (agents feature). `ErrorBoundary` wraps the app, each workspace tab and an artifact's body: what throws while
 rendering shows there.
 

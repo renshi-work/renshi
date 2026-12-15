@@ -55,7 +55,7 @@ export interface PageLink {
   openSession(id: string): void
   attach(item: AppItemData, chat?: string): void
   addView(view: ViewDraft): void
-  renameView(id: string, name: string): Promise<void>
+  renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>
   openAppSettings(): void
   openUrl(url: string): void
