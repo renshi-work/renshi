@@ -15,15 +15,18 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -40,17 +43,14 @@ import {
   ChevronDownIcon,
   CircleUserIcon,
   Columns3Icon,
-  GroupIcon,
   IterationCwIcon,
   LayersIcon,
   ListFilterIcon,
   ListOrderedIcon,
-  ListTreeIcon,
   PanelLeftIcon,
   PanelRightIcon,
   PencilLineIcon,
   PlusIcon,
-  Settings2Icon,
   SlidersHorizontalIcon,
   Trash2Icon
 } from 'lucide-react'
@@ -61,7 +61,7 @@ import { MoreRow, SearchEmpty } from './parts'
 import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import type { Column, Grouping, SavedQuery, View } from './types'
-import { Button, CommandGroup, DropdownMenuLabel, ToggleGroupItem, TooltipContent } from './ui'
+import { Button, CommandGroup, ToggleGroupItem, TooltipContent } from './ui'
 
 const TAB_DRAG = 'application/x-ado-tab'
 
@@ -92,7 +92,6 @@ export function ViewTabs({
   extra?: ReactNode
 }) {
   const { views = [], saveView, orderViews, counts } = useApp()
-  const board = hasColumns(view) && view.layout === 'columns'
   const placed = usePlaced()
   const navigate = useNavigate()
   const [over, setOver] = useState<string>()
@@ -188,85 +187,116 @@ export function ViewTabs({
       {!narrow && <NewViewMenu onNew={onNew} />}
       <AppToolbarSpacer />
       {extra}
-      {canGroup(view) && !board && (
-        <Tip label="Show hierarchy">
-          <Toggle size="sm" className="w-7 px-0" aria-label="Show hierarchy" pressed={view.hierarchy} onPressedChange={(hierarchy) => saveView({ ...view, hierarchy })}>
-            <ListTreeIcon />
-          </Toggle>
-        </Tip>
-      )}
-      {canGroup(view) && <GroupMenu view={view} />}
-      {!board && <ColumnsMenu view={view} />}
-      {hasColumns(view) && (
-        <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
-          <Tip label="List">
-            <ToggleGroupItem value="list" aria-label="List">
-              <AlignJustifyIcon />
-            </ToggleGroupItem>
-          </Tip>
-          <Tip label="Board">
-            <ToggleGroupItem value="columns" aria-label="Board">
-              <Columns3Icon />
-            </ToggleGroupItem>
-          </Tip>
-        </ToggleGroup>
-      )}
+      <DisplayMenu view={view} />
       <EditViewButton view={view} editing={editing} onEdit={() => onEdit(view)} onCancel={onCancelEdit} />
       <ToolbarSearch />
     </AppToolbar>
   )
 }
 
+const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
+
 /**
- * Group by: the list's sections, or the board's lanes. The board's columns are the states, so there State is no lanes,
- * and picking None keeps the list's grouping by state. A list shows, or not, its rows under their parents, in whatever
- * group (the toggle beside it), so Parent is the board's only (its cards cannot nest), and picking None in the list keeps
- * the lanes by parent.
+ * How the view shows its work items, saved with it and set once: one button, so the toolbar keeps its actions.
+ * - Layout: a list or a board (the backlog is a list, in its order).
+ * - Group by: the list's sections, or the board's lanes. The board's columns are the states, so there State is no lanes,
+ *   and picking None keeps the list's grouping by state. A list shows, or not, its rows under their parents, in whatever
+ *   group (Show hierarchy), so Parent is the board's only (its cards cannot nest), and picking None in the list keeps
+ *   the lanes by parent.
+ * - Columns: what a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change.
  */
-function GroupMenu({ view }: { view: View }) {
+function DisplayMenu({ view }: { view: View }) {
   const { saveView } = useApp()
   const board = hasColumns(view) && view.layout === 'columns'
-  const value: Grouping = board ? lanesOf(view.group) : sectionsOf(view.group)
-  const choices = (Object.keys(GROUPS) as Grouping[]).filter((g) => g !== (board ? 'state' : 'parent'))
+  const group: Grouping = board ? lanesOf(view.group) : sectionsOf(view.group)
+  const groups = (Object.keys(GROUPS) as Grouping[]).filter((g) => g !== (board ? 'state' : 'parent'))
   // None keeps what only the other layout shows: the list's states, the board's parents.
   const kept = board ? (view.group === 'none' ? 'none' : 'state') : view.group === 'parent' && hasColumns(view) ? 'parent' : 'none'
-  const pick = (g: Grouping) => saveView({ ...view, group: g === 'none' ? kept : g })
-  const label = board ? 'Lanes' : 'Group by'
-  const shown = GROUPS[value]
-  // Grouped, the button says by what (on a narrow page too: it is short); not, it is the icon alone.
-  const grouped = value !== 'none'
+  const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
+  // The columns not offered here (the other base's last one) keep whatever they were.
+  const showColumns = (shown: string[]) => saveView({ ...view, hidden: [...view.hidden.filter((h) => !offered.includes(h)), ...offered.filter((c) => !shown.includes(c))] })
   return (
-    <DropdownMenu>
-      <Tip label={`${label}: ${shown}`}>
-        <DropdownMenuTrigger asChild>
-          <Button size={grouped ? 'sm' : 'icon-sm'} variant="ghost" aria-label={`${label}: ${shown}`} className="font-normal">
-            <GroupIcon data-icon={grouped ? 'inline-start' : undefined} />
-            {grouped && shown}
+    <Popover>
+      <Tip label="Display">
+        <PopoverTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="Display">
+            <SlidersHorizontalIcon />
           </Button>
-        </DropdownMenuTrigger>
+        </PopoverTrigger>
       </Tip>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={value} onValueChange={(g) => pick(g as Grouping)}>
-          {choices.map((g) => (
-            <DropdownMenuRadioItem key={g} value={g}>
-              {GROUPS[g]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <PopoverContent align="end" className="w-72">
+        <FieldGroup className="gap-3">
+          {hasColumns(view) && (
+            <Field orientation="horizontal" className="justify-between">
+              <FieldLabel>Layout</FieldLabel>
+              <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Layout" value={view.layout} onValueChange={(v) => v && saveView({ ...view, layout: v as View['layout'] })}>
+                <ToggleGroupItem value="list">
+                  <AlignJustifyIcon />
+                  List
+                </ToggleGroupItem>
+                <ToggleGroupItem value="columns">
+                  <Columns3Icon />
+                  Board
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+          )}
+          {canGroup(view) && (
+            <Field orientation="horizontal" className="justify-between">
+              <FieldLabel htmlFor="ado-display-group">{board ? 'Lanes' : 'Group by'}</FieldLabel>
+              {/* A menu, not a Select: Radix closes a Select when the window resizes, and Renshi resizes the app's frame as the list opens. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button id="ado-display-group" size="sm" variant="outline" className="w-36 justify-between font-normal">
+                    {GROUPS[group]}
+                    <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-36">
+                  <DropdownMenuRadioGroup value={group} onValueChange={(g) => saveView({ ...view, group: g === 'none' ? kept : (g as Grouping) })}>
+                    {groups.map((g) => (
+                      <DropdownMenuRadioItem key={g} value={g}>
+                        {GROUPS[g]}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </Field>
+          )}
+          {canGroup(view) && !board && (
+            <Field orientation="horizontal" className="justify-between">
+              <FieldLabel htmlFor="ado-display-hierarchy">Show hierarchy</FieldLabel>
+              <Switch id="ado-display-hierarchy" checked={view.hierarchy} onCheckedChange={(hierarchy) => saveView({ ...view, hierarchy })} />
+            </Field>
+          )}
+          {!board && (
+            <Field>
+              <FieldLabel>Columns</FieldLabel>
+              <ToggleGroup type="multiple" size="sm" variant="outline" spacing={1} className="flex-wrap" aria-label="Columns" value={offered.filter((c) => !view.hidden.includes(c))} onValueChange={showColumns}>
+                {offered.map((c) => (
+                  <ToggleGroupItem key={c} value={c}>
+                    {COLUMNS[c]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Field>
+          )}
+        </FieldGroup>
+      </PopoverContent>
+    </Popover>
   )
 }
 
-/** The view's own filters, out of sight until it is edited: pressed, the filters' bar shows them; pressed again, Cancel. */
+/** The view's own filters, out of sight until it is edited: pressed, the filters' bar shows them; pressed again, Cancel. Their count beside the icon. */
 function EditViewButton({ view, editing, onEdit, onCancel }: { view: View; editing: boolean; onEdit: () => void; onCancel: () => void }) {
   const count = Object.values(view.filters).filter((v) => v?.length).length
   const label = editing ? 'Cancel editing' : count ? `Edit view · ${count} filter${count === 1 ? '' : 's'}` : 'Edit view'
   return (
     <Tip label={label}>
-      <Toggle size="sm" className="w-7 px-0" aria-label={editing ? 'Cancel editing' : 'Edit view'} pressed={editing} onPressedChange={(on) => (on ? onEdit() : onCancel())}>
-        <Settings2Icon />
+      <Toggle size="sm" className={count ? 'px-1.5 font-normal' : 'w-7 px-0'} aria-label={label} pressed={editing} onPressedChange={(on) => (on ? onEdit() : onCancel())}>
+        <ListFilterIcon />
+        {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
       </Toggle>
     </Tip>
   )
@@ -279,34 +309,6 @@ export const Tip = ({ label, children }: { label: string; children: ReactNode })
     <TooltipContent>{label}</TooltipContent>
   </Tooltip>
 )
-
-const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
-
-/** The columns a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change. */
-function ColumnsMenu({ view }: { view: View }) {
-  const { saveView } = useApp()
-  const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
-  const show = (c: Column, shown: boolean) => saveView({ ...view, hidden: shown ? view.hidden.filter((h) => h !== c) : [...view.hidden, c] })
-  return (
-    <DropdownMenu>
-      <Tip label="Columns">
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="ghost" aria-label="Columns">
-            <SlidersHorizontalIcon />
-          </Button>
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel>Columns</DropdownMenuLabel>
-        {offered.map((c) => (
-          <DropdownMenuCheckboxItem key={c} checked={!view.hidden.includes(c)} onCheckedChange={(shown) => show(c, shown)} onSelect={(e) => e.preventDefault()}>
-            {COLUMNS[c]}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 /** Where Renshi shows a tab: its sidebar, its sessions (by its path, or its id before paths were names). The same view, so they follow its name and its end. */
 function usePlaced() {
@@ -336,7 +338,7 @@ function TabMenu({ view, current, onRename, onEdit }: { view: View; current: boo
         Rename
       </ContextMenuItem>
       <ContextMenuItem onSelect={onEdit}>
-        <Settings2Icon />
+        <ListFilterIcon />
         Edit view
       </ContextMenuItem>
       <ContextMenuCheckboxItem checked={view.notify} onCheckedChange={notify}>
