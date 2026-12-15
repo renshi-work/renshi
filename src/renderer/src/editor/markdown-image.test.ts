@@ -220,6 +220,42 @@ describe('links and media in a table cell', () => {
     expect(saved).toContain('a%20%20b')
     expect(save(parse(saved))).toBe(saved)
   })
+
+  it.each([
+    ['![a](<a%20b/100%  x.png>)', 'a%20b/100%25%20%20x.png'],
+    ['<img src="100%  x.png">', '100%25%20%20x.png'],
+    ['[a](<100%  x.md>)', '100%25%20%20x.md'],
+    ['![a](<a%20b  c.png>)', 'a%20b%20%20c.png']
+  ])('%s: a name with a lone % still names its file', (cell, address) => {
+    const saved = save(table(cell))
+    expect(saved).toContain(address)
+    expect(decodeURIComponent(address)).toMatch(/ {2}/)
+    expect(save(parse(saved))).toBe(saved)
+  })
+})
+
+describe('media under a link', () => {
+  it.each([
+    '![a\\]b](a.png)',
+    '![a [b] c](a.png "t")',
+    '![a](a.png "x ] y")',
+    '<img src="a.png" alt="Step 1] done">',
+    '<img src="a.png" alt="[1">',
+    '<video src="v.webm" title="a`b" controls></video>'
+  ])('%s: both read back, whatever its description holds', (source) => {
+    const media = parse(source).firstChild!.firstChild!
+    const linked = media.mark([schema.marks.link.create({ href: 'https://u.v' })])
+    const saved = save(schema.node('doc', null, [schema.node('paragraph', null, [linked])]))
+    const back = parse(saved).firstChild!.firstChild!
+    const shown = ({ attrs }: Node) => [attrs.kind ?? 'image', attrs.src, attrs.alt, attrs.title]
+    expect(shown(back), saved).toEqual(shown(media))
+    expect(back.marks.map((m) => m.attrs.href)).toEqual(['https://u.v'])
+    expect(save(parse(saved))).toBe(saved)
+  })
+
+  it.each(['[![a `b` c](a.png)](https://u.v)', '[<img src="a.png" alt="[1]">](https://u.v)'])('%s: written as it was when it reads back', (text) => {
+    expect(save(parse(text))).toBe(text)
+  })
 })
 
 describe('mediaFromHtml', () => {

@@ -24,12 +24,18 @@ const SOURCE = 'data-renshi-media'
 /** An attribute read by the parse rules as a whole, from the element's source. `rendered: false`: not in the page's HTML. */
 const attribute = (rendered: boolean) => ({ default: null, rendered, parseHTML: () => null })
 
+/** Media a link's words can hold as it is: its brackets and backticks in pairs, not nested nor escaped. */
+const IN_LINK = /^(?:\[(?:`[^`]*`|[^[\]`\\])*\]|`[^`]*`|[^[\]`])*$/
+
+/** A media tag without what would end the words of the link around it. */
+const inLink = (tag: string) => tag.replace(/[[\]`]/g, (c) => `&#${c.charCodeAt(0)};`)
+
 /** `attrs.link`: the link around the node (`liftMediaMarks`). */
 function toMarkdown(attrs: MediaNodeAttrs & { link?: { href?: string; title?: string | null } }): string {
   const simple = (!attrs.kind || attrs.kind === 'image') && !attrs.width && !attrs.height
   const alt = (attrs.alt ?? '').replace(/\s+/g, ' ').replace(/([\\[\]])/g, '\\$1')
   const media = attrs.raw ?? (simple ? `![${alt}](${markdownAddress(attrs.src ?? '')}${markdownTitle(attrs.title)})` : mediaToHtml(attrs))
-  return attrs.link ? `[${media}](${markdownAddress(attrs.link.href ?? '')}${markdownTitle(attrs.link.title)})` : media
+  return attrs.link ? `[${IN_LINK.test(media) ? media : inLink(media.startsWith('<') ? media : mediaToHtml(attrs))}](${markdownAddress(attrs.link.href ?? '')}${markdownTitle(attrs.link.title)})` : media
 }
 
 /**

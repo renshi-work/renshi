@@ -1,7 +1,21 @@
 import { Link } from '@tiptap/extension-link'
 
 /** An address whose spaces in a row survive a table cell and an HTML attribute, which are both written with one. */
-export const keepSpaces = (href: string) => href.replace(/ {2,}/g, (run) => '%20'.repeat(run.length))
+export const keepSpaces = (href: string) =>
+  href
+    .split('/')
+    .map((name) => (/ {2}/.test(name) ? (decodes(name) ? name : name.replaceAll('%', '%25')).replace(/ {2,}/g, (run) => '%20'.repeat(run.length)) : name))
+    .join('/')
+
+/** False for a name whose `%` is only a character (`100% done.png`): with a `%20` beside it, it must be written `%25`. */
+function decodes(name: string) {
+  try {
+    decodeURIComponent(name)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** An address as markdown writes it: between `<>` when a space or a parenthesis would end it early. */
 export const markdownAddress = (href: string) => {
