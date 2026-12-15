@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppLinksContext, type AppLinks, type AppLinkTarget } from '@/lib/app-links'
 
 /** The real NoteLinkCard on a page of one link. Its effects, where it listens, run as it renders: there is no DOM here. */
-const mocks = vi.hoisted(() => ({ openExternal: vi.fn(() => Promise.resolve()), cardLink: null as unknown, card: vi.fn() }))
+const mocks = vi.hoisted(() => ({ openExternal: vi.fn(() => Promise.resolve()), cardLink: null as unknown, card: vi.fn(), setLinkApps: vi.fn() }))
 vi.mock('react', async (original) => ({ ...(await original<object>()), useEffect: (effect: () => void) => void effect() }))
 vi.mock('@/lib/clients', async (original) => ({ ...(await original<object>()), systemClient: { openExternal: mocks.openExternal } }))
 vi.mock('../../../features/links/renderer', async (original) => ({
@@ -13,7 +13,7 @@ vi.mock('../../../features/links/renderer', async (original) => ({
   useLinkCard: () => ({ link: mocks.cardLink, close: vi.fn(), rest: vi.fn(), leave: vi.fn(), keepOpen: vi.fn(), openMenu: vi.fn() }),
   LinkCardPopover: (props: { apps: AppLinkTarget[]; children: ReactNode }) => (mocks.card(props.apps), null)
 }))
-vi.mock('./note-links', () => ({ setLinkApps: vi.fn(), linkAt: vi.fn(), linkFrom: () => ({ from: 1, to: 14, href: ISSUE, words: 'Fix the login' }) }))
+vi.mock('./note-links', () => ({ setLinkApps: mocks.setLinkApps, linkAt: vi.fn(), linkFrom: () => ({ from: 1, to: 14, href: ISSUE, words: 'Fix the login' }) }))
 
 const ISSUE = 'https://linear.app/acme/issue/ENG-12'
 class FakeElement {
@@ -38,7 +38,7 @@ function page({ value = apps, commented = false }: { value?: AppLinks | null; co
   const editor = { view: { dom, state: {}, posAtDOM: () => 1 }, on: () => undefined, off: () => undefined }
   const card = createElement(NoteLinkCard, { editor: editor as never, editable: true, claimsClick: () => commented, onOpenInApp })
   renderToStaticMarkup(createElement(AppLinksContext.Provider, { value }, card))
-  return { click: (keys: object = {}) => listeners.get('click')!({ target: new FakeElement(), detail: 1, button: 0, clientX: 0, clientY: 0, preventDefault: () => undefined, ...keys }) }
+  return { view: editor.view, click: (keys: object = {}) => listeners.get('click')!({ target: new FakeElement(), detail: 1, button: 0, clientX: 0, clientY: 0, preventDefault: () => undefined, ...keys }) }
 }
 const opened = () => ({ app: openApp.mock.calls, renshi: onOpenInApp.mock.calls, browser: mocks.openExternal.mock.calls })
 
@@ -66,6 +66,11 @@ describe('a click on a link of a document or the notes', () => {
   it("is the comment's on commented words", () => {
     page({ commented: true }).click()
     expect(opened()).toEqual({ app: [], renshi: [], browser: [] })
+  })
+
+  it('gives the apps to the editor, for the icons of its links', () => {
+    const { view } = page()
+    expect(mocks.setLinkApps).toHaveBeenCalledWith(view, apps)
   })
 
   it('gives its card the same apps', () => {
