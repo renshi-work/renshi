@@ -1,10 +1,12 @@
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { PopoverAnchor } from '@renshi/design/components/popover'
 import { LinkCardPopover, openLink, useLinkCard } from '../../../features/links/renderer'
 import { AppLinksContext } from '@/lib/app-links'
+import { linkAddress } from './link-address'
+import { LinkField } from './LinkField'
 import { MEDIA_LINK } from './media-view'
 import { linkAt, linkFrom, setLinkApps } from './note-links'
 
@@ -13,7 +15,7 @@ interface PageLink {
   element: Element
   href: string
   words: string
-  /** It names a file: a click opens it, with no card. */
+  /** It names a file: a click opens it where files open. */
   file?: boolean
   /** Its place in the text, for Edit; absent when it has no words to edit. */
   range?: { from: number; to: number }
@@ -42,7 +44,7 @@ function selecting(view: EditorView): boolean {
 /**
  * The page's web links behave as the chat's (ChatLink): a click opens one in the installed app that knows it,
  * else in the default browser, Ctrl/⌘-click in Renshi's, and resting on it, a right-click or the context-menu key with the caret in it opens its card, which also
- * has Edit: the link's words selected, under the toolbar.
+ * has Edit link (its address in the card's place: `LinkField`) and Remove link. A link to a file has a card too, with Open.
  */
 export function NoteLinkCard({
   editor,
@@ -60,6 +62,8 @@ export function NoteLinkCard({
   onOpenFile?: (href: string) => void
 }) {
   const card = useLinkCard<PageLink>()
+  /** The link whose address is being edited, in its card. */
+  const [editing, setEditing] = useState<PageLink | null>(null)
   const { close, rest, leave, keepOpen, openMenu } = card
   const apps = useContext(AppLinksContext)
   const callbacks = useRef({ claimsClick, onOpenInApp, onOpenFile, apps })
@@ -80,7 +84,7 @@ export function NoteLinkCard({
       if (hovered) leave()
       hovered = a
       if (!a || e.pointerType === 'touch' || e.buttons || selecting(view)) return
-      const link = pageLink(view, a, false)
+      const link = pageLink(view, a, !!callbacks.current.onOpenFile)
       if (!link) return
       // Back on the link whose card is open.
       if (a === shown) keepOpen()
@@ -117,7 +121,7 @@ export function NoteLinkCard({
     }
     const onContextMenu = (e: MouseEvent) => {
       const a = anchorOf(e.target)
-      const link = a && pageLink(view, a, false)
+      const link = a && pageLink(view, a, !!callbacks.current.onOpenFile)
       if (!link) return
       e.preventDefault()
       shown = a
@@ -126,8 +130,8 @@ export function NoteLinkCard({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
       // Read-only: a link reached with Tab. Editable: the caret's.
-      const a = anchorOf(e.target) ?? selectedAnchor(view) ?? caretAnchor(view)
-      const link = a && pageLink(view, a, false)
+      const a = anchorOf(e.target) ?? selectedAnchor(view) ?? caretAnchor(view, !!callbacks.current.onOpenFile)
+      const link = a && pageLink(view, a, !!callbacks.current.onOpenFile)
       if (!link) return
       e.preventDefault()
       openMenu(link)
@@ -172,6 +176,14 @@ export function NoteLinkCard({
   if (!link || !anchor) return null
 
   const { range } = link
+  /** Another address for the link's words, "" to take the link off; the caret goes on after them. */
+  const relink = (typed: string) => {
+    if (!range) return
+    const href = linkAddress(typed, { files: !!onOpenFile, ...(link.file && { was: 'file' }) })
+    const chain = editor.chain().focus().setTextSelection(range)
+    ;(href ? chain.setLink({ href }) : chain.unsetLink()).setTextSelection(range.to).run()
+    card.close()
+  }
   return (
     <LinkCardPopover
       card={card}
@@ -179,7 +191,18 @@ export function NoteLinkCard({
       words={link.words.trim()}
       apps={apps?.targets(link.href) ?? []}
       onOpenInApp={onOpenInApp}
-      onEdit={editable && range ? () => editor.chain().focus().setTextSelection(range).run() : undefined}
+      onOpenFile={link.file && onOpenFile ? () => onOpenFile(link.href) : undefined}
+      onEdit={
+        editable && range
+          ? () => {
+              setEditing(link)
+              // It stays while the pointer is elsewhere.
+              openMenu(link)
+            }
+          : undefined
+      }
+      onRemove={editable && range ? () => relink('') : undefined}
+      field={editing === link && range ? <LinkField address={link.href} onApply={relink} onRemove={() => relink('')} /> : undefined}
       onEscaped={() => {
         if (editor.isEditable) editor.view.focus()
         else if (link.element instanceof HTMLElement) link.element.focus()
@@ -198,8 +221,8 @@ function selectedAnchor(view: EditorView): Element | null {
 }
 
 /** The element of the link holding the caret, its edges included. */
-function caretAnchor(view: EditorView): Element | null {
-  const link = linkAt(view.state, view.state.selection.head)
+function caretAnchor(view: EditorView, files: boolean): Element | null {
+  const link = linkAt(view.state, view.state.selection.head, files)
   if (!link) return null
   // Beside an image the place is in its parent: the node before it is the image.
   const at = view.domAtPos(link.from + 1)

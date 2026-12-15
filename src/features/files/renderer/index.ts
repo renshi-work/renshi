@@ -4,6 +4,7 @@ export { SentComments } from './SentComments'
 // ---- the page of an open file, shared by the tabs that open one (./page, see ../CLAUDE.md) ----
 export { FilePage, type FilePageProps } from './page/FilePage'
 export { FileHeader } from './page/FileHeader'
+export { PageContextItems } from './page/PageContextItems'
 export { askToSave, UnsavedQuestion, type UnsavedSet } from './page/unsaved-question'
 export { tellRestored } from './page/restored'
 export {

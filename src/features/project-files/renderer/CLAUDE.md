@@ -13,6 +13,7 @@
   keep a struck row that opens nothing (`withDeleted`).
 - One mark a row (`fileMark`): the agent writing, unsaved, open comments, the git letter; on a closed folder unsaved, the
   comments added up, or a ring for changes (`folderMarks`). The rest is in the row's tooltip (`fileFacts`).
+- A folder picked in the path's menus opens in the tree, which shows and takes the keyboard (`shownFolder`).
 
 ## The open files
 

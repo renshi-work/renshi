@@ -48,7 +48,7 @@ import { report } from '@/lib/report'
 import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
 import { tellRestored } from '../../../features/files/renderer'
-import { openFileLink, sessionFiles } from '../../../features/project-files/renderer'
+import { openFileLink, sessionFiles, useUnsavedFiles } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -539,8 +539,10 @@ function OpenWorkspacePanel({
     dispatch({ type: 'close', key: tabPill(tab) })
   }
   const changed = status?.files.length ?? 0
-  /** A tab pill's dot: something runs there, or it got something while not on screen. */
+  const unsavedFiles = useUnsavedFiles(meta.id)
+  /** A tab pill's dot: something runs there, it got something while not on screen, or holds unsaved edits. */
   const tabDot = (t: WorkspaceTab): TabDot => {
+    if (t === 'files') return unsavedFiles ? 'unsaved' : null
     if (t === 'artifacts') return agentArtifacts.some((a) => a.writing) ? 'working' : agentArtifacts.some(isUnread) ? 'new' : null
     if (!(t in counted)) return null
     return countedTabDot({

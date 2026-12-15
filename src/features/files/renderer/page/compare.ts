@@ -57,4 +57,16 @@ export function compareRows(base: string, theirs: string, mine: string): Compare
   return rows
 }
 
+/** The rows that differ, as runs: a change with every line next to it. */
+export function differences(rows: ComparedRow[]): { from: number; to: number }[] {
+  const runs: { from: number; to: number }[] = []
+  rows.forEach((row, i) => {
+    if (!row.theirs?.by && !row.mine?.by && row.theirs && row.mine) return
+    const last = runs.at(-1)
+    if (last?.to === i) last.to = i + 1
+    else runs.push({ from: i, to: i + 1 })
+  })
+  return runs
+}
+
 const lineCount = (text: string) => (text.match(/\r\n|\n|\r/g)?.length ?? 0) + 1

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckIcon } from 'lucide-react'
 import { ToolbarButton } from '@/components/ToolbarButton'
 import { SHORTCUTS } from '../../../../shared/core/shortcuts'
+import { keepFocus } from './keep-focus'
 import type { OpenFile } from './open-files'
 
 /** How long "Saved" shows after a save. */
@@ -22,6 +23,7 @@ export function SaveChip({ file, onSave }: { file: OpenFile; onSave: () => void 
         shortcut={SHORTCUTS.saveFile.keys}
         className="h-5.5 gap-1.5 rounded-md pr-2 pl-1.75"
         disabled={file.saving || !!file.writing}
+        onMouseDown={keepFocus}
         onClick={onSave}
       >
         <span aria-hidden className="size-1.5 rounded-full bg-foreground" />

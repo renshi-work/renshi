@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { treeKeyMove, typeAhead, type TreeKeyRow } from './tree-keys'
+import { nearestKept, treeKeyMove, typeAhead, type TreeKeyRow } from './tree-keys'
 
 /** docs (open) > guide.md, src (closed), readme.md */
 const rows: TreeKeyRow[] = [
@@ -31,6 +31,14 @@ describe('a tree\'s keys', () => {
     expect(treeKeyMove(rows, 2, ' ')).toEqual({ activate: 'src' })
     expect(treeKeyMove(rows, 1, 'Tab')).toBeNull()
     expect(treeKeyMove(rows, -1, 'ArrowDown')).toBeNull()
+  })
+
+  it('a row that leaves gives the focus to the next one left, else the one before', () => {
+    const order = ['a', 'b', 'c', 'd']
+    expect(nearestKept(order, 'b', ['a', 'c', 'd'])).toBe('c')
+    expect(nearestKept(order, 'b', ['a', 'd'])).toBe('d')
+    expect(nearestKept(order, 'd', ['a', 'b'])).toBe('b')
+    expect(nearestKept(order, 'a', [])).toBeUndefined()
   })
 
   it('typing goes to the next name that starts so, around the end', () => {

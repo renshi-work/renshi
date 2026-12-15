@@ -43,7 +43,12 @@ feature's CLAUDE.md.
 ## Trees
 
 `TreeRow` (28 px, 14 px a level, 13 px names, its marks at the end) and `useTreeKeys` (one tab stop, arrows, Home / End,
-type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested) make every `role="tree"`: `ItemTree` here, `FileTree` in Files.
+type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested; a row that leaves gives the focus to the next) make every
+`role="tree"`: `ItemTree` here, `FileTree` in Files. `RowTooltip` has the path of a name that is cut, `TreeMenu` is the
+right-click menu of all the rows.
+
+The keyboard never stays on what went away (`focus-list.ts`): Back and "Show the list" give it to the list's row, hiding the
+list to "Show the list".
 
 ## Tree or strip (Artifacts and Uploads)
 

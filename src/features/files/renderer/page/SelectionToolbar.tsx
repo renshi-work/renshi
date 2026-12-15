@@ -41,7 +41,8 @@ export function SelectionToolbar({
     const above = rect.top - GAP - own.height
     // Under the selection when there is no room above it in the pane.
     const top = above >= pane.top - own.height / 2 ? above : Math.min(rect.bottom + GAP, pane.bottom - own.height - EDGE)
-    el.style.left = `${Math.max(EDGE, Math.min(rect.left, window.innerWidth - own.width - EDGE))}px`
+    // Over the code's own pane, never over what is beside it.
+    el.style.left = `${Math.max(pane.left + EDGE, Math.min(rect.left, pane.right - own.width - EDGE))}px`
     el.style.top = `${top}px`
   }, [selection, scroller, focused])
 

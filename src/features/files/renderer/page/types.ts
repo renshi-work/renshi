@@ -7,9 +7,10 @@ import type { CommentAnchor, PageComment, PageCommentPatch } from '../../shared'
  * What a tab gives the page of an open file. The page never asks which tab it is in: what a tab leaves out is not there.
  */
 
-/** A file in a folder's menu. */
+/** A file or folder in a folder's menu. */
 export interface PathFile {
   label: string
+  folder?: boolean
   current?: boolean
   onSelect(): void
 }
@@ -17,7 +18,7 @@ export interface PathFile {
 /** One segment of the path in the header; the last one is what is open. */
 export interface PathSegment {
   label: string
-  /** A folder's files, in the menu the segment opens: known, or listed as it opens. */
+  /** What a folder holds, folders first, in the menu the segment opens: known, or listed as it opens. */
   files?: PathFile[] | (() => Promise<PathFile[]>)
   /** Without `files`: what a click does (rename an artifact). `actionLabel` names it for a screen reader. */
   onSelect?: () => void

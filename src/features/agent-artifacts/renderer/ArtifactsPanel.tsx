@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CopyIcon, FileTextIcon, FolderOpenIcon, HistoryIcon, KeyRoundIcon, PencilIcon, Share2Icon, SparklesIcon, Trash2Icon } from 'lucide-react'
-import { FileHeader, type OpenFiles, type PageHeaderProps, type PathSegment } from '../../files/renderer'
+import { CopyIcon, FileTextIcon, FolderOpenIcon, HistoryIcon, KeyRoundIcon, PaperclipIcon, PencilIcon, Share2Icon, SparklesIcon, Trash2Icon } from 'lucide-react'
+import { FileHeader, PageContextItems, type OpenFiles, type PageHeaderProps, type PageMenuItem, type PathSegment } from '../../files/renderer'
 import { Spinner } from '@renshi/design/components/spinner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
@@ -132,8 +132,8 @@ export function ArtifactsPanel({
   }
   const root = useRef<HTMLDivElement>(null)
 
-  // With none picked, the latest one, unless the one on screen holds unsaved edits.
-  const current = sorted.find((a) => a.id === selected) ?? sorted.find((a) => a.id === held?.id && unsavedIn(files, a.id) !== undefined) ?? sorted[0]
+  // With none picked the newest shows, and stays: another one written meanwhile never takes its place under the user.
+  const current = sorted.find((a) => a.id === selected) ?? sorted.find((a) => a.id === held?.id) ?? sorted[0]
   if (current && !missing && current !== held) setHeld(current)
   const isApp = !!current && current.type === 'folder' && isAppFolder(listingOf(current.id).entries)
   // An app being built: its key's line under the title, Change key… in ⋯ (the installed page's, on the preview's key).
@@ -200,20 +200,22 @@ export function ArtifactsPanel({
   const dropEdits = (ids: (id: string) => boolean) => files.discard(files.unsaved().filter(ids))
   const remove = (id: string) => {
     dropEdits((file) => file.startsWith(`${id}/`))
-    setHeld(null)
-    if (id === current.id) onSelect(null)
+    if (id === current.id) {
+      setHeld(null)
+      onSelect(null)
+    }
     const deleted = client.delete(sessionId, id)
     // One the agent took away may be off main's list already.
-    if (missing) deleted.catch(ignore)
+    if (missing && id === held?.id) deleted.catch(ignore)
     else run(deleted)
   }
   /** The open folder opens on another of its files. */
   const closeFile = () => setOpenPaths(({ [current.id]: _closed, ...rest }) => rest)
-  /** A file of the open folder that is no longer there: its versions go, and the folder opens on another. */
-  const forgetFile = (file: string) => {
-    dropEdits((id) => id === artifactFileId(current.id, file))
-    closeFile()
-    run(client.delete(sessionId, current.id, file))
+  /** A file of a folder that is no longer there: its versions go, and the folder opens on another if it was open. */
+  const forgetFile = (folder: AgentArtifact, file: string) => {
+    dropEdits((id) => id === artifactFileId(folder.id, file))
+    if (folder.id === current.id && file === target) closeFile()
+    run(client.delete(sessionId, folder.id, file))
   }
   const currentComments = commentsOf(comments, current.id)
   const open = (artifactId: string, path: string) => {
@@ -260,8 +262,8 @@ export function ArtifactsPanel({
   const above = target ? target.split('/').slice(0, -1) : []
   const filesIn = (folder: string): PathSegment['files'] =>
     (listing.entries ?? [])
-      .filter((e) => e.type === 'file' && e.path === (folder ? `${folder}/` : '') + baseName(e.path))
-      .map((e) => ({ label: baseName(e.path), current: e.path === target, onSelect: () => open(current.id, e.path) }))
+      .filter((e) => e.path === (folder ? `${folder}/` : '') + baseName(e.path))
+      .map((e) => ({ label: baseName(e.path), folder: e.type === 'dir', current: e.path === target, onSelect: () => open(current.id, e.path) }))
   const whole: PathSegment = { label: current.title, onSelect: () => setRenaming(current), actionLabel: `Rename ${current.title}` }
   const path: PathSegment[] = !target
     ? [whole]
@@ -269,8 +271,75 @@ export function ArtifactsPanel({
         ...(shape === 'strip' ? [] : [{ label: current.title, files: filesIn('') }, ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) }))]),
         { label: baseName(target) }
       ]
-  // With a file or folder inside a folder open, Attach, Copy path and Show in Finder act on it; Rename and Delete can
-  // only act on the folder (the agent's references name the files), so they say so.
+  const attach = (a: AgentArtifact, inside: string) => {
+    const ref = refFor(attached, a.id, inside || undefined)
+    run(ref ? attachablesClient.attach(chatId, ref.id, false) : client.attach(chatId, a.id, inside || undefined))
+  }
+  /** The file at `inside` of an artifact ("" for a document or file at the top); null for a folder. */
+  const fileAt = (a: AgentArtifact, inside: string): string | null =>
+    a.type !== 'folder' ? '' : inside && entryAt(listingOf(a.id).entries, inside)?.type !== 'dir' ? inside : null
+  // The entries of ⋯ and of a row's right-click menu. With a file or folder inside a folder, Copy path and Show in Finder
+  // act on it; Rename and Delete can only act on the folder (the agent's references name the files), so they say so.
+  const menuOf = (a: AgentArtifact, inside: string): PageMenuItem[][] => {
+    const at = fileAt(a, inside)
+    const isOpen = a.id === current.id && inside === (target ?? '')
+    const abs = pathInFolder(artifactsDir, a.path)
+    return [
+      [{ icon: CopyIcon, label: 'Copy path', onSelect: () => run(navigator.clipboard.writeText(inside ? pathInFolder(abs, inside) : abs)) }],
+      [
+        ...(isOpen && appKeys.length ? [{ icon: KeyRoundIcon, label: 'Change key…', onSelect: () => setChangingKey(true) }] : []),
+        ...(isOpen && !inside && app?.owner && !app.included && !app.repository && status?.installations
+          ? [{ icon: Share2Icon, label: 'Share…', onSelect: () => setSharing({ app, open: true }) }]
+          : []),
+        // F2 renames from the list, where there is one.
+        { icon: PencilIcon, label: inside ? 'Rename folder' : 'Rename', keys: shape === 'single' || shape === 'hidden' ? undefined : 'f2', onSelect: () => setRenaming(a) },
+        ...(at !== null && hasVersions(at || a.path)
+          ? [
+              {
+                icon: HistoryIcon,
+                label: 'Version history…',
+                onSelect: () => {
+                  if (!isOpen) open(a.id, inside)
+                  setHistoryFor(artifactFileId(a.id, at))
+                }
+              }
+            ]
+          : []),
+        { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: () => run(client.reveal(sessionId, a.id, inside || undefined)) }
+      ],
+      [
+        // Only its versions are left of it, for the edits in them that were never saved.
+        ...(inside && (entryAt(listingOf(a.id).entries, inside) as ArtifactEntry | undefined)?.gone
+          ? [{ icon: Trash2Icon, label: 'Delete versions', destructive: true, onSelect: () => forgetFile(a, inside) }]
+          : []),
+        { icon: Trash2Icon, label: inside ? 'Delete folder' : 'Delete', destructive: true, onSelect: () => setDeleting(a) }
+      ]
+    ]
+  }
+  /** A row's right-click menu: ⋯ with what the page adds to it ("Copy contents"), after Attach. */
+  const rowMenu = (id: string, inside: string) => {
+    const a = byId(id)
+    if (!a) return null
+    const at = fileAt(a, inside)
+    const [paths, ...rest] = menuOf(a, inside).map((group) => group.map((item) => (inside && item.keys ? { ...item, keys: undefined } : item)))
+    const copyContents = async (file: string) => {
+      const key = artifactFileId(a.id, file)
+      files.settle(key)
+      const opened = files.get(key)
+      const read = opened?.disk ? { kind: 'text' as const, text: opened.text } : await client.read(sessionId, a.id, file)
+      if (read.kind !== 'text') throw new Error('This file is not text.')
+      await navigator.clipboard.writeText(read.text)
+    }
+    return (
+      <PageContextItems
+        groups={[
+          ...(refFor(attached, id, inside || undefined) ? [] : [[{ icon: PaperclipIcon, label: 'Attach to chat', onSelect: () => attach(a, inside) }]]),
+          [...(at !== null && hasVersions(at || a.path) ? [{ icon: CopyIcon, label: 'Copy contents', onSelect: () => run(copyContents(at)) }] : []), ...paths],
+          ...rest
+        ]}
+      />
+    )
+  }
   const header: PageHeaderProps = {
     path,
     leading: shape === 'hidden' && <ShowListButton list="items" />,
@@ -278,34 +347,8 @@ export function ArtifactsPanel({
       <InstallAppButton key={current.id} sessionId={sessionId} chatId={chatId} artifact={current} status={status} app={app} onChanged={refresh} onError={setError} />
     ),
     attached: !!targetRef,
-    onAttach: () => run(targetRef ? attachablesClient.attach(chatId, targetRef.id, false) : client.attach(chatId, current.id, target ?? undefined)),
-    menu: [
-      [
-        {
-          icon: CopyIcon,
-          label: 'Copy path',
-          onSelect: () => {
-            const abs = pathInFolder(artifactsDir, current.path)
-            run(navigator.clipboard.writeText(target ? pathInFolder(abs, target) : abs))
-          }
-        }
-      ],
-      [
-        ...(appKeys.length ? [{ icon: KeyRoundIcon, label: 'Change key…', onSelect: () => setChangingKey(true) }] : []),
-        ...(!target && app?.owner && !app.included && !app.repository && status?.installations
-          ? [{ icon: Share2Icon, label: 'Share…', onSelect: () => setSharing({ app, open: true }) }]
-          : []),
-        // F2 renames from the list, where there is one.
-        { icon: PencilIcon, label: target ? 'Rename folder' : 'Rename', keys: shape === 'single' || shape === 'hidden' ? undefined : 'f2', onSelect: () => setRenaming(current) },
-        ...(fileKey && hasVersions(file || current.path) ? [{ icon: HistoryIcon, label: 'Version history…', onSelect: () => setHistoryFor(fileKey) }] : []),
-        { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: () => run(client.reveal(sessionId, current.id, target ?? undefined)) }
-      ],
-      [
-        // Only its versions are left of it, for the edits in them that were never saved.
-        ...(target && (targetEntry as ArtifactEntry | undefined)?.gone ? [{ icon: Trash2Icon, label: 'Delete versions', destructive: true, onSelect: () => forgetFile(target) }] : []),
-        { icon: Trash2Icon, label: target ? 'Delete folder' : 'Delete', destructive: true, onSelect: () => setDeleting(current) }
-      ]
-    ]
+    onAttach: () => attach(current, target ?? ''),
+    menu: menuOf(current, target ?? '')
   }
   let folderBody: ReactNode
   if (listing.error) folderBody = <p className="p-4 text-xs text-destructive">{listing.error}</p>
@@ -341,7 +384,7 @@ export function ArtifactsPanel({
           onClose={(asked) => {
             if (files.get(fileKey)?.deleted === false) return
             // With nothing asked, what is left may be a version of edits from before: kept, or deleted knowingly.
-            if (file) return asked ? forgetFile(file) : closeFile()
+            if (file) return asked ? forgetFile(current, file) : closeFile()
             if (asked) remove(current.id)
             else setDeleting(current)
           }}
@@ -418,6 +461,7 @@ export function ArtifactsPanel({
             listingOf={listingOf}
             marks={marks}
             drag={drag}
+            menu={rowMenu}
             onSelect={onSelect}
             onOpen={open}
             onRename={rename}

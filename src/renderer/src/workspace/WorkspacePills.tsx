@@ -219,6 +219,7 @@ export function WorkspacePills({
                 .join(', ')}
               onClose={() => browsers.requestClose(browser)}
               onRename={() => browsers.startRename(browser)}
+              menuCloses
               menu={
                 <>
                   {browsers.menu(browser, 'context')}
@@ -338,8 +339,9 @@ function menuGroups(items: WorkspaceLaunchItem[]): WorkspaceLaunchItem[][] {
 
 /**
  * One pill. `joined` (the workspace shown): a tab standing on the bar's line, the active one open onto the content below;
- * else the chats' pill style (`ChatTab`). × on the active one and, over the end of the others, on hover (middle-click
- * closes too). Dragged to reorder. Right-click opens `menu` when given.
+ * else the chats' pill style (`ChatTab`). Only the active one has a ×: on another it would cover the end of its name, or
+ * take room from every tab. A middle click, Delete and the right-click menu (`menu`, then Close) close any. Dragged
+ * to reorder.
  */
 function Pill({
   pillKey,
@@ -354,6 +356,7 @@ function Pill({
   onClose,
   onRename,
   menu,
+  menuCloses = false,
   children
 }: {
   pillKey: PillKey
@@ -371,6 +374,8 @@ function Pill({
   onClose: () => void
   onRename?: () => void
   menu?: ReactNode
+  /** `menu` has its own Close (a browser's). */
+  menuCloses?: boolean
   children: ReactNode
 }) {
   const pill = useRef<HTMLDivElement>(null)
@@ -392,7 +397,7 @@ function Pill({
       data-workspace-pill={pillKey}
       {...dragProps}
       className={cn(
-        'group/pill relative flex shrink-0 animate-in cursor-default items-center gap-1.5 text-xs font-medium outline-none select-none fade-in focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:animate-none [&_svg:not([class*=size-])]:size-3.5',
+        'relative flex shrink-0 animate-in cursor-default items-center gap-1.5 text-xs font-medium outline-none select-none fade-in focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:animate-none [&_svg:not([class*=size-])]:size-3.5',
         active
           ? 'h-9 rounded-t-lg border border-b-0 bg-background pr-1 pl-2.5 text-foreground'
           : joined
@@ -426,34 +431,41 @@ function Pill({
       }}
     >
       {children}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
-        tabIndex={-1}
-        // On the others it takes no room: it comes over the end of the label, on the bar's own ground.
-        className={cn(
-          'size-5 text-muted-foreground',
-          !active && 'absolute right-1 opacity-0 group-hover/pill:opacity-100',
-          !active && (joined ? 'bg-tab-bar' : 'bg-accent')
-        )}
-        aria-label={`Close ${name}`}
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
-      >
-        <XIcon className="size-3" />
-      </Button>
+      {active && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
+          tabIndex={-1}
+          className="size-5 text-muted-foreground"
+          aria-label={`Close ${name}`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          <XIcon className="size-3" />
+        </Button>
+      )}
       {drop && <span aria-hidden className={cn('absolute inset-y-1.5 w-0.5 rounded-full bg-primary', drop === 'before' ? '-left-0.5' : '-right-0.5')} />}
     </div>
   )
-  if (!menu) return body
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{body}</ContextMenuTrigger>
-      <ContextMenuContent className="w-56">{menu}</ContextMenuContent>
+      <ContextMenuContent className={cn(menu && 'w-56')}>
+        {menu}
+        {!menuCloses && (
+          <>
+            {menu && <ContextMenuSeparator />}
+            <ContextMenuItem onSelect={onClose}>
+              <XIcon />
+              Close
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
     </ContextMenu>
   )
 }

@@ -3,7 +3,6 @@ import type { ChatId } from '../../../shared/core/ids'
 import { IS_WINDOWS } from '../../../shared/core/platform'
 import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
 import {
-  ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -45,7 +44,7 @@ export function FileMenu({
   const openable = !dir && isOpenableFile(path)
   const absolute = pathInFolder(cwd, path)
   return (
-    <ContextMenuContent className="w-54">
+    <>
       {onDisk && (
         <>
           <ContextMenuGroup>
@@ -104,6 +103,6 @@ export function FileMenu({
           </>
         )}
       </ContextMenuGroup>
-    </ContextMenuContent>
+    </>
   )
 }

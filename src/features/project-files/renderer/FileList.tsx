@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsDownUpIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ChevronsDownUpIcon, FolderIcon, SearchIcon, XIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FoundFiles } from '../shared'
 import { Button } from '@renshi/design/components/button'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
@@ -24,6 +25,7 @@ export function FileList({
   stacked,
   states,
   selected,
+  shownFolder,
   onSelect,
   ...menu
 }: {
@@ -31,6 +33,8 @@ export function FileList({
   stacked: boolean
   states: FileStates
   selected: string | null
+  /** A folder to open and go to (the path's menus); a new object per request. */
+  shownFolder: { folder: string } | null
   onSelect: (path: string) => void
   sessionId: string
   chatId: ChatId
@@ -38,12 +42,26 @@ export function FileList({
   onShowDiff: (path: string) => void
 }) {
   const { sessionId } = menu
-  const folders = useFolders(sessionId, states.changes, selected)
+  const folders = useFolders(sessionId, states.changes, selected, shownFolder)
   const [query, setQuery] = useState('')
   const found = useFound(sessionId, query, states.changes)
   const field = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const searching = !!query.trim()
+
+  // The tree shows it, and has the keyboard there.
+  const [goneTo, setGoneTo] = useState<typeof shownFolder>(null)
+  if (shownFolder !== goneTo) {
+    setGoneTo(shownFolder)
+    if (shownFolder && query) setQuery('')
+  }
+  const listed = !!shownFolder && folders.listed.has(shownFolder.folder)
+  useEffect(() => {
+    if (!listed || !shownFolder) return
+    const row = root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(shownFolder.folder)}"]`)
+    row?.focus()
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [shownFolder, listed])
 
   const clear = () => {
     setQuery('')
@@ -51,6 +69,7 @@ export function FileList({
   }
   const rows = searching ? foundRows(found?.files ?? [], states) : fileRows(folders.listed, folders.open, states.changes)
   const error = !searching && folders.error
+  const empty = !searching && !rows.length && folders.listed.has('')
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -103,6 +122,15 @@ export function FileList({
       </div>
       {error ? (
         <p className="p-4 text-xs text-destructive">{error}</p>
+      ) : empty ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FolderIcon />
+            </EmptyMedia>
+            <EmptyTitle>No files yet</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <FileTree
           label={searching ? 'Files found' : 'Files'}
