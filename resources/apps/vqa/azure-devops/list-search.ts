@@ -3,8 +3,9 @@ import { asAdoError } from './parts'
 import type { ChoiceAsk, Found } from './types'
 
 /**
- * A long list (people, tags) searched in Azure DevOps as the user types: the first ones, those matching, or every one
- * after Load all. Each answer is kept while the app runs, by list and question.
+ * A long list (people, tags) searched in Azure DevOps as the user types: the first ones, every one after Load all, or
+ * every one matching what is typed (a search never stops at a first page). Each answer is kept while the app runs, by
+ * list and question.
  */
 
 /** How long the search waits for the next key before asking. */

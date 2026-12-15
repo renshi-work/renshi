@@ -350,7 +350,7 @@ export interface AdoData {
   /** Projects with the user's recent work: picked the first time. */
   recentProjects(): Promise<string[]>
   types(project: string): Promise<TypeInfo[]>
-  /** People and tags: the first ones, those matching `ask.text`, or (`ask.all`) every one. The other filters: all of them. */
+  /** People, tags and parents: the first ones, or (`ask.all`) every one, or every one matching `ask.text`. The other filters: all of them. */
   choices(facet: Facet, query: Query, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Choice>>
   backlog(query: Query, scope: Scope[]): Promise<BacklogGroup[]>
   backlogMore(group: BacklogGroup): Promise<Page>
@@ -379,13 +379,13 @@ export interface AdoData {
   history(item: WorkItem): Promise<Change[]>
   /**
    * A project's people, to assign or mention: the first members of its teams (those picked in `scope`, else its default
-   * team), those of the organization matching `ask.text`, or (`ask.all`) every member of its teams.
+   * team), or (`ask.all`) every member of its teams, or every one of the organization matching `ask.text`.
    */
   people(project: string, scope: Scope[], ask?: ChoiceAsk): Promise<Found<Person>>
-  /** The tags used in a project: the first ones, those containing `ask.text`, or (`ask.all`) every one. */
+  /** The tags used in a project: the first ones, or (`ask.all`) every one, or every one containing `ask.text`. */
   tags(project: string, ask?: ChoiceAsk): Promise<Found<string>>
   development(links: DevLink[]): Promise<Record<string, DevStatus>>
-  /** The first ones, those whose name has `ask.text`, or (`ask.all`) every one. */
+  /** The first ones, or (`ask.all`) every one, or every one whose name has `ask.text`. */
   savedQueries(scope: Scope[], ask?: ChoiceAsk): Promise<Found<SavedQuery>>
   planning(scope: Scope): Promise<Planning>
   /** Into a sprint, or the team's backlog (`null`). */

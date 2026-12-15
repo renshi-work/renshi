@@ -9,8 +9,10 @@ import type { BacklogGroup, ChoiceAsk, Found, Page, Query, SavedQuery, Scope, Ty
 export const FIRST = 50
 /** What one WIQL question may find: past it, the list says so and the search narrows it. */
 export const MOST = 1000
-/** The saved queries a menu lists before Load all, or a search. */
+/** The saved queries a menu lists before Load all; a search lists every match. */
 const QUERIES = 15
+/** The most matches Azure DevOps' search of saved queries answers, per project. */
+const MATCHES = 200
 /** Folders deeper than one answer reaches (two levels), each asked apart: at most this many per project. */
 const DEEPER = 40
 const BATCH = 200
@@ -201,15 +203,15 @@ export function lists(client: Client, meta: Metadata) {
     })
 
   /**
-   * The saved queries of the projects (My Queries, Shared Queries, by their top folder): the first ones, those whose
-   * name has `ask.text` (Azure DevOps' search), or (`ask.all`) every one, or every match.
+   * The saved queries of the projects (My Queries, Shared Queries, by their top folder): the first ones, or (`ask.all`)
+   * every one, or every one whose name has `ask.text` (Azure DevOps' search, `MATCHES` per project at most).
    */
   async function savedQueries(scope: Scope[], ask: ChoiceAsk = {}): Promise<Found<SavedQuery>> {
     const projects = [...new Set(scope.map((s) => s.project))]
     const text = ask.text?.trim()
     if (text) {
       const found = await each(projects, async (project) => {
-        const r = await get(`/${enc(project)}/_apis/wit/queries?$filter=${enc(text)}&$top=${ask.all ? 200 : QUERIES}&$expand=minimal`).catch(() => null)
+        const r = await get(`/${enc(project)}/_apis/wit/queries?$filter=${enc(text)}&$top=${MATCHES}&$expand=minimal`).catch(() => null)
         const items: SavedQuery[] = (r?.value ?? []).filter((q: any) => !q.isFolder && q.id).map((q: any) => toSavedQuery(q, project))
         return { items, more: !!r?.hasMore }
       })

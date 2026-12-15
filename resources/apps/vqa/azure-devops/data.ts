@@ -1,7 +1,7 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { fits, toolbarSearch } from './toolbar-search-queries'
-import { inSprintOrder, sprintHint } from './listing'
+import { activeFacets, inSprintOrder, sprintHint } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
 import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type PathKind, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
@@ -23,7 +23,7 @@ export async function picture(url: string): Promise<string> {
 }
 
 const ORDER: Category[] = ['Proposed', 'InProgress', 'Resolved', 'Completed', 'Removed']
-/** Most a saved query loads at once. */
+/** The rows a saved query loads at first, the rest with Load more. */
 const WHOLE = 500
 /** How many people or tags a list shows until Load all: thousands take long to arrive and to draw. */
 const SOME = 50
@@ -57,6 +57,9 @@ function passes(item: WorkItem, q: Query, me: Person, family: Set<number>): bool
     (item.id === itemId(q.text) || words.every((w) => item.title.toLowerCase().includes(w)))
   )
 }
+
+/** Whether words or filters narrow a list. */
+const narrowed = (q: Query) => !!q.text.trim() || activeFacets(q.filters).length > 0
 
 /** A classification tree's nodes (areas, iterations), parents before children, by name ("Sprint 9" before "Sprint 10"). */
 type Node = { path: string; start?: string; end?: string }
@@ -94,9 +97,10 @@ const once = (people: Person[]) => {
 }
 
 /**
- * People. Nothing typed: the first members of `teams`. Words: the organization's people with every word somewhere in
- * their name or address, Azure DevOps' own search (the start of a name), and the people met so far. `all`: every member
- * of the projects' teams (up to 20 teams each) and of the organization.
+ * People. Nothing typed: the first members of `teams`, or (`all`) every member of the projects' teams (up to 20 teams
+ * each) and of the organization. Words: every match, never a first page: the organization's people with every word
+ * somewhere in their name or address (else, without Graph, the projects' teams' members), Azure DevOps' own search
+ * (the start of a name), and the people met so far.
  */
 async function searchPeople(teams: Scope[], projects: string[], ask: ChoiceAsk): Promise<Found<Person>> {
   const typed = ask.text?.trim() ?? ''
@@ -104,14 +108,15 @@ async function searchPeople(teams: Scope[], projects: string[], ask: ChoiceAsk):
   // Without Graph (Read), the organization's people are left out: Azure DevOps' own search still runs.
   const org = text || ask.all ? read.orgPeople().catch((e: unknown) => e as Error) : undefined
   let listed: Person[]
-  if (ask.all) listed = (await read.each(projects, (p) => read.people(p).catch(() => []))).flat()
-  else if (text) {
+  const members = () => read.each(projects, (p) => read.people(p).catch(() => [])).then((m) => m.flat())
+  if (text) {
     const searched = typed.length >= SEARCHED ? await read.findPeople(typed).catch((e: unknown) => e as Error) : []
     const everyone = await org
     // Fails only when neither could answer.
     if (searched instanceof Error && (everyone instanceof Error || !everyone)) throw searched
     listed = searched instanceof Error ? [] : searched
-  } else {
+  } else if (ask.all) listed = await members()
+  else {
     // A project without a team picked: its default team.
     const missing = projects.filter((p) => !teams.some((s) => s.project === p))
     const defaults = await read.each(missing, async (project) => ({ project, team: await read.memo(`default-team:${project}`, 30, () => ado.defaultTeam(project)).catch(() => `${project} Team`) }))
@@ -119,9 +124,10 @@ async function searchPeople(teams: Scope[], projects: string[], ask: ChoiceAsk):
   }
   for (const p of listed) met.set(p.unique, p)
   const everyone = await org
-  const more = Array.isArray(everyone) ? everyone : []
+  // Without the organization's people (Graph), a search looks among the projects' teams' members instead.
+  const more = Array.isArray(everyone) ? everyone : text ? await members() : []
   const people = text ? once([...listed, ...[...met.values(), ...more].filter((p) => fits(text, p.name, p.unique))]) : once([...listed, ...more])
-  return { items: people.sort((a, b) => a.name.localeCompare(b.name)), complete: !!ask.all }
+  return { items: people.sort((a, b) => a.name.localeCompare(b.name)), complete: !!ask.all || !!text }
 }
 
 /** Assigned to, Created by: the people, with Me first and (Assigned to) No one last. */
@@ -146,16 +152,18 @@ async function searchTags(projects: string[], ask: ChoiceAsk): Promise<Found<str
   )
   const text = ask.text?.trim().toLowerCase() ?? ''
   const found = [...new Set(tags.flat().map((t) => String(t.name)))].filter((name) => name.toLowerCase().includes(text)).sort((a, b) => a.localeCompare(b))
-  return { items: ask.all ? found : found.slice(0, SOME), complete: !!ask.all || found.length <= SOME, total: found.length }
+  // A search lists every match; nothing typed, the first ones until Load all.
+  const every = !!ask.all || !!text
+  return { items: every ? found : found.slice(0, SOME), complete: every || found.length <= SOME, total: found.length }
 }
 
 /** Parents listed first: what holds the most. */
 const LEVELS: ItemType['kind'][] = ['epic', 'feature', 'story', 'issue']
 
 /**
- * Parents. Nothing typed: the epics and features nobody finished, latest change first. Words: those, and stories, in
- * any state but removed. An id: that work item first, whatever its type, project or state, then those whose words
- * start with it.
+ * Parents. Nothing typed: the epics and features nobody finished, latest change first, the first ones until Load all.
+ * Words: every match (`MOST` at most) among those, and stories, in any state but removed. An id: that work item first,
+ * whatever its type, project or state, then those whose words start with it.
  */
 async function parentChoices(projects: string[], ask: ChoiceAsk): Promise<Found<Choice>> {
   const typed = ask.text?.trim() ?? ''
@@ -164,14 +172,15 @@ async function parentChoices(projects: string[], ask: ChoiceAsk): Promise<Found<
   const types = (await read.each(projects, read.types)).flat().filter((t) => !t.disabled && kinds.includes(t.kind))
   const hidden = types.length ? await read.doneStates(projects, !!typed) : []
   const where = both(isIn('System.TeamProject', projects), isIn('System.WorkItemType', [...new Set(types.map((t) => t.name))]), hidden.length > 0 && isNotIn('System.State', hidden), says(typed))
-  const matched = types.length ? await read.wiql(select(where), ask.all ? MOST : SOME + 1) : []
+  const every = !!ask.all || !!typed
+  const matched = types.length ? await read.wiql(select(where), every ? MOST : SOME + 1) : []
   const found = id ? [id, ...matched.filter((n) => n !== id)] : matched
   const rank = (i: WorkItem) => (i.id === id ? -1 : LEVELS.indexOf(i.type.kind))
-  const items = (await read.load(found.slice(0, ask.all ? MOST : SOME))).sort((a, b) => rank(a) - rank(b))
+  const items = (await read.load(found.slice(0, every ? MOST : SOME))).sort((a, b) => rank(a) - rank(b))
   const many = projects.length > 1
   return {
     items: items.map((i) => ({ value: String(i.id), label: i.title || `#${i.id}`, hint: many ? `${i.project} ${i.id}` : String(i.id), type: i.type })),
-    complete: !!ask.all || found.length <= SOME
+    complete: every || found.length <= SOME
   }
 }
 
@@ -238,7 +247,9 @@ export const ado: AdoData = {
     if (query.base === 'query') {
       if (!query.adoQuery) return { items: [] }
       const [found, me, family] = await Promise.all([read.savedQuery(query.adoQuery), client.me(), read.familyOf(query)])
-      return { items: (await read.load(found.slice(0, WHOLE))).filter((i) => passes(i, query, me, new Set(family))) }
+      // Unnarrowed: the first rows, the rest with Load more. Words or filters: every row it found is looked through.
+      if (!narrowed(query)) return read.page(found, WHOLE)
+      return { items: (await read.load(found)).filter((i) => passes(i, query, me, new Set(family))) }
     }
     const where = await read.searchWiql(query, scope)
     if (!where) return { items: [] }
@@ -247,7 +258,10 @@ export const ado: AdoData = {
 
   async count(view, scope) {
     if (view.base === 'backlog') return (await ado.backlog(view, scope)).reduce((n, g) => n + g.total, 0)
-    if (view.base === 'query') return (await ado.search(view, scope)).items.length
+    if (view.base === 'query') {
+      if (!view.adoQuery) return 0
+      return narrowed(view) ? (await ado.search(view, scope)).items.length : (await read.savedQuery(view.adoQuery)).length
+    }
     const where = await read.searchWiql(view, scope)
     return where ? (await read.wiql(select(where), MOST)).length : 0
   },
@@ -257,7 +271,8 @@ export const ado: AdoData = {
 
   async states(item) {
     const type = (await read.types(item.project)).find((t) => t.name === item.type.name)
-    return (type?.states ?? []).filter((s) => s.category !== 'Removed' || s.name === item.state.name)
+    // Removed too, as Azure DevOps offers it: the work item then leaves the lists, which leave removed ones out.
+    return type?.states ?? []
   },
   setState: (item, state) => read.setState(item, state),
   assign: (item, person) => read.assign(item, person),

@@ -124,6 +124,15 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
   const typing = text.trim() !== asked
   const types = picked?.asked === asked ? picked.types : []
   const setTypes = (t: string[]) => setPicked({ asked, types: t })
+  // The short groups (views, saved queries, sprints, people) shown whole, for the words they were opened for.
+  const [opened, setOpened] = useState<{ asked: string; groups: string[] }>()
+  const whole = (group: string) => opened?.asked === asked && opened.groups.includes(group)
+  const openGroup = (group: string) => setOpened({ asked, groups: [...(opened?.asked === asked ? opened.groups : []), group] })
+  /** The first matches of a short group, or all of them once opened, and the row that opens it. */
+  const some = <T,>(group: string, label: string, all: T[]) => ({
+    shown: whole(group) ? all : all.slice(0, SOME.places),
+    more: !whole(group) && all.length > SOME.places && <MoreOf label={`Show all ${all.length} ${label}`} onSelect={() => openGroup(group)} />
+  })
   const has = (o: Only) => !!asked && (only === 'all' || only === o)
   const where = scope.map((s) => s.project)
 
@@ -188,7 +197,7 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
 
   const words = asked.toLowerCase()
   const matchedViews = asked ? views.filter((v) => fits(words, v.name)) : views
-  const matchedSprints = (sprints.value ?? []).filter((s) => fits(words, s.label, s.value.split('\\').join(' '))).slice(0, SOME.places)
+  const matchedSprints = (sprints.value ?? []).filter((s) => fits(words, s.label, s.value.split('\\').join(' ')))
   const limit = (n: number) => (only === 'all' ? n : Infinity)
   const projects = [...new Set(where)]
   const many = projects.length > 1
@@ -208,17 +217,20 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
         </CommandGroup>
       )
   }
-  if (only === 'all' && matchedViews.length)
+  if (only === 'all' && matchedViews.length) {
+    const { shown, more } = asked ? some('views', 'views', matchedViews) : { shown: matchedViews, more: null }
     groups.push(
       <CommandGroup key="views" heading="Views">
-        {matchedViews.slice(0, asked ? SOME.places : undefined).map((v) => (
+        {shown.map((v) => (
           <CommandItem key={v.id} value={`view:${v.id}`} onSelect={() => go(() => void navigate(viewPath(v)))}>
             {v.adoQuery ? <ListFilterIcon /> : <ListIcon />}
             <span className="truncate">{v.name}</span>
           </CommandItem>
         ))}
+        {more}
       </CommandGroup>
     )
+  }
   if (has('items')) {
     const shown = foundItems.slice(0, limit(SOME.items))
     const total = shownItems.value?.total
@@ -277,38 +289,42 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
       )
   }
   if (places) {
-    const savedQueries = (queries.value ?? []).slice(0, SOME.places)
-    if (savedQueries.length)
+    const savedQueries = some('queries', 'saved queries', queries.value ?? [])
+    if (savedQueries.shown.length)
       groups.push(
         <CommandGroup key="queries" heading="Saved queries">
-          {savedQueries.map((q) => (
+          {savedQueries.shown.map((q) => (
             <CommandItem key={`${q.project}:${q.id}`} value={`query:${q.project}:${q.id}`} onSelect={() => go(() => openQuery(q))}>
               <ListFilterIcon />
               <span className="truncate">{q.name}</span>
               <Quiet>{[many && q.project, q.folder].filter(Boolean).join(' · ')}</Quiet>
             </CommandItem>
           ))}
+          {savedQueries.more}
         </CommandGroup>
       )
-    if (matchedSprints.length)
+    const matched = some('sprints', 'sprints', matchedSprints)
+    if (matched.shown.length)
       groups.push(
         <CommandGroup key="sprints" heading="Sprints">
-          {matchedSprints.map((s) => (
+          {matched.shown.map((s) => (
             <CommandItem key={s.value} value={`sprint:${s.value}`} onSelect={() => go(() => showIn(s.label, { iteration: [s.value] }))}>
               <IterationCwIcon />
               <span className="truncate">{s.label}</span>
               <Quiet>{s.hint}</Quiet>
             </CommandItem>
           ))}
+          {matched.more}
         </CommandGroup>
       )
-    const persons = (people.value ?? []).slice(0, SOME.places)
-    if (persons.length)
+    const persons = some('people', 'people', people.value ?? [])
+    if (persons.shown.length)
       groups.push(
         <CommandGroup key="people" heading="Assigned to">
-          {persons.map((p) => (
+          {persons.shown.map((p) => (
             <PersonRow key={p.value} choice={p} me={me} onSelect={() => go(() => showIn(`Assigned to ${p.label}`, { assignee: [p.value], state: ['@open'] }))} />
           ))}
+          {persons.more}
         </CommandGroup>
       )
   }
