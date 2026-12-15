@@ -5,8 +5,6 @@ import {
   cn,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Kbd,
   Skeleton,
@@ -25,7 +23,6 @@ import {
   GitCommitHorizontalIcon,
   GitPullRequestIcon,
   MoreHorizontalIcon,
-  PlayIcon,
   PlusIcon,
   RocketIcon,
   XIcon
@@ -43,21 +40,7 @@ import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, 
 import { useListSearch } from './list-search'
 import { useApp, useLast } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
-import { Badge, Button, DropdownMenuLabel, DropdownMenuShortcut, TooltipContent } from './ui'
-
-/** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
-const STARTS = {
-  bug: [
-    ['Verify the fix', 'Verify that this is fixed on the test environment, following its repro steps.'],
-    ['Reproduce it', 'Reproduce this bug and record what you see.'],
-    ['Write a test for it', 'Write an automated test that fails while this bug exists.']
-  ],
-  other: [
-    ['Test it', 'Test this against its acceptance criteria and report each one.'],
-    ['Write test cases', 'Draft test cases for this from its acceptance criteria.'],
-    ['Review the criteria', 'Review its acceptance criteria: what is missing or cannot be tested?']
-  ]
-}
+import { Badge, Button, TooltipContent } from './ui'
 
 /** The work items opened since the app started: one comes back at once, and refreshes quietly. */
 const seen = new Map<number, { value: ItemDetail; at: number }>()
@@ -180,45 +163,15 @@ export function ItemPage() {
 
 type Comments = Parameters<typeof workItemItem>[2]
 
-/**
- * The toolbar's right side: Start session (none while a chat is on screen: Attach to chat is in the ⋯, and A), then
- * the work item's menu.
- */
+/** The toolbar's right side: Open in Azure DevOps (none while a chat is on screen), then the work item's menu, which starts sessions and attaches. */
 function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) {
   const chat = useChatOnScreen()
-  const shared = workItemItem(item, item, comments)
   return (
     <>
       {!chat && (
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm">
-                <PlayIcon data-icon="inline-start" />
-                Start session
-                <ChevronDownIcon data-icon="inline-end" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>New session on #{item.id}</DropdownMenuLabel>
-              {STARTS[item.type.kind === 'bug' ? 'bug' : 'other'].map(([name, prompt]) => (
-                <DropdownMenuItem key={name} onSelect={() => void startSession(shared, { prompt })}>
-                  <PlayIcon />
-                  {name}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void startSession(shared)}>
-                <PlusIcon />
-                Just open a session
-                <DropdownMenuShortcut>S</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button size="icon-sm" variant="ghost" aria-label="Open in Azure DevOps" onClick={() => openUrl(item.url)}>
-            <ExternalLinkIcon />
-          </Button>
-        </>
+        <Button size="icon-sm" variant="ghost" aria-label="Open in Azure DevOps" onClick={() => openUrl(item.url)}>
+          <ExternalLinkIcon />
+        </Button>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -227,7 +180,7 @@ function Actions({ item, comments }: { item: ItemDetail; comments?: Comments }) 
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <ItemMenuItems item={item} shortcuts />
+          <ItemMenuItems item={item} shortcuts comments={comments} />
         </DropdownMenuContent>
       </DropdownMenu>
     </>

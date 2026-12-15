@@ -16,7 +16,7 @@ import {
   toast
 } from '@renshi/ui'
 import { attachToChat, openUrl, startSession, useChatOnScreen } from '@renshi/app'
-import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, PlusIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
 import { sprintLeft } from './listing'
@@ -25,6 +25,20 @@ import { useApp } from './shared'
 import { StateItems, useLoaded, useSetState, useStates } from './states'
 import type { ItemDetail, Planning, Sprint, WorkItem } from './types'
 import { ContextMenuShortcut, DropdownMenuShortcut } from './ui'
+
+/** What Start session offers, by kind of work item: its name, and the words after the work item in the message. */
+const STARTS = {
+  bug: [
+    ['Verify the fix', 'Verify that this is fixed on the test environment, following its repro steps.'],
+    ['Reproduce it', 'Reproduce this bug and record what you see.'],
+    ['Write a test for it', 'Write an automated test that fails while this bug exists.']
+  ],
+  other: [
+    ['Test it', 'Test this against its acceptance criteria and report each one.'],
+    ['Write test cases', 'Draft test cases for this from its acceptance criteria.'],
+    ['Review the criteria', 'Review its acceptance criteria: what is missing or cannot be tested?']
+  ]
+}
 
 /** What a list that ranks its work items (the backlog) does with Move to sprint, Move to top and Move to bottom. */
 export interface Ranked {
@@ -51,10 +65,15 @@ export function ItemContextMenu({ item, ranked, children }: { item: WorkItem; ra
   )
 }
 
-/** The same items in a DropdownMenuContent, for a ⋯. `shortcuts`: the work item's page, where S and A work. */
-export function ItemMenuItems({ item, shortcuts }: { item: WorkItem; shortcuts?: boolean }) {
-  return <Items kit={DROPDOWN} item={item} shortcuts={shortcuts} />
+/**
+ * The same items in a DropdownMenuContent, for a ⋯. `shortcuts`: the work item's page, where S and A work; its
+ * `comments` go with the work item to a session or a chat.
+ */
+export function ItemMenuItems({ item, shortcuts, comments }: { item: WorkItem; shortcuts?: boolean; comments?: Comments }) {
+  return <Items kit={DROPDOWN} item={item} shortcuts={shortcuts} comments={comments} />
 }
+
+type Comments = Parameters<typeof workItemItem>[2]
 
 // ---- the items, for a context menu or a dropdown ----
 
@@ -70,7 +89,7 @@ export interface Kit {
 const CONTEXT: Kit = { Item: ContextMenuItem, Separator: ContextMenuSeparator, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Shortcut: ContextMenuShortcut }
 const DROPDOWN: Kit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Shortcut: DropdownMenuShortcut }
 
-function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; ranked?: Ranked; shortcuts?: boolean }) {
+function Items({ kit: K, item, ranked, shortcuts, comments }: { kit: Kit; item: WorkItem; ranked?: Ranked; shortcuts?: boolean; comments?: Comments }) {
   const { me, patch, scope = [] } = useApp()
   const chat = useChatOnScreen()
   const urlOf = useItemUrl()
@@ -79,7 +98,7 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
   const team = scope.find((s) => s.project === item.project)
   const planning = useLoaded(() => ado.planning(team!), `${team?.project}:${team?.team}`, !!team)?.value
   // From the work item's page it carries all the page has.
-  const shared = workItemItem(item, 'url' in item ? (item as ItemDetail) : undefined)
+  const shared = workItemItem(item, 'url' in item ? (item as ItemDetail) : undefined, comments)
   const url = urlOf(item)
 
   const assign = (to: WorkItem['assignee']) => {
@@ -96,11 +115,26 @@ function Items({ kit: K, item, ranked, shortcuts }: { kit: Kit; item: WorkItem; 
 
   return (
     <>
-      <K.Item onSelect={() => void startSession(shared)}>
-        <PlayIcon />
-        Start session
-        {shortcuts && <K.Shortcut>S</K.Shortcut>}
-      </K.Item>
+      <K.Sub>
+        <K.SubTrigger>
+          <PlayIcon />
+          Start session
+        </K.SubTrigger>
+        <K.SubContent className="w-56">
+          {STARTS[item.type.kind === 'bug' ? 'bug' : 'other'].map(([name, prompt]) => (
+            <K.Item key={name} onSelect={() => void startSession(shared, { prompt })}>
+              <PlayIcon />
+              {name}
+            </K.Item>
+          ))}
+          <K.Separator />
+          <K.Item onSelect={() => void startSession(shared)}>
+            <PlusIcon />
+            Just open a session
+            {shortcuts && <K.Shortcut>S</K.Shortcut>}
+          </K.Item>
+        </K.SubContent>
+      </K.Sub>
       {chat && (
         <K.Item onSelect={() => attachToChat(shared)}>
           <PaperclipIcon />
