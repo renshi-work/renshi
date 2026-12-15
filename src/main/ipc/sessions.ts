@@ -1,5 +1,6 @@
 import type { SessionsCalls } from '../../shared/contracts/sessions'
 import type { CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import type { MessagePart } from '../../shared/core/transcript'
 import type { Handlers } from '../../shared/ipc-contract'
 
 /** One open session, as the `sessions` handlers use it (`Session`). */
@@ -19,6 +20,7 @@ export interface SessionsManager {
   readonly drafts: {
     create(opts: CreateSessionOptions): Promise<SessionMeta>
     move(id: string, project: string): Promise<SessionMeta>
+    returned(): Promise<{ meta: SessionMeta; parts: MessagePart[] }[]>
     discard(id: string): void
   }
   get(id: string): SessionData | null
@@ -66,6 +68,7 @@ export function sessionsHandlers(deps: SessionsHandlersDeps): Handlers<SessionsC
     reconfigure: (id, change) => m().reconfigure(id, change),
     draft: (opts) => m().drafts.create(opts),
     moveDraft: (id, project) => m().drafts.move(id, project),
+    drafts: () => m().drafts.returned(),
     discardDraft: (id) => m().drafts.discard(id),
     get: (id) => m().get(id),
     delete: (id) => m().delete(id),

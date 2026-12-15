@@ -1,4 +1,5 @@
 import type { ChatMeta } from '../../shared/core/sessions'
+import type { MessagePart } from '../../shared/core/transcript'
 import { folderPeers, openChats } from '../../shared/chats'
 import { AGENT_NAMES } from '../../features/agents/shared'
 import { agentVersion, connectionFingerprint, createRunner, newerThanTestedNote } from '../../features/agents/main'
@@ -22,6 +23,9 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       saveChat: (data) => session.saveChat(chat.id, data),
       // The provider the chat runs on now (the meta is the chat's own, changed in place).
       adoptTitle: (words) => session.adoptTitle(words, chat.provider),
+      get place() {
+        return session.meta.draft ? (words: string, parts: MessagePart[]) => manager.drafts.place(session, words, parts) : undefined
+      },
       beforeFirstSend: () => session.beforeFirstSend(),
       beforeSend: (attachables) => session.beforeSend(chat.id, attachables),
       turnEnded: () => session.turnEnded(chat.id),

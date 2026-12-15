@@ -53,10 +53,8 @@ const backupDir = () => join(userData(), 'sessions-v1-backup')
 const sessionFile = (id: string) => join(dir(), `${id}.json`)
 /** The session's own folder in userData (its chats, its findings' screenshots), removed with it. */
 export const sessionDataDir = (id: string) => join(dir(), id)
-/** The drafts' staged attachments, a files folder each (`draftFilesDir`): never a session's, emptied at launch. */
-export const draftsDir = () => join(userData(), 'session-drafts')
-/** Where a draft's attachments wait for its folder; this shape, as `files.ts` and `keptFile` refuse any other. */
-export const draftFilesDir = (id: string) => join(draftsDir(), FILES_FOLDER, 'sessions', id)
+/** Where a draft's attachments wait for its folder (sessions/drafts.ts); this shape, as `files.ts` and `keptFile` refuse any other. */
+export const draftFilesDir = (id: string) => join(userData(), 'session-drafts', FILES_FOLDER, 'sessions', id)
 const chatsDir = (sessionId: string) => join(dir(), sessionId, 'chats')
 const chatFile = (sessionId: string, chatId: string) => join(chatsDir(sessionId), `${chatId}.json`)
 // Notes are saved on their own: they change while the transcript does not, and the reverse.
@@ -315,6 +313,17 @@ export function saveSession(s: StoredSession) {
 /** Debounced save of a chat's transcript and attachments. */
 export function saveChat(sessionId: string, chatId: ChatId, chat: StoredChat) {
   schedule(chatFile(sessionId, chatId), () => JSON.stringify({ items: chat.items, attached: chat.attached, queue: chat.queue?.length ? chat.queue : undefined, queuePaused: chat.queuePaused } satisfies StoredChat))
+}
+
+/** Writes a session and its chats now; throws when the disk refuses one (a session just made must be on disk). */
+export function saveSessionNow(s: StoredSession) {
+  saveSession(s)
+  for (const [id, chat] of Object.entries(s.chats) as [ChatId, StoredChat][]) saveChat(s.meta.id, id, chat)
+  for (const file of [...Object.keys(s.chats).map((id) => chatFile(s.meta.id, id)), sessionFile(s.meta.id)]) {
+    const latest = pending.get(file)
+    if (latest) writeFileAtomic(file, latest())
+    cancel((f) => f === file)
+  }
 }
 
 export function flushSessions() {

@@ -256,7 +256,8 @@ export class Session {
     })
     this.uploads = new SessionUploads({
       attachables: this.attachables.view('upload', 'upload-ref'),
-      images: electronImages
+      images: electronImages,
+      settled: () => this.placing?.catch(() => {})
     })
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
@@ -321,6 +322,8 @@ export class Session {
   private titleAbort = new AbortController()
   /** `SessionManager.reconfigure` is making it again elsewhere, or a draft is being created: no message may start it meanwhile. */
   placeChanging = false
+  /** A draft's session being made (`SessionDrafts.place`): what is attached meanwhile waits for its folder. */
+  placing?: Promise<void>
 
   /** Nothing happened in it yet (`sessionBlank`), notes included: ⌘N reopens it, a launch deletes it. */
   blank(): boolean {

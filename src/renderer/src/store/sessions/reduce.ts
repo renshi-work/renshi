@@ -65,6 +65,8 @@ export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
           const items = index === -1 ? [...c.items, e.item] : c.items.map((i, n) => (n === index ? e.item : i))
           return { ...c, items }
         })
+      case 'chats:state':
+        return withChat(e.chatId, () => e.state)
       case 'findings:added':
         return { ...d, findings: [...d.findings, e.finding] }
       case 'chats:permission':

@@ -56,6 +56,13 @@ describe('reduce', () => {
     expect(renamed.list[0]).toBe(both.list[0])
   })
 
+  it("a chat's whole state replaces the one shown (a first message that came back)", () => {
+    const state = opened()
+    const next = reduce(state, { type: 'chats:state', sessionId: 's1', chatId: A, state: { ...chat(), attached: ['up'] } })
+    expect(next.open?.chats[A]).toMatchObject({ items: [], attached: ['up'] })
+    expect(next.open?.chats[B]).toBe(state.open?.chats[B])
+  })
+
   it('a draft updates the session on screen but is listed only once created', () => {
     const state = { list: [meta('s0')], open: session() }
     const draft = { ...meta('s1', undefined, 'New session'), draft: { separate: true, git: true } }

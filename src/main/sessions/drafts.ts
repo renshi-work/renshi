@@ -1,14 +1,27 @@
-import { rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import type { FileRef } from '../../features/project-files/shared'
+import type { Attachable } from '../../shared/attachables'
 import { findEnvironment } from '../../shared/core/environments'
 import type { ChatId } from '../../shared/core/ids'
-import type { CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import { errorMessage } from '../../shared/core/errors'
+import type { ChatMeta, CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import type { MessagePart } from '../../shared/core/transcript'
 import type { Chat } from '../chats/chat'
+import { isRecord, readJson, writeFileAtomic } from '../platform'
 import { worktreeBase } from '../platform/git'
-import { prepareBase } from '../projects/worktrees'
+import { getProject } from '../projects/projects'
+import { createWorktree, prepareBase, undoWorktree, type CreatedWorktree, type PlannedWorktree } from '../projects/worktrees'
 import { getSettings } from '../settings'
+import { reportError } from '../telemetry'
+import { filesDir } from './briefing'
+import { ensureFilesDir } from './files'
+import { filesFolders } from './legacy-files-folder'
 import { newSessionMeta, resolvePlace, type ResolvedPlace } from './place'
 import type { Session } from './session'
-import { draftFilesDir, draftsDir, type StoredSession } from './store'
+import { draftFilesDir, removeSession, saveSessionNow, type StoredSession } from './store'
 
 /** What the drafts need from the manager. */
 export interface DraftsHost {
@@ -20,7 +33,35 @@ export interface DraftsHost {
   metaChanged(meta: SessionMeta): void
   /** A draft went with its project: the window leaves it. */
   deleted(sessionId: string): void
+  /** The draft is a session now, saved: it joins the others. */
+  adopt(session: Session): void
+  /** A saved session has that id, or works in that folder. */
+  uses(session: { id: string; cwd?: string }): boolean
+  /** Its usage event. */
+  created(chat: ChatMeta): void
 }
+
+/**
+ * A sent first message while its session is being made, beside its staged attachments (`MESSAGE`): what brings it back
+ * when the app stops in between. `copy`: the branch and folder being made for it.
+ */
+interface SentMessage {
+  version: 1
+  meta: SessionMeta
+  parts: MessagePart[]
+  attachables: Attachable[]
+  copy?: PlannedWorktree
+}
+
+const MESSAGE = 'message.json'
+const messageFile = (id: string) => join(draftFilesDir(id), MESSAGE)
+const isSentMessage = (v: unknown) => isRecord(v) && v.version === 1 && isRecord(v.meta) && Array.isArray(v.meta.chats) && Array.isArray(v.parts) && Array.isArray(v.attachables)
+
+/** The records the features write in an Attachable's folder, holding the same data (its paths included). */
+const RECORDS = ['upload.json', 'ref.json', 'item.json']
+
+/** A path inside `from`, in `to`; any other as it is. */
+const movedPath = (path: string, from: string, to: string) => (path === from || path.startsWith(from + sep) ? to + path.slice(from.length) : path)
 
 /**
  * The sessions whose first message is not sent yet (GLOSSARY.md, Draft session): real `Session`s in memory only, apart
@@ -30,9 +71,66 @@ export interface DraftsHost {
 export class SessionDrafts {
   private drafts = new Map<string, Session>()
 
-  constructor(private host: DraftsHost) {
-    // What the last run left: nothing here outlives it.
-    rmSync(draftsDir(), { recursive: true, force: true })
+  /** The sent messages that came back, for a window that did not hear it (`returned`). */
+  private messages = new Map<string, MessagePart[]>()
+  /** The last run's unfinished copies being removed. */
+  private recovering: Promise<unknown> = Promise.resolve()
+  /** The window closed: what is being created is undone, its message kept for the next launch. */
+  private closed = false
+
+  constructor(private host: DraftsHost) {}
+
+  /**
+   * At launch, once the sessions are loaded: a message sent while the app stopped comes back as its project's draft, the
+   * unfinished copy made for it removed. Everything else staged goes.
+   */
+  recover() {
+    const folder = dirname(draftFilesDir('x'))
+    const undone: Promise<unknown>[] = []
+    for (const id of existsSync(folder) ? readdirSync(folder) : []) {
+      const sent = readJson<SentMessage | null>(messageFile(id), { fallback: null, guard: isSentMessage, cache: true })
+      if (sent?.copy && !this.host.uses({ id, cwd: sent.copy.cwd })) {
+        undone.push(undoWorktree(sent.meta.project, sent.copy).catch((err: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(err))))
+      }
+      if (!sent || this.host.uses({ id }) || !getProject(sent.meta.project)) {
+        rmSync(draftFilesDir(id), { recursive: true, force: true })
+        continue
+      }
+      try {
+        this.revive(sent)
+      } catch (err) {
+        console.error('Could not bring a sent message back:', err)
+        reportError(err)
+      }
+    }
+    this.recovering = Promise.all(undone)
+  }
+
+  private revive({ copy: _, ...sent }: SentMessage) {
+    const { meta, parts, attachables } = sent
+    const [chat] = meta.chats
+    chat.status = 'idle'
+    delete chat.turnStartedAt
+    const attached = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
+    this.keep(this.host.build({ meta, findings: [], artifacts: attachables, agentArtifacts: [], comments: [], chats: { [chat.id]: { items: [], attached } } }))
+    this.messages.set(meta.id, parts)
+    // Still there if the app quits again before it is sent; the copy is dealt with.
+    writeFileAtomic(messageFile(meta.id), JSON.stringify(sent))
+  }
+
+  /** The drafts holding a message that came back, once those being created are settled. */
+  async returned(): Promise<{ meta: SessionMeta; parts: MessagePart[] }[]> {
+    await this.recovering
+    await Promise.allSettled(this.all().map((d) => d.placing))
+    return this.all().flatMap((d) => {
+      const parts = this.messages.get(d.meta.id)
+      return parts ? [{ meta: d.meta, parts }] : []
+    })
+  }
+
+  /** The window's new document knows none of the drafts: those without a sent message go. */
+  windowReloaded() {
+    for (const { meta } of this.all()) if (!this.messages.has(meta.id)) this.discard(meta.id)
   }
 
   has(id: string): boolean {
@@ -113,21 +211,164 @@ export class SessionDrafts {
     const draft = this.drafts.get(id)
     if (!draft || draft.placeChanging) return
     this.drafts.delete(id)
+    this.messages.delete(id)
     draft.dispose()
     for (const chatId of draft.chats.keys()) this.host.unregister(chatId)
     rmSync(draftFilesDir(id), { recursive: true, force: true })
   }
 
-  /** The project is being removed: its drafts go. */
+  // ---- the first message ------------------------------------------------------
+
+  /**
+   * The first message is sent: the draft becomes a session, with the same id and chat. Its branch and copy (a row of the
+   * turn), its attachments moved in, then saved, listed and its setup script started. A failure leaves the draft as it
+   * was, with no branch, folder or file of it anywhere, and rejects with git's own words.
+   */
+  place(draft: Session, words: string, parts: MessagePart[]): Promise<void> {
+    if (draft.placeChanging || !this.drafts.has(draft.meta.id)) return Promise.reject(new Error('This session is already being created.'))
+    draft.placeChanging = true
+    const placing = this.makeSession(draft, words.replace(/\s+/g, ' ').trim(), parts).finally(() => {
+      draft.placeChanging = false
+      draft.placing = undefined
+    })
+    draft.placing = placing
+    return placing
+  }
+
+  private async makeSession(draft: Session, words: string, parts: MessagePart[]) {
+    const { meta } = draft
+    const { id } = meta
+    const chat = draft.active
+    const message: SentMessage = { version: 1, meta, parts, attachables: draft.attachables.list }
+    const keepMessage = () => writeFileAtomic(messageFile(id), JSON.stringify(message))
+    /** What was made for it, to undo. */
+    let copy: CreatedWorktree | undefined
+    let target: string | undefined
+    let place: ResolvedPlace
+    this.messages.set(id, parts)
+    try {
+      keepMessage()
+      place = await resolvePlace({ project: meta.project, environment: meta.environment?.id, worktree: meta.draft?.separate })
+      if (place.separate) {
+        // The final name from the start; without it (Settings › Git), the branch keeps its generated one.
+        const title = getSettings().renameBranches ? words.slice(0, 48) : undefined
+        const row = { id: randomUUID(), kind: 'tool' as const, name: 'New branch', ts: Date.now() }
+        copy = await createWorktree(place.project, title, place.environment.branch, {
+          onBranch: (planned) => {
+            message.copy = planned
+            keepMessage()
+            chat.upsert({ ...row, input: { name: planned.branch }, status: 'running' })
+          }
+        })
+        const { worktree, start, remoteAnswered } = copy
+        const output = [`Started from ${worktree.base} at ${start.sha} ${start.subject}.`, ...(remoteAnswered ? [] : ['The remote did not answer, so this is the last commit fetched.'])]
+        chat.upsert({ ...row, input: { name: worktree.branch }, status: 'done', output: output.join('\n') })
+      }
+      await draft.uploads.copied()
+      const cwd = copy?.cwd ?? place.project.path
+      const legacyFiles = filesFolders(cwd).legacy || undefined
+      target = filesDir({ ...meta, cwd, legacyFiles })
+      const staging = draftFilesDir(id)
+      const staged = new Set(draft.attachables.list.map((a) => a.id))
+      if (staged.size) {
+        ensureFilesDir(target)
+        await cp(staging, target, { recursive: true, filter: (path) => path !== messageFile(id) })
+      }
+      if (this.closed) throw new Error('The window was closed.')
+      // From here on nothing waits: what is attached next already finds the session in its folder.
+      this.settle(draft, place, { target, staged, legacyFiles, copy })
+    } catch (err) {
+      if (copy) await undoWorktree(meta.project, { cwd: copy.cwd, ...copy.worktree }).catch((e: unknown) => console.warn('Could not remove the copy:', errorMessage(e)))
+      else if (target) rmSync(target, { recursive: true, force: true })
+      if (!this.closed) rmSync(messageFile(id), { force: true })
+      throw err
+    }
+    this.drafts.delete(id)
+    this.messages.delete(id)
+    try {
+      this.host.adopt(draft)
+      draft.adoptTitle(words, chat.meta.provider)
+      draft.save()
+      this.host.metaChanged(meta)
+      this.host.created(chat.meta)
+      const script = place.settings.setupScript?.trim()
+      if (meta.worktree && script) void draft.runSetup(script, chat)
+      rmSync(draftFilesDir(id), { recursive: true, force: true })
+    } catch (err) {
+      // The session exists and its message goes out: nothing to give back. What is left staged goes at the next launch.
+      console.error('After creating a session:', err)
+      reportError(err)
+    }
+  }
+
+  /** The draft in its folder, saved as a session; as it was when that fails. Its attachments' paths are the new ones. */
+  private settle(
+    draft: Session,
+    { project, environment }: ResolvedPlace,
+    { target, staged, legacyFiles, copy }: { target: string; staged: ReadonlySet<string>; legacyFiles?: true; copy?: CreatedWorktree }
+  ) {
+    const { meta } = draft
+    const staging = draftFilesDir(meta.id)
+    const cwd = copy?.cwd ?? project.path
+    const before = { meta: { ...meta }, paths: draft.attachables.list.map((a) => ({ a, dir: a.dir, path: 'path' in a ? a.path : undefined })) }
+    try {
+      for (const a of draft.attachables.list) {
+        const dir = movedPath(a.dir, staging, target)
+        // Attached while the others were being copied.
+        if (!staged.has(a.id)) {
+          ensureFilesDir(target)
+          cpSync(a.dir, dir, { recursive: true })
+        }
+        a.dir = dir
+        if (a.kind === 'file-ref') repointFile(a, project.path, cwd)
+        else if ('path' in a) a.path = movedPath(a.path, staging, target)
+        for (const record of RECORDS) if (existsSync(join(dir, record))) writeFileSync(join(dir, record), JSON.stringify(a, null, 2))
+      }
+      const now = Date.now()
+      Object.assign(meta, {
+        cwd,
+        worktree: copy?.worktree,
+        legacyFiles,
+        environment: { id: environment.id, name: environment.name },
+        startUrl: environment.url?.trim() || undefined,
+        createdAt: now,
+        updatedAt: now,
+        activityAt: now
+      })
+      delete meta.draft
+      saveSessionNow(draft.data)
+    } catch (err) {
+      for (const { a, dir, path } of before.paths) Object.assign(a, { dir }, path !== undefined && { path })
+      Object.assign(meta, before.meta)
+      removeSession(meta.id)
+      throw err
+    }
+  }
+
+  /** The project is being removed: its drafts go. One being created becomes a session first, which goes with the others. */
   async removeProject(project: string) {
     for (const draft of this.all()) {
       if (draft.meta.project !== project) continue
+      await draft.placing?.catch(() => {})
+      if (!this.drafts.has(draft.meta.id)) continue
       this.discard(draft.meta.id)
       this.host.deleted(draft.meta.id)
     }
   }
 
   dispose() {
+    this.closed = true
     for (const draft of this.drafts.values()) draft.dispose()
   }
+}
+
+/** The same file in the session's copy; the project folder's when the copy does not have it (never committed). */
+function repointFile(ref: FileRef, project: string, cwd: string) {
+  const rel = relative(project, ref.path)
+  if (cwd === project || rel.startsWith('..') || isAbsolute(rel)) return
+  const path = join(cwd, rel)
+  const info = statSync(path, { throwIfNoEntry: false })
+  if (!info) return
+  ref.path = path
+  if (info.isFile()) ref.size = info.size
 }

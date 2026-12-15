@@ -12,7 +12,7 @@ function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<Ses
     create: vi.fn(async () => meta('s2')),
     quickStart: vi.fn(async () => ({ meta: meta('s1'), created: false })),
     reconfigure: vi.fn(async (id: string) => meta(id)),
-    drafts: { create: vi.fn(async () => meta('d1')), move: vi.fn(async (id: string) => meta(id)), discard: vi.fn() },
+    drafts: { create: vi.fn(async () => meta('d1')), move: vi.fn(async (id: string) => meta(id)), returned: async () => [], discard: vi.fn() },
     get: () => null,
     delete: vi.fn(async () => {}),
     session: (id) => {

@@ -26,6 +26,7 @@ import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
+import { profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
 import { git, hasCommits, worktreeBase } from '../platform/git'
@@ -83,7 +84,10 @@ export class SessionManager {
     register: (chat) => this.register(chat),
     unregister: (chatId) => this.unregister(chatId),
     metaChanged: (meta) => this.events.sessions.meta({ meta }),
-    deleted: (sessionId) => this.events.sessions.deleted({ sessionId })
+    deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
+    adopt: (session) => this.add(session),
+    uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
+    created: (chat) => track('session_created', { agent: chat.provider, model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)) })
   })
   /** Every open chat of every session. */
   private chatsById = new Map<ChatId, Chat>()
@@ -110,6 +114,7 @@ export class SessionManager {
         reportError(err)
       }
     }
+    this.drafts.recover()
     const offSettings = onSettingsChange((settings) => {
       this.updateKeepAwake()
       for (const session of this.sessions.values()) {
@@ -339,6 +344,7 @@ export class SessionManager {
     this.findAvailable = false
     this.browsers.reset()
     this.activate(null)
+    this.drafts.windowReloaded()
   }
 
   // ---- sessions ------------------------------------------------------------

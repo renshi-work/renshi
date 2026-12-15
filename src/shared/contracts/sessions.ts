@@ -1,4 +1,5 @@
 import type { CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../core/sessions'
+import type { MessagePart } from '../core/transcript'
 import { defineContract } from '../ipc-contract'
 
 /** The sessions: list, create, open, rename, settle, delete, and the agents' prompts answered: `window.api.sessions`. */
@@ -16,6 +17,11 @@ export interface SessionsCalls {
   draft(opts: CreateSessionOptions): Promise<SessionMeta>
   /** The same draft in another project, on that project's environment and folder defaults. */
   moveDraft(id: string, project: string): Promise<SessionMeta>
+  /**
+   * The drafts whose message was sent and came back while no window could show it: the app stopped during the creation,
+   * or the window was reloaded. `parts`: that message, its attachments in the draft.
+   */
+  drafts(): Promise<{ meta: SessionMeta; parts: MessagePart[] }[]>
   /** Drops a draft and its staged files; nothing while its session is being created. */
   discardDraft(id: string): Promise<void>
   get(id: string): Promise<SessionData | null>
@@ -52,6 +58,7 @@ export const sessionsContract = defineContract<SessionsCalls, SessionsEvents>('s
     reconfigure: 'invoke',
     draft: 'invoke',
     moveDraft: 'invoke',
+    drafts: 'invoke',
     discardDraft: 'invoke',
     get: 'invoke',
     delete: 'invoke',
