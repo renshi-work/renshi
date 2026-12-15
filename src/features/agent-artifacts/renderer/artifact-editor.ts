@@ -1,7 +1,7 @@
 import { Extension, type Editor } from '@tiptap/react'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { CommentAnchor } from '../shared'
 import { docText, type DocText } from '@/editor'
 
@@ -133,7 +133,7 @@ function buildHighlights(doc: PmNode, highlights: CommentHighlight[]): Decoratio
   for (const h of highlights) {
     if (h.from >= h.to || h.to > doc.content.size) continue
     const cls = ['renshi-comment', `renshi-comment-${h.tone}`, h.active && 'renshi-comment-active'].filter(Boolean).join(' ')
-    decorations.push(Decoration.inline(h.from, h.to, { class: cls, 'data-comment': h.id }))
+    decorations.push(Decoration.inline(h.from, h.to, { class: cls, 'data-comment': h.id }, { comment: h.id }))
   }
   return DecorationSet.create(doc, decorations)
 }
@@ -161,4 +161,18 @@ export const CommentHighlights = Extension.create({
 
 export function setCommentHighlights(editor: Editor, highlights: CommentHighlight[]) {
   editor.view.dispatch(editor.state.tr.setMeta(commentsKey, highlights).setMeta('addToHistory', false))
+}
+
+/** The comment whose passage holds the character after `pos`; the one highlighted last when passages overlap. */
+export function commentAfter(state: EditorState, pos: number): string | null {
+  const found = commentsKey.getState(state)?.find(pos, pos + 1) ?? []
+  return (found.findLast((d) => d.from <= pos && d.to > pos)?.spec as { comment: string } | undefined)?.comment ?? null
+}
+
+/** The comment a click in the page is on. A link's icon counts as the link's first character. */
+export function commentAt(view: EditorView, target: Element): string | null {
+  const passage = target.closest('[data-comment]')?.getAttribute('data-comment')
+  if (passage) return passage
+  const icon = target.closest('.note-link-mark')
+  return icon && commentAfter(view.state, view.posAtDOM(icon, 0))
 }

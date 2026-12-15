@@ -15,4 +15,17 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
   `NoteEditor`'s `imageSrc` (the file keeps `src` as written). Without a node for images, TipTap left their alt text
   loose in the document, which crashed it. `MarkdownParagraph` replaces StarterKit's paragraph in every mode; its one
   change, in `parseMarkdown` (so markdown only), keeps an image alone on its line inside its paragraph.
-- ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button; ⌘-click opens links.
+- ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button.
+
+## Links
+
+- With `linkAuthor` (documents `agent`, Notes `user`: who wrote the links, `src/features/links/CLAUDE.md`), http(s) links look
+  and open as the chat's. `note-links.ts`: which ones (`webLinks`), their icon and colour as decorations (nothing reaches
+  the saved text). `NoteLinkCard`: a click opens the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the
+  chat's card with an Edit row (the link's words selected; none while read-only). The context-menu key or Shift+F10
+  opens the card from the caret.
+- A drag, a shift-click, a middle click and the second click of a double click open nothing. Every click on an `<a>` is
+  cancelled: in a read-only page the browser would follow it too. `claimsClick` lets the owner keep a plain click (a
+  commented passage).
+- Other links (a file, an anchor, mailto) lead nowhere: quiet look, the caret's pointer. Without `linkAuthor` links are
+  plain and open on ⌘-click.

@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { resolveTextAnchor, type TextAnchor } from './artifact-editor'
+import { describe, expect, it, vi } from 'vitest'
+import { Schema } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
+import { CommentHighlights, commentAfter, resolveTextAnchor, setCommentHighlights, type TextAnchor } from './artifact-editor'
+
+// The editor's links take window.api as they load.
+vi.hoisted(() => {
+  const anything: unknown = new Proxy(() => undefined, { get: () => anything })
+  vi.stubGlobal('window', { api: anything, addEventListener: () => undefined })
+})
 
 /** A document's text with one position per character, as `docText` gives it (positions start at 1, inside the first block). */
 const doc = (text: string) => ({ text, pos: [...text].map((_, i) => i + 1) })
@@ -43,5 +51,17 @@ describe('resolveTextAnchor (where a commented passage is now; null = outdated)'
   it('has nothing to find for an empty quote, or a quote no longer in the text', () => {
     expect(resolveTextAnchor(doc(before), anchor('', '', ''))).toBeNull()
     expect(resolveTextAnchor(doc(before), anchor('three items', 'with ', ''))).toBeNull()
+  })
+})
+
+describe('commentAfter (a link icon belongs to the comment on the link\'s first character)', () => {
+  it('finds the comment whose passage holds the next character only', () => {
+    const schema = new Schema({ nodes: { doc: { content: 'p' }, p: { content: 'text*' }, text: {} } })
+    const plugins = CommentHighlights.config.addProseMirrorPlugins!.call({} as never)
+    let state = EditorState.create({ schema, plugins, doc: schema.node('doc', null, [schema.node('p', null, [schema.text('see the site')])]) })
+    const editor = { view: { get state() { return state }, dispatch: (tr: typeof state.tr) => (state = state.apply(tr)) } }
+    Object.defineProperty(editor, 'state', { get: () => state })
+    setCommentHighlights(editor as never, [{ id: 'c1', from: 5, to: 8, tone: 'comment' }])
+    expect([4, 5, 7, 8].map((pos) => commentAfter(state, pos))).toEqual([null, 'c1', 'c1', null])
   })
 })

@@ -12,9 +12,12 @@ import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
+import { NoteLinkCard } from './NoteLinkCard'
+import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { cn } from '@/lib/utils'
+import type { LinkAuthor } from '../../../features/links/renderer'
 
 // Stable: the drag handle re-registers its plugin when this changes.
 const HANDLE_POSITION = { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(6)] }
@@ -41,6 +44,9 @@ export function NoteEditor({
   className,
   onChange,
   onComment,
+  linkAuthor,
+  claimsClick,
+  onOpenInApp,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -56,6 +62,15 @@ export function NoteEditor({
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /**
+   * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
+   * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
+   */
+  linkAuthor?: LinkAuthor
+  /** With `linkAuthor`: a plain click on a link the owner keeps for itself. */
+  claimsClick?: (target: Element) => boolean
+  /** With `linkAuthor`: opens a link in Renshi's browser. */
+  onOpenInApp?: (href: string) => void
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
@@ -87,6 +102,7 @@ export function NoteEditor({
         Placeholder.configure({ placeholder, includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle }),
         FindHighlights,
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
         ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
         ...(onComment
           ? [
@@ -112,10 +128,12 @@ export function NoteEditor({
       autofocus,
       editorProps: {
         attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
-        // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
+        // Without `linkAuthor`, links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
           if (!link?.href || !(event.metaKey || event.ctrlKey)) return false
+          // NoteLinkCard opens it; ProseMirror would select the block on a ⌘-click.
+          if (linkAuthor) return true
           window.open(link.href, '_blank')
           return true
         }
@@ -190,6 +208,7 @@ export function NoteEditor({
       )}
       <EditorContent editor={editor} className={cn('relative min-h-full', className)} />
       <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>
   )

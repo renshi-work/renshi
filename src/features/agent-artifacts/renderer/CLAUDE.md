@@ -48,6 +48,8 @@ Kept deliberately plain. The model (writing, versions, comment anchors and state
 - Like Google Docs: selecting text shows "Comment" in the bubble menu (⌘⌥C). Passages are highlighted by inline
   decorations (`artifact-editor.ts`, the `artifact-prose` utility in `editor/tiptap.css`), never marks; resolved ones
   are not highlighted.
+- On a commented link the plain click opens the thread (`commentAt`, `claimsClick`; the link's icon counts as its first
+  character, the rest of the link still opens); ⌘/Ctrl-click and the link's card open the link.
 - One thread at a time opens in a `Popover` anchored to its passage. `ArtifactCommentThread` is the same card there and
   in `ArtifactCommentsPanel`, the side panel on the right: hidden by default; beside the page from 672 px, else laid
   over it; all threads in document order, a Resolved toggle; clicking one scrolls to its passage.

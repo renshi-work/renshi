@@ -119,6 +119,42 @@
     text-underline-offset: 3px;
     text-decoration-color: color-mix(in oklch, var(--foreground) 40%, transparent);
   }
+  /* A link that leads nowhere keeps that quiet look, and the caret's pointer; a web link (editor/note-links.ts) reads
+     and points as the chat's: the link colour, its site's icon in front, underlined on hover. */
+  & a {
+    cursor: text;
+  }
+  & a:has(.note-link) {
+    color: var(--info);
+    cursor: pointer;
+    text-decoration-color: transparent;
+    transition: text-decoration-color 150ms;
+  }
+  & a:has(.note-link):hover {
+    text-decoration-color: currentColor;
+  }
+  /* The icon sits in the padding of inline text, not beside it: a line never breaks between it and the link's words. */
+  & .note-link-mark {
+    position: relative;
+    padding-left: 1.25rem;
+    user-select: none;
+  }
+  & .note-link-icon {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1rem;
+    height: 1rem;
+    margin-block: auto;
+    color: var(--muted-foreground);
+  }
+  & .note-link-icon img,
+  & .note-link-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    object-fit: contain;
+  }
   & strong {
     font-weight: 600;
   }
@@ -315,8 +351,8 @@
     box-shadow: 0 1px 0 color-mix(in oklch, var(--success) 40%, transparent);
   }
   /* Markdown images (inline nodes, editor/markdown-image.ts): a screenshot fits the page's width. Not ProseMirror's own
-     separator images, which it puts beside an inline node at the end of a line. */
-  & img:not(.ProseMirror-separator) {
+     separator images, which it puts beside an inline node at the end of a line, nor a link's icon. */
+  & img:not(.ProseMirror-separator, .note-link-icon img) {
     display: inline-block;
     max-width: 100%;
     height: auto;

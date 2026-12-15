@@ -1,7 +1,7 @@
 # Links
 
-Links in the chat thread and in the message box: how they read (the site's icon), where a click opens them, and the
-card on a link.
+Links in the chat thread, the message box and the editor's documents (`src/renderer/src/editor/CLAUDE.md`): how they
+read (the site's icon), where a click opens them, and the card on a link.
 
 ## Behaviour
 
@@ -15,8 +15,8 @@ card on a link.
 ## The link card
 
 - Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card
-  (LinkCard.tsx: `LinkCardPopover`, its timers in `useLinkCard`): the URL when the link's words are not the URL itself (two lines at most), Open in ‹default browser›
-  (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in Renshi (⌘-click),
+  (LinkCard.tsx: `LinkCardPopover`, its timers in `useLinkCard`): the URL when the link's words are not the URL itself
+  (two lines at most), Open in ‹default browser› (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in Renshi (⌘-click),
   Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy link, and
   Edit where the owner gives `onEdit`. Up and down arrows walk the rows.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
@@ -29,7 +29,7 @@ card on a link.
 - In the message box (`MessageLinks` in core's `chat/composer/message-editor.ts`, decorations only: the text sent stays
   plain) a URL (same `linkify` rules) reads in `info` with its site's icon in front, a globe until it arrives or when
   there is none, asked 400 ms after a link's site stopped changing. Sent links look the same (`LinkFavicon`).
-- `linkIcon` (link-icon.ts) is that icon as plain DOM, for an editor's widget.
+- `linkIcon` (link-icon.ts) is that icon as plain DOM, for an editor's widget (the message box, documents, Notes).
 - Security: a link's `author` decides whether the site may be contacted (`mayAskFavicon`). `user` (the user's
   messages) fetches; `agent` (answers) only fetches sites the user gave in Settings (environment URLs), else shows an
   icon only when it is already cached, else a globe. Fetching for every agent link would let a prompt injection leak
