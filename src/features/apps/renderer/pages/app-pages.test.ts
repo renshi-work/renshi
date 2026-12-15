@@ -1,0 +1,245 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NavigationType } from 'react-router'
+import type { AppInstallation, AppListing, AppView } from '../../shared'
+
+/** Main as the store hears it: the settings and the apps it gives, and the events it sends (`emit('apps.openPages', …)`). */
+const main = vi.hoisted(() => {
+  const heard = new Map<string, ((event: never) => void)[]>()
+  const on = (contract: string) => (event: string, cb: (event: never) => void) => {
+    const name = `${contract}.${event}`
+    heard.set(name, [...(heard.get(name) ?? []), cb])
+    return () => {}
+  }
+  const state = { settings: { apps: [] as unknown[] }, apps: [] as unknown[] }
+  const api = {
+    settings: { get: () => Promise.resolve(state.settings), on: on('settings') },
+    sessions: { on: on('sessions') },
+    apps: { on: on('apps'), list: vi.fn(() => Promise.resolve(state.apps)), repositories: () => Promise.resolve([]) }
+  }
+  Object.assign(globalThis, { window: { api, addEventListener: () => {} } })
+  return { state, api, emit: (name: string, event: unknown) => heard.get(name)?.forEach((cb) => cb(event as never)) }
+})
+
+import { settingsLoaded } from '@/hooks/use-settings'
+import { enterFullScreen, leaveFullScreen } from '@/workspace/full-screen'
+import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
+import type { BrowserId, ChatId } from '../../../../shared/core/ids'
+import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath } from '../views/app-views'
+import { appPageAdded, appPagePill, appPages, appPageSeen, appPageState, appPageUnseen, dropAppPage, openAppPages, shownAppPage } from './app-pages'
+
+const view = (id: string, path: string): AppView => ({ id, name: id, place: 'sessions', path })
+const installation = (id: string, app: string, views: AppView[] = [], keyValues?: Record<string, string>): AppInstallation => ({ id, app, name: id, createdAt: 0, views, keyValues })
+const LINEAR = installation('linear', 'vqa/linear', [view('mine', '/issues')])
+const BOARDS = installation('boards', 'you/boards', [], { SITE: 'https://dev.azure.com/acme' })
+const listing = (id: string, pages: AppListing['manifest']['pages']) => ({ id, manifest: { id, name: id, pages } })
+
+const install = (...apps: AppInstallation[]) => {
+  main.state.settings = { apps }
+  main.emit('settings.changed', { settings: main.state.settings })
+}
+
+/** Each test in a session of its own: the stores last for the launch. */
+let session = 0
+let s = ''
+const open = (path: string, by: 'user' | 'agent' = 'user', rest: { url?: string; name?: string; installationId?: string } = {}) => openAppPages(s, [{ installationId: 'linear', path, ...rest }], by)
+const paths = () => appPages(s).map((p) => p.path)
+const last = () => appPages(s).at(-1)!
+const state = () => appPageState(last(), last().installationId === 'boards' ? BOARDS : LINEAR)
+/** The page a slot's frame is on now. */
+const goes = (slot: string, start: string, path: string) => viewHistory(slot, start).visit(crypto.randomUUID(), NavigationType.Push, path)
+
+beforeAll(async () => {
+  main.state.apps = [
+    listing('vqa/linear', [{ name: 'Issue', path: '/issues/:key', url: 'https://linear.app/*/issue/:key/*' }]),
+    listing('you/boards', [{ name: 'Work item', path: '/items/:id', url: '{{SITE}}/_workitems/edit/:id' }])
+  ]
+  await settingsLoaded()
+})
+beforeEach(() => {
+  s = `s${++session}`
+  install(LINEAR, BOARDS)
+})
+
+describe('opening app pages', () => {
+  it('reads the apps itself when nothing did yet, then opens at once', async () => {
+    open('/issues/ENG-1')
+    expect(paths()).toEqual([])
+    await vi.waitFor(() => expect(paths()).toEqual(['/issues/ENG-1']))
+    open('/issues/ENG-2')
+    expect(paths()).toEqual(['/issues/ENG-1', '/issues/ENG-2'])
+    expect(main.api.apps.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives each page a pill, the first one asked for shown', () => {
+    openAppPages(s, ['/issues/ENG-1', '/issues/ENG-2', '/issues/ENG-3'].map((path) => ({ installationId: 'linear', path })), 'user')
+    const keys = appPages(s).map((p) => appPagePill(p.id))
+    expect(readPills(s)).toMatchObject({ order: keys, shown: keys[0], hidden: false })
+    expect(keys.some((key) => appPageUnseen(s, key))).toBe(false)
+  })
+
+  it('shows an item already open, whoever opened it and whatever its query, never twice', () => {
+    open('/issues/ENG-1')
+    open('/issues/ENG-2')
+    openAppPages(s, [{ installationId: 'linear', path: '/issues/ENG-1?comment=3' }, { installationId: 'linear', path: '/issues/ENG-3' }], 'agent')
+    expect(paths()).toEqual(['/issues/ENG-1', '/issues/ENG-2', '/issues/ENG-3'])
+    expect(readPills(s).shown).toBe(appPagePill(appPages(s)[0].id))
+    // The same one twice in one request.
+    openAppPages(s, [{ installationId: 'linear', path: '/issues/ENG-4' }, { installationId: 'linear', path: '/issues/ENG-4' }], 'user')
+    expect(appPages(s)).toHaveLength(4)
+  })
+
+  it('goes by where a tab is now, not where it opened', () => {
+    open('/issues/ENG-1')
+    const first = last()
+    goes(first.id, first.path, '/issues/ENG-2')
+    open('/issues/ENG-2')
+    expect(paths()).toEqual(['/issues/ENG-1'])
+    open('/issues/ENG-1')
+    expect(paths()).toEqual(['/issues/ENG-1', '/issues/ENG-1'])
+  })
+
+  it('shows the view whose pill is on the item; not one whose pill is closed', () => {
+    const mine = view(crypto.randomUUID(), '/issues/ENG-9')
+    install({ ...LINEAR, views: [mine] }, BOARDS)
+    const pill: PillKey = `app:${mine.id}`
+    dispatchPills(s, { type: 'open', key: pill })
+    dispatchPills(s, { type: 'open', key: 'tab:files' })
+    open('/issues/ENG-9')
+    expect(paths()).toEqual([])
+    expect(readPills(s).shown).toBe(pill)
+    goes(mine.id, mine.path, '/issues')
+    open('/issues/ENG-9')
+    expect(paths()).toEqual(['/issues/ENG-9'])
+    goes(mine.id, mine.path, '/issues/ENG-8')
+    dispatchPills(s, { type: 'close', key: pill })
+    open('/issues/ENG-8')
+    expect(paths()).toEqual(['/issues/ENG-9', '/issues/ENG-8'])
+  })
+
+  it('tells installations apart, and leaves out an app no longer installed', () => {
+    const second = installation('linear-2', 'vqa/linear')
+    install(LINEAR, second)
+    open('/issues/ENG-1')
+    open('/issues/ENG-1', 'user', { installationId: 'linear-2' })
+    open('/issues/ENG-1', 'user', { installationId: 'gone' })
+    expect(appPages(s).map((p) => p.installationId)).toEqual(['linear', 'linear-2'])
+  })
+
+  it('by the agent in a session off screen: its tab is there, in front, when the user comes', () => {
+    main.emit('apps.openPages', { sessionId: s, pages: [{ installationId: 'linear', path: '/issues/ENG-1' }] })
+    expect(readPills(s)).toMatchObject({ shown: appPagePill(last().id), hidden: false })
+  })
+
+  it('by the agent while the user hid the workspace: it stays hidden, the new pills with a dot until seen', () => {
+    open('/issues/ENG-1')
+    dispatchPills(s, { type: 'hide' })
+    open('/issues/ENG-2', 'agent')
+    const key = appPagePill(last().id)
+    expect(readPills(s)).toMatchObject({ shown: key, hidden: true, userHid: true })
+    expect(appPages(s).map((p) => appPageUnseen(s, appPagePill(p.id)))).toEqual([false, true])
+    appPageSeen(s, key)
+    expect(appPageUnseen(s, key)).toBe(false)
+  })
+
+  it('by the agent in the browser’s full screen: it joins the pills, with a dot', () => {
+    dispatchPills(s, { type: 'open', key: 'browser:b1' })
+    enterFullScreen({ sessionId: s, browserId: 'b1' as BrowserId, chatId: 'c1' as ChatId })
+    open('/issues/ENG-1', 'agent')
+    leaveFullScreen()
+    const key = appPagePill(last().id)
+    expect(readPills(s)).toMatchObject({ order: ['browser:b1', key], shown: 'browser:b1', hidden: false })
+    expect(appPageUnseen(s, key)).toBe(true)
+  })
+})
+
+describe('what a tab says of its page', () => {
+  it('is named by the page’s title, else what opened it, else the item, else the app', () => {
+    open('/issues/ENG-1', 'user', { name: ' The login bug ' })
+    expect(state().name).toBe('The login bug')
+    setPageTitle(last().id, 'ENG-1 Login fails')
+    expect(state().name).toBe('ENG-1 Login fails')
+    // Moved on to another item: the words that opened the first one are not its name.
+    setPageTitle(last().id, undefined)
+    goes(last().id, last().path, '/issues/ENG-2')
+    expect(state().name).toBe('ENG-2')
+    goes(last().id, last().path, '/issues')
+    expect(state().name).toBe('linear')
+  })
+
+  it('never keeps the last item’s title on a page that gives none', () => {
+    open('/issues/ENG-1', 'user', { name: 'The login bug' })
+    const { id, path } = last()
+    setPageTitle(id, 'ENG-1 Login fails')
+    goes(id, path, '/issues/ENG-1?comment=3')
+    expect(state().name).toBe('ENG-1 Login fails')
+    goes(id, path, '/issues/ENG-2')
+    expect(state().name).toBe('ENG-2')
+    expect(shownAppPage(s, appPagePill(id))).not.toHaveProperty('title')
+    // The same words said again, by the page there now.
+    setPageTitle(id, 'ENG-1 Login fails')
+    expect(state().name).toBe('ENG-1 Login fails')
+  })
+
+  it('a missing item keeps what opened it as its name, never a title left from before', () => {
+    open('/issues/ENG-1', 'user', { name: 'The login bug' })
+    setPageTitle(last().id, 'ENG-7 Another')
+    setPageMissing(last().id, true)
+    expect(state()).toMatchObject({ name: 'The login bug', missing: true })
+    expect(shownAppPage(s, appPagePill(last().id))).toBeNull()
+  })
+
+  it('knows its address: the one it opened with while on that item, else its app’s pattern filled in', () => {
+    open('/issues/ENG-1', 'user', { url: 'https://linear.app/acme/issue/ENG-1' })
+    expect(state().url).toBe('https://linear.app/acme/issue/ENG-1')
+    goes(last().id, last().path, '/issues/ENG-2')
+    expect(state().url).toBeUndefined()
+    open('/items/7', 'user', { installationId: 'boards' })
+    expect(state().url).toBe('https://dev.azure.com/acme/_workitems/edit/7')
+  })
+
+  it('is what “this one” means, as a view’s pill is; no other pill is', () => {
+    open('/issues/ENG-1', 'user', { name: 'The login bug', url: 'https://linear.app/acme/issue/ENG-1' })
+    goes(last().id, last().path, '/issues/ENG-1?comment=3')
+    expect(shownAppPage(s, appPagePill(last().id))).toEqual({ installationId: 'linear', path: '/issues/ENG-1?comment=3', url: 'https://linear.app/acme/issue/ENG-1' })
+    setPageTitle('mine', 'My issues')
+    expect(shownAppPage(s, 'app:mine')).toEqual({ installationId: 'linear', path: '/issues', title: 'My issues' })
+    expect(shownAppPage(s, 'tab:files')).toBeNull()
+  })
+})
+
+describe('closing an app page', () => {
+  it('drops its history and title with it', () => {
+    open('/issues/ENG-1')
+    const { id } = last()
+    goes(id, '/issues/ENG-1', '/issues/ENG-2')
+    setPageTitle(id, 'ENG-2')
+    dropAppPage(s, id)
+    expect(appPages(s)).toEqual([])
+    expect([viewPath(id, '/start'), pageTitle(id)]).toEqual(['/start', undefined])
+  })
+
+  it('uninstalling its app closes it, in every session; a deleted session keeps nothing', () => {
+    open('/issues/ENG-1')
+    open('/items/7', 'user', { installationId: 'boards' })
+    install(BOARDS)
+    expect(paths()).toEqual(['/items/7'])
+    expect(readPills(s).order).toEqual([appPagePill(last().id)])
+    const { id } = last()
+    setPageTitle(id, 'Seven')
+    main.emit('sessions.deleted', { sessionId: s })
+    expect(appPages(s)).toEqual([])
+    expect(pageTitle(id)).toBeUndefined()
+  })
+
+  it('added as a view of this session, the view’s pill takes its place; added elsewhere, the tab stays', () => {
+    open('/issues/ENG-1')
+    open('/issues/ENG-2')
+    const [page, other] = appPages(s)
+    const saved = (place: Partial<AppView>): AppView => ({ id: 'kept', name: 'Kept', place: 'sessions', path: '/issues/ENG-1', ...place })
+    for (const elsewhere of [saved({ place: 'sidebar' }), saved({ project: '/other' }), saved({ path: '/issues' })]) appPageAdded(s, '/shop', page, elsewhere)
+    expect(readPills(s).order).toEqual([appPagePill(page.id), appPagePill(other.id)])
+    appPageAdded(s, '/shop', page, saved({ project: '/shop' }))
+    expect(readPills(s)).toMatchObject({ order: ['app:kept', appPagePill(other.id)], shown: 'app:kept' })
+    expect(appPages(s)).toEqual([other])
+  })
+})

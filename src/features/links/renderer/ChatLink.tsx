@@ -1,8 +1,9 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { PopoverAnchor } from '@renshi/design/components/popover'
+import { useLinkApps } from '@/lib/app-links'
 import { isWebUrl } from '../../../shared/core/links'
-import { LinkCardPopover, openInDefaultBrowser, useLinkCard } from './LinkCard'
-import { LinkFavicon } from './LinkFavicon'
+import { LinkCardPopover, openLink, useLinkCard } from './LinkCard'
+import { LinkFavicon, LinkIcon } from './LinkFavicon'
 import type { LinkAuthor } from './use-favicon'
 
 /**
@@ -11,8 +12,9 @@ import type { LinkAuthor } from './use-favicon'
  * or right-clicking shows a card with the URL (only when the link's words are something else:
  * a labelled link; two lines at most, Copy link has all of it), those two choices (the default browser by
  * name), every installed browser ("Open in ▸", the default too) and Copy link. Anything but an http(s) URL is a plain link that goes nowhere.
+ * A link installed apps know (`useLinkApps`) opens in the first of them on a plain click; the card lists them first.
  * A web link starts with its site's icon; `author` says who wrote it, which decides whether the
- * site may be contacted for it (`useFavicon`).
+ * site may be contacted for it (`useFavicon`). One an app knows starts with the app's logo, its site never asked.
  */
 export function ChatLink({
   href,
@@ -29,6 +31,7 @@ export function ChatLink({
   className?: string
 }) {
   const web = isWebUrl(href)
+  const apps = useLinkApps(href)
   const card = useLinkCard<string>()
   const linkRef = useRef<HTMLAnchorElement>(null)
 
@@ -40,6 +43,7 @@ export function ChatLink({
     )
   }
 
+  const words = linkText(children)?.trim()
   const onKeyDown = (e: KeyboardEvent<HTMLAnchorElement>) => {
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
       e.preventDefault()
@@ -48,7 +52,7 @@ export function ChatLink({
   }
 
   return (
-    <LinkCardPopover card={card} href={href} showUrl={linkText(children)?.trim() !== href} onOpenInApp={onOpenInApp} onEscaped={() => linkRef.current?.focus()}>
+    <LinkCardPopover card={card} href={href} words={words} apps={apps} onOpenInApp={onOpenInApp} onEscaped={() => linkRef.current?.focus()}>
       <PopoverAnchor asChild>
         <a
           ref={linkRef}
@@ -57,8 +61,10 @@ export function ChatLink({
           onClick={(e) => {
             e.preventDefault()
             card.close()
-            if ((e.metaKey || e.ctrlKey) && onOpenInApp) onOpenInApp(href)
-            else openInDefaultBrowser(href)
+            // With ⌘/Ctrl a link stays in a browser, even without Renshi's.
+            const modified = e.metaKey || e.ctrlKey
+            if (modified && onOpenInApp) onOpenInApp(href)
+            else openLink(href, words, modified ? [] : apps)
           }}
           onPointerEnter={(e) => {
             if (e.pointerType === 'touch') return
@@ -72,7 +78,7 @@ export function ChatLink({
           }}
           onKeyDown={onKeyDown}
         >
-          <LinkFavicon url={href} author={author} />
+          {apps[0] ? <LinkIcon>{apps[0].icon}</LinkIcon> : <LinkFavicon url={href} author={author} />}
           {children}
         </a>
       </PopoverAnchor>

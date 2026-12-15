@@ -5,9 +5,11 @@ import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
+import type { AppLinkTarget } from '@/lib/app-links'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { systemClient } from '@/lib/clients'
+import { isWebUrl } from '../../../shared/core/links'
 import { linksClient } from './client'
 import { useDefaultBrowser, useWebBrowsers } from './use-web-browsers'
 
@@ -22,6 +24,21 @@ const COPIED_MS = 1500
 /** Opens a link in the computer's default browser. */
 export function openInDefaultBrowser(href: string) {
   void systemClient.openExternal(href).catch(() => undefined)
+}
+
+const bare = (address: string) => address.replace(/^https?:\/\//i, '').replace(/\/$/, '')
+/** Whether a link's words are its address, its scheme left out or not (`www.acme.com`): no name for a tab. */
+const isAddress = (words: string, href: string) => isWebUrl(words) || bare(words) === bare(href)
+
+/** Opens a link in an installed app that knows it, its tab named after the link's words until the page says. */
+export function openInLinkApp(app: AppLinkTarget, href: string, words: string | undefined) {
+  app.open(words && !isAddress(words, href) ? words : undefined)
+}
+
+/** A plain click on a link: the first installed app that knows it, else the default browser. */
+export function openLink(href: string, words: string | undefined, apps: AppLinkTarget[]) {
+  if (apps[0]) openInLinkApp(apps[0], href, words)
+  else openInDefaultBrowser(href)
 }
 
 /**
@@ -84,13 +101,14 @@ function walkRows(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The card on a link, in its popover: where it goes, the browsers that can open it, Copy link and, with `onEdit`, Edit.
+ * The card on a link, in its popover: where it goes, the installed apps then the browsers that can open it, Copy link and, with `onEdit`, Edit.
  * `children` is the popover's anchor.
  */
 export function LinkCardPopover({
   card,
   href,
-  showUrl,
+  words,
+  apps,
   onOpenInApp,
   onEdit,
   onEscaped,
@@ -98,8 +116,10 @@ export function LinkCardPopover({
 }: {
   card: Pick<ReturnType<typeof useLinkCard>, 'open' | 'firstAction' | 'close' | 'keepOpen' | 'leave'>
   href: string
-  /** The link's own words are not its URL (a labelled link): the card says where it goes. */
-  showUrl: boolean
+  /** The link's own words; other than its URL (a labelled link), the card says where it goes. Absent: not plain text. */
+  words: string | undefined
+  /** The installed apps that know the link, the one a click opens first. */
+  apps: AppLinkTarget[]
   /** Opens the link in Renshi's browser. Absent: no such row. */
   onOpenInApp?: (href: string) => void
   /** Puts the user on the link's words. Absent: no such row. */
@@ -118,7 +138,8 @@ export function LinkCardPopover({
       {children}
       <PopoverContent
         align="start"
-        className="w-auto max-w-72 min-w-48 gap-1 p-1"
+        // Wider where rows name an installation: the end of the row is what tells them apart.
+        className={cn('w-auto min-w-48 gap-1 p-1', apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
         // Opened by resting the pointer it is passing, like a tooltip: Renshi's browser stays live
         // under it. Opened as a menu it counts as an overlay (`useOverlayHold` in `useLinkCard`).
         data-overlay-ignore=""
@@ -138,8 +159,10 @@ export function LinkCardPopover({
       >
         <LinkCard
           href={href}
-          showUrl={showUrl}
+          showUrl={words !== href}
+          apps={apps}
           firstAction={card.firstAction}
+          onOpenApp={(app) => act(() => openInLinkApp(app, href, words))()}
           onOpenDefault={act(() => openInDefaultBrowser(href))}
           onOpenInApp={onOpenInApp && act(() => onOpenInApp(href))}
           onOpenIn={(appId) => act(() => void linksClient.openIn(href, appId).catch(() => undefined))()}
@@ -156,7 +179,9 @@ export function LinkCardPopover({
 function LinkCard({
   href,
   showUrl,
+  apps,
   firstAction,
+  onOpenApp,
   onOpenDefault,
   onOpenInApp,
   onOpenIn,
@@ -166,7 +191,9 @@ function LinkCard({
 }: {
   href: string
   showUrl: boolean
+  apps: AppLinkTarget[]
   firstAction: RefObject<HTMLButtonElement | null>
+  onOpenApp: (app: AppLinkTarget) => void
   onOpenDefault: () => void
   onOpenInApp?: () => void
   onOpenIn: (appId: string) => void
@@ -226,15 +253,27 @@ function LinkCard({
         </>
       )}
       <div className="flex flex-col">
-        <Button ref={firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenDefault}>
+        {apps.map((app, i) => (
+          <Button key={app.id} ref={i === 0 ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpenApp(app)}>
+            <span aria-hidden className="size-3.5 shrink-0">
+              {app.icon}
+            </span>
+            <span className="truncate pr-3">
+              Open in {app.app}
+              {app.installation && <span className="text-muted-foreground">&ensp;{app.installation}</span>}
+            </span>
+            {i === 0 && <Kbd className="ml-auto">Click</Kbd>}
+          </Button>
+        ))}
+        <Button ref={apps.length ? undefined : firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenDefault}>
           <ExternalLinkIcon />
           <span className="truncate pr-3">Open in {defaultBrowser ?? 'default browser'}</span>
-          <Kbd className="ml-auto">Click</Kbd>
+          {!apps.length && <Kbd className="ml-auto">Click</Kbd>}
         </Button>
         {onOpenInApp && (
           <Button variant="ghost" size="sm" className="justify-start" onClick={onOpenInApp}>
             <AppWindowIcon />
-            <span className="truncate pr-3">Open in Renshi</span>
+            <span className="truncate pr-3">Open in Renshi&apos;s browser</span>
             <Kbd className="ml-auto">{shortcutLabel('mod')}-click</Kbd>
           </Button>
         )}

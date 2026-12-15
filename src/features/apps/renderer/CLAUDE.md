@@ -1,14 +1,14 @@
 # Apps, renderer side
 
 Core imports only `index.ts`. The feature's words and rules are in ../CLAUDE.md; the folders with rules of their own
-have a CLAUDE.md (`runtime/`, `host/`, `views/`, `marketplace/`, `install/`, `connector/`, `items/`; `sharing/`'s are
+have a CLAUDE.md (`runtime/`, `host/`, `views/`, `pages/`, `marketplace/`, `install/`, `connector/`, `items/`; `sharing/`'s are
 `main/sharing/CLAUDE.md`).
 
 - What core gives at startup: `setViewSessions` (App: sessions with their status already worked out, so nothing here
   reads `SessionMeta`), `setViewProjects`, `setViewActions`, `setChatOnScreen`.
 - What the feature registers in core: `items/kind.tsx` (the `app-item` kind in core's `KINDS`), `settings.tsx`
   (Settings → Apps: the Marketplace and one page per installation), `views/tab.tsx` (one workspace tab per view placed
-  in sessions, `app:<view id>`), `notifications.tsx` (the notifications' `NotificationsAppsHost`).
+  in sessions, `app:<view id>`), `pages/tab.tsx` (one per app page open, `app:page:<id>`), `notifications.tsx` (the notifications' `NotificationsAppsHost`).
 - An app's page runs in its own frame (`host/CLAUDE.md`, `frame/CLAUDE.md`): nothing of its code or CSS enters Renshi's
   window.
 - `AppLogo`: the manifest's `icon` (a square SVG or PNG of at least 256 px in the folder, drawn like a phone app's

@@ -18,7 +18,7 @@ import { isMac, isWindows, osName } from '../platform'
 import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing } from '../../features/browsers/main'
-import { connectorBriefing, type ChatConnector } from '../../features/apps/main'
+import { appPagesBriefing, connectorBriefing, type ChatConnector } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
@@ -300,9 +300,11 @@ You are running inside Renshi, the desktop app the user is using right now. The 
 ${ASK_TOOL[chat.provider] ? '- When you need a decision only the user can make (which account, which scope, which of two approaches), call ask_user on the "settings" server instead of guessing: 1 to 4 questions with 2 to 4 options each; it waits for the answers.\n' : ''}`
 }
 
-/** The installed apps' connectors this agent gets: which server is which service's (the agent's own one for it is left out). */
-/** The coding tools and the user's own connectors. */
-function otherToolsSection(meta: SessionMeta, tools: ProfileTools, connectors: string): string {
+/**
+ * The coding tools and the user's own connectors, then `apps`: which server is which installed app's connector (the
+ * agent's own one for it is left out), and the items the installed apps can show.
+ */
+function otherToolsSection(meta: SessionMeta, tools: ProfileTools, apps: string): string {
   const coding = tools.browser
     ? `- The normal coding tools work in the project folder (${meta.cwd}). Use them to read the source to learn intended behaviour, routes, test accounts and seed data, to start the dev server if it is not running, and to write automated tests when asked.`
     : `- The normal coding tools work in the project folder (${meta.cwd}).`
@@ -310,7 +312,7 @@ function otherToolsSection(meta: SessionMeta, tools: ProfileTools, connectors: s
 # Other tools
 ${coding}
 - The user's own connectors and MCP servers (issue trackers, docs, chat, and so on) may be available too. Use them when the user asks, for example to read a ticket's acceptance criteria or to file a bug in their tracker. Do not post, create or change anything in those services unless the user asked for it.
-${connectors}`
+${apps}`
 }
 
 /** The project's instructions, last in every briefing so they win over what comes before. */
@@ -340,7 +342,7 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
   const { instructions: base, tools } = profile
   const others = otherChats(meta, chat.id)
   return `${base.trim() ? `${base.trim()}
-` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
+` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors) + appPagesBriefing(settings.apps))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
     tools.artifacts ? agentArtifactsSection(join(meta.cwd, ...sessionArtifactsDir(meta).split('/')), tools.results) : ''
   }${tools.results ? resultsSection(tools.browser) : ''}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, tools)}${
     tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''

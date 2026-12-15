@@ -54,6 +54,19 @@
         "inBody": true
       }
     ],
+    "pages": [
+      {
+        "name": "Task",
+        "path": "/tasks/:id",
+        "url": [
+          "{{ODOO_SITE}}/mail/view?model=project.task&res_id=:id",
+          "{{ODOO_SITE}}/odoo/project.task/:id",
+          "{{ODOO_SITE}}/odoo/project/*/tasks/:id",
+          "{{ODOO_SITE}}/odoo/my-tasks/:id",
+          "{{ODOO_SITE}}/odoo/all-tasks/:id"
+        ]
+      }
+    ],
     "mcp": {
       "url": "{{ODOO_SITE}}/mcp",
       "headers": {

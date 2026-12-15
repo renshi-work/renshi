@@ -138,6 +138,23 @@ describe('pillsReducer', () => {
     expect(hidden).toMatchObject({ shown: 'browser:b1', hidden: true })
   })
 
+  it('the agent opening several shows the one asked for, and leaves what it had open as seen', () => {
+    const seen = new Set<PillKey>(['browser:b1'])
+    const s = run([{ type: 'agentOpened', keys: ['app:page:1', 'app:page:2', 'app:page:1'], shown: 'app:page:1' }], { ...INITIAL_PILLS, seen })
+    expect(s).toMatchObject({ order: ['app:page:1', 'app:page:2'], shown: 'app:page:1', hidden: false, seen })
+    const hid = run([{ type: 'hide' }, { type: 'agentOpened', keys: ['app:page:2'], shown: 'app:page:2' }], s)
+    expect(hid).toMatchObject({ shown: 'app:page:2', hidden: true, userHid: true })
+  })
+
+  it('a pill replaced by another gives it its place, shown', () => {
+    const s = run(open('tab:files', 'app:page:1', 'tab:changes', 'app:page:1'))
+    const kept = run([{ type: 'replace', key: 'app:page:1', by: 'app:view' }], s)
+    expect(kept).toMatchObject({ order: ['tab:files', 'app:view', 'tab:changes'], shown: 'app:view', previous: 'tab:changes', hidden: false })
+    const behind = run([{ type: 'show', key: 'tab:files' }, { type: 'replace', key: 'app:page:1', by: 'app:view' }], s)
+    expect(behind).toMatchObject({ order: ['tab:files', 'app:view', 'tab:changes'], shown: 'app:view', previous: 'tab:files' })
+    expect(pillsReducer(s, { type: 'replace', key: 'app:page:9', by: 'app:view' })).toBe(s)
+  })
+
   it('the agent still opens a workspace emptied by closing its last pill', () => {
     // Closing the last pill is no hide by the user: the agent may show the workspace again.
     const s = run([...open('tab:changes'), { type: 'close', key: 'tab:changes' }, { type: 'agentOpened', keys: ['tab:artifacts'], seen: new Set() }])
@@ -241,7 +258,8 @@ describe('pillTarget', () => {
 describe('launchItems', () => {
   const views = [{ value: 'app:v1' }, { value: 'app:v2' }]
   it('lists New browser, the tabs offered in order, the apps, Terminal', () => {
-    const items = launchItems({ unoffered: ['tests', 'batches'], appViews: views })
+    // A tab that is only ever open (an app's page) is not listed.
+    const items = launchItems({ unoffered: ['tests', 'batches'], appViews: [...views, { value: 'app:page:1', unlisted: true }] })
     expect(items.map((i) => (i.kind === 'tab' || i.kind === 'app' ? i.key : i.kind))).toEqual([
       'new-browser',
       'tab:artifacts',

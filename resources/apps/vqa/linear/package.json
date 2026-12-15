@@ -31,6 +31,10 @@
         "hosts": ["https://api.linear.app", "https://mcp.linear.app"]
       }
     ],
+    "pages": [
+      { "name": "Issue", "path": "/issues/:key", "url": "https://linear.app/*/issue/:key/*" },
+      { "name": "Project update", "path": "/updates/:id" }
+    ],
     "mcp": {
       "url": "https://mcp.linear.app/mcp",
       "headers": {

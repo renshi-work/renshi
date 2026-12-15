@@ -167,7 +167,8 @@ export function NoteLinkCard({
     <LinkCardPopover
       card={card}
       href={link.href}
-      showUrl={link.words.trim() !== link.href}
+      words={link.words.trim()}
+      apps={[]}
       onOpenInApp={onOpenInApp}
       onEdit={editable && range ? () => editor.chain().focus().setTextSelection(range).run() : undefined}
       onEscaped={() => {

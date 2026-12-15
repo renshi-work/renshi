@@ -27,6 +27,23 @@ export function appDataDir(source: AppSource): string {
 
 export const installation = (id: string): AppInstallation | undefined => getSettings().apps.find((a) => a.id === id)
 
+/** An installation's name as the agent may name it: with its id when another has the same one. */
+export function installationLabel(found: AppInstallation): string {
+  const same = (a: AppInstallation) => a.name.toLowerCase() === found.name.toLowerCase()
+  return getSettings().apps.filter(same).length > 1 ? `${found.name} (id ${found.id})` : found.name
+}
+
+/** The installed app the agent means, by its name (any case) or id; throws with the choices when there is none, or several. */
+export function installationNamed(wanted: string): AppInstallation {
+  const { apps } = getSettings()
+  const name = wanted.trim()
+  const byId = apps.find((a) => a.id === name)
+  const found = byId ? [byId] : apps.filter((a) => a.name.toLowerCase() === name.toLowerCase())
+  if (!found.length) throw new Error(`No installed app named "${name}". Installed: ${apps.map(installationLabel).join(', ') || 'none'}.`)
+  if (found.length > 1) throw new Error(`Several installed apps are named "${name}": give the id instead, one of ${found.map((a) => a.id).join(', ')}.`)
+  return found[0]
+}
+
 export function appFolder(source: AppSource): string {
   if (source.kind === 'artifact') {
     return appsHost().artifactFolder(source.sessionId, source.artifactId)

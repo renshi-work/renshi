@@ -1,4 +1,4 @@
-import { currentSettings } from '@/hooks/use-settings'
+import { readSettings } from '@/hooks/use-settings'
 import { ignore } from '@/lib/report'
 import { mayAskFavicon, type LinkAuthor } from './favicon-rule'
 import { FALLBACK_ICON, knownFavicon, loadFavicon, subscribeFavicons } from './favicons'
@@ -36,7 +36,7 @@ export function linkIcon(url: string, author: LinkAuthor, className: string): HT
   show()
   const unsubscribe = subscribeFavicons(show)
   const timer = window.setTimeout(() => {
-    if (element.isConnected && knownFavicon(url) === undefined && mayAskFavicon(url, author, currentSettings())) void loadFavicon(url).catch(ignore)
+    if (element.isConnected && knownFavicon(url) === undefined && mayAskFavicon(url, author, readSettings())) void loadFavicon(url).catch(ignore)
   }, ICON_DELAY_MS)
   cleanups.set(element, () => {
     window.clearTimeout(timer)
