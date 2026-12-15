@@ -26,7 +26,7 @@ import {
   shouldAutoSettle
 } from '../../shared/chats'
 import { signInFor } from '../../shared/core/http-sign-in'
-import { AGENT_NAMES, EXACT_BRANCH, chatPermission, fitOptions } from '../../features/agents/shared'
+import { AGENT_NAMES, EXACT_BRANCH, chatModel, chatPermission, fitOptions } from '../../features/agents/shared'
 import { agentCatalogs, forkConversation, titleFromMessage } from '../../features/agents/main'
 import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
@@ -89,9 +89,12 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const chatId = randomUUID() as ChatId
   const now = Date.now()
   const defaults = sessionDefaults(settings, provider)
-  const { model, effort, fast } = fitOptions(agentCatalogs(), {
+  const model = opts.model?.trim() || defaults.model
+  // Fitted to the model its connection runs for it (a cloud's alias).
+  const runs = chatModel(settings, { provider, model })
+  const { effort, fast } = fitOptions(agentCatalogs(), {
     provider,
-    model: opts.model?.trim() || defaults.model,
+    model: runs,
     effort: opts.effort?.trim() || defaults.effort,
     fast: opts.fast ?? !!defaults.fast
   })
@@ -102,7 +105,7 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
     autoName: true,
     slot,
     provider,
-    ...chatPermission(agentCatalogs(), provider, model, opts.permissionMode ?? settings.defaultPermissionMode),
+    ...chatPermission(agentCatalogs(), provider, runs, opts.permissionMode ?? settings.defaultPermissionMode),
     model,
     effort,
     fast: fast || undefined,
@@ -579,7 +582,8 @@ export class Session {
       permissionMode: from.chosenPermission ?? from.permissionMode,
       model: from.model,
       effort: from.effort,
-      fast: from.fast,
+      // Unset is off here, not the agent's default.
+      fast: !!from.fast,
       profile: from.profile
     })
     if (from.profileSnapshot) meta.profileSnapshot = structuredClone(from.profileSnapshot)

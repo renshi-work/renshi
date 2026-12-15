@@ -1,9 +1,23 @@
-import { describe, expect, it, vi } from 'vitest'
+import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { RunnerChat } from './runner'
 
-// Only the pure parts run: no Codex process is started.
-vi.mock('@openai/codex-sdk', () => ({ Codex: class {} }))
+// Only the pure parts run: no Codex process is started. A started runner leaves its options in `started`.
+const { started } = vi.hoisted(() => ({ started: [] as Array<{ codex: CodexOptions; thread: ThreadOptions }> }))
+vi.mock('@openai/codex-sdk', () => ({
+  Codex: class {
+    constructor(private codex: CodexOptions) {}
+    startThread(thread: ThreadOptions) {
+      started.push({ codex: this.codex, thread })
+      return { runStreamed: async () => ({ events: [] }) }
+    }
+  }
+}))
+vi.mock('./status', () => ({ providerPath: async () => '/usr/local/bin/codex' }))
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
+const { configureAgents } = await import('./host')
+const { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } = await import('../shared')
 const { fakeRunnerHost } = await import('./test-host')
 
 describe('codexConfig', () => {
@@ -49,6 +63,46 @@ describe('codexSandbox', () => {
 
   it('leaves Full access unsandboxed', () => {
     expect(codexSandbox('bypass', '/data/agent-context/shop', '/data/agent-keys')).toEqual({ sandboxMode: 'danger-full-access' })
+  })
+})
+
+describe('what a Codex chat starts with', () => {
+  beforeAll(() =>
+    configureAgents({
+      // An API key: the account's model list is not asked.
+      settings: () => ({ agents: DEFAULT_AGENTS, connections: { ...DEFAULT_CONNECTIONS, codex: { method: 'api-key', values: {}, models: {} } } }),
+      secrets: { get: () => 'sk-test', set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+  )
+  const start = async (chat: Partial<RunnerChat>) => {
+    started.length = 0
+    await new CodexRunner(fakeRunnerHost('codex', chat).host).send('hi')
+    return started[0]
+  }
+
+  it('Fast asks for the fast tier; off turns it off whatever the user’s config.toml says, and leaves the tier alone', async () => {
+    const on = await start({ model: 'gpt-6-sol', effort: 'medium', fast: true })
+    expect(on.codex.config).toMatchObject({ service_tier: 'fast', features: { fast_mode: true } })
+    const off = await start({ model: 'gpt-6-sol', effort: 'medium' })
+    expect(off.codex.config).toMatchObject({ features: { fast_mode: false } })
+    expect(off.codex.config).not.toHaveProperty('service_tier')
+    // A model nobody describes: no Fast to turn on.
+    expect((await start({ model: 'my-deployment', effort: 'medium', fast: true })).codex.config).not.toHaveProperty('service_tier')
+  })
+
+  it('an effort the model does not take is lowered to one it does', async () => {
+    expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'xhigh' })
+    expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBe('high')
+  })
+
+  it('every mode but Full access is the sandbox', async () => {
+    for (const permissionMode of ['ask', 'acceptEdits', 'auto'] as const) {
+      const { codex, thread } = await start({ model: 'gpt-6-sol', permissionMode })
+      expect(thread.sandboxMode).toBeUndefined()
+      expect(codex.config).toHaveProperty('default_permissions', 'renshi')
+    }
+    expect((await start({ model: 'gpt-6-sol', permissionMode: 'bypass' })).thread.sandboxMode).toBe('danger-full-access')
   })
 })
 

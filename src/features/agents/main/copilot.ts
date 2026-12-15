@@ -17,11 +17,12 @@ import type { AgentCommand, BackgroundTask, PermissionMode } from '../../../shar
 import { isNoProfile } from '../../../shared/core/no-profile'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { agentPermission, connectionModel, sessionDefaults } from '../shared'
+import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { writesAgentConfig, writesInside } from './agent-config'
+import { agentCatalogs } from './catalog'
 import { agentsHost } from './host'
-import type { Runner, RunnerConnectors, RunnerHost } from './runner'
+import type { Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runner'
 import { providerPath } from './status'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
 import { errorMessage } from '../../../shared/core/errors'
@@ -60,8 +61,11 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
 const TURN_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Reasoning levels from lowest to highest, to step down to one a model takes. */
-const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max']
+/** The effort to ask of a model as the signed-in CLI lists it: fitted to its levels, undefined when it has none. */
+export function copilotEffort(info: Model, effort: string): string | undefined {
+  if (!info.capabilities.supports?.reasoningEffort) return undefined
+  return fitEffort({ efforts: info.supportedReasoningEfforts ?? [], defaultEffort: info.defaultReasoningEffort }, effort)
+}
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
 class Disposed extends Error {}
@@ -210,7 +214,6 @@ export class CopilotRunner implements Runner {
     if (this.disposed) throw new Disposed()
     if (!executable) throw new Error('The GitHub Copilot CLI is not installed on this machine.')
     const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'copilot')
     // Writes `.context` (briefing, skills); the skills folder is added to Copilot's own.
     this.host.prepareContext()
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository (read).
@@ -228,11 +231,10 @@ export class CopilotRunner implements Runner {
     await client.start()
     await abandoned()
 
-    const model = connectionModel(settings.connections, 'copilot', chat.model || defaults.model)
+    const { model, effort } = launchOptions(settings, agentCatalogs(), chat)
     this.model = model
     this.toldNoVision = false
-    const effort = chat.effort || defaults.effort
-    const reasoningEffort = await this.supportedEffort(client, model, effort)
+    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || sessionDefaults(settings, 'copilot').effort, effort)
     await abandoned()
 
     // The app's own servers this chat's profile gets and the installed apps' connectors, then the user's own connector
@@ -286,30 +288,23 @@ export class CopilotRunner implements Runner {
     return session
   }
 
-  /** The effort to ask for, when the model takes one: omitted for a model without reasoning levels. */
-  private async supportedEffort(client: CopilotClient, model: string, effort: string): Promise<string | undefined> {
+  /** The chat's `effort` fitted to the model as this CLI lists it; `known`: fitted to the list Renshi has, when this one does not say. */
+  private async supportedEffort(client: CopilotClient, model: string, effort: string, known: string | undefined): Promise<string | undefined> {
     try {
       this.models ??= await client.listModels()
     } catch {
-      return effort
+      return known
     }
     const info = this.models.find((m) => m.id === model)
     if (!info) {
       const ids = this.models.map((m) => m.id).join(', ')
       this.host.notice('error', `Copilot does not offer the model "${model}" to this account.${ids ? ` Available: ${ids}.` : ''}`)
-      return effort
+      return known
     }
-    if (!info.capabilities.supports?.reasoningEffort) return undefined
-    const levels = info.supportedReasoningEfforts
-    if (!levels?.length || levels.includes(effort)) return effort
-    // The closest level below the one asked for, else the model's default.
-    const below = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
-    const used = below.find((level) => levels.includes(level)) ?? info.defaultReasoningEffort
-    this.host.notice(
-      'info',
-      `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${levels.join(', ')}): ` +
-        (used ? `using "${used}".` : "using the model's default.")
-    )
+    const used = copilotEffort(info, effort)
+    if (used && used !== effort) {
+      this.host.notice('info', `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${info.supportedReasoningEfforts?.join(', ')}): using "${used}".`)
+    }
     return used
   }
 
@@ -391,9 +386,9 @@ export class CopilotRunner implements Runner {
     await this.session.rpc.tasks.cancel({ id })
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
-    // Every request is decided with the chat's mode at that moment (`decide`); a model needs a new process.
-    return !change.model
+  async update(change: RunnerChange): Promise<boolean> {
+    // Every request is decided with the chat's mode at that moment (`decide`); a model or effort needs a new process.
+    return !change.model && !change.options
   }
 
   private handle(event: SessionEvent) {

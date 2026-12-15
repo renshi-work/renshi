@@ -10,6 +10,7 @@ import {
   catalogModel,
   effortLabel,
   fitOptions,
+  launchOptions,
   modelCapabilities,
   LOADOUT_SIZE,
   PROVIDER_IDS,
@@ -61,15 +62,15 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
 
   tool(
     'set_default_models',
-    `Set the loadout: the models offered first in every model picker (at most ${LOADOUT_SIZE}), the first one being the default for new sessions (each agent's first model becomes its default). Only models the agent's connection offers (get_settings lists them). Each model's effort levels and whether it has a fast mode are in get_settings too. The user approves it first.`,
+    `Set the loadout: the models offered first in every model picker (at most ${LOADOUT_SIZE}), the first one being the default for new sessions (each agent's first model becomes its default). Only models the agent's connection offers: get_settings lists them, each with its effort levels and "fast" when it has a fast mode. Replaces the whole loadout. The user approves it first.`,
     {
       models: z
         .array(
           z.object({
             provider: z.enum(AGENTS),
             model: z.string(),
-            effort: z.string().optional().describe("One of the model's levels (get_settings). Default: the agent's, or the closest one the model has"),
-            fast: z.boolean().optional().describe("The model's fast mode (faster output, uses more of the user's plan). Default: as the loadout has it, else off")
+            effort: z.string().optional().describe("One of the model's levels (get_settings). Default: what the loadout has for this model, else the agent's default effort, lowered to a level the model has. Leave it out for a model with no effort levels"),
+            fast: z.boolean().optional().describe("The model's fast mode (faster output, uses more of the user's plan). Default: what the loadout has for this model, else off")
           })
         )
         .min(1)
@@ -78,21 +79,26 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
     },
     async ({ models }) => {
       const settings = host.settings()
+      const catalogs = agentCatalogs()
       const loadout = models.map((m) => {
         const offered = offeredModels(settings, m.provider)
-        if (offered && !offered.includes(m.model)) throw new Error(`${AGENT_NAMES[m.provider]} does not offer "${m.model}" with its connection. Models: ${offered.join(', ')}.`)
-        const can = modelCapabilities(agentCatalogs(), m.provider, m.model)
+        // One of the model's other names ("opus") is the model it stands for.
+        const model = offered?.includes(m.model) ? m.model : (catalogModel(catalogs, m.provider, m.model)?.id ?? m.model)
+        if (offered && !offered.includes(model)) throw new Error(`${AGENT_NAMES[m.provider]} does not offer "${m.model}" with its connection. Models: ${offered.join(', ')}.`)
+        const can = modelCapabilities(catalogs, m.provider, model)
         if (m.effort && can.efforts.length && !can.efforts.includes(m.effort)) throw new Error(`"${m.model}" has no effort "${m.effort}". Levels: ${can.efforts.join(', ')}.`)
         if (m.effort && !can.efforts.length) throw new Error(`"${m.model}" has no effort levels: leave effort out.`)
         if (m.fast && !can.fast) throw new Error(`"${m.model}" has no fast mode.`)
-        const saved = settings.loadout.find((l) => l.provider === m.provider && l.model === m.model)
-        return fitOptions(agentCatalogs(), {
+        const saved = settings.loadout.find((l) => l.provider === m.provider && (l.model === model || l.model === m.model))
+        return fitOptions(catalogs, {
           provider: m.provider,
-          model: m.model,
-          effort: m.effort ?? saved?.effort ?? settings.agents[m.provider].effort,
+          model,
+          effort: m.effort || saved?.effort || settings.agents[m.provider].effort,
           fast: m.fast ?? saved?.fast ?? false
         })
       })
+      const twice = loadout.find((m, i) => loadout.findIndex((l) => l.provider === m.provider && l.model === m.model) !== i)
+      if (twice) throw new Error(`"${twice.model}" is in the list twice. Each model goes in once.`)
       const change = `Default models: ${loadout.map((m, i) => `${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model}${optionsText(m)}`).join(', ')}; the first is the default`
       await write({ tool: 'set_default_models', scope: 'app', change, action: { type: 'loadout', loadout } })
       return text(`Done. Settings: ${settingsLink({ kind: 'page', page: 'models', row: 'loadout' })}`)
@@ -101,7 +107,7 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
 
   tool(
     'set_agent_connection',
-    `Switch how an agent (${agentList()}) reaches its models: its CLI's own sign-in, an API key, a cloud (Bedrock, Vertex AI, Foundry, Azure) or a gateway, with the non-secret fields you can fill (region, profile, project id). You never set a secret, a URL or an endpoint: the user enters those from the Agents link you give them. get_settings lists the choices and their fields. Applies from the agents' next start. The user approves it first.`,
+    `Switch how an agent (${agentList()}) reaches its models: its own sign-in, an API key, a cloud (Bedrock, Vertex AI, Foundry, Azure) or a gateway, with the non-secret fields you can fill (region, profile, project id). You never set a secret, a URL or an endpoint: the user enters those from the Agents link you give them. get_settings lists the choices and their fields. Applies from the agents' next start. The user approves it first.`,
     {
       agent: z.enum(AGENTS),
       method: z.string().describe('A connection id, as get_settings lists them'),
@@ -150,16 +156,18 @@ const agentLink = (provider: ProviderId) => settingsLink({ kind: 'page', page: '
 /** The models an agent's connection offers, or undefined when any id goes (a custom list left empty). */
 function offeredModels(settings: Settings, provider: ProviderId): string[] | undefined {
   const { catalog, models } = connectionModels(settings.connections, provider)
+  const listed = catalog ? agentCatalogs()[provider].models.map((m) => m.id) : []
   // Its current choices too: an agent may stop listing a model the user keeps.
   const kept = catalog ? settings.loadout.filter((m) => m.provider === provider && !catalogModel(agentCatalogs(), provider, m.model)).map((m) => m.model) : []
-  const all = [...(catalog ? agentCatalogs()[provider].models.map((m) => m.id) : []), ...models, ...kept]
+  const all = [...new Set([...listed, ...models, ...kept])]
   return all.length ? all : undefined
 }
 
-/** " (High, Fast)": a loadout model's options, as far as the model has them. */
+/** " (High, Fast)": a loadout model's options, as far as the model has them, in the words of the approval. */
 function optionsText(m: LoadoutModel): string {
-  const can = modelCapabilities(agentCatalogs(), m.provider, m.model)
-  const options = [can.efforts.length ? effortLabel(m.effort) : '', m.fast && can.fast ? 'Fast' : ''].filter(Boolean)
+  const { effort, fast } = fitOptions(agentCatalogs(), m)
+  const levels = modelCapabilities(agentCatalogs(), m.provider, m.model).efforts.length > 0
+  const options = [levels ? effortLabel(effort) : '', fast ? 'Fast' : ''].filter(Boolean)
   return options.length ? ` (${options.join(', ')})` : ''
 }
 
@@ -172,7 +180,11 @@ function modelLine(provider: ProviderId, id: string): string {
 /** get_settings' lines for the Default models page (the loadout) and the Agents page (each agent's connection). */
 export function agentSettingsLines(settings: Settings): { models: string[]; agents: string[] } {
   const models = [`Loadout (set_default_models), the first one is the default:`]
-  settings.loadout.forEach((m, i) => models.push(`  ${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model}${optionsText(m)}`))
+  // The values set_default_models takes ("xhigh", not "Extra high").
+  for (const [i, m] of settings.loadout.entries()) {
+    const { effort, fast } = launchOptions(settings, agentCatalogs(), m)
+    models.push(`  ${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model} [${[effort ? `effort ${effort}` : 'no effort levels', fast && 'fast on'].filter(Boolean).join('; ')}]`)
+  }
 
   const agents: string[] = []
   for (const provider of PROVIDER_IDS) {

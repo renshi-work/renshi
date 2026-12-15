@@ -1,20 +1,20 @@
 # Agents
 
 The four agents a chat runs on: Claude Code, Codex, GitHub Copilot CLI and DeepSeek (beta). Each is driven against the
-CLI the user installed (never a bundled one), by its vendor's SDK or over the Agent Client Protocol, one `Runner` per chat. Also how each one connects, its models and
-efforts, the loadout of default models, the agents' marks (logos) and the pickers in the composer.
+CLI the user installed (never a bundled one), by its vendor's SDK or over the Agent Client Protocol, one `Runner` per
+chat. Also their connections, models and efforts, the loadout, the agents' marks and the composer's pickers.
 
 - The runners, their host, Copilot's session, tool rows, context usage and tokens: `main/CLAUDE.md`.
 - The pickers, Settings → Agents and Default models: `renderer/CLAUDE.md`.
 
 ## The agents
 
-- `ProviderId` `claude` | `codex` | `copilot` | `deepseek` (core `shared/core/agents.ts`); display names `AGENT_NAMES`,
-  all of them in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
+- `ProviderId` `claude` | `codex` | `copilot` | `deepseek` (core `shared/core/agents.ts`); names `AGENT_NAMES`,
+  in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
   preview, formerly `@github/copilot-sdk`; v2 renamed most options: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
-- Per-agent abilities are sets in `shared/agents.ts` (`FAST_MODE`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
+- Per-agent abilities are sets in `shared/agents.ts` (`SANDBOXED`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
   `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
 
 ## Connections
@@ -29,19 +29,20 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
   connection into Claude's auth env vars and helper key (`claudeConnection`, which replaces the user's) or Codex's SDK options /
   a `renshi_<id>` model provider (`codexConnection`).
 - Model lists follow the connection (`connectionModels`, `modelChoices`). The pickers only list connected agents (plus
-  the one in use); with none connected the sidebar shows "Connect Claude Code, Codex, Copilot or DeepSeek" and "New session"
-  opens Settings → Agents (`noAgentReady`, `providerUsable`, never an `outdated` agent). A changed connection
-  restarts a chat's agent process at its next message (`connectionFingerprint`, resumed).
+  the one in use); with none connected "New session" opens Settings → Agents (`noAgentReady`, `providerUsable`). A
+  changed connection restarts a chat's agent process at its next message (`connectionFingerprint`, resumed).
 
 ## Models, efforts and the loadout
 
-- Model and effort are always explicit, never "the CLI's default": `DEFAULT_AGENTS` / `agentDefaults()`
-  (`shared/defaults.ts`) fill any empty `Settings.agents` value (normalized on load and update) and any chat saved
-  without one.
+- Model and effort are always explicit, never "the CLI's default": `agentDefaults()` (`shared/defaults.ts`) fills any
+  empty `Settings.agents` value and any chat saved without one.
+- A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
+  (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
+- `Runner.update`: Claude Code takes model, effort, Fast and mode live (background work goes on), ACP an effort; else
+  a new process at the next message.
 - Lists in `shared/models.ts`: `CLAUDE_MODELS` (ids the installed Claude Code CLI knows), `CODEX_MODELS` (the "list"
   entries of the Codex CLI's bundled catalog; signed in, a model the account's catalog (`codex debug models`) lacks
-  falls back to its first: `codexModelChoice`), `COPILOT_MODELS` (GitHub's supported-models list, Copilot
-  CLI column, no `auto`), `DEEPSEEK_MODELS` and `EFFORTS`.
+  falls back to its first: `codexModelChoice`), `COPILOT_MODELS` (GitHub's supported-models list), `DEEPSEEK_MODELS`.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
   install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
@@ -50,10 +51,10 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
 ## Permissions
 
 `PermissionMode`: `ask` | `acceptEdits` | `auto` | `bypass` (Ask first / Auto-accept edits / Auto / Full access).
-Auto is Claude Code's own mode (its classifier approves or blocks each action, asking only after repeated blocks);
-`agentPermission` turns it into `acceptEdits` for agents outside `AUTO_MODE` (new chats, `Chat.configure`, Copilot's
-decisions, the menu). Without auto mode for the model or account, Claude Code falls back to its default: the runner
-posts a notice once.
+Auto is Claude Code's own mode (its classifier decides). `agentPermission` gives the
+mode an agent and model run, never more than chosen: Auto becomes `acceptEdits`, and Codex and DeepSeek (`SANDBOXED`)
+run all but Full access as `ask`, "Sandboxed". A chat keeps the choice in `chosenPermission`, fitted again on load, at
+each process and when model or agent change (`chatPermission`). An account without Auto gets a notice.
 
 ## DeepSeek over ACP
 
@@ -90,8 +91,6 @@ posts a notice once.
   (`main/title.ts`) asks the sending agent's quick model (`TITLE_MODELS`), else another usable one's
   (`titleProviders`), for 3–4 words (one turn, no tools, 45 s), kept if the name is unchanged. `TITLE_ASKERS`, none
   for DeepSeek; a failure or a long answer (`cleanTitle`) keeps the words. Never in telemetry.
-- Tests are Node only (no SDK process or network): `shared/` covers switches, connection models, choices, defaults
-  and the loadout, `startingModel`, `agentPermission`, tool kinds.
 
 ## Still outside this folder
 

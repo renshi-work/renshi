@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, ProviderId, TurnUsage } from '../../shared/core/agents'
+import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatPermission, fitOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
@@ -87,6 +87,7 @@ export class Chat implements RunnerHost {
     /** Its session, the ledger, the app, its agent's process and tools, the events (sessions/chat-host.ts). */
     private host: ChatHost
   ) {
+    this.fitPermission(meta.chosenPermission ?? meta.permissionMode)
     this.knownBrowser = this.hasBrowser
     this.browsers = new ChatBrowsers({
       chatId: meta.id,
@@ -202,7 +203,7 @@ export class Chat implements RunnerHost {
   /** "Send now" on a queued message while the agent works: Stop, then this one goes first and the queue carries on. */
   private sendNowPending = false
 
-  /** Model, effort or fast mode changed while the agent worked: the next message starts a new process with them. */
+  /** A change the running agent could not take while it worked: the next message starts a new process with it. */
   private restartPending = false
 
   private emitQueue() {
@@ -572,7 +573,7 @@ export class Chat implements RunnerHost {
     track('agent_turn_ended', {
       agent: meta.provider,
       model: meta.model,
-      effort: meta.effort,
+      effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
       profile: profileTelemetry(this.profile),
       connection: def.id,
@@ -598,7 +599,20 @@ export class Chat implements RunnerHost {
   /** The agent's connection (method, fields, keys) the current agent process was started with, as a digest. */
   private runnerConnection?: string
 
+  /**
+   * The mode `chose` as the chat's agent and model run it now (`permissionMode`, which every gate reads), the choice
+   * kept. Also on load and before each process: a chat saved by an older Renshi may hold a mode its agent lacks (Codex
+   * in Auto-accept edits), and a model may lose or gain Auto.
+   */
+  private fitPermission(chose: PermissionMode) {
+    const { meta } = this
+    Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, chatModel(getSettings(), meta), chose))
+  }
+
   private createRunner(): Runner {
+    const mode = this.meta.permissionMode
+    this.fitPermission(this.meta.chosenPermission ?? mode)
+    if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
     return this.host.agent.createRunner(this.meta.provider, this)
@@ -913,7 +927,7 @@ export class Chat implements RunnerHost {
    * others say: `briefingChanged` clears a stale mark that changed nothing.
    */
   private needsNewProcess(): boolean {
-    // Model, effort or fast mode changed while the agent worked: a new process takes them.
+    // What the agent could not take while it worked.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
     const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged()
@@ -947,8 +961,10 @@ export class Chat implements RunnerHost {
     this.setBackground([])
   }
 
-  /** Changes the agent, model or permissions; the next message starts the agent again with them. */
-  /** True when it switched the chat to another profile. */
+  /**
+   * Changes the agent, its model and options, the permissions or the profile, as far as the model and agent have them
+   * (`applyToAgent` gives them to the agent). True when it switched the chat to another profile.
+   */
   configure(options: ChatOptionsPatch): boolean {
     const { meta } = this
     if (meta.status === 'running' && (options.profile !== undefined || options.provider !== undefined)) {
@@ -971,22 +987,21 @@ export class Chat implements RunnerHost {
     if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
     if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
     if (options.fast !== undefined) meta.fast = options.fast || undefined
-    const defaults = sessionDefaults(getSettings(), meta.provider)
-    const model = meta.model || defaults.model
     // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
     if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
-      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model, effort: meta.effort || defaults.effort, fast: !!meta.fast })
+      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
       meta.effort = fitted.effort
       meta.fast = fitted.fast || undefined
     }
-    Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, model, options.permissionMode ?? meta.chosenPermission ?? meta.permissionMode))
+    this.fitPermission(options.permissionMode ?? meta.chosenPermission ?? meta.permissionMode)
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
-      options: meta.effort !== before.effort || meta.fast !== before.fast,
+      options: meta.effort !== before.effort || !!meta.fast !== !!before.fast,
       restart: profile !== undefined || options.provider !== undefined
     }
     void this.applyToAgent(change)
