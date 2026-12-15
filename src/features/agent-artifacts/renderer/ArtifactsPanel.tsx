@@ -1,17 +1,19 @@
-import { useMemo, useRef, useState } from 'react'
-import { CopyIcon, FileTextIcon, HistoryIcon, KeyRoundIcon, MessageSquareTextIcon, PencilIcon, Share2Icon, SparklesIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CopyIcon, FileTextIcon, FolderOpenIcon, HistoryIcon, KeyRoundIcon, PencilIcon, Share2Icon, SparklesIcon, Trash2Icon } from 'lucide-react'
+import { FileHeader, type PageHeaderProps, type PathSegment } from '../../files/renderer'
+import { Spinner } from '@renshi/design/components/spinner'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { AgentArtifact, ArtifactComment, ArtifactRef } from '../shared'
 import type { ChatId } from '../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
-import { AppDataLine, AppKeyLine, InstallAppButton, ShareAppDialog, ChangeAppKeyDialog, useAppInstallStatus, useApp, usePreviewApp, appKeyState, isAppFolder } from '../../apps/renderer'
-import { AgentArtifactBody } from './AgentArtifactBody'
-import { AgentArtifactView } from './AgentArtifactView'
-import type { VersionRequest } from './ArtifactDocument'
-import { ArtifactVersionsDialog } from './ArtifactVersionsDialog'
+import { AppDataLine, AppKeyLine, AppPreview, InstallAppButton, ShareAppDialog, ChangeAppKeyDialog, useAppInstallStatus, useApp, usePreviewApp, appKeyState, isAppFolder } from '../../apps/renderer'
+import { artifactFileId, artifactFiles } from './artifact-files'
+import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
-import type { DetailActionsProps } from '@/workspace/list-tab/DetailHeader'
-import { entryAt, isMarkdownFile, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, type ListLayout, openPathOf, pathInFolder, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
+import { baseName, entryAt, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, type ListLayout, openPathOf, pathInFolder, type TreeItem, useFolderListings } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { RenameArtifactDialog } from './RenameArtifactDialog'
 import { commentsOf, isUnread, isUnresolved, refFor, sortAgentArtifacts } from './lib'
@@ -19,49 +21,31 @@ import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/a
 import { errorMessage } from '@/lib/errors'
 import { agentArtifactsClient as client } from './client'
 import { attachablesClient } from '@/lib/clients'
+import { SHOW_IN_FOLDER } from '@/lib/platform'
+import { ignore } from '@/lib/report'
 
 /** An app as the Share dialog takes it (the apps' `AppListing`, named through the dialog: the apps' renderer side is still core until step 4.3b). */
 type AppListing = Parameters<typeof ShareAppDialog>[0]['app']
 
 
 const listEntries = (sessionId: string, id: string) => client.entries(sessionId, id)
-const documentIcon = (className: string) => <FileTextIcon className={className} />
-
-/** Whether the Comments side panel is open, remembered across sessions and artifacts. */
-const COMMENTS_OPEN = 'renshi:artifact-comments'
-
-function useCommentsPanel(): [boolean, () => void] {
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(COMMENTS_OPEN) === 'true'
-    } catch {
-      return false
-    }
-  })
-  const toggle = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem(COMMENTS_OPEN, String(!open))
-    } catch {
-      /* storage unavailable */
-    }
-  }
-  return [open, toggle]
-}
+/** How long the latest state is on screen before it counts as seen. */
+const SEEN_DELAY = 2000
 
 /**
  * The Artifacts tab: the documents and folders the agent wrote for this session, newest activity
  * first (the one being written on top), in one of three shapes (`listLayout`): a lone document
  * on its own; the tree on the side (ListDetail's rail, a folder unfolding its files in place); or
  * the strip on top (artifact pills, then the open folder's files). Both layouts share what is held
- * here: what is open in each folder (a file, a folder inside it, or the folder itself), the
- * Comments panel, the version history and the dialogs. The header's actions act on what is open:
- * a file or folder inside a folder attaches on its own (an ArtifactRef with `file`).
+ * here: what is open in each folder (a file, a folder inside it, or the folder itself) and the
+ * dialogs. A file shows on the page every tab shares (`ArtifactFilePage`); a folder and an app have the same header. Its
+ * actions act on what is open: a file or folder inside a folder attaches on its own (an ArtifactRef with `file`).
  */
 export function ArtifactsPanel({
   sessionId,
   chatId,
   artifactsDir,
+  artifactsPath,
   artifacts,
   comments,
   attached,
@@ -77,6 +61,8 @@ export function ArtifactsPanel({
   chatId: ChatId
   /** Absolute path of the session's artifacts folder, for Copy path. */
   artifactsDir: string
+  /** The same from the folder the session works in, as a passage added to the chat names its file. */
+  artifactsPath: string
   artifacts: AgentArtifact[]
   comments: ArtifactComment[]
   /** The refs waiting in the composer. */
@@ -100,7 +86,7 @@ export function ArtifactsPanel({
     void action.catch((err) => setError(errorMessage(err)))
   }
   const sorted = useMemo(() => sortAgentArtifacts(artifacts, comments), [artifacts, comments])
-  const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.title, folder: a.type === 'folder', icon: documentIcon })), [sorted])
+  const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.title, folder: a.type === 'folder', icon: (className: string) => <FileTypeIcon file={a.path} className={className} /> })), [sorted])
   const folders = useMemo(() => artifacts.filter((a) => a.type === 'folder').map((a) => ({ id: a.id, version: a.updatedAt })), [artifacts])
   const listingOf = useFolderListings(sessionId, folders, listEntries)
   // Unresolved comments per artifact, and per `artifactId/file`.
@@ -120,7 +106,6 @@ export function ArtifactsPanel({
     setHandledRequest(openRequest)
     if (openRequest) setOpenPaths({ ...openPaths, [openRequest.id]: openRequest.file })
   }
-  const [showComments, toggleComments] = useCommentsPanel()
   const root = useRef<HTMLDivElement>(null)
 
   const current = sorted.find((a) => a.id === selected) ?? sorted[0]
@@ -133,21 +118,32 @@ export function ArtifactsPanel({
   const [sharing, setSharing] = useState<{ app: AppListing; open: boolean } | null>(null)
   const [changingKey, setChangingKey] = useState(false)
 
-  /** What a folder shows: what was picked if it still exists, else `defaultFile` ("" = the folder itself). */
-  const openOf = (id: string): string | null =>
-    sorted.find((a) => a.id === id)?.type === 'folder' ? openPathOf(listingOf(id).entries, openPaths[id]) : null
+  const files = artifactFiles(sessionId)
+  /** What a folder shows: what was picked if it still exists, or holds edits that are only here; else `defaultFile` ("" = the folder itself). */
+  const openOf = (id: string): string | null => {
+    if (sorted.find((a) => a.id === id)?.type !== 'folder') return null
+    const picked = openPaths[id]
+    if (picked && files.get(artifactFileId(id, picked))?.dirty) return picked
+    return openPathOf(listingOf(id).entries, picked)
+  }
   // A file or folder open inside the current folder; null for the artifact itself.
   const target = (current && openOf(current.id)) || null
   const targetEntry = current && entryAt(listingOf(current.id).entries, target)
-  const file = targetEntry?.type === 'file' ? target : null
-  // Versions exist for markdown files: the document, or the markdown file open in a folder.
-  const versionFile = !current ? null : current.type === 'document' ? '' : file && isMarkdownFile(file) ? file : null
-  const versionTarget = current && versionFile !== null ? `${current.id}\0${versionFile}` : null
-  // The history dialog and a version request belong to one file: another artifact or file drops them.
+  /** The open file: inside the folder, "" for a document or file at the top; null: a folder shows. */
+  const file = !current ? null : current.type !== 'folder' ? '' : target && targetEntry?.type !== 'dir' && (targetEntry || files.get(artifactFileId(current.id, target))) ? target : null
+  const fileKey = current && file !== null ? artifactFileId(current.id, file) : null
+  // The history dialog belongs to one file: another artifact or file drops it.
   const [historyFor, setHistoryFor] = useState<string | null>(null)
-  const [versions, setVersions] = useState<{ target: string; request: VersionRequest } | null>(null)
-  if (historyFor && historyFor !== versionTarget) setHistoryFor(null)
-  if (versions && versions.target !== versionTarget) setVersions(null)
+  if (historyFor && historyFor !== fileKey) setHistoryFor(null)
+
+  // Looking at the latest state for a moment counts as having seen it (clears the dot in the list).
+  const unread = !!current && isUnread(current) && !current.writing
+  const [seenId, seenAt] = [current?.id, current?.updatedAt]
+  useEffect(() => {
+    if (!unread || !seenId) return
+    const timer = setTimeout(() => void client.seen(sessionId, seenId).catch(ignore), SEEN_DELAY)
+    return () => clearTimeout(timer)
+  }, [unread, sessionId, seenId, seenAt])
 
   if (!current) {
     return (
@@ -170,8 +166,8 @@ export function ArtifactsPanel({
     )
   }
 
+  const byId = (id: string) => sorted.find((a) => a.id === id)
   const currentComments = commentsOf(comments, current.id)
-  const unresolved = currentComments.filter(isUnresolved).length
   const open = (artifactId: string, path: string) => {
     setOpenPaths((paths) => ({ ...paths, [artifactId]: path }))
     onSelect(artifactId)
@@ -194,58 +190,97 @@ export function ArtifactsPanel({
     ) : (
       keyLine || dataLine || undefined
     )
-  const actions: DetailActionsProps = {
-    actions: (
-      <>
-        {appFolder && status && (
-          <InstallAppButton key={current.id} sessionId={sessionId} chatId={chatId} artifact={current} status={status} app={app} onChanged={refresh} onError={setError} />
-        )}
-        <Button variant={showComments ? 'secondary' : 'ghost'} size="sm" aria-pressed={showComments} aria-label="Comments" onClick={toggleComments}>
-          <MessageSquareTextIcon data-icon="inline-start" />
-          {unresolved > 0 && <span className="tabular-nums">{unresolved}</span>}
-        </Button>
-      </>
+  const rename = (id: string) => setRenaming(byId(id) ?? null)
+  const listing = listingOf(current.id)
+  // Where it is in the artifact. The strip on top already shows it: there, the name alone.
+  const above = target ? target.split('/').slice(0, -1) : []
+  const filesIn = (folder: string): PathSegment['files'] =>
+    (listing.entries ?? [])
+      .filter((e) => e.type === 'file' && e.path === (folder ? `${folder}/` : '') + baseName(e.path))
+      .map((e) => ({ label: baseName(e.path), current: e.path === target, onSelect: () => open(current.id, e.path) }))
+  const whole: PathSegment = { label: current.title, onSelect: () => setRenaming(current), actionLabel: `Rename ${current.title}` }
+  const path: PathSegment[] = !target
+    ? [whole]
+    : [
+        ...(shape === 'strip' ? [] : [{ label: current.title, files: filesIn('') }, ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) }))]),
+        { label: baseName(target) }
+      ]
+  // With a file or folder inside a folder open, Attach, Copy path and Show in Finder act on it; Rename and Delete can
+  // only act on the folder (the agent's references name the files), so they say so.
+  const header: PageHeaderProps = {
+    path,
+    actions: appFolder && status && (
+      <InstallAppButton key={current.id} sessionId={sessionId} chatId={chatId} artifact={current} status={status} app={app} onChanged={refresh} onError={setError} />
     ),
-    // With a file or folder inside a folder open, Attach, Copy path and Show in Finder act on it;
-    // Rename and Delete can only act on the folder (the agent's references name the files), so they say so.
     attached: !!targetRef,
     onAttach: () => run(targetRef ? attachablesClient.attach(chatId, targetRef.id, false) : client.attach(chatId, current.id, target ?? undefined)),
     menu: [
-      ...(appKeys.length ? [{ icon: KeyRoundIcon, label: 'Change key…', onSelect: () => setChangingKey(true) }] : []),
-      ...(!target && app?.owner && !app.included && !app.repository && status?.installations
-        ? [{ icon: Share2Icon, label: 'Share…', onSelect: () => setSharing({ app, open: true }) }]
-        : []),
-      { icon: PencilIcon, label: target ? 'Rename folder' : 'Rename', onSelect: () => setRenaming(current) },
-      {
-        icon: CopyIcon,
-        label: 'Copy path',
-        onSelect: () => {
-          const path = pathInFolder(artifactsDir, current.path)
-          run(navigator.clipboard.writeText(target ? pathInFolder(path, target) : path))
+      [
+        {
+          icon: CopyIcon,
+          label: 'Copy path',
+          onSelect: () => {
+            const abs = pathInFolder(artifactsDir, current.path)
+            run(navigator.clipboard.writeText(target ? pathInFolder(abs, target) : abs))
+          }
         }
-      },
-      { icon: HistoryIcon, label: 'Version history…', onSelect: () => setHistoryFor(versionTarget), disabled: versionTarget === null }
-    ],
-    onReveal: () => run(client.reveal(sessionId, current.id, target ?? undefined)),
-    onDelete: () => setDeleting(current),
-    deleteLabel: target ? 'Delete folder' : 'Delete'
+      ],
+      [
+        ...(appKeys.length ? [{ icon: KeyRoundIcon, label: 'Change key…', onSelect: () => setChangingKey(true) }] : []),
+        ...(!target && app?.owner && !app.included && !app.repository && status?.installations
+          ? [{ icon: Share2Icon, label: 'Share…', onSelect: () => setSharing({ app, open: true }) }]
+          : []),
+        // F2 renames from the list; a lone artifact has none.
+        { icon: PencilIcon, label: target ? 'Rename folder' : 'Rename', keys: shape === 'single' ? undefined : 'f2', onSelect: () => setRenaming(current) },
+        ...(fileKey && hasVersions(file || current.path) ? [{ icon: HistoryIcon, label: 'Version history…', onSelect: () => setHistoryFor(fileKey) }] : []),
+        { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: () => run(client.reveal(sessionId, current.id, target ?? undefined)) }
+      ],
+      [{ icon: Trash2Icon, label: target ? 'Delete folder' : 'Delete', destructive: true, onSelect: () => setDeleting(current) }]
+    ]
   }
-  const body = (
-    <AgentArtifactBody
-      sessionId={sessionId}
-      chatId={chatId}
-      artifact={current}
-      open={target}
-      listing={listingOf(current.id)}
-      comments={currentComments}
-      showComments={showComments}
-      versionRequest={versions?.request ?? null}
-    />
+  let folderBody: ReactNode
+  if (listing.error) folderBody = <p className="p-4 text-xs text-destructive">{listing.error}</p>
+  else if (!listing.entries) folderBody = <Spinner className="m-auto" />
+  // The whole pane: the app lays itself out.
+  else if (!target && appFolder) folderBody = <AppPreview sessionId={sessionId} artifactId={current.id} version={current.updatedAt} />
+  else {
+    folderBody = (
+      <div className="overflow-y-auto p-4">
+        <FolderSummary name={target ? baseName(target) : current.title} entries={listing.entries} dir={target ?? undefined} />
+      </div>
+    )
+  }
+  /** What is open: a file on its page, else the folder or app under the same header. */
+  const page = (onBack?: () => void) => (
+    // A file that cannot be shown leaves the list usable: picking another file, or the agent's next write, tries again.
+    <ErrorBoundary title="This file could not be shown" resetKey={`${current.id}:${target ?? ''}:${current.updatedAt}`}>
+      {file !== null && fileKey ? (
+        <ArtifactFilePage
+          key={fileKey}
+          sessionId={sessionId}
+          chatId={chatId}
+          artifact={current}
+          file={file}
+          path={`${artifactsPath}/${current.path}${file && `/${file}`}`}
+          comments={currentComments}
+          header={{ ...header, onBack }}
+          error={error}
+          history={historyFor === fileKey}
+          onHistory={(shown) => setHistoryFor(shown ? fileKey : null)}
+          // Gone from the disk: what the folder opens on then.
+          onClose={() => setOpenPaths(({ [current.id]: _closed, ...rest }) => rest)}
+        />
+      ) : (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <FileHeader {...header} onBack={onBack} />
+          {appFacts && <div className="truncate px-3 pb-2 text-xs text-muted-foreground tabular-nums">{appFacts}</div>}
+          {error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>}
+          {folderBody}
+        </div>
+      )}
+    </ErrorBoundary>
   )
-  const errorLine = error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>
   const focusRow = (selector: string) => root.current?.querySelector<HTMLElement>(`${selector} [tabindex="0"]`)?.focus()
-  const byId = (id: string) => sorted.find((a) => a.id === id)
-  const rename = (id: string) => setRenaming(byId(id) ?? null)
   const marks = (id: string, path = '') => {
     const a = byId(id)
     if (!a) return null
@@ -279,11 +314,7 @@ export function ArtifactsPanel({
             onUp={() => focusRow('[data-item-strip]')}
           />
         )}
-        {/* The same header as in the tree, so the actions sit with the open artifact, not among the pills. */}
-        <AgentArtifactView artifact={current} open={target} actions={actions} facts={appFacts} onRename={() => setRenaming(current)}>
-          {errorLine}
-          {body}
-        </AgentArtifactView>
+        {page()}
       </div>
     )
   } else if (shape === 'tree') {
@@ -308,44 +339,14 @@ export function ArtifactsPanel({
             onRename={rename}
           />
         )}
-        renderDetail={(a, { onBack }) => (
-          <AgentArtifactView
-            artifact={a}
-            open={openOf(a.id) || null}
-            actions={actions}
-            facts={a.id === current.id ? appFacts : undefined}
-            onRename={() => setRenaming(a)}
-            onBack={onBack}
-            inTree
-          >
-            {body}
-          </AgentArtifactView>
-        )}
+        renderDetail={(_, { onBack }) => page(onBack)}
       />
     )
-  } else {
-    content = (
-      <AgentArtifactView artifact={current} actions={actions} facts={appFacts} onRename={() => setRenaming(current)}>
-        {errorLine}
-        {body}
-      </AgentArtifactView>
-    )
-  }
+  } else content = page()
 
   return (
     <>
       {content}
-      {current && versionTarget !== null && (
-        <ArtifactVersionsDialog
-          sessionId={sessionId}
-          artifactId={current.id}
-          file={versionFile ?? ''}
-          open={historyFor === versionTarget}
-          onOpenChange={(open) => setHistoryFor(open ? versionTarget : null)}
-          onView={(version) => setVersions((v) => ({ target: versionTarget, request: { version, action: 'view', n: (v?.request.n ?? 0) + 1 } }))}
-          onRestore={(version) => setVersions((v) => ({ target: versionTarget, request: { version, action: 'restore', n: (v?.request.n ?? 0) + 1 } }))}
-        />
-      )}
       {changingKey && preview && (
         <ChangeAppKeyDialog of={preview.source} holderId={preview.holder.id} defs={appKeys} open onOpenChange={setChangingKey} />
       )}

@@ -208,6 +208,13 @@ export class SessionManager {
     this.updateMenu()
   }
 
+  /** A file that is saved by hand is on screen: File › Save works. */
+  private saveAvailable = false
+  setSaveAvailable(available: boolean) {
+    this.saveAvailable = available
+    this.updateMenu()
+  }
+
   /** The open session a browser belongs to. */
   browserSession(id: BrowserId): Session | undefined {
     for (const session of this.sessions.values()) if (session.browsers.has(id)) return session
@@ -273,6 +280,7 @@ export class SessionManager {
       browser: true,
       page,
       find: page || this.findAvailable,
+      save: this.saveAvailable,
       report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
       reopen: !!session && closedChats(session.meta).length > 0,
       fullScreen: page && this.browsers.fullScreen

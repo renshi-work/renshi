@@ -411,8 +411,12 @@ export class AgentArtifactStore {
       return { mtime: current }
     }
     if (disk) this.addVersion(artifact, file, disk.text, 'agent', undefined, true)
-    else mkdirSync(join(path, '..'), { recursive: true })
-    writeFileSync(path, text)
+    try {
+      if (!disk) mkdirSync(join(path, '..'), { recursive: true })
+      writeFileSync(path, text)
+    } catch (err) {
+      throw new Error(notSaved(err), { cause: err })
+    }
     const mtime = statSync(path).mtimeMs
     this.ownWrites.set(path, mtime)
     this.mtimes.set(path, mtime)
@@ -708,6 +712,15 @@ function editableText(path: string): string | undefined {
   if (statSync(path).size > MAX_FILE) return undefined
   const file = readSmall(path)
   return file.kind === 'text' && !file.readOnly ? file.text : undefined
+}
+
+/** Why a file could not be written, for the user. */
+function notSaved(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException).code ?? ''
+  if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return 'This file is read-only on disk.'
+  if (code === 'EBUSY') return 'Another program is using this file.'
+  if (code === 'ENOSPC') return 'The disk is full.'
+  return err instanceof Error ? err.message : String(err)
 }
 
 interface EntryFiles {

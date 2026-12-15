@@ -42,8 +42,8 @@ function mostOf(ends: string[]): string | undefined {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
 
-/** Lines `start` to `end` of the base (end excluded, equal for an insertion) became lines `from` to `to` of one side. */
-interface Edit {
+/** Lines `start` to `end` of the base (from 0, end excluded, equal for an insertion) became lines `from` to `to` of one side. */
+export interface LineEdit {
   start: number
   end: number
   from: number
@@ -51,13 +51,13 @@ interface Edit {
 }
 
 /** What changed from `base` to `side`, in order, with at least one kept line between two edits; null past `MAX_EDITS`. */
-function edits(base: string[], side: string[]): Edit[] | null {
+function edits(base: string[], side: string[]): LineEdit[] | null {
   const changes = diffArrays(base, side, { maxEditLength: MAX_EDITS })
   if (!changes) return null
-  const found: Edit[] = []
+  const found: LineEdit[] = []
   let at = 0
   let sideAt = 0
-  let open: Edit | undefined
+  let open: LineEdit | undefined
   for (const { added, removed, count } of changes) {
     if (!added && !removed) {
       at += count
@@ -72,8 +72,11 @@ function edits(base: string[], side: string[]): Edit[] | null {
   return found
 }
 
+/** What changed from `base` to `side`, line by line whatever their endings; null when they are too different to compare. */
+export const lineEdits = (base: string, side: string): LineEdit[] | null => edits(splitLines(base).text, splitLines(side).text)
+
 /** The lines of a side that stand for base lines `start` to `end`, given its edits in there (one at least). */
-function sideRange(inside: Edit[], start: number, end: number): [number, number] {
+function sideRange(inside: LineEdit[], start: number, end: number): [number, number] {
   const first = inside[0]
   const last = inside[inside.length - 1]
   return [first.from - (first.start - start), last.to + (end - last.end)]
@@ -108,8 +111,8 @@ export function mergeEdits(base: string, mine: string, theirs: string): string |
     // The next edit, and every edit of either side that overlaps or touches it.
     const start = Math.min(myEdits[i]?.start ?? Infinity, theirEdits[j]?.start ?? Infinity)
     let end = start
-    const mineHere: Edit[] = []
-    const theirsHere: Edit[] = []
+    const mineHere: LineEdit[] = []
+    const theirsHere: LineEdit[] = []
     for (;;) {
       if (i < myEdits.length && myEdits[i].start <= end) {
         end = Math.max(end, myEdits[i].end)

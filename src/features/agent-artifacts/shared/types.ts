@@ -2,7 +2,9 @@
  * The agent-artifacts feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
-import type { FolderEntry } from '../../files/shared'
+import type { CommentAnchor, CommentReply, FolderEntry, PageComment } from '../../files/shared'
+
+export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch } from '../../files/shared'
 
 /**
  * An agent artifact (or comments on one), or a file or sub-folder inside a folder artifact, handed to
@@ -71,52 +73,11 @@ export interface AgentArtifact {
 /** One file or folder inside a folder artifact. */
 export type ArtifactEntry = FolderEntry
 
-/** What a comment points at: a passage of a markdown file, a line of another text file, or a whole file. */
-export type CommentAnchor =
-  /** The quoted text as rendered (no markdown syntax), with up to 32 characters around it to find it again. */
-  | { type: 'text'; quote: string; prefix: string; suffix: string }
-  /**
-   * 1-based line, with its text to find it again after edits. Several lines: `end`, the last one, `text` holding them
-   * all. `column` (from 0) when only a part of the line was selected: `text` is then that part.
-   */
-  | { type: 'line'; line: number; text: string; end?: number; column?: number }
-  | { type: 'file' }
-
-export interface CommentReply {
-  id: string
-  author: 'user' | 'agent'
-  body: string
-  createdAt: number
-}
-
-/** open: saved, not sent yet; sent: went out with a message; resolved: done (by either side). */
-export type CommentStatus = 'open' | 'sent' | 'resolved'
-
-/** What the renderer may change on a comment: its text, status, `outdated`, and where its passage is after an edit (an anchor of the same type). */
-export type PageCommentPatch = Partial<Pick<PageComment, 'body' | 'status' | 'outdated' | 'anchor'>>
-
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
 export interface ArtifactComment extends PageComment {
   artifactId: string
   /** File inside a folder artifact, relative to it; "" for a document. */
   file: string
-}
-
-/** The user's comment on an open file, whatever tab it is open in: what the file page shows and edits. */
-export interface PageComment {
-  id: string
-  anchor: CommentAnchor
-  body: string
-  createdAt: number
-  status: CommentStatus
-  /** The anchored text or line is no longer in the file (reported by the renderer). */
-  outdated?: boolean
-  replies: CommentReply[]
-  /** Older comments may say 'agent': the agent could resolve them before it was limited to replying. */
-  resolvedBy?: 'user' | 'agent'
-  resolvedAt?: number
-  /** The chat it went to. */
-  sentIn?: ChatId
 }
 
 /** A saved state of a text file of an artifact. */

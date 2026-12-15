@@ -5,7 +5,6 @@ import type { DirEntry, FileMatch, ProjectFile, ProjectFileChange, ProjectFileWr
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
-export { mergeEdits } from './merge'
 
 /**
  * What the renderer asks of main about the project's files: `window.api.projectFiles`. `sessionId` is a session,

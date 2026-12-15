@@ -1,0 +1,340 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createOpenFiles, isEditable, mergedText, SAVE_DELAY, type DiskFile, type FilesAdapter, type OpenFiles, type WriteResult } from './open-files'
+
+const BASE = 'one\ntwo\nthree\nfour\nfive\n'
+
+/** A disk in memory: versions count up, every write is checked, and what saves cost is told. */
+function disk(saving: FilesAdapter['saving']) {
+  const there = new Map<string, DiskFile>()
+  let versions = 0
+  const put = (id: string, text: string): string => {
+    const version = `v${++versions}`
+    there.set(id, { kind: 'text', text, version, size: text.length })
+    return version
+  }
+  const now = (id: string): DiskFile => there.get(id) ?? { kind: 'missing' }
+  const adapter = {
+    saving,
+    read: vi.fn(async (id: string) => now(id)),
+    write: vi.fn(async (id: string, text: string, base: string | null): Promise<WriteResult> => {
+      const file = now(id)
+      if ((file.kind === 'missing' ? null : file.version) !== base) return { ok: false, disk: file }
+      return { ok: true, version: put(id, text) }
+    }),
+    keepCopy: vi.fn(async (_id: string, _text: string) => {})
+  } satisfies FilesAdapter
+  const textOf = (id: string) => {
+    const file = now(id)
+    return file.kind === 'text' ? file.text : null
+  }
+  return { put, adapter, textOf, there }
+}
+
+const settled = () => vi.advanceTimersByTimeAsync(0)
+
+describe('open files', () => {
+  let files: OpenFiles
+  let on: ReturnType<typeof disk>
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  async function opened(saving: FilesAdapter['saving'], id = 'a.ts') {
+    on = disk(saving)
+    const version = on.put(id, BASE)
+    files = createOpenFiles(on.adapter)
+    const leave = files.open(id)
+    await settled()
+    return { version, leave, file: () => files.get(id)! }
+  }
+
+  describe('saved by hand', () => {
+    it('is unsaved until it is saved, or until the edit is undone', async () => {
+      const { file } = await opened('manual')
+      expect(file()).toMatchObject({ text: BASE, dirty: false, revision: 1 })
+      files.edit('a.ts', BASE + 'six\n')
+      expect(file().dirty).toBe(true)
+      files.edit('a.ts', BASE)
+      expect(file().dirty).toBe(false)
+      files.edit('a.ts', BASE + 'six\n')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(on.textOf('a.ts')).toBe(BASE)
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe(BASE + 'six\n')
+      expect(file()).toMatchObject({ dirty: false, savedAt: expect.any(Number), revision: 1 })
+    })
+
+    it('keeps the edits of a file when another one is opened, and lets go of a file without any', async () => {
+      const { leave } = await opened('manual')
+      on.put('b.ts', 'b\n')
+      files.edit('a.ts', 'mine\n')
+      leave()
+      const leaveB = files.open('b.ts')
+      await settled()
+      leaveB()
+      await settled()
+      expect([...files.store.get().keys()]).toEqual(['a.ts'])
+      files.open('a.ts')
+      await settled()
+      expect(files.get('a.ts')).toMatchObject({ text: 'mine\n', dirty: true })
+      expect(files.unsaved()).toEqual(['a.ts'])
+    })
+
+    it('writes a document out once typing pauses, before a save and as its page goes', async () => {
+      const { file, leave } = await opened('manual')
+      const text = vi.fn(() => BASE)
+      files.edit('a.ts', text)
+      expect(file().dirty).toBe(true)
+      expect(text).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(file().dirty).toBe(false)
+      files.edit('a.ts', () => 'saved\n')
+      await files.save('a.ts')
+      expect(on.textOf('a.ts')).toBe('saved\n')
+      files.edit('a.ts', () => 'left\n')
+      leave()
+      expect(file()).toMatchObject({ text: 'left\n', dirty: true })
+    })
+
+    it('what is typed while a save is under way is still unsaved after it, and saves next', async () => {
+      const { file } = await opened('manual')
+      files.edit('a.ts', 'first\n')
+      const save = files.save('a.ts')
+      await Promise.resolve()
+      files.edit('a.ts', 'first, second\n')
+      expect(await save).toBe(false)
+      expect(file()).toMatchObject({ text: 'first, second\n', dirty: true, theirs: null })
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('first, second\n')
+    })
+  })
+
+  describe('written by someone else', () => {
+    it('is read again when nothing was typed', async () => {
+      const { file } = await opened('manual')
+      const version = on.put('a.ts', 'theirs\n')
+      files.changed('a.ts', { by: 'agent', version })
+      await settled()
+      expect(file()).toMatchObject({ text: 'theirs\n', dirty: false, theirs: null, revision: 2 })
+    })
+
+    it('asks when there are unsaved edits, once the writing ends; nothing on either side is lost', async () => {
+      const { file } = await opened('manual')
+      files.edit('a.ts', BASE.replace('one', 'ONE'))
+      files.changed('a.ts', { by: 'agent', version: on.put('a.ts', 'half'), writing: true })
+      await settled()
+      expect(file()).toMatchObject({ writing: true, theirs: null, dirty: true })
+      expect(isEditable(file(), 'manual')).toBe(false)
+      const version = on.put('a.ts', BASE.replace('four', 'FOUR'))
+      files.changed('a.ts', { by: 'agent', version, writing: false })
+      await settled()
+      expect(file()).toMatchObject({ writing: false, text: BASE.replace('one', 'ONE'), theirs: { by: 'agent', disk: { version } } })
+      expect(mergedText(file())).toBe('ONE\ntwo\nthree\nFOUR\nfive\n')
+      // A save does not go through while the choice is open.
+      expect(await files.save('a.ts')).toBe(false)
+      expect(on.adapter.write).not.toHaveBeenCalled()
+    })
+
+    const conflict = async (mine: string, theirs: string) => {
+      const at = await opened('manual')
+      files.edit('a.ts', mine)
+      files.changed('a.ts', { by: 'agent', version: on.put('a.ts', theirs) })
+      await settled()
+      return at
+    }
+
+    it('Keep both: their text with the edits, unsaved, over their version', async () => {
+      const { file } = await conflict(BASE.replace('one', 'ONE'), BASE.replace('five', 'FIVE'))
+      files.keepBoth('a.ts')
+      expect(file()).toMatchObject({ text: 'ONE\ntwo\nthree\nfour\nFIVE\n', dirty: true, theirs: null, revision: 2 })
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('ONE\ntwo\nthree\nfour\nFIVE\n')
+    })
+
+    it('has no Keep both for the same lines: Keep mine replaces theirs at the next save, Use theirs drops the edits', async () => {
+      const { file } = await conflict('MINE\n', 'THEIRS\n')
+      expect(mergedText(file())).toBeNull()
+      files.keepBoth('a.ts')
+      expect(file().theirs).not.toBeNull()
+      files.keepMine('a.ts')
+      expect(file()).toMatchObject({ text: 'MINE\n', dirty: true, theirs: null, revision: 1 })
+      expect(on.textOf('a.ts')).toBe('THEIRS\n')
+      expect(await files.save('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('MINE\n')
+
+      const again = await conflict('MINE\n', 'THEIRS\n')
+      files.useTheirs('a.ts')
+      expect(again.file()).toMatchObject({ text: 'THEIRS\n', dirty: false, theirs: null })
+    })
+
+    it('finds out at the save when nobody told', async () => {
+      const { file } = await opened('manual')
+      files.edit('a.ts', 'mine\n')
+      on.put('a.ts', 'theirs\n')
+      expect(await files.save('a.ts')).toBe(false)
+      expect(on.textOf('a.ts')).toBe('theirs\n')
+      expect(file()).toMatchObject({ text: 'mine\n', theirs: { by: 'other' } })
+      // Then told who it was.
+      files.changed('a.ts', { by: 'agent', version: file().theirs!.disk.version })
+      expect(file().theirs!.by).toBe('agent')
+    })
+
+    it('is no conflict when both made the same text, or when the text came back', async () => {
+      const { file } = await conflict('same\n', 'same\n')
+      expect(file()).toMatchObject({ dirty: false, theirs: null })
+      const back = await conflict('mine\n', BASE)
+      expect(back.file()).toMatchObject({ text: 'mine\n', dirty: true, theirs: null })
+      expect(await files.save('a.ts')).toBe(true)
+    })
+
+    it('keeps the text of what was typed between a read and its answer', async () => {
+      const { file } = await opened('manual')
+      let answer!: (file: DiskFile) => void
+      on.adapter.read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      files.changed('a.ts', { by: 'agent', version: 'v9' })
+      await settled()
+      files.edit('a.ts', 'typed\n')
+      answer({ kind: 'text', text: 'theirs\n', version: 'v9', size: 7 })
+      await settled()
+      expect(file()).toMatchObject({ text: 'typed\n', dirty: true, theirs: { disk: { version: 'v9' } } })
+    })
+
+    it('a deleted file keeps its text and can be saved again', async () => {
+      const { file } = await opened('manual')
+      on.there.delete('a.ts')
+      files.changed('a.ts', { by: 'other', version: null })
+      await settled()
+      expect(file()).toMatchObject({ deleted: true, text: BASE, dirty: false })
+      files.edit('a.ts', 'mine\n')
+      expect(await files.save('a.ts')).toBe(false)
+      expect(on.textOf('a.ts')).toBeNull()
+      expect(await files.saveAgain('a.ts')).toBe(true)
+      expect(on.textOf('a.ts')).toBe('mine\n')
+      expect(file()).toMatchObject({ deleted: false, dirty: false })
+    })
+  })
+
+  it('says why a save failed, keeps the text, and saves at the next try', async () => {
+    const { file } = await opened('manual')
+    files.edit('a.ts', 'mine\n')
+    on.adapter.write.mockRejectedValueOnce(new Error('This file is read-only on disk.'))
+    expect(await files.save('a.ts')).toBe(false)
+    expect(file()).toMatchObject({ dirty: true, saving: false, text: 'mine\n', error: { doing: 'save', message: 'This file is read-only on disk.' } })
+    expect(await files.save('a.ts')).toBe(true)
+    expect(file()).toMatchObject({ dirty: false, error: null })
+  })
+
+  it('never saves what is read-only, or not text', async () => {
+    const { file } = await opened('manual')
+    on.there.set('a.ts', { kind: 'text', text: 'caf�', version: 'v5', size: 4, readOnly: 'encoding' })
+    files.changed('a.ts', { by: 'other', version: 'v5' })
+    await settled()
+    expect(isEditable(file(), 'manual')).toBe(false)
+    files.edit('a.ts', 'x')
+    expect(await files.save('a.ts')).toBe(false)
+    expect(on.adapter.write).not.toHaveBeenCalled()
+  })
+
+  it('closing: saves them all, or drops them all; a file in conflict keeps the answer at no', async () => {
+    const { file } = await opened('manual')
+    on.put('b.ts', 'b\n')
+    files.open('b.ts')
+    await settled()
+    files.edit('a.ts', 'mine a\n')
+    files.edit('b.ts', 'mine b\n')
+    on.put('b.ts', 'theirs b\n')
+    expect(files.unsaved()).toEqual(['a.ts', 'b.ts'])
+    expect(await files.saveAll()).toBe(false)
+    expect([on.textOf('a.ts'), on.textOf('b.ts')]).toEqual(['mine a\n', 'theirs b\n'])
+    expect(files.unsaved()).toEqual(['b.ts'])
+    files.discard()
+    expect(files.unsaved()).toEqual([])
+    expect(files.get('b.ts')).toMatchObject({ text: 'theirs b\n', theirs: null })
+    expect(file().text).toBe('mine a\n')
+  })
+
+  describe('saved by itself', () => {
+    it('saves a moment after the last edit, and at once when the page goes', async () => {
+      const { leave } = await opened('auto')
+      files.edit('a.ts', () => 'one')
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY - 1)
+      files.edit('a.ts', () => 'one two')
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY - 1)
+      expect(on.adapter.write).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(on.textOf('a.ts')).toBe('one two')
+      files.edit('a.ts', () => 'one two three')
+      leave()
+      await settled()
+      expect(on.textOf('a.ts')).toBe('one two three')
+      expect(files.store.get().size).toBe(0)
+    })
+
+    it('tries to save what was typed as the agent writes, so that a copy is kept, then asks', async () => {
+      const { file } = await opened('auto')
+      files.edit('a.ts', () => 'mine\n')
+      on.put('a.ts', 'theirs\n')
+      files.changed('a.ts', { by: 'agent', writing: true })
+      await settled()
+      expect(on.adapter.write).toHaveBeenCalledWith('a.ts', 'mine\n', expect.any(String))
+      expect(on.textOf('a.ts')).toBe('theirs\n')
+      on.put('a.ts', 'theirs, more\n')
+      files.changed('a.ts', { by: 'agent', writing: false })
+      await settled()
+      expect(file()).toMatchObject({ text: 'mine\n', theirs: { by: 'agent', disk: { text: 'theirs, more\n' } } })
+      // Edits go on being held, not saved, until the user chooses; then they save by themselves.
+      files.edit('a.ts', () => 'mine, more\n')
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY)
+      expect(on.textOf('a.ts')).toBe('theirs, more\n')
+      files.keepMine('a.ts')
+      await settled()
+      expect(on.textOf('a.ts')).toBe('mine, more\n')
+    })
+
+    it('keeps a copy of the edits the user drops', async () => {
+      await opened('auto')
+      files.edit('a.ts', 'mine\n')
+      files.changed('a.ts', { by: 'agent', version: on.put('a.ts', 'theirs\n') })
+      await settled()
+      files.useTheirs('a.ts')
+      expect(on.adapter.keepCopy).toHaveBeenCalledWith('a.ts', 'mine\n')
+    })
+
+    it('keeps a conflict when its page goes, and shows it again', async () => {
+      const { leave } = await opened('auto')
+      files.edit('a.ts', 'mine\n')
+      on.put('a.ts', 'theirs\n')
+      leave()
+      await settled()
+      files.open('a.ts')
+      await settled()
+      expect(files.get('a.ts')).toMatchObject({ text: 'mine\n', dirty: true, theirs: { disk: { text: 'theirs\n' } } })
+    })
+
+    it('loses nothing over a long run of edits, agent writes and choices', async () => {
+      let seed = 11
+      const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+      const { file } = await opened('auto')
+      const typed: string[] = []
+      for (let i = 0; i < 400; i++) {
+        const step = random(5)
+        if (step < 3) {
+          typed.push(`t${i}`)
+          files.edit('a.ts', file().text + `t${i}\n`)
+        } else if (step === 3) files.changed('a.ts', { by: 'agent', version: on.put('a.ts', `a${i}\n` + (on.textOf('a.ts') ?? '')), writing: random(2) === 0 })
+        else await vi.advanceTimersByTimeAsync(random(900))
+        if (file().theirs) {
+          if (mergedText(file()) === null) files.keepMine('a.ts')
+          else files.keepBoth('a.ts')
+        }
+      }
+      files.changed('a.ts', { by: 'agent' })
+      await vi.advanceTimersByTimeAsync(2000)
+      if (file().theirs) files.keepMine('a.ts')
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(file()).toMatchObject({ dirty: false, theirs: null })
+      expect(on.textOf('a.ts')).toBe(file().text)
+      const lines = new Set(file().text.split('\n'))
+      expect(typed.filter((line) => !lines.has(line))).toEqual([])
+    })
+  })
+})

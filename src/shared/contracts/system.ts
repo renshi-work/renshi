@@ -27,6 +27,8 @@ export interface SystemCalls {
   editHistory(action: 'undo' | 'redo'): void
   /** Whether a find target other than a browser is on screen (a document, Notes, Settings' search): the menu's find items follow it. */
   setFindAvailable(available: boolean): void
+  /** Whether a file saved by hand is on screen: File › Save, and its key, follow it. */
+  setSaveAvailable(available: boolean): void
   /** A usage event from the interface (onboarding, setup); main sends only the names and values `UiEvent` allows. */
   track(event: UiEvent): Promise<void>
   /** What this build sends to the Renshi team (the onboarding line and Settings → General's row say it). */
@@ -54,6 +56,7 @@ export const systemContract = defineContract<SystemCalls, SystemEvents>('system'
     zoomApp: 'send',
     editHistory: 'send',
     setFindAvailable: 'send',
+    setSaveAvailable: 'send',
     track: 'invoke',
     telemetry: 'invoke',
     logError: 'send'

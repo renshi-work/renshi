@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { FileTextIcon, FolderIcon, MessageSquareTextIcon } from 'lucide-react'
+import { FolderIcon, MessageSquareTextIcon } from 'lucide-react'
+import { anchorLabel } from '../../files/renderer'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
+import { baseName } from '@/workspace/list-tab'
 import type { ArtifactRef } from '../shared'
-import { anchorLabel } from './lib'
 
 const SHOWN = 3
 
@@ -14,14 +16,13 @@ const ROW = 'border-t text-left outline-none hover:bg-muted/50 focus-visible:rin
  */
 export function ArtifactRefComments({ artifact: ref, onOpen }: { artifact: ArtifactRef; onOpen: () => void }) {
   const [all, setAll] = useState(false)
-  const Icon = ref.type === 'folder' ? FolderIcon : FileTextIcon
   const total = ref.comments.length
   if (!total) return null
   const shown = all ? ref.comments : ref.comments.slice(0, SHOWN)
   return (
     <div className="flex w-fit max-w-4/5 min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
       <div className="flex min-w-0 items-center gap-1.5 px-3 py-2 text-xs font-medium">
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        {ref.type === 'folder' ? <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <FileTypeIcon file={ref.path} className="size-3.5 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 flex-1 truncate">{ref.title}</span>
         <span className="flex shrink-0 items-center gap-1 pl-1 font-normal text-muted-foreground" aria-label={`${total} comment${total === 1 ? '' : 's'}`}>
           <MessageSquareTextIcon className="size-3" />
@@ -30,7 +31,7 @@ export function ArtifactRefComments({ artifact: ref, onOpen }: { artifact: Artif
       </div>
       {shown.map((c) => {
         // The header already names the document: a comment on all of it has no passage to show.
-        const passage = c.anchor.type === 'file' && !c.file ? null : anchorLabel(c)
+        const passage = c.anchor.type !== 'file' ? anchorLabel(c.anchor, baseName(c.file || ref.path)) : c.file ? `Whole file · ${c.file}` : null
         return (
           <button
             key={c.id}

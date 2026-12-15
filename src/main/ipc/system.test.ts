@@ -14,6 +14,7 @@ function handlersWith(patch: Partial<SystemHandlersDeps> = {}) {
     openExternal: vi.fn(async () => {}),
     appPage: () => page,
     setFindAvailable: vi.fn(),
+    setSaveAvailable: vi.fn(),
     track: vi.fn(),
     telemetry: () => ({ crashReports: true, usageData: true }),
     logError: vi.fn(),

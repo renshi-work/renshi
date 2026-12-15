@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { isLocked, isWindows, realTarget } from '../../../main/platform'
 import { MAX_FILE, insideFolder } from '../../files/main'
 import type { ProjectFile, ProjectFileWriteResult, ReadOnlyReason } from '../shared'
-import { lineEnding, withEndingsOf } from '../shared/merge'
+import { lineEnding, withEndingsOf } from '../../files/shared'
 import { encode, inTurn, isProtected, projectFile, readDisk, readOnlyReason, stampNow, versionOf, type DiskFile } from './disk'
 
 const REFUSED: Record<ReadOnlyReason, string> = {

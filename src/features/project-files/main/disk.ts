@@ -6,7 +6,7 @@ import { realTarget } from '../../../main/platform'
 import { isFilesFolderName } from '../../../shared/core/legacy-names'
 import { MAX_FILE, firstPart, isBinary } from '../../files/main'
 import type { ProjectFile, ReadOnlyReason } from '../shared'
-import { withLf } from '../shared/merge'
+import { withLf } from '../../files/shared'
 
 /** Reading a project file as it is on disk: its version, text and shape, and which ones are never edited. */
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { CommentHighlights, commentAfter, followPassages, resolveTextAnchor, setCommentHighlights, type TextAnchor } from './artifact-editor'
+import { CommentHighlights, commentAfter, followPassages, resolveTextAnchor, setCommentHighlights, type TextAnchor } from './document-comments'
 
 // The editor's links take window.api as they load.
 vi.hoisted(() => {

@@ -489,6 +489,7 @@ function registerIpc() {
       openExternal: (url) => shell.openExternal(url),
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
+      setSaveAvailable: (available) => manager?.setSaveAvailable(available),
       track,
       telemetry: telemetryScope,
       logError: (message) => appLog.error('renderer', message)

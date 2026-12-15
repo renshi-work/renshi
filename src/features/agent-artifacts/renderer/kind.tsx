@@ -1,4 +1,5 @@
 import { FileTextIcon, FolderIcon } from 'lucide-react'
+import { fileType } from '@/lib/file-formats'
 import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetails'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
@@ -10,13 +11,16 @@ function PartIcon({ file, dir, className }: { file: string; dir: boolean; classN
   return dir ? <FolderIcon className={className} /> : <FileTypeIcon file={file} className={className} />
 }
 
+/** "Folder", "Document", or what a file at the top is ("CSV"). */
+const typeName = (a: ArtifactRef) => (a.type === 'folder' ? 'Folder' : a.type === 'document' ? 'Document' : fileType(a.path))
+
 export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
   label: 'Artifact',
   icon: FileTextIcon,
   tabLabel: () => 'Artifacts',
   summary: (a) => {
     if (a.file) return `${a.fileType === 'dir' ? 'Folder in' : 'In'} ${a.folder ?? 'a folder artifact'}`
-    return a.comments.length ? `${a.comments.length} comment${a.comments.length === 1 ? '' : 's'}` : a.type === 'folder' ? 'Folder' : 'Document'
+    return a.comments.length ? `${a.comments.length} comment${a.comments.length === 1 ? '' : 's'}` : typeName(a)
   },
   reveal: (a) => ({ tab: 'artifacts', item: { id: a.artifactId, file: a.file || undefined } }),
   // A ref to the whole artifact (not one of a folder artifact's files) stands for that artifact: the paperclip ticks it.
@@ -24,7 +28,7 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
   pill: {
     Icon: function ArtifactRefIcon({ attachable: a, className }) {
       if (a.file) return <PartIcon file={a.file} dir={a.fileType === 'dir'} className={className} />
-      return a.type === 'folder' ? <FolderIcon className={className} /> : <FileTextIcon className={className} />
+      return <PartIcon file={a.path} dir={a.type === 'folder'} className={className} />
     },
     count: (a, pending) => a.comments.length || pending,
     // A file or sub-folder of a folder artifact reads like a part of an uploaded folder: its path, then its folder.
@@ -36,8 +40,8 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
         ? `${comments} comment${comments === 1 ? '' : 's'}${unsent ? ' going out with this message' : ''}`
         : a.type === 'folder'
           ? 'The folder’s files and their contents'
-          : 'The whole document'
-      return <CaptureAttachmentDetails {...props} heading={a.type === 'folder' ? 'Folder' : 'Document'} summary={summary} />
+          : `The whole ${a.type}`
+      return <CaptureAttachmentDetails {...props} heading={typeName(a)} summary={summary} />
     },
     // The comments that went out with it, as its card with the sent message.
     AfterMessage: function ArtifactRefAfterMessage({ attachable, onOpen }) {

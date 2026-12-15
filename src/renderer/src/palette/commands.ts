@@ -20,6 +20,7 @@ import {
   PlusIcon,
   PrinterIcon,
   ReplaceIcon,
+  SaveIcon,
   SearchIcon,
   SettingsIcon,
   SquareArrowOutUpRightIcon,
@@ -49,6 +50,8 @@ export interface PaletteState {
   browserShown: boolean
   /** Something on screen can be searched (`findHost`). */
   find: boolean
+  /** A file saved by hand is on screen (`canSaveFile`). */
+  save: boolean
   /** The session has findings, or a chat that records them. */
   report: boolean
   /** The list on screen has two layouts. */
@@ -101,6 +104,7 @@ export const SHORTCUT_COMMANDS: Record<keyof typeof SHORTCUTS, CommandInfo | nul
   findReplace: { icon: ReplaceIcon, area: 'document', keywords: ['search', 'text'], when: (s) => s.find && !s.browserShown },
   findNext: { icon: ArrowDownIcon, area: 'document', when: (s) => s.find },
   findPrevious: { icon: ArrowUpIcon, area: 'document', when: (s) => s.find },
+  saveFile: { icon: SaveIcon, area: 'document', keywords: ['write', 'disk'], when: (s) => s.save },
   toggleListLayout: { icon: PanelLeftIcon, area: 'workspace', keywords: ['artifacts', 'uploads', 'horizontal', 'vertical', 'tree', 'strip', 'layout'], when: (s) => s.session && s.layout },
   newBrowserTab: { icon: PlusIcon, area: 'browser', when: browser },
   closeBrowserTab: { icon: XIcon, area: 'browser', when: page },

@@ -93,8 +93,8 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
-- `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
-  `FilePreview`) and the path containment every kept file goes through (`keptFile`).
+- `files` – the page of an open file (Artifacts, Uploads, Downloads), file helpers, and the path containment every
+  kept file goes through (`keptFile`).
 
 Packages: `packages/design` (`@renshi/design`: primitives and theme, `packages/design/CLAUDE.md`), `packages/app-sdk`
 (`@renshi/app-sdk`: what apps build against, `src/features/apps/CLAUDE.md`).

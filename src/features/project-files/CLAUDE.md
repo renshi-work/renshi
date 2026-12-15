@@ -25,8 +25,10 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 
 ## Editing (main side; the tab does not use it yet)
 
+The page to show and edit a file on is features/files' `FilePage`; `readText` and `write` fit its `FilesAdapter` as they are.
+
 - `readText` gives the text with "\n" endings and no BOM, and a `version` (sha256 of the bytes; of size and time over
-  1 MB), or says why not: binary, too large, missing, or text that is `readOnly` (`encoding`: not UTF-8, `protected`:
+  1 MB), or says why not: binary, too large (then with its first part), missing, or text that is `readOnly` (`encoding`: not UTF-8, `protected`:
   `.git` or Renshi's files folder at any depth, by name or link; `permission`).
 - `write` saves only over `base`; else nothing is written and `disk` comes back. The BOM and endings are put back
   (`withEndingsOf`, line by line in a file that mixes them). Temp file beside the real file (links kept), mode, fsync, a
@@ -38,7 +40,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
   other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
   saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
-- `mergeEdits` ("Keep both"): null when edits overlap or touch (no unchanged line between them).
+- `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch (no unchanged line between them).
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
   `SessionProjectFiles.servedFile`: the real path stays in the folder (unlike `insideFolder`), never `.git` or `.renshi`.
 

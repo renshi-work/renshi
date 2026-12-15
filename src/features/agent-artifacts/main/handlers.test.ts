@@ -38,6 +38,15 @@ describe('agentArtifactsHandlers', () => {
     expect(mine.attach).toHaveBeenCalledWith(CHAT, 'a1', 'suite/a.spec.ts')
   })
 
+  it('opens a document or data with the default app, never a program', async () => {
+    const { handlers, deps, mine } = setup()
+    await handlers.open('s1', 'a1', '')
+    expect(deps.openPath).toHaveBeenCalledWith('/p/.renshi/artifacts/plan.md')
+    vi.mocked(mine.revealPath).mockReturnValueOnce('/p/.renshi/artifacts/suite/run.sh')
+    await expect(handlers.open('s1', 'a1', 'run.sh')).rejects.toThrow('Show it in Finder')
+    expect(deps.openPath).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the artifact, or its file, in the file manager', async () => {
     const { handlers, deps, mine } = setup()
     await handlers.reveal('s1', 'a1', 'x.md')
