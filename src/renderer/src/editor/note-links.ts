@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/react'
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { linkAppIcon, linkIcon, originOf, releaseLinkIcon, type LinkAuthor } from '../../../features/links/renderer'
+import { appLogoMarkup, linkAppIcon, linkIcon, originOf, releaseLinkIcon, type LinkAuthor } from '../../../features/links/renderer'
 import type { AppLinks, AppLinkTarget } from '@/lib/app-links'
 import { isWebUrl } from '../../../shared/core/links'
 
@@ -86,8 +86,8 @@ export function linkDecorations(doc: PmNode, author: LinkAuthor, apps: AppLinks 
         side: -1,
         // Inside the link's own element: it is clicked and hovered as part of it.
         marks: [link.mark],
-        // Keyed by the app, else the site: the same icon element stays while the rest of the link is typed.
-        key: `note-link-icon:${app ? app.id : originOf(link.href)}`,
+        // Keyed by the app's logo (an update may change it), else the site: the same icon element stays while the rest of the link is typed.
+        key: `note-link-icon:${app ? appLogoMarkup(app) : originOf(link.href)}`,
         ignoreSelection: true,
         destroy: (node) => node.firstChild && releaseLinkIcon(node.firstChild)
       })

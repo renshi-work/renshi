@@ -63,13 +63,13 @@ describe('linkFrom', () => {
 
 describe('links an installed app opens', () => {
   const ISSUE = 'https://linear.app/acme/issue/ENG-12'
-  const linear: AppLinks = { targets: (href) => (href === ISSUE ? [{ id: 'l1', app: 'Linear', icon: 'L', open: () => undefined }] : []) }
+  const linear: AppLinks = { targets: (href) => (href === ISSUE ? [{ id: 'l1', app: 'Linear', icon: 'logo', open: () => undefined }] : []) }
   const text = `[ENG-12](${ISSUE}) and [inbox](https://linear.app/acme/inbox)`
   const icons = (set: ReturnType<typeof linkDecorations> | null | undefined) =>
     (set?.find() ?? []).filter((d) => d.from === d.to).map((d) => (d.spec as { key: string }).key.replace('note-link-icon:', ''))
 
   it("have the app's icon, the others their site's", () => {
-    expect(icons(linkDecorations(parse(text), 'agent', linear))).toEqual(['l1', 'https://linear.app'])
+    expect(icons(linkDecorations(parse(text), 'agent', linear))).toEqual(['logo', 'https://linear.app'])
     expect(icons(linkDecorations(parse(text), 'agent', null))).toEqual(['https://linear.app', 'https://linear.app'])
   })
 
@@ -83,12 +83,15 @@ describe('links an installed app opens', () => {
     const shown = () => icons(plugin.props.decorations!.call(plugin, view.state) as ReturnType<typeof linkDecorations>)
     expect(shown()).toEqual(['https://linear.app', 'https://linear.app'])
     setLinkApps(view as never, linear)
-    expect(shown()).toEqual(['l1', 'https://linear.app'])
+    expect(shown()).toEqual(['logo', 'https://linear.app'])
     // Kept while the user types, and nothing to do for the same apps.
     view.state = view.state.apply(view.state.tr.insertText('x', 1))
-    expect(shown()).toEqual(['l1', 'https://linear.app'])
+    expect(shown()).toEqual(['logo', 'https://linear.app'])
     setLinkApps(view as never, linear)
     expect(view.dispatched).toBe(1)
+    // An update of the same app with a new logo.
+    setLinkApps(view as never, { targets: (href) => linear.targets(href).map((app) => ({ ...app, icon: 'new logo' })) })
+    expect(shown()).toEqual(['new logo', 'https://linear.app'])
     setLinkApps(view as never, null)
     expect(shown()).toEqual(['https://linear.app', 'https://linear.app'])
   })

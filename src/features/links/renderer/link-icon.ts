@@ -47,13 +47,22 @@ export function linkIcon(url: string, author: LinkAuthor, className: string): HT
   return element
 }
 
+const logos = new WeakMap<AppLinkTarget, string>()
+
+/** The markup of an app's logo, drawn once per target: an editor asks for it at each key typed. */
+export function appLogoMarkup(app: AppLinkTarget): string {
+  let markup = logos.get(app)
+  if (markup === undefined) logos.set(app, (markup = renderToStaticMarkup(app.icon)))
+  return markup
+}
+
 /** The same with the logo of the app that opens the link: its site is never asked. */
 export function linkAppIcon(app: AppLinkTarget, className: string): HTMLElement {
   const element = document.createElement('span')
   element.className = className
   element.contentEditable = 'false'
   element.setAttribute('aria-hidden', 'true')
-  element.innerHTML = renderToStaticMarkup(app.icon)
+  element.innerHTML = appLogoMarkup(app)
   return element
 }
 
