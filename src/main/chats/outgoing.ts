@@ -78,8 +78,27 @@ export function outgoingMessage({ parts, attachables, tools, notes }: OutgoingIn
  */
 export function variablesSetNote(before: Record<string, string> | undefined, now: Record<string, string>): string {
   if (!before) return ''
-  const set = Object.keys(now).filter((key) => now[key] && now[key] !== before[key])
+  const set = changedVariables(before, now)
   return set.length ? `Set since your last message: ${set.join(', ')}` : ''
+}
+
+const changedVariables = (before: Record<string, string>, now: Record<string, string>) => Object.keys(now).filter((key) => now[key] && now[key] !== before[key])
+
+/**
+ * What the agent reads when the user entered the variables it asked for (`names`) and it carries on without a message:
+ * in place of `variablesSetNote`, with whatever else was set meanwhile. The names are given, not found: after a launch
+ * there is no `before`. One the session has no value for was saved for another environment, and says so.
+ */
+export function resumeNote(names: string[], before: Record<string, string> | undefined, now: Record<string, string>): string {
+  const set = [...new Set([...names.filter((name) => now[name]), ...(before ? changedVariables(before, now) : [])])]
+  const elsewhere = names.filter((name) => !now[name])
+  return [
+    set.length ? `Set since your last message: ${set.join(', ')}.` : '',
+    elsewhere.length ? `Saved for another environment, not set in this session: ${elsewhere.join(', ')}.` : '',
+    'The user entered the values you asked for: continue.'
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /**

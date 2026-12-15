@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { branchNote, folderNote, outgoingMessage, variablesSetNote, type OutgoingInput } from './outgoing'
+import { branchNote, folderNote, outgoingMessage, resumeNote, variablesSetNote, type OutgoingInput } from './outgoing'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { Attachable } from '../../shared/attachables'
 import type { MessagePart } from '../../shared/core/transcript'
@@ -133,6 +133,20 @@ describe('variablesSetNote', () => {
     expect(variablesSetNote({ A: '1', B: '', C: '3' }, { A: '1', B: 'secret', C: '4', D: 'new', E: '' })).toBe('Set since your last message: B, C, D')
   })
   it('says nothing when nothing was set', () => expect(variablesSetNote({ A: '1' }, { A: '1', B: '' })).toBe(''))
+})
+
+describe('resumeNote', () => {
+  const end = 'The user entered the values you asked for: continue.'
+  it('names what the user entered, never a value, also when there is no baseline (after a launch)', () => {
+    expect(resumeNote(['A', 'B'], undefined, { A: 'one', B: 'two', C: 'three' })).toBe(`Set since your last message: A, B. ${end}`)
+  })
+  it('adds what else was set meanwhile, once each', () => {
+    expect(resumeNote(['A'], { A: '', C: '' }, { A: 'one', C: 'three' })).toBe(`Set since your last message: A, C. ${end}`)
+  })
+  it('says which ones this session does not get', () => {
+    expect(resumeNote(['A', 'B'], {}, { A: 'one' })).toBe(`Set since your last message: A. Saved for another environment, not set in this session: B. ${end}`)
+    expect(resumeNote(['B'], {}, {})).toBe(`Saved for another environment, not set in this session: B. ${end}`)
+  })
 })
 
 describe('folderNote', () => {

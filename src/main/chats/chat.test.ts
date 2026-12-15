@@ -777,3 +777,94 @@ describe('branches', () => {
     expect(t.runner().sent.at(-1)?.text).toBe('And then')
   })
 })
+
+describe('carrying on with the variables the user entered', () => {
+  const SECRET = 'Fake-pass-1234'
+  const password = (value: string) => ({ key: 'TEST_PASSWORD', value, secret: true })
+  const ended = async (options: FakeChatHostOptions = {}) => {
+    const t = open(options)
+    settings.env = [password('')]
+    await t.chat.send([{ text: 'Sign in' }])
+    t.runner().finish()
+    await flush()
+    return t
+  }
+
+  it.each(['claude', 'codex'] as const)('%s: a new process with the values, the names in its prompt, a notice and no message', async (provider) => {
+    const t = await ended({ chat: { provider } })
+    const users = t.items('user').length
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables(['TEST_PASSWORD', 'TEST_PASSWORD', 'not a name'])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runners[0].disposed).toBe(true)
+    expect(t.runner().sent[0].text).toBe('Set since your last message: TEST_PASSWORD. The user entered the values you asked for: continue.')
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'info', resumed: true, text: 'Set: TEST_PASSWORD' })
+    expect(t.items('user')).toHaveLength(users)
+    expect(t.meta.status).toBe('running')
+    expect(JSON.stringify([t.chat.items, t.calls.filter(([n]) => n.startsWith('emit.'))])).not.toContain(SECRET)
+
+    // The next message does not say it again.
+    t.runner().finish()
+    await flush()
+    await t.chat.send([{ text: 'And now?' }])
+    expect(t.runner().sent.at(-1)?.text).toBe('And now?')
+  })
+
+  it('names them after a launch too, when nothing is known of the values before', async () => {
+    const t = open({ chat: { providerSessionId: 'conversation', name: 'Sign-in' } })
+    t.data.items.push({ id: 'u1', kind: 'user', text: 'Sign in', ts: 1 }, { id: 'a1', kind: 'assistant', text: 'I need a value', ts: 2 }, { id: 'e1', kind: 'turn-end', ts: 3 })
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    expect(t.runner().sent[0].text).toContain('Set since your last message: TEST_PASSWORD.')
+    expect(t.callsOf('session.adoptTitle')).toEqual([])
+    expect(t.meta.name).toBe('Sign-in')
+  })
+
+  it('does nothing while the agent works', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    const items = t.chat.items.length
+    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    expect(t.sent()).toEqual([['First']])
+    expect(t.chat.queue).toEqual([])
+    expect(t.chat.items).toHaveLength(items)
+  })
+
+  it('carries on after a stopped turn, leaving a paused queue and the draft’s attachments alone', async () => {
+    const t = open({ attachables: [unsentUpload('draft')] })
+    t.chat.attached.push('draft')
+    t.data.items.push({ id: 'u1', kind: 'user', text: 'First', ts: 1 }, { id: 'e1', kind: 'turn-end', stopped: true, ts: 2 })
+    t.data.queue = [{ id: 'q1', parts: [{ text: 'Later' }], createdAt: 2 }]
+    t.data.queuePaused = true
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    expect(t.meta.status).toBe('running')
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Later' }]])
+    expect(t.data.queuePaused).toBe(true)
+    expect(t.chat.attached).toEqual(['draft'])
+    expect(t.ledger.find('draft')).toBeDefined()
+  })
+
+  it('an agent that fails to start leaves the notice, the error and the chat ready for a message', async () => {
+    const t = await ended()
+    settings.env = [password(SECRET)]
+    t.host.agent.createRunner = () => {
+      throw new Error('Claude Code is not installed')
+    }
+    await t.chat.continueWithVariables(['TEST_PASSWORD'])
+    expect(t.items('notice').map((n) => n.text)).toEqual(['Set: TEST_PASSWORD', 'Claude Code is not installed'])
+    expect(t.meta.status).toBe('error')
+  })
+
+  it('says which values this session does not get', async () => {
+    const t = await ended()
+    await t.chat.continueWithVariables(['PROD_TOKEN'])
+    expect(t.runner().sent.at(-1)?.text).toContain('Saved for another environment, not set in this session: PROD_TOKEN.')
+  })
+
+  it('refuses names that are none', async () => {
+    const t = await ended()
+    await expect(t.chat.continueWithVariables(['a b', '$X'])).rejects.toThrow('No variable to continue with.')
+    expect(t.items('notice')).toEqual([])
+  })
+})

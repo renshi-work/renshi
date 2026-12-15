@@ -27,7 +27,8 @@ function fakeChat(id: ChatId): FakeChat {
     editQueued: vi.fn(),
     stopBackgroundTask: vi.fn(async () => {}),
     stopSubagent: vi.fn(async () => {}),
-    retry: vi.fn(async () => {})
+    retry: vi.fn(async () => {}),
+    continueWithVariables: vi.fn(async () => {})
   }
 }
 
@@ -83,6 +84,15 @@ describe('chatsHandlers', () => {
     owner.placeChanging = true
     expect(() => handlers.send(A, 'Hi')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
+    expect(() => handlers.continueWithVariables(A, ['TEST_EMAIL'])).toThrow('still changing its environment')
+    expect(chat(A).continueWithVariables).not.toHaveBeenCalled()
+  })
+
+  it('carries on with the names of the variables entered, which is no message sent', async () => {
+    const { handlers, deps, chat } = handlersWith()
+    await handlers.continueWithVariables(A, ['TEST_EMAIL'])
+    expect(chat(A).continueWithVariables).toHaveBeenCalledWith(['TEST_EMAIL'])
+    expect(deps.track).not.toHaveBeenCalled()
   })
 
   it('counts a profile change only when the chat switched profiles', async () => {
