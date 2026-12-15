@@ -25,6 +25,10 @@ What the agent receives for one user message: **Catch-up notes**, the user's wor
 **Catch-up note**:
 A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
 
+**Target branch**:
+The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from, unless the user picks another. A pull request keeps its own base.
+_Avoid_: base branch (what the **Session**'s branch was made from)
+
 **Settled**:
 A **Session** taken out of the sidebar's list into its Settled group, by hand, when a pull request it saw open is merged or closed, or once it has been quiet for 14 days; nothing of it is removed, and a message brings it back.
 _Avoid_: archived, done (Done is a **Chat** whose **Turn** ended while the user looked elsewhere)

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitStatus, PullRequest, PullRequestInfo } from '../shared'
-import { branchState, commitPaths, keepSame, fixChecksPrompt, gitRefreshFor as refreshFor, parseDiff, poll, sessionBranch, singleFlight, splitPath, touchedFiles } from './lib'
+import { branchState, commitAge, commitPaths, keepSame, fixChecksPrompt, gitRefreshFor as refreshFor, parseDiff, poll, sessionBranch, singleFlight, splitPath } from './lib'
 
 const clean: GitStatus = { branch: 'renshi/pay', upstream: 'origin/renshi/pay', ahead: 0, behind: 0, unpushed: 0, files: [] }
 const pr = (patch: Partial<PullRequest> = {}): PullRequestInfo => ({
@@ -74,16 +74,13 @@ describe('diffs and files', () => {
     expect(splitPath('src/pay/a.ts')).toEqual({ dir: 'src/pay/', name: 'a.ts' })
     expect(splitPath('a.ts')).toEqual({ dir: '', name: 'a.ts' })
   })
+})
 
-  it('collects the files the agents wrote, relative to the session\'s folder (Codex file changes too)', () => {
-    const items = [
-      { kind: 'tool', input: { file_path: '/w/copy/src/a.ts' } },
-      { kind: 'tool', input: { notebook_path: '/elsewhere/n.ipynb' } },
-      { kind: 'tool', input: { changes: [{ path: '/w/copy/b.ts' }, { path: 3 }] } },
-      { kind: 'tool', input: { command: 'ls' } },
-      { kind: 'user', text: 'hi' }
-    ]
-    expect([...touchedFiles(items, '/w/copy')]).toEqual(['src/a.ts', '/elsewhere/n.ipynb', 'b.ts'])
+describe('when a commit was made', () => {
+  it('says how long ago within a day, then the day', () => {
+    const now = new Date(2026, 5, 15, 18, 0).getTime()
+    const ago = (minutes: number) => commitAge(now - minutes * 60_000, now)
+    expect([ago(0), ago(5), ago(60), ago(150), ago(23 * 60), ago(25 * 60)]).toEqual(['just now', '5 min ago', '1 h ago', '2 h ago', '23 h ago', 'Yesterday'])
   })
 })
 

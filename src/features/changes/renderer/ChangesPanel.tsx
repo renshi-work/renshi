@@ -1,24 +1,33 @@
 import { useEffect, useState } from 'react'
-import { BotIcon, ExternalLinkIcon, FolderGit2Icon, GitCompareIcon } from 'lucide-react'
-import type { GitFile, GitStatus } from '../shared'
+import { ExternalLinkIcon, FolderGit2Icon, GitCompareIcon, ListIcon, ListTreeIcon } from 'lucide-react'
+import type { DiffRange, GitFile, GitStatus } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Checkbox } from '@renshi/design/components/checkbox'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
-import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { Spinner } from '@renshi/design/components/spinner'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { changeRows } from './change-rows'
+import { pickView, setChangesLayout, shownView, useChangesLayout, usePickedView, viewCommit } from './changes-view'
+import { ChangesList } from './ChangesList'
+import { ChangesMenu } from './ChangesMenu'
 import { changesClient, projectFilesClient } from './client'
 import { CommitBox } from './CommitBox'
 import { DiffView } from './DiffView'
-import { STATUS_LETTER, STATUS_TONE, commitPaths, splitPath } from './lib'
+import { commitPaths } from './lib'
+import { useBranchChanges, useCommitFiles } from './use-branch-changes'
 import { report } from '@/lib/report'
 
-/** Uncommitted files of the session's folder, the selected file's diff, and the commit box. */
+const NO_CLOSED: ReadonlySet<string> = new Set()
+
+/**
+ * The session's changes: the list (the uncommitted files, everything since the branch left its target, or one commit's),
+ * the selected file's diff, and under the uncommitted files the commit box.
+ */
 export function ChangesPanel({
   sessionId,
   status,
-  touched,
+  targetBranch,
   selected,
   onSelect,
   commitFocus,
@@ -28,8 +37,8 @@ export function ChangesPanel({
   sessionId: string
   /** Undefined while loading, null outside git. */
   status: GitStatus | null | undefined
-  /** Files the agent edited in this session. */
-  touched: Set<string>
+  /** The branch the user chose to compare with (`SessionMeta.targetBranch`). */
+  targetBranch: string | undefined
   selected: string | null
   onSelect: (path: string | null) => void
   commitFocus: number
@@ -38,9 +47,29 @@ export function ChangesPanel({
   onChanged: () => void
 }) {
   // Files left out of the next commit; new files are included by default.
-  const [excluded, setExcluded] = useState<Set<string>>(() => new Set())
-  const files = status?.files ?? []
-  const current = files.find((f) => f.path === selected) ?? files[0] ?? null
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
+  const layout = useChangesLayout()
+  const uncommitted = status?.files ?? []
+  const changes = useBranchChanges(sessionId, status, targetBranch)
+  const picked = usePickedView(sessionId)
+  const view = shownView(picked, uncommitted.length, changes)
+  const commit = viewCommit(view)
+  const commitFiles = useCommitFiles(sessionId, commit)
+  const list: { files?: GitFile[]; error?: string } = commit ? commitFiles : view === 'all' ? (changes ?? {}) : { files: uncommitted }
+  const files = list.files ?? []
+  const current = files.find((f) => f.path === selected) ?? firstFile(files, layout === 'folders')
+
+  // A picked view with nothing left to show is forgotten: it does not come back on its own later.
+  const spent = picked !== undefined && picked !== view
+  useEffect(() => {
+    if (spent) pickView(sessionId, undefined)
+  }, [spent, sessionId])
+
+  // The file shown first counts as selected, so it stays when the list changes (committed, another view).
+  const first = selected === null ? current?.path : undefined
+  useEffect(() => {
+    if (first !== undefined) onSelect(first)
+  }, [first, onSelect])
 
   if (status === undefined) {
     return (
@@ -64,132 +93,129 @@ export function ChangesPanel({
     )
   }
 
-  if (!files.length) {
+  if (!uncommitted.length && changes && !changes.error && !changes.files.length && !changes.commits.length) {
     return (
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <GitCompareIcon />
           </EmptyMedia>
-          <EmptyTitle>No uncommitted changes</EmptyTitle>
+          <EmptyTitle>No changes yet</EmptyTitle>
           <EmptyDescription>Files the agent edits show up here with their diff.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
   }
 
-  const included = files.filter((f) => !excluded.has(f.path))
-  const toggle = (path: string, on: boolean) =>
+  const included = uncommitted.filter((f) => !excluded.has(f.path))
+  const include = (paths: string[], on: boolean) =>
     setExcluded((prev) => {
       const next = new Set(prev)
-      if (on) next.delete(path)
-      else next.add(path)
+      for (const path of paths) {
+        if (on) next.delete(path)
+        else next.add(path)
+      }
       return next
     })
-  const additions = files.reduce((n, f) => n + (f.additions ?? 0), 0)
-  const deletions = files.reduce((n, f) => n + (f.deletions ?? 0), 0)
+  const committing = view === 'uncommitted'
+  const title = committing ? 'Uncommitted' : commit ? changes?.commits.find((c) => c.sha === commit)?.subject : 'All changes'
+  const range: DiffRange | undefined = commit ? { commit } : view === 'all' && changes?.from ? { from: changes.from } : undefined
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col border-r">
-        <div className="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
-          <Checkbox
-            aria-label="Include every file"
-            checked={included.length === files.length ? true : included.length ? 'indeterminate' : false}
-            onCheckedChange={(on) => setExcluded(on === true ? new Set() : new Set(files.map((f) => f.path)))}
-          />
-          <span className="flex-1">
-            {files.length} changed file{files.length === 1 ? '' : 's'}
+        <div className="flex items-center gap-2 border-b py-1.5 pr-2 pl-3 text-xs">
+          {committing && (
+            <Checkbox
+              aria-label="Include every file"
+              checked={included.length === files.length ? true : included.length ? 'indeterminate' : false}
+              onCheckedChange={(on) => setExcluded(on === true ? new Set() : new Set(files.map((f) => f.path)))}
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate font-medium" title={commit ? title : undefined}>
+            {title}
           </span>
-          <span className="text-success tabular-nums">+{additions}</span>
-          <span className="text-destructive tabular-nums">−{deletions}</span>
-        </div>
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col py-1">
-            {files.map((file) => (
-              <FileRow
-                key={file.path}
-                file={file}
-                active={file.path === current?.path}
-                included={!excluded.has(file.path)}
-                agent={touched.has(file.path)}
-                onSelect={() => onSelect(file.path)}
-                onInclude={(on) => toggle(file.path, on)}
-              />
-            ))}
+          <div className="flex shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title={layout === 'flat' ? 'Show folders' : 'Show flat list'}
+              onClick={() => setChangesLayout(layout === 'flat' ? 'folders' : 'flat')}
+            >
+              {layout === 'flat' ? <ListTreeIcon /> : <ListIcon />}
+            </Button>
+            <ChangesMenu sessionId={sessionId} view={view} uncommitted={uncommitted.length} changes={changes} onPick={(next) => pickView(sessionId, next)} />
           </div>
-        </ScrollArea>
-        <CommitBox
-          sessionId={sessionId}
-          paths={included.flatMap(commitPaths)}
-          focusKey={commitFocus}
-          branch={projectFolder ? (status?.branch ?? undefined) : undefined}
-          onDone={onChanged}
-        />
+        </div>
+        {list.error ? (
+          <p className="flex-1 p-3 text-xs text-destructive">{list.error}</p>
+        ) : !list.files ? (
+          <div className="m-auto">
+            <Spinner />
+          </div>
+        ) : !files.length ? (
+          <p className="flex-1 p-3 text-xs text-muted-foreground">No files</p>
+        ) : (
+          <ChangesList files={files} layout={layout} selected={current?.path} onSelect={onSelect} inclusion={committing ? { excluded, onInclude: include } : undefined} />
+        )}
+        {/* Kept while another view shows: the message being written stays. */}
+        <div className={cn(!committing && 'hidden')}>
+          <CommitBox
+            sessionId={sessionId}
+            paths={included.flatMap(commitPaths)}
+            focusKey={commitFocus}
+            branch={projectFolder ? (status.branch ?? undefined) : undefined}
+            onDone={onChanged}
+          />
+        </div>
       </div>
-      {current && <FileDiff key={current.path} sessionId={sessionId} file={current} onOpen={(path) => report(projectFilesClient.open(sessionId, path), 'Could not open the file')} />}
-    </div>
-  )
-}
-
-function FileRow({
-  file,
-  active,
-  included,
-  agent,
-  onSelect,
-  onInclude
-}: {
-  file: GitFile
-  active: boolean
-  included: boolean
-  agent: boolean
-  onSelect: () => void
-  onInclude: (on: boolean) => void
-}) {
-  const { dir, name } = splitPath(file.path)
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => e.key === 'Enter' && onSelect()}
-      className={cn('flex items-center gap-2 px-3 py-1 text-xs hover:bg-muted/50', active && 'bg-muted')}
-      title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-    >
-      <Checkbox checked={included} onCheckedChange={(on) => onInclude(on === true)} onClick={(e) => e.stopPropagation()} aria-label={`Include ${file.path}`} />
-      <span className={cn('w-3 shrink-0 text-center font-mono font-semibold', STATUS_TONE[file.status])}>{STATUS_LETTER[file.status]}</span>
-      <span className="min-w-0 flex-1 truncate">
-        <span className={cn(file.status === 'deleted' && 'line-through')}>{name}</span>
-        {dir && <span className="ml-1.5 text-muted-foreground">{dir}</span>}
-      </span>
-      {agent && <BotIcon className="size-3 shrink-0 text-muted-foreground" aria-label="Edited by the agent" />}
-      {(file.additions !== undefined || file.deletions !== undefined) && (
-        <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
-          {file.additions ? <span className="text-success">+{file.additions}</span> : null}
-          {file.deletions ? <span className="ml-1 text-destructive">−{file.deletions}</span> : null}
-        </span>
+      {current && (
+        <FileDiff
+          key={`${view}:${current.path}`}
+          sessionId={sessionId}
+          file={current}
+          range={range}
+          onOpen={(path) => report(projectFilesClient.open(sessionId, path), 'Could not open the file')}
+        />
       )}
     </div>
   )
 }
 
-function FileDiff({ sessionId, file, onOpen }: { sessionId: string; file: GitFile; onOpen: (path: string) => void }) {
+/** The file at the top of the list as it is laid out. */
+function firstFile(files: GitFile[], folders: boolean): GitFile | undefined {
+  if (!folders) return files[0]
+  const row = changeRows(files, NO_CLOSED).find((r) => r.kind === 'file')
+  return row?.kind === 'file' ? row.file : undefined
+}
+
+function FileDiff({
+  sessionId,
+  file,
+  range,
+  onOpen
+}: {
+  sessionId: string
+  file: GitFile
+  /** What the diff starts from; unset: the last commit. */
+  range: DiffRange | undefined
+  onOpen: (path: string) => void
+}) {
   const [diff, setDiff] = useState<string | null>(null)
   const [error, setError] = useState('')
-  // Reload when the file changes on disk (its line counts move).
-  const version = `${file.status}:${file.additions}:${file.deletions}`
+  // Reload when the file changes on disk (its line counts move) or is compared with another commit.
+  const version = `${file.status}:${file.additions}:${file.deletions}:${JSON.stringify(range)}`
 
   useEffect(() => {
     let cancelled = false
-    changesClient.diff(sessionId, file).then(
+    changesClient.diff(sessionId, file, range).then(
       (text) => !cancelled && (setDiff(text), setError('')),
       (err) => !cancelled && setError(errorMessage(err))
     )
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the file's content
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the file's content and the range
   }, [sessionId, file.path, version])
 
   return (

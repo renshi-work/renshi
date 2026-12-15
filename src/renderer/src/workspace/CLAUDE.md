@@ -27,7 +27,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   stays mounted while hidden. Only the shown pill's content is mounted.
 - Every explicit way to open something dispatches `open` (its pill, shown, the workspace with it, `userHid` cleared):
   the + menu, the launcher, a tab's shortcut, `show-tab`, `reveal` (attachment chips, check_app), "Show diff",
-  Commit…, the count of changes, a browser shortcut or link. Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
+  Commit…, the counts of changes and commits to push, a browser shortcut or link. Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
   pill (a browser's closes the browser, the Terminal's every shell: both asked first while something acts or runs there); the last one closed hides it and
   brings the launcher back. The Terminal opens like a tab; ⌘J on it dispatches `back` (the pill before it, else hide,
   not as the user); `terminal` gives it its pill when shells are found, and closes it with the last shell.
