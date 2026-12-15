@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
+import { composerButtons } from '@/chat/composer/composer-buttons'
 import { focusesComposer } from '@/chat/composer/composer-focus'
 import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
@@ -652,6 +653,7 @@ function ChatView({
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
   const canSend = !placePending && hasContent
+  const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
@@ -867,12 +869,12 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. One row at any width: the
-                  model's name gives way, from `@lg` after the profile's (its group shrinks so much faster that
-                  the other's share is under a fraction of a pixel, which would already draw an ellipsis). */}
+                  together at the right, in the same place before and after the first message. One row at any width: the left
+                  takes what the right leaves (flex-1), so its profile label gives way first, the model's name only once the
+                  left is down to its icons, and Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                {/* Never under attach and the profile picker's icon and chevron; a started chat's label may go entirely. */}
-                <div className={cn('flex shrink-0 items-center gap-0.5 @lg:shrink-999999', chat.profileSnapshot ? '@lg:min-w-6' : '@lg:min-w-16')}>
+                {/* Never under attach and the profile picker's icon (and chevron); a started chat's label may go entirely. */}
+                <div className={cn('flex flex-1 items-center gap-0.5', chat.profileSnapshot ? 'min-w-6' : 'min-w-12.5 @lg:min-w-16')}>
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -923,8 +925,8 @@ function ChatView({
                   />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}
-                    {running && !hasContent ? (
+                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
@@ -936,7 +938,8 @@ function ChatView({
                           <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
                         </TooltipContent>
                       </Tooltip>
-                    ) : (
+                    )}
+                    {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} onClick={() => void send()}>
