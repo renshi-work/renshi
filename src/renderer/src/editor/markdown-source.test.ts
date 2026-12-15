@@ -19,10 +19,11 @@ function createManager() {
   return manager
 }
 const plain = createManager()
-/** In the app the DOM reads HTML: a comment is an empty line there, its text here. */
+/** In the app the DOM reads HTML: a comment is an empty line there, its text here, `<br>` a line break in both. */
 const app = createManager()
 Object.assign(app, {
   parseHTMLToken: ({ raw = '', block }: { raw?: string; block?: boolean }): JSONContent[] | null => {
+    if (/^<br\s*\/?>$/.test(raw.trim())) return [{ type: 'hardBreak' }]
     const text = raw.replace(/<!--[^]*?-->|<[^>]*>/g, '').trim()
     if (!block) return text ? [{ type: 'text', text }] : null
     return [{ type: 'paragraph', ...(text && { content: [{ type: 'text', text }] }) }]
@@ -249,6 +250,28 @@ describe('what the editor does not show', () => {
     const saved = edit('a & b <!-- why -->\n', (tr, doc) => tr.insertText('c', find(doc, 'a').from, find(doc, 'b').to), app)
     expect(saved).toContain('<!-- why -->')
     expect(saved).toMatch(/^c/)
+  })
+})
+
+describe('a paragraph the editor would write another way', () => {
+  it('keeps its tags and entities when text is typed on the line after a <br> at its end', () => {
+    const text = 'Press <kbd>S</kbd> &amp; go &nbsp; now.<br>\n\nNext\n'
+    expect(edit(text, (tr) => tr.insertText('Then wait', tr.doc.child(0).nodeSize - 1), app)).toBe('Press <kbd>S</kbd> &amp; go &nbsp; now.<br>\nThen wait\n\nNext\n')
+  })
+
+  it('keeps them too on the empty line the editor shows between a <br> and the next line', () => {
+    const text = 'With <kbd>S</kbd> <!-- why --> &nbsp; here.<br>\nSecond <a name="x"></a> after.\n'
+    const typed = (words: string) => edit(text, (tr) => tr.insertText(words, find(tr.doc, 'here.').to + 1), app)
+    expect(typed('New')).toBe('With <kbd>S</kbd> <!-- why --> &nbsp; here.<br>New\nSecond <a name="x"></a> after.\n')
+    expect(edit('A <kbd>B</kbd> c.<br>\nSecond <a name="x"></a> after.\n', (tr) => tr.insertText('New', find(tr.doc, 'c.').to + 1), app)).toBe('A <kbd>B</kbd> c.<br>New\nSecond <a name="x"></a> after.\n')
+  })
+
+  it('keeps the entities of a paragraph it has to write', () => {
+    // Every word changed: nothing is left to merge with.
+    const all = (text: string, now: string) => edit(text, (tr) => tr.insertText(now, 1, tr.doc.child(0).nodeSize - 1), app)
+    expect(all('a &nbsp; *b*\n', 'c &nbsp; d &copy; e')).toBe('c &nbsp; d &amp;copy; e\n')
+    // Written as text in the file, it stays text.
+    expect(all('a &amp;nbsp; *b*\n', 'c &nbsp; d')).toBe('c &amp;nbsp; d\n')
   })
 })
 
