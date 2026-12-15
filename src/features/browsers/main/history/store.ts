@@ -4,7 +4,7 @@ import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/prom
 import { join } from 'node:path'
 import { isRecord, writeFileAtomic } from '../../../../main/platform'
 import { withoutUrlSecrets } from '../../../../shared/core/url-secrets'
-import type { HistoryDeletion, HistoryPage, HistoryVisit } from '../../shared'
+import { historyFolderName, type HistoryDeletion, type HistoryPage, type HistoryVisit } from '../../shared'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -50,7 +50,7 @@ const root = () => {
   if (!historyRoot) throw new Error('The browser history has no folder yet (setHistoryRoot).')
   return historyRoot
 }
-const folder = (key: string) => join(root(), key.replace(/[^\w.-]/g, '_'))
+const folder = (key: string) => join(root(), historyFolderName(key))
 
 type Line = HistoryVisit | { id: string; title: string }
 

@@ -4,7 +4,7 @@
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
 import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
-import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityAccess, IdentityPageSettings } from '../features/browsers/shared'
+import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
@@ -193,7 +193,7 @@ export type SettingsAction =
   | { type: 'profile.save'; profile: AgentProfile }
   | { type: 'profile.delete'; id: string }
   | { type: 'profile.default'; id: string }
-  /** A new identity named `name` (or the existing one of that name), used by `project` when given. */
+  /** A new identity named `name` (or the existing one of that name), given to `project` and described when given. */
   | { type: 'identity.create'; name: string; project?: string; description?: string }
   | { type: 'identity.rename'; id: string; name: string }
   /** What its pages get: language, time zone, light or dark (null or absent key: unchanged; '' : the computer's). */
@@ -201,11 +201,11 @@ export type SettingsAction =
   /** Removes it from the app and every project (its browsers and stored sign-ins are dropped by main). */
   | { type: 'identity.delete'; id: string }
   | { type: 'identity.used'; id: string }
-  /** `project` starts using an existing identity. */
-  | { type: 'identity.use'; project: string; id: string; description?: string }
+  /** Gives an existing identity to `project` (it goes last). */
+  | { type: 'identity.use'; project: string; id: string }
   | { type: 'identity.remove'; project: string; id: string }
-  | { type: 'identity.describe'; project: string; id: string; description: string }
-  | { type: 'identity.access'; project: string; id: string; access: IdentityAccess }
+  /** What the identity is, read by the agent in every project that has it ('' removes it). */
+  | { type: 'identity.describe'; id: string; description: string }
   /** Adds a bookmark (no `id`, or an unknown one) or updates the fields given; the agent's tool finds one by `name`. */
   | { type: 'bookmark.set'; owner: BookmarkOwner; bookmark: Partial<Bookmark> & { url?: string } }
   | { type: 'bookmark.remove'; owner: BookmarkOwner; id: string }
