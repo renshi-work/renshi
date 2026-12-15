@@ -1,4 +1,4 @@
-import { RangeSet, RangeSetBuilder, RangeValue, StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
+import { RangeSet, RangeSetBuilder, RangeValue, StateEffect, StateField, type ChangeSet, type EditorState, type Extension, type Text } from '@codemirror/state'
 import { invertedEffects } from '@codemirror/commands'
 
 /*
@@ -50,28 +50,71 @@ export function writeText(doc: Text, { usual, odd }: LineEndings): string {
   if (odd.size === 0) return doc.sliceString(0, doc.length, usual)
   let text = ''
   let from = 0
+  const add = (piece: string) => {
+    // Old Mac breaks right before a "\n" would read as one break with it.
+    if (piece.startsWith('\n') && text.endsWith('\r')) {
+      let end = text.length
+      while (text[end - 1] === '\r') end--
+      text = text.slice(0, end) + '\n'.repeat(text.length - end)
+    }
+    text += piece
+  }
   for (const cursor = odd.iter(); cursor.value; cursor.next()) {
-    text += doc.sliceString(from, cursor.from, usual) + cursor.value.eol
+    add(doc.sliceString(from, cursor.from, usual))
+    add(cursor.value.eol)
     from = cursor.to
   }
-  return text + doc.sliceString(from, doc.length, usual)
+  add(doc.sliceString(from, doc.length, usual))
+  return text
 }
 
 /** The endings of a text that replaces the document from outside. */
 export const setLineEndings = StateEffect.define<LineEndings>()
-/** Undo brings a deleted line break back: with the ending it had. */
-const restoreOdd = StateEffect.define<{ at: number; eol: Eol }[]>({
-  map: (breaks, changes) => breaks.map((b) => ({ ...b, at: changes.mapPos(b.at) }))
+interface Odd {
+  at: number
+  eol: Eol
+}
+
+/**
+ * Undo brings a deleted line break back: with the ending it had. `at` is its place once it is back. A change from outside
+ * is mapped over as if that were its place now (CodeMirror's history does so): near enough, and checked by `restorable`.
+ */
+const restoreOdd = StateEffect.define<Odd[]>({
+  map: (breaks, changes) => breaks.flatMap((b) => (b.at <= changes.length ? [{ ...b, at: changes.mapPos(b.at, 1) }] : []))
 })
+
+/** The odd breaks a change takes away: those in what it deletes or replaces, with another line break too. */
+function deletedIn(odd: RangeSet<OddBreak>, changes: ChangeSet): Odd[] {
+  const deleted: Odd[] = []
+  changes.iterChangedRanges((from, to) => {
+    odd.between(from, to, (at, end, value) => void (at >= from && end <= to && deleted.push({ at, eol: value.eol })))
+  })
+  return deleted
+}
+
+/** Those that can be put back in `doc`: on a line break, which a change from outside may have taken, and never twice. */
+function restorable(breaks: readonly Odd[], odd: RangeSet<OddBreak>, doc: Text): Odd[] {
+  const there = new Set<number>()
+  for (const cursor = odd.iter(); cursor.value; cursor.next()) there.add(cursor.from)
+  return breaks.filter(({ at }) => {
+    if (at >= doc.length || there.has(at) || doc.sliceString(at, at + 1) !== '\n') return false
+    there.add(at)
+    return true
+  })
+}
 
 const field = StateField.define<LineEndings>({
   create: () => ({ usual: '\n', odd: RangeSet.empty }),
   update(value, tr) {
     let next = value
-    if (tr.docChanged && value.odd.size > 0) next = { ...value, odd: value.odd.map(tr.changes) }
+    if (tr.docChanged && value.odd.size > 0) {
+      // Left to `map`, a break typed over would stretch over the new text, and hide it from what is saved.
+      const gone = new Set(deletedIn(value.odd, tr.changes).map((b) => b.at))
+      next = { ...value, odd: (gone.size ? value.odd.update({ filter: (at) => !gone.has(at) }) : value.odd).map(tr.changes) }
+    }
     for (const effect of tr.effects) {
       if (effect.is(setLineEndings)) next = effect.value
-      if (effect.is(restoreOdd)) next = { ...next, odd: next.odd.update({ add: effect.value.map((b) => new OddBreak(b.eol).range(b.at, b.at + 1)), sort: true }) }
+      if (effect.is(restoreOdd)) next = { ...next, odd: next.odd.update({ add: restorable(effect.value, next.odd, tr.newDoc).map((b) => new OddBreak(b.eol).range(b.at, b.at + 1)), sort: true }) }
     }
     return next
   }
@@ -80,10 +123,7 @@ const field = StateField.define<LineEndings>({
 const undoable = invertedEffects.of((tr) => {
   const { odd } = tr.startState.field(field)
   if (!tr.docChanged || odd.size === 0) return []
-  const deleted: { at: number; eol: Eol }[] = []
-  tr.changes.iterChangedRanges((from, to) => {
-    odd.between(from, to, (at, end, value) => void (at >= from && end <= to && deleted.push({ at, eol: value.eol })))
-  })
+  const deleted = deletedIn(odd, tr.changes)
   return deleted.length > 0 ? [restoreOdd.of(deleted)] : []
 })
 
