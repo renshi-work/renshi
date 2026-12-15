@@ -223,8 +223,8 @@ type SessionState = {
 
 /**
  * A session nothing happened in yet (computed, never stored): one chat that has not started, nothing captured,
- * uploaded, downloaded or written, the title untouched, no browser but private ones. ⌘N reopens it rather than making
- * another, and a launch deletes it (main's `Session.blank` also wants empty notes, and the launch a clean worktree).
+ * uploaded, downloaded or written, the title untouched, no browser but private ones. `quickStart` reopens it rather than
+ * making another, and a launch deletes it (main's `Session.blank` also wants empty notes, and the launch a clean worktree).
  */
 export const sessionBlank = (data: SessionState): boolean => sessionMovable(data) && !data.artifacts.length
 

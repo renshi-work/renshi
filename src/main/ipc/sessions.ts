@@ -59,7 +59,7 @@ export function sessionsHandlers(deps: SessionsHandlersDeps): Handlers<SessionsC
       deps.track('session_created', created(opts))
       return m().create(opts)
     },
-    // ⌘N: the project's blank session, else a new one with no message (`blank` tells those apart from the dialog's).
+    // "Edit with the agent": the project's blank session, else a new one with no message (`blank` tells those apart from the dialog's).
     async quickStart(opts) {
       const { meta, created: isNew } = await m().quickStart(opts)
       if (isNew) deps.track('session_created', { ...created(opts), blank: true })

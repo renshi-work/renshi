@@ -6,7 +6,7 @@ import { defineContract } from '../ipc-contract'
 export interface SessionsCalls {
   list(): Promise<SessionMeta[]>
   create(opts: CreateSessionOptions): Promise<SessionMeta>
-  /** ⌘N: the project's blank session if it has one (`sessionBlank`), else a new one with no message. */
+  /** "Edit with the agent": the project's blank session if it has one (`sessionBlank`), else a new one with no message. */
   quickStart(opts: CreateSessionOptions): Promise<SessionMeta>
   /**
    * Another environment or folder for a blank session: in place when the folder and base branch stay, else the

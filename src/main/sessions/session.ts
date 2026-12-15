@@ -325,7 +325,7 @@ export class Session {
   /** A draft's session being made (`SessionDrafts.place`): what is attached meanwhile waits for its folder. */
   placing?: Promise<void>
 
-  /** Nothing happened in it yet (`sessionBlank`), notes included: ⌘N reopens it, a launch deletes it. */
+  /** Nothing happened in it yet (`sessionBlank`), notes included: `quickStart` reopens it, a launch deletes it. */
   blank(): boolean {
     return sessionBlank(this.data) && !this.slices.some((s) => s.blocksBlank?.())
   }
