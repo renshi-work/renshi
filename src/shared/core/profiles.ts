@@ -1,16 +1,6 @@
 /**
- * Profiles: what a chat's agent is for, and which of the app's tools it gets.
+ * Profiles: what a chat's agent is for. Every profile gets all of the app's tools (`hasAppTools`); only "No profile" gets none.
  */
-
-/** Which of the app's own tools a profile gives the agent. The user's own MCP servers and connectors are always there. */
-export interface ProfileTools {
-  /** The embedded browser and Playwright MCP, captures, downloads (list_downloads / wait_for_download), HTTP sign-in. */
-  browser: boolean
-  /** record_check / report_bug: the findings and the exported report. */
-  results: boolean
-  /** create_artifact, set_artifact_title, list_artifact_comments, reply_to_comment. */
-  artifacts: boolean
-}
 
 /** A suggestion shown in an empty chat; a click puts its prompt in the composer. */
 export interface QuickPrompt {
@@ -19,7 +9,8 @@ export interface QuickPrompt {
 }
 
 /**
- * What a chat's agent is for (Settings → Profiles; `profile` in code): its base instructions and which of the app's tools it gets.
+ * What a chat's agent is for (Settings → Profiles; `profile` in code): its base instructions, placeholder and suggestions.
+ * A profile never restricts the app's tools (a `tools` field in an older settings file or chat snapshot is ignored).
  * All of them are the user's (a new install starts with STARTER_PROFILES in shared/profiles.ts); a chat may also run without one.
  */
 export interface AgentProfile {
@@ -30,7 +21,6 @@ export interface AgentProfile {
   description?: string
   /** Markdown at the top of the agent's briefing: its role, job and approach. */
   instructions: string
-  tools: ProfileTools
   /** The empty composer's placeholder. */
   placeholder?: string
   /** Suggestions in an empty chat. */

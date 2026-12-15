@@ -1,6 +1,6 @@
 import type { Settings } from './app-settings'
-import { NO_PROFILE_ID, isNoProfile } from './core/no-profile'
-import type { AgentProfile, ProfileTools } from './core/profiles'
+import { NO_PROFILE_ID, hasAppTools, isNoProfile } from './core/no-profile'
+import type { AgentProfile } from './core/profiles'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 import { agentList } from '../features/agents/shared'
 
@@ -52,7 +52,6 @@ export const STARTER_PROFILES: AgentProfile[] = [
     name: 'QA',
     description: 'Tests the app in the embedded browser and reports checks and bugs.',
     instructions: QA_INSTRUCTIONS,
-    tools: { browser: true, results: true, artifacts: true },
     placeholder: 'Tell the agent what to test',
     quickPrompts: [
       {
@@ -82,9 +81,8 @@ export const STARTER_PROFILES: AgentProfile[] = [
   {
     id: GENERAL_PROFILE_ID,
     name: 'General',
-    description: 'A coding assistant for the project, without the browser or test reporting.',
+    description: 'A coding assistant for the project.',
     instructions: GENERAL_INSTRUCTIONS,
-    tools: { browser: false, results: false, artifacts: true },
     placeholder: 'Ask the agent anything about this project'
   },
   {
@@ -92,7 +90,6 @@ export const STARTER_PROFILES: AgentProfile[] = [
     name: 'Functional Analyst',
     description: 'Writes user stories, acceptance criteria and functional specs from work items and the app as it is.',
     instructions: ANALYST_INSTRUCTIONS,
-    tools: { browser: true, results: false, artifacts: true },
     placeholder: 'Describe the need, or paste a work item to refine',
     quickPrompts: [
       {
@@ -127,10 +124,8 @@ export const STARTER_PROFILES: AgentProfile[] = [
 /** Starter agents that existed before `Settings.starterProfiles` recorded which ones a settings file was offered. */
 export const FIRST_STARTER_IDS = [QA_PROFILE_ID, GENERAL_PROFILE_ID]
 
-export const NO_TOOLS: ProfileTools = { browser: false, results: false, artifacts: false }
-
 /** `ChatMeta.profile` / `Settings.defaultProfile` of a chat without an agent (defined in ./no-profile.ts, a leaf). */
-export { NO_PROFILE_ID, isNoProfile } from './core/no-profile'
+export { NO_PROFILE_ID, hasAppTools, isNoProfile } from './core/no-profile'
 
 /**
  * No agent: Claude Code, Codex, Copilot or DeepSeek as they are, with nothing from Renshi's profiles on top (no role, none of the app's
@@ -141,8 +136,7 @@ export const NO_PROFILE: AgentProfile = {
   id: NO_PROFILE_ID,
   name: 'No profile',
   description: `${agentList()} as is, with only your project's settings: no role or tools from Renshi.`,
-  instructions: '',
-  tools: NO_TOOLS
+  instructions: ''
 }
 
 
@@ -184,13 +178,13 @@ export function lastProjectProfile(sessions: Pick<SessionMeta, 'project' | 'chat
   return profile?.id ?? resolveProfile(settings, settings.defaultProfile).id
 }
 
-/** A testing agent, offered "Draft test cases": it records test results and writes artifacts (the QA agent, or one like it). */
-export const draftsTestCases = (profile: AgentProfile) => profile.tools.results && profile.tools.artifacts
+/** A chat offered "Draft test cases": any with a profile (it records test results and writes artifacts). */
+export const draftsTestCases = (profile: AgentProfile) => hasAppTools(profile)
 
-/** The session has a report to export, or will: it has findings, or an open chat records them. */
+/** The session has a report to export, or will: it has findings, or an open chat with a profile may record them. */
 export function sessionHasReport(settings: ProfileSettings, session: Pick<SessionMeta, 'counts' | 'chats'>): boolean {
   if (session.counts && Object.values(session.counts).some(Boolean)) return true
-  return session.chats.some((c) => !c.closedAt && chatProfile(settings, c).tools.results)
+  return session.chats.some((c) => !c.closedAt && hasAppTools(chatProfile(settings, c)))
 }
 
 /** What telemetry may say about an agent: no agent, a starter agent's id, never a user agent's name or text. */
@@ -200,7 +194,10 @@ export const profileTelemetry = (profile: AgentProfile) =>
 /** A string field of a hand-edited file, trimmed; anything else counts as missing. */
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value.trim() || undefined : undefined)
 
-/** Profiles saved by an older or hand-edited settings file: every field present and of its type, tools as booleans. */
+/**
+ * Profiles saved by an older or hand-edited settings file: every field present and of its type. The `tools` switches
+ * profiles once had are dropped: every profile now has all of the app's tools.
+ */
 export function normalizeProfiles(profiles: unknown): AgentProfile[] {
   if (!Array.isArray(profiles)) return []
   return profiles.flatMap((entry: unknown) => {
@@ -208,10 +205,6 @@ export function normalizeProfiles(profiles: unknown): AgentProfile[] {
     const p = entry as Record<string, unknown>
     // "No profile" is not one the user can define.
     if (!p.id || typeof p.id !== 'string' || p.id === NO_PROFILE_ID) return []
-    const saved = p.tools && typeof p.tools === 'object' ? (p.tools as Record<string, unknown>) : {}
-    // A tool Renshi no longer has stays as saved: older versions still read it.
-    const tools = { ...saved, ...NO_TOOLS }
-    for (const key of Object.keys(NO_TOOLS) as (keyof ProfileTools)[]) tools[key] = !!saved[key]
     const quickPrompts = Array.isArray(p.quickPrompts)
       ? p.quickPrompts.flatMap((q: unknown) => {
           const { label, prompt } = (q && typeof q === 'object' ? q : {}) as Record<string, unknown>
@@ -224,7 +217,6 @@ export function normalizeProfiles(profiles: unknown): AgentProfile[] {
         name: text(p.name) ?? 'Untitled profile',
         description: text(p.description),
         instructions: typeof p.instructions === 'string' ? p.instructions : '',
-        tools,
         placeholder: text(p.placeholder),
         quickPrompts
       }

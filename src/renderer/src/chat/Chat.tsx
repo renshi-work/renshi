@@ -41,6 +41,7 @@ import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
+import { hasAppTools } from '../../../shared/core/no-profile'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
 import { useSettings } from '@/hooks/use-settings'
@@ -767,7 +768,7 @@ function ChatView({
                 onOpenArtifact={openArtifact}
                 greeting={greeting}
                 quickPrompts={quickPrompts}
-                browserHint={!!profile.tools.browser}
+                browserHint={hasAppTools(profile)}
                 onQuickPrompt={putText}
                 onAction={onTranscriptAction}
                 branch={chat.branch}
@@ -936,7 +937,7 @@ function ChatView({
                     onToggleAgent={(artifactId, value) => attachAgent(artifactId, value)}
                     onUpload={() => report(uploadsClient.pick().then((paths) => addUploads(paths.map((path) => ({ path })))), 'Could not add the files')}
                     onScreenshot={
-                      profile.tools.browser ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
+                      hasAppTools(profile) ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
                     }
                   />
                   <ProfilePicker

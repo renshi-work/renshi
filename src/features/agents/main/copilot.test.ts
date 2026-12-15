@@ -300,7 +300,7 @@ describe('GitHub’s own browsers', () => {
     copilot.resumed.length = 0
     copilot.servers = [{ name: 'browser-use', sourcePlugin: 'browser-use' }, { name: 'my-browser' }]
     const fake = fakeRunnerHost('copilot', { providerSessionId })
-    if (bare) Object.assign(fake.host, { profile: { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } } })
+    if (bare) Object.assign(fake.host, { profile: { id: NO_PROFILE_ID, name: 'No profile' } })
     const runner = new CopilotRunner(fake.host)
     await runner.send('hi')
     const [options] = started

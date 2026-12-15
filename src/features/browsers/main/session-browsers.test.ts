@@ -163,10 +163,10 @@ describe('SessionBrowsers', () => {
     expect(browser.driver).toBeUndefined()
   })
 
-  it('refuses a chat without the browser tools, or one that is closed', () => {
+  it('refuses a chat without the browser tools ("No profile"), or one that is closed', () => {
     const { session } = setup({ chats: [{ id: C1, hasBrowser: false }] })
     const browser = session.open({ kind: 'private' })
-    expect(() => session.setDriver(browser.id, C1)).toThrow("Chat 1's profile has no browser tools.")
+    expect(() => session.setDriver(browser.id, C1)).toThrow('Chat 1 runs without a profile and has no browser tools.')
     expect(() => session.setDriver(browser.id, C2)).toThrow('That chat is closed.')
   })
 

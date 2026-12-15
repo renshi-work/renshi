@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { DeleteProfileDialog } from '@/settings/DeleteProfileDialog'
-import { PROFILE_TOOLS, ProfileEditor } from '@/settings/ProfileEditor'
+import { ProfileEditor } from '@/settings/ProfileEditor'
 import { SettingRows, SettingsPage } from '@/settings/SettingsPage'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { cn } from '@/lib/utils'
@@ -128,7 +128,6 @@ function ProfileRow({
   onEdit?: () => void
   onDelete?: () => void
 }) {
-  const tools = PROFILE_TOOLS.filter((t) => profile.tools[t.key])
   const body = (
     <>
       <span className="flex items-center gap-2">
@@ -136,19 +135,6 @@ function ProfileRow({
         {isDefault && <Badge variant="secondary">Default</Badge>}
       </span>
       {profile.description && <span className="line-clamp-2 text-sm text-muted-foreground">{profile.description}</span>}
-      {!isNoProfile(profile) && (
-        <span className="flex flex-wrap items-center gap-1.5">
-          {tools.length ? (
-            tools.map((t) => (
-              <Badge key={t.key} variant="outline">
-                {t.label}
-              </Badge>
-            ))
-          ) : (
-            <Badge variant="outline">No app tools</Badge>
-          )}
-        </span>
-      )}
     </>
   )
   const hasMenu = !isDefault || onEdit || onDelete

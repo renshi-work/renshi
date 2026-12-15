@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { projectEnvironments } from '../../shared/core/environments'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
 import { freeVariableName } from '../../shared/core/http-sign-in'
-import { FIRST_STARTER_IDS, STARTER_PROFILES, normalizeProfiles } from '../../shared/profiles'
+import { FIRST_STARTER_IDS, GENERAL_PROFILE_ID, STARTER_PROFILES, normalizeProfiles } from '../../shared/profiles'
 import type { AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
@@ -38,6 +38,9 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
   }
 }
 
+const OLD_GENERAL_DESCRIPTION = 'A coding assistant for the project, without the browser or test reporting.'
+const GENERAL_DESCRIPTION = STARTER_PROFILES.find((p) => p.id === GENERAL_PROFILE_ID)?.description
+
 /**
  * The user's profiles. A settings file without them (a new install, or saved before profiles) starts with the starter
  * profiles, and so does one from when QA and General were built in and not stored (none saved, the default one of
@@ -48,7 +51,12 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
 function storedProfiles(stored: Partial<Settings>) {
   if (!Array.isArray(stored.profiles)) return structuredClone(STARTER_PROFILES)
   // Instructions written before the rename may name the app's variables or skills by the old name.
-  const profiles = normalizeProfiles(stored.profiles).map((p) => ({ ...p, instructions: renameLegacyText(p.instructions) }))
+  const profiles = normalizeProfiles(stored.profiles).map((p) => ({
+    ...p,
+    instructions: renameLegacyText(p.instructions),
+    // General's shipped description said what it lacked; every profile has all the tools now.
+    ...(p.description === OLD_GENERAL_DESCRIPTION && { description: GENERAL_DESCRIPTION })
+  }))
   // Built-in era: only the user's own were stored, and the default could be a built-in one, absent from the list
   // (since then, deleting the default profile sets "No profile", so a stored default is always in the list).
   const builtinEra =

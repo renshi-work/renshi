@@ -2,7 +2,7 @@ import { bookmarksOf, PRIVATE_BOOKMARKS } from '../shared'
 import { projectIdentities } from './identities/settings'
 import type { BrowserSettings } from './identities/types'
 
-/** What the briefing's "Browser" section is written from (sessions/briefing.ts places it, for chats whose profile has the browser). */
+/** What the briefing's "Browser" section is written from (sessions/briefing.ts places it, for every chat with a profile). */
 export interface BrowserBriefingInput {
   settings: BrowserSettings
   project: string

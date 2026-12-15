@@ -5,7 +5,7 @@ import type { AgentProfile } from '../../shared/core/profiles'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 
 const settings = structuredClone(DEFAULT_SETTINGS)
-const own: AgentProfile = { id: 'own-1', name: 'Reviewer', description: '', instructions: 'Review.', tools: { browser: false, results: false, artifacts: true } }
+const own: AgentProfile = { id: 'own-1', name: 'Reviewer', description: '', instructions: 'Review.' }
 
 describe('profile rules', () => {
   it('deleting the default profile makes "No profile" the default', () => {

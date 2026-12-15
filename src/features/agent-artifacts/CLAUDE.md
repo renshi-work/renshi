@@ -45,12 +45,12 @@ document editor, comment threads): `renderer/CLAUDE.md`.
 - Core reaches the slice for apps: `store.folderOf` (the `renshi-artifact://agent/…` protocol), `importFolder` (Edit with
   the agent), `show`, and `store.rescan` / `byPath` (check_app and the other app tools, still in `mcp.ts`).
 - `main/registerCreateArtifactTool` (`create_artifact`) and `registerAgentArtifactTools` (`set_artifact_title`,
-  `list_artifact_comments`, `reply_to_comment`) on the `qa` server, for chats whose profile has the artifact tools:
+  `list_artifact_comments`, `reply_to_comment`) on the `qa` server, for every chat with a profile:
   two rows of the gating table in `mcp.ts`, around the core app tools, so the tool order stays create_artifact,
   check_app, edit_app, app_sql, call_app_api, then this feature's three.
 - `main/agentArtifactsHandlers`: main's side of the contract, registered by `main/index.ts`. `main/` agent text:
-  `agentArtifactsSection` (the briefing's "# Artifacts you write", placed by `sessions/briefing.ts` when the profile has
-  the artifact tools) and `artifactRefPrompt`.
+  `agentArtifactsSection` (the briefing's "# Artifacts you write", placed by `sessions/briefing.ts` for every chat
+  with a profile) and `artifactRefPrompt`.
 - `renderer/`: `artifactsTab` (the tab's `WorkspaceTabEntry`, with `ArtifactsTabContext`), `artifactRefRendererKind`,
   `isPending`, `agentArtifactsClient`. The list-tab shell it shares with Uploads is core: `@/workspace/list-tab`.
 

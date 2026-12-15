@@ -20,7 +20,7 @@ models, the pickers, Settings → Agents and Default models): `src/features/agen
 Anything keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in
 `pnpm typecheck`; avoid `provider === 'claude' ? a : b`.
 
-UI words vs code words: a **Profile** (instructions + app tools, picked per chat, or "No profile") is a **profile** in
+UI words vs code words: a **Profile** (instructions, picked per chat, or "No profile") is a **profile** in
 code too (`AgentProfile`, `ChatMeta.profile`, `Settings.profiles`/`defaultProfile`, Settings page id
 `profiles`). Claude Code, Codex, Copilot and DeepSeek (the CLIs the agent runs on, set up in Settings → **Agents**) are the **provider** in
 code (`ProviderId`, `ChatMeta.provider`, `Settings.connections`/`agents`, Settings page id `agents`, components

@@ -30,8 +30,8 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   `browser-comment` and `history` events.
 - The renderer side is generic over the chat type (`BrowserChat`, `StripChat`): it never imports the session types,
   which reach every feature.
-- `registerBrowserTools` is gated by `TOOL_GROUPS` in `src/main/tools/mcp.ts`: only a chat whose profile has the
-  browser tools gets them, and only such a chat can drive a browser.
+- `registerBrowserTools` is gated by `TOOL_GROUPS` in `src/main/tools/mcp.ts`: every chat with a profile gets them
+  (not "No profile"), and only such a chat can drive a browser.
 
 ## Rules a change keeps
 

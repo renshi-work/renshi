@@ -55,7 +55,7 @@ export const CORE_SETTING_ROWS: SettingEntry[] = [
     page: 'profiles',
     label: 'Profiles',
     keywords:
-      'role profile agent persona instructions system prompt qa general functional analyst tools browser playwright findings results artifacts placeholder quick prompts delete none no profile no role no agent bare plain cli default make default fallback new session chat'
+      'role profile agent persona instructions system prompt qa general functional analyst placeholder quick prompts delete none no profile no role no agent bare plain cli default make default fallback new session chat'
   },
   { id: 'settings-file', page: 'advanced', label: 'Settings file', keywords: 'json' },
   { id: 'all-apps', page: 'apps', label: 'Marketplace', description: 'Install apps and open them', keywords: 'apps install linear views keys' },

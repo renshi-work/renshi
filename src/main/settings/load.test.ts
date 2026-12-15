@@ -148,6 +148,25 @@ describe('settingsFromFile', () => {
       expect(ids).toEqual(['own-1', ...starterIds.filter((id) => !['builtin:qa', 'builtin:general'].includes(id))])
     })
 
+    it('loads profiles saved with the old tool switches, dropping them, and rewrites General’s old description', () => {
+      const general = {
+        id: 'builtin:general',
+        name: 'General',
+        description: 'A coding assistant for the project, without the browser or test reporting.',
+        instructions: 'Help.',
+        tools: { browser: false, results: false, artifacts: true }
+      }
+      const own = { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '', tools: { browser: false, results: false, artifacts: false } }
+      const profiles = settingsFromFile({ starterProfiles: starterIds, profiles: [general, own] }).profiles
+      expect(profiles).toEqual([
+        { id: 'builtin:general', name: 'General', description: 'A coding assistant for the project.', instructions: 'Help.' },
+        { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '' }
+      ])
+      expect(profiles.some((p) => 'tools' in p)).toBe(false)
+      // Loading it again changes nothing.
+      expect(settingsFromFile(JSON.parse(JSON.stringify({ starterProfiles: starterIds, profiles })) as Record<string, unknown>).profiles).toEqual(profiles)
+    })
+
     it('falls back to the default profile when none is saved', () => {
       expect(settingsFromFile({ defaultProfile: '' }).defaultProfile).toBe(DEFAULT_SETTINGS.defaultProfile)
     })

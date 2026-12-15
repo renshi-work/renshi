@@ -7,7 +7,7 @@ import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } fr
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
-import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
+import { chatProfile, hasAppTools, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
@@ -157,9 +157,9 @@ export class Chat implements RunnerHost {
     return chatProfile(getSettings(), this.meta)
   }
 
-  /** The profile gives the chat's agent the browser tools (it can drive the session's browsers). */
+  /** The chat's agent has the browser tools (it can drive the session's browsers): any profile, not "No profile". */
   get hasBrowser(): boolean {
-    return this.profile.tools.browser
+    return hasAppTools(this.profile)
   }
 
   get mcpUrls() {
@@ -880,7 +880,7 @@ export class Chat implements RunnerHost {
       if (!this.runner) this.runner = this.createRunner()
       // The Catch-up notes, in this order (each one updates what the next message compares against).
       const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes })
       reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {

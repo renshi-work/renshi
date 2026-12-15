@@ -177,7 +177,7 @@ export class SessionBrowsers {
     if (!browser) throw new Error('That browser is closed.')
     const next = chatId ? this.host.chat(chatId) : undefined
     if (chatId && !next) throw new Error('That chat is closed.')
-    if (next && !next.hasBrowser) throw new Error(`Chat ${next.slot}'s profile has no browser tools.`)
+    if (next && !next.hasBrowser) throw new Error(`Chat ${next.slot} runs without a profile and has no browser tools.`)
     const before = browser.driver ? this.host.chat(browser.driver) : undefined
     if (before === next) return
     if (before?.running && browser.agentActive) throw new Error(`Chat ${before.slot}'s agent is using ${browser.name}. Stop it first.`)
