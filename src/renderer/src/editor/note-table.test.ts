@@ -13,6 +13,8 @@ import {
   canRun,
   cellAt,
   cellBelow,
+  columnOfHandle,
+  collapseCellSelectionAt,
   columnAlign,
   deleteColumn,
   deleteRow,
@@ -22,6 +24,7 @@ import {
   moveColumn,
   moveRow,
   resetColumnWidth,
+  selectRow,
   setColumnAlign,
   tableActions,
   tableCommand,
@@ -193,6 +196,41 @@ describe('table commands', () => {
       if (node.type.name === 'tableCell') widths.push(node.attrs.colwidth)
     })
     expect(widths).toEqual([[120], null, [120], [120], null, [120]])
+  })
+
+  it('resets the column whose right border is the handle cell', () => {
+    const s = stateOf(TABLE)
+    const tr = s.tr
+    const cells: number[] = []
+    s.doc.descendants((node, pos) => {
+      if (node.type.spec.tableRole?.includes('cell')) {
+        cells.push(pos)
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, colwidth: [100] })
+      }
+    })
+    const wide = s.apply(tr)
+    // cells[4]: b1, the second column's cell in the first body row.
+    expect(columnOfHandle(wide.doc, cells[4])).toEqual({ table: 0, col: 1 })
+    const at = columnOfHandle(wide.doc, cells[4])!
+    const reset = run(wide, resetColumnWidth(at.table, at.col))
+    const widths: unknown[] = []
+    reset.doc.descendants((node) => {
+      if (node.type.spec.tableRole?.includes('cell')) widths.push(node.attrs.colwidth)
+    })
+    expect(widths).toEqual([[100], null, [100], [100], null, [100], [100], null, [100]])
+    expect(columnOfHandle(wide.doc, -1)).toBeNull()
+  })
+
+  it('a click in a cell collapses a cell selection there', () => {
+    const s = run(stateOf(TABLE), selectRow(0, 1))
+    let b2 = -1
+    s.doc.descendants((node, pos) => {
+      if (node.type.spec.tableRole === 'cell' && node.textContent === 'b2') b2 = pos + 2
+    })
+    const next = run(s, collapseCellSelectionAt(b2))
+    expect(next.selection).toBeInstanceOf(TextSelection)
+    expect(cellAt(next)).toEqual({ table: 0, row: 2, col: 1 })
+    expect(canRun(next, collapseCellSelectionAt(b2))).toBe(false)
   })
 
   it('Enter in a cell goes to the cell below, adding a row from the last one', () => {

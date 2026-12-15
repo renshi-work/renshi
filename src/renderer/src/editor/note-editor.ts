@@ -1,5 +1,5 @@
 import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/react'
-import { PluginKey } from '@tiptap/pm/state'
+import { PluginKey, type Command, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Suggestion, type SuggestionProps } from '@tiptap/suggestion'
 import {
   CodeIcon,
@@ -15,7 +15,7 @@ import {
   TextQuoteIcon,
   type LucideIcon
 } from 'lucide-react'
-import { cellAt, cellBelow, filterTableActions, tableActions, tableCommand, type TableMode } from './note-table'
+import { cellAt, cellBelow, filterTableActions, tableActions, tableCommand, type TableMode, type TableOp } from './note-table'
 
 /** A kind of block the "/" menu (and the drag handle's +) can insert or turn the current block into. */
 export interface NoteBlock {
@@ -120,21 +120,28 @@ export interface SlashItem {
   run: (editor: Editor, range: Range) => void
 }
 
+/**
+ * The typed "/query" (`range`) removed and a table action applied, in one transaction (one step of undo); null when
+ * the action no longer applies.
+ */
+export function slashTableTr(state: EditorState, range: Range, op: TableOp): Transaction | null {
+  const tr = state.tr.delete(range.from, range.to)
+  return op(tr) ? tr.scrollIntoView() : null
+}
+
 /** What "/" offers where the caret is: the table's actions in a cell, the blocks elsewhere. */
-export function slashItems(editor: Editor, query: string, mode: TableMode): SlashItem[] {
-  if (cellAt(editor.state)) {
-    return filterTableActions(tableActions(editor.state, mode), query).map((a) => ({
+export function slashItems(state: EditorState, query: string, mode: TableMode): SlashItem[] {
+  if (cellAt(state)) {
+    return filterTableActions(tableActions(state, mode), query).map((a) => ({
       id: a.id,
       title: a.title,
       icon: a.icon,
       destructive: a.destructive,
-      run: (e, range) =>
-        e
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .command(({ tr }) => a.op(tr))
-          .run()
+      run: (e, range) => {
+        const tr = slashTableTr(e.state, range, a.op)
+        if (tr) e.view.dispatch(tr)
+        e.view.focus()
+      }
     }))
   }
   return filterNoteBlocks(query).map((b) => ({ ...b, run: (e, range) => b.run(e.chain().focus().deleteRange(range)).run() }))
@@ -186,7 +193,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         // Not in code, where "/" is just text. In a table cell it lists the table's actions, never blocks: a markdown
         // cell holds one line of text, so a heading, list or table put there could not be saved in an artifact.
         allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
-        items: ({ editor, query }) => slashItems(editor, query, this.options.mode),
+        items: ({ editor, query }) => slashItems(editor.state, query, this.options.mode),
         command: ({ editor, range, props }) => props.run(editor, range),
         floatingUi: { strategy: 'fixed' },
         render: () => ({
@@ -200,6 +207,13 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
   }
 })
 
+/** Enter in a markdown cell: the cell below (a new row from the last one), unless the "/" menu is open. */
+export const enterInMarkdownCell: Command = (state, dispatch) => {
+  if ((slashCommandKey.getState(state) as { active?: boolean } | undefined)?.active) return false
+  const ref = cellAt(state)
+  return !!ref && tableCommand(cellBelow(ref))(state, dispatch)
+}
+
 /**
  * Markdown mode: a cell holds one line, so Enter (and Shift+Enter) goes to the cell below, adding a row from the last
  * one, as Tab does at the end of the table. Not while the "/" menu is open, which takes Enter.
@@ -209,12 +223,7 @@ export const MarkdownTableKeys = Extension.create({
   priority: 1000,
 
   addKeyboardShortcuts() {
-    const below = () => {
-      const { state, view } = this.editor
-      if ((slashCommandKey.getState(state) as { active?: boolean } | undefined)?.active) return false
-      const ref = cellAt(state)
-      return !!ref && tableCommand(cellBelow(ref))(state, view.dispatch)
-    }
+    const below = () => enterInMarkdownCell(this.editor.state, this.editor.view.dispatch)
     return { Enter: below, 'Shift-Enter': below }
   }
 })

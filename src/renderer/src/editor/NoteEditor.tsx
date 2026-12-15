@@ -15,7 +15,7 @@ import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
-import { collapseCellSelection, resetColumnWidthAt } from './note-table'
+import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
 
 
@@ -135,10 +135,7 @@ export function NoteEditor({
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
           mousedown: (view, event) => collapseCellSelection(view, event),
-          dblclick: (view, event) => {
-            const cell = (event.target as HTMLElement).closest('.column-resize-handle')?.closest('td, th')
-            return !!cell && resetColumnWidthAt(view, cell)
-          }
+          dblclick: (view) => resetColumnWidthAtHandle(view)
         },
         // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {

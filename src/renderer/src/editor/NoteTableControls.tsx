@@ -130,6 +130,8 @@ export function NoteTableControls({
   }, [container])
 
   useEffect(() => onBusy(!!menu || !!drag), [menu, drag, onBusy])
+  // Unmounted with a menu open or a drag on (the document turned read-only): the selection toolbar comes back.
+  useEffect(() => () => onBusy(false), [onBusy])
 
   useEffect(() => {
     if (!drag) return

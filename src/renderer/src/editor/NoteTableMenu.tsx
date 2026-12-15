@@ -84,6 +84,7 @@ export function NoteTableMenu({
       canAfter: canRun(e.state, row ? moveRow(table, index, index + 1) : moveColumn(table, index, index + 1))
     })
   })
+  const AlignIcon = (ALIGNS.find(([align]) => align === (state?.align ?? 'left')) ?? ALIGNS[0])[2]
   const ref = { table, row: row ? index : 0, col: row ? 0 : index }
   const act = (op: TableOp) => () => runTableOp(editor, op)
 
@@ -142,7 +143,7 @@ export function NoteTableMenu({
             <DropdownMenuSeparator />
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                <TextAlignStartIcon />
+                <AlignIcon />
                 Align
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
