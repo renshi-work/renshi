@@ -12,6 +12,8 @@ export interface ContextVariable {
   secret: boolean
   /** Only for non-secret variables. */
   value?: string
+  /** Declared without a value yet (said for secrets too). */
+  empty?: true
   source: VariableSource
 }
 

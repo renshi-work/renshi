@@ -57,6 +57,23 @@ fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{ba
 - `settings: true`: the app has a `/settings` route. Renshi shows it as the Settings tab of the preview while you build (on the preview's database, which the first installation starts from) and on the installation's page in Settings → Apps, without Renshi's row (no Back / Forward there), so it is a plain form saving with `useStored`. Secrets go in `keys`, not there.
 - `setup: true`: `/settings` must be filled before the app works; a new installation (and the preview, the first time) opens there. The other pages show an `Empty` with a link to `/settings` while it is not filled.
 - `mcp` (optional): the service's own MCP server, its **connector**: `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`. For a service whose address differs per installation (a self-hosted one, such as Odoo), the url may be `{{SITE_KEY}}/mcp`, a `format: "site"` key and a path, nothing else. Renshi signs in to it with the app's keys (placeholders as in `fetch`, filled in main) as soon as `check_app` has them, already while you build it: the report says "Connector: connected, n tools" or why not (a refused key means the headers are wrong, unreachable the url). The preview's Connector tab lists the tools, and this session's chats get them from the user's next message; use them only to try what the user asked, never to change their data on your own. Once installed, every chat gets them, which the user allows tool by tool on the installation's Connector tab. Declare it only when the service publishes a Streamable HTTP MCP server that accepts the same key; never write tools of your own for it. Agents that already have a connector to the service keep theirs unless the user picks the app's.
+- `pages`: the app's pages that show one item, so that a link to the item in a chat opens in the app, and the agent can open it when the user asks to see it. Every app that shows items declares them; add them to one that has none when you change it. One entry per kind of item:
+
+```json
+"pages": [
+  {
+    "name": "Work item",
+    "path": "/items/:id",
+    "url": ["https://dev.azure.com/{{ADO_ORG}}/*/_workitems/edit/:id", "https://*.visualstudio.com/*/_workitems/edit/:id"]
+  }
+]
+```
+
+  - `name`: what the page shows, in the singular. `path`: its route with the item's parameter (`/issues/:key`, `/board?open=:id`).
+  - `url`: the item's address on the web, or a list when the service has several; every parameter of `path` is in each. It starts with an origin: `https://linear.app`, `https://*.visualstudio.com` (any subdomain), or `{{SITE_KEY}}`, the value of a `format: "site"` key (`{{JIRA_SITE}}/browse/:key`). Then `:name` takes one segment or one query value, `*` any one segment, a last `/*` whatever follows, if anything (`https://linear.app/*/issue/:key/*`), and `{{NAME}}` the value of a plain key (`secret: false`), as a whole segment. Query values you name must be there (`?selectedIssue=:key`), others are ignored, like the hash.
+  - A plain key keeps the links of another organization out of this installation (above, `ADO_ORG`). Write `*` in its place when the app has no such key, or shows every organization's items.
+  - Take the addresses from real ones (the API's `url` field, what the user pastes), never from memory. First the one that says all of the item's address. No `url` at all when the item has none: the agent still opens it by its `path`.
+  - Lists, boards and `/settings` are not declared. `check_app` refuses an entry that breaks these rules and says which.
 - `sdk` (optional): the range of Renshi's app SDK the app needs (`"^1"`; missing = `^1`). Renshi refuses to run an app whose range it does not meet and says so; leave it out unless the app uses something a later SDK added.
 - `id` is set by Renshi when it installs the app: leave it out.
 
@@ -92,6 +109,22 @@ const setGroup = (g: string) =>
     else p.set('group', g)
     return p
   }, { replace: true })
+```
+
+**An item that is not there**: an item's page (one of the manifest's `pages`) throws `new Response(null, { status: 404 })` from the component, while it renders (never from an event, an effect or the load), once the service has answered that the item does not exist or that the user may not see it. Renshi shows "This item can't be opened" over the page, with Try again. Have the load return `null` for it. No connection, a refused key or any other error is not a 404: it keeps its own message on the page.
+
+```tsx
+const { data: item, error, loading } = useQuery(() => loadItem(key), [key]) // null: no such item
+if (item === null && !loading) throw new Response(null, { status: 404 })
+```
+
+With `key` in `useQuery`'s options, a kept `null` would be thrown before the page asks again, and Try again would change nothing: throw only once this page has asked.
+
+```tsx
+const { data: item, error, loading } = useQuery(() => loadItem(key), [key], { key: 'item' })
+const [asked, setAsked] = useState<string>()
+useEffect(() => setAsked(key), [key]) // after useQuery
+if (item === null && asked === key && !loading) throw new Response(null, { status: 404 })
 ```
 
 **Push or replace:**
@@ -151,7 +184,7 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `path: "<folder>"`: with the keys of the app you are building. An installed app: `edit_app`, then `path`.
 
 ## The page
-- `setTitle(title)`: the page's name ("Assigned", "ENG-12 Login fails"). The user's "Add as view" names the new view with it. Call it in an effect on every page, with what the page shows.
+- `setTitle(title)`: the page's name ("Assigned", "ENG-12 Login fails"). The user's "Add as view" names the new view with it, and an item opened in a session has it on its tab: start an item's with its key, then its title, and give the key alone until it has loaded. Call it in an effect on every page, with what the page shows.
 - `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): the keys are the list's.
 - `setCount(n)`: the number on a sidebar view's logo in the sidebar's footer bar (and on its row in the bar's ⋯ menu). Count what waits for the user (not everything loaded); `undefined` hides it.
 

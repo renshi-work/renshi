@@ -1,4 +1,4 @@
-import { AGENT_NAMES, ASK_TOOL } from '../../features/agents/shared'
+import { AGENT_NAMES, ASK_TOOL, TOLD_NO_BROWSER } from '../../features/agents/shared'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { app } from 'electron'
@@ -18,7 +18,7 @@ import { isMac, isWindows, osName } from '../platform'
 import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing } from '../../features/browsers/main'
-import { connectorBriefing, type ChatConnector } from '../../features/apps/main'
+import { appPagesBriefing, connectorBriefing, type ChatConnector } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
@@ -91,9 +91,9 @@ If one of these sites still answers 401 Unauthorized, the saved credentials were
 `
 }
 
-/** The session's variables as the agent may see them: secret values left out. */
+/** The session's variables as the agent may see them: secret values left out, the ones without a value yet marked. */
 export function contextVariables(meta: SessionMeta): ContextVariable[] {
-  return sessionVariableList(meta.project, meta.environment?.id, meta.cwd).map(({ value, ...v }) => (v.secret ? v : { ...v, value }))
+  return sessionVariableList(meta.project, meta.environment?.id, meta.cwd).map(({ value, ...v }) => ({ ...v, ...(!v.secret && { value }), ...(!value && { empty: true as const }) }))
 }
 
 const inlineValue = (value: string) => {
@@ -105,16 +105,23 @@ const inlineValue = (value: string) => {
 export function variablesList(variables: ContextVariable[]): string {
   return variables
     .map((v) => {
-      const head = v.secret ? `- \`${v.key}\` (secret)` : `- \`${v.key}\` = ${inlineValue(v.value ?? '')}`
+      const head = v.empty
+        ? `- \`${v.key}\` (${v.secret ? 'secret, ' : ''}no value yet)`
+        : v.secret
+          ? `- \`${v.key}\` (secret)`
+          : `- \`${v.key}\` = ${inlineValue(v.value ?? '')}`
       return v.description ? `${head}: ${v.description}` : head
     })
     .join('\n')
 }
 
-function variablesSection(variables: ContextVariable[], tools: ProfileTools): string {
+/** `settingsTools`: the chat has the settings server, so it can give the user a variable's link. */
+function variablesSection(variables: ContextVariable[], tools: ProfileTools, settingsTools: boolean): string {
   if (!variables.length) return ''
-  const secrets = variables.filter((v) => v.secret)
-  const example = secrets[0]?.key
+  const example = variables.find((v) => v.secret && !v.empty)?.key
+  const ask = settingsTools
+    ? 'give them its settings link (get_project_settings lists them), all the missing ones in one answer, then end your turn'
+    : 'ask them to fill it in under Project settings → Variables, then end your turn'
   return `\n# Variables
 These environment variables are set in your shell (and in the user's terminals) for this session. Use them (base URLs, accounts, API keys) instead of hard-coding or guessing values:
 ${variablesList(variables)}
@@ -123,6 +130,14 @@ ${
       ? tools.browser
         ? `\nSecret values are not shown to you, on purpose. To type one in the browser, pass the variable's name as the whole text of browser_type, or as the value of a browser_fill_form field (for example the text "${example}"): the browser tools fill in the real value and show it back to you as <secret>${example}</secret>. In test code read secrets from the environment (process.env.${example}), in the shell use $${example}. Never print, echo or log a secret value and never write one into a file.\n`
         : `\nSecret values are not shown to you, on purpose. In code read secrets from the environment (process.env.${example}), in the shell use $${example}. Never print, echo or log a secret value and never write one into a file.\n`
+      : ''
+  }${
+    tools.browser && variables.some((v) => !v.secret && !v.empty)
+      ? '\nOnly secrets are filled in by name in the browser. For a variable that is not secret, type the value shown above, never its name.\n'
+      : ''
+  }${
+    variables.some((v) => v.empty)
+      ? `\nA variable marked "no value yet" is not set: never type its name into a page or use it as if it had a value. Only the user enters values. When you need one, ${ask}.\n`
       : ''
   }`
 }
@@ -250,6 +265,15 @@ function browserSection(meta: SessionMeta): string {
   })
 }
 
+/** A profile without the browser: the agent says so instead of looking for another one. */
+function noBrowserSection(chat: ChatMeta): string {
+  if (!TOLD_NO_BROWSER[chat.provider]) return ''
+  return `
+# Browser
+You have no browser in this chat: its profile does not include Renshi's. When a task needs one (opening a page, signing in, clicking through a site), do not look for another: no search for browser tools or skills, no Claude in Chrome, no headless browser or script standing in for one, and the same goes for your subagents. Say that this chat has no browser and suggest a new chat with a profile that has it, then carry on with what does not need one. Running the project's own automated tests is fine, and so is another browser tool when the user asks for it by name.
+`
+}
+
 /** What the user captures in the browser and attaches to a message. */
 function userArtifactsSection(meta: SessionMeta): string {
   return `
@@ -276,9 +300,11 @@ You are running inside Renshi, the desktop app the user is using right now. The 
 ${ASK_TOOL[chat.provider] ? '- When you need a decision only the user can make (which account, which scope, which of two approaches), call ask_user on the "settings" server instead of guessing: 1 to 4 questions with 2 to 4 options each; it waits for the answers.\n' : ''}`
 }
 
-/** The installed apps' connectors this agent gets: which server is which service's (the agent's own one for it is left out). */
-/** The coding tools and the user's own connectors. */
-function otherToolsSection(meta: SessionMeta, tools: ProfileTools, connectors: string): string {
+/**
+ * The coding tools and the user's own connectors, then `apps`: which server is which installed app's connector (the
+ * agent's own one for it is left out), and the items the installed apps can show.
+ */
+function otherToolsSection(meta: SessionMeta, tools: ProfileTools, apps: string): string {
   const coding = tools.browser
     ? `- The normal coding tools work in the project folder (${meta.cwd}). Use them to read the source to learn intended behaviour, routes, test accounts and seed data, to start the dev server if it is not running, and to write automated tests when asked.`
     : `- The normal coding tools work in the project folder (${meta.cwd}).`
@@ -286,7 +312,7 @@ function otherToolsSection(meta: SessionMeta, tools: ProfileTools, connectors: s
 # Other tools
 ${coding}
 - The user's own connectors and MCP servers (issue trackers, docs, chat, and so on) may be available too. Use them when the user asks, for example to read a ticket's acceptance criteria or to file a bug in their tracker. Do not post, create or change anything in those services unless the user asked for it.
-${connectors}`
+${apps}`
 }
 
 /** The project's instructions, last in every briefing so they win over what comes before. */
@@ -311,18 +337,18 @@ export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFa
     // without a URL and Renshi's own RENSHI_* say nothing.
     const configured = !!meta.startUrl || !!settings.projects[meta.project]?.environments?.length
     const own = variables.filter((v) => v.source !== 'app')
-    return `${configured ? environmentSection(meta, NO_TOOLS) : ''}${variablesSection(own, NO_TOOLS)}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
+    return `${configured ? environmentSection(meta, NO_TOOLS) : ''}${variablesSection(own, NO_TOOLS, false)}${appRepositorySection(meta)}${projectInstructionsSection(meta)}`.trimStart()
   }
   const { instructions: base, tools } = profile
   const others = otherChats(meta, chat.id)
   return `${base.trim() ? `${base.trim()}
-` : ''}${tools.browser ? browserSection(meta) : ''}${otherToolsSection(meta, tools, connectorBriefing(connectors))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
+` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors) + appPagesBriefing(settings.apps))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
     tools.artifacts ? agentArtifactsSection(join(meta.cwd, ...sessionArtifactsDir(meta).split('/')), tools.results) : ''
   }${tools.results ? resultsSection(tools.browser) : ''}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, tools)}${
     tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''
   }${
     tools.browser ? httpSignInSection(meta) : ''
-  }${otherChatsSection(chat, others, tools.browser)}${variablesSection(variables, tools)}${contextSection(
+  }${otherChatsSection(chat, others, tools.browser)}${variablesSection(variables, tools, true)}${contextSection(
     meta,
     chat,
     variables.length > 0

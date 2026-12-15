@@ -204,14 +204,14 @@ export const chatEmpty = (meta: ChatMeta, data: { items: TranscriptItem[]; attac
 
 /**
  * An open chat made from another one ("New chat from here", Edit) that nothing was sent in yet: its transcript holds
- * only the copied turns. Closing one deletes it, draft or not (main's `Session.closeChat`): the draft is the edited
+ * only the copied turns (variables entered for the agent, which carried on, count as sent). Closing one deletes it, draft or not (main's `Session.closeChat`): the draft is the edited
  * copy of a message still in the source chat, so closing it is the cancel.
  */
 export const chatUnsentBranch = (meta: ChatMeta, data: { items: TranscriptItem[] } | undefined): boolean =>
   !meta.closedAt &&
   !!meta.branch &&
   meta.status !== 'running' &&
-  !(data?.items ?? []).slice(meta.branch.items).some((i) => i.kind === 'user')
+  !(data?.items ?? []).slice(meta.branch.items).some((i) => i.kind === 'user' || (i.kind === 'notice' && i.resumed))
 
 type SessionState = {
   meta: SessionMeta

@@ -7,9 +7,9 @@ vi.mock('./use-providers', () => ({ useProviders: () => [] }))
 
 const { AgentPicker } = await import('./AgentPicker')
 
-const render = (fixed: boolean) =>
+const render = (fixed: boolean, narrow?: boolean) =>
   renderToStaticMarkup(
-    createElement(TooltipProvider, null, createElement(AgentPicker, { value: 'codex', onChange: () => {}, fixed }))
+    createElement(TooltipProvider, null, createElement(AgentPicker, { value: 'codex', onChange: () => {}, fixed, narrow }))
   )
 
 describe('AgentPicker', () => {
@@ -28,5 +28,14 @@ describe('AgentPicker', () => {
     expect(html).toContain('aria-haspopup="menu"')
     expect(html).toContain('aria-label="Agent: Codex"')
     expect(html).not.toContain('data-slot="tooltip-trigger"')
+  })
+
+  it('drops its chevron and padding with the container only where it is told it is in one', () => {
+    for (const fixed of [true, false]) {
+      expect(render(fixed, true)).toContain('@lg:')
+      expect(render(fixed)).not.toContain('@lg:')
+    }
+    expect(render(false, true)).toContain('data-slot="tooltip-trigger"')
+    expect(render(false, true)).toMatch(/<svg[^>]*class="[^"]*hidden @lg:block[^"]*"[^>]*data-icon="inline-end"/)
   })
 })

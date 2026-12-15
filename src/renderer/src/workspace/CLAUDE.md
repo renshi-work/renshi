@@ -33,7 +33,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 ## Pills: only what is open
 
 - `pills.ts` (pure, tested): per session for the launch, the open pills (`tab:<id>`, `browser:<id>`, `app:<view id>`,
-  `terminal`) in one order, the one shown and the one before (`previous`), `hidden`, `userHid`, the launcher's names,
+  `app:page:<id>`, `terminal`) in one order, the one shown and the one before (`previous`), `hidden`, `userHid`, the launcher's names,
   and `seen`. `WorkspacePanel` reads it, renders `WorkspacePills` into the session bar's slot (with the + while shown) and, with no
   pills and the workspace hidden (`launcherShows`), `WorkspaceLauncher` into the chat pane (both through portals); it
   stays mounted while hidden. Only the shown pill's content is mounted.
@@ -47,6 +47,11 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   workspace unless `userHid`. The session's browsers keep a pill each (`syncBrowsers`, identity order); a tab the
   session no longer has, or a view no longer placed, closes (`pruneAbsent`). A recording saved puts the Captures pill
   in the bar, not shown (`add`: the workspace stays as it is), so its new dot says where it went.
+- Features' own tabs (`DynamicWorkspaceTabs`, read with `useDynamicWorkspaceTabs`) come and go: `subscribe` and
+  `version` say when. An `unlisted` tab has a pill but no row in the launcher, the + menu or the palette; `dot` is its
+  pill's dot; `onShown` hears it on screen, `onClosed` its ×. A feature opens them by dispatching to the pills: `add`,
+  `open`, `agentOpened` with several keys (the first shown), `replace` (one takes another's place). A feature makes a
+  tab known before its pill: `pruneAbsent` closes a pill without one, reading the tabs as they are then.
 - `WorkspacePills`: the chats' pill style, a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view),
   dragged to reorder; browsers show the globe, the agent's dot and, when chats share browsers, the driver's badge;
   Changes its count; the Terminal a `success` dot while a shell runs something; Artifacts, Captures, Downloads,

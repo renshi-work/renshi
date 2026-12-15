@@ -5,6 +5,7 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../sh
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
+import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, FAST_MODE, activeConnection, agentPermission, agentSwitch, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
@@ -256,7 +257,7 @@ export class Chat implements RunnerHost {
     if (!message) return
     this.queue.splice(index, 1)
     this.emitQueue()
-    void this.deliver(message.parts, message).catch((err: unknown) => this.turnEnded(errorMessage(err)))
+    void this.deliver(message.parts, { queued: message }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
   }
 
   resumeQueue() {
@@ -778,45 +779,66 @@ export class Chat implements RunnerHost {
   }
 
   /**
+   * The user entered variables the agent asked for (saved already): the agent carries on as after a message, in a new
+   * process when a value changed, with a "Set: A, B" notice in the message's place. Names and scopes only, never a value. The
+   * draft and the queue stay as they are. While the agent works nothing goes out: the next message's note names them.
+   */
+  async continueWithVariables(entered: VariableAt[]) {
+    const valid = entered.filter(({ key, scope }) => VARIABLE_NAME.test(key) && (scope === 'global' || scope === 'project' || !!scopeEnvironmentId(scope)))
+    const set = [...new Map(valid.map((v) => [`${v.scope} ${v.key}`, v])).values()]
+    if (!set.length) throw new Error('No variable to continue with.')
+    if (this.meta.status === 'running') return
+    return this.deliver([], { own: true, resumed: set })
+  }
+
+  /**
    * `queued`: a message from the queue, which carries its own attachments (the draft's stay for the draft). Whatever
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
-   * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft.
+   * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
+   * the draft's stay. `resumed`: no message, the variables the user entered (`continueWithVariables`).
    */
-  private async deliver(parts: MessagePart[], queued?: QueuedMessage, own = !!queued) {
+  private async deliver(parts: MessagePart[], { queued, own = !!queued, resumed }: { queued?: QueuedMessage; own?: boolean; resumed?: VariableAt[] } = {}) {
     this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
     const ids = own ? inline : [...inline, ...this.attached.filter((id) => !inline.includes(id))]
     const known = ids.flatMap((id) => this.host.ledger.find(id) ?? [])
     const text = messageWords(parts)
-    if (!text && !known.length) {
+    if (!text && !known.length && !resumed) {
       if (queued) return this.sendQueued()
       throw new Error('Write a message or attach something first.')
     }
     const taken = own ? [] : this.attached.splice(0)
     const statusBefore = this.meta.status
-    let userItem = false
+    /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
+    let opened = false
     this.turn = { start: Date.now(), from: this.items.length }
     this.setStatus('running')
     try {
       const artifacts = known
       this.host.session.beforeSend(artifacts)
-      this.upsert({
-        id: randomUUID(),
-        kind: 'user',
-        text,
-        ts: Date.now(),
-        artifacts: artifacts.length ? artifacts : undefined,
-        parts: hasInlineAttachments(parts) ? parts : undefined
-      })
-      userItem = true
+      this.upsert(
+        resumed
+          ? { id: randomUUID(), kind: 'notice', level: 'info', resumed: true, text: `Set: ${[...new Set(resumed.map((v) => v.key))].join(', ')}`, ts: Date.now() }
+          : {
+              id: randomUUID(),
+              kind: 'user',
+              text,
+              ts: Date.now(),
+              artifacts: artifacts.length ? artifacts : undefined,
+              parts: hasInlineAttachments(parts) ? parts : undefined
+            }
+      )
+      opened = true
       this.host.session.activity('sent')
       this.host.ledger.markSent(known)
       if (ids.length) this.host.ledger.changed()
       this.host.ledger.sweepDetached()
-      // A message of attachments only is named after them.
-      const words = text || artifacts.map(attachableTitle).join(', ')
-      this.host.session.adoptTitle(words)
-      this.adoptName(words, artifacts.flatMap((a) => attachableKey(a) ?? []))
+      if (!resumed) {
+        // A message of attachments only is named after them.
+        const words = text || artifacts.map(attachableTitle).join(', ')
+        this.host.session.adoptTitle(words)
+        this.adoptName(words, artifacts.flatMap((a) => attachableKey(a) ?? []))
+      }
       this.freezeProfile()
       this.meta.lastActiveAt = Date.now()
       // Shows the session's new activity (and a settled one back in the list).
@@ -831,12 +853,12 @@ export class Chat implements RunnerHost {
       const fresh = !this.runner
       if (!this.runner) this.runner = this.createRunner()
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = [this.branchNote(), this.variablesSetNote(), this.browsers.note(), this.folderNote(fresh)]
+      const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
       await this.runner.send(prompt, images)
     } catch (err) {
       const message = errorMessage(err)
-      if (!userItem && !queued) {
+      if (!opened && !queued) {
         // Nothing went out: the draft keeps its words and pills, the chat its state.
         this.attached.unshift(...taken.filter((id) => !this.attached.includes(id)))
         if (taken.length) this.host.ledger.changed()
@@ -844,7 +866,7 @@ export class Chat implements RunnerHost {
         this.setStatus(statusBefore)
         throw err
       }
-      if (!userItem && queued) {
+      if (!opened && queued) {
         this.queue.unshift(queued)
         this.emitQueue()
       }
@@ -875,7 +897,7 @@ export class Chat implements RunnerHost {
       ...(item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ({ artifactId: a.id }))
     ].filter((p) => !('artifactId' in p) || !!this.host.ledger.find(p.artifactId))
     if (!parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Nothing of that message is left to send.')
-    if (this.meta.status !== 'running') return this.deliver(parts, undefined, true)
+    if (this.meta.status !== 'running') return this.deliver(parts, { own: true })
     this.queue.push({ id: randomUUID(), parts, createdAt: Date.now() })
     this.host.session.activity('sent')
     this.emitQueue()
@@ -885,12 +907,23 @@ export class Chat implements RunnerHost {
   /** The session's variable values when the last message went out (in memory: the first message after a launch only takes a baseline). */
   private variableValues?: Record<string, string>
 
-  /** The variables Catch-up note (`outgoing.variablesSetNote`), and the values the next one compares against. */
-  private variablesSetNote(): string {
+  /**
+   * The variables Catch-up note (`outgoing.variablesSetNote`, or `resumeNote` with what the user just entered), and
+   * the values the next one compares against.
+   */
+  private variablesSetNote(resumed?: VariableAt[]): string {
     const now = sessionVariables(this.session.project, this.session.environment?.id)
     const before = this.variableValues
     this.variableValues = now
-    return outgoing.variablesSetNote(before, now)
+    if (!resumed) return outgoing.variablesSetNote(before, now)
+    const { project, environment } = this.session
+    const settings = getSettings()
+    const entered = resumed.map(({ key, scope }) => {
+      const value = resolveVariable(settings, project, environment?.id ?? '', key)
+      return { key, place: scopeChoiceLabel(scope, settings.projects[project]), used: 'from' in value && value.from === scope }
+    })
+    const here = environment && scopeChoiceLabel(`env:${environment.id}`, settings.projects[project])
+    return outgoing.resumeNote(entered, here, before, now)
   }
 
   /** The folder as the agent last heard of it (briefing or note), in memory. */

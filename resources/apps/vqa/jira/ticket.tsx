@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   AppToolbar,
@@ -70,8 +70,11 @@ export function TicketPage() {
     [key, done],
     { key: 'ticket' }
   )
-  const error = load.data?.key === key ? load.data.error : undefined
-  const last = error?.kind === 'missing' ? undefined : ((load.data?.key === key ? load.data.result : undefined) ?? seen.get(key))
+  const answer = load.data?.key === key ? load.data : undefined
+  // It does not exist, or the user may not see it. Offline, the last one read stays readable.
+  const missing = answer?.error?.kind === 'missing'
+  const error = missing ? undefined : answer?.error
+  const last = missing ? undefined : (answer?.result ?? seen.get(key))
   const ticket = last && patched(last.value)
 
   // Its own key: a ticket moved to another space answers to the old one too.
@@ -86,6 +89,12 @@ export function TicketPage() {
 
   const title = ticket ? `${ticket.key} ${ticket.title}` : key
   useEffect(() => void setTitle(title), [title])
+
+  // "This item can't be opened", over the page. A kept answer shows before this page asks again: thrown then, the page
+  // would never ask, and Try again would find the same answer.
+  const [asked, setAsked] = useState<string>()
+  useEffect(() => setAsked(key), [key])
+  if (missing && asked === key && !load.loading) throw new Response(null, { status: 404 })
 
   // Stepping replaces the page (no Back step per ticket) and keeps the list it came from.
   const index = from ? from.keys.indexOf(key) : -1

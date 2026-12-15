@@ -4,7 +4,7 @@ import { AddAsViewButton } from './AddAsViewButton'
 import { AppHost } from '../host/AppHost'
 import { AppViewMenuItems } from './AppViewMenuItems'
 import { useSettings } from '@/hooks/use-settings'
-import { installationLabel } from './app-views'
+import { installationLabel, setPageMissing } from './app-views'
 
 /**
  * A view of an installation in its place (its sidebar page, a session's tab): the app on the view's history, Renshi's
@@ -39,6 +39,7 @@ export function AppViewHost({
       version={installation.updatedAt ?? 0}
       path={view.path}
       slot={view.id}
+      onMissing={(missing) => setPageMissing(view.id, missing)}
       bar={{
         title: view.name,
         subtitle: installationLabel(settings, installation),

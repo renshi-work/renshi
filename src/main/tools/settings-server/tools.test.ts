@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
+import type { EnvVar } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { SettingsToolsContext } from './context'
@@ -134,6 +135,88 @@ describe('the settings writer', () => {
     const ask = await harness({ permissionMode: 'ask' })
     await ask.call('set_project_pinned', { pinned: false })
     expect(ask.approve).toHaveBeenCalledOnce()
+  })
+})
+
+describe('declare_variable', () => {
+  const SECRET = 'Fake-pass-1234'
+  const staging = (env: EnvVar[]) => ({ environments: [{ id: 'staging', name: 'Staging', env }] })
+  const declare = (h: Harness, args: Record<string, unknown>) =>
+    h.call('declare_variable', { name: 'TEST_PASSWORD', description: 'Password of the test account', environment: 'Staging', ...args })
+  const entry = () => store.settings.projects[PROJECT].environments![0].env![0]
+
+  it.each(['bypass', 'ask'] as const)('refuses to make a saved secret visible in %s mode, without asking', async (permissionMode) => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: SECRET, description: '' }]) }
+    const before = structuredClone(store.settings)
+    const h = await harness({ permissionMode })
+    const { text, isError } = await declare(h, { secret: false })
+    expect(isError).toBe(true)
+    expect(text).toContain('only the user can make it visible')
+    expect(text).not.toContain(SECRET)
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(store.settings).toEqual(before)
+  })
+
+  it('refuses it for a secret saved for every project, and for one another environment holds', async () => {
+    store.settings.env = [{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: true }]
+    store.settings.projects = { [PROJECT]: staging([]) }
+    const h = await harness()
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect((await declare(h, { secret: false, scope: 'global' })).isError).toBe(true)
+
+    store.settings.env = []
+    store.settings.projects = {
+      [PROJECT]: { environments: [{ id: 'staging', name: 'Staging' }, { id: 'prod', name: 'Production', env: [{ key: 'TEST_PASSWORD', value: SECRET, description: '' }] }] }
+    }
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses it when the name is secret through every project and another project holds a value', async () => {
+    store.settings.env = [{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]
+    store.settings.projects = { [PROJECT]: staging([]), '/work/other': { env: [{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: false }] } }
+    const h = await harness()
+    expect((await declare(h, { secret: false, scope: 'global' })).isError).toBe(true)
+    expect(store.settings.env[0].secret).toBe(true)
+  })
+
+  it('refuses it when the value was saved while the user was being asked', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    h.approve.mockImplementation(async () => {
+      store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: true }]) }
+      return true
+    })
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect(entry()).toMatchObject({ value: SECRET, secret: true })
+  })
+
+  it('corrects a secret that never had a value, and says so when asking', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    const { text, isError } = await declare(h, { secret: false })
+    expect(isError).toBe(false)
+    expect(entry().secret).toBe(false)
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: 'Describe variable TEST_PASSWORD in Staging and make it visible (not secret): Password of the test account' })
+    expect(text).toContain('It has no value yet: do not type its name')
+  })
+
+  it('keeps a visible variable visible when secret is left out, and can make it secret', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: 'qa', description: '', secret: false }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    expect((await declare(h, {})).text).toContain('It already has a value')
+    expect(entry()).toMatchObject({ value: 'qa', secret: false })
+    await declare(h, { secret: true })
+    expect(entry()).toMatchObject({ value: 'qa', secret: true })
+    expect(h.approve.mock.calls[1][1]).toMatchObject({ change: 'Describe variable TEST_PASSWORD in Staging and make it secret: Password of the test account' })
+  })
+
+  it('declares a new variable as secret when secret is left out', async () => {
+    store.settings.projects = { [PROJECT]: staging([]) }
+    const h = await harness()
+    const { text } = await declare(h, {})
+    expect(entry()).toMatchObject({ key: 'TEST_PASSWORD', value: '', secret: true })
+    expect(text).toContain('Add secret variable TEST_PASSWORD in Staging')
   })
 })
 

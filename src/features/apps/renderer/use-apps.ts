@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { AppListing, AppRepositoryInfo } from '../shared'
+import type { AppListing, AppManifest, AppRepositoryInfo } from '../shared'
 import { useSettings } from '@/hooks/use-settings'
 import { appsClient } from './client'
 
@@ -19,11 +19,15 @@ function publish(next: Partial<typeof state>) {
   for (const listener of listeners) listener()
 }
 
-async function read() {
+/** The read under way or done last: one that a newer one overtook ends with it. */
+let latest: Promise<void> = Promise.resolve()
+const read = (): Promise<void> => (latest = readNow())
+
+async function readNow(): Promise<void> {
   const turn = ++reading
   const [apps, repositories] = await Promise.all([appsClient.list(), appsClient.repositories()])
   // A newer read answers for this one.
-  if (turn !== reading) return
+  if (turn !== reading) return latest
   // Updated from anywhere (the card, the app's page, its own row, the dialog asking for a key).
   const done = apps.filter((a) => {
     const before = state.apps?.find((b) => b.id === a.id)?.update
@@ -52,6 +56,19 @@ function useAppsState() {
   }, [key])
   return useSyncExternalStore(subscribe, () => state)
 }
+
+/** What an app declares, as read last; undefined until it is (`loadApps`). Outside React. */
+export const appManifest = (id: string): AppManifest | undefined => state.apps?.find((a) => a.id === id)?.manifest
+
+/** Reads the apps now, for code that needs one outside React (nothing may have read them yet); a component uses the hooks. */
+export function loadApps(): Promise<void> {
+  // From now on main's `changed` event reads them again, as after a hook's read.
+  readFor ??= ''
+  return read()
+}
+
+/** Hears every change of what was read, outside React. */
+export const onAppsChange = subscribe
 
 /** Every app of the Marketplace; null until they are read. */
 export const useApps = () => useAppsState().apps
