@@ -11,6 +11,8 @@ interface Request {
   projects: Project[]
   from: HTMLElement
   anchor: { current: { getBoundingClientRect: () => DOMRect } }
+  /** No button was pressed (a key, a page's own menu): across the anchor's middle. */
+  centered?: boolean
   resolve: (choice: Choice) => void
   /** What the user chose; undefined while the list is up. */
   choice?: Choice
@@ -21,8 +23,8 @@ export function useStartSessionPicker(marked?: (path: string) => boolean) {
   const [request, setRequest] = useState<Request | null>(null)
   const ask = (projects: Project[]) =>
     new Promise<Choice>((resolve) => {
-      const { rect, element } = lastPress()
-      setRequest({ projects, from: element, anchor: { current: { getBoundingClientRect: () => rect } }, resolve })
+      const { rect, element, centered } = lastPress()
+      setRequest({ projects, from: element, anchor: { current: { getBoundingClientRect: () => rect } }, centered, resolve })
     })
   const answer = (choice: Choice) => {
     if (!request || request.choice !== undefined) return
@@ -34,7 +36,7 @@ export function useStartSessionPicker(marked?: (path: string) => boolean) {
     <Popover modal open={request.choice === undefined} onOpenChange={(open) => !open && answer(null)}>
       <PopoverAnchor virtualRef={request.anchor} />
       <PopoverContent
-        align="start"
+        align={request.centered ? 'center' : 'start'}
         collisionPadding={8}
         className="w-64 gap-0 p-0"
         aria-label="Start session in"

@@ -28,6 +28,7 @@ export {
   timeZoneLabel,
   timeZones
 } from './identity-settings'
+export { hasLegacyProjectIdentities, historyFolderName, lastUseByProject, migrateProjectIdentities, type IdentityLastUse } from './identity-migration'
 
 /** What the find row asks: open it, search `query` (from the first match, or the next / previous one), or close it (null). */
 export type BrowserFindRequest = { query: string; step?: 'next' | 'previous' } | 'open' | null

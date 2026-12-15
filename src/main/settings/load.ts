@@ -2,21 +2,29 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { projectEnvironments } from '../../shared/core/environments'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
 import { freeVariableName } from '../../shared/core/http-sign-in'
-import { FIRST_STARTER_IDS, STARTER_PROFILES, normalizeProfiles } from '../../shared/profiles'
+import { FIRST_STARTER_IDS, GENERAL_PROFILE_ID, STARTER_PROFILES, normalizeProfiles, withLegacyTools } from '../../shared/profiles'
 import type { AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 import { renameLegacyText } from '../../shared/core/legacy-names'
+import { migrateProjectIdentities, type IdentityLastUse } from '../../features/browsers/shared'
 
 /**
  * settings.json as read: the stored object brought to today's `Settings`. Every migration of an older file runs here,
  * on every load (not once), so each one must leave an already migrated file as it is (load.test.ts checks that).
- * Plain code, no Electron: store.ts does the file.
+ * Plain code, no Electron: store.ts does the file, and gives `lastUse` (when each project last browsed on an identity,
+ * read from its history only when a migration needs it).
  */
-export function settingsFromFile(file: Record<string, unknown>): Settings {
+export function settingsFromFile(file: Record<string, unknown>, lastUse: IdentityLastUse = () => ({})): Settings {
   // Settings → Browser → Downloads → "Also copy to" is gone.
   const { downloads: _downloads, ...stored } = file as Partial<Settings> & { downloads?: unknown }
   const agents = normalizeAgents(stored.agents)
+  // A project's identities had their own description and the agent's access (Allow / Ask / Never): now given or not.
+  const identities = migrateProjectIdentities(
+    Array.isArray(stored.browserIdentities) ? stored.browserIdentities : [],
+    migrateAppVariableNames(migrateSignIns(migrateProjects(stored.projects ?? {}), stored.env)),
+    lastUse
+  )
   return {
     ...DEFAULT_SETTINGS,
     ...storedSounds(stored),
@@ -27,16 +35,19 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
     loadout: normalizeLoadout(stored.loadout, agents, stored.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider),
     connections: normalizeConnections(stored.connections),
     notifications: storedNotifications(stored.notifications),
-    browserIdentities: Array.isArray(stored.browserIdentities) ? stored.browserIdentities : [],
+    browserIdentities: identities.browserIdentities,
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
     defaultPermissionMode: storedPermissionMode(stored),
     autoPermissionDefault: true,
     defaultProfile: typeof stored.defaultProfile === 'string' && stored.defaultProfile ? stored.defaultProfile : DEFAULT_SETTINGS.defaultProfile,
-    projects: migrateAppVariableNames(migrateSignIns(migrateProjects(stored.projects ?? {}), stored.env)),
+    projects: identities.projects,
     skills: (stored.skills ?? DEFAULT_SETTINGS.skills).map((s) => ({ ...s, description: renameLegacyText(s.description), body: renameLegacyToolNames(renameLegacyText(s.body)) }))
   }
 }
+
+const OLD_GENERAL_DESCRIPTION = 'A coding assistant for the project, without the browser or test reporting.'
+const GENERAL_DESCRIPTION = STARTER_PROFILES.find((p) => p.id === GENERAL_PROFILE_ID)?.description
 
 /**
  * The user's profiles. A settings file without them (a new install, or saved before profiles) starts with the starter
@@ -46,9 +57,19 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
  * A starter profile added since the file was saved (not in `starterProfiles`) is added once, after the user's own.
  */
 function storedProfiles(stored: Partial<Settings>) {
+  // Each with the `tools` older versions still read (all on).
+  return profilesFromFile(stored).map(withLegacyTools)
+}
+
+function profilesFromFile(stored: Partial<Settings>) {
   if (!Array.isArray(stored.profiles)) return structuredClone(STARTER_PROFILES)
   // Instructions written before the rename may name the app's variables or skills by the old name.
-  const profiles = normalizeProfiles(stored.profiles).map((p) => ({ ...p, instructions: renameLegacyText(p.instructions) }))
+  const profiles = normalizeProfiles(stored.profiles).map((p) => ({
+    ...p,
+    instructions: renameLegacyText(p.instructions),
+    // General's shipped description said what it lacked; every profile has all the tools now.
+    ...(p.description === OLD_GENERAL_DESCRIPTION && { description: GENERAL_DESCRIPTION })
+  }))
   // Built-in era: only the user's own were stored, and the default could be a built-in one, absent from the list
   // (since then, deleting the default profile sets "No profile", so a stored default is always in the list).
   const builtinEra =

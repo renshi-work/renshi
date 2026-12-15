@@ -17,7 +17,6 @@ export {
   createIdentity,
   deleteIdentity,
   describeIdentity,
-  identityAccess,
   identityUsed,
   projectIdentities,
   removeIdentity,

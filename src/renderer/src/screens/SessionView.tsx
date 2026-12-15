@@ -10,12 +10,13 @@ import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
+import { isNoProject } from '../../../shared/core/no-project'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName, recentProjects } from '@/lib/sessions'
+import { placeName, recentProjects } from '@/lib/sessions'
 import { Chat } from '@/chat/Chat'
 import { PlaceLine, type PlacePicking } from '@/chat/composer/PlaceLine'
 import { sessionBrowsers, browsersClient } from '../../../features/browsers/renderer'
@@ -43,7 +44,7 @@ import { sessionChannel } from '@/commands/session-channel'
 import { readOpenSession, useChatLoaded, useOpenBrowsers, useOpenMeta, useSessionList, useSessionMovable, useSessionStarted, useWaitingElsewhere } from '@/store/sessions/hooks'
 import { chatsClient } from '@/lib/clients'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
-import { unsent, useUnsentError } from '@/sessions/unsent'
+import { creationFailed, unsent, useUnsentError } from '@/sessions/unsent'
 import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
@@ -102,20 +103,22 @@ export function SessionView(props: SessionViewProps) {
   return meta ? <OpenSessionView meta={meta} {...props} /> : null
 }
 
-/** Above a draft's message box: its session could not be created, and why (Send tries again). */
-function CreationError({ id, project, onSettings }: { id: string; project: string; onSettings: () => void }) {
+/** Above a draft's message box: its session could not be created, and why (Send tries again). No `project`: No project, which has no settings. */
+function CreationError({ id, project, onSettings }: { id: string; project?: string; onSettings: () => void }) {
   const error = useUnsentError(id)
   if (!error) return null
   return (
     <div className="relative">
-      <Alert variant="destructive" className="pr-36">
+      <Alert variant="destructive" className={cn(project && 'pr-36')}>
         <AlertCircleIcon />
-        <AlertTitle>Could not start a session in {project}</AlertTitle>
+        <AlertTitle>{creationFailed(project)}</AlertTitle>
         <AlertDescription className="wrap-anywhere">{error}</AlertDescription>
       </Alert>
-      <Button variant="outline" size="sm" className="absolute top-2 right-2" onClick={onSettings}>
-        Project settings
-      </Button>
+      {project && (
+        <Button variant="outline" size="sm" className="absolute top-2 right-2" onClick={onSettings}>
+          Project settings
+        </Button>
+      )}
     </div>
   )
 }
@@ -171,7 +174,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
   const gap = meta.draft ? null : launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
-  const place = movable
+  // No project has no environment or branch to pick.
+  const place = movable && !isNoProject(meta.project)
     ? {
         environments: projectEnvironments(settings.projects[meta.project]),
         git: meta.draft?.git ?? !!project?.git,
@@ -365,7 +369,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   // Other chats blocked on a permission prompt (bypass chats never ask approvals).
   const waiting = useWaitingElsewhere()
   const pill = (className?: string) => (
-    <ApprovalElsewherePill waiting={waiting} project={project?.name ?? projectName(meta.project)} onReview={activate} className={className} />
+    <ApprovalElsewherePill waiting={waiting} project={placeName(meta.project, projects)} onReview={activate} className={className} />
   )
   // The handle glides to the other mode's width; under reduced motion it jumps.
   const panelClass = switching ? 'motion-safe:transition-[flex-grow] motion-safe:duration-180 motion-safe:ease-out' : undefined
@@ -379,6 +383,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   const runRequest = (request: ChatPaneRequest) => {
     if (request.kind === 'compose') return composeText(request.text, request.append)
     if (request.kind === 'show-chat') return showChat(request.chatId)
+    if (request.kind === 'focus-chat') return setFocusChat(request.chat)
     runCommand(request.command)
   }
   const chatPaneRequest = useRef(runRequest)
@@ -430,7 +435,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   const placeLine = (picking: PlacePicking) => (
     <PlaceLine
       meta={meta}
-      project={project?.name ?? projectName(meta.project)}
+      project={placeName(meta.project, projects)}
       branch={branch}
       environment={environment}
       place={place}
@@ -545,7 +550,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
                 launcherGap={gap}
                 banner={
                   !active ? undefined : meta.draft ? (
-                    <CreationError id={meta.id} project={project?.name ?? projectName(meta.project)} onSettings={() => onSettings(projectPage(meta.project))} />
+                    <CreationError id={meta.id} project={isNoProject(meta.project) ? undefined : placeName(meta.project, projects)} onSettings={() => onSettings(projectPage(meta.project))} />
                   ) : (
                     pill('rounded-lg border')
                   )
@@ -560,6 +565,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
                     report(browsersClient.open(meta.id, { kind: 'private', url: href }).then((id) => showBrowser(id)), 'Could not open a browser')
                 }}
                 onManageProfiles={() => onSettings('profiles')}
+                onSettings={onSettings}
+                onOpenFile={(path) => sessionChannel.post(meta.id, { kind: 'open-file', path })}
                 onOpenArtifact={(id) => sessionChannel.post(meta.id, { kind: 'reveal', id })}
                 onAddAgent={() => onSettings('agents')}
                 onEditDefaults={() => onSettings('models')}

@@ -73,14 +73,14 @@ export const TranscriptView = memo(function TranscriptView({
   running: boolean
   /** The agent waits on the user (an approval or questions): no working line. */
   waiting: boolean
-  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser. Stable. */
+  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser ("No profile"). Stable. */
   onOpenInApp?: (href: string) => void
   /** Stable. */
   onOpenArtifact: (artifactId: string) => void
   /** The empty state's title. */
   greeting: string
   quickPrompts: QuickPrompt[]
-  /** The profile has the browser: the empty state says the user can use it too. */
+  /** The chat has the browser (any profile): the empty state says the user can use it too. */
   browserHint: boolean
   /** Stable. */
   onQuickPrompt: (prompt: string) => void

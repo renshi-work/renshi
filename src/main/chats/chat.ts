@@ -7,14 +7,15 @@ import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } fr
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
-import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
+import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
-import { ChatApps } from '../../features/apps/main'
+import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { agentFileServers, ChatApps } from '../../features/apps/main'
+import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
 import { ChatBrowsers } from '../../features/browsers/main'
@@ -45,7 +46,8 @@ export function freezeChatProfile(meta: ChatMeta): boolean {
   if (meta.profileSnapshot) return false
   const profile = chatProfile(getSettings(), meta)
   meta.profile = profile.id
-  meta.profileSnapshot = structuredClone(profile)
+  // With the `tools` older versions read (`withLegacyTools`).
+  meta.profileSnapshot = structuredClone(withLegacyTools(profile))
   return true
 }
 
@@ -125,6 +127,23 @@ export class Chat implements RunnerHost {
     briefingsChanged: () => this.host.session.briefingsChanged('all')
   })
 
+  /** The list of its MCP servers: what its agent was given and says of them (features/mcp-servers). */
+  readonly mcp = new ChatMcpServers({
+    provider: () => this.meta.provider,
+    profile: () => this.profile,
+    env: () => this.env(),
+    cwd: () => this.session.cwd,
+    project: () => this.session.project,
+    runner: () => this.runner,
+    connectors: () => this.connectors(),
+    apps: () => this.host.agent.apps(this.meta.provider, this.profile, this.env()),
+    agentServers: () => agentFileServers(this.meta.provider, this.env()),
+    claudeAi: () => activeConnection(getSettings().connections, 'claude').def.kind === 'cli',
+    background: () => this.background.length > 0,
+    secrets: () => [this.mcpUrls.token, ...sessionVariableList(this.session.project, this.session.environment?.id).flatMap((v) => (v.secret && v.value ? [v.value] : []))],
+    changed: () => this.host.mcpServersChanged()
+  })
+
   /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
   private turn?: { start: number; from: number; usage?: TurnUsage }
 
@@ -157,9 +176,9 @@ export class Chat implements RunnerHost {
     return chatProfile(getSettings(), this.meta)
   }
 
-  /** The profile gives the chat's agent the browser tools (it can drive the session's browsers). */
+  /** The chat's agent has the browser tools (it can drive the session's browsers): any profile, not "No profile". */
   get hasBrowser(): boolean {
-    return this.profile.tools.browser
+    return hasAppTools(this.profile)
   }
 
   get mcpUrls() {
@@ -324,6 +343,10 @@ export class Chat implements RunnerHost {
     this.host.emit.background({ sessionId: this.session.id, chatId: this.id, tasks: this.background })
   }
 
+  setMcpServers(servers: ReportedServer[] | 'unknown' | null) {
+    this.mcp.report(servers)
+  }
+
   async stopBackgroundTask(id: string) {
     if (!this.runner?.stopTask) throw new Error('This agent cannot stop its background work one by one.')
     await this.runner.stopTask(id)
@@ -398,8 +421,8 @@ export class Chat implements RunnerHost {
     this.host.session.save()
   }
 
-  private briefingHashNow(): string {
-    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, this.connectors().servers)).digest('hex')
+  private briefingHashNow(connectors: Parameters<typeof chatBriefing>[3] = this.connectors().servers): string {
+    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, connectors)).digest('hex')
   }
 
   /** What the next agent start gives the agent, and what is in the context folder (Context tab). */
@@ -619,6 +642,7 @@ export class Chat implements RunnerHost {
     if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
+    this.mcp.started(this.connectors())
     return this.host.agent.createRunner(this.meta.provider, this)
   }
 
@@ -636,7 +660,7 @@ export class Chat implements RunnerHost {
   }
 
   connectors(): ChatConnectors {
-    return this.host.agent.connectors(this.meta.provider, this.profile)
+    return this.host.agent.connectors(this.meta.provider, this.profile, this.env())
   }
 
   setCommands(commands: Omit<AgentCommand, 'insert'>[]) {
@@ -915,7 +939,7 @@ export class Chat implements RunnerHost {
       if (!this.runner) this.runner = this.createRunner()
       // The Catch-up notes, in this order (each one updates what the next message compares against).
       const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes })
       reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {
@@ -1011,14 +1035,25 @@ export class Chat implements RunnerHost {
     // What the agent could not take while it worked.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
-    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged()
+    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged() && !this.checkWaits()
     // Every agent (Codex included) gets the variables as its process's environment, and the briefing only names
     // secrets, so a value the user just entered changes no briefing: a new process resumes with it (its Playwright
     // connection then gets the new secrets too). The Catch-up note tells the agent which ones were set.
     const variables = !!this.runner && this.runnerVariables !== this.variablesNow()
     // Another connection or key in Settings → Agents: a new process signs in with it and resumes.
     const connection = !!this.runner && this.runnerConnection !== this.host.agent.connection(this.meta.provider)
-    return pending || briefing || variables || connection
+    // A sign-in changed which connectors it is to have, or the files of its own servers changed (features/mcp-servers).
+    const servers = !!this.runner && this.mcp.needsRestart()
+    return pending || briefing || variables || connection || servers
+  }
+
+  /**
+   * The briefing changed only in the connectors a check of the MCP servers chose, and the agent has work in the
+   * background: the new process waits for that work (`ChatMcpServers.needsRestart`). Any other change of it does not.
+   */
+  private checkWaits(): boolean {
+    const before = this.background.length > 0 && this.mcp.beforeCheck()
+    return !!before && this.briefingHashNow(before.servers) === this.meta.briefingHash
   }
 
   /** Set by Stop until the turn ends, so the turn's `turn-end` says the user stopped it (and a message not sent yet stays unsent). */
@@ -1039,6 +1074,7 @@ export class Chat implements RunnerHost {
     this.runner?.dispose()
     this.runner = null
     this.restartPending = false
+    this.mcp.cleared()
     this.setBackground([])
   }
 
@@ -1079,6 +1115,8 @@ export class Chat implements RunnerHost {
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
+    // The agent and the profile decide the servers.
+    if (profile || options.provider) this.host.mcpServersChanged()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
@@ -1107,7 +1145,7 @@ export class Chat implements RunnerHost {
   }
 
   /**
-   * Another profile, before the first message (no agent has read a briefing yet). Without a browser in the new one,
+   * Another profile, before the first message (no agent has read a briefing yet). Switched to "No profile" (no browser),
    * the browser goes.
    */
   private setProfile(profile: string) {

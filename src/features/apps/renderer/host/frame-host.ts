@@ -58,6 +58,8 @@ export interface AppFrameHostUi {
   onOverlay?(overlay: FrameOps['overlay']['overlay']): void
   onHeight?(height: number): void
   onKey?(key: FrameOps['key']): void
+  /** Edit › Undo / Redo the page left: the focused field's own. */
+  onHistory?(action: FrameOps['history']['action']): void
   onModality?(pointer: boolean): void
   /** The mouse's Back / Forward over the page. */
   onStep?(step: -1 | 1): void
@@ -306,7 +308,7 @@ export class AppFrameHost {
         if (this.source.kind === 'installation') ui.onAddView?.(op.view)
         return
       case 'renameView':
-        return calls.renameView(op.view, op.name)
+        return calls.renameView(op.view, op.name, op.path)
       case 'removeView':
         return calls.removeView(op.view)
       case 'openAppSettings':
@@ -359,6 +361,8 @@ export class AppFrameHost {
         return ui.onHeight?.(op.height)
       case 'key':
         return ui.onKey?.(op)
+      case 'history':
+        return ui.onHistory?.(op.action)
       case 'modality':
         return ui.onModality?.(op.pointer)
       case 'link':

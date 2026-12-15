@@ -21,10 +21,11 @@ function throwawayData(name, settings = {}) {
   return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
-/** The built app (pnpm build first) on that data folder. */
+/** The built app (pnpm build first) on that data folder; No-project sessions' folders inside it, never in the real home. */
 function launchApp(data, env = process.env) {
   if (!fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) throw new Error('No build in out/: run pnpm build first.')
-  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env })
+  const noProject = env.RENSHI_NO_PROJECT_DIR || path.join(data, 'no-project')
+  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env: { ...env, RENSHI_NO_PROJECT_DIR: noProject } })
 }
 
 /**

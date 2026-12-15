@@ -18,7 +18,7 @@ export interface Unsent {
   /** The session's id, before and after its creation. */
   id: string
   chatId: ChatId
-  /** A Project.path. */
+  /** `SessionMeta.project`. */
   project: string
   /** Opened in this order. */
   at: number
@@ -47,6 +47,9 @@ export function messageThen(message: JSONContent, since: JSONContent | undefined
   const blank = (p: JSONContent) => !p.content?.some((node) => node.type !== 'text' || node.text?.trim())
   return rest.every(blank) ? message : { ...message, content: [...(message.content ?? []), ...rest] }
 }
+
+/** What failed, over the reason; no `name`: No project. */
+export const creationFailed = (name: string | undefined) => (name ? `Could not start a session in ${name}` : 'Could not start the session')
 
 const store = createStore<readonly Unsent[]>([])
 let order = 0
@@ -92,7 +95,7 @@ export const unsent = {
    * message is back in its box, before what was typed since, whatever is on screen: above the box if it is there, else in
    * a toast. Never rejects.
    */
-  async send({ id, chatId, name }: { id: string; chatId: ChatId; name: string }, doc: JSONContent, parts: MessagePart[]): Promise<boolean> {
+  async send({ id, chatId, name }: { id: string; chatId: ChatId; name?: string }, doc: JSONContent, parts: MessagePart[]): Promise<boolean> {
     change(id, (u) => ({ ...u, sending: true, error: undefined }))
     try {
       await chatsClient.send(chatId, parts)
@@ -101,7 +104,7 @@ export const unsent = {
     } catch (err) {
       putDraft(chatId, messageThen(doc, drafts.get(chatId)))
       change(id, (u) => ({ ...u, sending: undefined, failed: ++order, error: errorMessage(err) }))
-      if (readOpenSession()?.meta.id !== id) showError(`Could not start a session in ${name}`, err)
+      if (readOpenSession()?.meta.id !== id) showError(creationFailed(name), err)
       return false
     }
   }

@@ -156,6 +156,12 @@ async function walk(app, win, errors, page) {
     await find(sidebar.locator('[data-session]'), 'the card of the session the message created', 10000)
     await find(win.getByText('A canned reply').first(), 'the fake agent’s reply', 20000)
   })
+  await step('mcp servers', async () => {
+    await (await find(win.getByRole('button', { name: /^MCP servers/ }), 'the MCP icon of the composer')).click()
+    for (const name of ['Browser', 'Renshi tools', 'Settings']) await find(win.getByRole('dialog', { name: 'MCP servers' }).getByRole('button', { name: new RegExp('^' + name) }), `${name} in the list`)
+    await win.keyboard.press('Escape')
+    await gone(win.getByRole('dialog', { name: 'MCP servers' }), 'the list')
+  })
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })
   const address = win.locator('[aria-label="Address"]')

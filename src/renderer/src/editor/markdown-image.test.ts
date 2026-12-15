@@ -6,7 +6,7 @@ import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { MarkdownImage, MarkdownParagraph, liftMediaMarks } from './markdown-image'
+import { MarkdownImage, MarkdownParagraph, liftMediaMarks, writtenHtml } from './markdown-image'
 import { MarkdownLink } from './markdown-link'
 import { mediaFromHtml, mediaToHtml } from './markdown-media'
 import { insertColumn, moveColumn, moveRow, setColumnAlign } from './note-table'
@@ -60,6 +60,28 @@ describe('what the editor writes as HTML (a copy, a drag)', () => {
     const written = (src: string) => JSON.stringify(image.spec.toDOM!(image.create({ src })))
     expect(written('a.png')).toContain('"src":"app://a.png"')
     expect(written('https://example.com/a.png')).toContain('"src":null')
+  })
+})
+
+describe("an app's HTML, saved", () => {
+  const image = getSchema([StarterKit.configure({ paragraph: false, link: false }), MarkdownLink, MarkdownParagraph, MarkdownImage.configure({ resolveSrc: (src) => (src.includes('attachments') ? 'data:image/png;base64,AAAA' : src) })]).nodes.image
+  const encode = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  /** The node's tag, as the page writes it. */
+  const html = (attrs: Record<string, unknown>) => {
+    const [, written] = image.spec.toDOM!(image.create(attrs)) as unknown as [string, Record<string, unknown>]
+    return `<p>a <img${Object.entries(written).flatMap(([k, v]) => (v == null ? [] : [` ${k}="${encode(String(v))}"`])).join('')}> b</p>`
+  }
+
+  it('keeps the address of a picture the app fetched, not its bytes', () => {
+    const src = 'https://dev.azure.com/acme/_apis/wit/attachments/1?fileName=a.png&x="1"'
+    const shown = html({ src, alt: 'Login > page' })
+    expect(shown).toContain('data:image/png')
+    expect(writtenHtml(shown)).toBe('<p>a <img src="https://dev.azure.com/acme/_apis/wit/attachments/1?fileName=a.png&amp;x=&quot;1&quot;" alt="Login &gt; page"> b</p>')
+  })
+
+  it('leaves a picture shown from its own address as it is', () => {
+    const shown = html({ src: 'https://example.com/a.png', alt: 'A' })
+    expect(writtenHtml(shown)).toBe(shown)
   })
 })
 

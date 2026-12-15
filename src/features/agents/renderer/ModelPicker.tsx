@@ -37,6 +37,7 @@ import { CatalogNote, CatalogSpinner } from './CatalogNote'
 import { pickModel } from './pick-options'
 import { FAST_HINTS, optionsLabel } from './pickers'
 import { refreshCatalog, useCatalogs } from './use-catalogs'
+import { chosenWorkspace, refreshWorkspaces, useCodexWorkspaces } from './use-codex-workspaces'
 import { useProviders } from './use-providers'
 
 /**
@@ -86,7 +87,9 @@ export function ModelPicker({
   const { effort, fast } = fitOptions(catalogs, value)
   const level = efforts.length > 0 ? effortLabel(effort) : undefined
   const name = providerName(provider)
-  const heading = !providerUsable(providers, provider) && providers.length ? `${name} · not connected` : name
+  // The workspace whose models these are, when the account has several.
+  const workspace = chosenWorkspace(provider, useCodexWorkspaces())
+  const heading = !providerUsable(providers, provider) && providers.length ? `${name} · not connected` : workspace ? `${name} · ${workspace}` : name
   // This agent's loadout models (Settings → Default models) its connection still offers, first.
   const loadout = settings.loadout.filter(
     (m) => m.provider === provider && connectionModel(settings.connections, provider, m.model) === m.model
@@ -103,7 +106,9 @@ export function ModelPicker({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next) refreshCatalog(provider)
+        if (!next) return
+        refreshCatalog(provider)
+        refreshWorkspaces(provider)
       }}
     >
       <PopoverTrigger asChild>
@@ -143,7 +148,7 @@ export function ModelPicker({
             <CommandGroup
               heading={
                 <span className="flex items-center gap-2">
-                  {heading}
+                  <span className="min-w-0 truncate">{heading}</span>
                   {listed && <CatalogSpinner provider={provider} catalog={catalog} />}
                 </span>
               }

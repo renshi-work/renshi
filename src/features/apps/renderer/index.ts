@@ -19,10 +19,12 @@ export { useShownAppPage } from './pages/use-shown-app-page'
 // The host and the views (App's screens, the sidebar, SessionView).
 export { AppHost } from './host/AppHost'
 export { useSpareAppFrames } from './host/spare-frames'
+export { appEditHistory } from './host/frame-place'
 export { AddAsViewButton } from './views/AddAsViewButton'
 export { AppViewHost } from './views/AppViewHost'
 export { AppViewMenuItems } from './views/AppViewMenuItems'
 export { AppViewBarButton } from './views/AppViewBarButton'
+export { AppLogo } from './AppLogo'
 export { AppViewLogo } from './views/AppViewLogo'
 export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type ViewRowDrag } from './views/app-views'
 

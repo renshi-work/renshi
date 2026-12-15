@@ -43,6 +43,8 @@ import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
+import { hasAppTools } from '../../../shared/core/no-profile'
+import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
 import { useProjects } from '@/hooks/use-projects'
@@ -62,6 +64,8 @@ import { agentArtifactsClient, isPending } from '../../../features/agent-artifac
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
+import { McpServersButton } from '../../../features/mcp-servers/renderer'
+import type { SettingsPageId } from '@/settings/page-ids'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
@@ -113,7 +117,7 @@ import { readOpenSession, useAgentArtifacts, useArtifactComments, useChatLoaded,
 import { attachablesClient, chatsClient, sessionsClient, systemClient } from '@/lib/clients'
 import { ignore, report } from '@/lib/report'
 import { unsent } from '@/sessions/unsent'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 
 
 /** No quick prompts (a stable empty list for the memoized transcript). */
@@ -178,6 +182,8 @@ function ChatView({
   onAddAgent,
   onEditDefaults,
   onManageProfiles,
+  onSettings,
+  onOpenFile,
   placeLine,
   onBranch,
   onShowChat
@@ -216,6 +222,10 @@ function ChatView({
   onEditDefaults?: () => void
   /** Opens Settings → Profiles. */
   onManageProfiles?: () => void
+  /** Opens a page of Settings on a target (where an MCP server is set up). */
+  onSettings: (page: SettingsPageId, target: string) => void
+  /** Shows a file of the session's folder in the Files tab. */
+  onOpenFile: (path: string) => void
   /** The line under the message box (`PlaceLine`), built once by the session; this chat gives its pickers its state. */
   placeLine: (picking: PlacePicking) => ReactNode
   /** Starts a chat made from this one (New chat from here, Edit): the session shows it once `run` gives it. */
@@ -702,7 +712,7 @@ function ChatView({
     try {
       if (session.draft) {
         // It says itself what went wrong, and gives the message back wherever the user is by then.
-        if (await unsent.send({ id: session.id, chatId: chat.id, name: projects.find((p) => p.path === session.project)?.name ?? projectName(session.project) }, doc, parts)) recordMessageSent()
+        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts)) recordMessageSent()
         return
       }
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
@@ -788,7 +798,7 @@ function ChatView({
                 onOpenArtifact={openArtifact}
                 greeting={greeting}
                 quickPrompts={quickPrompts}
-                browserHint={!!profile.tools.browser && !session.draft}
+                browserHint={hasAppTools(profile) && !session.draft}
                 onQuickPrompt={putText}
                 onAction={onTranscriptAction}
                 branch={chat.branch}
@@ -957,7 +967,7 @@ function ChatView({
                     onToggleAgent={(artifactId, value) => attachAgent(artifactId, value)}
                     onUpload={() => report(uploadsClient.pick().then((paths) => addUploads(paths.map((path) => ({ path })))), 'Could not add the files')}
                     onScreenshot={
-                      profile.tools.browser && !session.draft ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
+                      hasAppTools(profile) && !session.draft ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
                     }
                   />
                   <ProfilePicker
@@ -993,6 +1003,7 @@ function ChatView({
                     fixed={!!chat.providerSessionId}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
+                  <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={session.draft ? undefined : onOpenFile} />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
                     {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}

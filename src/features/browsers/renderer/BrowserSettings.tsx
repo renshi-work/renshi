@@ -18,9 +18,9 @@ import { errorMessage } from '@/lib/errors'
 const ROW = 'grid h-12 grid-cols-[12rem_minmax(0,1fr)_8rem_1rem] items-center gap-4 px-4 text-sm'
 
 /**
- * Settings → Browser: the browser identities kept on this computer (named sets of sign-ins, for every project; each
- * project then picks the ones it uses in its own Browser tab). "New identity" names one in place; a row opens its page
- * (`IdentitySettings`), as does an `identity:<id>` target (a browser group's "Identity settings…").
+ * Settings → Browser: the browser identities kept on this computer (named sets of sign-ins, given to projects on each
+ * identity's page). "New identity" names one in place; a row opens its page (`IdentitySettings`), as does an
+ * `identity:<id>` target (a browser group's "Identity settings…", a project's Browser tab).
  */
 export function BrowserSettings({ target }: { target?: { id: string; nonce: number } }) {
   const settings = useSettings()

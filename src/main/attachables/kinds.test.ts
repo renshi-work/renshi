@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { attachableImages, attachableMainFile, attachablePrompt, MAIN_KINDS } from '.'
 import { FIXTURE_KINDS, FIXTURES } from '../../shared/attachables/test-fixtures'
 import { SHARED_KINDS, type Attachable } from '../../shared/attachables'
-import { NO_TOOLS } from '../../shared/profiles'
 
 /** The snapshots were taken from the per-kind switches this registry replaced (artifacts.ts `artifactSection`, `artifactMainFile`). */
 const each = <T>(f: (a: Attachable) => T) => Object.fromEntries(FIXTURES.map((a) => [a.id, f(a)]))
@@ -33,7 +32,7 @@ describe('main Attachable kinds', () => {
   })
   it('prompt sections', () => expect(each((a) => attachablePrompt(a, undefined, 'Attachment 2'))).toMatchSnapshot())
   it('prompt sections, images as paths only', () => expect(each((a) => attachablePrompt(a, undefined, undefined, false))).toMatchSnapshot())
-  it('prompt sections without the artifact tools', () => expect(each((a) => attachablePrompt(a, NO_TOOLS))).toMatchSnapshot())
+  it('prompt sections without the artifact tools', () => expect(each((a) => attachablePrompt(a, false))).toMatchSnapshot())
   it('main files', () => expect(each(attachableMainFile)).toMatchSnapshot())
   it('sends uploaded pictures and element comments’ screenshots as images, once they are on disk', () => {
     const images = (a: Attachable) => MAIN_KINDS[a.kind].images?.(a as never) ?? []

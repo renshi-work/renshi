@@ -3,7 +3,7 @@
 Settings → Apps: the Marketplace (page id `apps`), then one page per installation with its logo (`app:<installation
 id>`). Also from ⌘K ("Marketplace", each installation by name).
 
-- The Marketplace: search, "Create app" (a new session page whose message calls the `build-app` skill), "Add from link", ⋯ =
+- The Marketplace: search, "Create app" (a new session page in No project, its message calling the `build-app` skill), "Add from link", ⋯ =
   look for updates, stop following a repository. One flat list of cards: apps with an update first, then the installed
   ones, whatever their source. A card opens the app's page; its one button is the next thing to do: Install / Update /
   Copy details after an update that failed.

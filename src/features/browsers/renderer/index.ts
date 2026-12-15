@@ -9,7 +9,7 @@ export { useWorkspaceBrowsers, type WorkspaceBrowsers } from './use-workspace-br
 export { WorkspaceBrowserDialogs } from './WorkspaceBrowserDialogs'
 export { NewBrowserItems, NewBrowserMenu, NewIdentityPopover } from './NewBrowserMenu'
 export { WorkspaceBrowserError } from './WorkspaceBrowserError'
-export { identityLastUsed, identityProjects, projectIdentities, unusedIdentities, type ProjectIdentity } from './identities'
+export { identityLastUsed, identityProjects, projectIdentities, type ProjectIdentity } from './identities'
 export { browsersClient } from './client'
 export { ProjectBrowserIdentities } from './ProjectBrowserIdentities'
 export { browserSettingRows, browserSettingsPage } from './settings'

@@ -1,6 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProviderId } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
@@ -13,7 +16,7 @@ import type { Session } from '../sessions/session'
 import type { ChatToolContext } from './context'
 
 /**
- * Which tools each chat's agent sees on the app's servers, per profile shape and agent, through the gating table.
+ * Which tools each chat's agent sees on the app's servers, per profile and agent, through the gating table.
  * Registering only lists them (no handler runs), so a fake context does. A change to these lists must be on purpose:
  * update the snapshot with `vitest -u` only when the agent should see the new list.
  */
@@ -23,6 +26,16 @@ vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, lin
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; their tools only call them when they run.
 vi.mock('../../features/notifications/main', () => ({}))
+
+// The vendor's server behind an app's connector: what it lists is what the chat may use (connector.test.ts).
+vi.mock('../../features/apps/main', async (actual) => ({ ...(await actual<object>()), connectorRefusal: () => undefined, connectorServer: () => listing(['search', 'read']) }))
+
+/** A server with those tools. */
+function listing(names: string[]) {
+  const server = new Server({ name: 'x', version: '0' }, { capabilities: { tools: {} } })
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: names.map((name) => ({ name, inputSchema: { type: 'object' as const } })) }))
+  return server
+}
 
 const { registerChatTools, serverRefusal, ToolServer } = await import('./mcp')
 
@@ -81,10 +94,21 @@ describe('the tools each chat gets', () => {
     expect(await toolsOn('settings', NO_PROFILE, 'codex')).toBeTypeOf('string')
   })
 
-  it('refuses the browser to a profile without it', () => {
-    expect(serverRefusal(PROFILES.General, 'playwright')).toBe(
-      "This chat's profile (General) has no access to the browser. The user can start a new chat with a profile that has it."
+  it('gives every profile the same tools, whatever an old saved profile said about them', async () => {
+    const restricted = { ...PROFILES.General, tools: { browser: false, results: false, artifacts: false } } as AgentProfile
+    for (const name of ['qa', 'settings'] as const) {
+      const qa = await toolsOn(name, PROFILES.QA, 'claude')
+      expect(await toolsOn(name, PROFILES.General, 'claude')).toEqual(qa)
+      expect(await toolsOn(name, PROFILES['Functional Analyst'], 'claude')).toEqual(qa)
+      expect(await toolsOn(name, restricted, 'claude')).toEqual(qa)
+    }
+  })
+
+  it('refuses the browser to "No profile" only', () => {
+    expect(serverRefusal(NO_PROFILE, 'playwright')).toBe(
+      'This chat runs without a profile and has no access to the browser. The user can start a new chat with a profile.'
     )
+    expect(serverRefusal(PROFILES.General, 'playwright')).toBeUndefined()
     expect(serverRefusal(PROFILES.QA, 'playwright')).toBeUndefined()
   })
 })
@@ -179,5 +203,47 @@ describe("the tools that run the project's code", () => {
     const allowed = await settingsTools(true, run)
     expect(await allowed.call()).toMatch(/^The setup script succeeded\./)
     expect(started).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the tools an agent asked for', () => {
+  it('are counted for the chat, by server', async () => {
+    const listed = vi.fn()
+    const profile = PROFILES.General
+    const { chat, session } = fakeContext(profile, 'claude')
+    Object.assign(chat, { mcp: { toolsListed: listed } })
+    const tools = new ToolServer(() => ({ chat, session }))
+    await tools.start()
+    try {
+      const client = new Client({ name: 'agent', version: '0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(tools.urlsFor('s1', 's1-c1' as ChatId).report)))
+      expect(listed).not.toHaveBeenCalled()
+      const { tools: got } = await client.listTools()
+      await client.close()
+      expect(listed.mock.calls).toEqual([['qa', got.length]])
+      expect(got).toHaveLength((await toolsOn('qa', profile, 'claude')).length)
+    } finally {
+      tools.stop()
+    }
+  })
+
+  it("are counted for the browser and an app's connector too, under the name the agent knows it by", async () => {
+    const listed = vi.fn()
+    const { chat, session } = fakeContext(PROFILES.QA, 'claude')
+    Object.assign(chat, { mcp: { toolsListed: listed }, browsers: { createServer: async () => listing(['click', 'type', 'wait']), using: () => () => {} } })
+    const tools = new ToolServer(() => ({ chat, session }))
+    await tools.start()
+    try {
+      const urls = tools.urlsFor('s1', 's1-c1' as ChatId)
+      for (const url of [urls.browser, `${urls.apps}/i1/linear_globex`]) {
+        const client = new Client({ name: 'agent', version: '0' })
+        await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+        await client.listTools()
+        await client.close()
+      }
+      expect(listed.mock.calls).toEqual([['playwright', 3], ['linear_globex', 2]])
+    } finally {
+      tools.stop()
+    }
   })
 })

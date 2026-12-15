@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { BrowserKind } from '../shared'
+import { isNoProject } from '../../../shared/core/no-project'
 import { BrowserKindMark } from './BrowserKindMark'
 import { NewIdentityForm } from './NewIdentityForm'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
@@ -42,10 +43,15 @@ export function NewBrowserItems({ project, browsers, onOpen, onNewIdentity }: Ne
           Private
         </DropdownMenuItem>
       </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuItem onSelect={onNewIdentity}>New identity…</DropdownMenuItem>
-      </DropdownMenuGroup>
+      {/* Identities are a project's: No project has none to add. */}
+      {!isNoProject(project) && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onSelect={onNewIdentity}>New identity…</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>
+      )}
     </>
   )
 }

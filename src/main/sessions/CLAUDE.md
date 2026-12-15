@@ -49,10 +49,10 @@ stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; 
 ## Blank sessions
 
 "Edit with the agent" writes in a session at once, before any message; at most one per project
-(`SessionManager.quickStart`). Blank = `sessionBlank(data)`, computed, never stored; `Session.blank()` also asks the
-slices (notes). A launch deletes those left over (`deleteBlankSessions`), except with a dirty worktree. While
-`sessionMovable`, its place can change (`SessionManager.reconfigure`): in place for the same folder, else made again with
-its chat's choices, notes and apps' items, the old one deleted.
+(`SessionManager.quickStart`). Blank = `sessionBlank(data)`, computed, never stored (`isPlaceholderTitle`);
+`Session.blank()` also asks the slices (notes). A launch deletes those left, except with a dirty worktree. While
+`sessionMovable`, its place can change (`SessionManager.reconfigure`; not in No project): in place for the same folder,
+else made again with its chat's choices, notes and apps' items, the old one deleted.
 
 ## Attachables and slices
 
@@ -75,10 +75,10 @@ CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` f
 ## What the agent gets
 
 - Briefing: `chatBriefing(session, chat, folder, connectors)` (Claude and Copilot: appended system prompt; Codex: prefixed to the first
-  message). It starts with the profile's `instructions`, then the sections of the tools the profile has (wording that
-  needs an off tool is left out; no browser: `TOLD_NO_BROWSER`), then the settings rules, Workspace, This computer, the
+  message). It starts with the profile's `instructions`, then the sections of the app's tools (every profile has them all;
+  "No profile" gets only the project's settings), then the settings rules, Workspace, This computer, the
   environment, the other chats, variables, skills (Codex only), app repository and project instructions.
-  `briefing.test.ts` snapshots it per profile shape: a change restarts every agent process, so only on purpose.
+  `briefing.test.ts` snapshots it per profile: a change restarts every agent process, so only on purpose.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
   stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. Its live

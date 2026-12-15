@@ -7,6 +7,7 @@ import type { Attachable } from '../../shared/attachables'
 import { findEnvironment } from '../../shared/core/environments'
 import type { ChatId } from '../../shared/core/ids'
 import { errorMessage } from '../../shared/core/errors'
+import { isNoProject } from '../../shared/core/no-project'
 import type { ChatMeta, CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Chat } from '../chats/chat'
@@ -19,7 +20,7 @@ import { reportError } from '../telemetry'
 import { filesDir } from './briefing'
 import { ensureFilesDir } from './files'
 import { filesFolders } from './legacy-files-folder'
-import { newSessionMeta, resolvePlace, type ResolvedPlace } from './place'
+import { environmentRef, makeNoProjectFolder, newSessionMeta, placeFolder, resolvePlace, undoNoProjectFolder, type ResolvedPlace } from './place'
 import type { Session } from './session'
 import { draftFilesDir, removeSession, saveSessionNow, type StoredSession } from './store'
 
@@ -82,7 +83,7 @@ export class SessionDrafts {
 
   /**
    * At launch, once the sessions are loaded: a message sent while the app stopped comes back as its project's draft, the
-   * unfinished copy made for it removed, unless it holds changes. Everything else staged goes.
+   * unfinished copy (or No-project folder) made for it removed, unless it holds changes. Everything else staged goes.
    */
   recover() {
     const folder = dirname(draftFilesDir('x'))
@@ -92,7 +93,9 @@ export class SessionDrafts {
       if (sent?.copy && !this.host.uses({ id, cwd: sent.copy.cwd })) {
         undone.push(undoWorktree(sent.meta.project, sent.copy, { keepChanges: true }).catch((err: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(err))))
       }
-      if (!sent || this.host.uses({ id }) || !getProject(sent.meta.project)) {
+      const noProject = !!sent && isNoProject(sent.meta.project)
+      if (sent && noProject && !this.host.uses({ id, cwd: sent.meta.cwd })) undoNoProjectFolder(sent.meta.cwd)
+      if (!sent || this.host.uses({ id }) || !(noProject || getProject(sent.meta.project))) {
         rmSync(draftFilesDir(id), { recursive: true, force: true })
         continue
       }
@@ -154,7 +157,7 @@ export class SessionDrafts {
 
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
     const place = await resolvePlace(opts)
-    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: place.separate, git: place.git } }
+    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
     this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
     this.prepare(place)
     return meta
@@ -170,9 +173,9 @@ export class SessionDrafts {
     this.require(id)
     const place = await resolvePlace({ project })
     const { meta, attachables } = this.require(id)
-    const moved = meta.project !== place.project.path
-    meta.project = place.project.path
-    meta.cwd = place.project.path
+    const moved = meta.project !== place.project
+    meta.project = place.project
+    meta.cwd = placeFolder(place.project, id)
     this.setPlace(meta, place)
     if (moved) for (const a of attachables.list.filter((a) => a.kind === 'file-ref')) attachables.delete(a.id)
     this.host.metaChanged(meta)
@@ -182,6 +185,7 @@ export class SessionDrafts {
   /** Another environment or branch choice: nothing exists yet, so only the choice changes. */
   async reconfigure(id: string, change: SessionPlaceChange): Promise<SessionMeta> {
     const before = this.require(id).meta
+    if (isNoProject(before.project)) throw new Error('A session in No project has no environment or folder to choose.')
     const kept = findEnvironment(getSettings().projects[before.project], before.environment?.id)?.id
     const place = await resolvePlace({ project: before.project, environment: change.environment ?? kept, worktree: change.worktree ?? before.draft?.separate })
     const { meta } = this.require(id)
@@ -191,18 +195,18 @@ export class SessionDrafts {
   }
 
   private setPlace(meta: SessionMeta, place: ResolvedPlace) {
-    const { environment, separate, git } = place
-    meta.environment = { id: environment.id, name: environment.name }
-    meta.startUrl = environment.url?.trim() || undefined
-    meta.draft = { separate, git }
+    const { environment, copyOf, git } = place
+    meta.environment = environmentRef(environment)
+    meta.startUrl = environment?.url?.trim() || undefined
+    meta.draft = { separate: !!copyOf, git }
     this.prepare(place)
   }
 
   /** The base branch is brought up to date while the person writes, so that Send does not wait for it. */
-  private prepare({ project, environment, separate }: ResolvedPlace) {
-    if (!separate) return
-    worktreeBase(project.path, environment.branch)
-      .then((base) => prepareBase(project.path, base))
+  private prepare({ copyOf, environment }: ResolvedPlace) {
+    if (!copyOf) return
+    worktreeBase(copyOf.path, environment?.branch)
+      .then((base) => prepareBase(copyOf.path, base))
       .catch((err: unknown) => console.warn('Could not prepare the base branch:', err))
   }
 
@@ -221,7 +225,7 @@ export class SessionDrafts {
 
   /**
    * The first message is sent: the draft becomes a session, with the same id and chat. Its branch and copy (a row of the
-   * turn), its attachments moved in, then saved, listed and its setup script started. A failure leaves the draft as it
+   * turn) or its No-project folder, its attachments moved in, then saved, listed and its setup script started. A failure leaves the draft as it
    * was, with no branch, folder or file of it anywhere, and rejects with git's own words.
    */
   place(draft: Session, words: string, parts: MessagePart[]): Promise<void> {
@@ -243,17 +247,22 @@ export class SessionDrafts {
     const keepMessage = () => writeFileAtomic(messageFile(id), JSON.stringify(message))
     /** What was made for it, to undo. */
     let copy: CreatedWorktree | undefined
+    let ownFolder: string | undefined
     let target: string | undefined
     let place: ResolvedPlace
     this.messages.set(id, parts)
     try {
       keepMessage()
       place = await resolvePlace({ project: meta.project, environment: meta.environment?.id, worktree: meta.draft?.separate })
-      if (place.separate) {
+      if (isNoProject(place.project)) {
+        ownFolder = meta.cwd
+        await makeNoProjectFolder(ownFolder)
+      }
+      if (place.copyOf) {
         // The final name from the start; without it (Settings › Git), the branch keeps its generated one.
         const title = getSettings().renameBranches ? words.slice(0, 48) : undefined
         const row = { id: randomUUID(), kind: 'tool' as const, name: 'New branch', ts: Date.now() }
-        copy = await createWorktree(place.project, title, place.environment.branch, {
+        copy = await createWorktree(place.copyOf, title, place.environment?.branch, {
           onBranch: (planned) => {
             message.copy = planned
             keepMessage()
@@ -265,7 +274,7 @@ export class SessionDrafts {
         chat.upsert({ ...row, input: { name: worktree.branch }, status: 'done', output: output.join('\n') })
       }
       await draft.uploads.copied()
-      const cwd = copy?.cwd ?? place.project.path
+      const cwd = copy?.cwd ?? meta.cwd
       const legacyFiles = filesFolders(cwd).legacy || undefined
       target = filesDir({ ...meta, cwd, legacyFiles })
       const staging = draftFilesDir(id)
@@ -279,6 +288,7 @@ export class SessionDrafts {
       this.settle(draft, place, { target, staged, legacyFiles, copy })
     } catch (err) {
       if (copy) await undoWorktree(meta.project, { cwd: copy.cwd, ...copy.worktree }).catch((e: unknown) => console.warn('Could not remove the copy:', errorMessage(e)))
+      else if (ownFolder) undoNoProjectFolder(ownFolder)
       else if (target) rmSync(target, { recursive: true, force: true })
       if (!this.closed) rmSync(messageFile(id), { force: true })
       throw err
@@ -304,12 +314,12 @@ export class SessionDrafts {
   /** The draft in its folder, saved as a session; as it was when that fails. Its attachments' paths are the new ones. */
   private settle(
     draft: Session,
-    { project, environment }: ResolvedPlace,
+    { environment }: ResolvedPlace,
     { target, staged, legacyFiles, copy }: { target: string; staged: ReadonlySet<string>; legacyFiles?: true; copy?: CreatedWorktree }
   ) {
     const { meta } = draft
     const staging = draftFilesDir(meta.id)
-    const cwd = copy?.cwd ?? project.path
+    const cwd = copy?.cwd ?? meta.cwd
     const before = { meta: { ...meta }, paths: draft.attachables.list.map((a) => ({ a, dir: a.dir, path: 'path' in a ? a.path : undefined })) }
     try {
       for (const a of draft.attachables.list) {
@@ -320,7 +330,7 @@ export class SessionDrafts {
           cpSync(a.dir, dir, { recursive: true })
         }
         a.dir = dir
-        if (a.kind === 'file-ref') repointFile(a, project.path, cwd)
+        if (a.kind === 'file-ref') repointFile(a, meta.project, cwd)
         else if ('path' in a) a.path = movedPath(a.path, staging, target)
         for (const record of RECORDS) if (existsSync(join(dir, record))) writeFileSync(join(dir, record), JSON.stringify(a, null, 2))
       }
@@ -329,8 +339,8 @@ export class SessionDrafts {
         cwd,
         worktree: copy?.worktree,
         legacyFiles,
-        environment: { id: environment.id, name: environment.name },
-        startUrl: environment.url?.trim() || undefined,
+        environment: environmentRef(environment),
+        startUrl: environment?.url?.trim() || undefined,
         createdAt: now,
         updatedAt: now,
         activityAt: now

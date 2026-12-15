@@ -3,6 +3,8 @@ import type { Attachable } from '../../shared/attachables'
 import type { Settings } from '../../shared/app-settings'
 import type { VariableScope } from '../../shared/variables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import type { AppsHost } from '../../features/apps/main'
+import type { BackgroundTask } from '../../shared/core/agents'
 import type { TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
@@ -25,8 +27,12 @@ vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 // connectors come from the host; the briefing asks the projects for the project (a git one).
 vi.mock('../../features/notifications/main', () => ({}))
 vi.mock('../projects/projects', () => ({ getProject: () => ({ path: '/work/shop', name: 'shop', addedAt: 0, git: true }) }))
+// What an installed app's manifest says of its items (the briefing's line on them).
+vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(await original<object>()), readManifest: () => ({ name: 'Linear', pages: [{ name: 'Issue', path: '/issues/:key' }] }) }))
 
-const { Chat } = await import('./chat')
+const { Chat, freezeChatProfile } = await import('./chat')
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => settings } as unknown as AppsHost)
 
 /** Lets the chat's promises run (a queued message goes out from a turn's end without being awaited). */
 const flush = async () => {
@@ -122,6 +128,18 @@ describe("a draft's first message", () => {
     expect(t.items('user')).toHaveLength(1)
     expect(t.runners).toEqual([])
     expect(t.meta.status).not.toBe('running')
+  })
+})
+
+describe('the frozen profile', () => {
+  it('keeps the `tools` older versions read: all on with a profile, all off with "No profile"', () => {
+    const meta = (profile: string) => ({ id: 's1-c1', profile }) as unknown as Parameters<typeof freezeChatProfile>[0]
+    const general = meta('builtin:general')
+    expect(freezeChatProfile(general)).toBe(true)
+    expect(general.profileSnapshot).toMatchObject({ id: 'builtin:general', tools: { browser: true, results: true, artifacts: true } })
+    const none = meta('none')
+    freezeChatProfile(none)
+    expect(none.profileSnapshot).toMatchObject({ id: 'none', tools: { browser: false, results: false, artifacts: false } })
   })
 })
 
@@ -908,6 +926,150 @@ describe('what the host gives the chat', () => {
     await t.chat.send([{ text: 'Second' }])
     expect(t.runner()).toBe(runner)
     expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the worktree is now on "fix-login"\./)
+  })
+})
+
+describe("the chat's MCP servers", () => {
+  const started = (t: ReturnType<typeof open>) => t.chat.mcp.list().started
+
+  it('are known from its agent, kept between turns, and forgotten with its process', async () => {
+    const t = open()
+    expect(started(t)).toBe(false)
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers([{ name: 'github', status: 'connected', tools: 4, from: 'user' }])
+    t.chat.mcp.toolsListed('qa', 18)
+    t.runner().finish()
+    expect(t.chat.mcp.list().servers).toMatchObject([
+      { name: 'Browser', status: 'unknown' },
+      { name: 'Renshi tools', status: 'connected', tools: 18 },
+      { name: 'Settings', status: 'unknown' },
+      { name: 'github', status: 'connected', tools: 4 }
+    ])
+    const before = t.callsOf('mcpServersChanged').length
+    t.chat.restartAgent()
+    expect(started(t)).toBe(false)
+    expect(t.chat.mcp.list().servers.map((s) => s.status)).toEqual(['unknown', 'unknown', 'unknown'])
+    expect(t.callsOf('mcpServersChanged')).toHaveLength(before + 1)
+  })
+
+  it('are forgotten when the process ends by itself, and known again from the one its runner starts next', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers('unknown')
+    t.chat.mcp.toolsListed('qa', 18)
+    t.chat.setMcpServers(null)
+    expect(t.chat.mcp.list()).toMatchObject({ started: false, canCheck: false })
+    t.chat.setMcpServers('unknown')
+    expect(t.chat.mcp.list()).toMatchObject({ started: true, canCheck: true })
+    expect(t.chat.mcp.list().servers[1].status).toBe('unknown')
+  })
+
+  it('start the agent again at the next message when a check gave it other connectors, not without one', async () => {
+    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    let connectors = [linear]
+    const t = open({ connectors: () => connectors })
+    const turn = async () => {
+      await t.chat.send([{ text: 'Go' }])
+      t.chat.setMcpServers('unknown')
+      t.runner().finish()
+    }
+    await turn()
+    // Another chat's sign-in: this one's agent keeps what it was given.
+    connectors = []
+    await turn()
+    expect(t.runners).toHaveLength(1)
+    await t.chat.mcp.check(true)
+    await turn()
+    expect(t.runners).toHaveLength(2)
+    await turn()
+    expect(t.runners).toHaveLength(2)
+  })
+
+  it('start the agent again after claude.ai was opened, unless work runs in the background', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers([{ name: 'claude.ai Sentry', status: 'needs-sign-in', from: 'claude.ai' }])
+    t.runner().finish()
+    t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
+    const url = vi.fn(async () => {})
+    await t.chat.mcp.open('own:claude.ai Sentry', { url, file: async () => {} })
+    expect(url).toHaveBeenCalledWith('https://claude.ai/customize/connectors')
+    await t.chat.send([{ text: 'Second' }])
+    t.runner().finish()
+    expect(t.runners).toHaveLength(1)
+    t.chat.setBackground([])
+    await t.chat.send([{ text: 'Third' }])
+    expect(t.runners).toHaveLength(2)
+  })
+
+  /** A chat whose agent left a dev server running, and how many processes it had after one more message. */
+  async function withDevServer(over: Parameters<typeof open>[0] = {}) {
+    const t = open(over)
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers('unknown')
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
+    const processes = async () => {
+      await t.chat.send([{ text: 'Next' }])
+      t.runner().finish()
+      return t.runners.length
+    }
+    return { t, processes }
+  }
+
+  it('a connector a check changed waits for the background work, though the briefing names it', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const { t, processes } = await withDevServer({ connectors: () => connectors })
+    t.runner().checkMcpServers = async () => void (connectors = [])
+    await t.chat.mcp.check(true)
+    t.chat.markBriefingStale()
+    expect(t.chat.briefingChanged()).toBe(true)
+    expect(await processes()).toBe(1)
+    t.chat.setBackground([])
+    expect(await processes()).toBe(2)
+  })
+
+  it('an app installed, changed or removed starts the agent again at the next message, background work or not, the list opened or checked', async () => {
+    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const other = { ...linear, installationId: 'i2', label: 'Jira', name: 'jira' }
+    const app = { id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }
+    const changes: [string, typeof linear[], (typeof app)[]][] = [
+      ['its items', [linear], [app]],
+      ['its name', [{ ...linear, label: 'Linear · Globex' }], []],
+      ['one more', [linear, other], []],
+      ['removed', [], []]
+    ]
+    for (const [what, next, apps] of changes) {
+      for (const opened of [undefined, false, true]) {
+        settings.apps = []
+        let connectors = [linear]
+        const { t, processes } = await withDevServer({ connectors: () => connectors })
+        connectors = next
+        settings.apps = apps
+        t.chat.markBriefingStale()
+        if (opened !== undefined) await t.chat.mcp.check(opened)
+        expect(await processes(), `${what}, ${opened}`).toBe(2)
+      }
+    }
+  })
+
+  it('opening the list starts no new process, though a connector changed', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const { t, processes } = await withDevServer({ connectors: () => connectors })
+    t.chat.setBackground([])
+    connectors = []
+    await t.chat.mcp.check(false)
+    expect(await processes()).toBe(1)
+  })
+
+  it('change with the agent and the profile', () => {
+    const t = open()
+    t.chat.configure({ permissionMode: 'bypass' })
+    expect(t.callsOf('mcpServersChanged')).toEqual([])
+    t.chat.configure({ provider: 'deepseek' })
+    expect(t.callsOf('mcpServersChanged')).toHaveLength(1)
+    expect(t.chat.mcp.list()).toMatchObject({ unseen: true })
   })
 })
 

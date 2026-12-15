@@ -2,7 +2,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { activeChat, chatsShareBrowsers, openChats } from '../../../shared/chats'
-import { chatProfile, draftsTestCases } from '../../../shared/profiles'
+import { chatProfile, draftsTestCases, hasAppTools } from '../../../shared/profiles'
 import { sessionArtifactsDir } from '../../../shared/core/session-files'
 import type { Attachable } from '../../../shared/attachables'
 import type { ArtifactRef } from '../../../features/agent-artifacts/shared'
@@ -76,7 +76,7 @@ import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
 import { WorkspaceLauncher } from '@/workspace/WorkspaceLauncher'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import {
   enterFullScreen,
   fullScreenDot,
@@ -191,7 +191,9 @@ function OpenWorkspacePanel({
   )
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null)
   const root = useRef<HTMLElement>(null)
-  const project = useProjects().find((p) => p.path === meta.project)
+  const projects = useProjects()
+  const project = projects.find((p) => p.path === meta.project)
+  const place = placeName(meta.project, projects)
   // Stable: an inline ref callback is detached and attached again each commit (one more render of the panel).
   const panelRef = useCallback((el: HTMLElement | null) => {
     root.current = el
@@ -205,8 +207,9 @@ function OpenWorkspacePanel({
   const browsers = useWorkspaceBrowsers({
     data: stripSession,
     chatId: chat.id,
-    drivers: openChats(meta).filter((c) => chatProfile(settings, c).tools.browser),
-    projectName: project?.name ?? meta.project,
+    // Every chat with a profile can drive a browser ("No profile" has none of the app's tools).
+    drivers: openChats(meta).filter((c) => hasAppTools(chatProfile(settings, c))),
+    projectName: place,
     environments,
     shownId: target?.kind === 'browser' ? target.id : null,
     onShow: (id) => open(browserPill(id)),
@@ -419,6 +422,8 @@ function OpenWorkspacePanel({
         return setCommitFocus((n) => n + 1)
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
+      case 'open-file':
+        return reveal('files', { id: request.path })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()
@@ -576,7 +581,7 @@ function OpenWorkspacePanel({
                 fullScreen ? (
                   <ApprovalElsewherePill
                     waiting={waitingChats}
-                    project={project?.name ?? projectName(meta.project)}
+                    project={place}
                     onReview={onReviewWaiting}
                     className="border-t-0"
                   />

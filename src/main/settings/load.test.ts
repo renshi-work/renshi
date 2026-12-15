@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
-import { STARTER_PROFILES } from '../../shared/profiles'
+import { STARTER_PROFILES, withLegacyTools } from '../../shared/profiles'
 import { settingsFromFile } from './load'
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `${name}.json`), 'utf8')) as Record<string, unknown>
@@ -133,7 +133,7 @@ describe('settingsFromFile', () => {
 
   describe('profiles', () => {
     it('starts a file without profiles with the starter profiles', () => {
-      expect(settingsFromFile({ theme: 'dark' }).profiles).toEqual(STARTER_PROFILES)
+      expect(settingsFromFile({ theme: 'dark' }).profiles).toEqual(STARTER_PROFILES.map(withLegacyTools))
     })
 
     it('keeps a deleted starter profile deleted', () => {
@@ -148,8 +148,111 @@ describe('settingsFromFile', () => {
       expect(ids).toEqual(['own-1', ...starterIds.filter((id) => !['builtin:qa', 'builtin:general'].includes(id))])
     })
 
+    it('loads profiles saved with the old tool switches, turns them all on, and rewrites General’s old description', () => {
+      const general = {
+        id: 'builtin:general',
+        name: 'General',
+        description: 'A coding assistant for the project, without the browser or test reporting.',
+        instructions: 'Help.',
+        tools: { browser: false, results: false, artifacts: true }
+      }
+      const own = { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '', tools: { browser: false, results: false, artifacts: false } }
+      const profiles = settingsFromFile({ starterProfiles: starterIds, profiles: [general, own] }).profiles
+      // Older versions still read `tools`: written back all on, never read by this one.
+      const on = { browser: true, results: true, artifacts: true }
+      expect(profiles).toEqual([
+        { id: 'builtin:general', name: 'General', description: 'A coding assistant for the project.', instructions: 'Help.', tools: on },
+        { id: 'own-1', name: 'Mine', description: 'Mine, as I wrote it.', instructions: '', tools: on }
+      ])
+      // Loading it again changes nothing.
+      expect(settingsFromFile(JSON.parse(JSON.stringify({ starterProfiles: starterIds, profiles })) as Record<string, unknown>).profiles).toEqual(profiles)
+    })
+
+    it('writes every profile with all the tools older versions read, starters and new ones included', () => {
+      const on = { browser: true, results: true, artifacts: true }
+      for (const file of [{}, { starterProfiles: ['builtin:qa'], profiles: [] }, { defaultProfile: 'builtin:qa' }]) {
+        const { profiles } = settingsFromFile(file)
+        expect(profiles.length).toBeGreaterThan(0)
+        for (const p of profiles) expect((p as unknown as { tools: unknown }).tools).toEqual(on)
+      }
+    })
+
     it('falls back to the default profile when none is saved', () => {
       expect(settingsFromFile({ defaultProfile: '' }).defaultProfile).toBe(DEFAULT_SETTINGS.defaultProfile)
+    })
+  })
+
+  describe('browser identities given to projects (Allow / Ask / Never before)', () => {
+    const identities = [
+      { id: 'admin', name: 'Admin', createdAt: 1 },
+      { id: 'customer', name: 'Customer', createdAt: 1 }
+    ]
+    const file = (projects: Record<string, unknown>, browserIdentities: unknown[] = identities) => ({ browserIdentities, projects })
+    const lookups: string[] = []
+    const lastUse = (visits: Record<string, number>) => (identity: string) => {
+      lookups.push(identity)
+      return visits
+    }
+
+    it('gives Allow and Ask identities, takes Never out, and unsets an emptied list', () => {
+      const { projects } = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'allow' }, { identity: 'customer', agentAccess: 'ask' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'never' }] }
+        })
+      )
+      expect(projects['/a'].browserIdentities).toEqual([{ identity: 'admin' }, { identity: 'customer' }])
+      expect(projects['/b'].browserIdentities).toBeUndefined()
+    })
+
+    it('keeps a single text, and identical texts, as the identity’s description', () => {
+      const { browserIdentities } = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: ' Shop admin ' }, { identity: 'customer', agentAccess: 'ask', description: 'Buyer' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'allow', description: 'Shop admin' }, { identity: 'customer', agentAccess: 'never' }] }
+        })
+      )
+      expect(browserIdentities.map((i) => i.description)).toEqual(['Shop admin', 'Buyer'])
+    })
+
+    it('keeps the text of the project that browsed on the identity last when texts differ, else the first project’s', () => {
+      const projects = {
+        '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Admin of A' }] },
+        '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Admin of B' }] },
+        '/c': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask' }] }
+      }
+      lookups.length = 0
+      expect(settingsFromFile(file(projects), lastUse({ '/a': 10, '/b': 20, '/c': 30 })).browserIdentities[0].description).toBe('Admin of B')
+      expect(lookups).toEqual(['admin'])
+      expect(settingsFromFile(file(projects), lastUse({})).browserIdentities[0].description).toBe('Admin of A')
+      expect(settingsFromFile(file(projects)).browserIdentities[0].description).toBe('Admin of A')
+    })
+
+    it('keeps an identity’s own description', () => {
+      const { browserIdentities } = settingsFromFile(
+        file({ '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Old' }] } }, [{ ...identities[0], description: 'Own' }])
+      )
+      expect(browserIdentities[0].description).toBe('Own')
+    })
+
+    it('leaves a migrated file as it is, without reading the history', () => {
+      const once = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'A' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'B' }] }
+        }),
+        lastUse({ '/b': 1 })
+      )
+      expect(once.browserIdentities[0].description).toBe('B')
+      lookups.length = 0
+      expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>, lastUse({ '/a': 1 }))).toEqual(once)
+      expect(lookups).toEqual([])
+    })
+
+    it('migrates the legacy fixture', () => {
+      const settings = settingsFromFile(fixture('legacy-projects'))
+      expect(settings.projects['/work/shop'].browserIdentities).toEqual([{ identity: 'admin' }])
+      expect(settings.browserIdentities[0].description).toBe('Shop admin')
     })
   })
 })

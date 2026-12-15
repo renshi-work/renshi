@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import { browserName, browserPartition, type BrowserIdentity, type IdentityAccess, type SessionBrowser } from '../shared'
+import { browserName, browserPartition, type BrowserIdentity, type SessionBrowser } from '../shared'
 import { ChatBrowsers } from './chat-browsers'
 import type { BrowserSettings } from './identities/types'
 import { SessionBrowsers } from './session-browsers'
@@ -42,16 +42,16 @@ function fakeBrowser(meta: SessionBrowser, settings: () => BrowserSettings) {
 }
 type FakeBrowser = ReturnType<typeof fakeBrowser>
 
-function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browserPartition?: string; hasBrowser?: boolean }[]; access?: Record<string, IdentityAccess> } = {}) {
+function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browserPartition?: string; hasBrowser?: boolean }[] } = {}) {
   const identities: BrowserIdentity[] = [
     { id: 'admin', name: 'Admin', createdAt: 0 },
     { id: 'customer', name: 'Customer', createdAt: 0 },
     { id: 'root', name: 'Root', createdAt: 0 }
   ]
-  const access = opts.access ?? { admin: 'allow', customer: 'ask', root: 'never' }
+  // Admin and Customer are given to the project, Root is not.
   const settings: BrowserSettings = {
     browserIdentities: identities,
-    projects: { [PROJECT]: { browserIdentities: Object.entries(access).map(([identity, agentAccess]) => ({ identity, agentAccess })) } }
+    projects: { [PROJECT]: { browserIdentities: [{ identity: 'admin' }, { identity: 'customer' }] } }
   }
   const chatMetas = (opts.chats ?? [{ id: C1 }, { id: C2 }]).map((c) => ({ ...c, slot: c.id === C1 ? 1 : 2, running: false, permissionMode: 'ask' as const }))
   const meta = { browsers: opts.browsers, chats: chatMetas, startUrl: 'https://shop.test' }
@@ -163,10 +163,10 @@ describe('SessionBrowsers', () => {
     expect(browser.driver).toBeUndefined()
   })
 
-  it('refuses a chat without the browser tools, or one that is closed', () => {
+  it('refuses a chat without the browser tools ("No profile"), or one that is closed', () => {
     const { session } = setup({ chats: [{ id: C1, hasBrowser: false }] })
     const browser = session.open({ kind: 'private' })
-    expect(() => session.setDriver(browser.id, C1)).toThrow("Chat 1's profile has no browser tools.")
+    expect(() => session.setDriver(browser.id, C1)).toThrow('Chat 1 runs without a profile and has no browser tools.')
     expect(() => session.setDriver(browser.id, C2)).toThrow('That chat is closed.')
   })
 
@@ -189,6 +189,33 @@ describe('SessionBrowsers', () => {
     // Adopted once only.
     session.adoptLegacy(chat(C1))
     expect(session.list()).toHaveLength(2)
+  })
+
+  it('on load makes a browser its opener no longer drives the user’s, so Give to chat and closing the chat keep it', () => {
+    const saved: SessionBrowser[] = [
+      // Taken back from chat 1 before this rule: no driver, still marked as chat 1's.
+      { id: 't' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 1, createdAt: 0, openedBy: C1 },
+      // Moved from chat 1 to chat 2.
+      { id: 'm' as BrowserId, kind: 'identity', identity: 'customer', ordinal: 1, createdAt: 0, openedBy: C1, driver: C2 },
+      // Still driven by the chat whose agent opened it.
+      { id: 'o' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 2, createdAt: 0, openedBy: C1, driver: C1 }
+    ]
+    const { session, chat, settings } = setup({ browsers: saved })
+    session.load()
+    expect(session.list().map((b) => [b.id, b.meta.openedBy])).toEqual([
+      ['t', 'user'],
+      ['m', 'user'],
+      ['o', C1]
+    ])
+    const taken = session.get('t' as BrowserId)!
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'customer' }] }
+    session.setDriver(taken.id, C2)
+    expect(chat(C2).forAgent()).toBe(taken)
+    const moved = session.get('m' as BrowserId)!
+    expect(() => chat(C2).agent.close(moved.name)).toThrow('is not one you opened')
+    chat(C2).release()
+    expect(session.has(taken.id) && session.has(moved.id)).toBe(true)
+    expect([taken.driver, moved.driver]).toEqual([undefined, undefined])
   })
 
   it('closes the browsers of a deleted identity', () => {
@@ -239,31 +266,94 @@ describe('ChatBrowsers', () => {
 })
 
 describe('AgentBrowsers', () => {
-  it('never shows a Never identity or its browsers to the agent', () => {
-    const { session, chat } = setup()
+  it('lists only the identities given to the project, with their description, and hides the browsers of the others', () => {
+    const { session, chat, settings } = setup()
+    settings.browserIdentities[0] = { ...settings.browserIdentities[0], description: 'Shop admin.' }
     session.open({ kind: 'identity', identity: 'root' })
     const list = chat(C1).agent.list()
     expect(list).not.toContain('Root')
-    expect(list).toContain('- Admin: kept sign-ins.')
-    expect(list).toContain('- Customer: kept sign-ins, the user is asked first.')
+    expect(list).toContain('- Admin: kept sign-ins. Shop admin.')
+    expect(list).toContain('- Customer: kept sign-ins.')
+    expect(list).not.toContain('asked')
   })
 
-  it('refuses a Never identity and one the project does not use', async () => {
-    const { chat } = setup({ access: { admin: 'allow', root: 'never' } })
-    await expect(chat(C1).agent.open('Root', undefined, undefined, signal)).rejects.toThrow('No browser kind "Root"')
-    await expect(chat(C1).agent.open('Customer', undefined, undefined, signal)).rejects.toThrow('No browser kind "Customer"')
+  it('opens a given identity without asking, in a chat that asks too', () => {
+    const { chat, asks, meta } = setup()
+    expect(meta(C1).permissionMode).toBe('ask')
+    expect(chat(C1).agent.open('Customer', undefined, undefined)).toContain('Opened "Customer"')
+    expect(chat(C1).agent.open('Admin', undefined, undefined)).toContain('identity Admin')
+    expect(asks).toEqual([])
   })
 
-  it('asks once per chat for an Ask identity when the user allows it for the chat', async () => {
-    const { chat, asks, answer } = setup()
-    answer('always')
-    await chat(C1).agent.open('Customer', undefined, undefined, signal)
-    await chat(C1).agent.open('Customer', undefined, undefined, signal)
-    expect(asks).toEqual(['mcp__qa__open_browser: Open a browser as Customer'])
-    // Another chat is asked again.
-    answer('deny')
-    await expect(chat(C2).agent.open('Customer', undefined, undefined, signal)).rejects.toThrow('The user declined.')
-    expect(asks).toHaveLength(2)
+  it('refuses an identity the project lacks, and loses a browser whose identity is taken from the project', () => {
+    const { session, chat, settings } = setup()
+    expect(() => chat(C1).agent.open('Root', undefined, undefined)).toThrow('No browser kind "Root"')
+    session.open({ kind: 'identity', identity: 'customer', name: 'Shop' })
+    expect(chat(C1).agent.list()).toContain('"Shop"')
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'admin' }] }
+    expect(chat(C1).agent.list()).not.toContain('"Shop"')
+    expect(() => chat(C1).agent.close('Shop')).toThrow('No browser "Shop"')
+    // The browser stays open for the user.
+    expect(session.list().map((b) => b.name)).toContain('Shop')
+  })
+
+  it('gives back a browser its agent opened once its identity is taken from the project, and refuses that call', () => {
+    const { session, chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    const admin = chat(C1).forAgent()
+    expect(admin.name).toBe('Orders')
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'customer' }] }
+    expect(chat(C1).currentPage()).toBeUndefined()
+    expect(() => chat(C1).forAgent()).toThrow('The user took Admin away from this project: the browser "Orders" went back to them. That call did not run.')
+    expect(admin.driver).toBeUndefined()
+    expect(session.has(admin.id)).toBe(true)
+    // The next call opens a private browser, never the Admin one.
+    const next = chat(C1).forAgent()
+    expect(next).not.toBe(admin)
+    expect(next.meta.kind).toBe('private')
+  })
+
+  it('keeps a browser the user took back, then took its identity from the project, with the chat it is given to', () => {
+    const { session, chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    const admin = chat(C1).forAgent()
+    session.setDriver(admin.id, null)
+    expect(admin.meta.openedBy).toBe('user')
+    settings.projects[PROJECT] = {}
+    session.setDriver(admin.id, C1)
+    expect(chat(C1).forAgent()).toBe(admin)
+    expect(chat(C1).forAgent()).toBe(admin)
+    expect(admin.driver).toBe(C1)
+  })
+
+  it('keeps a browser given back to the user with the chat when the user gives it to the chat again', () => {
+    const { session, chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    const admin = chat(C1).forAgent()
+    settings.projects[PROJECT] = {}
+    expect(() => chat(C1).forAgent()).toThrow('went back to them')
+    expect(admin.meta.openedBy).toBe('user')
+    session.setDriver(admin.id, C1)
+    expect(chat(C1).forAgent()).toBe(admin)
+    expect(admin.driver).toBe(C1)
+  })
+
+  it('tells the agent when a browser it opened, not its current one, goes back to the user', () => {
+    const { chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    chat(C1).agent.open('private', undefined, 'Scratch')
+    settings.projects[PROJECT] = {}
+    expect(chat(C1).forAgent().name).toBe('Scratch')
+    expect(chat(C1).note()).toContain('The user took Admin away from this project: the browser "Orders" went back to them. You no longer drive it.')
+  })
+
+  it('still drives a browser on an identity the project lacks when the user gives it to the chat', () => {
+    const { session, chat } = setup()
+    const root = session.open({ kind: 'identity', identity: 'root' })
+    session.setDriver(root.id, C1)
+    expect(root.driver).toBe(C1)
+    expect(chat(C1).current()).toBe(root)
+    expect(chat(C1).forAgent()).toBe(root)
   })
 
   it('switches to its own browsers at once, asks for the user’s, and never takes another chat’s', async () => {

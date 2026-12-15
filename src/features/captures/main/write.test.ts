@@ -26,6 +26,22 @@ describe('screenshot marks from the renderer', () => {
       { id: '3', kind: 'blur', color: 'red', x: 0, y: 0, w: 1, h: 1 },
       { id: '4', kind: 'text', color: 'red', x: 0, y: 0, text: ' Wrong price ', size: 20 }
     ])
-    expect(summarizeMarks(marks)).toEqual({ boxes: 0, arrows: 0, blurs: 1, numbers: 2, highlights: 0, texts: ['Wrong price'] })
+    expect(summarizeMarks(marks)).toEqual({ boxes: 0, arrows: 0, blurs: 1, numbers: 2, highlights: 0, pens: 0, texts: ['Wrong price'] })
+  })
+
+  it("keeps a pen's points, rounded, and drops a pen with fewer than two good ones", () => {
+    const marks = sanitizeMarks([
+      { id: 'p', kind: 'pen', color: 'blue', points: [[1.234, 2.25], ['x', 3], [4, Infinity], [5.06, 6], 7] },
+      { id: 'one', kind: 'pen', color: 'red', points: [[1, 1], [2, 'y']] },
+      { id: 'none', kind: 'pen', color: 'red', points: 'nope' }
+    ])
+    expect(marks).toEqual([{ id: 'p', kind: 'pen', color: 'blue', points: [[1.2, 2.3], [5.1, 6]] }])
+    expect(summarizeMarks(marks).pens).toBe(1)
+  })
+
+  it('keeps at most 2000 points of a pen', () => {
+    const points = Array.from({ length: 2500 }, (_, i) => [i, i])
+    const [pen] = sanitizeMarks([{ id: 'p', kind: 'pen', color: 'red', points }])
+    expect(pen.kind === 'pen' && pen.points.length).toBe(2000)
   })
 })

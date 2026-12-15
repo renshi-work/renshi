@@ -1,5 +1,5 @@
-import type { AgentProfile, ProfileTools } from './profiles'
-import { isNoProfile } from './no-profile'
+import type { AgentProfile } from './profiles'
+import { hasAppTools } from './no-profile'
 
 /** The app's own MCP servers, as the agents know them. */
 export type AppServer = 'playwright' | 'qa' | 'settings'
@@ -22,24 +22,6 @@ export interface McpUrls {
  */
 export const bearerUrl = (url: string, token: string): string => (token ? url.replace(`/mcp/${token}/`, '/mcp/') : url)
 
-/** Whether a profile gets any of the `qa` server's tools (downloads, findings, test runs, artifacts). */
-export const usesQaServer = (tools: ProfileTools) => tools.browser || tools.results || tools.artifacts
-
-/** Renshi's settings tools (tools/settings-server/): every chat with a profile, none with "No profile". */
-export const usesSettingsServer = (profile: Pick<AgentProfile, 'id'>) => !isNoProfile(profile)
-
-/** Whether the chat's profile gets one of the app's servers. */
-export function profileHasServer(profile: AgentProfile, server: AppServer): boolean {
-  switch (server) {
-    case 'playwright':
-      return profile.tools.browser
-    case 'qa':
-      return usesQaServer(profile.tools)
-    case 'settings':
-      return usesSettingsServer(profile)
-  }
-}
-
 /**
  * How long an agent waits on a tool of each app server, in seconds (unset: the agent's own default, 60 s for Codex and
  * for a Claude Code call with no response yet): `wait_for_download` waits up to 120 s, `run_tests` /
@@ -54,14 +36,10 @@ export const CONNECTOR_TIMEOUT_S = 900
 
 const URL_OF: Record<AppServer, Exclude<keyof McpUrls, 'apps' | 'token'>> = { playwright: 'browser', qa: 'report', settings: 'settings' }
 
-/**
- * The app's MCP servers a chat's agent gets, by the name it knows them under, with their URL: the
- * browser only with the browser, the `qa` server when one of its tools is on, the settings tools
- * with any profile.
- */
-export function chatMcpServers(profile: AgentProfile, urls: McpUrls): Partial<Record<AppServer, string>> {
+/** The app's MCP servers a chat's agent gets, by the name it knows them under, with their URL: all of them with any profile. */
+export function chatMcpServers(profile: Pick<AgentProfile, 'id'>, urls: McpUrls): Partial<Record<AppServer, string>> {
   const servers: Partial<Record<AppServer, string>> = {}
-  for (const server of Object.keys(URL_OF) as AppServer[]) if (profileHasServer(profile, server)) servers[server] = urls[URL_OF[server]]
+  if (hasAppTools(profile)) for (const server of Object.keys(URL_OF) as AppServer[]) servers[server] = urls[URL_OF[server]]
   return servers
 }
 

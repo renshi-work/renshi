@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_APP_TITLE, NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -26,6 +26,9 @@ describe('sessionMovable', () => {
   it('a blank session moves', () => {
     expect(sessionMovable(session([]))).toBe(true)
     expect(sessionBlank(session([]))).toBe(true)
+  })
+  it('"New app" is a placeholder title too: still blank', () => {
+    expect(sessionBlank({ ...session([]), meta: { ...meta, title: NEW_APP_TITLE } })).toBe(true)
   })
   it("apps' items in its unsent first message move with it, but it is no longer blank", () => {
     const item = { ...fixture('issue'), sent: undefined } as Attachable

@@ -19,7 +19,7 @@ import { SessionCard } from '@/sidebar/SessionCard'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SidebarFooterBar } from '@/sidebar/SidebarFooterBar'
 import { SidebarViewsRow } from '@/sidebar/SidebarViewsRow'
-import { matchesQuery, projectName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
+import { matchesQuery, placeName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -235,7 +235,7 @@ export function AppSidebar({
     </SidebarMenu>
   )
   const inScope = list.length + working.length + settled.length
-  const chosenName = project ? (projects.find((p) => p.path === project)?.name ?? projectName(project)) : undefined
+  const chosenName = project ? placeName(project, projects) : undefined
 
   return (
     <Sidebar className={className}>
@@ -335,7 +335,7 @@ export function AppSidebar({
                   />
                 )}
               </>
-            ) : projects.length === 0 ? (
+            ) : projects.length === 0 && sessions.length === 0 ? (
               <ListEmpty icon={<FolderPlusIcon />} title="No project yet" description="Add a project folder to start testing it with an agent.">
                 <AddProjectMenu onAdd={onAddProject}>
                   <Button variant="outline" size="sm">

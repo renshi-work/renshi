@@ -10,14 +10,15 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 
 - `newSession({ current, text })`: the pencil, the menu's and the palette's "New session": asks for the project
   (`NewSessionDialog`, `current` or the one on screen first), not asked with only one. No agent ready → Settings →
-  Agents; no project → home. `newSessionIn(path)`: the same, its project named.
-- `openDraft(project, message?)`: the **new session page**, a draft of main's (`src/main/sessions/CLAUDE.md`): the one
-  on screen, else the project's unsent message, else a new one on the starting defaults (`startingModel`, default
+  Agents; no project → home. The chip on No project (`current`): there, not asked. `newSessionIn(path)`: the same, its
+  project (or `NO_PROJECT`) named.
+- `openDraft(place, message?)`: the **new session page**, a draft of main's (`src/main/sessions/CLAUDE.md`): the one
+  on screen, else the place's unsent message, else a new one on the starting defaults (`startingModel`, default
   permissions, `lastProjectProfile`). `message` (an app's items as pills, then its words) is written in the box, or sent
   with `send`, never over words already there. Empty pages go when another opens.
 - `moveDraft(meta, project, beforeMove)`: the page's project picker. The message follows, its @ files as their paths
   (`pillsToText`), unless one already waits there: that one opens and this one stays.
-- `quickStart(project, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's
+- `quickStart(place, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's
   folder before any message.
 - `startSession(request)`: the setup session: `sessions.create` with its first message, then opens it.
 - `enterProject(project)`: a project added and its setup skipped: its new session page (home when no agent is ready).
@@ -27,8 +28,10 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `startFromApp(objects, { project, prompt, send })`: an app's `startSession`. The project the app named, else the only
   one, else asked (`askProject`: "Start session in", `likelyFirst`; the pick is remembered), then `openDraft`;
   dismissed = nothing.
-- `buildApp()`: "Create app": the most recent project's new session page, its message calling `build-app`.
-- `editApp(installation, prompt?)`: "Edit with the agent": a blank session with the prompt drafted, the app's latest
+- `buildApp()`: "Create app": No project's new session page (default profile, no environment), titled "New app", its
+  message calling `build-app`; one already started there opens instead. Works before any project; a chip on a project
+  goes back to All projects (`showAllProjects`), so the card shows.
+- `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest
   version as a folder artifact there (`apps.edit`), renamed "Edit ‹app›", opened, then an `open-artifact` Session
   request posted to it (`commands/CLAUDE.md`). A failure is a toast.
 - `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; its session opens and the

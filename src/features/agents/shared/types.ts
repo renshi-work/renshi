@@ -144,3 +144,23 @@ export interface ModelChoice {
   /** The agent no longer lists it: a chat, a default or the loadout still has it. */
   unlisted?: boolean
 }
+
+/** A ChatGPT workspace the Codex account belongs to: the personal one or an organization's. */
+export interface CodexWorkspace {
+  id: string
+  name: string
+}
+
+/** Codex's ChatGPT workspaces (its own sign-in only) and where a switch between them stands. */
+export interface CodexWorkspaces {
+  /** Every one the account belongs to; empty while not known, and on an API key. */
+  workspaces: CodexWorkspace[]
+  /** The id of the one Codex uses, in the terminal too. */
+  current?: string
+  /** The installed Codex cannot tell its workspaces: the first version that can. */
+  needsVersion?: string
+  /** A switch under way: waiting for `turns` chats to finish, for the user's sign-in in the browser, or being made. */
+  change?: { to: string; step: 'waiting' | 'sign-in' | 'switching'; turns?: number }
+  /** The last switch did not work; `reason` in Codex's words. */
+  failed?: { to: string; reason: string }
+}

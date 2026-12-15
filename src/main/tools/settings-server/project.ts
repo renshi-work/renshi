@@ -8,7 +8,6 @@ import { settingsLink } from '../../../shared/core/settings-links'
 import type { ProjectEnvironment, ProjectSettings, ProjectTextField } from '../../../shared/core/projects'
 import { envScope, scopeLabel, variableIdentity, variableTable, type VariableScope } from '../../../shared/variables'
 import { text } from '../registrar'
-import { track } from '../../telemetry'
 import { ignoredFiles } from '../../platform/git'
 import { getProject } from '../../projects/projects'
 import { getSettings } from '../../settings'
@@ -286,31 +285,35 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
 
   tool(
     'set_browser_identity',
-    'Make this project use a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer") and say what it is here. An identity of that name already on this computer is used as it is; otherwise it is created (an app-wide change). The user signs in to it themselves, in a browser opened on it. You cannot change whether agents may use it: tell the user, with the link, if it matters. The user approves the change first.',
+    'Give this project a browser identity (a named set of sign-ins kept on this computer, like "Admin" or "Customer"), or say what one is. An identity of that name already on this computer is given as it is; otherwise it is created. Once given, agents in this project open it without asking. Its description is one text, read in every project that has it. The user signs in to it themselves, in a browser opened on it. The user approves every change first, even in a full-access chat.',
     {
       name: z.string().describe('The identity\'s name, e.g. "Admin"'),
-      description: z.string().optional().describe('What it is in this project, e.g. "Ops admin with every permission". Omit to keep the current one.')
+      description: z.string().optional().describe('What it is, in every project that has it, e.g. "Ops admin with every permission". Omit to keep the current one.')
     },
     async ({ name, description }) => {
       const clean = name.replace(/\s+/g, ' ').trim()
-      const settings = getSettings()
-      const existing = settings.browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())
-      const used = !!existing && (settingsOf().browserIdentities ?? []).some((p) => p.identity === existing.id)
-      const what = description?.trim() ? ` as "${description.trim()}"` : ''
+      const existing = getSettings().browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())
+      const given = !!existing && (settingsOf().browserIdentities ?? []).some((p) => p.identity === existing.id)
+      const said = description?.trim() ?? ''
+      const describes = !!said && said !== (existing?.description ?? '')
+      const page = (id: string) => settingsLink({ kind: 'page', page: 'browser', row: `identity:${id}` })
+      if (existing && given && !describes) return text(`"${existing.name}" is already given to this project${said ? ', with that description' : ''}. Nothing changed. Settings: ${page(existing.id)}`)
+      const label = existing?.name ?? clean
       const change = !existing
-        ? `Create the browser identity "${clean}" (for every project) and use it in this project${what}`
-        : used
-          ? `Describe the browser identity "${existing.name}" in this project${what}`
-          : `Use the browser identity "${existing.name}" in this project${what}`
-      await write({
+        ? `Create ${label} and give it to this project`
+        : given
+          ? `Describe ${label} (every project)`
+          : `Give ${label} to this project${describes ? ' and describe it (every project)' : ''}`
+      const { settings } = await write({
         tool: 'set_browser_identity',
-        scope: existing ? 'project' : 'app',
+        scope: !existing || describes ? 'app' : 'project',
+        alwaysAsk: true,
         change,
-        action: { type: 'identity.create', name: clean, project, description }
+        ...(describes && { detail: said }),
+        action: existing && given ? { type: 'identity.describe', id: existing.id, description: said } : { type: 'identity.create', name: clean, project, ...(describes && { description: said }) }
       })
-      return text(
-        `${change}. New identities start with agents asking the user before using them (the user can change that). Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`
-      )
+      const id = existing?.id ?? settings.browserIdentities.find((i) => i.name.toLowerCase() === clean.toLowerCase())?.id
+      return text(`${change}. Agents in this project open it without asking.${id ? ` Settings: ${page(id)}` : ''}`)
     }
   )
 
@@ -359,63 +362,6 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
       const change = `Rename the browser identity "${identity.name}" to "${clean}" (every project)`
       await write({ tool: 'rename_browser_identity', scope: 'app', change, action: { type: 'identity.rename', id: identity.id, name: clean } })
       return text(`${change}. Settings: ${settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.id}` })}`)
-    }
-  )
-
-  /** Whose bookmarks `browser` names: "private", or an identity this project lets agents use. */
-  const bookmarkOwner = (browser: string): { owner: string; label: string; link: string } => {
-    const wanted = browser.replace(/\s+/g, ' ').trim().toLowerCase()
-    if (wanted === 'private') return { owner: PRIVATE_BOOKMARKS, label: 'Private browsers', link: settingsLink({ kind: 'page', page: 'browser', row: 'private-bookmarks' }) }
-    const identity = projectIdentities(getSettings(), project).find((i) => i.agentAccess !== 'never' && i.name.toLowerCase() === wanted)
-    if (!identity) throw new Error(`"${browser}" is neither "private" nor a browser identity of this project you may use.`)
-    return { owner: identity.identity, label: identity.name, link: settingsLink({ kind: 'page', page: 'browser', row: `identity:${identity.identity}` }) }
-  }
-
-  tool(
-    'set_bookmark',
-    'Add a bookmark to a kind of browser, or change one (found by its current name): a page kept at hand on the bookmarks bar of every browser of that kind, in every project, and in your briefing. Bookmarks belong to a browser identity (its pages, signed in as that role) or to the Private browsers. Give it a short name, its plain address and a description saying what the page is for, since that is what agents read. An app-wide change: the user approves it first.',
-    {
-      browser: z.string().describe('Whose bookmark: "private" or a browser identity\'s name, as in open_browser'),
-      name: z.string().describe('Its name on the bookmarks bar, e.g. "Staging mailbox". To change one, its current name.'),
-      url: z.string().optional().describe('The address, e.g. https://mail.example.com/inbox. Required for a new bookmark.'),
-      description: z.string().optional().describe('What the page is and when to use it. "" removes it.'),
-      new_name: z.string().optional().describe('A new name, when renaming one')
-    },
-    async ({ browser, name, url, description, new_name }) => {
-      const { owner, label, link } = bookmarkOwner(browser)
-      const list = bookmarksOf(getSettings(), owner)
-      const existing = list.find((b) => b.name.toLowerCase() === name.replace(/\s+/g, ' ').trim().toLowerCase())
-      if (!existing && !url) throw new Error(`No bookmark named "${name}" in ${label}. Give its url to add it.`)
-      const finalName = (new_name ?? name).replace(/\s+/g, ' ').trim()
-      const change = existing ? `Change the bookmark "${existing.name}" of ${label} (every project)` : `Add the bookmark "${finalName}" to ${label} (every project)`
-      const detail = [`Name: ${finalName}`, `URL: ${url?.trim() || existing?.url}`, `Description: ${(description ?? existing?.description)?.trim() || '(none)'}`].join('\n')
-      await write({
-        tool: 'set_bookmark',
-        scope: 'app',
-        change,
-        detail,
-        action: { type: 'bookmark.set', owner, bookmark: { id: existing?.id, name: finalName, url, description } }
-      })
-      if (!existing) track('bookmark_added', { by: 'agent' })
-      return text(`${change}. Settings: ${link}`)
-    }
-  )
-
-  tool(
-    'remove_bookmark',
-    'Remove a bookmark of a browser identity or of the Private browsers, by its name. An app-wide change: the user approves it first.',
-    {
-      browser: z.string().describe('Whose bookmark: "private" or a browser identity\'s name'),
-      name: z.string().describe("The bookmark's name")
-    },
-    async ({ browser, name }) => {
-      const { owner, label, link } = bookmarkOwner(browser)
-      const wanted = name.replace(/\s+/g, ' ').trim().toLowerCase()
-      const bookmark = bookmarksOf(getSettings(), owner).find((b) => b.name.toLowerCase() === wanted)
-      if (!bookmark) throw new Error(`No bookmark named "${name}" in ${label}.`)
-      const change = `Remove the bookmark "${bookmark.name}" (${bookmark.url}) of ${label} (every project)`
-      await write({ tool: 'remove_bookmark', scope: 'app', change, action: { type: 'bookmark.remove', owner, id: bookmark.id } })
-      return text(`${change}. Settings: ${link}`)
     }
   )
 }
@@ -493,22 +439,22 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     `Settings: ${settingsLink({ kind: 'project', row: 'project-avatar' })}`
   )
 
-  lines.push('', '## Browser identities', 'Named sign-ins kept on this computer, used by this project. Agent access: allow (no question), ask (the user approves once per chat), never (agents cannot use it).')
+  lines.push('', '## Browser identities', 'Named sign-ins kept on this computer, given to this project: agents open them without asking. A description is the same in every project that has the identity.')
   const identities = projectIdentities(settings, path)
   if (!identities.length) lines.push('None yet.')
   for (const i of identities) {
     const pages = describePageSettings(identityPageSettings(settings.browserIdentities.find((b) => b.id === i.identity)))
-    lines.push(`- **${i.name}**${i.description ? `: ${i.description}` : ''} (agent access: ${i.agentAccess}; pages get ${pages || "the computer's language, time zone and appearance"})`)
+    lines.push(`- **${i.name}**${i.description ? `: ${i.description}` : ''} (pages get ${pages || "the computer's language, time zone and appearance"})`)
   }
   const others = settings.browserIdentities.filter((i) => !identities.some((p) => p.identity === i.id))
   if (others.length) lines.push(`Other identities on this computer: ${others.map((i) => i.name).join(', ')}`)
-  lines.push('Add or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
-  lines.push(`Settings: ${settingsLink({ kind: 'project', row: 'project-identities' })}`)
+  lines.push('Give or describe one: set_browser_identity; its language, time zone and appearance: set_browser_identity_pages; rename one: rename_browser_identity.')
+  lines.push(`Settings: ${settingsLink({ kind: 'page', page: 'browser' })}`)
 
   lines.push('', '## Bookmarks', "Pages kept at hand on the bookmarks bar, per kind of browser and in every project: the Private browsers', then each identity's (set_bookmark, remove_bookmark; an app-wide change).")
   const owners = [
     { label: 'Private browsers', owner: PRIVATE_BOOKMARKS, row: 'private-bookmarks' },
-    ...identities.filter((i) => i.agentAccess !== 'never').map((i) => ({ label: i.name, owner: i.identity, row: `identity:${i.identity}` }))
+    ...identities.map((i) => ({ label: i.name, owner: i.identity, row: `identity:${i.identity}` }))
   ]
   for (const { label, owner, row } of owners) {
     const bookmarks = bookmarksOf(settings, owner)

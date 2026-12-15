@@ -12,7 +12,7 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { ArtifactCommentThread } from './ArtifactCommentThread'
 import { ArtifactCommentsPanel } from './ArtifactCommentsPanel'
 import { ArtifactStatusBar } from './ArtifactStatusBar'
-import { anchorLabel, artifactMediaSrc, isUnread, joinFrontMatter, splitFrontMatter } from './lib'
+import { anchorLabel, artifactMediaSrc, isUnread } from './lib'
 import { useChatTargets } from '@/chat/chat-targets'
 import { useOpenInBrowser } from '@/workspace/open-in-browser'
 import {
@@ -27,7 +27,7 @@ import {
   type TextAnchor
 } from './artifact-editor'
 import { useFind } from '../../find/renderer'
-import { NoteEditor, REPLACE_META, docText, editorFindTarget, retryMedia } from '@/editor'
+import { NoteEditor, REPLACE_META, docText, editorFindTarget, joinFrontMatter, openedMarkdown, retryMedia, splitFrontMatter, type MarkdownSource } from '@/editor'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { agentArtifactsClient as client } from './client'
@@ -65,7 +65,7 @@ interface Draft {
 
 /**
  * A markdown file of an agent artifact as a Notes page: the same editor, editable, saved back as
- * markdown (front matter kept verbatim) after a real edit. Reloads when the agent writes and keeps
+ * markdown after a real edit, its other blocks and its front matter as they were. Reloads when the agent writes and keeps
  * the user's text as a version on a conflict. Comments highlight their passage; one thread at a time
  * opens in a popover at its passage, and the side panel lists them all. The page never makes room
  * for them.
@@ -105,8 +105,10 @@ export function ArtifactDocument({
   const frontMatter = useRef('')
   const mtime = useRef(0)
   const dirty = useRef(false)
-  /** The body as last read or saved: the editor also changes the document by itself (a trailing paragraph after a list, table fixes), which is not an edit. */
+  /** The body as last read or saved: nothing is written when the document still says the same. */
   const baseline = useRef('')
+  /** The body the editor was last given, which a save changes only where the document was edited. */
+  const source = useRef<MarkdownSource | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const reportedOutdated = useRef(new Map<string, boolean>())
   /** Anchors moved by a replacement in this page, until the comments from main carry them. */
@@ -149,21 +151,26 @@ export function ArtifactDocument({
     (body: string) => {
       if (!editor) return
       loadWithoutHistory(editor, body)
+      source.current = openedMarkdown(editor, body)
       snapshots.current = []
     },
     [editor]
   )
 
+  const onReady = useCallback((ready: Editor) => {
+    source.current = openedMarkdown(ready, baseline.current)
+    setEditor(ready)
+  }, [])
+
   /** Writes the user's edits now; returns the result, or undefined when there was nothing to save. */
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
-    if (!editor || !dirty.current || viewing) return undefined
+    if (!editor || !source.current || !dirty.current || viewing) return undefined
     dirty.current = false
-    const body = editor.getMarkdown()
-    if (editor.markdown && body.trim() === editor.markdown.serialize(editor.markdown.parse(baseline.current)).trim()) return undefined
-    const text = joinFrontMatter(frontMatter.current, body)
     try {
-      const result = await client.writeText(sessionId, artifact.id, file, text, mtime.current)
+      const body = source.current.save(editor.state.doc)
+      if (body === baseline.current) return undefined
+      const result = await client.writeText(sessionId, artifact.id, file, joinFrontMatter(frontMatter.current, body), mtime.current)
       mtime.current = result.mtime
       baseline.current = body
       return result
@@ -538,7 +545,7 @@ export function ArtifactDocument({
               linkAuthor="agent"
               claimsClick={claimsClick}
               onOpenInApp={openInBrowser}
-              onReady={setEditor}
+              onReady={onReady}
               className="artifact-prose"
             />
           </div>

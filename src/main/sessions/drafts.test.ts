@@ -12,6 +12,7 @@ import type { ChatId } from '../../shared/core/ids'
 import type { Project, ProjectSettings } from '../../shared/core/projects'
 import type { SessionMeta } from '../../shared/core/sessions'
 import type { TranscriptItem } from '../../shared/core/transcript'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import { FILES_FOLDER } from '../../shared/core/legacy-names'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 
@@ -23,6 +24,7 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 const root = mkdtempSync(join(tmpdir(), 'renshi-drafts-'))
 let userData = ''
 let workspaces = ''
+let noProject = ''
 vi.mock('electron', () => ({
   app: { getPath: () => userData, getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) },
@@ -45,7 +47,8 @@ vi.mock('../projects/projects', () => ({
   listProjects: () => [...state.projects.values()],
   forgetProject: (path: string) => state.projects.delete(path),
   adoptLegacyFolders: async () => {},
-  workspacesDir: () => workspaces
+  workspacesDir: () => workspaces,
+  noProjectDir: () => noProject
 }))
 vi.mock('../../features/notifications/main', () => ({}))
 vi.mock('../shell/menu', () => ({ updateMenu: () => {} }))
@@ -120,6 +123,7 @@ beforeEach(() => {
   count++
   userData = join(root, `data${count}`)
   workspaces = join(root, `w${count}`)
+  noProject = join(root, `n${count}`)
   events = []
   tracked.length = 0
   told.length = 0
@@ -463,5 +467,76 @@ describe("a draft's first message", () => {
     d.manager.windowReloaded()
     expect(d.manager.drafts.has(other.id)).toBe(false)
     expect(await d.manager.drafts.returned()).toMatchObject([{ meta: { id: d.id }, parts: d.parts }])
+  })
+})
+
+describe('a draft in No project', () => {
+  async function written(manager = launch()) {
+    const meta = await manager.drafts.create({ project: NO_PROJECT, provider: 'claude', title: 'New app' })
+    const chatId = meta.activeChat
+    const session = manager.chatSession(chatId)
+    const [upload] = await session.uploads.add(chatId, [{ text: 'A long paste' }])
+    return { manager, meta, id: meta.id, cwd: meta.cwd, chatId, session, chat: manager.chat(chatId), upload, parts: [{ text: 'A timer app ' }, { artifactId: upload }] }
+  }
+
+  it('makes no folder before its first message, which makes it, with the attachments in', async () => {
+    const d = await written()
+    expect(d.meta).toMatchObject({ project: NO_PROJECT, cwd: join(noProject, d.id), title: 'New app', draft: { separate: false, git: false } })
+    expect(d.meta.environment).toBeUndefined()
+    expect(await d.session.projectFiles.search('login')).toEqual([])
+    await expect(d.manager.reconfigure(d.id, { worktree: true })).rejects.toThrow('No project')
+    expect(existsSync(noProject)).toBe(false)
+
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toMatchObject([{ id: d.id, project: NO_PROJECT, cwd: d.cwd, title: 'A timer app' }])
+    expect(d.manager.list()[0]).not.toHaveProperty('draft')
+    const { path } = d.session.uploads.get(d.upload)
+    expect(path.startsWith(join(d.cwd, FILES_FOLDER))).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('A long paste')
+    expect(d.chat.items.filter((i) => i.kind === 'tool')).toEqual([])
+    expect(runners).toHaveLength(1)
+    await d.manager.delete(d.id)
+    expect(existsSync(d.cwd)).toBe(false)
+  })
+
+  it('a failure leaves no folder and gives the message back; the next Send works', async () => {
+    const d = await written()
+    const spy = vi.spyOn(d.session.uploads, 'copied').mockRejectedValueOnce(new Error('ENOSPC'))
+    await expect(d.chat.send(d.parts)).rejects.toThrow('ENOSPC')
+    spy.mockRestore()
+    expect(readdirSync(noProject)).toEqual([])
+    // Once its files are in: the session cannot be saved.
+    mkdirSync(join(userData, 'sessions'), { recursive: true })
+    writeFileSync(join(userData, 'sessions', d.id), '')
+    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    expect(readdirSync(noProject)).toEqual([])
+    expect(d.chat).toMatchObject({ items: [], attached: [d.upload] })
+    expect(d.session.uploads.get(d.upload).path.startsWith(staged(d.id))).toBe(true)
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toMatchObject([{ id: d.id }])
+  })
+
+  it('refuses a folder inside a git repository, leaving nothing there', async () => {
+    noProject = join(project('app'), 'no-project')
+    const d = await written()
+    await expect(d.chat.send(d.parts)).rejects.toThrow('is inside a git repository.')
+    expect(readdirSync(noProject)).toEqual([])
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+  })
+
+  it('an app that stopped during the creation gives the message back; its folder goes, unless it holds anything else', async () => {
+    for (const other of [false, true]) {
+      const d = await written()
+      mkdirSync(join(d.cwd, FILES_FOLDER, 'sessions', d.id), { recursive: true })
+      if (other) writeFileSync(join(d.cwd, 'work.txt'), 'Mine')
+      writeFileSync(join(staged(d.id), 'message.json'), JSON.stringify({ version: 1, meta: d.meta, parts: d.parts, attachables: d.session.attachables.list }))
+      const next = launch()
+      expect(await next.drafts.returned()).toMatchObject([{ meta: { id: d.id, project: NO_PROJECT }, parts: d.parts }])
+      expect(existsSync(d.cwd)).toBe(other)
+      await next.chat(d.chatId).send(d.parts)
+      expect(next.list()).toMatchObject([{ id: d.id, cwd: d.cwd }])
+      expect(existsSync(join(d.cwd, 'work.txt'))).toBe(other)
+      await next.delete(d.id)
+    }
   })
 })

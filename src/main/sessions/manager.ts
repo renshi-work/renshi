@@ -3,7 +3,9 @@ import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import { isNoProject } from '../../shared/core/no-project'
 import { EVENT_CHANNEL, type ContractEvent } from '../../shared/ipc-contract'
+import { mcpServersContract } from '../../features/mcp-servers/shared'
 import { chatsContract } from '../../shared/contracts/chats'
 import { sessionsContract } from '../../shared/contracts/sessions'
 import { attachablesContract } from '../../shared/contracts/attachables'
@@ -26,13 +28,13 @@ import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
-import { profileTelemetry, resolveProfile } from '../../shared/profiles'
+import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
 import { hasCommits, worktreeBase, worktreeDirty } from '../platform/git'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
 import { SessionDrafts } from './drafts'
-import { newSessionMeta, resolvePlace } from './place'
+import { insideNoProjectDir, makeNoProjectFolder, newSessionMeta, resolvePlace } from './place'
 import { sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
 import { FolderWritesByFolder } from '../chats/folder-writes'
@@ -64,7 +66,8 @@ export class SessionManager {
     findings: emitter(findingsContract, (event) => this.emit(event)),
     agentArtifacts: emitter(agentArtifactsContract, (event) => this.emit(event)),
     captures: emitter(capturesContract, (event) => this.emit(event)),
-    browsers: emitter(browsersContract, (event) => this.emit(event))
+    browsers: emitter(browsersContract, (event) => this.emit(event)),
+    mcpServers: emitter(mcpServersContract, (event) => this.emit(event))
   }
   /** The agents' changes to each working folder since a run of the project's code was last allowed (`Chat.approveProjectCode`). */
   readonly folderWrites = new FolderWritesByFolder()
@@ -74,7 +77,11 @@ export class SessionManager {
     build: (data) => new Session(data, this),
     register: (chat) => this.register(chat),
     unregister: (chatId) => this.unregister(chatId),
-    metaChanged: (meta) => this.events.sessions.meta({ meta }),
+    metaChanged: (meta) => {
+      this.events.sessions.meta({ meta })
+      // Another folder or environment: other MCP servers for its agent.
+      this.events.mcpServers.changed({ chatId: meta.activeChat })
+    },
     deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
     adopt: (session) => this.add(session),
     uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
@@ -118,7 +125,7 @@ export class SessionManager {
       this.updateMenu()
     })
     this.unsubscribe = offSettings
-    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project))
+    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project).filter((p) => !isNoProject(p)))
     this.cleanup = this.deleteBlankSessions()
     this.autoSettle()
     this.settleTimer = setInterval(() => this.autoSettle(), SETTLE_CHECK_MS)
@@ -166,8 +173,8 @@ export class SessionManager {
   private projectSettingsChanged(settings: Settings) {
     const before = this.lastSettings
     this.lastSettings = settings
-    // Identity names and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
-    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.bookmarks]), s.privateBookmarks])
+    // Identity names, descriptions and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
+    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.description, i.bookmarks]), s.privateBookmarks])
     // The installed apps' pages, by their names ("Other tools"); their manifests change with an update.
     const apps = (s: Settings) => JSON.stringify(s.apps.map((a) => [a.id, a.app, a.name, a.updatedAt]))
     const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings) || apps(before) !== apps(settings)
@@ -276,7 +283,7 @@ export class SessionManager {
       browser: true,
       page,
       find: page || this.findAvailable,
-      report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
+      report: !session || session.findings.list().length > 0 || chats.some((c) => hasAppTools(c.profile)),
       reopen: !!session && closedChats(session.meta).length > 0,
       fullScreen: page && this.browsers.fullScreen
     })
@@ -348,8 +355,9 @@ export class SessionManager {
     const place = await resolvePlace(opts)
     const meta = newSessionMeta(place, opts)
     const chatId = meta.activeChat
-    if (place.separate) {
-      const { cwd, worktree } = await createWorktree(place.project, opts.title?.trim(), place.environment.branch).catch((err: unknown) => {
+    if (isNoProject(place.project)) await makeNoProjectFolder(meta.cwd)
+    if (place.copyOf) {
+      const { cwd, worktree } = await createWorktree(place.copyOf, opts.title?.trim(), place.environment?.branch).catch((err: unknown) => {
         throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
       })
       meta.cwd = cwd
@@ -406,6 +414,7 @@ export class SessionManager {
 
   private async replace(s: Session, change: SessionPlaceChange): Promise<SessionMeta> {
     const id = s.meta.id
+    if (isNoProject(s.meta.project)) throw new Error('A session in No project has no environment or folder to choose.')
     const project = getProject(s.meta.project)
     if (!project) throw new Error('Add the project first.')
     const projectSettings = getSettings().projects[project.path] ?? {}
@@ -486,6 +495,10 @@ export class SessionManager {
     // A shell still in the folder would keep Windows from removing it.
     await terminalsClosed
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
+    // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
+    else if (isNoProject(s.meta.project)) {
+      if (insideNoProjectDir(s.meta.cwd)) rmSync(s.meta.cwd, { recursive: true, force: true })
+    }
     // In the project folder, exactly its own part (older sessions kept theirs at the top of .renshi, shared: left alone).
     else if (s.meta.files === 'session') {
       for (const dir of [filesDir(s.meta), contextDir(s.meta)]) rmSync(dir, { recursive: true, force: true })
@@ -500,6 +513,7 @@ export class SessionManager {
 
   /** Deletes the project's sessions (and their worktrees) and forgets the project. Its folder is left alone. */
   async removeProject(path: string) {
+    if (isNoProject(path)) throw new Error('No project cannot be removed.')
     await this.drafts.removeProject(path)
     const ids = [...this.sessions.values()].filter((s) => s.meta.project === path).map((s) => s.meta.id)
     for (const id of ids) await this.delete(id)

@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
+import { isNoProject } from '../../../shared/core/no-project'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
 import {
   BUILTIN_SKILLS,
@@ -90,9 +91,17 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
   }
   const scopeLabel = (skill: Pick<AppSkill, 'projects'>) =>
     !skill.projects?.length ? 'all projects' : skill.projects.length === 1 && skill.projects[0] === project ? 'this project' : skill.projects.map((p) => basename(p)).join(', ')
+  /** A No-project session has no project of its own to give a skill or values to. */
+  const noProject = isNoProject(project)
+  const refuseNoProject = () => {
+    if (noProject) throw new Error('This session belongs to no project: a skill here is for all projects, and has no values of its own.')
+  }
   const projectsFor = (choice: 'this' | 'all' | undefined, current: AppSkill | undefined): string[] | undefined => {
     if (choice === 'all') return undefined
-    if (choice === 'this') return [project]
+    if (choice === 'this') {
+      refuseNoProject()
+      return [project]
+    }
     return current?.projects
   }
   /** The placeholders this project has no value (nor default) for. */
@@ -164,7 +173,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     'create_skill',
     'Create a Renshi skill (follow the write-skill skill for how to write a good one). To change an existing skill, or customize a built-in one, use edit_skill instead. The user approves it first, and it reaches the agents from their next message.',
     { ...skillFields, projects: skillFields.projects.optional().describe('Default "this"'), parameters: skillFields.parameters.optional() },
-    async ({ name, description, body, projects = 'this', parameters }) => {
+    async ({ name, description, body, projects = noProject ? 'all' : 'this', parameters }) => {
       const settings = getSettings()
       if (allSkills(settings).some((s) => s.name === name)) throw new Error(`There is already a skill named "${name}": change it with edit_skill (a built-in one gets your copy).`)
       const skill: AppSkill = { id: randomUUID(), name, description, body, projects: projectsFor(projects, undefined), parameters }
@@ -259,6 +268,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     "Give this project's values for a skill's {{placeholders}} (empty = back to the default). Values are stored in plain settings: for a password or token, put a variable's NAME in the value and declare the variable instead. The user approves the change first.",
     { name: z.string(), values: z.record(z.string(), z.string()).describe('Placeholder name → value') },
     async ({ name, values }) => {
+      refuseNoProject()
       const skill = find(name)
       const known = skillPlaceholders(skill.body)
       const unknown = Object.keys(values).filter((k) => !known.includes(k))

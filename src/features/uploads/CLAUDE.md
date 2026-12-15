@@ -16,8 +16,8 @@ All give the same pill in the composer:
   plain text (core: `use-file-attach`, `MessageEditor`).
 - drop from the OS: paths through the preload's `filePath` (`webUtils.getPathForFile`), bytes when there is none
   (`filesToItems`; Chromium's "image.png" gets an OS-style screenshot name).
-- the paperclip's "Upload from computer…" (`pick`) and "Screenshot the page" (`screenshot`, chats whose profile has the
-  browser: the browser on screen, else the chat's current page; it never opens a browser).
+- the paperclip's "Upload from computer…" (`pick`) and "Screenshot the page" (`screenshot`, chats with a profile:
+  the browser on screen, else the chat's current page; it never opens a browser).
 
 ## Seams
 
