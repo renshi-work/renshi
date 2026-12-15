@@ -1,8 +1,8 @@
 // The agent CLIs pnpm try gives the app (scripts/app-launch.cjs `fakeAgents`), so a check never talks to a real agent:
 // `node fake-agent.cjs <claude|codex|copilot|deepseek> ...args`. Each answers `--version` (99.0.0, newer than any real
 // install) and says it is signed in. A message gets a canned reply ($RENSHI_TRY_REPLY, else the line below): Claude Code
-// and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot and DeepSeek only
-// print it and exit (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
+// and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot only answers the
+// sign-in check and DeepSeek prints the reply and exits (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
 // `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned.
 // The user's own MCP servers come from the JSON file $RENSHI_TRY_MCP, read at each request so a check can change it:
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
@@ -36,6 +36,8 @@ if (args[0] === '--version') {
   say(mcp().codex ?? [])
 } else if (agent === 'codex' && args[0] === 'mcp' && args[1] === 'login') {
   codexLogin()
+} else if (agent === 'copilot' && args.includes('--headless')) {
+  copilotServer()
 } else {
   console.log(REPLY)
 }
@@ -168,4 +170,25 @@ function codexLogin() {
   console.log(`Authorize by opening this URL in your browser:\n${mcp().authUrl}\n`)
   const before = JSON.stringify(mcp())
   setInterval(() => JSON.stringify(mcp()) !== before && process.exit(0), 200)
+}
+
+/** Copilot's JSON-RPC on stdio as its SDK drives it: the handshake and who is signed in; anything else is refused. */
+function copilotServer() {
+  const answers = { connect: { ok: true, protocolVersion: 4, version: '99.0.0' }, 'auth.getStatus': { isAuthenticated: true, authType: 'user', login: 'try' } }
+  let input = Buffer.alloc(0)
+  process.stdin.on('data', (chunk) => {
+    input = Buffer.concat([input, chunk])
+    for (;;) {
+      const head = input.indexOf('\r\n\r\n')
+      const length = head >= 0 && Number(/Content-Length: (\d+)/i.exec(input.toString('latin1', 0, head))?.[1])
+      if (!length || input.length < head + 4 + length) return
+      const { id, method } = JSON.parse(input.toString('utf8', head + 4, head + 4 + length))
+      input = input.subarray(head + 4 + length)
+      if (id === undefined) continue
+      const result = answers[method]
+      const body = JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: `The fake Copilot of pnpm try has no ${method}` } }) })
+      process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+    }
+  })
+  process.stdin.on('end', () => process.exit(0))
 }
