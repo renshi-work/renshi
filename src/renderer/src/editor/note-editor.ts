@@ -207,9 +207,14 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
   }
 })
 
-/** Enter in a markdown cell: the cell below (a new row from the last one), unless the "/" menu is open. */
+/**
+ * Enter in a markdown cell: the cell below (a new row from the last one), unless the "/" menu is open with something
+ * to pick. With nothing matching, the menu does not take the key, and splitting the cell would make a line a markdown
+ * cell cannot hold.
+ */
 export const enterInMarkdownCell: Command = (state, dispatch) => {
-  if ((slashCommandKey.getState(state) as { active?: boolean } | undefined)?.active) return false
+  const slash = slashCommandKey.getState(state) as { active?: boolean; query?: string | null } | undefined
+  if (slash?.active && slashItems(state, slash.query ?? '', 'markdown').length) return false
   const ref = cellAt(state)
   return !!ref && tableCommand(cellBelow(ref))(state, dispatch)
 }

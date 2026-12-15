@@ -16,9 +16,9 @@ const markdown = new MarkdownManager({ extensions, markedOptions: { gfm: true } 
 const TABLE = 'Intro\n\n| A | B |\n| --- | --- |\n| a1 | b1 |\n| a2 | b2 |'
 
 /** A state holding `md`, caret at the end of the textblock whose text is `at`; `slashOpen` fakes the "/" menu open. */
-function stateOf(md: string, at: string, slashOpen = false): EditorState {
+function stateOf(md: string, at: string, slashOpen: string | false = false): EditorState {
   const doc = Node.fromJSON(schema, markdown.parse(md))
-  const plugins = [history(), ...(slashOpen ? [new Plugin({ key: slashCommandKey, state: { init: () => ({ active: true }), apply: (_, v) => v } })] : [])]
+  const plugins = [history(), ...(slashOpen ? [new Plugin({ key: slashCommandKey, state: { init: () => ({ active: true, query: slashOpen }), apply: (_, v) => v } })] : [])]
   let pos = -1
   doc.descendants((node, p) => {
     if (pos < 0 && node.isTextblock && node.textContent === at) pos = p + 1 + node.content.size
@@ -75,7 +75,15 @@ describe('Enter in a markdown cell', () => {
   })
 
   it('is left to the "/" menu while it is open', () => {
-    expect(enterInMarkdownCell(stateOf(TABLE, 'b1', true))).toBe(false)
+    expect(enterInMarkdownCell(stateOf(TABLE, 'b1', 'ins'))).toBe(false)
+  })
+
+  it('goes to the cell below when the "/" menu matches nothing, never splitting the cell', () => {
+    const state = stateOf(TABLE, 'b1', 'zzz')
+    let next = state
+    expect(enterInMarkdownCell(state, (tr) => (next = state.apply(tr)))).toBe(true)
+    expect(cellAt(next)).toMatchObject({ row: 2, col: 1 })
+    expect(rows(next)).toBe(3)
   })
 
   it('does nothing outside a table', () => {
