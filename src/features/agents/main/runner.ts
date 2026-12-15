@@ -82,7 +82,7 @@ export interface ReportedServer {
 }
 
 /** A name whose value is a secret, whatever the value is. */
-export const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth|cookie|signature/i
+export const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth|bearer|basic|cookie|signature/i
 
 /** What a server's plain settings say: hidden, its errors would lose their own words. */
 export const PLAIN_SETTINGS = new Set(
@@ -96,7 +96,8 @@ export const PLAIN_SETTINGS = new Set(
 
 /**
  * The values of a server's configuration that stay in main (`ReportedServer.secrets`): all but a plain setting word
- * (`LOG_LEVEL=error`), which counts too under a secret's name (`DB_PASSWORD=error`, `--password error`).
+ * (`LOG_LEVEL=error`). Under a secret's name such a word counts too (`DB_PASSWORD=error`, `--password error`), and so does each
+ * word of the value (`Authorization: Digest test`).
  */
 export function configSecrets(config: { args?: unknown; env?: unknown; headers?: unknown } | undefined): string[] {
   const values = (v: unknown, named: boolean): string[] => {
@@ -104,7 +105,9 @@ export function configSecrets(config: { args?: unknown; env?: unknown; headers?:
     return entries.flatMap(([name, value], i) => {
       if (typeof value !== 'string') return []
       const label = named ? name : String(entries[i - 1]?.[1] ?? '')
-      return PLAIN_SETTINGS.has(value.toLowerCase()) && !SECRET_NAME.test(label) ? [] : [value]
+      if (!SECRET_NAME.test(label)) return PLAIN_SETTINGS.has(value.toLowerCase()) ? [] : [value]
+      const words = value.split(/[\s"'`,;=&]+/).filter((word) => word.length > 2 && !/^(?:bearer|basic|digest)$/i.test(word))
+      return [...new Set([value, ...words])]
     })
   }
   return config ? [...values(config.args, false), ...values(config.env, true), ...values(config.headers, true)] : []

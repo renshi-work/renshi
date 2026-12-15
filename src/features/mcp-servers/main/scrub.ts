@@ -35,67 +35,125 @@ export function cleanCommand(command: string | undefined): string | undefined {
 /** The words every MCP address has: a part of a value that is one of them is not hidden, whatever the value. */
 const ADDRESS_WORDS = new Set(['mcp', 'sse', 'api', 'http', 'https', 'stdio', 'server', 'servers', 'stream', 'localhost'])
 
-/** An address without its scheme and host, which may be shown: its user and password, its path, its query. */
-function withoutHost(address: string): string {
-  const at = address.indexOf('://')
-  if (at < 0) return address
-  const rest = address.slice(at + 3)
-  const end = rest.search(/[/?#]/)
-  const authority = end < 0 ? rest : rest.slice(0, end)
-  return `${authority.slice(0, Math.max(0, authority.lastIndexOf('@')))} ${end < 0 ? '' : rest.slice(end)}`
+/** An address in two: the user and password before its host, and what follows the host, which alone may be shown. */
+function aroundHost(address: string): [login: string, rest: string] {
+  const scheme = address.indexOf('://')
+  const start = scheme < 0 ? 0 : scheme + 3
+  const end = address.slice(start).search(/[/?#]/)
+  const authority = end < 0 ? address.slice(start) : address.slice(start, start + end)
+  const login = authority.slice(0, Math.max(0, authority.lastIndexOf('@')))
+  // Without a scheme, "mcp@latest" is a package.
+  if (scheme < 0) return [login.includes(':') ? login : '', address]
+  return [login, end < 0 ? '' : address.slice(start + end)]
 }
 
 /**
- * The forms in which a value that must not be shown can come back: whole, what follows a name in it (`--key=`,
- * `Bearer `), and each of its parts. Only a part can be an ordinary word, unless the value names a secret.
+ * The forms in which a value that must not be shown can come back: whole, without the name or word before it (`--key=`,
+ * `Bearer `), and each of its parts. Only a part can be an ordinary word, unless the value names a secret or it is an
+ * address' user or password.
  */
 function formsOf(value: string): string[] {
   const named = SECRET_NAME.test(value)
   const ordinary = (part: string) =>
     (!named && PLAIN_SETTINGS.has(part.toLowerCase())) || part.toLowerCase().split('/').every((word) => !word || ADDRESS_WORDS.has(word))
-  const parts = value.split(/[\s"'`,;]+/).flatMap((chunk) => {
-    const sign = chunk.search(/[=:]/)
-    const follows = sign > 0 && sign < chunk.length - 1 && !chunk.startsWith('://', sign) ? chunk.slice(sign + 1) : ''
-    const shown = withoutHost(follows || chunk)
-    return [...(chunk.includes('://') ? [] : [chunk]), ...(follows.includes('://') ? [] : [follows]), ...shown.split(' '), ...shown.split(/[\s=:&?/@#{}()[\]<>|\\]+/)]
-  })
-  return [value.replace(/\s+/g, ' ').trim(), ...parts.filter((part) => !ordinary(part))]
+  const after = (text: string, mark: RegExp) => text.slice(text.search(mark) + 1)
+  const follows = (text: string) => [text, ...[/=/, /:(?!\/\/)/, /\s/].map((mark) => after(text, mark))]
+  const logins: string[] = []
+  const parts: string[] = []
+  // Whole first: a password may hold what separates the parts.
+  for (const text of [value, ...value.split(/[\s"'`,;]+/)].flatMap(follows)) {
+    const [login, rest] = aroundHost(text)
+    logins.push(login, login.split(':', 1)[0], after(login, /:/))
+    parts.push(rest, ...(text.includes('://') ? [] : [text]))
+  }
+  for (const chunk of value.split(/[\s"'`,;]+/)) parts.push(...aroundHost(chunk)[1].split(/[\s=:&?/@#{}()[\]<>|\\]+/))
+  return [value, ...logins, ...parts.filter((part) => !ordinary(part))]
+}
+
+/** A text, and where each of its characters was in the one it was read from. */
+interface Reading {
+  text: string
+  from: number[]
+  to: number[]
+}
+
+/** How an error or a file may write a character: `%40` (addresses, forms), `\u0040`, `\"` (JSON, quoted text). */
+const ESCAPES: [RegExp, (escape: string) => string][] = [
+  [
+    /%[\da-f]{2}(?:%[89ab][\da-f])*/gi,
+    (escape) => {
+      try {
+        return decodeURIComponent(escape)
+      } catch {
+        return escape.replace(/%(..)/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+      }
+    }
+  ],
+  [/\\(?:u[\da-f]{4}|x[\da-f]{2}|.)/gi, (escape) => (escape.length > 2 ? String.fromCharCode(parseInt(escape.slice(2), 16)) : /[nrtbf]/.test(escape[1]) ? ' ' : escape[1])]
+]
+/** Escapes inside escapes: enough for what is written twice, in two ways. */
+const MAX_READINGS = 8
+
+/** The text as it is, then as it reads without its escapes. */
+function readings(text: string): Reading[] {
+  const places = Array.from({ length: text.length }, (_, i) => i)
+  const all: Reading[] = [{ text, from: places, to: places.map((i) => i + 1) }]
+  for (const { text, from, to } of all) {
+    for (const [escapes, read] of ESCAPES) {
+      const next: Reading = { text: '', from: [], to: [] }
+      const add = (piece: string, at: number, length?: number) => {
+        for (let i = 0; i < piece.length; i++) {
+          next.from.push(from[length ? at : at + i])
+          next.to.push(to[length ? at + length - 1 : at + i])
+        }
+        next.text += piece
+      }
+      let at = 0
+      for (const { 0: escape, index } of text.matchAll(escapes)) {
+        add(text.slice(at, index), at)
+        add(read(escape), index, escape.length)
+        at = index + escape.length
+      }
+      if (!at || all.length >= MAX_READINGS) continue
+      add(text.slice(at), at)
+      if (!all.some((r) => r.text === next.text)) all.push(next)
+    }
+  }
+  return all
 }
 
 /** How much of a known value is enough to know it. */
 const STARTS = 16
 
-/** Lower case, each character in its place ("İ" alone would become two). */
-const lower = (text: string) => text.replaceAll('İ', 'i').toLowerCase()
+/** Lower case, each character in its place ("İ" alone would become two), and a form's "+" the space it stands for. */
+const folded = (text: string) => text.replaceAll('İ', 'i').replaceAll('+', ' ').toLowerCase()
 
-const encoded = (convert: (text: string) => string, text: string) => {
-  try {
-    return convert(text)
-  } catch {
-    return text
-  }
-}
-
-/** Where the known values are in a text. They are looked for as they are: never a pattern made of one. */
+/** Where the known values are in a text, however either writes them. They are looked for as they are: never a pattern made of one. */
 function knownIn(text: string, secrets: string[]): [from: number, to: number][] {
-  const inside = lower(text)
   const forms = new Set<string>()
   for (const whole of secrets.flatMap(formsOf)) {
-    // Its start is enough: no more of it fits in the text, even written with `%xx`.
-    const form = whole.slice(0, 3 * inside.length)
-    const decoded = encoded(decodeURIComponent, form)
-    for (const f of [form, decoded, encoded(encodeURIComponent, decoded)]) if (f.length >= 3 && !/^[./\\]+$/.test(f)) forms.add(lower(f))
+    // Its start is enough: no more of it fits in the text, even all in escapes.
+    const form = whole.slice(0, 6 * text.length)
+    for (const f of /[%\\]/.test(form) ? readings(form).map((r) => r.text) : [form]) {
+      if (f.trim().length < 3 || /^[\s./\\]+$/.test(f)) continue
+      forms.add(folded(f))
+      // The text has one space where there were several.
+      forms.add(folded(f.replace(/\s+/g, ' ').trim()))
+    }
   }
   const found: [number, number][] = []
-  const inWord = (at: number) => /[\w-]/.test(inside[at] ?? ' ')
-  for (const form of forms) {
-    // By its start, as far as it goes: an error may cut a long one.
-    const start = form.slice(0, STARTS)
-    for (let at = inside.indexOf(start); at >= 0; at = inside.indexOf(start, at + 1)) {
-      let end = at + start.length
-      while (end < inside.length && end - at < form.length && inside[end] === form[end - at]) end++
-      // A short one only as a whole word.
-      if (form.length >= 8 || (!inWord(at - 1) && !inWord(end))) found.push([at, end])
+  for (const reading of readings(text)) {
+    const inside = folded(reading.text)
+    const inWord = (at: number) => /[\w-]/.test(inside[at] ?? ' ')
+    for (const form of forms) {
+      // By its start, as far as it goes: an error may cut a long one.
+      const start = form.slice(0, STARTS)
+      for (let at = inside.indexOf(start); at >= 0; at = inside.indexOf(start, at + 1)) {
+        let end = at + start.length
+        while (end < inside.length && end - at < form.length && inside[end] === form[end - at]) end++
+        // A short one only as a whole word.
+        if (form.length >= 8 || (!inWord(at - 1) && !inWord(end))) found.push([reading.from[at], reading.to[end - 1]])
+      }
     }
   }
   return found

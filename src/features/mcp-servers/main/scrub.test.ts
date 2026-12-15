@@ -82,6 +82,27 @@ describe('what is shown of an error', () => {
     expect(cleanError('no abc or k9 here', ['abc'])).toBe('no … or k9 here')
   })
 
+  it('loses a setting word that is a key or a login in the value', () => {
+    for (const word of ['test', 'dev', 'production']) {
+      for (const value of [`Bearer ${word}`, `X-Any: Basic ${word}`, `postgres://app:${word}@db.example/x`, `--db=postgres://app:${word}@db.example`, `app:${word}@tcp(db)/x`, `https://${word}@db.example/`])
+        expect(cleanError(`refused ${word} here`, [value]), value).toBe('refused … here')
+      expect(cleanError(`refused ${word} here`, [`MODE=${word}`, `https://db.example/${word}`, `mcp@latest`])).toBe(`refused ${word} here`)
+    }
+    expect(cleanError('MCP error: not found', ['mcp@latest'])).toBe('MCP error: not found')
+  })
+
+  it.each(['p@ss!word', `a'b(c)*d~e f`, 'x y+z/w=9', `$3;9|'pw"5`, 'b\\c"d', 'café☕k', 'k%41b+c', 'q&1#z'])('loses %s however it is written', (value) => {
+    const all = (text: string) => [...Buffer.from(text)].map((b) => `%${b.toString(16).padStart(2, '0')}`).join('')
+    const python = encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    const json = JSON.stringify(value).slice(1, -1)
+    const units = value.replace(/[^]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+    const ways = [value, encodeURIComponent(value), python, python.toLowerCase(), new URLSearchParams({ v: value }).toString().slice(2), all(value), json, units, encodeURIComponent(json), encodeURIComponent(python)]
+    for (const way of ways) for (const given of [value, python, json]) expect(cleanError(`got <${way}> here`, [given]), `${way} from ${given}`).toBe('got <…> here')
+    // After a name, or as an address' password.
+    for (const given of [`--password=${value}`, `Bearer ${value}`, `postgres://bob:${encodeURIComponent(value)}@db/x`]) for (const way of [python, json]) expect(cleanError(`got <${way}> here`, [given]), `${way} from ${given}`).toBe('got <…> here')
+    expect(cleanError(`got%20${python}%0Ahere`, [value])).not.toContain(python)
+  })
+
   it('a short known value goes as a whole word only', () => {
     expect(cleanError('dev failed on device', ['dev'])).toBe('… failed on device')
   })

@@ -222,6 +222,18 @@ describe('values in the files, however odd', () => {
     expect(servers.filter((s) => s.status === 'failed').map((s) => s.reason)).toEqual(['Failed. bad … …', 'Failed. bad …'])
   })
 
+  it('a setting word that is the key of a header or the password of an address is hidden', () => {
+    write('repo/.mcp.json', {
+      a: { url: 'https://a.example/mcp', headers: { Authorization: 'Digest test' } },
+      b: { command: 'x', env: { DATABASE_URL: 'postgres://app:test@db.example/x' } },
+      c: { command: 'x', args: ['--header', 'X-Any: Bearer test'] },
+      d: { command: 'x', args: ['test'], env: { NODE_ENV: 'test' } }
+    })
+    const t = setup()
+    t.chat.report(['a', 'b', 'c', 'd'].map((name) => server(name, 'failed', { from: 'project', error: 'got test' })))
+    expect(t.chat.list().servers.filter((s) => s.status === 'failed').map((s) => s.reason)).toEqual(['Failed. got …', 'Failed. got …', 'Failed. got …', 'Failed. got test'])
+  })
+
   it("one server's plain setting leaves its errors and the others' readable, a secret that is such a word does not", () => {
     write('repo/.mcp.json', { a: { command: 'x', args: ['start'], env: { LOG_LEVEL: 'error' } }, b: { command: 'x' }, c: { command: 'x', env: { DB_PASSWORD: 'error' } } })
     const t = setup()
