@@ -1,0 +1,37 @@
+# The Files tab
+
+`tab.tsx`: `ListDetail` with `FileList` beside `ProjectFilePage`, the selected file on the page every tab shares
+(`src/features/files/CLAUDE.md`). Under 500 px the list fills the tab. `FilesTabContext` adds the session folder's git
+`status`, polled by the core.
+
+## The list
+
+- `FileList`: the search field, Collapse all, the layout menu, over `FileTree`. The tree lists the session's folder one
+  open folder at a time (`useFolders`: again when the uncommitted files change; the open folders are kept until Renshi
+  quits; the selected file's open by themselves). `listed` (main) is the one rule of what it and its search show: never
+  `.git`, `.DS_Store`, nor Renshi's files folder at the top. Gitignored entries are greyed; files git says were deleted
+  keep a struck row that opens nothing (`withDeleted`).
+- One mark a row (`fileMark`): the agent writing, unsaved, open comments, the git letter; on a closed folder unsaved, the
+  comments added up, or a ring for changes (`folderMarks`). The rest is in the row's tooltip (`fileFacts`).
+
+## The open files
+
+- `session-files.ts` `sessionFiles(id)`: the session's set of `OpenFiles` (saved by hand), kept while other tabs and
+  sessions show, let go when the session is deleted. What is open or edited is watched on disk, at the version shown;
+  a picture, PDF or player on screen too (`useMediaVersion`: its address changes with the file).
+- Unsaved edits are copied by main a second after they are typed at most (`keepUnsaved`). A window that starts over (a
+  crash, a reload, the power) has them back as the session opens: the Files pill and a toast say so (`tellRestored`),
+  and a file that changed meanwhile is the usual conflict.
+- A link in a document to a project file opens it here (`openFileLink`: the first file it may mean that is there), also
+  from Artifacts, which the workspace hands it to (`ArtifactsTabContext.openFileLink`).
+
+## Closing with unsaved edits
+
+`askUnsaved(sessionIds?)` asks (Save all, Don't save, Cancel) and answers whether what holds the files may go. A file
+that could not be saved keeps it, and is shown with the reason. It is asked:
+
+- when the Files pill closes (`WorkspaceTabEntry.mayClose`);
+- before a session, or a project with its sessions, is deleted, where the file outlives the session: a separate copy or
+  a No project folder goes with it, which the confirmation says instead (App's `unsavedSettled`);
+- before the window closes or the app quits or restarts (`src/renderer/src/screens/use-leaving.ts`, asked by main's
+  `Leaving`, `src/main/shell/CLAUDE.md`).

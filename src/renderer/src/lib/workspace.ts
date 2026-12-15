@@ -50,6 +50,8 @@ export type WorkspaceRequest =
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
   | { kind: 'open-artifact'; id: string }
+  /** A file of the session's folder, in Files (one whose edits could not be saved as it closed). */
+  | { kind: 'open-file'; path: string }
   /** A chat attachment clicked, or the artifact an agent checks: its tab, with it selected (`revealTarget`). */
   | { kind: 'reveal'; id: string; /** What to open in a folder artifact; '' = the folder itself. */ file?: string }
   /** The Changes tab with the commit message focused (Commit… under the message box). */

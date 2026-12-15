@@ -1,4 +1,5 @@
-import { keptOpenFiles, type DiskFile, type FilesAdapter, type OpenFiles } from '../../files/renderer'
+import { sessionsClient } from '@/lib/clients'
+import { dropOpenFiles, keptOpenFiles, type DiskFile, type FilesAdapter, type OpenFiles } from '../../files/renderer'
 import type { ArtifactFile } from '../shared'
 import { agentArtifactsClient as client } from './client'
 
@@ -32,5 +33,14 @@ export const artifactsAdapter = (sessionId: string): FilesAdapter => ({
   keepCopy: async (id, text) => void (await client.writeText(sessionId, ...parts(id), text, NEVER))
 })
 
-/** The session's open artifact files, kept while another tab or artifact shows. */
-export const artifactFiles = (sessionId: string): OpenFiles => keptOpenFiles(`artifacts:${sessionId}`, () => artifactsAdapter(sessionId))
+const key = (sessionId: string) => `artifacts:${sessionId}`
+let listening = false
+
+/** The session's open artifact files, kept while another tab or artifact shows, until the session is deleted. */
+export function artifactFiles(sessionId: string): OpenFiles {
+  if (!listening) {
+    listening = true
+    sessionsClient.on('deleted', (gone) => dropOpenFiles(key(gone.sessionId)))
+  }
+  return keptOpenFiles(key(sessionId), () => artifactsAdapter(sessionId))
+}

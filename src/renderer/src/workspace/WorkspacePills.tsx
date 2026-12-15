@@ -55,6 +55,7 @@ export function WorkspacePills({
   changes,
   tabDot,
   onLaunch,
+  onCloseTab,
   terminal,
   toggleSlot
 }: {
@@ -75,6 +76,8 @@ export function WorkspacePills({
   tabDot: (tab: WorkspaceTab) => TabDot
   /** A row of the + menu picked (New browser has its submenu). */
   onLaunch: (item: WorkspaceLaunchItem) => void
+  /** × on a fixed tab's pill: closes it, once the tab says it may (`WorkspaceTabEntry.mayClose`). */
+  onCloseTab: (tab: WorkspaceTab) => void
   /** The Terminal pill: something runs in one of its shells; × closes them all (asked first while something runs). */
   terminal: { running: string[]; onClose: () => void }
   /** Where the toggle goes: the end of the session bar. */
@@ -154,7 +157,7 @@ export function WorkspacePills({
                 {...pill}
                 name={label}
                 description={dot ? `${label}, ${DOTS[dot].label}` : count ? `${label}, ${count}` : undefined}
-                onClose={() => dispatch({ type: 'close', key })}
+                onClose={() => onCloseTab(target.tab)}
               >
                 <Icon />
                 <span className="truncate">{label}</span>

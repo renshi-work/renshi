@@ -47,6 +47,7 @@ import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import type { WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
+import { openFileLink, tellRestored } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -363,6 +364,13 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
+  // Edits a crash or a reload left unsaved are back: Files gets its pill, not shown.
+  useEffect(() => {
+    void tellRestored(meta.id, {
+      add: () => dispatch({ type: 'add', key: tabPill('files') }),
+      show: (path) => sessionChannel.post(meta.id, { kind: 'open-file', path })
+    })
+  }, [dispatch, meta.id])
   // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.
   const savedList = useListChoice()
   const layout = listLayout({ saved: savedList, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
@@ -425,6 +433,8 @@ function OpenWorkspacePanel({
         return setCommitFocus((n) => n + 1)
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
+      case 'open-file':
+        return reveal('files', { id: request.path })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()
@@ -493,6 +503,7 @@ function OpenWorkspacePanel({
     attachedRefs,
     artifactsShape: layout.shape,
     uploadsShape: uploadsLayout.shape,
+    openFileLink: (link) => void openFileLink({ ...link, sessionId: meta.id, cwd: meta.cwd, show: (path) => reveal('files', { id: path }) }),
     narrow
   }
   // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a feature's (`app:…`) or `terminal`.
@@ -515,6 +526,11 @@ function OpenWorkspacePanel({
       case 'run':
         return runScript && openTerminal(runScript)
     }
+  }
+  const closeTab = async (tab: WorkspaceTab) => {
+    const entry = workspaceTabEntry(tab)
+    if (entry.mayClose && !(await entry.mayClose(meta.id))) return
+    dispatch({ type: 'close', key: tabPill(tab) })
   }
   const changed = status?.files.length ?? 0
   /** A tab pill's dot: something runs there, or it got something while not on screen. */
@@ -547,6 +563,7 @@ function OpenWorkspacePanel({
           changes={changed}
           tabDot={tabDot}
           onLaunch={launch}
+          onCloseTab={(tab) => report(closeTab(tab), 'Could not close the tab')}
           terminal={{ running, onClose: closeTerminal }}
           toggleSlot={toggleSlot}
         />,

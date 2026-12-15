@@ -6,16 +6,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 
 ## Behaviour
 
-- Files tab: `ListDetail` with `FileList` (the search field, Collapse all, the layout menu, over `FileTree`) and
-  `FileViewer`, the selected file read-only (`CodeLines`, highlighted under `HIGHLIGHT_LIMIT`; binary and over 1 MB files
-  are not shown). Under 500 px the list fills the tab.
-- The tree lists the session's folder one open folder at a time (`useFolders`: again when the uncommitted files change;
-  the open folders are kept until Renshi quits; the selected file's open by themselves). `listed` is the one rule of what
-  it and its search show: never `.git`, `.DS_Store`, nor Renshi's files folder at the top. Gitignored entries are greyed;
-  files git says were deleted keep a struck row that opens nothing (`withDeleted`).
-- One mark a row (`fileMark`): the agent writing, unsaved, open comments, the git letter; on a closed folder unsaved, the
-  comments added up, or a ring for changes (`folderMarks`). The rest is in the row's tooltip (`fileFacts`). `FileStates`
-  carries what is known; `unsaved`, `writing` and `comments` are empty until Files edits and comments.
+- The Files tab, its page and the unsaved edits: `renderer/CLAUDE.md`.
 - Right-click (`FileMenu`): Attach to chat, the paths, Show diff, Open in ▸, Show in the file manager. Rows drag
   onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
 - The list's search (`find`, `findProjectFiles`): the @ search's files and ranking, the session's folder only, no folders,
@@ -30,19 +21,21 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   in Files when it is inside the session's folder (the app repository's are not listed there). The agent reads
   "File of the project: …" with its path (`fileRefPrompt`).
 
-## Editing (main side; the tab does not use it yet)
-
-`readText` and `write` fit features/files' `FilesAdapter` as they are.
+## Editing, main side
 
 - `readText` gives the text with "\n" endings and no BOM, and a `version` (sha256 of the bytes; of size and time over
   1 MB), or says why not: binary, too large (then with its first part), missing, or text that is `readOnly` (`encoding`: not UTF-8, `protected`:
-  `.git` or Renshi's files folder at any depth, by name or link; `permission`).
+  `.git` or Renshi's files folder at any depth, by name or link; `permission`); `linkedTo`: where the file really is, when a link leads out of the session's folder.
 - `write` saves only over `base`; else nothing is written and `disk` comes back. The BOM and endings are put back
   (`withEndingsOf`, line by line in a file that mixes them). Temp file beside the real file (links kept), mode, fsync, a
   last look, then rename: never half a file. No in-place fallback on Windows: an error after 1.5 s. A rename cuts hard
   links and drops extended attributes.
 - A save built on this session's own last save's base is no conflict (`ProjectFileEdits.follows`), until anything else is
   seen on disk. Reads and saves of one file take turns across sessions (`inTurn`). `base` null creates, never replaces.
+- Nothing is written once the session's folder is gone: a save would make it again. The first save marks the session
+  (`filesEdited`): a blank one is then neither moved nor cleaned up (`sessionMovable`).
+- `UnsavedFiles` (`main/unsaved.ts`): copies of the window's unsaved edits with what they start from, under the app's
+  data folder, never in the project, gone with the session (`keepUnsaved`, `unsaved`). A blank session with one is not moved.
 - `watch`: `ProjectFileWatch` stats the given files every 500 ms (no `fs.watch`: its comment says why) and reads one only
   when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
   other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
@@ -51,7 +44,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
   `SessionProjectFiles.servedFile`: the real path stays in the folder (unlike `insideFolder`), never `.git` or `.renshi`.
 
-## Comments (main side; no page shows them yet)
+## Comments
 
 - `ProjectFileComment` = a `PageComment` (`src/features/files/CLAUDE.md`) and its `path`, relative to the session's
   folder. Kept in the session file (`fileComments`), never in the project. Refused: a path that leaves the folder, a
@@ -72,7 +65,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
   `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `find(sessionId, query)`, and by `(sessionId, path)` `list`, `read`, `open`, `reveal`,
-  `readText`, `write`, `watch`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
+  `readText`, `write`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
   refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the
@@ -82,7 +75,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `main/projectFilesHandlers`: main's side of the contract, registered by `main/index.ts` with the session's or chat's
   slice and Electron's `shell`.
 - `main/` kind: `fileRefKind` (folder `file-refs`, `fileRefPrompt`, the file itself in the file manager).
-- `renderer/`: `filesTab` (`FilesTabContext` adds the session folder's git `status`, polled by the core), `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
+- `renderer/`: `filesTab`, `askUnsaved` and its dialog `UnsavedQuestion`, `tellRestored`, `openFileLink`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
   `use-file-attach` accept it; `Chat.tsx` attaches what lands).
 
 ## Still outside this folder

@@ -1,5 +1,6 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
-// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
+// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, a
+// project file edited, saved and closed with unsaved edits, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
@@ -195,6 +196,30 @@ async function walk(app, win, errors, page) {
       if ((await (await find(tab, `the ${label} pill`)).getAttribute('aria-selected')) !== 'true') throw new Error(`not selected ${label}`)
     })
   }
+  // Files: edits saved with the menu's Save, then others dropped as the tab closes.
+  await step('files edit, save, close unsaved', async () => {
+    const file = path.join(path.dirname(page), 'playwright.config.ts')
+    const pill = win.getByRole('tab', { name: /^Files/ })
+    await (await find(pill, 'the Files pill')).click()
+    await (await find(win.getByRole('tree').getByText('playwright.config.ts', { exact: true }), 'the file in the tree')).click()
+    const text = await find(win.getByRole('textbox', { name: 'playwright.config.ts' }), 'the file open')
+    const save = win.getByRole('button', { name: 'Save', exact: true })
+    const type = async (words) => {
+      await text.click()
+      await win.keyboard.type(words)
+      await find(save, 'Save after an edit')
+    }
+    await type('/*saved*/')
+    await menu('Save', 'File')
+    await gone(save, 'Save, once saved')
+    if (!fs.readFileSync(file, 'utf8').includes('/*saved*/')) throw new Error('not on disk')
+    await type('/*dropped*/')
+    await win.locator('[aria-label="Close Files"]').click()
+    const dialog = win.getByRole('alertdialog')
+    await (await find(dialog.getByRole('button', { name: 'Don’t save' }), 'the question about unsaved edits')).click()
+    await gone(pill, 'the Files pill')
+    if (fs.readFileSync(file, 'utf8').includes('dropped')) throw new Error('dropped edits are on disk')
+  })
   // The toggle at the end of the bar hides the workspace (the pills stay) and shows it again.
   await step('workspace toggle', async () => {
     await (await find(win.getByRole('button', { name: 'Hide the workspace' }), 'the workspace toggle')).click()

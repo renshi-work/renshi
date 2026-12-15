@@ -29,6 +29,13 @@ type AppListing = Parameters<typeof ShareAppDialog>[0]['app']
 
 
 const listEntries = (sessionId: string, id: string) => client.entries(sessionId, id)
+/** A link to a file in a document: `from` is the document's folder in the session's; `own` shows a path that is an artifact, and says so. */
+export interface FileLink {
+  href: string
+  from: string
+  own: (path: string) => boolean
+}
+
 /** How long the latest state is on screen before it counts as seen. */
 const SEEN_DELAY = 2000
 
@@ -53,6 +60,7 @@ export function ArtifactsPanel({
   selected,
   onSelect,
   openRequest,
+  onFileLink,
   onCompose,
   shape,
   narrow
@@ -74,6 +82,8 @@ export function ArtifactsPanel({
   onSelect: (id: string | null) => void
   /** A file or folder of a folder artifact to open (an attachment was clicked); a new object per request. */
   openRequest: { id: string; file: string } | null
+  /** A link to a file was clicked: see `ArtifactsTabContext.openFileLink`. */
+  onFileLink: (link: FileLink) => void
   /** Puts text in the chat composer and focuses it. */
   onCompose: (text: string) => void
   /** From `listLayout` (WorkspacePanel knows the width). */
@@ -175,6 +185,22 @@ export function ArtifactsPanel({
     setOpenPaths((paths) => ({ ...paths, [artifactId]: path }))
     onSelect(artifactId)
   }
+  /** A link to a file: another artifact opens here, a project file in Files. */
+  const openLink = (href: string) => {
+    const at = `${artifactsPath}/${current.path}${file ? `/${file}` : ''}`
+    onFileLink({
+      href,
+      from: at.slice(0, at.lastIndexOf('/')),
+      own: (path) => {
+        const linked = sorted.find((a) => `${path}/`.startsWith(`${artifactsPath}/${a.path}/`))
+        if (!linked) return false
+        const inside = path.slice(`${artifactsPath}/${linked.path}/`.length)
+        if (inside && !entryAt(listingOf(linked.id).entries, inside)) return false
+        open(linked.id, inside)
+        return true
+      }
+    })
+  }
   const targetRef = refFor(attached, current.id, target ?? undefined)
   const appFolder = isApp
   const appKeys = (!target && preview?.manifest?.keys) || []
@@ -271,6 +297,7 @@ export function ArtifactsPanel({
           error={error}
           history={historyFor === fileKey}
           onHistory={(shown) => setHistoryFor(shown ? fileKey : null)}
+          onOpenFile={openLink}
           // Gone from the disk: what the folder opens on then.
           onClose={() => setOpenPaths(({ [current.id]: _closed, ...rest }) => rest)}
         />

@@ -30,6 +30,7 @@ export function ArtifactFilePage({
   error,
   history,
   onHistory,
+  onOpenFile,
   onClose
 }: {
   sessionId: string
@@ -47,6 +48,8 @@ export function ArtifactFilePage({
   /** "Version history…" is open. */
   history: boolean
   onHistory: (open: boolean) => void
+  /** A link to a file was clicked in the document. */
+  onOpenFile: (href: string) => void
   /** A deleted file was closed. */
   onClose: () => void
 }) {
@@ -99,6 +102,7 @@ export function ArtifactFilePage({
         // Another address after each change: the window keeps what it loaded from one.
         mediaUrl={`${agentArtifactFileUrl(sessionId, artifact.id, name)}?v=${artifact.updatedAt}`}
         documentMedia={media}
+        onOpenFile={onOpenFile}
         mediaVersion={artifact.updatedAt}
         comments={{
           list: comments.filter((c) => c.file === file),

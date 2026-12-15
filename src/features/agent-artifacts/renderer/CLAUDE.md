@@ -42,5 +42,6 @@ comments: `src/features/files/CLAUDE.md`.
 - A document's images, videos and sounds load from beside the file, inside the artifact, over renshi-artifact://, and
   are tried again when the agent writes. Nothing loads from the web, whose address could carry the user's data out: it
   reads as a link, as in the chat.
+- A link to a file opens it: another artifact here, a project file in Files (`openFileLink` of the tab's context).
 - Comments: like Google Docs, in a popover at the passage or the line and in the Comments panel. One made goes to a chat
   like any capture ("Add to chat": `src/renderer/src/chat/CLAUDE.md`).
