@@ -224,9 +224,9 @@ async function walk(app, win, errors, page) {
   })
   // View › Reload with the focus in the app: the page is the window's own native view, not part of the interface, so a
   // reloaded interface starts on home with no page over it, until the browser is shown again.
-  /** The native views visible over the interface: their page's address and place. */
+  /** The native views drawn over the interface: their page's address and place (a hidden workspace's has no width: not drawn). */
   const pagesShown = () => app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => ({ url: v.webContents.getURL(), ...v.getBounds() })))
+    BrowserWindow.getAllWindows()[0].contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => ({ url: v.webContents.getURL(), ...v.getBounds() })).filter((v) => v.width && v.height))
   /** Runs in the loaded page: how the walk knows it is the same document after the interface's reload. */
   const inPage = (code) => app.evaluate(({ webContents }, { url, code }) => webContents.getAllWebContents().find((w) => w.getURL() === url).executeJavaScript(code), { url: require('url').pathToFileURL(page).href, code })
   let placed
@@ -239,10 +239,19 @@ async function walk(app, win, errors, page) {
     await gone(address, 'the browser after the reload')
     const over = await pagesShown()
     if (over.length) throw new Error(`a page still over home: ${JSON.stringify(over)}`)
+    // A session on screen whose panel has placed nothing yet (one with no browser never does): the old place is gone too.
+    const id = await sidebar.locator('[data-session]').first().getAttribute('data-session')
+    await win.evaluate((id) => window.api.sessions.activate(id), id)
+    const back = await pagesShown()
+    await win.evaluate(() => window.api.sessions.activate(null))
+    if (back.length) throw new Error(`a page back at its old place with a session on screen: ${JSON.stringify(back)}`)
   })
   await step('interface reload, browser shown again', async () => {
     await (await find(sidebar.locator('[data-session] button[data-nav]'), 'the session card')).click()
     await find(composer, 'the composer', 10000)
+    // The workspace starts hidden after a reload: no page until its pill is clicked.
+    const over = await pagesShown()
+    if (over.length) throw new Error(`a page over the session before its browser is shown: ${JSON.stringify(over)}`)
     await (await find(win.getByRole('tab', { name: /^Private/ }), 'the browser pill')).click()
     await find(address, 'the address bar')
     const want = JSON.stringify(placed)

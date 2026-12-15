@@ -58,11 +58,13 @@ it('a reloaded window has no session, browser or find target on screen; its sess
   const manager = new SessionManager(win, { closeTerminals: async () => {} })
   manager.activate('s1')
   manager.setFindAvailable(true)
+  manager.browsers.setFullScreen(true)
   expect(manager.isActive('s1')).toBe(true)
   expect(updateMenu).toHaveBeenLastCalledWith(expect.objectContaining({ find: true }))
 
   manager.windowReloaded()
   expect(manager.isActive('s1')).toBe(false)
+  expect(manager.browsers.fullScreen).toBe(false)
   expect(updateMenu).toHaveBeenLastCalledWith(expect.objectContaining({ find: false, page: false, fullScreen: false }))
   expect(manager.find('s1')).toBeDefined()
   manager.shutdown()
