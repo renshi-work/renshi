@@ -766,7 +766,7 @@ describe("the chat's MCP servers", () => {
     connectors = []
     await turn()
     expect(t.runners).toHaveLength(1)
-    await t.chat.mcp.check()
+    await t.chat.mcp.check(true)
     await turn()
     expect(t.runners).toHaveLength(2)
     await turn()

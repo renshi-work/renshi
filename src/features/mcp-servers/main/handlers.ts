@@ -13,7 +13,7 @@ export interface McpServersHandlersDeps {
 export function mcpServersHandlers({ chatServers, opener }: McpServersHandlersDeps): Handlers<McpServersCalls> {
   return {
     list: (chatId) => chatServers(chatId).list(),
-    check: (chatId) => chatServers(chatId).check(),
+    check: (chatId, reconnect) => chatServers(chatId).check(reconnect),
     open: (chatId, id) => chatServers(chatId).open(id, opener)
   }
 }

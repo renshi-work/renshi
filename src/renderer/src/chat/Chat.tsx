@@ -54,6 +54,8 @@ import { agentArtifactsClient, isPending } from '../../../features/agent-artifac
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
+import { McpServersButton } from '../../../features/mcp-servers/renderer'
+import type { SettingsPageId } from '@/settings/page-ids'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
@@ -167,6 +169,8 @@ function ChatView({
   onAddAgent,
   onEditDefaults,
   onManageProfiles,
+  onSettings,
+  onOpenFile,
   placeLine,
   onBranch,
   onShowChat
@@ -205,6 +209,10 @@ function ChatView({
   onEditDefaults?: () => void
   /** Opens Settings → Profiles. */
   onManageProfiles?: () => void
+  /** Opens a page of Settings on a target (where an MCP server is set up). */
+  onSettings: (page: SettingsPageId, target: string) => void
+  /** Shows a file of the session's folder in the Files tab. */
+  onOpenFile: (path: string) => void
   /** The line under the message box (`PlaceLine`), built once by the session; this chat gives its pickers its state. */
   placeLine: (picking: PlacePicking) => ReactNode
   /** Starts a chat made from this one (New chat from here, Edit): the session shows it once `run` gives it. */
@@ -917,6 +925,7 @@ function ChatView({
                     provider={chat.provider}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
+                  <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={onOpenFile} />
                   <div className="ml-1 flex items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
                     {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}

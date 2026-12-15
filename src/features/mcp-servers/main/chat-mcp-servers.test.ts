@@ -87,7 +87,7 @@ describe('opening a place', () => {
     t.runner.signInMcpServer.mockRejectedValueOnce(new Error('refused pathS3cret headerS3cret chatT0ken'))
     const error = await t.open('own:git hub').catch((err: Error) => err)
     const message = (error as Error).message
-    expect(message).toMatch(/^Could not sign in to git hub\. refused … … …\. You can also run: .*'claude' 'mcp' 'login' 'git hub'$/)
+    expect(message).toMatch(/^refused … … …\. You can also run: .*'claude' 'mcp' 'login' 'git hub'$/)
     expect((error as Error).cause).toBeUndefined()
   })
 
@@ -95,18 +95,18 @@ describe('opening a place', () => {
     const t = setup({ provider: () => 'copilot' })
     t.chat.report([server('a', 'needs-sign-in')])
     t.runner.signInMcpServer.mockRejectedValueOnce(new Error('No.'))
-    await expect(t.open('own:a')).rejects.toThrow(/^Could not sign in to a\. No\.$/)
+    await expect(t.open('own:a')).rejects.toThrow(/^No\.$/)
   })
 })
 
 describe('checking again', () => {
   it('reconnects through the agent, once at a time, and not before it runs', async () => {
     const t = setup()
-    await t.chat.check()
+    await t.chat.check(true)
     expect(t.runner.checkMcpServers).not.toHaveBeenCalled()
     t.chat.report([])
-    await Promise.all([t.chat.check(), t.chat.check()])
-    expect(t.runner.checkMcpServers.mock.calls).toEqual([[true]])
+    await Promise.all([t.chat.check(true), t.chat.check(true), t.chat.check(false)])
+    expect(t.runner.checkMcpServers.mock.calls).toEqual([[true], [false]])
     expect(t.chat.needsRestart()).toBe(false)
   })
 
@@ -123,7 +123,7 @@ describe('checking again', () => {
       connectors = { servers: [], exclude: [] }
       t.chat.report([server('claude.ai Linear', 'connected', { from: 'claude.ai' })])
     })
-    await t.chat.check()
+    await t.chat.check(true)
     expect(row()).toMatchObject({ status: 'not-used', reason: expect.stringContaining('from your next message') })
     expect(t.chat.needsRestart()).toBe(true)
     // The new process has what the list says.
@@ -142,7 +142,7 @@ describe('checking again', () => {
       t.chat.cleared()
       connectors = { servers: [], exclude: [] }
     })
-    await t.chat.check()
+    await t.chat.check(true)
     expect(t.chat.needsRestart()).toBe(false)
   })
 })

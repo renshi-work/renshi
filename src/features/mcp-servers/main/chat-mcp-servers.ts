@@ -61,7 +61,8 @@ export class ChatMcpServers {
   private listed = new Map<string, number>()
   /** claude.ai was opened from the list: a connector added there only appears in a new process. */
   private visitedClaudeAi = false
-  private checking?: Promise<void>
+  /** The checks running, with and without reconnecting. */
+  private checks = new Map<boolean, Promise<void>>()
 
   constructor(private host: ChatMcpHost) {}
 
@@ -128,19 +129,22 @@ export class ChatMcpServers {
   }
 
   /**
-   * Reconnects the servers that are not connected and reads every status. A sign-in may have changed which connector
+   * Reads every status, after reconnecting the servers that are not connected (`reconnect`). A sign-in may have changed which connector
    * this agent is to use (its own again): the rows say so at once, the agent follows at the next message.
    */
-  check(): Promise<void> {
-    this.checking ??= this.readAgain().finally(() => (this.checking = undefined))
-    return this.checking
+  check(reconnect: boolean): Promise<void> {
+    const running = this.checks.get(reconnect)
+    if (running) return running
+    const check = this.readAgain(reconnect).finally(() => this.checks.delete(reconnect))
+    this.checks.set(reconnect, check)
+    return check
   }
 
-  private async readAgain() {
+  private async readAgain(reconnect: boolean) {
     const { process } = this
     const runner = this.host.runner()
     if (!process || !runner?.checkMcpServers) return
-    await runner.checkMcpServers(true)
+    await runner.checkMcpServers(reconnect)
     if (this.process !== process) return
     const now = this.host.connectors()
     if (sameConnectors(now, process.connectors)) return
@@ -202,6 +206,6 @@ export class ChatMcpServers {
     const secrets = [...this.host.secrets(), ...this.known().flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
     const why = (cleanError(message, secrets) ?? 'The server did not say why').replace(/[.\s]*$/, '.')
     const cli = SIGN_IN_COMMAND[this.host.provider()]
-    return `Could not sign in to ${name}. ${why}${cli ? ` You can also run: ${shellInvocation(cli, ['mcp', 'login', name])}` : ''}`
+    return `${why}${cli ? ` You can also run: ${shellInvocation(cli, ['mcp', 'login', name])}` : ''}`
   }
 }

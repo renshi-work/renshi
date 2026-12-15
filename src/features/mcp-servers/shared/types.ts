@@ -54,9 +54,9 @@ export interface ChatMcpServers {
 /** What the window asks of main: `window.api.mcpServers`. */
 export interface McpServersCalls {
   list(chatId: ChatId): Promise<ChatMcpServers>
-  /** Reads every status again, after reconnecting the servers that are not connected; resolves once they settled. */
-  check(chatId: ChatId): Promise<void>
-  /** Opens a row's place outside Renshi (claude.ai, the sign-in page, a file); rejects with a message to show. */
+  /** Reads every status again; `reconnect`: after reconnecting the servers that are not connected. Resolves once they settled. */
+  check(chatId: ChatId, reconnect: boolean): Promise<void>
+  /** Opens a row's place outside Renshi (claude.ai, the sign-in page, a file); rejects with why it could not. */
   open(chatId: ChatId, id: string): Promise<void>
 }
 
