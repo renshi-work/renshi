@@ -237,6 +237,38 @@ describe('GitHub’s own browsers', () => {
     expect(await copilotBrowserServers(client(async () => Promise.reject(new Error('Unhandled method mcp.discover'))), '/work/shop')).toEqual(['browser-use', 'computer-use'])
   })
 
+  it('are left out by name when Copilot does not answer in time, and a late answer or failure changes nothing', async () => {
+    vi.useFakeTimers()
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      let answerLate = (_: unknown) => {}
+      let failLate = (_: Error) => {}
+      const late = new Promise((resolve) => (answerLate = resolve))
+      const failing = new Promise((_, reject) => (failLate = reject))
+      const results = [new Promise(() => {}), late, failing].map((answer) => copilotBrowserServers(client(() => answer), '/work/shop'))
+      const settled = vi.fn()
+      void Promise.all(results).then(settled)
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toHaveBeenCalledWith(Array(3).fill(['browser-use', 'computer-use']))
+      answerLate({ servers: [] })
+      failLate(new Error('Connection closed'))
+      vi.useRealTimers()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(await results[1]).toEqual(['browser-use', 'computer-use'])
+      expect(unhandled).not.toHaveBeenCalled()
+      // An answer in time leaves no timer behind.
+      vi.useFakeTimers()
+      await copilotBrowserServers(client(async () => ({ servers: [] })), '/work/shop')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['a new chat', undefined, false],
     ['a resumed one', 'c0', false],

@@ -24,6 +24,7 @@ import { agentsHost } from './host'
 import type { Runner, RunnerConnectors, RunnerHost } from './runner'
 import { providerPath } from './status'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
+import { withTimeout } from '../../../shared/core/async'
 import { errorMessage } from '../../../shared/core/errors'
 
 type CopilotTask = Awaited<ReturnType<CopilotSession['rpc']['tasks']['list']>>['tasks'][number]
@@ -66,14 +67,17 @@ const GITHUB_BROWSER_PLUGINS = ['browser-use', 'computer-use']
  */
 const GITHUB_BROWSER_SKILLS = ['browser-use:browser-use', 'browser-use:activate', 'browser-use:deactivate', 'browser-use:doctor', 'computer-use:computer-use']
 
+/** How long a chat's start waits for `mcp.discover` (some 20 ms in practice): the call itself has no deadline. */
+const DISCOVER_TIMEOUT_MS = 3000
+
 /**
  * The MCP servers those plugins bring, to leave out of this session (never started, no error): found by the plugin they
  * come from, since the user may have added a server of the same name themselves, which stays. The plugins' own names when
- * Copilot cannot say.
+ * Copilot cannot say, or not in time.
  */
 export async function copilotBrowserServers(client: Pick<CopilotClient, 'rpc'>, cwd: string): Promise<string[]> {
   try {
-    const { servers } = await client.rpc.mcp.discover({ workingDirectory: cwd })
+    const { servers } = await withTimeout(client.rpc.mcp.discover({ workingDirectory: cwd }), DISCOVER_TIMEOUT_MS, 'Listing the MCP servers')
     return servers.filter((s) => s.sourcePlugin && GITHUB_BROWSER_PLUGINS.includes(s.sourcePlugin)).map((s) => s.name)
   } catch {
     return GITHUB_BROWSER_PLUGINS
