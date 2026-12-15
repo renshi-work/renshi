@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { basename } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AppsHost } from '../../features/apps/main'
+import type { AppInstallation, AppManifest } from '../../features/apps/shared'
 import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } from '../../shared/profiles'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
+import type { EnvVar } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 
 /**
@@ -56,8 +60,17 @@ vi.mock('../projects/projects', () => ({ getProject: () => ({ path: PROJECT, nam
 // The briefing names the OS and shell: fixed, so the snapshots read the same on every machine.
 vi.mock('../platform', async (original) => ({ ...(await original<object>()), isMac: true, isWindows: false, isLinux: false, osName: () => 'macOS' }))
 vi.stubEnv('SHELL', '/bin/zsh')
+// The installed apps' manifests, by their folder's name.
+const manifests: Record<string, AppManifest> = {
+  linear: { name: 'Linear', pages: [{ name: 'Issue', path: '/issues/:key', url: 'https://linear.app/*/issue/:key/*' }] },
+  jira: { name: 'Jira', pages: [{ name: 'Ticket', path: '/tickets/:key', url: '{{JIRA_SITE}}/browse/:key' }, { name: 'Board', path: '/boards/:id' }] },
+  notes: { name: 'Notes' }
+}
+vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(await original<object>()), readManifest: (dir: string) => manifests[basename(dir)] }))
 
 const { chatBriefing } = await import('./briefing')
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => settings } as unknown as AppsHost)
 
 /** The installed apps' connectors the chat's agent gets (ChatHost.agent.connectors). */
 const connectors = [{ installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: '' }]
@@ -112,6 +125,56 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
   })
 
+  it('tells Claude a profile without the browser has none, and nobody else', () => {
+    const browser = (profile: string, provider: ChatMeta['provider'] = 'claude') => {
+      const first = chat(1, profile, { provider })
+      return chatBriefing(session(first), first, { peers: [] }, connectors).split('# Browser\n')[1]?.split('\n\n')[0]
+    }
+    const general = browser(GENERAL_PROFILE_ID)
+    expect(general).toContain('You have no browser in this chat')
+    expect(general).toContain('suggest a new chat with a profile that has it')
+    expect(browser(QA_PROFILE_ID)).toContain('Do not start any other browser')
+    expect(browser(QA_PROFILE_ID)).not.toContain('You have no browser')
+    expect(browser(NO_PROFILE_ID)).toBeUndefined()
+    for (const provider of ['codex', 'copilot', 'deepseek'] as const) expect(browser(GENERAL_PROFILE_ID, provider)).toBeUndefined()
+  })
+
+  describe('with installed apps', () => {
+    const install = (id: string, app: string, name: string): AppInstallation => ({ id, app, name, createdAt: 0, views: [] })
+    afterEach(() => {
+      settings.apps = []
+      settings.appPreviews = {}
+    })
+
+    it('general, the items they can show', async () => {
+      settings.apps = [install('i1', 'you/linear', 'Linear · Acme'), install('i2', 'you/jira', 'Jira'), install('i3', 'you/notes', 'Notes')]
+      const first = chat(1, GENERAL_PROFILE_ID)
+      await expect(chatBriefing(session(first), first, { peers: [] }, connectors)).toMatchFileSnapshot('__snapshots__/briefing-general-app-pages.md')
+    })
+
+    it('says nothing of them without a declared page, without a profile, nor of an app being built', () => {
+      const before = (profile: string) => chatBriefing(session(chat(1, profile)), chat(1, profile), { peers: [] }, [])
+      const general = before(GENERAL_PROFILE_ID)
+      const none = before(NO_PROFILE_ID)
+      settings.apps = [install('i3', 'you/notes', 'Notes'), install('i4', 'you/gone', 'Gone')]
+      settings.appPreviews = { 'artifact:s1:linear': { sessionId: 's1', artifactId: 'linear' } }
+      expect(before(GENERAL_PROFILE_ID)).toBe(general)
+      settings.apps = [install('i1', 'you/linear', 'Linear')]
+      expect(before(NO_PROFILE_ID)).toBe(none)
+    })
+
+    it('changes with their names and pages only, so what else is saved about them restarts no agent', () => {
+      const first = chat(1, GENERAL_PROFILE_ID)
+      const now = () => chatBriefing(session(first), first, { peers: [] }, [])
+      settings.apps = [install('i1', 'you/linear', 'Linear')]
+      const before = now()
+      settings.apps = [{ ...settings.apps[0], updatedAt: 5, keyChecks: { K: { ok: true } }, views: [{ id: 'v', name: 'Mine', place: 'sidebar', path: '/issues' }] }]
+      expect(now()).toBe(before)
+      settings.apps = [{ ...settings.apps[0], name: 'Tickets' }]
+      expect(now()).not.toBe(before)
+    })
+  })
+
   it('in a separate copy, names the branch checked out now, and the hash taken without it stays the same', () => {
     const first = chat(1, QA_PROFILE_ID)
     const meta = session(first)
@@ -122,5 +185,43 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     )
     const moved = { ...meta, worktree: { ...meta.worktree!, checkedOut: 'fix-login' } }
     expect(chatBriefing(moved, first, { peers: [] }, connectors)).toBe(chatBriefing(meta, first, { peers: [] }, connectors))
+  })
+
+  describe('variables without a value', () => {
+    const variables = (profile: string, env: EnvVar[]) => {
+      const project = settings.projects[PROJECT]
+      const before = { env: settings.env, project: structuredClone(project) }
+      settings.env = []
+      project.env = []
+      project.environments![0] = { ...project.environments![0], env, httpSignIns: [] }
+      const first = chat(1, profile)
+      const text = chatBriefing(session(first), first, { peers: [] }, connectors).split('# Variables\n')[1].split('\n# ')[0]
+      settings.env = before.env
+      settings.projects[PROJECT] = before.project
+      return text
+    }
+    const empty: EnvVar = { key: 'TEST_PASSWORD', value: '', description: 'Password of the test account', secret: true }
+
+    it('are marked, secret or not, and never given as the example', () => {
+      const text = variables(QA_PROFILE_ID, [empty, { key: 'BASE_URL', value: '', description: '', secret: false }, { key: 'API_TOKEN', value: 'Fake-token-1', description: '' }])
+      expect(text).toContain('- `TEST_PASSWORD` (secret, no value yet): Password of the test account')
+      expect(text).toContain('- `BASE_URL` (no value yet)')
+      expect(text).toContain('the text "API_TOKEN"')
+      expect(text).toContain('never type its name into a page')
+      expect(text).toContain('get_project_settings')
+      expect(text).not.toContain('Fake-token-1')
+    })
+
+    it('leave no example when no secret has a value', () => {
+      const text = variables(QA_PROFILE_ID, [empty])
+      expect(text).not.toContain('for example the text')
+      expect(text).toContain('never type its name into a page')
+    })
+
+    it('point to Project settings in a chat without the settings tools', () => {
+      const text = variables(NO_PROFILE_ID, [empty])
+      expect(text).toContain('Project settings → Variables')
+      expect(text).not.toContain('get_project_settings')
+    })
   })
 })

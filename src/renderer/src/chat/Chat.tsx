@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP } from '../../../features/agents/shared'
@@ -21,6 +21,10 @@ import {
   useMessageScroller
 } from '@renshi/design/components/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
+import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
+import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
+import type { VariableLink } from '@/settings/asked-variables'
+import type { VariableAt } from '../../../shared/variables'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
 import { composerButtons } from '@/chat/composer/composer-buttons'
@@ -550,7 +554,7 @@ function ChatView({
     // A reply: its comment is edited beside its pill while in the message box; once sent, its passage is shown.
     if (artifact && isQuote(artifact)) return quotes.open(artifact, element)
     const action = artifact
-      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
+      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, sessionId: session.id, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
       : 'reveal'
     if (typeof action === 'function') action()
     // Deleted since it was sent: its files are gone, so there is nothing to preview or show (the sent copy only names it).
@@ -681,6 +685,25 @@ function ChatView({
     }
   }
 
+  // The variables an answer asks for: one dialog for the chat, `n` a new one at each opening (what was typed is gone).
+  const [asked, setAsked] = useState<{ itemId: string | null; link: VariableLink; open: boolean; n: number } | null>(null)
+  const askVariables = useMemo<AskVariables>(
+    () => ({ open: (itemId, link) => setAsked((before) => ({ itemId, link, open: true, n: (before?.n ?? 0) + 1 })) }),
+    []
+  )
+  // Another chat is shown: an open dialog would still block the window.
+  if (hidden && asked?.open) setAsked({ ...asked, open: false })
+  const continueWithVariables = async (entered: VariableAt[]) => {
+    setError('')
+    try {
+      // As a message does: the agent is about to touch the page.
+      for (const browserId of recordingIn) await stopRecording(browserId)
+      await chatsClient.continueWithVariables(chat.id, entered)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   const sendKey = sendWith === 'enter' ? 'Enter' : shortcutLabel('mod+enter')
   const userName = settings.userName?.trim()
   const greeting = userName ? `Let’s get things done, ${userName}.` : 'Let’s get things done.'
@@ -714,6 +737,7 @@ function ChatView({
 
   return (
     <div ref={paneRef} className={cn('flex min-h-0 flex-1 flex-col', hidden && 'hidden')}>
+      <AskVariablesContext.Provider value={askVariables}>
       <RevealContext.Provider value={quotes.revealer}>
       <MessageScrollerProvider autoScroll>
         <ScrollOnReveal hidden={hidden} />
@@ -744,6 +768,18 @@ function ChatView({
         </MessageScroller>
       </MessageScrollerProvider>
       </RevealContext.Provider>
+      </AskVariablesContext.Provider>
+      {asked && (
+        <AnswerVariablesDialog
+          key={asked.n}
+          chat={chat}
+          itemId={asked.itemId}
+          clicked={asked.link}
+          open={asked.open}
+          onClose={() => setAsked((before) => before && { ...before, open: false })}
+          onContinue={(entered) => void continueWithVariables(entered)}
+        />
+      )}
       <TranscriptQuoteMenu container={quotes.transcript} disabled={hidden} onAdd={quotes.add} />
       {quotes.editing && (
         <QuoteEditPopover
@@ -820,7 +856,7 @@ function ChatView({
             )}
             <div
               className={cn(
-                // A container: the profile's and permissions' labels hide when the box is narrow.
+                // A container: in a narrow box the pickers shrink to icons (`@lg:`) and effort hides (`@sm:`).
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
@@ -872,11 +908,12 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. The left takes what the
-                  right leaves (flex-1): its profile label gives way first, the model's name only once the left is down to
-                  its icons, so Stop and Send never leave the card. */}
+                  together at the right, in the same place before and after the first message. One row at any width: the left
+                  takes what the right leaves (flex-1), so its profile label gives way first, the model's name only once the
+                  left is down to its icons, and Stop and Send never leave the card. */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-8.5 flex-1 items-center gap-0.5">
+                {/* Never under attach and the profile picker's icon (and chevron); a started chat's label may go entirely. */}
+                <div className={cn('flex flex-1 items-center gap-0.5', chat.profileSnapshot ? 'min-w-6' : 'min-w-12.5 @lg:min-w-16')}>
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -901,6 +938,7 @@ function ChatView({
                 <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-0.5">
                   {/* Main resets model, effort and fast to the new agent's defaults; fixed once the conversation started. */}
                   <AgentPicker
+                    narrow
                     value={chat.provider}
                     fixed={!!chat.providerSessionId}
                     disabled={running}

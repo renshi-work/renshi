@@ -53,6 +53,8 @@ export function AddViewDialog({
   path,
   draft,
   project,
+  name,
+  onAdded,
   container
 }: {
   open: boolean
@@ -66,6 +68,10 @@ export function AddViewDialog({
   draft?: ViewDraft
   /** The session's project, when the app shows in a session: Sessions of that project comes first. */
   project?: string
+  /** The view's name while the page gave no title; the installation's without. */
+  name?: string
+  /** The view was saved (before the dialog closes). */
+  onAdded?: (view: AppView) => void
   /** The app's pane: the dialog and its scrim stay inside it. */
   container: HTMLElement | null
 }) {
@@ -74,7 +80,16 @@ export function AddViewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent container={container} showCloseButton={false} aria-describedby={undefined} className="sm:max-w-sm">
         {open && (
-          <AddViewForm installation={installation} slot={slot} path={draft?.path ?? path} draft={draft} project={project} onDone={() => onOpenChange(false)} />
+          <AddViewForm
+            installation={installation}
+            slot={slot}
+            path={draft?.path ?? path}
+            draft={draft}
+            project={project}
+            called={name}
+            onAdded={onAdded}
+            onDone={() => onOpenChange(false)}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -87,6 +102,8 @@ function AddViewForm({
   path,
   draft,
   project,
+  called,
+  onAdded,
   onDone
 }: {
   installation: AppInstallation
@@ -94,6 +111,8 @@ function AddViewForm({
   path: string
   draft?: ViewDraft
   project?: string
+  called?: string
+  onAdded?: (view: AppView) => void
   onDone: () => void
 }) {
   const projects = useProjects()
@@ -111,7 +130,7 @@ function AddViewForm({
     return { place, ...(of && { project: of }) }
   }
 
-  const [name, setName] = useState(() => draft?.name.trim() || here[0]?.name || pageTitle(slot) || installation.name)
+  const [name, setName] = useState(() => draft?.name.trim() || here[0]?.name || pageTitle(slot) || called || installation.name)
   const [where, setWhere] = useState<Where>(() => {
     // Where the app asks for it; from a session: its project's sessions; else the place chosen last time; else the first free one.
     const start: Where = draft?.place ? { place: draft.place } : project ? { place: 'sessions', project } : (lastPlace() ?? { place: 'sidebar' })
@@ -132,6 +151,7 @@ function AddViewForm({
       return
     }
     rememberPlace(where)
+    onAdded?.(view)
     onDone()
     markJustAdded(view.id)
   }

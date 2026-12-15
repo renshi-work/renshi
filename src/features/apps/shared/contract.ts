@@ -36,6 +36,26 @@ import type { AppInstallation } from './types'
  * publishing), keys and connectors, and an app's item handed to a chat. Apps never call these: `@renshi/app` does, bound
  * to the page's own source (its deprecated `api` refuses them, `frame/runtime/legacy-api.ts`).
  */
+/** An app's page to open in a session's workspace, in a tab of its own (`renderer/pages/`). */
+export interface AppPageRequest {
+  installationId: string
+  /** The app's path: `/issues/ENG-12`. */
+  path: string
+  /** The item's address on the web, when known: the tab's Copy link and Open in ‹default browser›. */
+  url?: string
+  /** What the tab is called until the page says (`setTitle`): a link's words. */
+  name?: string
+}
+
+/** The app page on screen in a session's workspace: what the user means by "this one". */
+export interface ShownAppPage {
+  installationId: string
+  path: string
+  /** The page's own title: the service's words, untrusted for the agent. */
+  title?: string
+  url?: string
+}
+
 export interface AppsCalls {
   /** Compiles an app (its preview, or an installation's version) and loads its server.ts. */
   build(source: AppSource): Promise<AppBuild>
@@ -121,6 +141,8 @@ export interface AppsCalls {
   watchPreviewNotifications(holderId: string, version: string | null, showing: boolean): void
   /** Attaches an app's item (dropped, "Attach to chat", Start session) to the chat's next message: the new attachable's id. */
   attachItem(chatId: ChatId, object: AppObject, started?: boolean): Promise<string>
+  /** The app page on screen in a session's workspace changed; null when none is (the agent's `current_app_page` reads it). */
+  pageShown(sessionId: string, page: ShownAppPage | null): void
 }
 
 export interface AppsEvents {
@@ -128,6 +150,13 @@ export interface AppsEvents {
   changed: Record<string, never>
   /** An app's database changed (`appKey`): its pages read it again. */
   data: { key: string }
+  /** The agent opens pages (`open_app_page`): a tab each in the session's workspace, the first one shown. */
+  openPages: { sessionId: string; pages: AppPageRequest[] }
+  /**
+   * An agent's call through an installation's connector ended. `wrote`: not a read-only tool, so the installation's pages
+   * on screen ask again. `links`: the app's items its answer names by address; a link to one opens in this installation.
+   */
+  connectorUsed: { installationId: string; wrote: boolean; links: string[] }
 }
 
 export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
@@ -169,7 +198,8 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     refreshConnector: 'invoke',
     agentConnectors: 'invoke',
     watchPreviewNotifications: 'send',
-    attachItem: 'invoke'
+    attachItem: 'invoke',
+    pageShown: 'send'
   },
-  events: { changed: true, data: true }
+  events: { changed: true, data: true, openPages: true, connectorUsed: true }
 })

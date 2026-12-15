@@ -25,7 +25,7 @@ export const bearerUrl = (url: string, token: string): string => (token ? url.re
 /** Whether a profile gets any of the `qa` server's tools (downloads, findings, test runs, artifacts). */
 export const usesQaServer = (tools: ProfileTools) => tools.browser || tools.results || tools.artifacts
 
-/** Renshi's settings tools (tools/settings-server/): every chat with a profile; "No profile" runs the CLI as is. */
+/** Renshi's settings tools (tools/settings-server/): every chat with a profile, none with "No profile". */
 export const usesSettingsServer = (profile: Pick<AgentProfile, 'id'>) => !isNoProfile(profile)
 
 /** Whether the chat's profile gets one of the app's servers. */

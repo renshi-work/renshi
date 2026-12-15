@@ -49,6 +49,28 @@ describe('Turns: groupTurns cuts the items into turns, from one user message to 
     expect(second.user?.id).toBe('u1')
   })
 
+  it('variables the user entered open a turn of their own, kept out of the fold', () => {
+    const set: TranscriptItem = { id: 'n1', kind: 'notice', level: 'info', text: 'Set: BASE_URL, TEST_EMAIL', resumed: true, ts: at() }
+    const turns = groupTurns([user('u1'), say('a1'), end('e1'), set, call('t1'), call('t2', 'Bash'), say('a2'), end('e2')], false)
+    expect(turns).toHaveLength(2)
+    const [, turn] = turns
+    expect(turn.user).toBeUndefined()
+    expect(turn.opening?.id).toBe('n1')
+    expect(turn.start).toBe(set.ts)
+    expect(turnFolds(turn)).toBe(true)
+    expect(turn.body.map((e) => e.id)).toEqual(['t1', 't2'])
+    expect(turn.size).toBe(2)
+    expect(ids(turn.answer)).toEqual(['a2'])
+    // Even when the turn before it has no end (Renshi quit while the agent worked).
+    expect(groupTurns([user('u1'), say('a1'), set], true)).toHaveLength(2)
+  })
+
+  it('any other notice stays in its turn', () => {
+    const [turn] = groupTurns([user('u1'), info('n1'), say('a1')], false)
+    expect(turn.opening).toBeUndefined()
+    expect(turn.body.map((e) => e.id)).toEqual(['n1'])
+  })
+
   it("closes with one turn-end; Claude's CLI ending between turns adds no second turn", () => {
     const turns = groupTurns([user('u1'), say('a1'), end('e1'), end('e2')], false)
     expect(turns).toHaveLength(1)

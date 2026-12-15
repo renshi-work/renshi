@@ -18,7 +18,8 @@ import { useOpenBrowsers } from '@/store/sessions/hooks'
 import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
 import { useOfferedViews } from '@/workspace/offered-views'
 import { pillTarget, readPills } from '@/workspace/pills'
-import { DYNAMIC_WORKSPACE_TABS } from '@/workspace/tabs'
+import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
+import { useDynamicWorkspaceTabs } from '@/workspace/tabs'
 import { focusLabel, type PaletteFocus } from './focus'
 import { rankRows } from './rank'
 import { readRecent, recordPick } from './recent'
@@ -47,7 +48,7 @@ interface PaletteContext {
   parts: [project: string, title: string, focus: string]
 }
 
-function usePaletteContext({ projects, active, focus }: PaletteProps, views: ReturnType<typeof useAppViews>): PaletteContext | null {
+function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[]): PaletteContext | null {
   const browsers = useOpenBrowsers()
   if (!active) return null
   const name = projects.find((p) => p.path === active.project)?.name ?? projectName(active.project)
@@ -56,16 +57,10 @@ function usePaletteContext({ projects, active, focus }: PaletteProps, views: Ret
   return { project: active.project, parts: [name, active.title, focusLabel(focus, { chat: `Chat ${activeChat(active).slot}`, url, view })] }
 }
 
-/** The apps' views placed in the session on screen. */
-function useAppViews(active: SessionMeta | null) {
-  const settings = useSettings()
-  const project = active?.project
-  return useMemo(() => (project ? DYNAMIC_WORKSPACE_TABS.flatMap((kind) => kind.tabs({ project, settings })) : []), [project, settings])
-}
-
 /** ⌘K: one field, one list. It opens on what comes next; typing ranks everything it knows, the best first. */
 export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const views = useAppViews(props.active)
+  // The apps' tabs of the session on screen: the context line names the one in focus, the list leaves out `unlisted` ones.
+  const views = useDynamicWorkspaceTabs(props.active?.id, props.active?.project)
   const context = usePaletteContext(props, views)
   return (
     <CommandDialog
@@ -104,7 +99,7 @@ function PaletteBody({
   views,
   context,
   onRun
-}: PaletteProps & { views: ReturnType<typeof useAppViews>; context: PaletteContext | null; onRun: (row: PaletteRow) => void }) {
+}: PaletteProps & { views: DynamicWorkspaceTab[]; context: PaletteContext | null; onRun: (row: PaletteRow) => void }) {
   const settings = useSettings()
   const feedback = useFeedbackAvailable()
   const openInApps = useOpenInApps()

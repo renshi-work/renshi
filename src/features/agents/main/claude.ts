@@ -49,6 +49,13 @@ export function claudeMcpServers(servers: Partial<Record<AppServer, string>>, co
   return config
 }
 
+/**
+ * Anthropic's own skills for driving a browser or the desktop, which Claude Code syncs from the user's claude.ai account.
+ * Their tools do not exist in Renshi, so the agent would go looking for them instead of Renshi's browser. Full names: a
+ * bare one would also hide a skill of the user's own called the same.
+ */
+export const ANTHROPIC_BROWSER_SKILLS = ['anthropic-skills:chrome-browser', 'anthropic-skills:built-in-browser', 'anthropic-skills:computer-use']
+
 /** Claude Code's mode for each of the chat's permission modes. */
 const CLAUDE_PERMISSION: Record<PermissionMode, ClaudePermissionMode> = {
   ask: 'default',
@@ -316,8 +323,14 @@ export class ClaudeRunner implements Runner {
       // A model the connection can serve (a cloud runs Claude Code's aliases, a gateway may list its own).
       model: connectionModel(settings.connections, 'claude', chat.model || defaults.model),
       effort: (chat.effort || defaults.effort) as Options['effort'],
-      // Flag-tier settings win over the user's own Claude Code settings.
-      settings: { fastMode: !!chat.fast, ...(this.keyFile && { apiKeyHelper: this.keyFile.command }) },
+      // Flag-tier settings win over the user's own Claude Code settings (a `skillOverrides` of theirs stays, beside ours).
+      settings: {
+        fastMode: !!chat.fast,
+        skillOverrides: Object.fromEntries(ANTHROPIC_BROWSER_SKILLS.map((name) => [name, 'off' as const])),
+        ...(this.keyFile && { apiKeyHelper: this.keyFile.command })
+      },
+      // Never Claude in Chrome, the user's real browser, even when their setup turns it on: agents here use Renshi's browsers.
+      extraArgs: { 'no-chrome': null },
       env: await claudeEnv(connection.env),
       abortController: this.abort,
       includePartialMessages: true,
