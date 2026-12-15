@@ -114,6 +114,8 @@ export interface Turn {
    * sight like the message, never in the fold nor counted as the agent's calls.
    */
   preparation: ToolItem[]
+  /** The notice of its setup script's failure, drawn under that row; one of `errors` too. */
+  preparationError?: NoticeItem
   lead: AssistantItem[]
   body: TimelineEntry[]
   answer: AssistantItem[]
@@ -251,9 +253,11 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
     }
   })
 
+  // The agent only starts after the script, so the first error is the script's.
+  const preparationError = preparation.at(-1)?.name === 'Setup script' && preparation.at(-1)?.status === 'error' ? errors[0] : undefined
   const start = user?.ts ?? chunk[0].ts
   const finish = end?.ts ?? chunk[chunk.length - 1].ts
-  return { id: chunk[0].id, user, opening, preparation, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
+  return { id: chunk[0].id, user, opening, preparation, preparationError, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
 }
 
 /**

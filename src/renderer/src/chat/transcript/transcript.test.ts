@@ -44,6 +44,13 @@ describe('a first message’s preparation', () => {
     expect(turnFolds(turn)).toBe(false)
     expect(turnSummary(turn).calls).toBe(1)
   })
+  it('its failed setup script’s notice goes with its row, whatever the agent did since; another error does not', () => {
+    const failed = [user('u1'), call('b1', 'New branch'), call('s1', 'Setup script', { status: 'error' }), error('e1')]
+    const [turn] = groupTurns([...failed, info('n1'), call('t1'), error('e2'), say('a1'), end('e')], false)
+    expect(turn.preparationError?.id).toBe('e1')
+    expect(ids(turn.errors)).toEqual(['e1', 'e2'])
+    expect(groupTurns([...prep, error('e3')], false)[0].preparationError).toBeUndefined()
+  })
   it('leaves the answer streaming outside the fold', () => {
     expect(groupTurns([...prep, say('a1')], true)[0].answer.map((a) => a.id)).toEqual(['a1'])
   })
