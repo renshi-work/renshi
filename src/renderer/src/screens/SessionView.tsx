@@ -154,6 +154,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     setPaneEl(el)
   }, [])
   const [pillsSlot, setPillsSlot] = useState<HTMLDivElement | null>(null)
+  const [toggleSlot, setToggleSlot] = useState<HTMLDivElement | null>(null)
   const compact = useElementBelow(pane, Math.max(COMPACT_WIDTH, chats.length * CHAT_PILL_WIDTH))
   const railNarrow = useElementBelow(pane, RAIL_GAP_WIDTH)
   const listNarrow = useElementBelow(pane, LIST_GAP_WIDTH)
@@ -488,8 +489,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     <div className="flex min-w-0 flex-1 flex-col">
     {/* In the browser's full screen the bar steps aside, mounted: the workspace's pills live in its slot. */}
     <div className={cn('contents', fullScreen && 'hidden')}>
-      <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide}>
-        <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center gap-1" />
+      <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide} toggle={<div ref={setToggleSlot} className="contents" />}>
+        <div ref={setPillsSlot} className={cn('flex min-w-0 flex-1 items-center', !hidden && 'items-end')} />
       </SessionBar>
     </div>
     <ResizablePanelGroup
@@ -598,6 +599,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           onRefreshStatus={refreshStatus}
           onRefreshPr={refreshPullRequest}
           pillsSlot={pillsSlot}
+          toggleSlot={toggleSlot}
           launcherSlot={paneEl}
           onCompose={composeText}
           onShowChat={activate}

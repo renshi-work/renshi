@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, FileIcon, GitCompareIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ExternalLinkIcon, GitCompareIcon } from 'lucide-react'
 import type { FileContent } from '../../files/shared'
 import { Button } from '@renshi/design/components/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { Spinner } from '@renshi/design/components/spinner'
 import { CodeLines, HIGHLIGHT_LIMIT } from '@/components/CodeLines'
 import { errorMessage } from '@/lib/errors'
@@ -15,19 +14,21 @@ export function FileViewer({
   sessionId,
   path,
   changed,
-  onShowDiff
+  onShowDiff,
+  leading
 }: {
   sessionId: string
-  path: string | null
+  path: string
   /** The file has uncommitted changes. */
   changed: boolean
   onShowDiff: (path: string) => void
+  /** Before the path: the way back to the list, or the button that shows a hidden one. */
+  leading?: ReactNode
 }) {
   const [content, setContent] = useState<FileContent | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!path) return
     let cancelled = false
     projectFilesClient.read(sessionId, path).then(
       (c) => !cancelled && setContent(c),
@@ -38,23 +39,10 @@ export function FileViewer({
     }
   }, [sessionId, path])
 
-  if (!path) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <FileIcon />
-          </EmptyMedia>
-          <EmptyTitle>No file selected</EmptyTitle>
-          <EmptyDescription>Pick a file in the tree to read it.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    )
-  }
-
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b py-1.5 pr-2 pl-3">
+        {leading}
         <span className="min-w-0 flex-1 truncate font-mono text-xs">{path}</span>
         {content && <span className="text-xs text-muted-foreground">{formatSize(content.size)}</span>}
         {changed && (

@@ -18,6 +18,7 @@ export function AgentArtifactView({
   onBack,
   facts,
   inTree,
+  showList,
   children
 }: {
   artifact: AgentArtifact
@@ -32,15 +33,17 @@ export function AgentArtifactView({
   facts?: ReactNode
   /** Shown beside the tree, which names it already. */
   inTree?: boolean
+  /** The list is hidden: the button that brings it back, before the title. */
+  showList?: ReactNode
   /** AgentArtifactBody. */
   children: ReactNode
 }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {open ? (
-        <DetailHeader onBack={onBack} title={baseName(open)} titleHidden={inTree} borderless {...actions} />
+        <DetailHeader onBack={onBack} icon={showList} title={baseName(open)} titleHidden={inTree} borderless {...actions} />
       ) : (
-        <DetailHeader onBack={onBack} title={artifact.title} onTitleClick={onRename} facts={facts} titleHidden={inTree} borderless {...actions} />
+        <DetailHeader onBack={onBack} icon={showList} title={artifact.title} onTitleClick={onRename} facts={facts} titleHidden={inTree} borderless {...actions} />
       )}
       {children}
     </div>

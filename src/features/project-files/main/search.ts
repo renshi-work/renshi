@@ -3,23 +3,31 @@ import { basename, join, relative, sep } from 'node:path'
 import { git } from '../../../main/platform/git'
 import { mentionRank } from '../../../shared/core/mentions'
 import { FILES_FOLDERS } from '../../../shared/core/legacy-names'
-import type { FileMatch } from '../shared'
+import type { FileMatch, FoundFiles } from '../shared'
+import { listed } from './list'
 
 /** How long a folder's file list is reused while the user types. */
 const CACHE_MS = 10_000
 /** A folder outside git is walked to at most this many entries. */
 const WALK_MAX = 20_000
-/** Never offered: Renshi's own folders, and what a folder outside git certainly does not want mentioned. */
+/** Never offered by the @ menu: Renshi's own folders, and what a folder outside git certainly does not want mentioned. */
 const SKIPPED = new Set(['.git', ...FILES_FOLDERS, '.context', 'node_modules', '.DS_Store'])
+/** Never walked, outside git (the Files tab lists a `.context`). */
+const UNWALKED = new Set([...SKIPPED].filter((name) => name !== '.context'))
+/** The Files tab's search shows at most this many files. */
+const FOUND_MAX = 200
 
 interface Listing {
   at: number
+  /** Every file git does not ignore, "/"-separated. */
+  files: Promise<string[]>
+  /** What the @ menu offers of them, with the folders holding it. */
   entries: Promise<Array<Omit<FileMatch, 'path'>>>
 }
 
 const listings = new Map<string, Listing>()
 
-/** Every file and folder of `root` git does not ignore (new, uncommitted files included), "/"-separated. */
+/** Every file of `root` git does not ignore (new, uncommitted files included), "/"-separated. */
 async function gitEntries(root: string): Promise<string[] | null> {
   try {
     const out = await git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], 15_000)
@@ -42,7 +50,7 @@ function walk(root: string): string[] {
       continue
     }
     for (const e of entries) {
-      if (SKIPPED.has(e.name)) continue
+      if (UNWALKED.has(e.name)) continue
       const rel = dir ? `${dir}/${e.name}` : e.name
       if (e.isDirectory()) queue.push(rel)
       else if (e.isFile()) files.push(rel)
@@ -70,12 +78,30 @@ function withFolders(files: string[]): Array<Omit<FileMatch, 'path'>> {
   return entries
 }
 
-function list(root: string): Listing['entries'] {
+function list(root: string): Listing {
   const cached = listings.get(root)
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.entries
-  const entries = gitEntries(root).then((files) => withFolders(files ?? walk(root)))
-  listings.set(root, { at: Date.now(), entries })
-  return entries
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached
+  const files = gitEntries(root).then((found) => found ?? walk(root))
+  const listing = { at: Date.now(), files, entries: files.then(withFolders) }
+  listings.set(root, listing)
+  return listing
+}
+
+/**
+ * The Files tab's search: the files of the session's folder whose path matches `query`, best first as in the @ menu.
+ * The files its tree lists (`listed`), but the ones git ignores. Letters merely in order along a path (`mentionRank` 3)
+ * only count when nothing holds the query itself.
+ */
+export async function findProjectFiles(cwd: string, query: string, limit = FOUND_MAX): Promise<FoundFiles> {
+  const q = query.trim().replace(/\\/g, '/')
+  if (!q) return { files: [], more: false }
+  const ranked = (await list(cwd).files)
+    .filter(listed)
+    .map((file) => ({ file, rank: mentionRank(basename(file), file, q) }))
+    .filter((f) => f.rank >= 0)
+  const exact = ranked.filter((f) => f.rank < 3)
+  const found = (exact.length ? exact : ranked).sort((a, b) => a.rank - b.rank || a.file.length - b.file.length || a.file.localeCompare(b.file))
+  return { files: found.slice(0, limit).map((f) => f.file), more: found.length > limit }
 }
 
 /**
@@ -89,7 +115,7 @@ export async function searchProjectFiles(cwd: string, appRepo: string | undefine
   const q = query.trim().replace(/\\/g, '/')
   const scored: Array<{ match: FileMatch; rank: number }> = []
   for (const { root, prefix } of roots) {
-    for (const entry of await list(root)) {
+    for (const entry of await list(root).entries) {
       const file = prefix ? `${prefix}/${entry.file}` : entry.file
       let rank: number
       if (q.endsWith('/')) {

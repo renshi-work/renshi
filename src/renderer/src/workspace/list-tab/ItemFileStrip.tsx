@@ -77,7 +77,7 @@ export function ItemFileStrip({
       data-item-files
       role="toolbar"
       aria-label={`Files of ${title}`}
-      className="scrollbar-none flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b px-2"
+      className="scrollbar-none flex h-8.5 shrink-0 items-center gap-1 overflow-x-auto border-b px-2"
       onKeyDown={onKeyDown}
     >
       <button

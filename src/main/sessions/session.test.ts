@@ -390,6 +390,26 @@ describe('a files folder left under the old name', () => {
   })
 })
 
+describe('the project files open in the window', () => {
+  it('are watched until the session goes, a chat at work being the one that changes them', async () => {
+    const { session, meta, events } = open({ chats: 2 })
+    const file = join(meta.cwd, 'a.ts')
+    const told = () => events.filter((name) => name === 'projectFiles.fileChanged').length
+    writeFileSync(file, 'one\n')
+    await session.projectFiles.watch([{ path: 'a.ts' }])
+    meta.chats[1].status = 'running'
+    writeFileSync(file, 'two\n')
+    // The turn's end looks at once, through the slice's hook, and settles it.
+    session.turnEnded(meta.chats[1].id)
+    await vi.waitFor(() => expect(told()).toBe(1))
+    session.dispose()
+    writeFileSync(file, 'three\n')
+    session.turnEnded(meta.chats[1].id)
+    await new Promise((done) => setTimeout(done, 50))
+    expect(told()).toBe(1)
+  })
+})
+
 describe('briefings', () => {
   it("a new chat marks the other open chats' briefings stale, not its own", () => {
     const { session, meta } = open({ chats: 2 })

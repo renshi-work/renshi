@@ -18,7 +18,8 @@ import { useOpenInApps } from './use-open-in-apps'
 
 const FALLBACK_ICON = { files: FolderIcon, terminal: SquareTerminalIcon, editor: CodeIcon, browser: GlobeIcon }
 
-function AppIcon({ app }: { app?: OpenInApp }) {
+/** An app's own icon, or its kind's. */
+export function AppIcon({ app }: { app?: OpenInApp }) {
   if (app?.icon) return <img src={app.icon} alt="" className="size-4 shrink-0" draggable={false} />
   const Icon = FALLBACK_ICON[app?.kind ?? 'files']
   return <Icon />

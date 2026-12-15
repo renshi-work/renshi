@@ -58,6 +58,8 @@ export interface WorkspaceTabContext {
   attached: string[]
   /** The ids already sent with a message, in any chat. */
   sent: Set<string>
+  /** The workspace is under 500 px (`STRIP_BELOW`): a list has one place, so no layout menu. */
+  narrow: boolean
   /** Shows a tab. */
   showTab: (tab: WorkspaceTab) => void
   /** Shows a tab with an item selected in it (see `WorkspaceTabEntry.select`). */

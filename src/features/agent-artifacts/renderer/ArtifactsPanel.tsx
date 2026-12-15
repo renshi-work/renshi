@@ -11,7 +11,7 @@ import type { VersionRequest } from './ArtifactDocument'
 import { ArtifactVersionsDialog } from './ArtifactVersionsDialog'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import type { DetailActionsProps } from '@/workspace/list-tab/DetailHeader'
-import { entryAt, isMarkdownFile, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, type ListLayout, openPathOf, pathInFolder, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { entryAt, isMarkdownFile, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { RenameArtifactDialog } from './RenameArtifactDialog'
 import { commentsOf, isUnread, isUnresolved, refFor, sortAgentArtifacts } from './lib'
@@ -52,8 +52,8 @@ function useCommentsPanel(): [boolean, () => void] {
 /**
  * The Artifacts tab: the documents and folders the agent wrote for this session, newest activity
  * first (the one being written on top), in one of three shapes (`listLayout`): a lone document
- * on its own; the tree on the side (ListDetail's rail, a folder unfolding its files in place); or
- * the strip on top (artifact pills, then the open folder's files). Both layouts share what is held
+ * on its own; the tree on the side (ListDetail's rail, a folder unfolding its files in place), which can be hidden; or
+ * the strip on top (artifact pills, then the open folder's files). Every layout shares what is held
  * here: what is open in each folder (a file, a folder inside it, or the folder itself), the
  * Comments panel, the version history and the dialogs. The header's actions act on what is open:
  * a file or folder inside a folder attaches on its own (an ArtifactRef with `file`).
@@ -70,7 +70,8 @@ export function ArtifactsPanel({
   onSelect,
   openRequest,
   onCompose,
-  shape
+  shape,
+  narrow
 }: {
   sessionId: string
   /** The chat whose next message attachments go to. */
@@ -90,7 +91,9 @@ export function ArtifactsPanel({
   /** Puts text in the chat composer and focuses it. */
   onCompose: (text: string) => void
   /** From `listLayout` (WorkspacePanel knows the width). */
-  shape: 'single' | ListLayout
+  shape: ListShape
+  /** Under 500 px: the strip, without its layout menu. */
+  narrow: boolean
 }) {
   const [renaming, setRenaming] = useState<AgentArtifact | null>(null)
   const [deleting, setDeleting] = useState<AgentArtifact | null>(null)
@@ -269,6 +272,8 @@ export function ArtifactsPanel({
           onSelect={onSelect}
           onRename={rename}
           onDown={() => focusRow('[data-item-files]')}
+          trailing={!narrow && <ListLayoutMenu list="items" />}
+          last={current.type !== 'folder'}
         />
         {current.type === 'folder' && (
           <ItemFileStrip
@@ -286,7 +291,7 @@ export function ArtifactsPanel({
         </AgentArtifactView>
       </div>
     )
-  } else if (shape === 'tree') {
+  } else if (shape === 'tree' || shape === 'hidden') {
     content = (
       <ListDetail
         items={sorted}
@@ -294,6 +299,12 @@ export function ArtifactsPanel({
         selected={selected}
         onSelect={onSelect}
         error={error}
+        listHidden={shape === 'hidden'}
+        header={
+          <div className="flex h-8 shrink-0 items-start justify-end px-1.5 pt-1">
+            <ListLayoutMenu list="items" />
+          </div>
+        }
         renderList={() => (
           <ItemTree
             label="Artifacts"
@@ -316,7 +327,8 @@ export function ArtifactsPanel({
             facts={a.id === current.id ? appFacts : undefined}
             onRename={() => setRenaming(a)}
             onBack={onBack}
-            inTree
+            inTree={shape === 'tree'}
+            showList={shape === 'hidden' && <ShowListButton list="items" />}
           >
             {body}
           </AgentArtifactView>

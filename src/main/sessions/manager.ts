@@ -21,6 +21,7 @@ import type { Chat } from '../chats/chat'
 import { notesFiles } from '../../features/notes/main'
 import { findingsContract } from '../../features/findings/shared'
 import { agentArtifactsContract } from '../../features/agent-artifacts/shared'
+import { projectFilesContract } from '../../features/project-files/shared'
 import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
 import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
@@ -65,6 +66,7 @@ export class SessionManager {
     system: emitter(systemContract, (event) => this.emit(event)),
     findings: emitter(findingsContract, (event) => this.emit(event)),
     agentArtifacts: emitter(agentArtifactsContract, (event) => this.emit(event)),
+    projectFiles: emitter(projectFilesContract, (event) => this.emit(event)),
     captures: emitter(capturesContract, (event) => this.emit(event)),
     browsers: emitter(browsersContract, (event) => this.emit(event)),
     mcpServers: emitter(mcpServersContract, (event) => this.emit(event))

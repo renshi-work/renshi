@@ -1,10 +1,11 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FileContent } from '../../files/shared'
-import type { DirEntry, FileMatch } from './types'
+import type { DirEntry, FileMatch, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileWriteResult, WatchedFile } from './types'
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
+export { mergeEdits } from './merge'
 
 /**
  * What the renderer asks of main about the project's files: `window.api.projectFiles`. `sessionId` is a session,
@@ -15,14 +16,35 @@ export interface ProjectFilesCalls {
   search(chatId: ChatId, query: string): Promise<FileMatch[]>
   /** Attaches a project file or folder (absolute path, from the @ menu or the Files tab) to the chat's next message as a reference: the new (or already attached) ref's id. */
   attach(chatId: ChatId, path: string): Promise<string>
+  /** The files of the session's folder whose path matches `query`, best first (the Files tab's search): those its tree lists, without the gitignored ones. */
+  find(sessionId: string, query: string): Promise<FoundFiles>
   /** One folder level of the session's folder (the Files tab), folders first, gitignored entries flagged. */
   list(sessionId: string, path: string): Promise<DirEntry[]>
   /** A file of the session's folder for the viewer. */
   read(sessionId: string, path: string): Promise<FileContent>
+  /** A file of the session's folder for the editor: its text and version, or why it has none. */
+  readText(sessionId: string, path: string): Promise<ProjectFile>
+  /**
+   * Saves `text` if the file is still at `base` (or at what this session's own last save made of it, so a second quick
+   * save never conflicts with the first), keeping its mode, link, byte order mark and line endings. Otherwise nothing is
+   * written and `disk` is what is there. `base` null creates the file, only while it is missing: "Save again" after a
+   * deletion. Rejects for a file that cannot be edited (`ReadOnlyReason`, not text, over 1 MB).
+   */
+  write(sessionId: string, path: string, text: string, base: string | null): Promise<ProjectFileWriteResult>
+  /** The session's files open in the window, replacing the ones before ([] stops): `fileChanged` tells about these only. */
+  watch(sessionId: string, files: WatchedFile[]): Promise<void>
   /** Opens a file or folder of the session's folder with the OS default app. */
   open(sessionId: string, path: string): Promise<void>
+  /** Shows a file or folder of the session's folder in the file manager. */
+  reveal(sessionId: string, path: string): Promise<void>
 }
 
-export const projectFilesContract = defineContract<ProjectFilesCalls>('projectFiles', {
-  calls: { search: 'invoke', attach: 'invoke', list: 'invoke', read: 'invoke', open: 'invoke' }
+export interface ProjectFilesEvents {
+  /** A watched file changed on disk, or stopped changing (`writing`). This session's own saves are not told. */
+  fileChanged: ProjectFileChange
+}
+
+export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFilesEvents>('projectFiles', {
+  calls: { search: 'invoke', find: 'invoke', attach: 'invoke', list: 'invoke', read: 'invoke', readText: 'invoke', write: 'invoke', watch: 'invoke', open: 'invoke', reveal: 'invoke' },
+  events: { fileChanged: true }
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CopyIcon, DownloadIcon, ExternalLinkIcon, FolderIcon, TextCursorInputIcon } from 'lucide-react'
 import { fileExtension, formatSize, OPENABLE_EXTENSIONS } from '../../../features/files/shared'
 import type { ChatId } from '../../../shared/core/ids'
@@ -45,6 +45,7 @@ export function UploadView({
   sent,
   onBack,
   inTree,
+  showList,
   onDelete
 }: {
   sessionId: string
@@ -64,6 +65,8 @@ export function UploadView({
   onBack?: () => void
   /** Shown beside the tree, which names it (and its problem) already: no title, icon or problem badge. */
   inTree?: boolean
+  /** The list is hidden: the button that brings it back, in place of the icon. */
+  showList?: ReactNode
   onDelete: () => void
 }) {
   const [error, setError] = useState('')
@@ -105,13 +108,14 @@ export function UploadView({
       <DetailHeader
         onBack={onBack}
         icon={
-          !target ? (
+          showList ||
+          (!target ? (
             <UploadIcon upload={upload} className={iconClass} />
           ) : entry?.type === 'dir' ? (
             <FolderIcon className={iconClass} />
           ) : (
             <FileTypeIcon file={target} className={iconClass} />
-          )
+          ))
         }
         title={target ? baseName(target) : uploadTitle(upload)}
         titleHidden={inTree}

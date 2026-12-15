@@ -1,4 +1,4 @@
-import type { ListLayout } from '@/workspace/list-tab'
+import type { ListShape } from '@/workspace/list-tab'
 import { selectItemAndFile, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import type { AgentArtifact, ArtifactRef } from '../shared'
 import { ArtifactsPanel } from './ArtifactsPanel'
@@ -14,8 +14,8 @@ export interface ArtifactsTabContext extends WorkspaceTabContext {
   artifactsDir: string
   /** The agent artifacts (and their files) attached to the active chat's next message. */
   attachedRefs: ArtifactRef[]
-  /** Tree, strip or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
-  artifactsShape: 'single' | ListLayout
+  /** The list's place, or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
+  artifactsShape: ListShape
 }
 
 function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<ArtifactsTabContext>) {
@@ -34,6 +34,7 @@ function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Artif
       onCompose={ctx.onCompose}
       openRequest={selection.open}
       shape={ctx.artifactsShape}
+      narrow={ctx.narrow}
     />
   )
 }

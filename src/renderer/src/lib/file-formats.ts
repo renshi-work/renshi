@@ -105,7 +105,7 @@ const FORMATS: FileFormat[] = [
   { extensions: ['xml'], label: 'XML', icon: FileCodeIcon, art: 'xml' },
   { extensions: ['md', 'markdown'], label: 'Markdown', icon: FileTextIcon, art: 'markdown' },
   { extensions: ['html', 'htm'], label: 'HTML', icon: FileCodeIcon, art: 'html' },
-  { extensions: ['yaml', 'yml'], label: 'YAML', icon: FileCodeIcon, art: 'yaml' },
+  { extensions: ['yaml', 'yml'], label: 'YAML', icon: FileBracesIcon, art: 'yaml' },
   { extensions: ['log'], label: 'Log', icon: FileTextIcon, art: 'log' },
   { extensions: ['txt'], label: 'Text', icon: FileTextIcon, art: 'text' }
 ]
@@ -115,6 +115,13 @@ const BY_EXTENSION = new Map(FORMATS.flatMap((format) => format.extensions.map((
 // vscode-icons' SVGs (MIT, assets/file-types/LICENSE), each its own file loaded when an <img> shows it,
 // never inlined into the startup bundle as a data URL.
 const ART_URLS = import.meta.glob<string>('../assets/file-types/*.svg', { eager: true, query: '?no-inline', import: 'default' })
+
+/** Source code: no format of its own here (`fileType` says "TS file"), but a page of code as its icon. */
+const CODE = new Set(
+  'ts mts cts tsx js mjs cjs jsx vue svelte astro css scss sass less py rb php go rs java kt kts swift c h cc cpp hpp m mm cs fs dart lua pl r scala ex exs erl clj hs sql graphql gql proto sh bash zsh fish ps1 bat'.split(' ')
+)
+
+export const isCodeFile = (file: string): boolean => CODE.has(fileExtension(file))
 
 /** The format family of a file by its extension; undefined for others. */
 export function fileFormat(file: string): FileFormat | undefined {

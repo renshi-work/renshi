@@ -35,7 +35,8 @@ function rememberRail(wide: boolean, px: number | null) {
  * (double-click puts back the default width); only when the workspace is too narrow for both does
  * the list fill the tab, an item opening over it with a way back (the list stays mounted
  * underneath, so it is found as it was). The first item is shown until one is picked, unless a
- * `placeholder` says to wait for a pick.
+ * `placeholder` says to wait for a pick. `listHidden` sets the rail aside, mounted (its scroll and open folders
+ * survive, and the item is not mounted again); a narrow workspace still shows the list.
  */
 export function ListDetail<T extends { id: string }>({
   items,
@@ -46,6 +47,7 @@ export function ListDetail<T extends { id: string }>({
   footer,
   error,
   placeholder,
+  listHidden = false,
   renderRow,
   renderList,
   renderDetail
@@ -64,6 +66,8 @@ export function ListDetail<T extends { id: string }>({
   error?: string
   /** Shown on the right while nothing is picked, instead of the first item. */
   placeholder?: ReactNode
+  /** The user hid the list: the item alone (its header brings the list back). */
+  listHidden?: boolean
   /** One row of the scrolling list. */
   renderRow?: (item: T, row: { active: boolean; stacked: boolean; onSelect: () => void }) => ReactNode
   /** The whole list area, for a list that is not flat rows (a tree); replaces `renderRow`. */
@@ -83,6 +87,7 @@ export function ListDetail<T extends { id: string }>({
   const current = picked ?? (stacked || placeholder ? undefined : items[0])
   const covered = stacked && !!current
   const activeId = !stacked && current ? current.id : null
+  const errorLine = error && <p className="border-t px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>
 
   const list = (
     <>
@@ -98,7 +103,7 @@ export function ListDetail<T extends { id: string }>({
               </div>
             </ScrollArea>
           )}
-      {error && <p className="border-t px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>}
+      {errorLine}
       {footer}
     </>
   )
@@ -115,7 +120,9 @@ export function ListDetail<T extends { id: string }>({
       ) : (
         <ResizablePanelGroup
           orientation="horizontal"
-          className="min-w-0 flex-1"
+          // A hidden list leaves the row's flow (the library sets the panels' display inline), the layout untouched: 0 px
+          // wide, or the library, which adds the panels' widths up, would share the row out again.
+          className="min-w-0 flex-1 *:data-list-aside:invisible *:data-list-aside:absolute *:data-list-aside:right-full *:data-list-aside:left-0"
           onLayoutChanged={(_, info) => {
             // Only a drag of the edge is remembered, not the squeeze from a narrower workspace.
             if (info.isUserInteraction && railPx.current) rememberRail(wide, railPx.current)
@@ -128,21 +135,24 @@ export function ListDetail<T extends { id: string }>({
             minSize={RAIL_MIN}
             groupResizeBehavior="preserve-pixel-size"
             className="flex min-w-0 flex-col"
+            data-list-aside={listHidden || undefined}
             onResize={(size) => {
-              railPx.current = size.inPixels
+              if (!listHidden) railPx.current = size.inPixels
             }}
           >
             {list}
           </ResizablePanel>
           <ResizableHandle
             aria-label="Resize the list"
+            className={cn(listHidden && 'invisible absolute')}
             onDoubleClick={() => {
               rememberRail(wide, null)
               rail.current?.resize(defaultRail)
             }}
           />
-          <ResizablePanel id="item" minSize={DETAIL_MIN} className="flex min-w-0">
+          <ResizablePanel id="item" minSize={DETAIL_MIN} className={cn('flex min-w-0', listHidden && 'flex-col')}>
             {current ? renderDetail(current, {}) : placeholder}
+            {listHidden && errorLine}
           </ResizablePanel>
         </ResizablePanelGroup>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { GlobeIcon, PanelRightIcon, PlusIcon, Settings2Icon, SquareTerminalIcon, XIcon } from 'lucide-react'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import type { ChatMeta } from '../../../shared/core/sessions'
@@ -32,13 +33,16 @@ import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { WORKSPACE_TAB_ICONS } from '@/workspace/tabs'
 
 /**
- * What the session's workspace has open, as pills on the session bar (`workspace/CLAUDE.md`): browsers (the globe, the
- * agent's dot, the driving chat's badge when chats share browsers) and tabs (icon and label, Changes its count,
- * Artifacts a dot) and the Terminal (a dot while something runs in a shell), in the order they were opened or dragged to. A `tablist`: ←/→ (Home/End) move the focus, ↵ or
- * Space shows, Delete closes, F2 renames a browser or a view. A press shows a pill (the shown one stays), × closes a
- * pill (a browser: closes it, asked first while an agent acts in it). The + after them opens the launcher's list as a
- * menu (with Run); the row scrolls sideways, the + kept outside. At the end, the toggle that hides or shows the
- * workspace (`WorkspaceToggle`). Nothing while the workspace is hidden with no pills.
+ * What the session's workspace has open, as tabs on the session bar (`workspace/CLAUDE.md`; "pills" in the code):
+ * browsers (the globe, the agent's dot, the driving chat's badge when chats share browsers) and tabs (icon and label,
+ * Changes its count, Artifacts a dot) and the Terminal (a dot while something runs in a shell), in the order they were
+ * opened or dragged to. They stand on the bar's bottom edge and the selected one covers its line, one surface with the
+ * content under it; while the workspace is hidden none is selected and they are plain pills, as the chats'. A `tablist`:
+ * ←/→ (Home/End) move the focus, ↵ or Space shows, Delete closes, F2 renames a browser or a view. A press shows a pill
+ * (the shown one stays), × closes a pill (a browser: closes it, asked first while an agent acts in it). The + after them
+ * opens the launcher's list as a menu (with Run); the row scrolls sideways, the + kept outside. The toggle that hides or
+ * shows the workspace (`WorkspaceToggle`) goes to `toggleSlot`, at the bar's far right. Nothing while the workspace is
+ * hidden with no pills.
  */
 export function WorkspacePills({
   pills,
@@ -52,7 +56,7 @@ export function WorkspacePills({
   tabDot,
   onLaunch,
   terminal,
-  trailing
+  toggleSlot
 }: {
   pills: PillsState
   dispatch: (action: PillsAction) => void
@@ -73,8 +77,8 @@ export function WorkspacePills({
   onLaunch: (item: WorkspaceLaunchItem) => void
   /** The Terminal pill: something runs in one of its shells; × closes them all (asked first while something runs). */
   terminal: { running: string[]; onClose: () => void }
-  /** After the +: the shown tab's own control (the list layout of Artifacts and Uploads). */
-  trailing?: ReactNode
+  /** Where the toggle goes: the end of the session bar. */
+  toggleSlot: HTMLElement | null
 }) {
   const list = useRef<HTMLDivElement>(null)
   // The pill keyboard focus is on (or was on last), while focus is in the list; otherwise the shown one is the stop.
@@ -110,7 +114,8 @@ export function WorkspacePills({
         ref={list}
         role="tablist"
         aria-label="Workspace"
-        className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 app-no-drag"
+        // Shown: as tall as the selected tab, 1 px over the bar's line (a scroller clips what leaves it).
+        className={cn('-ml-0.5 scrollbar-none flex min-w-0 gap-0.5 overflow-x-auto pl-0.5 app-no-drag', hidden ? 'items-center py-0.5' : '-mb-px h-9 items-end')}
         onFocus={(e) => {
           const key = (e.target as HTMLElement).dataset.workspacePill
           if (key) setFocused(key as PillKey)
@@ -132,6 +137,7 @@ export function WorkspacePills({
           const pill = {
             pillKey: key,
             active: key === shown && !hidden,
+            joined: !hidden,
             tabStop: key === stop,
             drop: over?.item === key ? over.side : undefined,
             dragProps: dragProps(key),
@@ -152,7 +158,7 @@ export function WorkspacePills({
               >
                 <Icon />
                 <span className="truncate">{label}</span>
-                {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
+                {count > 0 && <span className="text-muted-foreground-strong tabular-nums">{count}</span>}
                 {dot && <Dot dot={dot} />}
               </Pill>
             )
@@ -252,8 +258,13 @@ export function WorkspacePills({
         <DropdownMenu>
           <PopoverAnchor asChild>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground app-no-drag" aria-label="Open in the workspace">
-                <PlusIcon />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={cn('ml-1 shrink-0 text-muted-foreground-strong app-no-drag', !hidden && 'mb-1')}
+                aria-label="Open in the workspace"
+              >
+                <PlusIcon className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
           </PopoverAnchor>
@@ -291,10 +302,7 @@ export function WorkspacePills({
           </DropdownMenuContent>
         </DropdownMenu>
       </NewIdentityPopover>
-      <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
-        {trailing}
-        {toggle}
-      </div>
+      {toggleSlot && createPortal(toggle, toggleSlot)}
     </>
   )
 }
@@ -307,8 +315,8 @@ export function WorkspacePills({
 function WorkspaceToggle({ shown, dot, onToggle }: { shown: boolean; dot: PillDot; onToggle: () => void }) {
   const label = shown ? 'Hide the workspace' : ['Show the workspace', dot && DOTS[dot].label].filter(Boolean).join(', ')
   return (
-    <Button variant="ghost" size="icon-sm" className="relative shrink-0 app-no-drag" aria-label={label} onClick={onToggle}>
-      <PanelRightIcon />
+    <Button variant="ghost" size="icon-sm" className={cn('relative shrink-0 app-no-drag', shown && 'mb-1')} aria-label={label} onClick={onToggle}>
+      <PanelRightIcon className="size-3.5" />
       {dot && <Dot dot={dot} className="absolute top-1 right-1" />}
     </Button>
   )
@@ -326,14 +334,16 @@ function menuGroups(items: WorkspaceLaunchItem[]): WorkspaceLaunchItem[][] {
 }
 
 /**
- * One pill: the chats' pill style (`ChatTab`), × on the shown one and on hover (middle-click closes too), dragged to
- * reorder. Right-click opens `menu` when given.
+ * One pill. `joined` (the workspace shown): a tab standing on the bar's line, the active one open onto the content below;
+ * else the chats' pill style (`ChatTab`). × on the active one and, over the end of the others, on hover (middle-click
+ * closes too). Dragged to reorder. Right-click opens `menu` when given.
  */
 function Pill({
   pillKey,
   name,
   description,
   active,
+  joined,
   tabStop,
   drop,
   dragProps,
@@ -349,6 +359,7 @@ function Pill({
   /** Its accessible name when its content does not say it all (a browser: whose it is, what the agent does). */
   description?: string
   active: boolean
+  joined: boolean
   tabStop: boolean
   /** Where a dragged pill would land. */
   drop?: 'before' | 'after'
@@ -360,9 +371,13 @@ function Pill({
   children: ReactNode
 }) {
   const pill = useRef<HTMLDivElement>(null)
-  // The shown pill stays in view when the row scrolls sideways.
+  // The shown pill stays in view when the row scrolls sideways, also as the row gets narrower.
   useEffect(() => {
-    if (active) pill.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const el = pill.current
+    if (!active || !el?.parentElement) return
+    const observer = new ResizeObserver(() => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    observer.observe(el.parentElement)
+    return () => observer.disconnect()
   }, [active])
   const body = (
     <div
@@ -374,8 +389,12 @@ function Pill({
       data-workspace-pill={pillKey}
       {...dragProps}
       className={cn(
-        'group/pill relative flex h-7 shrink-0 animate-in cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-xs font-medium outline-none select-none fade-in focus-visible:ring-2 focus-visible:ring-ring motion-reduce:animate-none [&_svg:not([class*=size-])]:size-3.5',
-        active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60'
+        'group/pill relative flex shrink-0 animate-in cursor-default items-center gap-1.5 text-xs font-medium outline-none select-none fade-in focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:animate-none [&_svg:not([class*=size-])]:size-3.5',
+        active
+          ? 'h-9 rounded-t-lg border border-b-0 bg-background pr-1 pl-2.5 text-foreground'
+          : joined
+            ? 'mb-px h-8.75 rounded-t-lg px-2.5 text-muted-foreground-strong hover:text-foreground'
+            : 'h-7 rounded-md px-2 text-muted-foreground hover:bg-accent/60'
       )}
       // Not the second click of a double-click (which renames).
       onClick={(e) => {
@@ -409,7 +428,12 @@ function Pill({
         size="icon-xs"
         // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
         tabIndex={-1}
-        className={cn('size-5 text-muted-foreground', !active && 'opacity-0 group-hover/pill:opacity-100')}
+        // On the others it takes no room: it comes over the end of the label, on the bar's own ground.
+        className={cn(
+          'size-5 text-muted-foreground',
+          !active && 'absolute right-1 opacity-0 group-hover/pill:opacity-100',
+          !active && (joined ? 'bg-tab-bar' : 'bg-accent')
+        )}
         aria-label={`Close ${name}`}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
@@ -417,9 +441,9 @@ function Pill({
           onClose()
         }}
       >
-        <XIcon />
+        <XIcon className="size-3" />
       </Button>
-      {drop && <span aria-hidden className={cn('absolute inset-y-1 w-0.5 rounded-full bg-primary', drop === 'before' ? '-left-0.5' : '-right-0.5')} />}
+      {drop && <span aria-hidden className={cn('absolute inset-y-1.5 w-0.5 rounded-full bg-primary', drop === 'before' ? '-left-0.5' : '-right-0.5')} />}
     </div>
   )
   if (!menu) return body

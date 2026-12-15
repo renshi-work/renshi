@@ -14,6 +14,7 @@ import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, 
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { CommandPalette } from '@/palette/CommandPalette'
+import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
 import { sessionChannel } from '@/commands/session-channel'
@@ -387,14 +388,13 @@ export function App() {
         document.activeElement?.closest('.ProseMirror') as
           (HTMLElement & { editor?: Editor }) | null
       )?.editor
-      return (
-        editor && {
-          isDestroyed: editor.isDestroyed,
-          isEditable: editor.isEditable,
-          undo: () => void editor.commands.undo(),
-          redo: () => void editor.commands.redo(),
-        }
-      )
+      if (!editor) return codeEditorHistory(document.activeElement)
+      return {
+        isDestroyed: editor.isDestroyed,
+        isEditable: editor.isEditable,
+        undo: () => void editor.commands.undo(),
+        redo: () => void editor.commands.redo(),
+      }
     },
     newSession: (project) => (project ? starter.newSessionIn(project) : newSession()),
     newSessionWith: newSession,

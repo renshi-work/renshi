@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, type ListLayout, openPathOf, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -23,7 +23,7 @@ const isFolder = (u: Upload) => u.source === 'folder' && !!u.file
  * The Uploads tab: the files, folders and pasted texts the user gave the session's agents (paste,
  * drop, "Upload from computer…"), newest first, laid out like the Artifacts tab (`listLayout`): a
  * lone file on its own; the tree on the side (a folder unfolding its sub-folders and files in
- * place); or the strip on top (one pill per upload, then the open folder's files). A folder, and
+ * place), which can be hidden; or the strip on top (one pill per upload, then the open folder's files). A folder, and
  * every folder inside it, opens like a file (what it holds). Every file and sub-folder of a folder
  * attaches to a message on its own (an UploadRef), from the header or by dragging its row.
  */
@@ -37,7 +37,8 @@ export function UploadsPanel({
   selected,
   onSelect,
   openRequest,
-  shape
+  shape,
+  narrow
 }: {
   sessionId: string
   /** The chat whose next message attachments go to. */
@@ -54,7 +55,9 @@ export function UploadsPanel({
   /** A file of a folder upload to open (an attachment was clicked); a new object per request. */
   openRequest: { id: string; file: string } | null
   /** From `listLayout` (WorkspacePanel knows the width). */
-  shape: 'single' | ListLayout
+  shape: ListShape
+  /** Under 500 px: the strip, without its layout menu. */
+  narrow: boolean
 }) {
   const [deleting, setDeleting] = useState<Upload | null>(null)
   const [error, setError] = useState('')
@@ -110,7 +113,7 @@ export function UploadsPanel({
     const problem = byId(id)?.problem
     return (
       <>
-        {problem && <span className="shrink-0 font-normal text-destructive">{UPLOAD_PROBLEMS[problem]}</span>}
+        {problem && <span className="shrink-0 text-xs font-normal text-destructive">{UPLOAD_PROBLEMS[problem]}</span>}
         <ItemMarks attached={attached.includes(id)} />
       </>
     )
@@ -135,6 +138,7 @@ export function UploadsPanel({
         sent={sent.has(u.id)}
         onBack={onBack}
         inTree={inTree}
+        showList={shape === 'hidden' && <ShowListButton list="items" />}
         onDelete={() => setDeleting(u)}
       />
     )
@@ -145,7 +149,17 @@ export function UploadsPanel({
   if (shape === 'strip') {
     content = (
       <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ItemStrip label="Uploads" items={items} selected={current.id} marks={marks} drag={drag} onSelect={onSelect} onDown={() => focusRow('[data-item-files]')} />
+        <ItemStrip
+          label="Uploads"
+          items={items}
+          selected={current.id}
+          marks={marks}
+          drag={drag}
+          onSelect={onSelect}
+          onDown={() => focusRow('[data-item-files]')}
+          trailing={!narrow && <ListLayoutMenu list="items" />}
+          last={!isFolder(current)}
+        />
         {isFolder(current) && (
           <ItemFileStrip
             title={uploadTitle(current)}
@@ -159,7 +173,7 @@ export function UploadsPanel({
         {view(current)}
       </div>
     )
-  } else if (shape === 'tree') {
+  } else if (shape === 'tree' || shape === 'hidden') {
     content = (
       <ListDetail
         items={sorted}
@@ -167,6 +181,12 @@ export function UploadsPanel({
         selected={selected}
         onSelect={onSelect}
         error={error}
+        listHidden={shape === 'hidden'}
+        header={
+          <div className="flex h-8 shrink-0 items-start justify-end px-1.5 pt-1">
+            <ListLayoutMenu list="items" />
+          </div>
+        }
         renderList={() => (
           <ItemTree
             label="Uploads"
@@ -180,7 +200,7 @@ export function UploadsPanel({
             onOpen={open}
           />
         )}
-        renderDetail={(u, { onBack }) => view(u, onBack, true)}
+        renderDetail={(u, { onBack }) => view(u, onBack, shape === 'tree')}
       />
     )
   } else {

@@ -9,7 +9,8 @@ uses (features/links).
 - `shared/`: `OpenInApp` (id, name, kind `files` | `terminal` | `editor` | `browser`, icon as a data URL),
   `FINDER_APP_ID`, `preferredOpenInApp` (the app picked last while it is installed, else the first editor, else the file
   manager) and the IPC contract `openInContract` (`window.api.openIn`, in `CONTRACTS`, all `invoke`): `apps()`,
-  `open(sessionId, appId?)` (without one, the preferred app; a picked app is remembered as `Settings.openInApp`).
+  `open(sessionId, appId?)` (without one, the preferred app; a picked app is remembered as `Settings.openInApp`),
+  `openPath(sessionId, path, appId)` (a file or folder inside it; not remembered).
 - `main/catalog.ts`: the catalogs, data and pure helpers: macOS apps and browsers by bundle name and id
   (`KNOWN_APPS`, `KNOWN_BROWSERS`); Windows and Linux by commands on the PATH, install folders and how each opens a
   folder (`WINDOWS_APPS` / `LINUX_APPS`). `linuxBrowserName` matches a desktop id, snap and flatpak ids included;
@@ -26,7 +27,9 @@ uses (features/links).
 - `main/openInHandlers`: main's side of the contract; core passes the session's folder and `Settings.openInApp`
   (read, and saved through the `preference` settings action).
 - `renderer/`: `OpenInButton` (an `outline` `xs` split button: the preferred app's icon, `aria-label` "Open in ‹app›",
-  opens in it; the chevron, "Open in…", lists the installed apps then "Copy path"), `useOpenInApps` (a `cachedIpc` hook), `openInClient`.
+  opens in it; the chevron, "Open in…", lists the installed apps then "Copy path"), `useOpenInApps` (a `cachedIpc` hook), `openInClient`,
+  `OpenInItems` / `useCanOpenIn` (the rows of a file's "Open in ▸" submenu, in a context menu or a dropdown: editors,
+  and terminals for a folder).
 
 ## Still outside this folder
 
