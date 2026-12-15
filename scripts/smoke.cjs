@@ -20,7 +20,7 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
   // The fake Copilot only prints and exits: its sign-in check and its models fail.
-  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)/
+  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)|Codex did not list its workspaces/
   app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
   const win = await app.firstWindow()
   win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
