@@ -42,8 +42,8 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 - Every event carries `app_version`, `build` (`release` when packaged, `dev` in `pnpm dev`; Sentry's `environment` too)
   and the OS.
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
-  the list. `agent_turn_ended` carries agent, model, effort, permissions, profile, connection, outcome, duration, tool
-  calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
+  the list. `agent_turn_ended` carries agent and its version, model, effort, permissions, profile, connection, outcome, a failed
+  one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
 - `message_sent` is counted once the chat accepts the message, with its `source` (`MessageSource`: composer,
   first_message, app_start, branch_action, app_share; `messageSentProperties`), by the `chats.send` handler and by
   `sendFirstMessage`; a queued message counts once, when queued. Events with none (older versions): "unknown".

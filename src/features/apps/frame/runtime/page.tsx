@@ -1,5 +1,5 @@
-import { Activity, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRouteError, type BlockerFunction, type RouteObject } from 'react-router'
+import { Activity, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRevalidator, useRouteError, type BlockerFunction, type RouteObject } from 'react-router'
 import { AlertCircleIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
@@ -11,15 +11,19 @@ import { AppRuntime } from './app-runtime'
 import { hostRequire, loadBuild, loadedBuild, type BuildCode } from './build-code'
 import { EmbeddedContext } from './embedded'
 import { frameLink } from './frame-link'
+import { isMissingItem, MissingItem } from './missing'
 import { appRoutes } from './modules'
 
 interface PageContext {
   port: FramePort
   runtime: AppRuntime
   embedded: boolean
+  missing: MissingItem
 }
 
 const PageContext = createContext<PageContext | null>(null)
+/** Opens the page again, where it is: what Reload does. */
+const RemountContext = createContext<() => void>(() => undefined)
 
 const PAGE_BOX: CSSProperties = {
   top: 'var(--renshi-page-top, 0px)',
@@ -65,6 +69,9 @@ export function FramePage({ port, start, box }: { port: FramePort; start: FrameS
   })
   useEffect(() => port.on('build', (next) => setBuild(next)), [port])
   useTheme(state.theme)
+  const missing = useMemo(() => new MissingItem((now) => port.tell('missing', { missing: now }), () => link.current().hidden), [port, link])
+  // Heard hidden too (out of the <Activity>): shown again, the page asks for what the agent changed meanwhile.
+  useEffect(() => port.on('refresh', () => runtime.refresh()), [port, runtime])
 
   const shown = view?.built
   useEffect(() => {
@@ -110,11 +117,11 @@ export function FramePage({ port, start, box }: { port: FramePort; start: FrameS
   }, [port, router])
 
   if (!view) return null
-  const context: PageContext = { port, runtime, embedded: start.embedded }
+  const context: PageContext = { port, runtime, embedded: start.embedded, missing }
   return (
     <Activity mode={state.hidden ? 'hidden' : 'visible'}>
       <Live runtime={runtime} />
-      <Shown port={port} />
+      <Shown port={port} missing={missing} />
       {/* The page box (B): on the place Renshi keeps for it (page-box.ts writes the insets). */}
       <div
         ref={(el) => {
@@ -158,8 +165,9 @@ function Live({ runtime }: { runtime: AppRuntime }) {
 }
 
 /** The page's first render (the app's, or why it does not run) is in the document: Renshi shows its row over it. */
-function Shown({ port }: { port: FramePort }) {
+function Shown({ port, missing }: { port: FramePort; missing: MissingItem }) {
   useLayoutEffect(() => port.tell('rendered', {}), [port])
+  useEffect(() => missing.say(), [missing])
   return null
 }
 
@@ -174,7 +182,7 @@ function useTheme(theme: 'dark' | 'light') {
 
 /** The root route: the app's page, reported to Renshi (its row, its history) each time it changes. */
 function FrameRoute({ failed = false }: { failed?: boolean }) {
-  const { port, runtime, embedded } = useContext(PageContext)!
+  const { port, runtime, embedded, missing } = useContext(PageContext)!
   const location = useLocation()
   const type = useNavigationType()
   const [reloads, setReloads] = useState(0)
@@ -187,14 +195,23 @@ function FrameRoute({ failed = false }: { failed?: boolean }) {
   useEffect(() => {
     runtime.didRender()
   }, [location.key, runtime])
+  const { revalidate } = useRevalidator()
+  const remount = useCallback(() => {
+    if (missing.now) {
+      runtime.forget()
+      // The 404 may be a loader's.
+      void revalidate()
+    }
+    setReloads((n) => n + 1)
+  }, [missing, runtime, revalidate])
   // Reload in Renshi's row, or check_app showing the preview again.
   useEffect(
     () =>
       port.on('reload', () => {
-        setReloads((n) => n + 1)
+        remount()
         runtime.refresh()
       }),
-    [port, runtime]
+    [port, runtime, remount]
   )
   const page = useRef<HTMLDivElement>(null)
   return (
@@ -202,7 +219,9 @@ function FrameRoute({ failed = false }: { failed?: boolean }) {
       {embedded && <LeaveEmbedded port={port} />}
       <div key={reloads} ref={page} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {embedded && <StartAtTop key={location.pathname} page={page} />}
-        <Rendered runtime={runtime}>{failed ? <RouteError /> : <Outlet />}</Rendered>
+        <RemountContext.Provider value={remount}>
+          <Rendered runtime={runtime}>{failed ? <RouteError unmatched /> : <Outlet />}</Rendered>
+        </RemountContext.Provider>
       </div>
     </>
   )
@@ -230,28 +249,57 @@ function LeaveEmbedded({ port }: { port: FramePort }) {
   return null
 }
 
-/** A page that throws, or no page at that path: the error instead of the page. */
-function RouteError() {
-  const { runtime } = useContext(PageContext)!
+/** A page that throws, or no page at that path (`unmatched`): the error instead of the page. */
+function RouteError({ unmatched = false }: { unmatched?: boolean }) {
   const error = useRouteError()
+  if (!unmatched && isMissingItem(error)) return <ItemMissing />
+  return <PageError error={error} unmatched={unmatched} />
+}
+
+/**
+ * The page says its item does not exist or is out of reach. Nothing shows here: Renshi covers the page's place with its
+ * own words (renderer/host/MissingCover.tsx). There is nothing to lose, so data the agent changes opens it again.
+ */
+function ItemMissing() {
+  const { runtime, missing } = useContext(PageContext)!
+  const remount = useContext(RemountContext)
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    missing.set(true)
+    return () => missing.set(false)
+  }, [missing])
+  useEffect(() => {
+    runtime.error(`${pathname} says its item does not exist or is out of reach: it threw a 404 Response. Renshi shows "This item can't be opened" in its place.`)
+    runtime.didRender()
+  }, [runtime, pathname])
+  const refreshes = useSyncExternalStore(runtime.subscribeRefresh, runtime.refreshes)
+  const [since] = useState(refreshes)
+  useEffect(() => {
+    if (refreshes !== since) remount()
+  }, [refreshes, since, remount])
+  return null
+}
+
+function PageError({ error, unmatched }: { error: unknown; unmatched: boolean }) {
+  const { runtime } = useContext(PageContext)!
   const location = useLocation()
-  const missing = isRouteErrorResponse(error) && error.status === 404
-  const message = missing
+  const nowhere = unmatched && isRouteErrorResponse(error) && error.status === 404
+  const message = nowhere
     ? `No page at ${location.pathname}.`
     : error instanceof Error
       ? `${error.message}${error.stack ? `\n${error.stack.split('\n').slice(1, 6).join('\n')}` : ''}`
-      : isRouteErrorResponse(error)
-        ? `${error.status} ${error.statusText}`
+      : isRouteErrorResponse(error) || error instanceof Response
+        ? `${error.status} ${error.statusText}`.trim()
         : String(error)
   useEffect(() => {
-    runtime.error(missing ? message : `Render: ${errorMessage(error)}`)
+    runtime.error(nowhere ? message : `Render: ${error instanceof Response ? message : errorMessage(error)}`)
     runtime.didRender()
-  }, [error, runtime, message, missing])
+  }, [error, runtime, message, nowhere])
   return (
     <div className="p-4">
       <Alert variant="destructive">
         <AlertCircleIcon />
-        <AlertTitle>{missing ? 'This page does not exist' : 'The app stopped while rendering'}</AlertTitle>
+        <AlertTitle>{nowhere ? 'This page does not exist' : 'The app stopped while rendering'}</AlertTitle>
         <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{message}</AlertDescription>
       </Alert>
     </div>

@@ -17,12 +17,14 @@ import type { AgentCommand, BackgroundTask, PermissionMode } from '../../../shar
 import { isNoProfile } from '../../../shared/core/no-profile'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { agentPermission, connectionModel, sessionDefaults } from '../shared'
+import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { writesAgentConfig, writesInside } from './agent-config'
+import { agentCatalogs } from './catalog'
 import { agentsHost } from './host'
-import type { Runner, RunnerConnectors, RunnerHost } from './runner'
-import { providerPath } from './status'
+import type { Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runner'
+import { runnablePath, startFailure } from './status'
+import type { TurnErrorCause } from './tested-versions'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
 import { withTimeout } from '../../../shared/core/async'
 import { errorMessage } from '../../../shared/core/errors'
@@ -87,8 +89,23 @@ export async function copilotBrowserServers(client: Pick<CopilotClient, 'rpc'>, 
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
 const TURN_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Reasoning levels from lowest to highest, to step down to one a model takes. */
-const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max']
+/** What Copilot says an error is about, by its `errorType` (an open list; `query` and others may be its version). */
+const ERROR_CAUSE: Partial<Record<string, TurnErrorCause>> = {
+  authentication: 'account',
+  authorization: 'account',
+  policy: 'account',
+  quota: 'limit',
+  rate_limit: 'limit',
+  context_limit: 'limit'
+}
+
+/** The effort to ask of a model as the signed-in CLI lists it: fitted to its levels, undefined when it has none. */
+export function copilotEffort(info: Model, effort: string): string | undefined {
+  const efforts = info.supportedReasoningEfforts ?? []
+  const takes = info.capabilities.supports?.reasoningEffort ?? efforts.length > 0
+  if (!takes) return undefined
+  return fitEffort({ efforts, defaultEffort: info.defaultReasoningEffort }, effort)
+}
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
 class Disposed extends Error {}
@@ -214,7 +231,7 @@ export class CopilotRunner implements Runner {
   /** Aborted at the end of each turn, so permission prompts still open resolve as "deny". */
   private turn = new AbortController()
   private streaming = new Map<string, string>()
-  private turnError: string | undefined
+  private turnError: { message: string; cause?: TurnErrorCause } | undefined
   private models: Model[] | undefined
   /** The model this process runs, to check what images it takes. */
   private model = ''
@@ -233,11 +250,10 @@ export class CopilotRunner implements Runner {
 
   private async start(): Promise<CopilotSession> {
     const { session: meta, chat } = this.host
-    const executable = await providerPath('copilot')
+    const executable = await runnablePath('copilot')
     if (this.disposed) throw new Disposed()
     if (!executable) throw new Error('The GitHub Copilot CLI is not installed on this machine.')
     const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'copilot')
     // Writes `.context` (briefing, skills); the skills folder is added to Copilot's own.
     this.host.prepareContext()
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository (read).
@@ -252,14 +268,17 @@ export class CopilotRunner implements Runner {
       await stopCopilotClient(client)
       throw new Disposed()
     }
-    await client.start()
+    try {
+      await client.start()
+    } catch (err) {
+      throw new Error(await startFailure('copilot', errorMessage(err)), { cause: err })
+    }
     await abandoned()
 
-    const model = connectionModel(settings.connections, 'copilot', chat.model || defaults.model)
+    const { model, effort } = launchOptions(settings, agentCatalogs(), chat)
     this.model = model
     this.toldNoVision = false
-    const effort = chat.effort || defaults.effort
-    const reasoningEffort = await this.supportedEffort(client, model, effort)
+    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || sessionDefaults(settings, 'copilot').effort, effort)
     await abandoned()
 
     // The app's own servers this chat's profile gets and the installed apps' connectors, then the user's own connector
@@ -316,30 +335,23 @@ export class CopilotRunner implements Runner {
     return session
   }
 
-  /** The effort to ask for, when the model takes one: omitted for a model without reasoning levels. */
-  private async supportedEffort(client: CopilotClient, model: string, effort: string): Promise<string | undefined> {
+  /** The chat's `effort` fitted to the model as this CLI lists it; `known`: fitted to the list Renshi has, when this one does not say. */
+  private async supportedEffort(client: CopilotClient, model: string, effort: string, known: string | undefined): Promise<string | undefined> {
     try {
       this.models ??= await client.listModels()
     } catch {
-      return effort
+      return known
     }
     const info = this.models.find((m) => m.id === model)
     if (!info) {
       const ids = this.models.map((m) => m.id).join(', ')
       this.host.notice('error', `Copilot does not offer the model "${model}" to this account.${ids ? ` Available: ${ids}.` : ''}`)
-      return effort
+      return known
     }
-    if (!info.capabilities.supports?.reasoningEffort) return undefined
-    const levels = info.supportedReasoningEfforts
-    if (!levels?.length || levels.includes(effort)) return effort
-    // The closest level below the one asked for, else the model's default.
-    const below = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
-    const used = below.find((level) => levels.includes(level)) ?? info.defaultReasoningEffort
-    this.host.notice(
-      'info',
-      `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${levels.join(', ')}): ` +
-        (used ? `using "${used}".` : "using the model's default.")
-    )
+    const used = copilotEffort(info, effort)
+    if (used && used !== effort) {
+      this.host.notice('info', `${info.name || model} does not take the "${effort}" reasoning effort (it takes ${info.supportedReasoningEfforts?.join(', ')}): using "${used}".`)
+    }
     return used
   }
 
@@ -421,9 +433,9 @@ export class CopilotRunner implements Runner {
     await this.session.rpc.tasks.cancel({ id })
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
-    // Every request is decided with the chat's mode at that moment (`decide`); a model needs a new process.
-    return !change.model
+  async update(change: RunnerChange): Promise<boolean> {
+    // Every request is decided with the chat's mode at that moment (`decide`); a model or effort needs a new process.
+    return !change.model && !change.options
   }
 
   private handle(event: SessionEvent) {
@@ -503,7 +515,7 @@ export class CopilotRunner implements Runner {
         break
       case 'session.error':
         // The CLI's own words (an expired login, a policy that disables the CLI, a rate limit…).
-        this.turnError = event.data.message
+        this.turnError = { message: event.data.message, cause: ERROR_CAUSE[event.data.errorType] }
         break
       case 'session.skills_loaded':
         if (this.session) void this.listSkills(this.session)
@@ -573,7 +585,7 @@ export class CopilotRunner implements Runner {
       turn.abort()
       if (!this.disposed) {
         this.finishStreaming()
-        this.host.turnEnded(this.turnError ?? error)
+        this.host.turnEnded(this.turnError?.message ?? error, this.turnError?.cause)
       }
     }
   }

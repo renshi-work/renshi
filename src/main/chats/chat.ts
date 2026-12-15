@@ -1,19 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, ProviderId, TurnUsage } from '../../shared/core/agents'
+import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, FAST_MODE, activeConnection, agentPermission, agentSwitch, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { ChatApps } from '../../features/apps/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -88,6 +88,7 @@ export class Chat implements RunnerHost {
     /** Its session, the ledger, the app, its agent's process and tools, the events (sessions/chat-host.ts). */
     private host: ChatHost
   ) {
+    this.fitPermission(meta.chosenPermission ?? meta.permissionMode)
     this.knownBrowser = this.hasBrowser
     this.browsers = new ChatBrowsers({
       chatId: meta.id,
@@ -203,7 +204,7 @@ export class Chat implements RunnerHost {
   /** "Send now" on a queued message while the agent works: Stop, then this one goes first and the queue carries on. */
   private sendNowPending = false
 
-  /** Model, effort or fast mode changed while the agent worked: the next message starts a new process with them. */
+  /** A change the running agent could not take while it worked: the next message starts a new process with it. */
   private restartPending = false
 
   private emitQueue() {
@@ -563,7 +564,8 @@ export class Chat implements RunnerHost {
   }
 
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
-  private trackTurn(outcome: 'done' | 'error' | 'interrupted') {
+  /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
+  private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
     const turn = this.turn
     this.turn = undefined
     if (!turn) return
@@ -572,13 +574,15 @@ export class Chat implements RunnerHost {
     const usage = turn.usage
     track('agent_turn_ended', {
       agent: meta.provider,
+      agent_version: this.host.agent.version(meta.provider),
       model: meta.model,
-      effort: meta.effort,
+      effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
       profile: profileTelemetry(this.profile),
       connection: def.id,
       connection_kind: def.kind,
       outcome,
+      error_cause: cause,
       duration_s: Math.round((Date.now() - turn.start) / 1000),
       tool_calls: this.items.slice(turn.from).filter((i) => i.kind === 'tool').length,
       input_tokens: usage?.inputTokens,
@@ -599,7 +603,20 @@ export class Chat implements RunnerHost {
   /** The agent's connection (method, fields, keys) the current agent process was started with, as a digest. */
   private runnerConnection?: string
 
+  /**
+   * The mode `chose` as the chat's agent and model run it now (`permissionMode`, which every gate reads), the choice
+   * kept. Also on load and before each process: a chat saved by an older Renshi may hold a mode its agent lacks (Codex
+   * in Auto-accept edits), and a model may lose or gain Auto.
+   */
+  private fitPermission(chose: PermissionMode) {
+    const { meta } = this
+    Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, chatModel(getSettings(), meta), chose))
+  }
+
   private createRunner(): Runner {
+    const mode = this.meta.permissionMode
+    this.fitPermission(this.meta.chosenPermission ?? mode)
+    if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
     return this.host.agent.createRunner(this.meta.provider, this)
@@ -637,13 +654,19 @@ export class Chat implements RunnerHost {
     return listCommands(meta.provider, session.cwd, session.project, env, live, !isNoProfile(this.profile))
   }
 
-  turnEnded(runnerError?: string) {
+  /** A failed turn's error, with what its agent's version may have to do with it (`ChatAgentHost.errorNote`). */
+  private turnError(error: string, cause?: TurnErrorCause) {
+    const note = this.host.agent.errorNote(this.meta.provider, error, cause)
+    this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
+  }
+
+  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
         appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
-        this.notice('error', runnerError)
+        this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
       }
@@ -663,10 +686,10 @@ export class Chat implements RunnerHost {
     this.stopRequested = false
     if (error) {
       appLog.error('agent', `${this.meta.provider}: ${error}`)
-      this.notice('error', error)
+      this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
-    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
+    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done', error ? (cause ?? causeFromWords(error) ?? 'unknown') : undefined)
     const sendNow = this.sendNowPending
     this.sendNowPending = false
     // Stop or an error pauses the queue: nothing goes out by itself after "stop" (Send now carries on).
@@ -811,6 +834,7 @@ export class Chat implements RunnerHost {
     const statusBefore = this.meta.status
     /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
     let opened = false
+    let reachedAgent = false
     this.turn = { start: Date.now(), from: this.items.length }
     this.setStatus('running')
     try {
@@ -846,6 +870,8 @@ export class Chat implements RunnerHost {
       const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], getSettings().skills)
       if (skill) track('skill_used', { skill, agent: this.meta.provider })
       await this.host.session.beforeFirstSend()
+      // What was just picked is on the agent before the message is.
+      await this.applying
       if (this.needsNewProcess()) this.restartAgent()
       // Stopped while the setup script was still running: the message never goes out.
       if (this.stopRequested) return this.turnEnded()
@@ -855,6 +881,7 @@ export class Chat implements RunnerHost {
       // The Catch-up notes, in this order (each one updates what the next message compares against).
       const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
+      reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {
       const message = errorMessage(err)
@@ -870,7 +897,7 @@ export class Chat implements RunnerHost {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message)
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
     }
   }
 
@@ -946,7 +973,7 @@ export class Chat implements RunnerHost {
    * others say: `briefingChanged` clears a stale mark that changed nothing.
    */
   private needsNewProcess(): boolean {
-    // Model, effort or fast mode changed while the agent worked: a new process takes them.
+    // What the agent could not take while it worked.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
     const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged()
@@ -980,8 +1007,10 @@ export class Chat implements RunnerHost {
     this.setBackground([])
   }
 
-  /** Changes the agent, model or permissions; the next message starts the agent again with them. */
-  /** True when it switched the chat to another profile. */
+  /**
+   * Changes the agent, its model and options, the permissions or the profile, as far as the model and agent have them
+   * (`applyToAgent` gives them to the agent). True when it switched the chat to another profile.
+   */
   configure(options: ChatOptionsPatch): boolean {
     const { meta } = this
     if (meta.status === 'running' && (options.profile !== undefined || options.provider !== undefined)) {
@@ -993,7 +1022,7 @@ export class Chat implements RunnerHost {
     }
     if (options.provider && options.provider !== meta.provider) {
       if (meta.providerSessionId) throw new Error('The agent cannot change after the conversation has started.')
-      const defaults = agentSwitch(getSettings(), options.provider)
+      const defaults = agentSwitch(getSettings(), options.provider, agentCatalogs())
       meta.provider = options.provider
       this.liveCommands = undefined
       meta.model = defaults.model
@@ -1003,30 +1032,40 @@ export class Chat implements RunnerHost {
     // Clearing the model or effort means the app's default, never the CLI's.
     if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
     if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
-    if (options.fast !== undefined) meta.fast = FAST_MODE[meta.provider] && options.fast ? true : undefined
-    // Auto stays Auto only for an agent that has it (also when the agent changed under it).
-    meta.permissionMode = agentPermission(meta.provider, options.permissionMode ?? meta.permissionMode)
+    if (options.fast !== undefined) meta.fast = options.fast || undefined
+    // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
+    if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
+      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
+      meta.effort = fitted.effort
+      meta.fast = fitted.fast || undefined
+    }
+    this.fitPermission(options.permissionMode ?? meta.chosenPermission ?? meta.permissionMode)
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
-      restart: profile !== undefined || options.provider !== undefined || meta.effort !== before.effort || meta.fast !== before.fast
+      options: meta.effort !== before.effort || !!meta.fast !== !!before.fast,
+      restart: profile !== undefined || options.provider !== undefined
     }
-    void this.applyToAgent(change)
+    this.applying = Promise.all([this.applying, this.applyToAgent(change)])
     return !!profile
   }
+
+  /** Settles once every change so far is on the agent process, or waits for a new one. */
+  private applying: Promise<unknown> = Promise.resolve()
 
   /**
    * Gives the agent process the new settings: on the live process when the agent can (it keeps its background work and,
    * mid-turn, "stop asking me" applies now), else the next message starts a new process with them (resuming the
    * conversation). A running turn is never cut for this.
    */
-  private async applyToAgent(change: { model: boolean; permissionMode: boolean; restart: boolean }) {
-    if (!change.model && !change.permissionMode && !change.restart) return
+  private async applyToAgent(change: { model: boolean; permissionMode: boolean; options: boolean; restart: boolean }) {
+    if (!change.model && !change.permissionMode && !change.options && !change.restart) return
     const runner = this.runner
-    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode }).catch(() => false))
+    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode, options: change.options }).catch(() => false))
     if (live || runner !== this.runner) return
     if (this.meta.status === 'running') this.restartPending = true
     else this.restartAgent()

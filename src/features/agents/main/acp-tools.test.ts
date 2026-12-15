@@ -165,6 +165,12 @@ describe('matchEffort', () => {
     expect(matchEffort(dsh('max'), 'xhigh')).toMatchObject({ value: 'high', stepped: 'high' })
     expect(matchEffort(option('', ['', 'high']), 'minimal')).toMatchObject({ value: 'high', stepped: 'high' })
   })
+
+  it('with nothing lower, takes the model’s default, else the first level', () => {
+    expect(matchEffort(option('low', ['low', 'high', 'max']), 'off', 'high')).toMatchObject({ value: 'high', stepped: 'high' })
+    expect(matchEffort(option('high', ['low', 'high', 'max']), 'off')).toMatchObject({ value: 'low', stepped: 'low' })
+    expect(matchEffort(option('', []), 'high')).toEqual({ offered: [] })
+  })
 })
 
 describe('stopReasonText', () => {

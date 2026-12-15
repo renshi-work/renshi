@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } from '../shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS } from '../shared'
 
+vi.mock('./use-catalogs', () => ({ useCatalogs: () => FALLBACK_CATALOGS, refreshCatalog: () => {} }))
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
 vi.mock('@/hooks/use-settings', () => ({ useSettings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS, loadout: [] }) }))
 
@@ -11,7 +12,7 @@ const { ModelPicker } = await import('./ModelPicker')
 const MODEL = 'a-model-id-far-too-long-for-a-narrow-composer'
 const render = (narrow?: boolean) =>
   renderToStaticMarkup(
-    createElement(ModelPicker, { value: { provider: 'claude', model: MODEL, effort: 'medium', fast: false }, onChange: () => {}, narrow })
+    createElement(ModelPicker, { value: { provider: 'claude', model: MODEL, effort: 'medium', fast: false }, permission: 'ask', onChange: () => {}, narrow })
   )
 
 describe('ModelPicker', () => {

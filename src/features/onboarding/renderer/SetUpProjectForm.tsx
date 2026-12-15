@@ -1,16 +1,12 @@
 import { useState, type ElementType } from 'react'
-import { agentSwitch } from '../../agents/shared'
 import type { CreateSessionOptions } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
-import { AgentPicker } from '../../agents/renderer'
-import { ModelPicker } from '../../agents/renderer'
-import { type ModelValue } from '../../agents/shared'
-import { useProviders } from '../../agents/renderer'
+import { AgentPicker, ModelPicker, pickAgent, tellDropped, useCatalogs, useProviders } from '../../agents/renderer'
+import { startingModel, type ModelValue } from '../../agents/shared'
 import { useSettings } from '@/hooks/use-settings'
 import { projectLocation, setupSessionRequest } from './project-setup'
-import { startingModel } from '../../agents/shared'
 
 /**
  * The confirm step after adding a project: "Set up ‹project› with the agent", the agent and model, Start
@@ -31,9 +27,16 @@ export function SetUpProjectForm({
 }) {
   const settings = useSettings()
   const providers = useProviders()
+  const catalogs = useCatalogs()
   // Follows the agents' status until the user picks (it may still be loading when the form opens).
   const [picked, setPicked] = useState<ModelValue | null>(null)
-  const model = picked ?? startingModel(settings, providers)
+  const model = picked ?? startingModel(settings, providers, catalogs)
+  // The session starts on the default permissions: a model or agent without that mode says so.
+  const permission = settings.defaultPermissionMode
+  const pick = (next: ModelValue, dropped?: string) => {
+    setPicked(next)
+    tellDropped(dropped)
+  }
 
   return (
     <form
@@ -49,8 +52,14 @@ export function SetUpProjectForm({
       </div>
       <div className="flex items-center gap-2">
         {/* Switching agent resets the model to that agent's defaults. */}
-        <AgentPicker value={model.provider} onChange={(p) => setPicked({ ...model, ...agentSwitch(settings, p) })} />
-        <ModelPicker value={model} onChange={(patch) => setPicked({ ...model, ...patch })} />
+        <AgentPicker
+          value={model.provider}
+          onChange={(provider) => {
+            const { value, dropped } = pickAgent(catalogs, settings, model, permission, provider)
+            pick(value, dropped)
+          }}
+        />
+        <ModelPicker value={model} permission={permission} onChange={(patch, dropped) => pick({ ...model, ...patch }, dropped)} />
         <Button type="button" variant="ghost" className="ml-auto" onClick={onSkip}>
           Skip
         </Button>

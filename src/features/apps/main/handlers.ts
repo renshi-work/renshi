@@ -34,6 +34,7 @@ import type { SessionAppItems } from './session-items'
 import { appDir, discardDownload } from './sharing/folders'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
+import { setShownPage } from './shown-page'
 
 /** What main's side of the apps contract needs from the sessions. */
 export interface AppsHandlersHost {
@@ -90,7 +91,8 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     refreshConnector: (holderId) => refreshConnector(holderId),
     agentConnectors: (holderId) => agentConnectors(holderId),
     watchPreviewNotifications: (holderId, version, showing) => watchPreviewNotifications(holderId, version, showing),
-    attachItem: async (chatId, object, started) => host.sessionApps(chatId).attach(chatId, object, started)
+    attachItem: async (chatId, object, started) => host.sessionApps(chatId).attach(chatId, object, started),
+    pageShown: (sessionId, page) => setShownPage(sessionId, page)
   }
 }
 

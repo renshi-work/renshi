@@ -163,7 +163,9 @@ export class SessionManager {
     this.lastSettings = settings
     // Identity names and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
     const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.bookmarks]), s.privateBookmarks])
-    const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings)
+    // The installed apps' pages, by their names ("Other tools"); their manifests change with an update.
+    const apps = (s: Settings) => JSON.stringify(s.apps.map((a) => [a.id, a.app, a.name, a.updatedAt]))
+    const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings) || apps(before) !== apps(settings)
     const skillsChanged = JSON.stringify([before.skills, before.disabledSkills]) !== JSON.stringify([settings.skills, settings.disabledSkills])
     for (const session of this.sessions.values()) {
       const project = session.meta.project
@@ -444,7 +446,7 @@ export class SessionManager {
       model: chat.model,
       effort: chat.effort,
       fast: chat.fast ?? false,
-      permissionMode: chat.permissionMode,
+      permissionMode: chat.chosenPermission ?? chat.permissionMode,
       profile: chat.profile
     })
     // Nothing can be sent meanwhile, but a capture or an upload may have come in during the wait: then

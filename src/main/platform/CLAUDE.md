@@ -10,7 +10,9 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
 - Tools: `locateTool` / `toolPath` (`ToolId` = the agents + `git`, binaries `TOOL_BINARIES`) honour `Settings.executables` through
   `setToolOverrides`, registered at the top of main's `index.ts`. An agent is its newest executable install that
   answers `--version`, since the PATH's first can be stale or a broken npm stub. `versions.ts`: `olderThan` compares
-  versions as semver (pre-releases included).
+  versions as semver (pre-releases included), `inRange` reads an `engines` range.
+- Updating an agent: `updateCommand` goes by what installed the copy in use (`updateArgs`: Homebrew, WinGet, npm with its
+  `--prefix`, pnpm, bun), else `installCommand`, which updates Claude Code's own install in place.
 - Spawning: Windows `.cmd` / `.bat` shims go through cmd.exe (`spawnable`; Node refuses to spawn them directly) with
   cross-spawn's escaping (its `_parse`, the package pinned exactly; `cmd.test.ts` holds its advisories' vectors; a line
   break throws), `cmdShimTarget` reads one's target, `killTree` uses `taskkill /T` on Windows. `groupSpawn` /

@@ -29,7 +29,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   folder (`fileLabel`; Codex's "Edit files" lists each; the full path is in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
   shows the answers the user gave ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
-- Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices; a finished
+- Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
   turn also keeps its answer (the assistant items after its last call). The rest folds into `TurnFold` when it holds
   two items or a note (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
 - A live turn keeps everything after its first call in the fold, messages after the latest call included (another

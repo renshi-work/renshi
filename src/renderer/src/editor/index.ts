@@ -5,4 +5,5 @@
  */
 export { NoteEditor } from './NoteEditor'
 export { FindHighlights, REPLACE_META, editorFindTarget } from './find-editor'
+export { retryMedia } from './media-view'
 export { docText, type DocText } from './doc-text'

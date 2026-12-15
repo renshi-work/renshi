@@ -1,7 +1,7 @@
 import { Extension, type Editor } from '@tiptap/react'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { CommentAnchor } from '../shared'
 import { docText, type DocText } from '@/editor'
 
@@ -78,17 +78,20 @@ export function resolveTextAnchor(dt: DocText, anchor: TextAnchor): { from: numb
  * Passages through a find replacement (or its undo / redo): each range is mapped through the transaction and
  * widened to whatever was replaced across its edges, so a comment stays on its passage whatever it now says.
  * Returns the new anchor of each passage whose text or surroundings the transaction changed (none for a
- * passage whose text is all gone).
+ * passage whose text is all gone). A step over whole blocks (undoing a moved table row replaces the table) says
+ * nothing of the passage in it: its anchor stays, to be found by its text.
  */
 export function followPassages(tr: Transaction, ranges: Map<string, { from: number; to: number }>): Map<string, TextAnchor> {
   const anchors = new Map<string, TextAnchor>()
   for (const [id, range] of ranges) {
     let { from, to } = range
     let touched = false
-    for (const map of tr.mapping.maps) {
+    let inBlocks = false
+    for (const [step, map] of tr.mapping.maps.entries()) {
       map.forEach((start, end) => {
         if (start < to + CONTEXT && end > from - CONTEXT) touched = true
         if (start < to && end > from) {
+          if (!tr.docs[step].resolve(start).parent.isTextblock) inBlocks = true
           from = Math.min(from, start)
           to = Math.max(to, end)
         }
@@ -96,7 +99,7 @@ export function followPassages(tr: Transaction, ranges: Map<string, { from: numb
       from = map.map(from, -1)
       to = map.map(to, 1)
     }
-    if (touched && to > from) anchors.set(id, quoteAnchor(tr.doc, from, to))
+    if (touched && !inBlocks && to > from) anchors.set(id, quoteAnchor(tr.doc, from, to))
   }
   return anchors
 }
@@ -133,7 +136,7 @@ function buildHighlights(doc: PmNode, highlights: CommentHighlight[]): Decoratio
   for (const h of highlights) {
     if (h.from >= h.to || h.to > doc.content.size) continue
     const cls = ['renshi-comment', `renshi-comment-${h.tone}`, h.active && 'renshi-comment-active'].filter(Boolean).join(' ')
-    decorations.push(Decoration.inline(h.from, h.to, { class: cls, 'data-comment': h.id }))
+    decorations.push(Decoration.inline(h.from, h.to, { class: cls, 'data-comment': h.id }, { comment: h.id }))
   }
   return DecorationSet.create(doc, decorations)
 }
@@ -161,4 +164,18 @@ export const CommentHighlights = Extension.create({
 
 export function setCommentHighlights(editor: Editor, highlights: CommentHighlight[]) {
   editor.view.dispatch(editor.state.tr.setMeta(commentsKey, highlights).setMeta('addToHistory', false))
+}
+
+/** The comment whose passage holds the character after `pos`; the one highlighted last when passages overlap. */
+export function commentAfter(state: EditorState, pos: number): string | null {
+  const found = commentsKey.getState(state)?.find(pos, pos + 1) ?? []
+  return (found.findLast((d) => d.from <= pos && d.to > pos)?.spec as { comment: string } | undefined)?.comment ?? null
+}
+
+/** The comment a click in the page is on. A link's icon counts as the link's first character. */
+export function commentAt(view: EditorView, target: Element): string | null {
+  const passage = target.closest('[data-comment]')?.getAttribute('data-comment')
+  if (passage) return passage
+  const icon = target.closest('.note-link-mark')
+  return icon && commentAfter(view.state, view.posAtDOM(icon, 0))
 }

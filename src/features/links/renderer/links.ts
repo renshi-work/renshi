@@ -7,6 +7,15 @@ const TRAILING = /[.,;:!?*~]+$/
 /** Closing brackets kept only when the URL opened them: "(see https://x.io/a)", "[https://x.io]". */
 const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
+/** A URL's site (scheme, host, port); null for what is not one. */
+export function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+
 /**
  * Splits plain text into text and http(s) URL segments. Trailing punctuation and emphasis marks
  * stay out of a URL ("**https://x.io**"), and so does a closing bracket the URL did not open:

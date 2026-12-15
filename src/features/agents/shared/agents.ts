@@ -1,4 +1,4 @@
-import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
+import type { ProviderId } from '../../../shared/core/agents'
 
 /** How the app names each agent, in the UI, the briefing and the report. */
 export const AGENT_NAMES: Record<ProviderId, string> = { claude: 'Claude Code', codex: 'Codex', copilot: 'Copilot', deepseek: 'DeepSeek' }
@@ -26,11 +26,17 @@ export const BETA_AGENTS: Record<ProviderId, boolean> = { claude: false, codex: 
 /** Where to get Node.js, which agents installed with npm need (and DeepSeek's CLI a recent one). */
 export const NODE_DOWNLOAD = 'https://nodejs.org/en/download'
 
-/** Agents with a fast mode (Claude Code's: faster output from the same model). */
-export const FAST_MODE: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: false, deepseek: false }
-
-/** Agents with an auto permission mode (Claude Code's: a classifier approves or blocks each action instead of asking). */
+/**
+ * Agents with an auto permission mode (Claude Code's: a classifier approves or blocks each action instead of asking), for
+ * the models that have it (`ModelCapabilities.auto`).
+ */
 export const AUTO_MODE: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: false, deepseek: false }
+
+/**
+ * Agents that work in a sandbox instead of asking before each action: they offer "Sandboxed" (the `ask` mode) and Full
+ * access. Codex cannot ask at all (`codex exec`); DeepSeek asks only to leave its sandbox.
+ */
+export const SANDBOXED: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: true }
 
 /**
  * Agents that stop one subagent while it works (Claude Code: its task, by the call that started it). Copilot only
@@ -63,11 +69,6 @@ export const TOLD_NO_BROWSER: Record<ProviderId, boolean> = { claude: true, code
  * launch patch (`customSkillDirs`).
  */
 export const SKILLS_IN_BRIEFING: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
-
-/** The permission mode an agent runs with: Auto becomes Auto-accept edits for an agent without it. */
-export function agentPermission(provider: ProviderId, mode: PermissionMode): PermissionMode {
-  return mode === 'auto' && !AUTO_MODE[provider] ? 'acceptEdits' : mode
-}
 
 /** What goes before a command's name in a message: Claude's, Copilot's and DeepSeek's "/", Codex's "$" (a mention). */
 export const COMMAND_PREFIX: Record<ProviderId, '/' | '$'> = { claude: '/', codex: '$', copilot: '/', deepseek: '/' }

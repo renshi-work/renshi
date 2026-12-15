@@ -6,6 +6,7 @@ import { NoteEditor, editorFindTarget } from '@/editor'
 import { useFind } from '../../find/renderer'
 import { notesClient } from './client'
 import { report } from '@/lib/report'
+import { useOpenInBrowser } from '@/workspace/open-in-browser'
 
 const SAVE_DELAY = 500
 
@@ -16,6 +17,7 @@ const SAVE_DELAY = 500
  */
 export function NotesPanel({ sessionId }: { sessionId: string }) {
   const [content, setContent] = useState<{ doc: JSONContent | undefined } | null>(null)
+  const openInBrowser = useOpenInBrowser()
   const pending = useRef<JSONContent | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -65,7 +67,7 @@ export function NotesPanel({ sessionId }: { sessionId: string }) {
       {find.bar}
       <ScrollArea className="min-h-0 flex-1" ref={scrollArea}>
         <div className="mx-auto w-full max-w-3xl px-16 pt-12" onBlur={flush}>
-          <NoteEditor content={content.doc} onChange={onChange} onReady={setEditor} />
+          <NoteEditor content={content.doc} onChange={onChange} onReady={setEditor} linkAuthor="user" onOpenInApp={openInBrowser} />
         </div>
       </ScrollArea>
       {find.marks}

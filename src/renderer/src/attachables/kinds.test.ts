@@ -1,5 +1,5 @@
 import '../test-window-api'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, VideoIcon } from 'lucide-react'
 import {
   attachableKindIcon,
@@ -18,6 +18,7 @@ import {
   wholeRefs,
   withholds
 } from '.'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { FIXTURE_KINDS, FIXTURES } from '../../../shared/attachables/test-fixtures'
 import { SHARED_KINDS, type Attachable, type AttachableKind } from '../../../shared/attachables'
 
@@ -60,9 +61,12 @@ const ALL: Attachable[] = [
   // A sent folder upload whose copy is there: its pill opens the Uploads tab.
   { ...(FIXTURES.find((a) => a.id === 'up-big') as Attachable), id: 'up-dir', sent: true, file: 'logs', problem: undefined } as Attachable
 ]
+const mocked = vi.hoisted(() => ({ openAppPages: vi.fn(), readSettings: vi.fn() }))
+vi.mock('@/hooks/use-settings', async (original) => ({ ...(await original<object>()), readSettings: mocked.readSettings }))
+vi.mock('../../../features/apps/renderer/pages/app-pages', async (original) => ({ ...(await original<object>()), openAppPages: mocked.openAppPages }))
 const eachAll = <T>(f: (a: Attachable) => T) => Object.fromEntries(ALL.map((a) => [a.id, f(a)]))
 const opened = (a: Attachable, sent: boolean) => {
-  const action = openAction(a, { sent, openExternal: () => {} })
+  const action = openAction(a, { sent, sessionId: 's1', openExternal: () => {} })
   return typeof action === 'function' ? 'thunk' : action
 }
 
@@ -73,10 +77,26 @@ describe('renderer kind questions (K1)', () => {
     expect({ Uploads: groups.Uploads.map((a) => a.id), Captures: groups.Captures.map((a) => a.id) }).toMatchSnapshot()
   })
   it('open', () => expect(eachAll((a) => ({ unsent: opened(a, false), sent: opened(a, true) }))).toMatchSnapshot())
+  it('open: an app item opens in its app, a tab of the session its chip is in', () => {
+    const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>
+    const installation = { id: 'linear', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
+    mocked.readSettings.mockReturnValue({ ...DEFAULT_SETTINGS, apps: [installation] })
+    const urls: string[] = []
+    const ctx = { sent: true, sessionId: 'chips', openExternal: (url: string) => urls.push(url) }
+    const item = { ...issue.item, path: '/issues/ACM-142' }
+    const click = (a: Attachable) => (openAction(a, ctx) as () => void)()
+    click({ ...issue, installation: { id: 'linear', name: 'Linear' }, item })
+    expect(mocked.openAppPages).toHaveBeenCalledWith('chips', [{ installationId: 'linear', path: '/issues/ACM-142', url: item.url, name: `${item.key} ${item.title}` }], 'user')
+    expect(urls).toEqual([])
+    // Uninstalled since: its page on the web.
+    click({ ...issue, installation: { id: 'gone', name: 'Linear' }, item })
+    expect(urls).toEqual([item.url])
+    expect(mocked.openAppPages).toHaveBeenCalledTimes(1)
+  })
   it('open: an app item without an installation opens its page on the web', () => {
     const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>
     const urls: string[] = []
-    const action = openAction({ ...issue, installation: undefined }, { sent: false, openExternal: (url) => urls.push(url) })
+    const action = openAction({ ...issue, installation: undefined }, { sent: false, sessionId: 's1', openExternal: (url) => urls.push(url) })
     if (typeof action === 'function') action()
     expect(urls).toEqual(['https://linear.app/acme/issue/ACM-142'])
   })
