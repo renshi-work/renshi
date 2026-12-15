@@ -1,10 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } from '../shared'
 
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
-vi.mock('@/hooks/use-settings', () => ({ useSettings: () => DEFAULT_SETTINGS }))
+vi.mock('@/hooks/use-settings', () => ({ useSettings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS, loadout: [] }) }))
 
 const { ModelPicker } = await import('./ModelPicker')
 
