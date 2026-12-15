@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRightIcon, BookOpenIcon, DownloadIcon, FolderOpenIcon, PlusIcon, RefreshCwIcon, SquareTerminalIcon } from 'lucide-react'
+import { BookOpenIcon, DownloadIcon, FolderOpenIcon, PlusIcon, RefreshCwIcon, SquareTerminalIcon } from 'lucide-react'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ProviderStatus } from '../shared'
 import { Button } from '@renshi/design/components/button'
@@ -10,12 +10,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/compone
 import { AddAgentMenu } from './AddAgentMenu'
 import { AgentAuthentication } from './AgentAuthentication'
 import { AgentBetaBadge } from './AgentBetaBadge'
+import { OutdatedDetail, UpdateAgentButton, useOutdatedAgent } from './OutdatedAgent'
+import { useCheckAgain } from './use-providers'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingRows, SettingsPage } from '@/settings/SettingsPage'
-import { StatusDot } from '@/components/StatusDot'
+import { StatusDot, type DotStatus } from '@/components/StatusDot'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
-import { agentList, agentSetUp, agentTabOrder, INSTALL_DOCS, NODE_DOWNLOAD, providerName, providerUsable } from '../shared'
+import { agentList, agentSetUp, agentTabOrder, INSTALL_DOCS, outdatedTitle, providerName, providerUsable } from '../shared'
 import { settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -123,7 +125,7 @@ export function AgentsSettings({
             <TabsList variant="line">
               {shown.map((a) => (
                 <TabsTrigger key={a.id} value={a.id}>
-                  <StatusDot status={!providerUsable(providers, a.id) ? 'off' : providers.find((p) => p.id === a.id)?.attention ? 'warning' : 'ok'} />
+                  <StatusDot status={tabDot(providers, a.id)} />
                   {providerName(a.id)}
                   <AgentBetaBadge provider={a.id} />
                 </TabsTrigger>
@@ -171,6 +173,13 @@ export function AgentsSettings({
   )
 }
 
+/** A tab's dot: amber for an agent to see to (too old for Renshi, or signed in otherwise than set up here). */
+function tabDot(providers: ProviderStatus[], id: ProviderId): DotStatus {
+  const status = providers.find((p) => p.id === id)
+  if (status?.outdated || (status?.attention && providerUsable(providers, id))) return 'warning'
+  return providerUsable(providers, id) ? 'ok' : 'off'
+}
+
 function AgentPanel({
   agent,
   status,
@@ -208,7 +217,10 @@ function AgentPanel({
       .then(() => refresh())
       .catch((err) => setPathError(errorMessage(err)))
   }
-  const oldNode = status?.installed && status.outdated === 'node'
+  const outdated = useOutdatedAgent(agent.id)
+  // Back from the terminal that updated it.
+  const { checking } = useCheckAgain(!!outdated)
+  const busy = refreshing || checking
   const run = (fn: () => Promise<void>) => () => {
     setError('')
     fn().catch((err) => setError(errorMessage(err)))
@@ -223,24 +235,21 @@ function AgentPanel({
               <SquareTerminalIcon />
             </EmptyMedia>
             <EmptyTitle>
-              {providerName(agent.id)} {!status.installed ? 'is not installed' : oldNode ? 'needs a newer Node.js' : 'needs an update'}
+              {outdated ? outdatedTitle(agent.id, outdated.outdated) : `${providerName(agent.id)} is not installed`}
             </EmptyTitle>
-            <EmptyDescription>{status.detail}</EmptyDescription>
+            <EmptyDescription>{outdated ? <OutdatedDetail status={outdated} /> : status.detail}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row justify-center">
-            {oldNode ? (
-              <Button size="sm" onClick={() => report(systemClient.openExternal(NODE_DOWNLOAD), 'Could not open the link')}>
-                Get Node.js
-                <ArrowUpRightIcon data-icon="inline-end" />
-              </Button>
+            {outdated ? (
+              <UpdateAgentButton status={outdated} onError={setError} />
             ) : (
               <Button size="sm" onClick={run(() => settingsClient.installAgent(agent.id))}>
                 <DownloadIcon data-icon="inline-start" />
-                {status.installed ? 'Update' : 'Install'} {providerName(agent.id)}
+                Install {providerName(agent.id)}
               </Button>
             )}
-            <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void refresh()}>
-              {refreshing ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}>
+              {busy ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
               Check again
             </Button>
             <Button variant="ghost" size="sm" onClick={() => report(systemClient.openExternal(INSTALL_DOCS[agent.id]), 'Could not open the link')}>

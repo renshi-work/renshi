@@ -39,7 +39,7 @@ import { MessageEditor, type FieldState, type PillChange } from '@/chat/composer
 import { ArtifactPicker } from '@/chat/composer/ArtifactPicker'
 import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
-import { AgentPicker, ModelPicker, PermissionsMenu } from '../../../features/agents/renderer'
+import { AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -656,7 +656,9 @@ function ChatView({
   const hasContent = hasWords || pillOrder.length > 0
   // While a blank session's environment or branch changes, the session may be made again elsewhere: a message sent
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
-  const canSend = !placePending && hasContent
+  // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
+  const outdated = useOutdatedAgent(chat.provider)
+  const canSend = !placePending && !outdated && hasContent
   const buttons = composerButtons({ running, hasContent })
   const send = async () => {
     const editor = editorRef.current
@@ -822,6 +824,7 @@ function ChatView({
             onLeave={() => editorRef.current?.commands.focus()}
             focusKey={askFocusKey}
           />
+          {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
             {mentions.open && (mentions.items.length > 0 || mentions.loading) && (

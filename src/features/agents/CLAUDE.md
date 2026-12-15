@@ -13,9 +13,12 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
   all of them in one phrase `agentList()` (UI text never lists them by hand, never says ACP or dsh). Anything
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
-  preview, formerly `@github/copilot-sdk`; v2 renamed most options: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
+  preview: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
 - Per-agent abilities are sets in `shared/agents.ts` (`FAST_MODE`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
   `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
+- Too old = `ProviderStatus.outdated`: Claude Code below its SDK's `claudeCodeVersion` (`main/tested-versions.ts`,
+  read at build), Copilot by protocol (`copilotMismatch`), DeepSeek by its descriptor; `runnablePath` refuses it.
+  Newer is not blocked: a failed turn gets a line (`newerThanTestedNote`). `agentVersion`: no process.
 
 ## Connections
 
@@ -57,12 +60,11 @@ posts a notice once.
 
 ## DeepSeek over ACP
 
-- The user's `dsh` (npm `@deepseek-ai/dsh`, `minVersion` 0.2.2-rc.5, on Node 24.9+; too old is
-  `ProviderStatus.outdated`: "Update" or "Get Node.js") driven by the generic `AcpRunner` (`main/acp.ts`). An ACP agent
+- The user's `dsh` (npm `@deepseek-ai/dsh`, `minVersion` 0.2.2-rc.5, on its own `engines` or
+  `nodeRange`) driven by the generic `AcpRunner` (`main/acp.ts`). An ACP agent
   is an `AcpAgent` descriptor (`main/acp-agents.ts`; DeepSeek's is `main/deepseek.ts`), started by `acpLaunch`; what it
   can do is read from `initialize` and what it sends, never assumed. A new ACP agent = a `ProviderId`, its entries and
-  a descriptor. Pure parts (`toolRow`, `decide`, `matchModel`, `matchEffort`) in `main/acp-tools.ts`, tested against
-  `main/testing/fake-acp-agent.mjs`.
+  a descriptor. Pure parts in `main/acp-tools.ts`, tested against `main/testing/fake-acp-agent.mjs`.
 - Connections: the sign-in runs on what the CLI holds (`readDeepseekCredential` reads only names in
   `$DSH_HOME/.credentials.yaml`); "Sign in" opens `dsh web`. The API key connection replaces `DEEPSEEK_API_KEY` /
   `DEEPSEEK_BASE_URL` (`deepseekConnectionEnv`). A key saved in DeepSeek wins over ours: the status says so
@@ -90,8 +92,6 @@ posts a notice once.
   (`main/title.ts`) asks the sending agent's quick model (`TITLE_MODELS`), else another usable one's
   (`titleProviders`), for 3–4 words (one turn, no tools, 45 s), kept if the name is unchanged. `TITLE_ASKERS`, none
   for DeepSeek; a failure or a long answer (`cleanTitle`) keeps the words. Never in telemetry.
-- Tests are Node only (no SDK process or network): `shared/` covers switches, connection models, choices, defaults
-  and the loadout, `startingModel`, `agentPermission`, tool kinds.
 
 ## Still outside this folder
 

@@ -89,6 +89,8 @@ export type AgentItem =
       level: 'info' | 'error'
       text: string
       ts: number
+      /** A quiet line under an error's text (the agent is newer than the version Renshi was tested with). */
+      note?: string
       /** "Set: NAME, …": the user entered variables the agent asked for and it carries on, without a message. Opens a turn. */
       resumed?: true
     }

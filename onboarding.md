@@ -46,8 +46,8 @@ Users who already have a project never see it. Full window, no sidebar.
      with an API-key connection: not Copilot or DeepSeek); Connected → account shown. Codex, Copilot and DeepSeek: when
      Node/npm is missing the row says so and links to the Node installer. DeepSeek: its Sign in opens DeepSeek's own
      interface in the browser (`dsh web`; the account under Settings → Account, or a key under Settings → Models), and
-     a CLI older than 0.2.2 or a Node.js older than 24.9 reads "Needs an update" / "Needs Node.js 24.9 or newer" with
-     Update / Get Node.js.
+     a Node.js it does not run on reads "Needs Node.js 24.22.3 or a later 24, or 26.13.1 or newer" with Get Node.js.
+     Any agent too old for Renshi reads "Version 2.1.311 is installed. Renshi needs 2.1.326 or newer." with Update.
    - **GitHub CLI** (optional, labelled so): for cloning your repositories and pull requests.
      Install / Sign in (`gh auth login` in a terminal). No Skip: Continue never waits for it.
    - Once one agent is connected, the other agent's Install / Sign in become quiet links, so it

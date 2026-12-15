@@ -13,7 +13,7 @@ import { codexContextUsage } from './codex-usage'
 import { CODEX_KEY_VAR, codexConnection } from './connections'
 import { agentsHost } from './host'
 import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
-import { providerPath } from './status'
+import { runnablePath } from './status'
 import { mcpRowName } from './tool-rows'
 import { briefedMessage } from './briefing'
 
@@ -227,7 +227,7 @@ export class CodexRunner implements Runner {
   private async ensureThread(): Promise<Thread> {
     if (this.thread) return this.thread
     const { session, chat } = this.host
-    const installed = await providerPath('codex')
+    const installed = await runnablePath('codex')
     if (!installed) throw new Error('The Codex CLI is not installed on this machine.')
     const { executable, pathDirs } = codexExecutable(installed)
     // Its skills are listed in the instructions (chatBriefing), pointing into the `renshi` plugin's `skills/`.

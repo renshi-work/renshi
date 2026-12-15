@@ -13,7 +13,7 @@ import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
+import { ASK_TOOLS, causeFromWords, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { ChatApps } from '../../features/apps/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -563,7 +563,8 @@ export class Chat implements RunnerHost {
   }
 
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
-  private trackTurn(outcome: 'done' | 'error' | 'interrupted') {
+  /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
+  private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
     const turn = this.turn
     this.turn = undefined
     if (!turn) return
@@ -572,6 +573,7 @@ export class Chat implements RunnerHost {
     const usage = turn.usage
     track('agent_turn_ended', {
       agent: meta.provider,
+      agent_version: this.host.agent.version(meta.provider),
       model: meta.model,
       effort: meta.effort,
       permissions: meta.permissionMode,
@@ -579,6 +581,7 @@ export class Chat implements RunnerHost {
       connection: def.id,
       connection_kind: def.kind,
       outcome,
+      error_cause: cause,
       duration_s: Math.round((Date.now() - turn.start) / 1000),
       tool_calls: this.items.slice(turn.from).filter((i) => i.kind === 'tool').length,
       input_tokens: usage?.inputTokens,
@@ -637,13 +640,19 @@ export class Chat implements RunnerHost {
     return listCommands(meta.provider, session.cwd, session.project, env, live, !isNoProfile(this.profile))
   }
 
-  turnEnded(runnerError?: string) {
+  /** A failed turn's error, with what its agent's version may have to do with it (`ChatAgentHost.errorNote`). */
+  private turnError(error: string, cause?: TurnErrorCause) {
+    const note = this.host.agent.errorNote(this.meta.provider, error, cause)
+    this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
+  }
+
+  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
         appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
-        this.notice('error', runnerError)
+        this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
       }
@@ -663,10 +672,10 @@ export class Chat implements RunnerHost {
     this.stopRequested = false
     if (error) {
       appLog.error('agent', `${this.meta.provider}: ${error}`)
-      this.notice('error', error)
+      this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
-    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
+    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done', error ? (cause ?? causeFromWords(error) ?? 'unknown') : undefined)
     const sendNow = this.sendNowPending
     this.sendNowPending = false
     // Stop or an error pauses the queue: nothing goes out by itself after "stop" (Send now carries on).
@@ -811,6 +820,7 @@ export class Chat implements RunnerHost {
     const statusBefore = this.meta.status
     /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
     let opened = false
+    let reachedAgent = false
     this.turn = { start: Date.now(), from: this.items.length }
     this.setStatus('running')
     try {
@@ -855,6 +865,7 @@ export class Chat implements RunnerHost {
       // The Catch-up notes, in this order (each one updates what the next message compares against).
       const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
+      reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {
       const message = errorMessage(err)
@@ -870,7 +881,7 @@ export class Chat implements RunnerHost {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message)
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
     }
   }
 

@@ -9,6 +9,7 @@ import {
   type Options,
   type PermissionMode as ClaudePermissionMode,
   type Query,
+  type SDKAssistantMessageError,
   type SDKMessage,
   type SDKUserMessage,
   type SlashCommand
@@ -24,7 +25,8 @@ import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
 import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
-import { providerPath } from './status'
+import { runnablePath, startFailure } from './status'
+import type { TurnErrorCause } from './tested-versions'
 import { appToolRowName } from './tool-rows'
 import { turnShare } from './usage'
 
@@ -92,6 +94,24 @@ export async function claudeEnv(env: Record<string, string>): Promise<Record<str
   if (!isWindows || env.CLAUDE_CODE_GIT_BASH_PATH) return env
   const bash = await gitBashPath()
   return bash ? { ...env, CLAUDE_CODE_GIT_BASH_PATH: bash } : env
+}
+
+/** What Claude Code says a failed reply is about; undefined: it may be its version. */
+const ERROR_CAUSE: Record<SDKAssistantMessageError, TurnErrorCause | undefined> = {
+  authentication_failed: 'account',
+  oauth_org_not_allowed: 'account',
+  account_on_hold: 'account',
+  verification_required: 'account',
+  billing_error: 'account',
+  cloud_credential_error: 'account',
+  // The account or connection does not have it.
+  model_not_found: 'account',
+  rate_limit: 'limit',
+  max_output_tokens: 'limit',
+  overloaded: 'service',
+  server_error: 'service',
+  invalid_request: undefined,
+  unknown: undefined
 }
 
 /** Claude Code's task types, as the background strip groups them. */
@@ -234,6 +254,8 @@ export class ClaudeRunner implements Runner {
   private streamingText = ''
   private disposed = false
   private stderrTail = ''
+  /** What the turn's last reported error is about (`ERROR_CAUSE`), until its result. */
+  private errorCause: TurnErrorCause | undefined
   /** The commands were asked for in this agent process. */
   private listedCommands = false
   /** Commands bound to Claude Code's terminal UI (exit, statusline…), hidden from the composer. */
@@ -265,7 +287,7 @@ export class ClaudeRunner implements Runner {
 
   private async start() {
     const { session, chat } = this.host
-    const executable = await providerPath('claude')
+    const executable = await runnablePath('claude')
     if (!executable) throw new Error('Claude Code is not installed on this machine.')
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository.
     const appRepo = this.host.appRepository()
@@ -364,7 +386,7 @@ export class ClaudeRunner implements Runner {
       // Only Stop's fallback and dispose abort the process: neither is an error to show.
       if (!this.disposed && !this.abort.signal.aborted) {
         const tail = this.stderrTail.trim()
-        error = `${err?.message ?? String(err)}${tail ? `\n${tail}` : ''}`
+        error = await startFailure('claude', `${err?.message ?? String(err)}${tail ? `\n${tail}` : ''}`)
       }
     } finally {
       this.q = null
@@ -374,7 +396,8 @@ export class ClaudeRunner implements Runner {
       if (!this.disposed) {
         this.finishStreaming()
         // The CLI process ended: the next message starts a new one and resumes.
-        this.host.turnEnded(error ?? undefined)
+        this.host.turnEnded(error ?? undefined, this.errorCause)
+        this.errorCause = undefined
       }
     }
   }
@@ -495,7 +518,10 @@ export class ClaudeRunner implements Runner {
         }
         this.agentActive()
         this.host.conversationAt(message.uuid)
-        if (message.error) this.host.notice('error', `Claude reported an error: ${message.error}`)
+        if (message.error) {
+          this.errorCause = ERROR_CAUSE[message.error]
+          this.host.notice('error', `Claude reported an error: ${message.error}`)
+        }
         this.trackUsage(message.message)
         for (const block of message.message.content) {
           if (block.type === 'text') {
@@ -535,15 +561,19 @@ export class ClaudeRunner implements Runner {
         this.finishStreaming()
         this.readContextWindow(message.modelUsage)
         this.reportUsage(message.modelUsage, message.total_cost_usd)
+        const cause = this.errorCause
+        this.errorCause = undefined
         if (message.subtype === 'success') {
-          this.host.turnEnded(message.is_error ? message.result || 'The turn ended with an error.' : undefined)
+          this.host.turnEnded(message.is_error ? message.result || 'The turn ended with an error.' : undefined, cause)
         } else {
-          this.host.turnEnded(`The turn stopped early (${message.subtype.replace(/_/g, ' ')}).`)
+          // A limit on turns or cost is the user's own.
+          this.host.turnEnded(`The turn stopped early (${message.subtype.replace(/_/g, ' ')}).`, message.subtype === 'error_during_execution' ? cause : 'limit')
         }
         break
       }
       case 'rate_limit_event': {
         if (message.rate_limit_info.status === 'rejected') {
+          this.errorCause = 'limit'
           const resets = message.rate_limit_info.resetsAt
           this.host.notice(
             'error',

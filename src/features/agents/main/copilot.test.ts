@@ -25,7 +25,7 @@ vi.mock('@microsoft/copilot-sdk', () => ({
   },
   RuntimeConnection: { forSpawnedStdio: () => ({}) }
 }))
-vi.mock('./status', () => ({ providerPath: async () => '/usr/local/bin/copilot' }))
+vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/copilot', startFailure: async (_: string, message: string) => message }))
 
 const { copilotExecutable } = await import('./copilot-cli')
 const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotTurnFailure, writtenPaths } = await import('./copilot')
