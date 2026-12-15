@@ -730,14 +730,12 @@ describe('startFromApp (an app\'s startSession)', () => {
 })
 
 describe('buildApp ("Create app")', () => {
-  const NEW_APP = { ...blankRequest(NO_PROJECT), title: 'New app' }
-
-  it('No project\'s new session page, "New app", on the default profile, its message calling build-app; nothing created', async () => {
+  it('No project\'s new session page on the default profile, its message calling build-app; nothing created', async () => {
     const { starter, drafts, calls } = setup({ sessions: [{ ...meta('old', NO_PROJECT), chats: [{ id: 'old-c1', createdAt: 5, profile: 'builtin:general' }] } as unknown as SessionMeta] })
     starter.buildApp()
     await settle()
     expect(calls).toEqual([
-      ['sessions.draft', NEW_APP],
+      ['sessions.draft', blankRequest(NO_PROJECT)],
       ['open', 'draft1']
     ])
     expect(drafts.get('draft1-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
@@ -747,7 +745,7 @@ describe('buildApp ("Create app")', () => {
     const { starter, calls } = setup({ projects: [] })
     starter.buildApp()
     await settle()
-    expect(calls[0]).toEqual(['sessions.draft', NEW_APP])
+    expect(calls[0]).toEqual(['sessions.draft', blankRequest(NO_PROJECT)])
   })
 
   it('opens the one already started again, as it is', async () => {
@@ -764,7 +762,7 @@ describe('buildApp ("Create app")', () => {
     reachable.unsent('other', NO_PROJECT, 'Something else')
     reachable.starter.buildApp()
     await settle()
-    expect(reachable.calls).toEqual([['sessions.draft', NEW_APP], ['open', 'draft1']])
+    expect(reachable.calls).toEqual([['sessions.draft', blankRequest(NO_PROJECT)], ['open', 'draft1']])
     expect(reachable.drafts.get('other-c1' as ChatId)).toEqual({ text: 'Something else' })
     const only = setup()
     only.unsent('other', NO_PROJECT, 'Something else')
@@ -794,7 +792,7 @@ describe('buildApp ("Create app")', () => {
     expect(error.project).toBeUndefined()
     const retried = setup()
     await retried.starter.retry(error.project, error.retry)
-    expect(retried.calls[0]).toEqual(['sessions.draft', NEW_APP])
+    expect(retried.calls[0]).toEqual(['sessions.draft', blankRequest(NO_PROJECT)])
   })
 
   it('no agent ready: Settings → Agents', () => {

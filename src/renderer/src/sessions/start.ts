@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { activeChat, NEW_APP_TITLE } from '../../../shared/chats'
+import { activeChat } from '../../../shared/chats'
 import { lastProjectProfile, resolveProfile } from '../../../shared/profiles'
 import { appItemTitle } from '../../../shared/core/messages'
 import type { ChatId } from '../../../shared/core/ids'
@@ -215,11 +215,11 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     const token = Date.now()
     starting = token
     try {
-      let meta = here && !message?.title && !ports.unsent.written(here.id) ? here : undefined
+      let meta = here && !ports.unsent.written(here.id) ? here : undefined
       if (!meta) {
         const request = startingRequest(place)
         if (agentNotReady(request)) throw new Error(AGENT_NOT_READY)
-        meta = await ports.clients.sessions.draft(message?.title ? { ...request, title: message.title } : request)
+        meta = await ports.clients.sessions.draft(request)
         ports.unsent.add(meta)
       }
       if (message) await writeMessage(meta, place, message)
@@ -416,7 +416,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       const kept = ports.unsent.of(NO_PROJECT)
       const started = !!kept && JSON.stringify(ports.drafts.get(kept.chatId)).includes(BUILD_APP_SKILL)
       if (kept && (started || !ports.sessions().some((s) => isNoProject(s.project)))) return void ports.open(kept.id)
-      void openDraft(NO_PROJECT, { prompt: ports.buildAppPrompt(provider), title: NEW_APP_TITLE })
+      void openDraft(NO_PROJECT, { prompt: ports.buildAppPrompt(provider) })
     },
 
     /**

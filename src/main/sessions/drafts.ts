@@ -157,7 +157,7 @@ export class SessionDrafts {
 
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
     const place = await resolvePlace(opts)
-    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
+    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
     this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
     this.prepare(place)
     return meta

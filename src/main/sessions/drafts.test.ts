@@ -472,7 +472,7 @@ describe("a draft's first message", () => {
 
 describe('a draft in No project', () => {
   async function written(manager = launch()) {
-    const meta = await manager.drafts.create({ project: NO_PROJECT, provider: 'claude', title: 'New app' })
+    const meta = await manager.drafts.create({ project: NO_PROJECT, provider: 'claude' })
     const chatId = meta.activeChat
     const session = manager.chatSession(chatId)
     const [upload] = await session.uploads.add(chatId, [{ text: 'A long paste' }])
@@ -481,7 +481,7 @@ describe('a draft in No project', () => {
 
   it('makes no folder before its first message, which makes it, with the attachments in', async () => {
     const d = await written()
-    expect(d.meta).toMatchObject({ project: NO_PROJECT, cwd: join(noProject, d.id), title: 'New app', draft: { separate: false, git: false } })
+    expect(d.meta).toMatchObject({ project: NO_PROJECT, cwd: join(noProject, d.id), title: 'New session', draft: { separate: false, git: false } })
     expect(d.meta.environment).toBeUndefined()
     expect(await d.session.projectFiles.search('login')).toEqual([])
     await expect(d.manager.reconfigure(d.id, { worktree: true })).rejects.toThrow('No project')

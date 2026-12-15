@@ -184,7 +184,7 @@ export function folderPeers(meta: SessionMeta, sessions: SessionMeta[]): Session
 /** The title of a session nobody named yet: the first message's words replace it. */
 export const NEW_SESSION_TITLE = 'New session'
 
-/** The title of a blank No-project session started by Create app: a placeholder too, replaced the same way. */
+/** What Create app titled its session while it made one before any message: such sessions are still untitled. */
 export const NEW_APP_TITLE = 'New app'
 
 /** A title nobody chose: "New session" or "New app". */

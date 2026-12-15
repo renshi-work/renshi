@@ -28,7 +28,7 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `startFromApp(objects, { project, prompt, send })`: an app's `startSession`. The project the app named, else the only
   one, else asked (`askProject`: "Start session in", `likelyFirst`; the pick is remembered), then `openDraft`;
   dismissed = nothing.
-- `buildApp()`: "Create app": No project's new session page (default profile, no environment), titled "New app", its
+- `buildApp()`: "Create app": No project's new session page (default profile, no environment), its
   message calling `build-app`; one already started there opens instead. Works before any project; a chip on a project
   goes back to All projects (`showAllProjects`), so the card shows.
 - `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest

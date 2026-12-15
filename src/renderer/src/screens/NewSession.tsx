@@ -24,9 +24,9 @@ export type NewSessionRetry = { kind: 'draft'; message?: QuickStartMessage } | {
 
 /**
  * What a blank session starts with: a first message written in the composer, with the apps' items it starts on as
- * pills before the words (`send`: the message goes at once). `title`: what its new session page is called meanwhile.
+ * pills before the words (`send`: the message goes at once).
  */
-export type QuickStartMessage = { appItems?: AppObject[]; prompt: string; send?: boolean; title?: string }
+export type QuickStartMessage = { appItems?: AppObject[]; prompt: string; send?: boolean }
 
 /** The screen between sessions, and while one is being created. */
 export function NewSession({
