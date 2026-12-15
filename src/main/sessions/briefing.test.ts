@@ -3,6 +3,7 @@ import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } 
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
+import type { EnvVar } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 
 /**
@@ -122,5 +123,43 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     )
     const moved = { ...meta, worktree: { ...meta.worktree!, checkedOut: 'fix-login' } }
     expect(chatBriefing(moved, first, { peers: [] }, connectors)).toBe(chatBriefing(meta, first, { peers: [] }, connectors))
+  })
+
+  describe('variables without a value', () => {
+    const variables = (profile: string, env: EnvVar[]) => {
+      const project = settings.projects[PROJECT]
+      const before = { env: settings.env, project: structuredClone(project) }
+      settings.env = []
+      project.env = []
+      project.environments![0] = { ...project.environments![0], env, httpSignIns: [] }
+      const first = chat(1, profile)
+      const text = chatBriefing(session(first), first, { peers: [] }, connectors).split('# Variables\n')[1].split('\n# ')[0]
+      settings.env = before.env
+      settings.projects[PROJECT] = before.project
+      return text
+    }
+    const empty: EnvVar = { key: 'TEST_PASSWORD', value: '', description: 'Password of the test account', secret: true }
+
+    it('are marked, secret or not, and never given as the example', () => {
+      const text = variables(QA_PROFILE_ID, [empty, { key: 'BASE_URL', value: '', description: '', secret: false }, { key: 'API_TOKEN', value: 'Fake-token-1', description: '' }])
+      expect(text).toContain('- `TEST_PASSWORD` (secret, no value yet): Password of the test account')
+      expect(text).toContain('- `BASE_URL` (no value yet)')
+      expect(text).toContain('the text "API_TOKEN"')
+      expect(text).toContain('never type its name into a page')
+      expect(text).toContain('get_project_settings')
+      expect(text).not.toContain('Fake-token-1')
+    })
+
+    it('leave no example when no secret has a value', () => {
+      const text = variables(QA_PROFILE_ID, [empty])
+      expect(text).not.toContain('for example the text')
+      expect(text).toContain('never type its name into a page')
+    })
+
+    it('point to Project settings in a chat without the settings tools', () => {
+      const text = variables(NO_PROFILE_ID, [empty])
+      expect(text).toContain('Project settings → Variables')
+      expect(text).not.toContain('get_project_settings')
+    })
   })
 })

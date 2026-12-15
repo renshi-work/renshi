@@ -7,9 +7,11 @@ import {
   deleteVariable,
   describeVariable,
   importVariables,
+  projectScopes,
   removeFromScope,
   renameVariable,
   scopeEnvironmentId,
+  scopeVars,
   setVariableValue,
   variableIdentity,
   type VariableScope
@@ -39,12 +41,27 @@ function checkNewName(settings: Vars, project: string, key: string) {
   if (!VARIABLE_NAME.test(key)) throw new Error(`"${key}" is not a valid variable name: letters, digits and _, not starting with a digit.`)
 }
 
+/**
+ * The agent may not make a saved secret visible: its value would be in the next briefing. Checked in the action, so it
+ * holds in every permission mode, and again once the user answered. A secret with no value anywhere may be corrected.
+ * A name kept at the global scope has its secrecy in every project, so every project's values count then.
+ */
+function checkNotSavedSecret(settings: Settings, project: string, key: string) {
+  const reached = scopeVars(settings, project, 'global').some((v) => v.key === key) ? [project, ...Object.keys(settings.projects)] : [project]
+  const saved = reached.some(
+    (path) =>
+      variableIdentity(settings, path, key).secret && projectScopes(settings.projects[path]).some((scope) => scopeVars(settings, path, scope).some((v) => v.key === key && v.value))
+  )
+  if (saved) throw new Error(`${key} is a saved secret: only the user can make it visible, in Project settings → Variables.`)
+}
+
 const patch = (next: Vars): Partial<Settings> => ({ env: next.env, projects: next.projects })
 
 export function declareProjectVariable(settings: Settings, action: Action<'variable.declare'>): Partial<Settings> {
   const { project, scope, variable, value } = action
   checkScope(settings, project, scope)
   checkNewName(settings, project, variable.key)
+  if (variable.declaredBy === 'agent' && variable.secret === false) checkNotSavedSecret(settings, project, variable.key)
   const declared = declareVariable(settings, project, scope, variable)
   return patch(value ? setVariableValue(declared, project, scope, variable.key, value) : declared)
 }
