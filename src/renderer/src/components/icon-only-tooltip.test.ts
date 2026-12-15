@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { opensIconOnlyTooltip } from './icon-only-tooltip'
 
-const state = { iconOnly: true, hovered: false, focusVisible: false, pointer: false }
+const state = { iconOnly: true, menuOpen: false, hovered: false, focusVisible: false, pointer: false }
 
 describe('opensIconOnlyTooltip', () => {
   it('opens on hover', () => {
@@ -17,7 +17,11 @@ describe('opensIconOnlyTooltip', () => {
     expect(opensIconOnlyTooltip(state)).toBe(false)
   })
 
+  it('stays closed while the menu is open', () => {
+    expect(opensIconOnlyTooltip({ ...state, menuOpen: true, hovered: true, pointer: true })).toBe(false)
+  })
+
   it('never opens on a button that shows its label', () => {
-    expect(opensIconOnlyTooltip({ iconOnly: false, hovered: true, focusVisible: true, pointer: false })).toBe(false)
+    expect(opensIconOnlyTooltip({ ...state, iconOnly: false, hovered: true, focusVisible: true })).toBe(false)
   })
 })

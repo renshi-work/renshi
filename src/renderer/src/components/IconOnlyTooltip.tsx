@@ -15,6 +15,7 @@ export function IconOnlyTooltip({ label, children }: { label: string; children: 
     if (!element) return false
     return opensIconOnlyTooltip({
       iconOnly: !element.querySelector('[data-icon="inline-end"]')?.checkVisibility(),
+      menuOpen: element.ariaExpanded === 'true',
       hovered: element.matches(':hover'),
       focusVisible: element.matches(':focus-visible'),
       pointer: document.documentElement.hasAttribute('data-pointer')
@@ -22,7 +23,8 @@ export function IconOnlyTooltip({ label, children }: { label: string; children: 
   }
   return (
     <Tooltip open={open} onOpenChange={(next) => setOpen(next && allowed())}>
-      <TooltipTrigger asChild ref={button}>
+      {/* Radix closes only a tooltip already drawn: a press right after the hover would leave it behind the menu. */}
+      <TooltipTrigger asChild ref={button} onPointerDown={() => setOpen(false)}>
         {children}
       </TooltipTrigger>
       <TooltipContent side="top">{label}</TooltipContent>
