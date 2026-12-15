@@ -1,5 +1,6 @@
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
 import { TextSelection, type Command, type EditorState, type Transaction } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { CellSelection, TableMap, addColumn, addRow, cellAround, removeColumn, removeRow, rowIsHeader, tableNodeTypes, type TableRect } from '@tiptap/pm/tables'
 import {
   ArrowDownIcon,
@@ -412,4 +413,13 @@ export function filterTableActions(actions: TableAction[], query: string): Table
   const byTitle = actions.filter((a) => a.title.toLowerCase().split(' ').some((w) => w.startsWith(q)) || a.title.toLowerCase().startsWith(q))
   const byKeyword = actions.filter((a) => !byTitle.includes(a) && a.keywords.some((k) => k.startsWith(q)))
   return [...byTitle, ...byKeyword]
+}
+
+/** Forgets the width of the column whose right border is the resize handle in `cellDom`. */
+export function resetColumnWidthAt(view: EditorView, cellDom: Element): boolean {
+  const $cell = cellAround(view.state.doc.resolve(view.posAtDOM(cellDom, 0)))
+  if (!$cell) return false
+  const start = $cell.start(-1)
+  const rect = TableMap.get($cell.node(-1)).findCell($cell.pos - start)
+  return tableCommand(resetColumnWidth(start - 1, rect.right - 1))(view.state, view.dispatch)
 }

@@ -182,6 +182,24 @@
   & .selectedCell {
     background: color-mix(in oklch, var(--primary) 14%, transparent);
   }
+  /* Column widths (Notes only, editor/note-table.ts): prosemirror-tables puts the handle inside the cell, on its right
+     border; a double-click on it forgets the width. */
+  & :is(th, td) {
+    position: relative;
+  }
+  & .column-resize-handle {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    right: -1.5px;
+    width: 2px;
+    z-index: 1;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  &.resize-cursor {
+    cursor: col-resize;
+  }
   & .is-empty::before {
     content: attr(data-placeholder);
     float: left;

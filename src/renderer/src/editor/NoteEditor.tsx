@@ -13,7 +13,8 @@ import { FindHighlights } from './find-editor'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteSlashMenu } from './NoteSlashMenu'
-import { SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { resetColumnWidthAt } from './note-table'
 import { cn } from '@/lib/utils'
 
 // Stable: the drag handle re-registers its plugin when this changes.
@@ -80,14 +81,16 @@ export function NoteEditor({
         MarkdownParagraph,
         TaskList,
         TaskItem.configure({ nested: true }),
-        Table,
+        // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column takes
+        // what is left, so a table never grows past the page.
+        Table.configure({ resizable: contentType === 'json', lastColumnResizable: false }),
         TableRow,
         TableHeader,
         TableCell,
         Placeholder.configure({ placeholder, includeChildren: true }),
-        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle }),
+        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
         FindHighlights,
-        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
+        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownTableKeys, MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
         ...(onComment
           ? [
               Extension.create({
@@ -112,6 +115,13 @@ export function NoteEditor({
       autofocus,
       editorProps: {
         attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
+        // A double-click on a column's border forgets its width.
+        handleDOMEvents: {
+          dblclick: (view, event) => {
+            const cell = (event.target as HTMLElement).closest('.column-resize-handle')?.closest('td, th')
+            return !!cell && resetColumnWidthAt(view, cell)
+          }
+        },
         // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
