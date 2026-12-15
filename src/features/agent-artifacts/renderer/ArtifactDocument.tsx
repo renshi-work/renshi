@@ -27,6 +27,7 @@ import {
 import { useFind } from '../../find/renderer'
 import { NoteEditor, REPLACE_META, docText, editorFindTarget } from '@/editor'
 import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 import { agentArtifactsClient as client } from './client'
 import { ignore } from '@/lib/report'
 
@@ -502,11 +503,12 @@ export function ArtifactDocument({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {bar}
-      {find.bar}
       {error && <p className="px-4 pt-2 text-xs text-destructive">{error}</p>}
       {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
       <div className="@container relative flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1">
+        {/* Never over the Comments panel: beside it while that one lies over the page, above it in a pane too narrow for both. */}
+        <div className={cn('pointer-events-none absolute inset-0 z-20', showComments && '@min-[36rem]:@max-2xl:right-80')}>{find.bar}</div>
         <div ref={setScroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-5 py-6 @lg:px-10 @lg:pt-8">
             <NoteEditor
@@ -526,7 +528,14 @@ export function ArtifactDocument({
         </div>
         {find.marks}
         </div>
-        {showComments && <ArtifactCommentsPanel comments={ordered} renderThread={thread} onPick={(c) => locate(c.id)} />}
+        {showComments && (
+          <ArtifactCommentsPanel
+            findBottom={find.bottom}
+            comments={ordered}
+            renderThread={thread}
+            onPick={(c) => locate(c.id)}
+          />
+        )}
       </div>
       {anchor && (
         <Popover open={!!open && (open === 'draft' ? !!draft : !!openComment)} onOpenChange={(o) => !o && close()}>
