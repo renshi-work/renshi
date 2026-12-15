@@ -158,13 +158,13 @@ export const IDENTITY_ACCESS = {
   timeZone: tools('set_browser_identity_pages'),
   colorScheme: tools('set_browser_identity_pages'),
   /** Field by field: BOOKMARK_ACCESS. */
-  bookmarks: tools('set_bookmark', 'remove_bookmark')
+  bookmarks: tools('set_bookmark', 'remove_bookmark'),
+  description: tools('set_browser_identity')
 } as const satisfies Record<keyof BrowserIdentity, AgentAccess>
 
+/** Giving an identity to a project is always asked (`set_browser_identity`): it lets the agent open it without asking. */
 export const PROJECT_IDENTITY_ACCESS = {
-  identity: tools('set_browser_identity'),
-  description: tools('set_browser_identity'),
-  agentAccess: { userOnly: 'Whether the agent may use a signed-in account without asking: an agent never widens its own access.' }
+  identity: tools('set_browser_identity')
 } as const satisfies Record<keyof ProjectBrowserIdentity, AgentAccess>
 
 export const ENVIRONMENT_ACCESS = {

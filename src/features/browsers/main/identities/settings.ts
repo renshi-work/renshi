@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { checkLanguage, checkTimeZone, type BrowserIdentity, type IdentityAccess, type IdentityPageSettings, type ProjectBrowserIdentity } from '../../shared'
+import { checkLanguage, checkTimeZone, type BrowserIdentity, type IdentityPageSettings, type ProjectBrowserIdentity } from '../../shared'
 import type { BrowserProjectSettings as ProjectSettings, BrowserSettings as Settings } from './types'
 
-/** Browser identities: app-wide names (`Settings.browserIdentities`), used per project with a description and the agent's access. */
+/** Browser identities: app-wide (`Settings.browserIdentities`), each with one description, given to projects or not. */
 
 const own = (settings: Settings, project: string): ProjectSettings => settings.projects[project] ?? {}
 
@@ -20,19 +20,24 @@ const cleanName = (name: string) => name.replace(/\s+/g, ' ').trim()
 
 const byName = (settings: Settings, name: string) => settings.browserIdentities.find((i) => i.name.toLowerCase() === name.toLowerCase())
 
-/** The project uses the identity (added last, agent access Ask) when it does not yet. */
-function use(settings: Settings, project: string, id: string, description?: string): Partial<Settings> {
+/** The identity is given to the project (last) when it is not yet. */
+function use(settings: Settings, project: string, id: string): Partial<Settings> {
   const list = own(settings, project).browserIdentities ?? []
-  const existing = list.find((p) => p.identity === id)
-  const text = description?.trim()
-  if (existing) {
-    if (!text) return {}
-    return withProjectIdentities(settings, project, list.map((p) => (p === existing ? { ...p, description: text } : p)))
-  }
-  return withProjectIdentities(settings, project, [...list, { identity: id, agentAccess: 'ask', ...(text && { description: text }) }])
+  if (list.some((p) => p.identity === id)) return {}
+  return withProjectIdentities(settings, project, [...list, { identity: id }])
 }
 
-/** A new identity, or the one already named so (an identity is never created twice); used by `project` when given. */
+/** Its description, trimmed; an empty text removes it. */
+const described = (identity: BrowserIdentity, description: string): BrowserIdentity => {
+  const { description: _old, ...rest } = identity
+  const text = description.trim()
+  return text ? { ...rest, description: text } : rest
+}
+
+/**
+ * A new identity, or the one already named so (an identity is never created twice); given to `project` when given,
+ * and `description` becomes its own when given.
+ */
 export function createIdentity(settings: Settings, name: string, project?: string, description?: string): Partial<Settings> {
   const clean = cleanName(name)
   if (!clean) throw new Error('Give the identity a name.')
@@ -43,8 +48,12 @@ export function createIdentity(settings: Settings, name: string, project?: strin
     identity = { id: randomUUID(), name: clean, createdAt: Date.now() }
     identities = [...identities, identity]
   }
+  if (description?.trim()) {
+    const id = identity.id
+    identities = identities.map((i) => (i.id === id ? described(i, description) : i))
+  }
   const next = { ...settings, browserIdentities: identities }
-  return { browserIdentities: identities, ...(project && use(next, project, identity.id, description)) }
+  return { browserIdentities: identities, ...(project && use(next, project, identity.id)) }
 }
 
 export function renameIdentity(settings: Settings, id: string, name: string): Partial<Settings> {
@@ -96,43 +105,33 @@ export function identityUsed(settings: Settings, id: string): Partial<Settings> 
   return { browserIdentities: settings.browserIdentities.map((i) => (i.id === id ? { ...i, lastUsedAt: Date.now() } : i)) }
 }
 
-export function useIdentity(settings: Settings, project: string, id: string, description?: string): Partial<Settings> {
+/** Gives the identity to the project. */
+export function useIdentity(settings: Settings, project: string, id: string): Partial<Settings> {
   identityOrThrow(settings, id)
-  return use(settings, project, id, description)
+  return use(settings, project, id)
 }
 
-/** The project stops using it; the identity and its sign-ins stay for the others. */
+/** The project no longer has it; the identity and its sign-ins stay for the others. */
 export function removeIdentity(settings: Settings, project: string, id: string): Partial<Settings> {
   const list = own(settings, project).browserIdentities ?? []
   return withProjectIdentities(settings, project, list.filter((p) => p.identity !== id))
 }
 
-function projectIdentityOrThrow(settings: Settings, project: string, id: string): ProjectBrowserIdentity[] {
-  const list = own(settings, project).browserIdentities ?? []
-  if (!list.some((p) => p.identity === id)) throw new Error('This project does not use that identity.')
-  return list
+/** What it is, read by the agent in every project that has it ('' removes it). */
+export function describeIdentity(settings: Settings, id: string, description: string): Partial<Settings> {
+  identityOrThrow(settings, id)
+  return { browserIdentities: settings.browserIdentities.map((i) => (i.id === id ? described(i, description) : i)) }
 }
 
-export function describeIdentity(settings: Settings, project: string, id: string, description: string): Partial<Settings> {
-  const list = projectIdentityOrThrow(settings, project, id)
-  const text = description.trim()
-  return withProjectIdentities(
-    settings,
-    project,
-    list.map((p) => (p.identity === id ? { identity: p.identity, agentAccess: p.agentAccess, ...(text && { description: text }) } : p))
-  )
-}
-
-export function identityAccess(settings: Settings, project: string, id: string, access: IdentityAccess): Partial<Settings> {
-  if (!['allow', 'ask', 'never'].includes(access)) throw new Error('Agent access is allow, ask or never.')
-  const list = projectIdentityOrThrow(settings, project, id)
-  return withProjectIdentities(settings, project, list.map((p) => (p.identity === id ? { ...p, agentAccess: access } : p)))
-}
-
-/** The identities a project uses, with their names (unknown ones, deleted since, left out). */
-export function projectIdentities(settings: Settings, project: string): (ProjectBrowserIdentity & { name: string })[] {
+/** The identities given to a project, with their names and descriptions (unknown ones, deleted since, left out). */
+export function projectIdentities(settings: Settings, project: string): (ProjectBrowserIdentity & { name: string; description?: string })[] {
   return (own(settings, project).browserIdentities ?? []).flatMap((p) => {
     const identity = settings.browserIdentities.find((i) => i.id === p.identity)
-    return identity ? [{ ...p, agentAccess: p.agentAccess ?? 'ask', name: identity.name }] : []
+    return identity ? [{ identity: p.identity, name: identity.name, ...(identity.description && { description: identity.description }) }] : []
   })
+}
+
+/** The identity is given to the project (an unknown id, or none, is not). */
+export function identityGiven(settings: Settings, project: string, id: string | undefined): boolean {
+  return !!id && projectIdentities(settings, project).some((i) => i.identity === id)
 }
