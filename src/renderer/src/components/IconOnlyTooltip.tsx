@@ -1,11 +1,11 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { opensIconOnlyTooltip } from './icon-only-tooltip'
+import { labelReadable, opensIconOnlyTooltip } from './icon-only-tooltip'
 
 /**
- * Names a button that a narrow `@container` reduces to its icon, and only then: whether its chevron
- * (`data-icon="inline-end"`) is displayed is read as the tooltip opens. `children` is the button, or the menu trigger
- * around it.
+ * Names a button that a narrow `@container` reduces to its icon, and only then. Read as the tooltip opens: its chevron
+ * (`data-icon="inline-end"`) is hidden, or its label (`data-label`, if it has one) is cut to nothing readable.
+ * `children` is the button, or the menu trigger around it.
  */
 export function IconOnlyTooltip({ label, children }: { label: string; children: ReactElement }) {
   const button = useRef<HTMLButtonElement>(null)
@@ -13,8 +13,10 @@ export function IconOnlyTooltip({ label, children }: { label: string; children: 
   const allowed = () => {
     const element = button.current
     if (!element) return false
+    const text = element.querySelector('[data-label]')
+    const unreadable = !!text && !labelReadable({ width: text.clientWidth, fullWidth: text.scrollWidth })
     return opensIconOnlyTooltip({
-      iconOnly: !element.querySelector('[data-icon="inline-end"]')?.checkVisibility(),
+      iconOnly: unreadable || !element.querySelector('[data-icon="inline-end"]')?.checkVisibility(),
       menuOpen: element.ariaExpanded === 'true',
       hovered: element.matches(':hover'),
       focusVisible: element.matches(':focus-visible'),

@@ -1,6 +1,6 @@
 /** What `IconOnlyTooltip` reads from its button when the tooltip is about to open. */
 export interface IconOnlyButtonState {
-  /** Its label and chevron are hidden, so nothing on screen names it. */
+  /** Nothing on screen names it: its label is hidden, or cut down to nothing readable (`labelReadable`). */
   iconOnly: boolean
   /** Its menu is open: a click sooner than the tooltip would otherwise leave it behind the menu. */
   menuOpen: boolean
@@ -8,6 +8,14 @@ export interface IconOnlyButtonState {
   focusVisible: boolean
   /** The last input came from a mouse or trackpad (`<html data-pointer>`, lib/input-modality.ts). */
   pointer: boolean
+}
+
+/** Under this many pixels a cut label is an ellipsis and a letter or two at most. */
+const READABLE_WIDTH = 24
+
+/** Whether a label drawn `width` pixels wide, whose whole text takes `fullWidth`, still says something. */
+export function labelReadable({ width, fullWidth }: { width: number; fullWidth: number }): boolean {
+  return width > 0 && (width >= fullWidth || width >= READABLE_WIDTH)
 }
 
 /**

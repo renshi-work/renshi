@@ -20,7 +20,8 @@ import { useSettings } from '@/hooks/use-settings'
  * Which profile (instructions and app tools) the chat's agent runs with, next to the model picker. "No profile"
  * (last) runs Claude Code, Codex, Copilot or DeepSeek with only what the user set up in Renshi (the project's settings, the
  * chat's tickets). A started chat keeps its profile (`freezeChatProfile`): a static label then, in the same place. In
- * a narrow composer (`@container`) the menu's button is its icon alone, named in a tooltip, and the static label hides.
+ * a narrow composer (`@container`) the menu's button is its icon alone, named in a tooltip, and the static label hides, as it does
+ * when a full row leaves no room for its name.
  */
 export function ProfilePicker({
   value,
@@ -41,13 +42,20 @@ export function ProfilePicker({
   const settings = useSettings()
   const profiles = allProfiles(settings)
   const current = fixed ?? resolveProfile(settings, value)
-  const name = <span className="hidden max-w-32 truncate @lg:block">{current.name}</span>
+  const name = <span data-label className="hidden max-w-32 truncate @lg:block">{current.name}</span>
   const label = `Profile: ${current.name}`
   if (fixed) {
     return (
-      <span role="img" aria-label={label} className="hidden h-6 min-w-0 items-center gap-1 pr-2 pl-1.5 text-xs text-muted-foreground @lg:flex">
-        <BotIcon className="size-3 shrink-0" />
-        {name}
+      // Never a bare icon: without room for a readable name (`basis-14`), icon and name wrap under the one line shown.
+      <span
+        role="img"
+        aria-label={label}
+        className="hidden h-6 min-w-0 flex-wrap overflow-hidden text-xs text-muted-foreground before:h-6 @lg:flex"
+      >
+        <span className="flex h-6 max-w-max min-w-0 grow basis-14 items-center gap-1 pr-2 pl-1.5">
+          <BotIcon className="size-3 shrink-0" />
+          {name}
+        </span>
       </span>
     )
   }
