@@ -3,8 +3,8 @@ import type { FindCommand } from '../shared'
 import { systemClient } from '@/lib/clients'
 
 /*
- * Find in documents (⌘F on an artifact's page or file, on Notes), VS Code's find widget docked as a row
- * at the top of the pane: the matching rules, what is remembered until quit (query, toggles, the replace
+ * Find in documents (⌘F on an artifact's page or file, on Notes), VS Code's find widget floating in
+ * the document's top right corner: the matching rules, what is remembered until quit (query, toggles, the replace
  * row, histories) and the registry of the view on screen that the menu's find commands go to.
  * The browser's find is its own (main's findInPage); WorkspacePanel registers it as a host like the others.
  */
@@ -36,6 +36,18 @@ export function findPattern(query: string, options: FindOptions): RegExp | 'inva
   } catch {
     return 'invalid'
   }
+}
+
+/** Why a regular expression does not compile, for the callout: the engine's message without the pattern it repeats. */
+export function regexError(query: string): string {
+  try {
+    new RegExp(query, 'u')
+  } catch (err) {
+    const { message } = err as Error
+    const reason = message.slice(message.lastIndexOf(': ') + 2)
+    if (message.includes(': ') && reason) return `Invalid regular expression: ${reason[0].toLowerCase()}${reason.slice(1)}`
+  }
+  return 'Invalid regular expression'
 }
 
 /** A match in one block of text: offsets, and the match with its groups (0 = the whole match). */
@@ -140,12 +152,19 @@ export interface FindTarget {
   redo?(): boolean
 }
 
-/** Puts a match in the middle of the scroller when it is not in view (24 px in from the edges); no animation. */
+/**
+ * The height at the top of a scroller that the find widget floats over (use-find-room.ts keeps it as the scroller's
+ * scroll padding): what is behind it counts as off screen.
+ */
+export const coveredTop = (scroller: HTMLElement): number => parseFloat(scroller.style.scrollPaddingTop) || 0
+
+/** Puts a match in the middle of the scroller's open part when it is not in view there (24 px in from the edges); no animation. */
 export function reveal(scroller: HTMLElement | null, top: number, bottom: number) {
   if (!scroller) return
   const box = scroller.getBoundingClientRect()
-  if (top >= box.top + 24 && bottom <= box.bottom - 24) return
-  scroller.scrollTop += (top + bottom) / 2 - (box.top + box.height / 2)
+  const open = box.top + coveredTop(scroller)
+  if (top >= open + 24 && bottom <= box.bottom - 24) return
+  scroller.scrollTop += (top + bottom) / 2 - (open + box.bottom) / 2
 }
 
 // ---- remembered until quit ---------------------------------------------------------------------
