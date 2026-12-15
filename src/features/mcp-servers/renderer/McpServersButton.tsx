@@ -11,9 +11,9 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { mcpServersClient } from './client'
 import { McpServerList } from './McpServerList'
-import { mcpSeenStore, saveMcpSeen } from './seen'
+import { mcpSeenStore, noteServers } from './seen'
 import { useMcpServers } from './use-mcp-servers'
-import { iconOf, nowSeen } from './view'
+import { iconOf } from './view'
 
 /** The room the list keeps on each side of the chat pane. */
 const MARGIN = 8
@@ -43,8 +43,8 @@ export function McpServersButton({
   const [pane, setPane] = useState<{ element: Element; width: number }>()
 
   useEffect(() => {
-    if (list) saveMcpSeen(nowSeen(seen, provider, list.servers, open))
-  }, [list, seen, provider, open])
+    if (list) noteServers(chatId, provider, list.servers, open)
+  }, [chatId, list, provider, open])
 
   const toggle = (next: boolean) => {
     if (next) {

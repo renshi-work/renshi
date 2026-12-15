@@ -32,6 +32,8 @@ export interface McpServerRow {
   /** Who answers for it: Renshi itself, an app installed in it, the user's own agent. */
   owner: 'renshi' | 'app' | 'own'
   installation?: string
+  /** An app's: the agent says this status, so a check reconnects it. */
+  reconnects?: true
   status: McpStatus
   tools?: number
   /** The card's sentence: "Failed. Executable not found: pg-mcp". */

@@ -13,12 +13,10 @@ import { AGENT_NAMES } from '../../agents/shared'
 import { AppLogo, AppViewLogo } from '../../apps/renderer'
 import type { ChatMcpServers, McpServerRow } from '../shared'
 import { mcpServersClient } from './client'
-import { McpServerCard, type CardSpot } from './McpServerCard'
-import { describe, destinationOf, inOrder, letterName, matching, openFailure, SEARCH_FROM, statusOf, whileChecking, type Glyph } from './view'
+import { McpServerCard } from './McpServerCard'
+import { cardBeside, cardTop, describe, destinationOf, inOrder, letterName, matching, openFailure, SEARCH_FROM, statusOf, whileChecking, type Glyph } from './view'
 
 const CARD_DELAY_MS = 150
-/** The card's width and its gaps: what it needs beside the list. */
-const CARD_ROOM = 256 + 16
 
 const GLYPHS: Record<Glyph, typeof CheckIcon> = { ok: CheckIcon, warning: CircleAlertIcon, failed: CircleXIcon }
 const GLYPH_COLORS: Record<Glyph, string> = { ok: 'text-success', warning: 'text-warning', failed: 'text-destructive' }
@@ -229,24 +227,24 @@ function Logo({ row, className }: { row: McpServerRow; className?: string }) {
   return <AppLogo name={letterName(row.name)} className={className} />
 }
 
-/** The card of the row pointed at or focused, after a moment on it. */
+/** The card of the row pointed at or focused, after a moment on it: drawn out of sight first, its place depends on its height. */
 function Card({ row, list, pane }: { row: McpServerRow; list: { current: HTMLElement | null }; pane?: Element }) {
-  const [spot, setSpot] = useState<CardSpot>()
+  const [beside, setBeside] = useState<boolean>()
+  const [top, setTop] = useState<number>()
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const timer = setTimeout(() => {
       const popover = list.current?.parentElement?.getBoundingClientRect()
-      const at = list.current?.querySelector(`[data-mcp-row="${CSS.escape(row.id)}"]`)?.getBoundingClientRect()
-      if (popover && at) setSpot(popover.left - (pane?.getBoundingClientRect().left ?? 0) >= CARD_ROOM ? { beside: true, top: at.top - popover.top } : { beside: false })
+      if (popover) setBeside(cardBeside(popover.left, pane?.getBoundingClientRect().left ?? 0))
     }, CARD_DELAY_MS)
     return () => clearTimeout(timer)
   }, [list, pane, row.id])
-  // A card lower than the window's end moves up.
   useLayoutEffect(() => {
     const card = box.current?.firstElementChild
-    if (!card || !spot?.beside) return
-    const over = card.getBoundingClientRect().bottom + 8 - window.innerHeight
-    if (over > 0) setSpot({ beside: true, top: spot.top - over })
-  }, [spot])
-  return <div ref={box}>{spot && <McpServerCard row={row} spot={spot} />}</div>
+    const popover = list.current?.parentElement?.getBoundingClientRect()
+    const at = list.current?.querySelector(`[data-mcp-row="${CSS.escape(row.id)}"]`)?.getBoundingClientRect()
+    if (beside === undefined || !card || !popover || !at) return
+    setTop(cardTop(beside, card.getBoundingClientRect().height, at, popover.top, window.innerHeight) - popover.top)
+  }, [beside, list, row])
+  return <div ref={box}>{beside !== undefined && <McpServerCard row={row} beside={beside} top={top} />}</div>
 }

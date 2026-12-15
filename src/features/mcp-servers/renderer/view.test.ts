@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest'
 import type { McpServerRow, McpStatus } from '../shared'
-import { describe, destinationOf, iconOf, inOrder, letterName, matching, nowSeen, openFailure, statusOf, whileChecking } from './view'
+import { cardBeside, cardTop, describe, destinationOf, iconOf, inOrder, letterName, matching, openFailure, statusOf, whileChecking, withoutFixed, withSeen } from './view'
 
 const row = (name: string, status: McpStatus, extra: Partial<McpServerRow> = {}): McpServerRow => ({ id: `own:${name}`, name, owner: 'own', status, ...extra })
 
@@ -36,9 +36,9 @@ group('a row', () => {
     expect(['claude.ai Sentry', 'github', '@org/pg', 'claude.ai'].map((n) => letterName(n)[0])).toEqual(['S', 'g', 'o', 'c'])
   })
 
-  it('of the user reads "Checking" during a check when it is not connected; nothing else moves', () => {
-    const rows = [row('a', 'failed', { reason: 'Failed' }), row('b', 'connected'), row('c', 'unknown'), row('d', 'key-refused', { owner: 'app' })]
-    expect(whileChecking(rows).map((r) => r.status)).toEqual(['checking', 'connected', 'unknown', 'key-refused'])
+  it('reads "Checking" during a check when it reconnects the server; nothing else moves', () => {
+    const rows = [row('a', 'failed', { reason: 'Failed' }), row('b', 'connected'), row('c', 'unknown'), row('d', 'key-refused', { owner: 'app' }), row('e', 'failed', { owner: 'renshi' }), row('f', 'failed', { owner: 'app' }), row('g', 'failed', { owner: 'app', reconnects: true })]
+    expect(whileChecking(rows).map((r) => r.status)).toEqual(['checking', 'connected', 'unknown', 'key-refused', 'checking', 'failed', 'checking'])
     expect(whileChecking(rows)[0].reason).toBeUndefined()
   })
 })
@@ -70,20 +70,41 @@ group('the icon', () => {
   })
 
   it('loses it once the list was opened, until a new problem', () => {
-    const seen = nowSeen([], 'claude', [signIn], true)
+    const seen = withSeen([], 'claude', [signIn])
     expect(iconOf([signIn], 'claude', seen).dot).toBeUndefined()
     expect(iconOf([signIn, failed], 'claude', seen).dot).toBe('failed')
     expect(iconOf([row('a', 'failed')], 'claude', seen).dot).toBe('failed')
     expect(iconOf([signIn], 'codex', seen).dot).toBe('warning')
-    // Nothing changes while it is not open, nor for a problem already seen.
-    expect(nowSeen(seen, 'claude', [signIn, failed], false)).toBe(seen)
-    expect(nowSeen(seen, 'claude', [signIn], true)).toBe(seen)
+    // Nothing changes for a problem already seen.
+    expect(withSeen(seen, 'claude', [signIn])).toBe(seen)
   })
 
   it('comes back when a server that worked again has a problem', () => {
-    const seen = nowSeen([], 'claude', [signIn], true)
-    const worked = nowSeen(seen, 'claude', [row('a', 'connected')], false)
+    const seen = withSeen([], 'claude', [signIn])
+    const worked = withoutFixed(seen, 'claude', [signIn], [row('a', 'connected')])
     expect(worked).toEqual([])
+    // It worked already: nothing new to forget.
+    expect(withoutFixed(seen, 'claude', [row('a', 'connected')], [row('a', 'connected')])).toBe(seen)
     expect(iconOf([signIn], 'claude', worked).dot).toBe('warning')
+  })
+})
+
+group('the card', () => {
+  const row = (top: number) => ({ top, bottom: top + 32 })
+
+  it('is beside the list when the pane has the room, level with its row and in the window', () => {
+    expect([cardBeside(572, 300), cardBeside(571, 300)]).toEqual([true, false])
+    expect(cardTop(true, 100, row(200), 150, 900)).toBe(200)
+    expect(cardTop(true, 100, row(860), 150, 900)).toBe(792)
+  })
+
+  it('is above the list, or on it in a short window: never out of the window, never on its row', () => {
+    expect(cardTop(false, 100, row(200), 150, 900)).toBe(42)
+    for (let top = 60; top <= 500; top += 8) {
+      const card = cardTop(false, 170, row(top), 60, 640)
+      expect(card).toBeGreaterThanOrEqual(8)
+      expect(card + 170).toBeLessThanOrEqual(632)
+      expect(card + 170 <= top || card >= top + 32).toBe(true)
+    }
   })
 })
