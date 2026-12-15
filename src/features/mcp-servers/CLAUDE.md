@@ -23,6 +23,9 @@ where it is set up or fixed. Nothing is configured in the list.
   process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
   servers' part of the files.
 - `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
+- `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet, `seen.ts`), `McpServerList`,
+  `McpServerCard`, and `view.ts`, the pure part: order, words, what a row's click does. Opening the list only reads;
+  "Check again" and coming back to the window after a click reconnect the agent's own servers.
 - The event `changed` carries no list: the window asks again (`list`).
 
 ## Starting the agent again

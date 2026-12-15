@@ -9,10 +9,10 @@ runners keep their SDK imports; nothing else of the app reaches them.
   `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `track`, `noteClaudeServers` (the apps keep what
   Claude Code reports of its MCP servers).
 - Per chat, `RunnerHost`: reads `session` (`RunnerSession`: id, cwd), `chat` (`RunnerChat`), `profile`, `mcpUrls`;
-  asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (the apps', from core's `chatConnectors`), the
-  briefing, the transcript (`upsert`: words, notices, a running call; its end
-  `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage and commands (`setCommands`;
-  core's `fromReported` shapes Claude's raw `reportCommands`).
+  asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (`chatConnectors`), the briefing, the
+  transcript (`upsert`; a call's end `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage,
+  commands (`setCommands`, `reportCommands`) and the MCP servers' state (`setMcpServers`:
+  `src/features/mcp-servers/CLAUDE.md`).
 - `settings.ts`: `loadoutPatch`, `fastModePatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
