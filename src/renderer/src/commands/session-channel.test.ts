@@ -86,6 +86,7 @@ describe('session channel', () => {
   it('sends compose and chat commands to the chat pane, everything else to the workspace', () => {
     expect(requestTarget(COMPOSE)).toBe('chat-pane')
     expect(requestTarget({ kind: 'chat', command: { type: 'close-chat' } })).toBe('chat-pane')
+    expect(requestTarget({ kind: 'show-chat', chatId: 'c2' as never })).toBe('chat-pane')
     expect(requestTarget({ kind: 'command', command: { type: 'toggle-terminal' } })).toBe('workspace')
     expect(requestTarget(COMMIT)).toBe('workspace')
   })

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -7,6 +7,7 @@ import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Separator } from '@renshi/design/components/separator'
 import { Toggle } from '@renshi/design/components/toggle'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { COMMENT_SELECTION_KEYS } from '../../../shared/core/shortcuts'
 import { shortcutLabel } from '@/lib/shortcuts'
 
@@ -18,6 +19,17 @@ const MARKS: { mark: string; label: string; keys?: string; icon: LucideIcon; tog
   { mark: 'strike', label: 'Strikethrough', keys: 'mod+shift+s', icon: StrikethroughIcon, toggle: (e) => e.chain().focus().toggleStrike().run() },
   { mark: 'code', label: 'Inline code', keys: 'mod+e', icon: CodeIcon, toggle: (e) => e.chain().focus().toggleCode().run() }
 ]
+
+/** A button of the toolbar with its name, then its key, in the app's tooltip. */
+const Named = ({ name, keys, children }: { name: string; keys?: string; children: ReactNode }) => (
+  <Tooltip>
+    <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <TooltipContent side="top">
+      {name}
+      {keys && <Kbd>{shortcutLabel(keys)}</Kbd>}
+    </TooltipContent>
+  </Tooltip>
+)
 
 /** Adds https:// to bare domains; leaves other schemes (mailto:, file:…) alone. */
 const withScheme = (url: string) => (/^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`)
@@ -75,7 +87,7 @@ export function NoteBubbleMenu({ editor, onComment }: { editor: Editor; onCommen
     >
       {onComment && linkDraft === null && (
         <>
-          <Button variant="ghost" size="xs" onMouseDown={(e) => e.preventDefault()} onClick={onComment} title={`Comment on the selection (${shortcutLabel(COMMENT_SELECTION_KEYS)})`}>
+          <Button variant="ghost" size="xs" onMouseDown={(e) => e.preventDefault()} onClick={onComment}>
             <MessageSquarePlusIcon data-icon="inline-start" />
             Comment
             <Kbd className="ml-1">{shortcutLabel(COMMENT_SELECTION_KEYS)}</Kbd>
@@ -97,29 +109,18 @@ export function NoteBubbleMenu({ editor, onComment }: { editor: Editor; onCommen
       ) : (
         <>
           {MARKS.map((m) => (
-            <Toggle
-              key={m.mark}
-              size="sm"
-              pressed={!!active?.marks[m.mark]}
-              onPressedChange={() => m.toggle(editor)}
-              aria-label={m.label}
-              title={m.keys ? `${m.label} (${shortcutLabel(m.keys)})` : m.label}
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <m.icon />
-            </Toggle>
+            <Named key={m.mark} name={m.label} keys={m.keys}>
+              <Toggle size="sm" pressed={!!active?.marks[m.mark]} onPressedChange={() => m.toggle(editor)} aria-label={m.label} onMouseDown={(e) => e.preventDefault()}>
+                <m.icon />
+              </Toggle>
+            </Named>
           ))}
           <Separator orientation="vertical" className="mx-0.5 h-4 self-center" />
-          <Toggle
-            size="sm"
-            pressed={!!active?.link}
-            onPressedChange={() => setLinkDraft(active?.link ?? '')}
-            aria-label="Link"
-            title="Link"
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <LinkIcon />
-          </Toggle>
+          <Named name="Link">
+            <Toggle size="sm" pressed={!!active?.link} onPressedChange={() => setLinkDraft(active?.link ?? '')} aria-label="Link" onMouseDown={(e) => e.preventDefault()}>
+              <LinkIcon />
+            </Toggle>
+          </Named>
         </>
       )}
     </BubbleMenu>

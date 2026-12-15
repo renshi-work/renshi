@@ -164,7 +164,7 @@ async function dump() {
     return composer
   }
   const openSettings = async (pageName) => {
-    await sidebar.locator('[data-sidebar="footer"] button[title="Settings"]').click()
+    await sidebar.locator('[data-sidebar="footer"] button[aria-label="Settings"]').click()
     await page.locator('button[title="Back (Esc)"]').waitFor({ state: 'visible' })
     if (pageName) {
       const row = page.locator('[data-sidebar="menu-button"]').filter({ hasText: new RegExp('^\\s*' + pageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })

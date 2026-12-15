@@ -1,0 +1,422 @@
+import {
+  BellIcon,
+  CopyIcon,
+  FileTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  GitBranchIcon,
+  HistoryIcon,
+  LayoutDashboardIcon,
+  MailIcon,
+  MailOpenIcon,
+  MessageSquareIcon,
+  PanelTopIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  RotateCwIcon,
+  SearchIcon,
+  SparklesIcon,
+  SquareArrowOutUpRightIcon,
+  StoreIcon,
+  SunMoonIcon,
+  Trash2Icon
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
+import { providerName } from '../../../features/agents/shared'
+import { preferredOpenInApp, type OpenInApp } from '../../../features/open-in/shared'
+import type { Settings } from '../../../shared/app-settings'
+import { activeChat, chatClosable, closedChats, openChats, sessionStatus } from '../../../shared/chats'
+import type { Project } from '../../../shared/core/projects'
+import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import type { WorkspaceTab } from '../../../shared/core/workspace'
+import { WORKSPACE_TABS, WORKSPACE_TAB_LABELS } from '../../../shared/core/workspace-tabs'
+import { chatProfile, sessionHasReport } from '../../../shared/profiles'
+import type { PaletteCommand } from '@/commands/dispatch'
+import { ActivityIcon } from '@/components/ActivityIcon'
+import { ProjectAvatar } from '@/components/ProjectAvatar'
+import { FILE_MANAGER } from '@/lib/platform'
+import { projectName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib/sessions'
+import { SETTINGS_PAGES, allSettingRows, pageLabel } from '@/settings/pages'
+import { SessionStatusIcon } from '@/sidebar/SessionStatus'
+import { LaunchItemIcon } from '@/workspace/launch-item'
+import type { ListLayout } from '@/workspace/list-tab'
+import { launchItems } from '@/workspace/pills'
+import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
+import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
+import type { PaletteFocus } from './focus'
+import type { Rankable, RowArea } from './rank'
+
+/** A row of the palette. */
+export interface PaletteRow extends Rankable {
+  icon: ReactNode
+  /** The grey words after its name: what it is, or where. */
+  detail?: string
+  /** The project whose letters come before `detail` (a session's, a new session's). */
+  project?: string
+  /** `detail` says which one it is, not only its kind: shown in every group too. */
+  named?: boolean
+  command: PaletteCommand
+}
+
+/** What the rows are made from, all of it in memory. */
+export interface RowSources {
+  settings: Settings
+  sessions: SessionMeta[]
+  /** The project chosen in the sidebar's chip, which ⌘1…⌘9 follow. */
+  chip: string | null
+  /** Most recently used first. */
+  projects: Project[]
+  /** The session on screen. */
+  active: SessionMeta | null
+  artifacts: AgentArtifact[]
+  openInApps: OpenInApp[]
+  /** The workspace's tabs: those the session lacks, and those its + menu leaves out; the apps' views placed in it. */
+  absent: readonly WorkspaceTab[]
+  unoffered: readonly WorkspaceTab[]
+  views: readonly DynamicWorkspaceTab[]
+  listLayout: ListLayout
+  /** "Draft test cases…": the message that asks for them, when the active chat can. */
+  draft?: string
+  browserShown: boolean
+  find: boolean
+  layout: boolean
+  feedback: boolean
+}
+
+const AREA_WORDS: Record<RowArea, string> = {
+  chat: 'Chat',
+  app: 'App',
+  sessions: 'Sessions',
+  workspace: 'Workspace',
+  terminal: 'Workspace',
+  browser: 'Browser',
+  document: 'Workspace',
+  session: 'Session',
+  settings: 'Settings'
+}
+
+type CommandRow = Omit<PaletteRow, 'kind' | 'area' | 'detail'> & { area: RowArea; detail?: string }
+const commandRow = (row: CommandRow): PaletteRow => ({ ...row, kind: 'command', detail: row.detail ?? AREA_WORDS[row.area] })
+
+/** The keys that open a workspace tab (its `show-workspace-tab` shortcut). */
+const tabKeys = (tab: WorkspaceTab) => Object.values(SHORTCUTS).find((s) => s.command.type === 'show-workspace-tab' && s.command.tab === tab)?.keys
+
+const TAB_KEYWORDS: Partial<Record<WorkspaceTab, string[]>> = {
+  artifacts: ['documents', 'agent'],
+  captures: ['recordings', 'comments', 'screenshots'],
+  downloads: ['browser'],
+  uploads: ['files', 'attachments', 'images', 'pasted'],
+  changes: ['git', 'diff', 'commit']
+}
+
+const tabRow = (tab: WorkspaceTab): PaletteRow =>
+  commandRow({
+    id: `view:${tab}`,
+    area: 'workspace',
+    label: `Open ${WORKSPACE_TAB_LABELS[tab].toLowerCase()}`,
+    keywords: [...(TAB_KEYWORDS[tab] ?? []), 'show'],
+    keys: tabKeys(tab),
+    icon: <LaunchItemIcon item={{ kind: 'tab', tab, key: `tab:${tab}` }} />,
+    command: { type: 'show-workspace-tab', tab }
+  })
+
+/** The Open group: what the workspace's + menu lists, in its order. */
+export function openRows({ unoffered, views, settings, active }: Pick<RowSources, 'unoffered' | 'views' | 'settings' | 'active'>): PaletteRow[] {
+  if (!active) return []
+  const runScript = settings.projects[active.project]?.runScript?.trim()
+  return launchItems({ unoffered, appViews: views, withRun: !!runScript }).map((item): PaletteRow => {
+    const icon = <LaunchItemIcon item={item} />
+    switch (item.kind) {
+      case 'new-browser':
+        return commandRow({ id: 'view:browser', area: 'workspace', label: SHORTCUTS.showBrowser.label, keywords: ['show', 'page'], keys: SHORTCUTS.showBrowser.keys, icon, command: SHORTCUTS.showBrowser.command })
+      case 'tab':
+        return tabRow(item.tab)
+      case 'app':
+        return commandRow({
+          id: `view:${item.view.value}`,
+          area: 'workspace',
+          label: `Open ${item.view.name}`,
+          keywords: [item.view.app, 'show', 'view'],
+          detail: item.view.app,
+          named: true,
+          icon,
+          command: { type: 'open-view', value: item.view.value }
+        })
+      case 'terminal':
+        return commandRow({ id: 'view:terminal', area: 'terminal', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
+      case 'run':
+        return commandRow({ id: 'cmd:run', area: 'terminal', label: `Run ${runScript}`, keywords: ['start', 'script'], keys: SHORTCUTS.run.keys, icon, command: SHORTCUTS.run.command })
+    }
+  })
+}
+
+/** The commands that have a key (SHORTCUT_COMMANDS), where they make sense now. */
+function shortcutRows(state: PaletteState, labels: Partial<Record<keyof typeof SHORTCUTS, string>>): PaletteRow[] {
+  return (Object.keys(SHORTCUT_COMMANDS) as (keyof typeof SHORTCUTS)[]).flatMap((id) => {
+    const info = SHORTCUT_COMMANDS[id]
+    if (!info || (info.when && !info.when(state))) return []
+    const { label, keys, command } = SHORTCUTS[id]
+    return commandRow({
+      id: `cmd:${id}`,
+      area: info.area,
+      label: labels[id] ?? info.label ?? label,
+      keywords: info.keywords,
+      keys,
+      icon: <info.icon />,
+      command: info.command ?? command
+    })
+  })
+}
+
+/** The commands with no key of their own on the session on screen. */
+function sessionRows({ active, openInApps, settings, draft, browserShown }: RowSources, browserTools: boolean): PaletteRow[] {
+  if (!active) return []
+  const preferred = preferredOpenInApp(openInApps, settings.openInApp)
+  const { unread } = sessionStatus(active)
+  return [
+    commandRow({ id: 'cmd:copyLastAnswer', area: 'chat', label: 'Copy last answer', keywords: ['clipboard', 'reply', 'response', 'markdown'], icon: <CopyIcon />, command: { type: 'copy-last-answer' } }),
+    commandRow({ id: 'cmd:branchLastAnswer', area: 'chat', label: 'New chat from last answer', keywords: ['branch', 'fork', 'tab', 'conversation'], icon: <GitBranchIcon />, command: { type: 'branch-last-answer' } }),
+    ...(draft
+      ? [commandRow({ id: 'cmd:draftTestCases', area: 'chat', label: 'Draft test cases…', keywords: ['skill', 'artifact', 'given when then'], icon: <SparklesIcon />, command: { type: 'compose', text: draft } })]
+      : []),
+    ...closedChats(active).map((c) =>
+      commandRow({ id: `reopen:${c.id}`, area: 'chat', label: `Reopen ${c.name}`, keywords: ['closed chat', 'tab', 'restore'], icon: <HistoryIcon />, command: { type: 'reopen-chat', chatId: c.id } })
+    ),
+    ...(browserTools || browserShown
+      ? [
+          commandRow({ id: 'cmd:reloadPage', area: 'browser', label: 'Reload page', keywords: ['browser', 'refresh'], icon: <RotateCwIcon />, command: { type: 'reload-page' } }),
+          commandRow({
+            id: 'cmd:findInPage',
+            area: 'browser',
+            label: browserShown ? 'Find' : 'Find in page',
+            keywords: ['browser', 'search', 'text', 'page'],
+            keys: browserShown ? SHORTCUTS.find.keys : undefined,
+            icon: <SearchIcon />,
+            command: { type: 'find-in-page' }
+          })
+        ]
+      : []),
+    ...openInApps
+      .filter((app) => app.id !== preferred?.id)
+      .map((app) =>
+        commandRow({ id: `openIn:${app.id}`, area: 'session', label: `Open in ${app.name}`, keywords: ['editor', 'terminal'], icon: <SquareArrowOutUpRightIcon />, command: { type: 'open-in', appId: app.id } })
+      ),
+    commandRow({ id: 'cmd:rename', area: 'session', label: 'Rename session', icon: <PencilIcon />, command: { type: 'session-action', action: 'rename', session: active } }),
+    commandRow({
+      id: 'cmd:unread',
+      area: 'session',
+      label: unread ? 'Mark as read' : 'Mark as unread',
+      icon: unread ? <MailOpenIcon /> : <MailIcon />,
+      command: { type: 'session-action', action: 'toggle-unread', session: active }
+    }),
+    commandRow({ id: 'cmd:reveal', area: 'session', label: 'Open folder', keywords: ['finder', 'reveal'], icon: <FolderOpenIcon />, command: { type: 'session-action', action: 'reveal', session: active } }),
+    commandRow({ id: 'cmd:delete', area: 'session', label: 'Delete session…', icon: <Trash2Icon />, command: { type: 'session-action', action: 'delete', session: active } })
+  ]
+}
+
+const appRows = ({ settings, feedback }: RowSources): PaletteRow[] => [
+  commandRow({ id: 'cmd:notifications', area: 'app', label: 'Notifications', keywords: ['inbox', 'mentions', 'unread'], icon: <BellIcon />, command: { type: 'notifications' } }),
+  commandRow({ id: 'cmd:marketplace', area: 'app', label: 'Marketplace', keywords: ['apps', 'install'], icon: <StoreIcon />, command: { type: 'settings', page: 'apps' } }),
+  ...(settings.apps ?? []).map((a) =>
+    commandRow({ id: `app:${a.id}`, area: 'app', label: a.name, keywords: ['app', 'open'], icon: <LayoutDashboardIcon />, command: { type: 'open-app', installation: a.id } })
+  ),
+  commandRow({ id: 'cmd:theme', area: 'app', label: 'Toggle light/dark theme', keywords: ['appearance', 'mode'], icon: <SunMoonIcon />, command: { type: 'toggle-theme' } }),
+  commandRow({
+    id: 'cmd:refreshAgents',
+    area: 'app',
+    label: 'Refresh agent status',
+    keywords: ['claude', 'code', 'codex', 'copilot', 'deepseek', 'login', 'agent'],
+    icon: <RefreshCwIcon />,
+    command: { type: 'refresh-agents' }
+  }),
+  ...(feedback
+    ? [commandRow({ id: 'cmd:feedback', area: 'app', label: 'Send feedback…', keywords: ['idea', 'help', 'contact', 'support'], icon: <MessageSquareIcon />, command: { type: 'send-feedback', entry: 'palette-feedback' } })]
+    : [])
+]
+
+/** Every session but the one on screen, settled ones included, in the sidebar's order. */
+function sessionListRows({ sessions, chip, projects, active }: RowSources): PaletteRow[] {
+  const { list, working, settled } = sidebarSessions(sessions, [], { project: null, query: '' })
+  const digits = sessionShortcuts(sessions, chip)
+  const names = new Map(projects.map((p) => [p.path, p.name]))
+  return [...list, ...working, ...settled]
+    .filter((s) => s.id !== active?.id)
+    .map((s) => {
+      const project = names.get(s.project) ?? projectName(s.project)
+      return {
+        id: `session:${s.id}`,
+        kind: 'session',
+        label: s.title,
+        keywords: [project, ...s.chats.map((c) => providerName(c.provider)), s.worktree ? worktreeBranch(s.worktree) : 'project folder'],
+        keys: digits.has(s.id) ? `mod+${digits.get(s.id)}` : undefined,
+        waits: !s.settledAt && waitsOnUser(s),
+        icon: <SessionStatusIcon meta={s} />,
+        detail: project,
+        project: s.project,
+        named: true,
+        command: { type: 'open-session', sessionId: s.id }
+      }
+    })
+}
+
+/** The other open chats of the session on screen. */
+function chatRows(active: SessionMeta | null): PaletteRow[] {
+  if (!active) return []
+  const current = activeChat(active).id
+  return openChats(active)
+    .filter((c) => c.id !== current)
+    .map((c) => ({
+      id: `chat:${c.id}`,
+      kind: 'chat',
+      area: 'chat',
+      label: c.name,
+      icon: c.waiting || c.status === 'running' ? <ActivityIcon activity={c.waiting ? 'waiting' : 'working'} /> : <MessageSquareIcon />,
+      detail: `Chat ${c.slot}`,
+      command: { type: 'show-chat', chatId: c.id }
+    }))
+}
+
+/** Settings' pages, then its single rows with their page; a row named as its page is the page's (its words are kept). */
+function settingRows({ settings, projects }: RowSources): PaletteRow[] {
+  const entries = allSettingRows(projects.map((p) => p.path), settings)
+  const icons = new Map<string, ReactNode>(SETTINGS_PAGES.map((p) => [p.id, <p.icon key={p.id} />]))
+  const isPage = (e: (typeof entries)[number]) => icons.has(e.page) && e.label === pageLabel(e.page)
+  return [
+    ...SETTINGS_PAGES.map(
+      (p): PaletteRow => ({
+        id: `page:${p.id}`,
+        kind: 'setting',
+        area: 'settings',
+        label: p.label,
+        keywords: ['settings', 'preferences', ...entries.filter((e) => e.page === p.id && isPage(e)).map((e) => e.keywords ?? '')],
+        icon: icons.get(p.id),
+        detail: 'Settings',
+        named: true,
+        command: { type: 'settings', page: p.id }
+      })
+    ),
+    ...entries
+      .filter((e) => !isPage(e))
+      .map(
+        (e): PaletteRow => ({
+          id: `setting:${e.page}#${e.id}`,
+          kind: 'setting',
+          area: 'settings',
+          label: e.label,
+          keywords: e.keywords ? [e.keywords] : undefined,
+          icon: icons.get(e.page) ?? <LayoutDashboardIcon />,
+          detail: `Settings › ${pageLabel(e.page)}`,
+          named: true,
+          command: { type: 'settings', page: e.page, target: e.id }
+        })
+      )
+  ]
+}
+
+const artifactRows = (artifacts: AgentArtifact[]): PaletteRow[] =>
+  artifacts.map((a) => ({
+    id: `artifact:${a.id}`,
+    kind: 'artifact',
+    label: `Open artifact: ${a.title}`,
+    keywords: [a.path, a.type],
+    icon: a.type === 'folder' ? <FolderIcon /> : <FileTextIcon />,
+    detail: 'Artifact',
+    command: { type: 'open-artifact', id: a.id }
+  }))
+
+const projectRows = (projects: Project[]): PaletteRow[] =>
+  projects.map((p) => ({
+    id: `project:${p.path}`,
+    kind: 'project',
+    label: `New session in ${p.name}`,
+    keywords: p.github ? [p.github] : undefined,
+    icon: <ProjectAvatar path={p.path} />,
+    detail: 'Project',
+    command: { type: 'new-session', project: p.path }
+  }))
+
+/** Everything the palette can find now; equal matches keep this order. */
+export function paletteRows(src: RowSources): PaletteRow[] {
+  const { active, settings } = src
+  const chat = active && activeChat(active)
+  const open = active ? openChats(active).length : 0
+  const browserTools = !!chat && chatProfile(settings, chat).tools.browser
+  const preferred = preferredOpenInApp(src.openInApps, settings.openInApp)
+  const commands = shortcutRows(
+    {
+      session: !!active,
+      running: chat?.status === 'running',
+      chats: open > 1,
+      closable: !!chat && chatClosable(chat, open),
+      browserTools,
+      browserShown: src.browserShown,
+      find: src.find,
+      report: !!active && sessionHasReport(settings, active),
+      layout: src.layout,
+      feedback: src.feedback
+    },
+    {
+      openIn: `Open in ${preferred?.name ?? FILE_MANAGER}`,
+      toggleListLayout: src.listLayout === 'tree' ? 'List on top' : 'List on the side',
+      toggleBookmarksBar: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'
+    }
+  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listLayout === 'tree' ? { ...row, icon: <PanelTopIcon /> } : row))
+  return [
+    ...openRows(src),
+    // Held back by the + menu until they hold something, yet found by name.
+    ...(active ? WORKSPACE_TABS.filter((tab) => src.unoffered.includes(tab) && !src.absent.includes(tab)).map(tabRow) : []),
+    ...commands,
+    ...sessionRows(src, browserTools),
+    ...appRows(src),
+    ...sessionListRows(src),
+    ...chatRows(active),
+    ...settingRows(src),
+    ...artifactRows(src.artifacts),
+    ...projectRows(src.projects)
+  ]
+}
+
+export interface RowGroup {
+  id: string
+  heading: string
+  rows: PaletteRow[]
+  /** Shows each row's kind after its name: the group mixes them. */
+  mixed?: true
+}
+
+const RECENT_SHOWN = 2
+
+/** The list before anything is typed: what was picked last, who waits, then what the focus, the chat and the session offer, or where to start. */
+export function openingGroups(
+  rows: PaletteRow[],
+  { open, recent, focus, active }: { open: PaletteRow[]; recent: readonly string[]; focus: PaletteFocus; active: SessionMeta | null }
+): RowGroup[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const pick = (...ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
+  const latest = pick(...recent).slice(0, RECENT_SHOWN)
+  const firstTime = !latest.length && !rows.some((r) => r.kind === 'session')
+  const groups: RowGroup[] = [
+    { id: 'recent', heading: 'Recent', rows: latest, mixed: true },
+    { id: 'waiting', heading: 'Needs you', rows: rows.filter((r) => r.waits) },
+    ...(active
+      ? [
+          ...(focus.area === 'browser' ? [{ id: 'tab', heading: 'This tab', rows: pick('cmd:takeScreenshot', 'cmd:commentElement', 'cmd:reloadPage', 'cmd:findInPage') }] : []),
+          { id: 'chat', heading: `Chat ${activeChat(active).slot}`, rows: pick('cmd:newChat', 'cmd:stopAgent') },
+          { id: 'open', heading: 'Open', rows: open }
+        ]
+      : [{ id: 'start', heading: 'Start', rows: pick('cmd:newSession', 'cmd:addProject', ...(firstTime ? ['page:shortcuts', 'cmd:settings'] : [])) }])
+  ]
+  return groups.filter((g) => g.rows.length)
+}
+
+/** What can always be done with a text nothing matches: give it to the agent. */
+export function messageRows(text: string, active: SessionMeta | null, project: Project | undefined): PaletteRow[] {
+  return [
+    ...(active
+      ? [commandRow({ id: 'text:write', area: 'chat', label: `Write in Chat ${activeChat(active).slot}`, icon: <MessageSquareIcon />, command: { type: 'compose', text, append: true } })]
+      : []),
+    commandRow({ id: 'text:session', area: 'app', label: 'New session', detail: project?.name ?? '', project: project?.path, named: true, icon: <PencilIcon />, command: { type: 'new-session-with', text } })
+  ]
+}

@@ -23,7 +23,7 @@ export function matchesQuery(text: string, query: string): boolean {
 }
 
 /** Waiting sessions stay pinned on top: their agent is blocked until the user answers. */
-const waitsOnUser = (meta: SessionMeta) => {
+export const waitsOnUser = (meta: SessionMeta) => {
   const look = sessionLook(meta)
   return look === 'waiting' || look === 'question'
 }
@@ -60,6 +60,11 @@ export function sidebarSessions(
 export function orderedSessions(sessions: SessionMeta[], project: string | null = null): SessionMeta[] {
   const { list, working } = sidebarSessions(sessions, [], { project, query: '' })
   return [...list, ...working]
+}
+
+/** ⌘1…⌘9: the first nine of `orderedSessions`, each session id with its digit. */
+export function sessionShortcuts(sessions: SessionMeta[], project: string | null = null): Map<string, number> {
+  return new Map(orderedSessions(sessions, project).slice(0, 9).map((s, i) => [s.id, i + 1]))
 }
 
 /** Project paths, most recently used first, then projects without sessions. */

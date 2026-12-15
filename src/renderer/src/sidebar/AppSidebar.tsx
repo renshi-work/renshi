@@ -9,6 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarTrigger } from '@renshi/design/components/sidebar'
 import { AddProjectMenu } from '@/sidebar/AddProjectMenu'
 import type { AddProjectKind } from '@/lib/add-project'
+import { useKeyHints } from '@/hooks/use-key-hints'
 import { useSettings } from '@/hooks/use-settings'
 import { ProjectChip } from '@/sidebar/ProjectChip'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
@@ -18,7 +19,7 @@ import { SessionCard } from '@/sidebar/SessionCard'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SidebarFooterBar } from '@/sidebar/SidebarFooterBar'
 import { SidebarViewsRow } from '@/sidebar/SidebarViewsRow'
-import { matchesQuery, projectName, sidebarSessions } from '@/lib/sessions'
+import { matchesQuery, projectName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -83,6 +84,7 @@ export function AppSidebar({
   onOpen,
   onNew,
   onSettings,
+  onPalette,
   onFeedback,
   onAction,
   onAddProject,
@@ -112,6 +114,8 @@ export function AppSidebar({
   /** `project` is a Project.path. */
   onNew: (project?: string) => void
   onSettings: (page?: SettingsPageId) => void
+  /** Opens the command palette. */
+  onPalette: () => void
   /** Send feedback; absent in a build that cannot send it. */
   onFeedback?: () => void
   onAction: (action: SessionAction, session: SessionMeta) => void
@@ -132,6 +136,9 @@ export function AppSidebar({
   }, [])
 
   const searching = !!query.trim()
+  // ⌘1…⌘9 while ⌘ (Ctrl) is held; not over search results, whose order is not the keys'.
+  const keyHints = useKeyHints() && !searching
+  const shortcuts = sessionShortcuts(sessions, project)
   // A session being renamed always shows, whatever the chip, the search or the groups' state hide.
   const renamed = renaming ? sessions.find((s) => s.id === renaming) : undefined
   let groups = sidebarSessions(sessions, projects, { project, query })
@@ -217,6 +224,8 @@ export function AppSidebar({
           renaming={s.id === renaming}
           onRenameDone={(title) => onRenameDone(s.id, title)}
           deleting={deleting.has(s.id)}
+          shortcut={shortcuts.get(s.id)}
+          showShortcut={keyHints}
           onOpen={() => onOpen(s)}
           onAction={onAction}
         />
@@ -389,7 +398,7 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="p-0 pt-1">
-        <SidebarFooterBar providers={providers} onSettings={onSettings} onFeedback={onFeedback} />
+        <SidebarFooterBar providers={providers} onSettings={onSettings} onPalette={onPalette} onFeedback={onFeedback} />
       </SidebarFooter>
     </Sidebar>
   )

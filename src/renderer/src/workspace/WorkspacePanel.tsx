@@ -49,6 +49,7 @@ import { sessionChannel } from '@/commands/session-channel'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
 import { NO_SELECTION, type RevealItem, type TabSelection, type WorkspaceSession } from '@/workspace/tab-entry'
+import { setOfferedViews } from '@/workspace/offered-views'
 import { DYNAMIC_WORKSPACE_TABS, WORKSPACE_TAB_LIST, absentWorkspaceTabs, unofferedWorkspaceTabs, workspaceTabEntry, type CoreTabContext } from '@/workspace/tabs'
 import { OpenInBrowserContext } from '@/workspace/open-in-browser'
 import {
@@ -320,6 +321,11 @@ function OpenWorkspacePanel({
   const unofferedKey = unofferedWorkspaceTabs({ data, project, git }).join(' ')
   const absent = useMemo(() => (absentKey ? (absentKey.split(' ') as WorkspaceTab[]) : []), [absentKey])
   const unoffered = useMemo(() => (unofferedKey ? (unofferedKey.split(' ') as WorkspaceTab[]) : []), [unofferedKey])
+  // The palette lists the same views as the + menu.
+  useEffect(() => {
+    setOfferedViews({ sessionId: meta.id, absent, unoffered })
+    return () => setOfferedViews(null)
+  }, [meta.id, absent, unoffered])
   // The pills of tabs the session does not have (any more) and of views no longer placed close.
   const viewsKey = extraTabs.map((t) => t.value).join(' ')
   useEffect(() => {
@@ -389,6 +395,10 @@ function OpenWorkspacePanel({
       }
       case 'show-tab':
         return showTab(request.tab)
+      case 'open-terminal':
+        return openTerminal()
+      case 'open-view':
+        return open(request.value as PillKey)
       case 'toggle-list-layout':
         return toggleLayout()
       case 'commit':
@@ -533,7 +543,7 @@ function OpenWorkspacePanel({
         />,
         launcherSlot
       )}
-    <section ref={panelRef} className="relative flex min-w-0 flex-1 flex-col">
+    <section ref={panelRef} data-workspace="" className="relative flex min-w-0 flex-1 flex-col">
       <Tabs value={tabsValue} className="min-h-0 flex-1 gap-0">
         <WorkspaceBrowserError browsers={browsers} />
         <WorkspaceBrowserDialogs browsers={browsers} container={offScreen ? null : panelEl} />

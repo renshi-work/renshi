@@ -10,7 +10,7 @@ The window's React app: `main.tsx` mounts `screens/App.tsx`. The `@` alias point
 - `chat/` – the chat pane, its composer and transcript: `chat/CLAUDE.md`.
 - `workspace/` – the session workspace, its tab registry and the list-tab shell: `workspace/CLAUDE.md`.
 - `settings/` – the Settings screen's pages, registry and links: `settings/CLAUDE.md`.
-- `sidebar/` (`AppSidebar` and its parts: `sidebar/CLAUDE.md`) and `palette/` (`CommandPalette`, ⌘K).
+- `sidebar/` (`AppSidebar` and its parts: `sidebar/CLAUDE.md`) and `palette/` (⌘K: `palette/CLAUDE.md`).
 - `attachables/` – the renderer kinds' registry (`KINDS`; see `src/shared/CLAUDE.md`) and the helpers the chat asks.
 - `commands/` – where every menu / palette command runs and how Session requests reach a session: `commands/CLAUDE.md`.
 - `sessions/` – every way a session starts: `sessions/CLAUDE.md`.
