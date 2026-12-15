@@ -1,7 +1,7 @@
 # Apps
 
 React code the agent writes and Renshi runs. An **app** is a folder whose `package.json` `renshi` field (`vqa` before the rename) is its manifest
-(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `mcp`, `settings`, `setup`, `sdk`, `system`) and whose `app.tsx`
+(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `pages`, `mcp`, `settings`, `setup`, `sdk`, `system`) and whose `app.tsx`
 exports React Router 7 `routes` (a default-exported component is a one-page app).
 
 ## Words
@@ -16,6 +16,9 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   installation was made from yet. The first Install moves them over.
 - **Connector**: the vendor's own MCP server (manifest `mcp`), given to the agents. Renshi writes no tools of its own for
   a service.
+- **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
+  `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. A page throws
+  `new Response(null, { status: 404 })` while it renders when its item does not exist. `docs/architecture/app-pages-plan.md`.
 - **App item** (`AppItemData`): anything an app hands to a chat; an Attachable of kind `app-item`.
 
 ## Where things are
@@ -100,8 +103,6 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
   or a module adding `/mcp`; elsewhere its Connector tab says "No MCP server at this address". Odoo lists only the
   tools its administrator exposes.
-- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`; every request goes to
-  `https://dev.azure.com/{{ADO_ORG}}/…` with `Basic {{basic:ADO_ORG:ADO_PAT}}` (Azure DevOps ignores the user part).
-  `/settings` keeps each project's team (sprints, backlog). Writes are JSON Patch, their text never carrying `{{`. No
-  connector: Microsoft's remote MCP server signs in with Entra ID only. People are searched by any word in Graph's users
-  (Graph (Read)): Azure DevOps' own searches match only a display name's start, often the last name.
+- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
+  their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:
+  Azure DevOps' own searches match only a name's start.

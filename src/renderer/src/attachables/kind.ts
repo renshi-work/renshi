@@ -51,6 +51,8 @@ export type PaperclipGroup = (typeof PAPERCLIP_GROUPS)[number]
 export interface OpenContext {
   /** The session's copy went out with a message. */
   sent: boolean
+  /** The session whose chat shows it. */
+  sessionId: string
   /** The computer's default browser (features cannot import `@/lib/clients`). */
   openExternal(url: string): void
 }

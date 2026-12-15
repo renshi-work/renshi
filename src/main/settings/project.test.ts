@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { Settings, SettingsAction } from '../../shared/app-settings'
 import { scopeVars } from '../../shared/variables'
+import { NO_PROJECT } from '../../shared/core/no-project'
 
 vi.mock('electron', () => ({ app: { getPath: () => '', getVersion: () => '0', isPackaged: false } }))
 const { settingsPatch } = await import('./actions')
@@ -25,6 +26,12 @@ function fixture(): Settings {
 const signIns = (s: Settings, env = 'staging') => s.projects[P].environments?.find((e) => e.id === env)?.httpSignIns ?? []
 
 describe('project rules', () => {
+  it('refuses project settings for No project, whatever the action', () => {
+    expect(() => settingsPatch(fixture(), { type: 'environment.save', project: NO_PROJECT, environment: { id: 'x', name: 'Staging' } })).toThrow('No project')
+    expect(() => settingsPatch(fixture(), { type: 'project.pin', project: NO_PROJECT, pinned: true })).toThrow('No project')
+    expect(() => settingsPatch(fixture(), { type: 'variable.set', project: NO_PROJECT, scope: 'project', key: 'A', value: '1' })).toThrow('No project')
+  })
+
   it('refuses a second environment of the same name, and removing the last one', () => {
     expect(() => settingsPatch(fixture(), { type: 'environment.save', project: P, environment: { id: 'x', name: 'staging' } })).toThrow('already an environment')
     const one = apply(fixture(), { type: 'environment.remove', project: P, id: 'local' })

@@ -1,4 +1,5 @@
 import type { Settings, SettingsAction } from '../../shared/app-settings'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import { appSettingsPatch } from '../../features/apps/main'
 import { preferencePatch } from './preferences'
 import { editSignIn, forgetProject, projectAvatarPatch, projectFields, projectPinned, projectWorktrees, removeEnvironment, removeSignIn, saveEnvironment, saveSignIn } from './project'
@@ -7,13 +8,12 @@ import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } fr
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
-import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, fastModePatch, loadoutPatch } from '../../features/agents/main'
+import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
   configureIdentity,
   createIdentity,
   deleteIdentity,
   describeIdentity,
-  identityAccess,
   identityUsed,
   moveBookmark,
   removeBookmark,
@@ -30,7 +30,6 @@ type Handlers = { [T in SettingsAction['type']]: (settings: Settings, action: Ex
 const HANDLERS: Handlers = {
   preference: (_s, a) => preferencePatch(a.key, a.value),
   loadout: (s, a) => loadoutPatch(s, a.loadout),
-  'fast-mode': (s, a) => fastModePatch(s, a.enabled),
   'skill.save': (s, a) => saveSkill(s, a.skill),
   'skill.delete': (s, a) => deleteSkill(s, a.id),
   'skill.enable': (s, a) => enableSkill(s, a.id, a.enabled),
@@ -83,10 +82,9 @@ const HANDLERS: Handlers = {
   'identity.configure': (s, a) => configureIdentity(s, a.id, a.settings),
   'identity.delete': (s, a) => deleteIdentity(s, a.id),
   'identity.used': (s, a) => identityUsed(s, a.id),
-  'identity.use': (s, a) => useIdentity(s, a.project, a.id, a.description),
+  'identity.use': (s, a) => useIdentity(s, a.project, a.id),
   'identity.remove': (s, a) => removeIdentity(s, a.project, a.id),
-  'identity.describe': (s, a) => describeIdentity(s, a.project, a.id, a.description),
-  'identity.access': (s, a) => identityAccess(s, a.project, a.id, a.access),
+  'identity.describe': (s, a) => describeIdentity(s, a.id, a.description),
   'bookmark.set': (s, a) => setBookmark(s, a.owner, a.bookmark),
   'bookmark.remove': (s, a) => removeBookmark(s, a.owner, a.id),
   'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side)
@@ -97,7 +95,10 @@ export function settingsPatch(settings: Settings, action: SettingsAction): Parti
   // Own keys only: the window can send any `type`, and `toString` or `constructor` is on every object.
   if (!Object.hasOwn(HANDLERS, action.type)) throw new Error(`Unknown settings action "${action.type}".`)
   const handler = HANDLERS[action.type] as (settings: Settings, action: SettingsAction) => Partial<Settings>
-  return handler(settings, action)
+  const patch = handler(settings, action)
+  // No project is a place, not a project: nothing (a screen, the agent's tools) ever gives it project settings.
+  if (patch.projects && Object.hasOwn(patch.projects, NO_PROJECT)) throw new Error('No project has no project settings.')
+  return patch
 }
 
 /**

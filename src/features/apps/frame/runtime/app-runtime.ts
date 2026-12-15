@@ -125,17 +125,24 @@ export class AppRuntime {
     this.hearing = { on, off: this.live ? on() : undefined }
   }
 
-  // ---- refresh (Reload in Renshi's row) ----
+  // ---- refresh (Reload in Renshi's row, data the agent changed) ----
 
   refresh() {
-    this.queries.stale()
+    this.queries.stale(true)
     this.refreshCount++
     for (const l of this.refreshListeners) l()
   }
 
-  private subscribeRefresh = (listener: () => void) => {
+  subscribeRefresh = (listener: () => void) => {
     this.refreshListeners.add(listener)
-    return () => this.refreshListeners.delete(listener)
+    return () => void this.refreshListeners.delete(listener)
+  }
+
+  refreshes = () => this.refreshCount
+
+  /** The page is about to open again after it said its item is missing: what it read of it is asked anew. */
+  forget() {
+    this.queries.forget()
   }
 
   private subscribeData = (listener: () => void) => {
@@ -172,7 +179,7 @@ export class AppRuntime {
         this.changed()
       },
       subscribeRefresh: this.subscribeRefresh,
-      refreshCount: () => this.refreshCount,
+      refreshCount: this.refreshes,
       subscribeData: this.subscribeData,
       dataVersion: () => this.dataVersion,
       queries: () => this.queries

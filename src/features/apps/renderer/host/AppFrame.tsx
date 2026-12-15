@@ -21,6 +21,7 @@ import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
 import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
+import { MissingCover } from './MissingCover'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
@@ -94,7 +95,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, inScroller = false }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
@@ -106,6 +107,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const [build, setBuild] = useState<Build | null>(null)
   const [rendered, setRendered] = useState(false)
   const [started, setStarted] = useState(false)
+  /** The page says its item cannot be opened: Renshi's own words cover it. */
+  const [missing, setMissing] = useState(false)
   const [popup, setPopup] = useState(false)
   // While the page's dialog, menu or popover is open, a session browser steps aside as for Renshi's own.
   useOverlayHold(popup)
@@ -130,9 +133,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state, build })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, build })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, slot, opener, state, build }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, build }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement) => {
@@ -145,6 +148,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const ui = useMemo<AppFrameHostUi>(
     () => ({
       onRendered: () => setRendered(true),
+      onMissing: setMissing,
       onLocation: (at, type, to) => {
         history.visit(at, type as NavigationType, to)
         latest.current.onPath?.(to)
@@ -171,9 +175,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         if (mount.current) mount.current.place.inEffect = effect
       },
       onLink: (href, watch) => setLinks((before) => (watch ? (before.includes(href) ? before : [...before, href]) : before.filter((h) => h !== href))),
-      onOpenLink: (href, rect) => {
-        const at = mount.current?.place.windowRect(rect)
-        if (at) latest.current.opener.open(href, at)
+      onOpenLink: (href) => {
+        if (mount.current) latest.current.opener.open(href)
       }
     }),
     [history]
@@ -214,9 +217,10 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const reconnect = (shown: Mounted) => {
     shown.place.host?.dispose()
     shown.place.host = null
-    // Its overlays and watched links went with the page.
+    // Its overlays, watched links and missing item went with the page.
     shown.place.setOverlay(null)
     setLinks([])
+    setMissing(false)
     const ready = latest.current.build
     if (!ready || ready.error) return
     connect(shown, Promise.resolve()).catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
@@ -333,6 +337,15 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     if (Object.keys(changed).length) running.push(changed)
   })
 
+  // Once as it mounts (its slot may still say what the last frame found), then each change: an effect an <Activity> runs
+  // again says nothing new.
+  const toldMissing = useRef<boolean>(undefined)
+  useEffect(() => {
+    if (toldMissing.current === missing) return
+    toldMissing.current = missing
+    latest.current.onMissing?.(missing)
+  }, [missing])
+
   // Renshi's row moves the page's router; embedded, the place chooses the page.
   useEffect(() => {
     if (!started) return
@@ -390,8 +403,14 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
           </div>
         )}
       </AppLocationContext.Provider>
-      {/* P: the iframe goes here (FramePlace), pulled out to the window's size, the page box back on P. */}
-      <div ref={placeRef} className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', failed && 'hidden')} />
+      <div className={cn('relative flex min-w-0 flex-col', inScroller ? cn('shrink-0', missing && 'min-h-72') : 'min-h-0 flex-1', failed && 'hidden')}>
+        {/*
+          P: the iframe goes here (FramePlace), pulled out to the window's size, the page box back on P. Under the cover it
+          keeps its size but is not seen: no press, focus or overlay of the page reaches the user.
+        */}
+        <div ref={placeRef} className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', missing && 'invisible')} />
+        {missing && <MissingCover appName={build?.name} webUrl={webUrl} onRetry={() => host()?.reload()} />}
+      </div>
       {!rendered && !failed && (
         <div className="absolute inset-0 flex flex-col gap-3 p-4">
           {[0, 1, 2].map((i) => (
@@ -409,7 +428,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         </div>
       )}
       <FrameLinkStates hrefs={links} send={send} />
-      {opener.popover}
+      {opener.dialog}
     </div>
   )
 }

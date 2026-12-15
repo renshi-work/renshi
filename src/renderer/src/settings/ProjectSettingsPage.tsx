@@ -9,8 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@renshi/design/components/switch'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
-import { Textarea } from '@renshi/design/components/textarea'
 import { DraftInput } from '@/settings/DraftInput'
+import { DraftTextarea } from '@/settings/DraftTextarea'
 import { ProjectBrowserIdentities } from '../../../features/browsers/renderer'
 import { ProjectEnvironments } from '@/settings/ProjectEnvironments'
 import { ProjectSkills } from '../../../features/skills/renderer'
@@ -58,7 +58,8 @@ export function ProjectSettingsPage({
   /** A row or variable cell to show (settings search, a link from the agent). */
   target?: { id: string; nonce: number }
   onRemove: (path: string) => void
-  onNavigate: (page: SettingsPageId) => void
+  /** Another Settings page, and the row or item to show there (`identity:<id>` on Browser). */
+  onNavigate: (page: SettingsPageId, target?: string) => void
 }) {
   const settings = useSettings()
   const info = useProjects().find((p) => p.path === cwd)
@@ -142,7 +143,7 @@ export function ProjectSettingsPage({
         <TabsContent value="browser">
           <SettingRows>
             <SettingRow id="project-identities" stacked label="Identities">
-              <ProjectBrowserIdentities cwd={cwd} />
+              <ProjectBrowserIdentities cwd={cwd} onOpen={(identity) => onNavigate('browser', identity && `identity:${identity}`)} />
             </SettingRow>
           </SettingRows>
         </TabsContent>
@@ -352,30 +353,5 @@ export function ProjectSettingsPage({
         </TabsContent>
       </Tabs>
     </div>
-  )
-}
-
-function DraftTextarea({
-  value,
-  placeholder,
-  mono,
-  onCommit
-}: {
-  value: string
-  placeholder: string
-  mono?: boolean
-  onCommit: (v: string) => void
-}) {
-  const [draft, setDraft] = useState(value)
-  return (
-    <Textarea
-      rows={6}
-      spellCheck={!mono}
-      className={mono ? 'font-mono text-xs' : undefined}
-      placeholder={placeholder}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-    />
   )
 }

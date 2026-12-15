@@ -9,6 +9,10 @@ Renshi is a desktop app where a person works with a coding agent (Claude Code, C
 **Session**:
 One piece of work on a project: its folder, its **Chats**, its browsers and everything kept from them.
 
+**No project**:
+Where a **Session** that belongs to no project works (Create app, Edit with the agent): a folder Renshi makes for it alone, never a git repository, with no environment, branch or project settings; deleting the **Session** removes that folder.
+_Avoid_: scratch, Apps
+
 **Chat**:
 One conversation with one agent inside a **Session**.
 
@@ -24,6 +28,10 @@ What the agent receives for one user message: **Catch-up notes**, the user's wor
 
 **Catch-up note**:
 A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
+
+**Target branch**:
+The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from (in the project folder, the remote branch of the branch checked out, else the repository's default branch), unless the user picks another. A pull request keeps its own base.
+_Avoid_: base branch (what the **Session**'s branch was made from)
 
 **Settled**:
 A **Session** taken out of the sidebar's list into its Settled group, by hand, when a pull request it saw open is merged or closed, or once it has been quiet for 14 days; nothing of it is removed, and a message brings it back.
@@ -83,6 +91,12 @@ _Avoid_: comment (on its own), **Element comment** (that is a **Capture**)
 
 **Finding**:
 A check or a bug the agent recorded, for the session's report.
+
+### Apps
+
+**App page**:
+One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
+_Avoid_: view (that one is saved and placed by the user), app tab
 
 ### Browsers
 

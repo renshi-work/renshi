@@ -10,7 +10,7 @@ export type ToolId = ProviderId | 'git'
 /** How much the agent may do in the project folder without asking. `auto`: Claude Code's classifier decides (AUTO_MODE). */
 export type PermissionMode = 'ask' | 'acceptEdits' | 'auto' | 'bypass'
 
-/** Tokens and cost of a turn as the agent reports them (usage events and traces). */
+/** Tokens and cost of a turn as the agent reports them (usage events). */
 export interface TurnUsage {
   /** Every input token, cache reads and writes included. */
   inputTokens: number
@@ -83,4 +83,14 @@ export type AgentItem =
       /** A shell command or subagent left running in the background when its call returned. */
       background?: true
     }
-  | { id: string; kind: 'notice'; level: 'info' | 'error'; text: string; ts: number }
+  | {
+      id: string
+      kind: 'notice'
+      level: 'info' | 'error'
+      text: string
+      ts: number
+      /** A quiet line under an error's text (the agent is newer than the version Renshi was tested with). */
+      note?: string
+      /** "Set: NAME, …": the user entered variables the agent asked for and it carries on, without a message. Opens a turn. */
+      resumed?: true
+    }

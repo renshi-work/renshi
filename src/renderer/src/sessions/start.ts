@@ -1,14 +1,15 @@
 import type { JSONContent } from '@tiptap/react'
-import { activeChat } from '../../../shared/chats'
-import { lastProjectProfile } from '../../../shared/profiles'
+import { activeChat, NEW_APP_TITLE, NEW_SESSION_TITLE } from '../../../shared/chats'
+import { lastProjectProfile, resolveProfile } from '../../../shared/profiles'
 import { appItemTitle } from '../../../shared/core/messages'
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
+import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
 import type { Settings } from '../../../shared/app-settings'
 import type { AppInstallation, AppObject } from '../../../features/apps/shared'
-import { noAgentReady, providerUsable, startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { noAgentReady, providerUsable, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import type { AddProjectKind } from '@/lib/add-project'
 import type { SessionRequest } from '@/lib/workspace'
 import { errorMessage } from '@/lib/errors'
@@ -20,10 +21,14 @@ export type DraftDoc = JSONContent
 
 type Api = Window['api']
 
+/** Where a session starts: a project, or No project (Create app, Edit with the agent). */
+export type StartPlace = Project | typeof NO_PROJECT
+
 /** What the starter reads and does; App builds it, each getter reading what is on screen now. */
 export interface StarterPorts {
   settings(): Settings
   providers(): ProviderStatus[]
+  catalogs(): AgentCatalogs
   projects(): Project[]
   /** The projects, most recently used first. */
   orderedProjects(): Project[]
@@ -40,6 +45,10 @@ export interface StarterPorts {
   /** Sets the new-session screen without leaving anything (a created session's error). */
   setNewScreen(state: NewSessionState): void
   showHome(): void
+  /** The project the sidebar's chip shows (a path, `NO_PROJECT`, or null for All projects). */
+  chipProject(): string | null
+  /** Puts the chip back on All projects. */
+  showAllProjects(): void
   /** Settings → Agents: no agent is ready. */
   showAgentSettings(): void
   /** A blank session's environment or folder could not change. */
@@ -75,10 +84,11 @@ export interface StarterPorts {
 
 export interface SessionStarter {
   newSessionIn(path?: string): void
-  quickStart(project: Project, message?: QuickStartMessage): Promise<SessionMeta | undefined>
+  quickStart(place: StartPlace, message?: QuickStartMessage): Promise<SessionMeta | undefined>
   enterProject(project: Project): void
   startSession(request: CreateSessionOptions, project?: Project): Promise<SessionMeta | undefined>
-  retry(project: Project, retry: NewSessionRetry): Promise<unknown>
+  /** `project` unset: the start was in No project. */
+  retry(project: Project | undefined, retry: NewSessionRetry): Promise<unknown>
   reconfigure(meta: SessionMeta, change: SessionPlaceChange): Promise<void>
   startFromApp(objects: AppObject[], options?: { project?: string; prompt?: string; send?: boolean }): Promise<string | undefined>
   buildApp(): void
@@ -121,17 +131,19 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     projectWanted = null
   }
   /** What a session on the starting defaults asks for (all of them editable in the composer until the first message). */
-  const startingRequest = (project: Project): CreateSessionOptions => {
+  const startingRequest = (place: StartPlace): CreateSessionOptions => {
     const settings = ports.settings()
-    const model = startingModel(settings, ports.providers())
+    const model = startingModel(settings, ports.providers(), ports.catalogs())
+    const noProject = isNoProject(place)
     return {
-      project: project.path,
+      project: noProject ? NO_PROJECT : place.path,
       provider: model.provider,
       model: model.model,
       effort: model.effort,
       fast: model.fast,
       permissionMode: settings.defaultPermissionMode,
-      profile: lastProjectProfile(ports.sessions(), project.path, settings)
+      // No project: the default profile, not the last one used there.
+      profile: noProject ? resolveProfile(settings, settings.defaultProfile).id : lastProjectProfile(ports.sessions(), place.path, settings)
     }
   }
   const agentNotReady = (request: CreateSessionOptions) => {
@@ -143,15 +155,16 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
    * The project's blank session if it has one, else a new one with no message, on the starting defaults, then opens
    * it. `message` (an app's "Start session", "Create app", "Edit with the agent") is written in the composer.
    */
-  const quickStart = async (project: Project, message?: QuickStartMessage) => {
+  const quickStart = async (place: StartPlace, message?: QuickStartMessage) => {
     const settings = ports.settings()
-    const request = startingRequest(project)
+    const request = startingRequest(place)
+    const project = isNoProject(place) ? undefined : place
     const token = Date.now()
     starting = token
     // A blank session to reopen answers at once: the "Starting a session…" screen only shows for a real wait. A
     // repository with no commit yet works in the project folder whatever the default (main's `create`).
     const separate =
-      !!project.git && settings.projects[project.path]?.worktrees !== false
+      project?.git && settings.projects[project.path]?.worktrees !== false
         ? ports.clients.projects.hasCommits(project.path).catch(() => false)
         : Promise.resolve(false)
     const creating = setTimeout(() => {
@@ -212,6 +225,12 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     }
   }
 
+  /** A No-project session about to open: the chip on a project would leave its card out of the list, so it shows them all. */
+  const showNoProject = () => {
+    const chip = ports.chipProject()
+    if (chip && !isNoProject(chip)) ports.showAllProjects()
+  }
+
   /** Where a session an app starts goes: asked, unless there is only one project. Null when dismissed. */
   const pickStartProject = async (objects: AppObject[]) => {
     const projects = ports.projects()
@@ -232,12 +251,15 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     startSession,
 
     /**
-     * ⌘N and every "New session": straight to a blank session's composer in `path`, else the current session's
-     * project, else the most recent one. With no agent ready, Settings → Agents; with no project, home.
+     * ⌘N and every "New session": straight to a blank session's composer in `path` (`NO_PROJECT` too: the chip on No
+     * project), else the current session's project (not No project), else the most recent one. With no agent ready,
+     * Settings → Agents; with no project, home.
      */
     newSessionIn(path) {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const target = path ?? ports.openMeta()?.project ?? ports.orderedProjects()[0]?.path
+      if (isNoProject(path)) return void quickStart(NO_PROJECT)
+      const onScreen = ports.openMeta()?.project
+      const target = path ?? (isNoProject(onScreen) ? undefined : onScreen) ?? ports.orderedProjects()[0]?.path
       const project = ports.projects().find((p) => p.path === target)
       if (!project) return ports.showHome()
       void quickStart(project)
@@ -249,7 +271,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       void quickStart(project)
     },
 
-    retry: (project, retry) => (retry.kind === 'blank' ? quickStart(project, retry.message) : startSession(retry.request)),
+    retry: (project, retry) => (retry.kind === 'blank' ? quickStart(project ?? NO_PROJECT, retry.message) : startSession(retry.request)),
 
     /** Another environment or folder for the blank session on screen; made again elsewhere, it opens with the draft. */
     async reconfigure(meta, change) {
@@ -282,24 +304,27 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       return (await startSession({ ...startingRequest(project), prompt }, project))?.id
     },
 
-    /** "Create app" in the Marketplace: a blank session in the latest project, its first message calling the skill. */
+    /**
+     * "Create app" in the Marketplace: No project's blank session, its first message calling the skill, titled "New
+     * app" until that message names it.
+     */
     buildApp() {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const project = ports.orderedProjects()[0]
-      if (!project) return ports.showHome()
-      const { provider } = startingModel(ports.settings(), ports.providers())
-      void quickStart(project, { prompt: ports.buildAppPrompt(provider) })
+      showNoProject()
+      const { provider } = startingModel(ports.settings(), ports.providers(), ports.catalogs())
+      void quickStart(NO_PROJECT, { prompt: ports.buildAppPrompt(provider) })
+        .then((meta) => (meta?.title === NEW_SESSION_TITLE ? ports.clients.sessions.rename(meta.id, NEW_APP_TITLE) : undefined))
+        .catch(ignore)
     },
 
     /**
-     * "Edit with the agent" on an app: a new session in the latest project, the app's latest version as a folder
-     * artifact there, opened, with a first message started.
+     * "Edit with the agent" on an app: a session in No project, the app's latest version as a folder artifact there,
+     * opened, with a first message started.
      */
     async editApp(installation, prompt = `Change the app "${installation.name}": `) {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
-      const project = ports.orderedProjects()[0]
-      if (!project) return ports.showHome()
-      const meta = await quickStart(project, { prompt })
+      showNoProject()
+      const meta = await quickStart(NO_PROJECT, { prompt })
       if (!meta) return
       try {
         const { artifactId } = await ports.clients.apps.edit(installation.id, meta.id)

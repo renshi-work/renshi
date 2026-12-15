@@ -10,7 +10,7 @@ import { apiKeyConnection } from './connections'
 import { agentsHost } from './host'
 import { privateFolder } from './key-file'
 import type { RunnerHost } from './runner'
-import { providerPath } from './status'
+import { runnablePath } from './status'
 
 /** Everything one ACP agent process starts with. */
 export interface AcpLaunch extends AcpContext {
@@ -47,7 +47,7 @@ function versionOf(command: string, args: string[], env: Record<string, string>)
 export async function acpLaunch(agent: AcpAgent, host: RunnerHost): Promise<AcpLaunch> {
   const name = AGENT_NAMES[agent.id]
   const { session, chat } = host
-  const installed = await providerPath(agent.id)
+  const installed = await runnablePath(agent.id)
   if (!installed) throw new Error(`${name} is not installed on this computer. Install it in Settings → Agents.`)
 
   // The connection set up in Settings → Agents: an API key replaces the user's own variables for it.
@@ -71,7 +71,7 @@ export async function acpLaunch(agent: AcpAgent, host: RunnerHost): Promise<AcpL
   const version = await versionOf(command, [...prefix, '--version'], env)
   switch (acpOutdated(agent, version)) {
     case 'node':
-      throw new Error(`${name} did not start: it needs ${nodeNeeded(agent)}. Install the current Node.js, then send the message again.`)
+      throw new Error(`${name} did not start: it needs ${nodeNeeded(agent.nodeRange)}. Install the current Node.js, then send the message again.`)
     case 'agent':
       throw new Error(`This version of ${name} (${version}) is too old for Renshi: update it in Settings → Agents, then send the message again.`)
   }

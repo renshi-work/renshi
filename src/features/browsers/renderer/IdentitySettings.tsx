@@ -5,6 +5,7 @@ import { LANGUAGES, languageLabel, timeZoneLabel, timeZones } from '../shared'
 import { BrowserKindMark } from './BrowserKindMark'
 import { ClearIdentityDialog } from './ClearIdentityDialog'
 import { DeleteIdentityDialog } from './DeleteIdentityDialog'
+import { IdentityProjects } from './IdentityProjects'
 import { identityLastUsed } from './identities'
 import {
   AlertDialog,
@@ -19,9 +20,11 @@ import { Input } from '@renshi/design/components/input'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { SearchSelect } from '@/settings/SearchSelect'
 import { BookmarksEditor } from './BookmarksEditor'
+import { DraftTextarea } from '@/settings/DraftTextarea'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
 import { applySettings } from '@/hooks/use-settings'
+import { useProjects } from '@/hooks/use-projects'
 import { errorMessage } from '@/lib/errors'
 import { browsersClient } from './client'
 import { report } from '@/lib/report'
@@ -34,8 +37,10 @@ const COMPUTER_LANGUAGE = languageLabel(navigator.language)
 const COMPUTER_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /**
- * Settings → Browser → an identity: its name (click to rename), the projects using it, then what its pages get in every
- * project and session (language, time zone, light or dark; the computer's by default), its sign-ins and Delete.
+ * Settings → Browser → an identity, its one editor: its name (click to rename), what it is (the agent reads it in every
+ * project that has it), the projects it is given to, then what its pages get in every project and session (language,
+ * time zone, light or dark; the computer's by default), its bookmarks, history, sign-ins and Delete. `projects`: the
+ * names of the projects that have it, for Delete.
  */
 export function IdentitySettings({ identity, projects, onBack }: { identity: BrowserIdentity; projects: string[]; onBack: () => void }) {
   const [renaming, setRenaming] = useState(false)
@@ -44,6 +49,7 @@ export function IdentitySettings({ identity, projects, onBack }: { identity: Bro
   const [clearingHistory, setClearingHistory] = useState(false)
   const [pages, setPages] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const hasProjects = useProjects().length > 0
   useEffect(() => {
     let cancelled = false
     const read = () => void browsersClient.historyCount(identity.id).then((n) => !cancelled && setPages(n), () => {})
@@ -90,8 +96,26 @@ export function IdentitySettings({ identity, projects, onBack }: { identity: Bro
             )}
           </span>
         }
-        description={[projects.length ? projects.join(', ') : 'No project', identityLastUsed(identity)].join(' · ')}
+        description={identityLastUsed(identity)}
       >
+        <SettingRow id="identity-description" stacked label="Description">
+          <DraftTextarea
+            key={identity.description ?? ''}
+            rows={3}
+            aria-label="Description"
+            value={identity.description ?? ''}
+            placeholder="What it is"
+            onCommit={(description) => void apply({ type: 'identity.describe', id: identity.id, description }).catch(() => {})}
+          />
+        </SettingRow>
+        {hasProjects && (
+          <SettingRow id="identity-projects" stacked label="Projects">
+            <IdentityProjects
+              identity={identity}
+              onChange={(project, given) => void apply({ type: given ? 'identity.use' : 'identity.remove', project, id: identity.id }).catch(() => {})}
+            />
+          </SettingRow>
+        )}
         <SettingRow id="identity-language" label="Language">
           <SearchSelect
             label="Language"

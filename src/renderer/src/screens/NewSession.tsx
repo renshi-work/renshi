@@ -13,11 +13,11 @@ import { SidebarToggle } from '@/components/SidebarToggle'
 import { TitleBarSpacer } from '@/components/TitleBarSpacer'
 import { shortcutLabel } from '@/lib/shortcuts'
 
-/** Where a new session stands: nothing asked yet, being created (worktree and all), or failed. */
+/** Where a new session stands: nothing asked yet, being created (worktree and all), or failed. No `project`: No project. */
 export type NewSessionState =
   | { state: 'idle' }
-  | { state: 'creating'; project: Project; /** In a separate copy rather than the project folder. */ separate: boolean }
-  | { state: 'error'; project: Project; error: string; retry: NewSessionRetry }
+  | { state: 'creating'; project?: Project; /** In a separate copy rather than the project folder. */ separate: boolean }
+  | { state: 'error'; project?: Project; error: string; retry: NewSessionRetry }
 
 /** What "Try again" does: the blank session (with the first message it was for), or the session with its first message. */
 export type NewSessionRetry = { kind: 'blank'; message?: QuickStartMessage } | { kind: 'create'; request: CreateSessionOptions }
@@ -42,7 +42,7 @@ export function NewSession({
   projects: Project[]
   /** A blank session in that project. */
   onNew: (project?: string) => void
-  onRetry: (project: Project, retry: NewSessionRetry) => void
+  onRetry: (project: Project | undefined, retry: NewSessionRetry) => void
   onAddProject: (kind: AddProjectKind) => void
   onSettings: () => void
 }) {
@@ -59,17 +59,19 @@ export function NewSession({
               <EmptyMedia>
                 <Spinner />
               </EmptyMedia>
-              <EmptyTitle>Starting a session in {status.project.name}</EmptyTitle>
-              <EmptyDescription>
-                {status.separate ? 'Creating its new branch in a separate copy, so your project folder stays as it is.' : 'Opening the project folder.'}
-              </EmptyDescription>
+              <EmptyTitle>{status.project ? `Starting a session in ${status.project.name}` : 'Starting a session'}</EmptyTitle>
+              {status.project && (
+                <EmptyDescription>
+                  {status.separate ? 'Creating its new branch in a separate copy, so your project folder stays as it is.' : 'Opening the project folder.'}
+                </EmptyDescription>
+              )}
             </EmptyHeader>
           </Empty>
         ) : status.state === 'error' ? (
           <div className="m-auto flex w-full max-w-lg flex-col gap-4">
             <Alert variant="destructive">
               <AlertCircleIcon />
-              <AlertTitle>Could not start a session in {status.project.name}</AlertTitle>
+              <AlertTitle>{status.project ? `Could not start a session in ${status.project.name}` : 'Could not start the session'}</AlertTitle>
               <AlertDescription>{status.error}</AlertDescription>
             </Alert>
             <div className="flex gap-2">
@@ -77,9 +79,11 @@ export function NewSession({
                 <RotateCwIcon data-icon="inline-start" />
                 Try again
               </Button>
-              <Button variant="outline" onClick={onSettings}>
-                Project settings
-              </Button>
+              {status.project && (
+                <Button variant="outline" onClick={onSettings}>
+                  Project settings
+                </Button>
+              )}
             </div>
           </div>
         ) : projects.length === 0 ? (

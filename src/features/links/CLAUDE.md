@@ -1,7 +1,7 @@
 # Links
 
-Links in the chat thread and in the message box: how they read (the site's icon), where a click opens them, and the
-card on a link.
+Links in the chat thread, the message box and the editor's documents (`src/renderer/src/editor/CLAUDE.md`): how they
+read (the site's icon), where a click opens them, and the card on a link.
 
 ## Behaviour
 
@@ -11,13 +11,22 @@ card on a link.
 - Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
   (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
   a chat without the browser).
+- A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
+  workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
+  (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats
+  and its workspace (documents, Notes; `useAppLinks`, apps feature), not to an app's page (its own frame) nor the
+  Marketplace, whose links all open in the browser. `openLink` is the plain click everywhere. `targets` is asked by every
+  link at each render: keep it cached, its object the same until an answer changes.
 
 ## The link card
 
-- Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card (`LinkCard`, in
-  ChatLink.tsx): the URL when the link's words are not the URL itself (two lines at most), Open in ‹default browser›
-  (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in Renshi (⌘-click),
-  Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy link.
+- Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card (LinkCard.tsx:
+  `LinkCardPopover`, its timers in `useLinkCard`): the URL when the link's words are not the URL itself (two lines at
+  most), Open in ‹app› for each app that knows it (the installation's name after it where the app has several), Open in
+  ‹default browser› (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in
+  Renshi's browser (⌘-click), Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy
+  link, and Edit where the owner gives `onEdit`. The first row is the plain click: it alone says Click, and takes the
+  keyboard. Up and down arrows walk the rows.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
   `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
   an action, an outside click or Esc and holds the overlay (`useOverlayHold`).
@@ -25,10 +34,12 @@ card on a link.
 
 ## Site icons
 
+- A link an app knows starts with the app's logo in the same box (`LinkIcon`); its site's icon is never asked for.
 - In the message box (`MessageLinks` in core's `chat/composer/message-editor.ts`, decorations only: the text sent stays
   plain) a URL (same `linkify` rules) reads in `info` with its site's icon in front, a globe until it arrives or when
   there is none, asked 400 ms after a link's site stopped changing. Sent links look the same (`LinkFavicon`).
-- Security: `ChatLink`'s `author` decides whether the site may be contacted (`useFavicon`). `user` (the user's
+- `linkIcon` (link-icon.ts) is that icon as plain DOM, for an editor's widget (the message box, documents, Notes).
+- Security: a link's `author` decides whether the site may be contacted (`mayAskFavicon`). `user` (the user's
   messages) fetches; `agent` (answers) only fetches sites the user gave in Settings (environment URLs), else shows an
   icon only when it is already cached, else a globe. Fetching for every agent link would let a prompt injection leak
   data through a made-up subdomain the moment an answer shows.
@@ -52,6 +63,7 @@ card on a link.
 - The site asked may be anything (a dev server on localhost gets its icon), but no redirect (5 at most, followed by
   hand) or declared icon may take a public site's answer to a loopback, private or link-local host (`isPrivateHost`).
   Only the address as written is checked: DNS rebinding is not covered (accepted).
-- `renderer/`: `ChatLink`, `LinkFavicon`, `useFavicon`, `useWebBrowsers` / `useDefaultBrowser`, `linkify`
-  (links.ts), the window-wide icon cache (`favicons.ts`: `loadFavicon`, `knownFavicon`, `FALLBACK_ICON`, `originOf`,
-  also read by core's message editor), `linksClient`.
+- `renderer/`: `ChatLink`, `LinkCardPopover`, `LinkFavicon`, `useFavicon`, `useWebBrowsers` / `useDefaultBrowser`, `linkify` and
+  `originOf` (links.ts), the window-wide icon cache (`favicons.ts`: `loadFavicon`, `knownFavicon`, `FALLBACK_ICON`,
+  also read by `linkIcon`), `linksClient`. The apps' frame swaps
+  `use-favicon.ts` for its own, so what is not React sits in other files (`favicon-rule.ts`).

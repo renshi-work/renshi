@@ -2,8 +2,8 @@
 
 The app around the sessions: the menu (`menu.ts`: every shortcut of `src/shared/core/shortcuts.ts` as an accelerator,
 `updateMenu`), the data folder's name and the moves from earlier names (`app-identity.ts`), the keychain (`secrets.ts`: `secretStore`, its files written
-atomically with mode 0o600 on every save, an unreadable one kept aside) and sounds
-(`sound.ts`). The window itself is created in `src/main/index.ts`, the composition root.
+atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
+(`sound.ts`) and ⌘←/→ in a page or an app's view (`chat-arrows.ts`). The window itself is created in `src/main/index.ts`, the composition root.
 
 - Window: macOS `hiddenInset`; Windows/Linux a hidden title bar with
   `titleBarOverlay` (OS window controls on the right, colours `WINDOW_FOREGROUND` in `index.ts`, restyled on theme change)
@@ -22,7 +22,8 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) and soun
   Linux, where the AppImage's launcher passes it) before `ready`, and its inspect fuse is off (`electronFuses` in
   `electron-builder.yml`, RunAsNode kept on); unpackaged ones keep theirs for `pnpm smoke`.
 - The window's page load (`window-load.ts` `loadWindowPage`) never stops startup: ignored when the window is gone,
-  retried once, then logged and reported without its path (`loadErrorCode`: the Chromium code only).
+  retried once, then logged and reported without its path (`loadErrorCode`: the Chromium code only). A reload of it
+  (`onWindowReload`) runs no React cleanup: `SessionManager.windowReloaded` clears what main kept of the old interface.
 - Secrets on Linux need a desktop keyring (`safeStorage` `basic_text` is refused).
 - Data folder: Electron names it after the app. `app-identity.ts` (imported first in `index.ts`) runs
   `runLegacyMoves` (`legacy-folders.ts`): the latest earlier folder holding app data (`vQA/`, else `Our Conductor/`)

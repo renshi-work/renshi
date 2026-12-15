@@ -31,15 +31,16 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 
 - `pnpm dev` – run the app
 - `pnpm typecheck` – TypeScript (main + renderer)
-- `pnpm typecheck:apps` – the included apps against `@renshi/app-sdk`'s declarations (part of `check`)
+- `pnpm typecheck:apps` – the included apps against `@renshi/app-sdk`'s declarations
 - `pnpm lint` / `pnpm lint:fix` – ESLint incl. Tailwind/design-token rules and the style (single quotes, no semicolons; no formatter)
 - `pnpm test` – Vitest, the `*.test.ts` files (see Feature modules)
 - `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
 - `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, workspace tabs, a browser, terminal, Settings pages, palette), prints errors
   (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
 - `pnpm try <check>` – after `pnpm build`: a few lines that drive the built app (`scripts/CLAUDE.md`)
+- `pnpm check:agents` – the installed CLIs on a mock model (`scripts/CLAUDE.md`)
 - `pnpm dist` – build the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`,
-  `dist:linux`; unsigned unless signing credentials are present)
+  `dist:linux`)
 - `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`
 
 ## Platforms
@@ -127,7 +128,7 @@ with its own `CLAUDE.md`.
   `src/main/shell/menu.ts` (they fire even when the embedded browser has focus; the accelerator map knows
   `mod`/`ctrl`/`shift`/`alt`/`tab`/arrows/`pageup`/`pagedown`, `lib/shortcuts.ts` their glyphs; `keys(mac, other)`
   gives a shortcut other keys off macOS: avoid Ctrl+Alt+letter there, it is AltGr on many layouts); the renderer
-  receives them as `{ type: 'command' }` events. Don't add renderer keydown handlers for them.
+  receives them as `command` events: no renderer keydown handler (but ⌘←/→'s).
 - Focus rings are keyboard-only: `lib/input-modality.ts` sets `<html data-pointer>` after a pointer press (cleared by
   any non-modifier key) and `theme.css` redefines the `focus-visible` variant to skip it, except on text fields. Keep
   using `focus-visible:` for rings; don't add `focus:` rings or per-component `onCloseAutoFocus` workarounds.

@@ -89,16 +89,24 @@ export class QueryCache {
     this.set(entry, { ...state, loading: !!entry.running })
   }
 
-  /** Renshi's Reload: every answer is asked again the next time a page wants it, still shown meanwhile. */
-  stale() {
+  /**
+   * Renshi's Reload: every answer is asked again the next time a page wants it, still shown meanwhile. `asking`: this page
+   * asks again at once, so one that has no answer yet stays loading (never a moment that reads as "nothing there").
+   */
+  stale(asking = false) {
     for (const entry of this.entries.values()) {
       entry.at = 0
       if (!entry.running) continue
       // Its answer may predate what made the user reload.
       entry.running = undefined
       entry.run++
-      this.set(entry, { ...entry.state, loading: false })
+      this.set(entry, { ...entry.state, loading: asking && !('data' in entry.state) && entry.state.error === undefined })
     }
+  }
+
+  /** Drops the answers no page reads: one that makes a page throw as it opens would never be asked again. */
+  forget() {
+    for (const [key, entry] of this.entries) if (!entry.listeners.size) this.entries.delete(key)
   }
 
   get size() {

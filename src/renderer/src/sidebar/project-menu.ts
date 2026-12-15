@@ -1,6 +1,7 @@
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
 import { needsYou } from '../../../shared/chats'
 import type { SessionMeta } from '../../../shared/core/sessions'
+import { isNoProject, NO_PROJECT_NAME } from '../../../shared/core/no-project'
 import { projectName, recentProjects } from '@/lib/sessions'
 
 /**
@@ -19,6 +20,14 @@ export function projectMenuOrder(
   const matching = wanted ? ordered.filter((p) => p.name.toLowerCase().includes(wanted) || projectName(p.path).toLowerCase().includes(wanted)) : ordered
   const pinned = (p: Project) => !!settings[p.path]?.pinned
   return [...matching.filter(pinned), ...matching.filter((p) => !pinned(p))]
+}
+
+/**
+ * The menu's "No project" row, last of the list (after the projects): only while a session is in No project, and kept
+ * by a query its name contains ("no", "proj").
+ */
+export function showsNoProject(sessions: Pick<SessionMeta, 'project'>[], query = ''): boolean {
+  return sessions.some((s) => isNoProject(s.project)) && NO_PROJECT_NAME.toLowerCase().includes(query.trim().toLowerCase())
 }
 
 /** The projects with a session that needs the user (`needsYou`: an approval, an answer, an error). */

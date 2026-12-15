@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import {
   ArrowUpRightIcon,
   CheckIcon,
+  ChevronDownIcon,
   CopyIcon,
   EyeOffIcon,
   HighlighterIcon,
   MousePointer2Icon,
+  PenLineIcon,
   Redo2Icon,
   SquareIcon,
   TypeIcon,
@@ -15,6 +17,14 @@ import type { LucideIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FullPageCapture, MarkColor, ScreenshotMark, ScreenshotSave, ScreenshotScope, ScreenshotSource } from '../shared'
 import { Button } from '@renshi/design/components/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger
+} from '@renshi/design/components/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -33,12 +43,14 @@ import {
   COLOR_LABELS,
   draftArea,
   draftMarks,
+  draggedTo,
+  dragMoved,
   drawnMark,
   HANDLES,
   handleAt,
   hitTest,
   HIT_SLOP,
-  isRect,
+  isResizable,
   loadImage,
   mappedMark,
   MARK_COLORS,
@@ -46,10 +58,14 @@ import {
   markHistory,
   MIN_DRAG,
   newMarkId,
+  PEN_TOLERANCE,
   renderScreenshot,
+  simplifyPoints,
   SWATCH_CLASS,
   TEXT_LINE,
   TEXT_SIZE,
+  toolbarFolds,
+  escapeAction,
   type Box,
   type Handle,
   type MarkDrag,
@@ -60,7 +76,7 @@ import {
 } from './screenshot'
 import { ScreenshotMarkLayer } from './ScreenshotMarkLayer'
 import { ScreenshotMinimap } from './ScreenshotMinimap'
-import { ariaShortcut } from '@/lib/shortcuts'
+import { ariaShortcut, shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { systemClient } from '@/lib/clients'
 
@@ -95,6 +111,7 @@ const TOOLS: Array<{ tool: MarkTool; label: string; key: string; icon: LucideIco
   { tool: 'select', label: 'Select', key: 'v', icon: MousePointer2Icon },
   { tool: 'box', label: 'Box', key: 'b', icon: SquareIcon },
   { tool: 'arrow', label: 'Arrow', key: 'a', icon: ArrowUpRightIcon },
+  { tool: 'pen', label: 'Pen', key: 'p', icon: PenLineIcon },
   { tool: 'number', label: 'Number', key: 'n', icon: null },
   { tool: 'text', label: 'Text', key: 't', icon: TypeIcon },
   { tool: 'highlight', label: 'Highlight', key: 'h', icon: HighlighterIcon },
@@ -119,6 +136,7 @@ const TOOL_CURSOR: Record<MarkTool, string> = {
   text: 'cursor-text',
   box: 'cursor-crosshair',
   arrow: 'cursor-crosshair',
+  pen: 'cursor-crosshair',
   number: 'cursor-crosshair',
   highlight: 'cursor-crosshair',
   blur: 'cursor-crosshair'
@@ -128,8 +146,6 @@ const TOOL_CURSOR: Record<MarkTool, string> = {
 const PICTURE_PADDING = 16
 /** A pasted image is drawn on as if it were this many CSS pixels wide (marks keep a readable size on large ones). */
 const IMAGE_CSS_WIDTH = 1440
-/** Under this width the colours fold into one button and Copy loses its label. */
-const COMPACT_WIDTH = 860
 
 function useBoxSize(ref: RefObject<HTMLElement | null>, key: unknown) {
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -203,7 +219,7 @@ export function ScreenshotEditor({
   const [cropMode, setCropMode] = useState(!!start.crop)
   const [crop, setCrop] = useState<Box | null>(start.crop ?? null)
   const [history, setHistory] = useState<MarkHistory>({ marks: start.marks ?? [], past: [], future: [] })
-  const [tool, setTool] = useState<MarkTool>('box')
+  const [tool, setTool] = useState<MarkTool>('pen')
   const [color, setColor] = useState<MarkColor>('red')
   const [selected, setSelected] = useState<string | null>(null)
   const [drag, setDrag] = useState<MarkDrag | null>(null)
@@ -215,7 +231,8 @@ export function ScreenshotEditor({
   const [family] = useState(() => getComputedStyle(document.body).fontFamily || 'sans-serif')
 
   const width = useElementWidth(root)
-  const compact = width > 0 && width < COMPACT_WIDTH
+  const folds = toolbarFolds(width)
+  const compact = folds.colours
   const pic = pictures[current]
   const full = current === 'full'
   const area = useBoxSize(full ? scroller : body, current)
@@ -334,7 +351,7 @@ export function ScreenshotEditor({
       y: Math.max(0, Math.min(((e.clientY - r.top) * h) / r.height, h))
     }
   }
-  const moved = (d: MarkDrag) => Math.hypot(d.x - d.x0, d.y - d.y0) * ratio >= MIN_DRAG
+  const moved = (d: MarkDrag) => dragMoved(d, MIN_DRAG / ratio)
   const clamp = (b: Box) => clampBox(b, pic?.width ?? 0, pic?.height ?? 0)
 
   // The marks and the area as the screen shows them, with the drag under way applied once it moved far enough.
@@ -396,6 +413,9 @@ export function ScreenshotEditor({
         const size = TEXT_SIZE * unit
         startEditing({ id: newMarkId(), kind: 'text', color, x: p.x, y: Math.max(0, p.y - (size * TEXT_LINE) / 2), text: '', size }, true)
       }
+    } else if (tool === 'pen') {
+      capture()
+      setDrag({ kind: 'pen', points: [[p.x, p.y]], ...at })
     } else {
       capture()
       setDrag({ kind: 'draw', tool, ...at })
@@ -403,8 +423,14 @@ export function ScreenshotEditor({
   }
   const pointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag) return
-    const p = toPicture(e)
-    setDrag({ ...drag, x: p.x, y: p.y })
+    // A drawing takes every position the pointer went through since the last frame, not only the last one.
+    const events = drag.kind === 'pen' ? (e.nativeEvent.getCoalescedEvents?.() ?? []) : []
+    let next = drag
+    for (const ev of events.length ? events : [e]) {
+      const p = toPicture(ev)
+      next = draggedTo(next, p.x, p.y)
+    }
+    setDrag(next)
   }
   const pointerUp = () => {
     if (!drag) return
@@ -415,7 +441,9 @@ export function ScreenshotEditor({
       return
     }
     if (!moved(drag)) return
-    if (drag.kind === 'draw' && draft) {
+    if (drag.kind === 'pen' && draft?.kind === 'pen') {
+      commit([...marks, { ...draft, id: newMarkId(), points: simplifyPoints(draft.points, PEN_TOLERANCE * unit) }])
+    } else if (drag.kind === 'draw' && draft && draft.kind !== 'pen') {
       const big = draft.kind === 'arrow' ? true : draft.w * ratio >= MIN_DRAG && draft.h * ratio >= MIN_DRAG
       if (big) commit([...marks, { ...draft, id: newMarkId() }])
     } else commit(shown)
@@ -491,13 +519,17 @@ export function ScreenshotEditor({
 
   const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target instanceof HTMLTextAreaElement || e.nativeEvent.isComposing) return
+    // Keys in a menu or popover of the toolbar (portalled out of the editor) are theirs.
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
     const mod = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
     if (e.key === 'Escape') {
+      // A tooltip, menu or popover closing on it took it first (`defaultPrevented`): one Escape closes only that.
+      const action = escapeAction({ taken: e.defaultPrevented, dragging: !!drag, selected: !!selected })
       e.preventDefault()
-      if (drag) setDrag(null)
-      else if (selected) setSelected(null)
-      else onCancel()
+      if (action === 'drop-drag') setDrag(null)
+      else if (action === 'deselect') setSelected(null)
+      else if (action === 'close') onCancel()
     } else if (mod && e.key === 'Enter') {
       e.preventDefault()
       const key = chatTargetKey(e)
@@ -597,11 +629,11 @@ export function ScreenshotEditor({
         })}
       {selectedMark &&
         !dragging &&
-        isRect(selectedMark) &&
+        isResizable(selectedMark) &&
         HANDLES.map((h) => {
           const [fx, fy] = handleAt(h)
-          const m = selectedMark
-          return handle(`mark-${h}`, { x: m.x + m.w * fx, y: m.y + m.h * fy }, { kind: 'resize', id: m.id, handle: h }, HANDLE_CURSOR[h])
+          const b = markBounds(selectedMark, unit, family)
+          return handle(`mark-${h}`, { x: b.x + b.w * fx, y: b.y + b.h * fy }, { kind: 'resize', id: selectedMark.id, handle: h }, HANDLE_CURSOR[h])
         })}
       {selectedMark &&
         !dragging &&
@@ -664,6 +696,24 @@ export function ScreenshotEditor({
   }
   const cursor = cropMode && !crop ? 'cursor-crosshair' : TOOL_CURSOR[tool]
   const minimap = full && pic && stageSize.height > area.height * 1.25
+  const scopeLabel = cropMode ? 'Area' : WHOLE_LABELS[current]
+  const toolInfo = TOOLS.find((t) => t.tool === tool) ?? TOOLS[0]
+  const toolIcon = (Icon: LucideIcon | null) =>
+    Icon ? <Icon /> : <span className="flex size-4 items-center justify-center rounded-full border-2 border-current text-xs leading-none font-bold">1</span>
+  const toolButtons = () =>
+    TOOLS.map(({ tool: t, label, key, icon }) => (
+      <ToolbarButton
+        key={t}
+        tooltip={label}
+        shortcut={key}
+        aria-label={label}
+        aria-pressed={tool === t}
+        variant={tool === t ? 'secondary' : 'ghost'}
+        onClick={() => pickTool(t)}
+      >
+        {toolIcon(icon)}
+      </ToolbarButton>
+    ))
   const swatch = (c: MarkColor) => <span className={cn('size-3.5 rounded-full', SWATCH_CLASS[c])} />
 
   return (
@@ -675,43 +725,69 @@ export function ScreenshotEditor({
       onKeyDown={keyDown}
     >
       <div role="toolbar" aria-label="Screenshot" className="scrollbar-none flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b px-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          aria-label="What to keep"
-          value={cropMode ? 'area' : current}
-          onValueChange={(v) => void changeScope(v)}
-          className="shrink-0"
-        >
-          <ToggleGroupItem value="area">Area</ToggleGroupItem>
-          {wholes.map((of) => (
-            <ToggleGroupItem key={of} value={of} disabled={of === 'full' && loadingFull}>
-              {of === 'full' && loadingFull && <Spinner />}
-              {WHOLE_LABELS[of]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        {folds.scope ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" aria-label={`What to keep: ${scopeLabel}`} className="shrink-0">
+                {loadingFull && <Spinner />}
+                {scopeLabel}
+                <ChevronDownIcon data-icon="inline-end" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuRadioGroup value={cropMode ? 'area' : current} onValueChange={(v) => void changeScope(v)}>
+                <DropdownMenuRadioItem value="area">Area</DropdownMenuRadioItem>
+                {wholes.map((of) => (
+                  <DropdownMenuRadioItem key={of} value={of} disabled={of === 'full' && loadingFull}>
+                    {WHOLE_LABELS[of]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="What to keep"
+            value={cropMode ? 'area' : current}
+            onValueChange={(v) => void changeScope(v)}
+            className="shrink-0"
+          >
+            <ToggleGroupItem value="area">Area</ToggleGroupItem>
+            {wholes.map((of) => (
+              <ToggleGroupItem key={of} value={of} disabled={of === 'full' && loadingFull}>
+                {of === 'full' && loadingFull && <Spinner />}
+                {WHOLE_LABELS[of]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
         <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-        <div className="flex shrink-0 items-center gap-0.5">
-          {TOOLS.map(({ tool: t, label, key, icon: Icon }) => (
-            <ToolbarButton
-              key={t}
-              tooltip={label}
-              shortcut={key}
-              aria-label={label}
-              aria-pressed={tool === t}
-              variant={tool === t ? 'secondary' : 'ghost'}
-              onClick={() => pickTool(t)}
-            >
-              {Icon ? (
-                <Icon />
-              ) : (
-                <span className="flex size-4 items-center justify-center rounded-full border-2 border-current text-xs leading-none font-bold">1</span>
-              )}
-            </ToolbarButton>
-          ))}
-        </div>
+        {folds.tools ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0 gap-0.5 px-1.5">
+                {toolIcon(toolInfo.icon)}
+                <ChevronDownIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuRadioGroup value={tool} onValueChange={(t) => pickTool(t as MarkTool)}>
+                {TOOLS.map(({ tool: t, label, key, icon }) => (
+                  <DropdownMenuRadioItem key={t} value={t}>
+                    {toolIcon(icon)}
+                    {label}
+                    <DropdownMenuShortcut>{shortcutLabel(key)}</DropdownMenuShortcut>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5">{toolButtons()}</div>
+        )}
         <Separator orientation="vertical" className="mx-1 h-4 self-center" />
         {compact ? (
           <Popover>
@@ -720,7 +796,7 @@ export function ScreenshotEditor({
                 {swatch(color)}
               </Button>
             </PopoverTrigger>
-            <PopoverContent side="bottom" align="start" className="flex w-auto gap-0.5 p-1">
+            <PopoverContent side="bottom" align="start" className="w-auto flex-row gap-0.5 p-1">
               {MARK_COLORS.map((c) => (
                 <Button key={c} variant={color === c ? 'secondary' : 'ghost'} size="icon-sm" aria-label={COLOR_LABELS[c]} aria-pressed={color === c} onClick={() => pickColor(c)}>
                   {swatch(c)}

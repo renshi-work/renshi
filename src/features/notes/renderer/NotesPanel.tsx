@@ -6,6 +6,7 @@ import { NoteEditor, editorFindTarget } from '@/editor'
 import { useFind } from '../../find/renderer'
 import { notesClient } from './client'
 import { report } from '@/lib/report'
+import { useOpenInBrowser } from '@/workspace/open-in-browser'
 
 const SAVE_DELAY = 500
 
@@ -16,6 +17,7 @@ const SAVE_DELAY = 500
  */
 export function NotesPanel({ sessionId }: { sessionId: string }) {
   const [content, setContent] = useState<{ doc: JSONContent | undefined } | null>(null)
+  const openInBrowser = useOpenInBrowser()
   const pending = useRef<JSONContent | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -46,7 +48,7 @@ export function NotesPanel({ sessionId }: { sessionId: string }) {
     [flush]
   )
 
-  // Find and replace (⌘F, ⌥⌘F): the row under the tab strip, the marks along the scrollbar.
+  // Find and replace (⌘F, ⌥⌘F): the widget over the note's top right corner, the marks along the scrollbar.
   const [editor, setEditor] = useState<Editor | null>(null)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const scrollArea = useCallback((el: HTMLDivElement | null) => setScroller(el?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null), [])
@@ -61,16 +63,14 @@ export function NotesPanel({ sessionId }: { sessionId: string }) {
     )
   }
   return (
-    <>
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {find.bar}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <ScrollArea className="min-h-0 flex-1" ref={scrollArea}>
-          <div className="mx-auto w-full max-w-3xl px-16 pt-12" onBlur={flush}>
-            <NoteEditor content={content.doc} onChange={onChange} onReady={setEditor} />
-          </div>
-        </ScrollArea>
-        {find.marks}
-      </div>
-    </>
+      <ScrollArea className="min-h-0 flex-1" ref={scrollArea}>
+        <div className="mx-auto w-full max-w-3xl px-16 pt-12" onBlur={flush}>
+          <NoteEditor content={content.doc} onChange={onChange} onReady={setEditor} linkAuthor="user" onOpenInApp={openInBrowser} />
+        </div>
+      </ScrollArea>
+      {find.marks}
+    </div>
   )
 }

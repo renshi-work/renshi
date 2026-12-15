@@ -49,32 +49,24 @@ export function refFor(attached: ArtifactRef[], artifactId: string, file?: strin
   return attached.find((r) => r.artifactId === artifactId && (r.file ?? '') === (file ?? ''))
 }
 
-/** YAML front matter at the top of a markdown file, kept verbatim and put back on save. */
-export function splitFrontMatter(text: string): { frontMatter: string; body: string } {
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(text)
-  if (!match) return { frontMatter: '', body: text }
-  return { frontMatter: match[0], body: text.slice(match[0].length) }
-}
-
-export function joinFrontMatter(frontMatter: string, body: string): string {
-  if (!frontMatter) return body
-  return frontMatter.endsWith('\n') ? frontMatter + body : `${frontMatter}\n${body}`
-}
-
-
 /**
- * Where an image of a markdown artifact loads from: a path relative to the file, inside its artifact, comes
- * over renshi-artifact:// (`documentId` and "" for a top-level document, whose folder is the artifacts folder);
- * a URL (`https:`, `data:`…) as written; a path leaving the artifact, or an absolute one, nowhere.
+ * The one gate for what a markdown artifact loads by itself (images, video, audio, posters): where `src` loads from, or
+ * "" when it must not. An allow list: a path relative to the file, inside its artifact, comes over renshi-artifact://
+ * (`documentId` and "" for a top-level document, whose folder is the artifacts folder), and an image written into the
+ * file (`data:image/…`) as written. Never the web: the agent may have been made to write an address that carries the
+ * user's data, and opening the document would send it.
  */
-export function artifactImageSrc(sessionId: string, artifactId: string, file: string, src: string): string {
-  if (/^[a-z][a-z\d+.-]*:/i.test(src)) return src
-  if (src.startsWith('/') || src.startsWith('\\')) return ''
-  const path = src.split(/[?#]/)[0]
+export function artifactMediaSrc(sessionId: string, artifactId: string, file: string, src: string): string {
+  const address = src.trim()
+  if (/^data:image\//i.test(address)) return address
+  if (/^[a-z][a-z\d+.-]*:/i.test(address) || /^[/\\]/.test(address)) return ''
   const parts = file.split('/').slice(0, -1)
-  for (const segment of path.split('/')) {
+  for (const written of address.split(/[?#]/)[0].split('/')) {
+    const segment = safeDecode(written)
     if (segment === '' || segment === '.') continue
-    if (segment !== '..') parts.push(safeDecode(segment))
+    // An encoded separator would make a path of its own out of one name.
+    if (/[/\\]/.test(segment)) return ''
+    if (segment !== '..') parts.push(segment)
     else if (!parts.pop()) return ''
   }
   return parts.length ? agentArtifactFileUrl(sessionId, artifactId, parts.join('/')) : ''

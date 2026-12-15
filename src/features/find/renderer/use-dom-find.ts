@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { FIND_LIMIT, NO_RESULT, matchBlock, reveal, type FindResult, type FindTarget, type TextMatch } from './find'
+import { FIND_LIMIT, NO_RESULT, coveredTop, matchBlock, reveal, type FindResult, type FindTarget, type TextMatch } from './find'
 
 /*
  * Find in rendered text that is not an editor: the code, JSON and CSV views of a folder artifact. Matches are
@@ -83,9 +83,9 @@ function domFindTarget(root: HTMLElement, scroller: HTMLElement): FindTarget & {
     const rect = matches[current]?.range.getBoundingClientRect()
     if (rect) reveal(scroller, rect.top, rect.bottom)
   }
-  /** The first match whose bottom is on screen (or below it). */
+  /** The first match whose bottom is on screen, under the find widget (or below it). */
   const firstOnScreen = () => {
-    const top = scroller.getBoundingClientRect().top
+    const top = scroller.getBoundingClientRect().top + coveredTop(scroller)
     return Math.max(0, matches.findIndex((m) => m.range.getBoundingClientRect().bottom > top))
   }
 

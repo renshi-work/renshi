@@ -23,6 +23,8 @@ interface State {
   bookmarksBar?: boolean
   focusedBrowser?: BrowserId
   editor?: { isDestroyed: boolean; isEditable: boolean }
+  /** The focused field holds text (⌘← / ⌘→ move its caret). */
+  fieldWithText?: boolean
   /** What the find row answers to Undo / Redo (forwardToFind). */
   findTakes?: boolean
   /** The focus is in an app's page: Undo / Redo go there. */
@@ -56,6 +58,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     dark: state.dark ?? true,
     bookmarksBar: state.bookmarksBar ?? true,
     newSessionIn: record('newSessionIn'),
+    newSessionWith: record('newSessionWith'),
     open: record('open'),
     step: record('step'),
     goToSession: record('goToSession'),
@@ -77,6 +80,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
       record('appHistory')(action)
       return state.appTakes ?? false
     },
+    keepsArrow: () => state.fieldWithText ?? false,
     focusedEditor: () =>
       state.editor && {
         ...state.editor,
@@ -144,6 +148,7 @@ const ROWS: Row[] = [
     menu: [['openFeedback', 'menu-bug']],
     palette: [['openFeedback', 'menu-bug']]
   },
+  { name: 'settings on a row', command: { type: 'settings', page: 'git', target: 'branch-prefix' }, palette: [['showSettings', 'git', 'branch-prefix']] },
   { name: 'open-in', command: { type: 'open-in' }, menu: [['openIn.open', 's1']], palette: [['openIn.open', 's1']] },
   { name: 'open-in an app', command: { type: 'open-in', appId: 'zed' }, palette: [['openIn.open', 's1', 'zed']] },
   { name: 'open-in with no session', command: { type: 'open-in' }, state: { activeId: null }, menu: [], palette: [] },
@@ -155,6 +160,13 @@ const ROWS: Row[] = [
     menu: [['settings.apply', { type: 'preference', key: 'bookmarksBar', value: false }]],
     palette: [['settings.apply', { type: 'preference', key: 'bookmarksBar', value: false }]]
   },
+  { name: 'find', command: { type: 'find' }, menu: [['find.command', { type: 'find' }]], palette: [['find.command', { type: 'find' }]] },
+  { name: 'find-step', command: { type: 'find-step', offset: -1 }, menu: [['find.command', { type: 'find-step', offset: -1 }]], palette: [['find.command', { type: 'find-step', offset: -1 }]] },
+  { name: 'export-report', command: { type: 'export-report' }, menu: [['exportReport', 's1']], palette: [['exportReport', 's1']] },
+  { name: 'export-report with no session', command: { type: 'export-report' }, state: { activeId: null }, menu: [], palette: [] },
+  { name: 'previous-session', command: { type: 'previous-session' }, menu: [['step', -1]], palette: [['step', -1]] },
+  { name: 'next-session', command: { type: 'next-session' }, menu: [['step', 1]], palette: [['step', 1]] },
+  { name: 'open-session', command: { type: 'open-session', sessionId: 's2', chatId: C2 }, menu: [['open', 's2', C2]], palette: [['open', 's2', C2]] },
 
   // Both origins, different things.
   // Stop agent: the menu only stops a running chat; the palette (which lists it while the session runs) asks any.
@@ -204,17 +216,15 @@ const ROWS: Row[] = [
     palette: [['post', { kind: 'chat', command: { type: 'reopen-chat', chatId: C2 } }]]
   },
 
+  // ⌘→ / ⌘← (macOS): the next / previous chat, but the caret's in a text field that holds text.
+  { name: 'cycle-chat by its arrow', command: { type: 'cycle-chat', offset: 1, arrow: true }, menu: [own({ type: 'cycle-chat', offset: 1 })] },
+  { name: 'cycle-chat by its arrow, in a field with text', command: { type: 'cycle-chat', offset: -1, arrow: true }, state: { fieldWithText: true }, menu: [] },
+
   // The menu only.
-  { name: 'find', command: { type: 'find' }, menu: [['find.command', { type: 'find' }]] },
-  { name: 'find-step', command: { type: 'find-step', offset: -1 }, menu: [['find.command', { type: 'find-step', offset: -1 }]] },
   { name: 'find-use-selection', command: { type: 'find-use-selection' }, menu: [['find.command', { type: 'find-use-selection' }]] },
-  { name: 'palette', command: { type: 'palette' }, menu: [['togglePalette']] },
-  { name: 'export-report', command: { type: 'export-report' }, menu: [['exportReport', 's1']] },
-  { name: 'export-report with no session', command: { type: 'export-report' }, state: { activeId: null }, menu: [] },
-  { name: 'previous-session', command: { type: 'previous-session' }, menu: [['step', -1]] },
-  { name: 'next-session', command: { type: 'next-session' }, menu: [['step', 1]] },
+  { name: 'palette', command: { type: 'palette' }, menu: [['togglePalette']], palette: [['togglePalette']] },
+  { name: 'palette, the keyboard in a page', command: { type: 'palette', page: true }, menu: [['togglePalette', true]] },
   { name: 'go-to-session', command: { type: 'go-to-session', index: 2 }, menu: [['goToSession', 2]] },
-  { name: 'open-session', command: { type: 'open-session', sessionId: 's2', chatId: C2 }, menu: [['open', 's2', C2]] },
   { name: 'open-notification', command: { type: 'open-notification', id: 'n1' }, menu: [['showNotifications', 'n1']] },
   { name: 'zoom, a browser focused', command: { type: 'zoom', direction: 'in' }, state: { focusedBrowser: B1 }, menu: [['browsers.zoom', B1, 'in']] },
   { name: 'zoom, no browser focused', command: { type: 'zoom', direction: 'out' }, menu: [['system.zoomApp', 'out']] },
@@ -249,7 +259,7 @@ const ROWS: Row[] = [
     menu: [['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']]
   },
   { name: 'edit-history, no editor', command: { type: 'edit-history', action: 'undo' }, menu: [['find.forward', 'undo'], ['appHistory', 'undo'], ['system.editHistory', 'undo']] },
-  // The session's own, posted as they are; the palette has none of them.
+  // The session's own, posted as they are from either.
   ...(
     [
       { type: 'close-chat' },
@@ -263,7 +273,7 @@ const ROWS: Row[] = [
       { type: 'toggle-terminal' },
       { type: 'run' }
     ] as const
-  ).map((command): Row => ({ name: command.type, command, menu: [own(command)] })),
+  ).map((command): Row => ({ name: command.type, command, menu: [own(command)], palette: [own(command)] })),
 
   // The palette only.
   { name: 'notifications', command: { type: 'notifications' }, palette: [['showNotifications']] },
@@ -273,6 +283,15 @@ const ROWS: Row[] = [
   { name: 'refresh-agents', command: { type: 'refresh-agents' }, palette: [['refreshAgents']] },
   { name: 'session-action', command: { type: 'session-action', action: 'rename', session: SESSION }, palette: [['sessionAction', 'rename', SESSION]] },
   { name: 'compose', command: { type: 'compose', text: '/renshi:draft ' }, palette: [['post', { kind: 'compose', text: '/renshi:draft ' }]] },
+  {
+    name: 'compose after the draft',
+    command: { type: 'compose', text: 'rebase', append: true },
+    palette: [['post', { kind: 'compose', text: 'rebase', append: true }]]
+  },
+  { name: 'new-session-with', command: { type: 'new-session-with', text: 'rebase' }, palette: [['newSessionWith', 'rebase']] },
+  { name: 'show-chat', command: { type: 'show-chat', chatId: C2 }, palette: [['post', { kind: 'show-chat', chatId: C2 }]] },
+  { name: 'open-terminal', command: { type: 'open-terminal' }, palette: [['post', { kind: 'open-terminal' }]] },
+  { name: 'open-view', command: { type: 'open-view', value: 'app:v1' }, palette: [['post', { kind: 'open-view', value: 'app:v1' }]] },
   { name: 'open-artifact', command: { type: 'open-artifact', id: 'a1' }, palette: [['post', { kind: 'open-artifact', id: 'a1' }]] },
   { name: 'reload-page', command: { type: 'reload-page' }, palette: [['post', { kind: 'reload-browser' }]] },
   { name: 'find-in-page', command: { type: 'find-in-page' }, palette: [['post', { kind: 'find-in-page' }]] }

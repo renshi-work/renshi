@@ -2,18 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
-import { PreviewLinkChip, viewHistory } from '../../../features/apps/renderer'
+import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
 import { activeChat, chatBarLayout, chatClosable, chatEmpty, chatsShareBrowsers, closedChats, folderPeers, MAX_OPEN_CHATS, neighbourChat, openChats, sessionRunning } from '../../../shared/chats'
 import { findEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import { lastProjectProfile } from '../../../shared/profiles'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { ChatMeta, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
+import { isNoProject } from '../../../shared/core/no-project'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import { Chat } from '@/chat/Chat'
 import { PlaceLine, type PlacePicking } from '@/chat/composer/PlaceLine'
 import { sessionBrowsers, browsersClient } from '../../../features/browsers/renderer'
@@ -26,7 +27,7 @@ import { followNextChat, leaveFullScreen, readFullScreen, useFullScreen } from '
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { useProjects } from '@/hooks/use-projects'
-import { useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, useProviders } from '../../../features/agents/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { BranchStatus, sessionBranch, useBranchWork, useWorkspaceStatus } from '../../../features/changes/renderer'
 import { ChatColorsContext, drafts } from '@/chat/chats'
@@ -34,6 +35,7 @@ import { forwardToFind } from '../../../features/find/renderer'
 import { errorMessage } from '@/lib/errors'
 import { noAgentReady, startingModel } from '../../../features/agents/shared'
 import { projectPage, type SettingsPageId } from '@/settings/page-ids'
+import { PaneContext } from '@/lib/pane-context'
 import { cn } from '@/lib/utils'
 import type { ChatCommand, ChatPaneRequest, TurnCommand } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
@@ -44,6 +46,7 @@ import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
+import { AppLinksContext } from '@/lib/app-links'
 import { ArtifactRevealContext } from '@/lib/artifact-reveal'
 
 /**
@@ -107,7 +110,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const chats = openChats(meta)
   const chat = activeChat(meta)
   const settings = useSettings()
-  const project = useProjects().find((p) => p.path === meta.project)
+  const projects = useProjects()
+  const project = projects.find((p) => p.path === meta.project)
   const liveBrowsers = useOpenBrowsers()
   const browsers = sessionBrowsers({ meta, browsers: liveBrowsers }, settings)
   // The environment's current name; the snapshot when it was deleted since.
@@ -142,7 +146,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
   const gap = launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
-  const place = movable
+  // No project has no environment or branch to pick.
+  const place = movable && !isNoProject(meta.project)
     ? {
         environments: projectEnvironments(settings.projects[meta.project]),
         git: !!project?.git,
@@ -236,7 +241,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
     }
     // A capture with an empty chat to go to needs no agent: main shows that chat and attaches it there.
     if (noAgentReady(providers) && !empty) return onSettings('agents')
-    const model = startingModel(settings, providers)
+    const model = startingModel(settings, providers, agentCatalogs())
     // A capture's new chat in the browser's full screen: main makes it the active chat, which full screen follows
     // instead of ending (it shows when the user leaves).
     const inFullScreen = !!capture && !!readFullScreen()
@@ -326,21 +331,22 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // Other chats blocked on a permission prompt (bypass chats never ask approvals).
   const waiting = useWaitingElsewhere()
   const pill = (className?: string) => (
-    <ApprovalElsewherePill waiting={waiting} project={project?.name ?? projectName(meta.project)} onReview={activate} className={className} />
+    <ApprovalElsewherePill waiting={waiting} project={placeName(meta.project, projects)} onReview={activate} className={className} />
   )
   // The handle glides to the other mode's width; under reduced motion it jumps.
   const panelClass = switching ? 'motion-safe:transition-[flex-grow] motion-safe:duration-180 motion-safe:ease-out' : undefined
   // Text to put in the composer, from the workspace (an empty state's call to action, "Send comments") or the palette;
   // `n` repeats the same text (Chat's prop). It is for the chat on screen when asked (`chat`), and only that one gets it:
   // a chat activated later must not take it again.
-  const [compose, setCompose] = useState<{ text: string; n: number; chat: ChatId } | null>(null)
-  const composeText = (text: string) => setCompose((c) => ({ text, n: (c?.n ?? 0) + 1, chat: chat.id }))
+  const [compose, setCompose] = useState<{ text: string; append?: true; n: number; chat: ChatId } | null>(null)
+  const composeText = (text: string, append?: true) => setCompose((c) => ({ text, append, n: (c?.n ?? 0) + 1, chat: chat.id }))
   // The chat pane's session requests (commands/session-channel.ts): the composer's text and the chat commands. They
   // arrive through the subscription below; route them to this render's handlers so they see current state.
   const runRequest = (request: ChatPaneRequest) => {
-    if (request.kind === 'compose') composeText(request.text)
-    else if (request.kind === 'focus-chat') setFocusChat(request.chat)
-    else runCommand(request.command)
+    if (request.kind === 'compose') return composeText(request.text, request.append)
+    if (request.kind === 'show-chat') return showChat(request.chatId)
+    if (request.kind === 'focus-chat') return setFocusChat(request.chat)
+    runCommand(request.command)
   }
   const chatPaneRequest = useRef(runRequest)
   useEffect(() => {
@@ -357,6 +363,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const showArtifactRef = useRef(showArtifact)
   // A chip in an answer that opens one of this session's artifacts (an app being built's tab).
   const artifactReveal = useMemo(() => ({ sessionId: meta.id, reveal: (id: string) => showArtifactRef.current(meta.id, id), PreviewLinkChip }), [meta.id])
+  // The installed apps that open the links of the chats, the documents and the notes (a link's card, its click).
+  const appLinks = useAppLinks(meta.id)
   useEffect(() => {
     showArtifactRef.current = showArtifact
   })
@@ -389,7 +397,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   const placeLine = (picking: PlacePicking) => (
     <PlaceLine
       meta={meta}
-      project={project?.name ?? projectName(meta.project)}
+      project={placeName(meta.project, projects)}
       branch={branch}
       environment={environment}
       place={place}
@@ -486,6 +494,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         {/* data-chat-pane: where Send feedback's capture bar sits, clear of the browser's native view. */}
         <div ref={paneRef} data-chat-pane="" className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
+          <AppLinksContext.Provider value={appLinks}>
+          <PaneContext.Provider value={fullScreen ? null : paneEl}>
           {chats.map((c) => {
             const active = c.id === chat.id
             // A chat whose state is not loaded yet (chats:get) shows nothing until it is.
@@ -520,6 +530,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
               />
             )
           })}
+          </PaneContext.Provider>
+          </AppLinksContext.Provider>
         </div>
       </ResizablePanel>
       {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
@@ -532,6 +544,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
+        <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
           onGitChanged={gitChanged}
@@ -546,6 +559,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
           onNewChat={newChat}
           onSettings={onSettings}
         />
+        </AppLinksContext.Provider>
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>

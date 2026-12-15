@@ -7,7 +7,8 @@ The first launch, the startup checks and adding a project. Spec: `onboarding.md`
 - Startup checks: the only two blocking requirements are that git runs (`locateTool('git')` + `git --version`) and that
   at least one agent is usable (same rule as the sidebar's "Connect Claude Code, Codex, Copilot or DeepSeek": `providerUsable`);
   they also report the optional GitHub CLI (`gh`: installed, signed-in login) and whether npm is on the PATH (Codex,
-  Copilot and DeepSeek install with it). An `outdated` agent is not usable.
+  Copilot and DeepSeek install with it). An `outdated` agent is not usable, but
+  the startup dialog stays away for one (`gatePasses`): its chats and Settings → Agents say what to do.
 - First launch (`Onboarding` screen, core `App`'s `Screen` kind `onboarding`, full window without sidebar): shown at
   boot when `Settings.onboarded` is unset and there is no project (with projects it is set silently). Steps: Your name
   → Your computer → Add your project → `SetUpProjectForm`.
@@ -47,10 +48,10 @@ The first launch, the startup checks and adding a project. Spec: `onboarding.md`
   passed in by main (`providerStatuses` of features/agents).
 - `renderer/`: `Onboarding` (+ `OnboardingStep`), `SetupChecksDialog`, `SetUpProjectDialog`, the
   checks store (`useSystemChecks`, `refreshSystemChecks`: started at module load so the answer is in when the splash
-  leaves; a call during a check runs once more after it), `useSetupGate`, `agentReady` / `setupComplete`
+  leaves; a call during a check runs once more after it), `useSetupGate`, `agentReady` / `setupComplete` / `gatePasses`
   (`checks.ts`). `project-setup.ts`: `setupSessionRequest`, `setupProfile` (the default profile, else QA, else the
   first one; never "No profile", which has neither the skills nor the settings tools), `projectLocation` (the
-  project's folder, `~` for home; also the palette's "New session in project" rows).
+  project's folder, `~` for home).
 
 ## Rules the code keeps
 

@@ -7,16 +7,24 @@ import type { AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 import { renameLegacyText } from '../../shared/core/legacy-names'
+import { migrateProjectIdentities, type IdentityLastUse } from '../../features/browsers/shared'
 
 /**
  * settings.json as read: the stored object brought to today's `Settings`. Every migration of an older file runs here,
  * on every load (not once), so each one must leave an already migrated file as it is (load.test.ts checks that).
- * Plain code, no Electron: store.ts does the file.
+ * Plain code, no Electron: store.ts does the file, and gives `lastUse` (when each project last browsed on an identity,
+ * read from its history only when a migration needs it).
  */
-export function settingsFromFile(file: Record<string, unknown>): Settings {
+export function settingsFromFile(file: Record<string, unknown>, lastUse: IdentityLastUse = () => ({})): Settings {
   // Settings → Browser → Downloads → "Also copy to" is gone.
   const { downloads: _downloads, ...stored } = file as Partial<Settings> & { downloads?: unknown }
   const agents = normalizeAgents(stored.agents)
+  // A project's identities had their own description and the agent's access (Allow / Ask / Never): now given or not.
+  const identities = migrateProjectIdentities(
+    Array.isArray(stored.browserIdentities) ? stored.browserIdentities : [],
+    migrateAppVariableNames(migrateSignIns(migrateProjects(stored.projects ?? {}), stored.env)),
+    lastUse
+  )
   return {
     ...DEFAULT_SETTINGS,
     ...storedSounds(stored),
@@ -27,13 +35,13 @@ export function settingsFromFile(file: Record<string, unknown>): Settings {
     loadout: normalizeLoadout(stored.loadout, agents, stored.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider),
     connections: normalizeConnections(stored.connections),
     notifications: storedNotifications(stored.notifications),
-    browserIdentities: Array.isArray(stored.browserIdentities) ? stored.browserIdentities : [],
+    browserIdentities: identities.browserIdentities,
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
     defaultPermissionMode: storedPermissionMode(stored),
     autoPermissionDefault: true,
     defaultProfile: typeof stored.defaultProfile === 'string' && stored.defaultProfile ? stored.defaultProfile : DEFAULT_SETTINGS.defaultProfile,
-    projects: migrateAppVariableNames(migrateSignIns(migrateProjects(stored.projects ?? {}), stored.env)),
+    projects: identities.projects,
     skills: (stored.skills ?? DEFAULT_SETTINGS.skills).map((s) => ({ ...s, description: renameLegacyText(s.description), body: renameLegacyToolNames(renameLegacyText(s.body)) }))
   }
 }

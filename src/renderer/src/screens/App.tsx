@@ -5,6 +5,7 @@ import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
+import { isNoProject } from '../../../shared/core/no-project'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -13,6 +14,7 @@ import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, 
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { CommandPalette } from '@/palette/CommandPalette'
+import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
 import { sessionChannel } from '@/commands/session-channel'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
@@ -25,9 +27,10 @@ import { RenshiWelcome, useFirstLaunchPhase } from '../../../features/vqa-import
 import { findingsClient } from '../../../features/findings/renderer'
 import { FeedbackHost, openFeedback, useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { openInClient } from '../../../features/open-in/renderer'
+import { keepsChatArrows, useChatArrows } from '@/hooks/use-chat-arrows'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useProjects } from '@/hooks/use-projects'
-import { refreshProviders, useProviders } from '../../../features/agents/renderer'
+import { agentCatalogs, refreshProviders, useProviders } from '../../../features/agents/renderer'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTheme } from '@/hooks/use-theme'
 import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions/hooks'
@@ -85,15 +88,19 @@ export function App() {
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Where the keyboard was when the palette opened: its first commands act there.
+  const [paletteFocus, setPaletteFocus] = useState<PaletteFocus>({ area: 'chat' })
   const dialogs = useAppDialogs()
   const projects = useProjects()
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     readPref(PREFS.sidebarOpen, (raw) => raw !== 'false', true),
   )
   const settings = useSettings()
-  // The project the sidebar's chip shows (null: All projects); one removed since counts as All.
+  // The project the sidebar's chip shows (null: All projects); one removed since counts as All, and so does No
+  // project once no session is there.
   const [chosenProject, setChosenProject] = useState(() => readPref(PREFS.sidebarProject, (raw) => raw, null))
-  const chipProject = chosenProject && projects.some((p) => p.path === chosenProject) ? chosenProject : null
+  const chipProject =
+    chosenProject && (isNoProject(chosenProject) ? sessions.some((s) => isNoProject(s.project)) : projects.some((p) => p.path === chosenProject)) ? chosenProject : null
   const chooseProject = (path: string | null) => {
     setChosenProject(path)
     writePref(PREFS.sidebarProject, path)
@@ -193,6 +200,7 @@ export function App() {
   const startPorts: StarterPorts = {
     settings: () => settings,
     providers: () => providers,
+    catalogs: agentCatalogs,
     projects: () => projects,
     orderedProjects: () => orderedProjects,
     sessions: () => sessions,
@@ -203,6 +211,8 @@ export function App() {
     leaveFor: (state) => leaveSession({ kind: 'new', ...state }),
     setNewScreen: (state) => setScreen({ kind: 'new', ...state }),
     showHome,
+    chipProject: () => chipProject,
+    showAllProjects: () => chooseProject(null),
     showAgentSettings: () => showSettings('agents'),
     placeError: dialogs.placeError,
     askProject: (objects, current) =>
@@ -359,6 +369,7 @@ export function App() {
         ) as HTMLElement | null
       )?.dataset.browserId as BrowserId | undefined,
     appHistory: appEditHistory,
+    keepsArrow: keepsChatArrows,
     focusedEditor: () => {
       const editor = (
         document.activeElement?.closest('.ProseMirror') as
@@ -375,19 +386,24 @@ export function App() {
     },
     // With a project chosen in the sidebar's chip, a new session starts there.
     newSessionIn: (project) => starter.newSessionIn(project ?? chipProject ?? undefined),
+    newSessionWith: (text) =>
+      void starter.startFromApp([], { project: openMeta?.project ?? chipProject ?? orderedProjects[0]?.path, prompt: text }),
     open: (id, chatId) => void open(id, chatId),
     step,
     goToSession: (index) => {
       const target = orderedSessions(sessions, chipProject)[index]
       if (target) void open(target.id)
     },
-    showSettings: (page) => showSettings(page as SettingsPageId | undefined),
+    showSettings: (page, target) => showSettings(page as SettingsPageId | undefined, target),
     showNotifications: (id) => {
       openNotifications(id)
       showNotifications()
     },
     showApp: (installation) => showApp(installation),
-    togglePalette: () => setPaletteOpen((o) => !o),
+    togglePalette: (page) => {
+      if (!paletteOpen) setPaletteFocus(readPaletteFocus(screen.kind === 'session' ? openMeta : null, page))
+      setPaletteOpen(!paletteOpen)
+    },
     setSidebar: toggleSidebarTo,
     searchSessions: () => {
       // The browser's full screen hides the sidebar: it ends first, so the field is seen.
@@ -419,6 +435,7 @@ export function App() {
       settings: settingsClient,
     },
   }
+  useChatArrows((offset) => dispatch({ type: 'cycle-chat', offset }, 'menu', ports))
   const portsRef = useRef(ports)
   useEffect(() => {
     portsRef.current = ports
@@ -514,6 +531,7 @@ export function App() {
           onOpen={(session) => void open(session.id, cardChat(session).id)}
           onNew={starter.newSessionIn}
           onSettings={showSettings}
+          onPalette={() => dispatch({ type: 'palette' }, 'palette', ports)}
           onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
           onAction={runSessionAction}
           onAddProject={(kind) => void addProject(kind)}
@@ -558,7 +576,7 @@ export function App() {
             onAddProject={(kind) => void addProject(kind)}
             onSettings={() =>
               showSettings(
-                screen.state === 'idle'
+                screen.state === 'idle' || !screen.project
                   ? 'general'
                   : projectPage(screen.project.path),
               )
@@ -639,9 +657,9 @@ export function App() {
         sessions={sessions}
         project={chipProject}
         projects={orderedProjects}
-        active={openMeta ?? null}
+        active={screen.kind === 'session' ? (openMeta ?? null) : null}
+        focus={paletteFocus}
         artifacts={openArtifacts}
-        onOpenSession={(id) => void open(id)}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
       <FeedbackHost chatId={screen.kind === 'session' ? (chat?.id ?? null) : null} />

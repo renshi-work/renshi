@@ -36,6 +36,8 @@ export interface SystemCalls {
 }
 
 export interface SystemEvents {
+  /** Main looked at the agents again by itself (one could not start): their statuses now. */
+  providers: { providers: ProviderStatus[] }
   /** A menu item, shortcut or banner the renderer acts on (find, zoom, undo, open a session or a notification…). */
   command: { command: AppCommand }
 }
@@ -56,5 +58,5 @@ export const systemContract = defineContract<SystemCalls, SystemEvents>('system'
     telemetry: 'invoke',
     logError: 'send'
   },
-  events: { command: true }
+  events: { command: true, providers: true }
 })

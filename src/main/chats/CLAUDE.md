@@ -10,7 +10,7 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
 the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Module reads on purpose:
-settings, telemetry and tracing, the briefing and context builders (driven for real by its tests) and `getProject`.
+settings, telemetry, the briefing and context builders (driven for real by its tests) and `getProject`.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
 Restarts: `needsNewProcess()` then one `restartAgent()`. A call ends through `toolEnded` (Stop's mark there).
 
@@ -25,9 +25,9 @@ ones until the app quits. Auto and Full access never ask.
 ## Outgoing message
 
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
-`folderNote`); its snapshots in `outgoing.test.ts` change only when the agent should read new text. `Chat.deliver`
-keeps the side effects in order (beforeSend → user item → markSent → changed → sweep) and the notes' memory. A throw
-before the user item gives the message back: a queued one goes first again (the error pauses the queue), a direct
+`resumeNote`, `folderNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
+keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep) and the notes' memory. A throw
+before that item gives the message back: a queued one goes first again (the error pauses the queue), a direct
 one rejects with its attachments, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
@@ -58,10 +58,9 @@ do. Settling, the 14-day rule and the pull request read at turn end: `Session.se
 ## Briefing changes and restarts
 
 Any change to a project's settings, the global variables or the skills it gets marks its open chats' briefings stale
-(`SessionManager.projectSettingsChanged`). When the session's variables differ from the ones the agent process started
-with (`Chat.runnerVariables`, values included), the next message restarts
-it (resume) so its shell and Playwright secrets have the new values, and is prefixed "Set since your last message:
-NAME" (names only).
+(`SessionManager.projectSettingsChanged`). When the variables differ from the ones the agent process started with
+(`Chat.runnerVariables`), the next message restarts it (resume), so its shell and secrets are current, and is
+prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that turn, opened by a `resumed` notice.
 
 ## Agent profiles
 
@@ -73,11 +72,11 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
   `STARTER_PROFILES` (QA, General, Functional Analyst; the ids `builtin:qa` / `builtin:general` are historical).
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
-- "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours: the briefing holds only what the user
-  set up (environment, their variables, app source, project instructions; empty when none, then no append, prefix or
-  `chat-<slot>.md`), no app MCP servers, no `renshi` skills, no `RENSHI_*` variables in the Context tab. The app repository
-  is still an additional directory. Without skills or settings tools, the onboarding's setup session never runs with
-  it.
+- "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):
+  the briefing holds only what the user set up (environment, variables, app source, project instructions; empty when
+  none, then no append, prefix or `chat-<slot>.md`), no app MCP servers or `renshi` skills, no `RENSHI_*` variables in
+  the Context tab. The app repository stays an extra directory. With no skills or settings tools,
+  it never runs the setup session.
 - `Settings.defaultProfile` (QA by default, may be `'none'`, as after deleting the default); `resolveProfile`
   falls back to the default, then "No profile". A new chat takes `lastProjectProfile` (the newest chat of the
   project's sessions, "No profile" included, else the default).

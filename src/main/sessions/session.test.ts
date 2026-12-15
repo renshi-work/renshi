@@ -144,10 +144,17 @@ describe('opening chats', () => {
     expect(meta.activeChat).toBe(chat.id)
   })
 
-  it('starts in Auto by default: Claude Code runs it, Codex runs it as Auto-accept edits', () => {
+  it('starts in Auto by default: Claude Code runs it, Codex runs in its sandbox', () => {
     const { session } = open({ chats: 1 })
     expect(session.createChat({ provider: 'claude' }).meta.permissionMode).toBe('auto')
-    expect(session.createChat({ provider: 'codex' }).meta.permissionMode).toBe('acceptEdits')
+    expect(session.createChat({ provider: 'codex' }).meta).toMatchObject({ permissionMode: 'ask', chosenPermission: 'auto' })
+  })
+
+  it('fits the options asked to the model', () => {
+    const { session } = open({ chats: 1 })
+    expect(session.createChat({ provider: 'claude', model: 'claude-opus-4-6', effort: 'xhigh', fast: true }).meta).toMatchObject({ model: 'claude-opus-4-6', effort: 'high', fast: undefined })
+    // No Auto on this one.
+    expect(session.createChat({ provider: 'claude', model: 'claude-haiku-4-5' }).meta).toMatchObject({ permissionMode: 'acceptEdits', chosenPermission: 'auto' })
   })
 })
 
@@ -178,6 +185,20 @@ describe('branching a chat', () => {
     expect(chat.meta.branch).toEqual({ from: source.id, fromName: 'Login checks', items: 3, note: { kind: 'handover', file: 'chat-2-earlier.md' } })
     expect(readFileSync(join(meta.cwd, '.context', 'sessions', meta.id, 'chat-2-earlier.md'), 'utf8')).toContain('Two of three pass.')
     expect(meta.activeChat).toBe(chat.id)
+  })
+
+  it('keeps the permission mode chosen and Fast off, so a branch moved to Claude Code runs Auto too', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    Object.assign(source.meta, { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'ask', chosenPermission: 'auto' })
+    conversation(session, source.id)
+    // Fast is the agent's default, but this chat has it off.
+    const fast = DEFAULT_SETTINGS.agents.codex.fast
+    DEFAULT_SETTINGS.agents.codex.fast = true
+    const chat = await session.branchChat(source, 'e1', 'after').finally(() => (DEFAULT_SETTINGS.agents.codex.fast = fast))
+    expect(chat.meta).toMatchObject({ permissionMode: 'ask', chosenPermission: 'auto', fast: undefined })
+    chat.configure({ provider: 'claude' })
+    expect(chat.meta).toMatchObject({ permissionMode: 'auto', chosenPermission: undefined })
   })
 
   it('Edit: the conversation before the message, without it', async () => {
@@ -556,6 +577,15 @@ describe('a pull request', () => {
   })
 })
 
+describe('the branch the Changes tab compares with', () => {
+  it('is kept with the session, which choosing it does not count as work on', () => {
+    const { session, meta } = open()
+    const before = meta.updatedAt
+    session.setTargetBranch('origin/develop')
+    expect(meta).toMatchObject({ targetBranch: 'origin/develop', updatedAt: before })
+  })
+})
+
 describe('the branch checked out in a separate copy', () => {
   /** A session in a separate copy on `fix-login`, whose HEAD the test writes. */
   function copy() {
@@ -676,6 +706,13 @@ describe('the title', () => {
     give(null)
     await settle()
     expect(meta.title).toBe('Check the cart totals')
+  })
+
+  it('replaces "New app" (a blank No-project session) the same way', () => {
+    const { session, meta } = open()
+    meta.title = 'New app'
+    session.adoptTitle('A habit tracker', 'claude')
+    expect(meta.title).toBe('A habit tracker')
   })
 
   it('is asked only for a session still called "New session"', () => {

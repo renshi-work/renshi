@@ -60,8 +60,9 @@ export function IssuePage() {
   const [menu, setMenu] = useState<Kind | null>(null)
   // Linear takes an identifier where it takes an id. The key it was loaded for tells a stale answer from this page's.
   // Kept for the installation's other pages (a view in a session shows it at once), asked again each time.
-  const { data, error, reload } = useQuery(async () => ({ key, ...(await loadIssue(key)) }), [key, marked], { key: 'issue' })
-  const loaded = data && data.key === key ? data : undefined
+  const { data, error, loading, reload } = useQuery(async () => ({ key, issue: await loadIssue(key) }), [key, marked], { key: 'issue' })
+  const answer = data?.key === key ? data : undefined
+  const loaded = answer?.issue
   knowFiles(loaded?.files)
 
   // Local edits made after this load show over it; a later load wins.
@@ -85,6 +86,12 @@ export function IssuePage() {
   useEffect(() => {
     setTitle(issue ? `${issue.identifier} ${issue.title}` : key)
   }, [issue?.identifier, issue?.title, key])
+
+  // "This item can't be opened", over the page. A kept answer shows before this page asks again: thrown then, the page
+  // would never ask, and Try again would find the same answer.
+  const [asked, setAsked] = useState<string>()
+  useEffect(() => setAsked(key), [key])
+  if (answer && !loaded && !error && asked === key && !loading) throw new Response(null, { status: 404 })
 
   useEffect(() => setMenu(null), [key])
 

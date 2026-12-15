@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadErrorCode, loadWindowPage } from './window-load'
+import { loadErrorCode, loadWindowPage, onWindowReload } from './window-load'
 
 const FAILED = "ERR_FAILED (-2) loading 'file:///Users/someone/dev/app/out/renderer/index.html'"
 
@@ -72,5 +72,18 @@ describe('the code of a failed load', () => {
   it('is generic for anything else', () => {
     expect(loadErrorCode(new Error('boom /Users/someone'))).toBe('ERR_UNKNOWN')
     expect(loadErrorCode(undefined)).toBe('ERR_UNKNOWN')
+  })
+})
+
+describe('onWindowReload', () => {
+  it('tells every new document of the window but its first one', () => {
+    let navigated = () => {}
+    const reloaded = vi.fn()
+    onWindowReload({ on: (_event, listener) => (navigated = listener) }, reloaded)
+    navigated()
+    expect(reloaded).not.toHaveBeenCalled()
+    navigated()
+    navigated()
+    expect(reloaded).toHaveBeenCalledTimes(2)
   })
 })

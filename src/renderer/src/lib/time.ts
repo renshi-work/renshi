@@ -1,6 +1,9 @@
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
+/** "18 Nov", in the user's own format. */
+export const shortDate = (at: number): string => dateFormat.format(at)
+
 /** "just now", "2 min ago", "14:02", "Yesterday", "18 Nov". */
 export function relativeTime(at: number, now = Date.now()): string {
   const diff = now - at

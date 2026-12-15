@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ProviderId } from '../../../shared/core/agents'
 import { activeConnection, CLAUDE_ALIASES, CONNECTIONS, fieldValue, missingFields } from '../shared'
+import { codexWorkspace } from './codex-workspaces/account'
 import { agentsHost } from './host'
 import type { ApiKeyConnection } from './acp-agents'
 
@@ -184,10 +185,23 @@ export function apiKeyConnection(provider: ProviderId): ApiKeyConnection | undef
 }
 
 /**
- * A digest of what the agent's connection passes (method, fields, keychain secrets), to tell that the one a running
- * agent process started with is out of date (`Chat`). Kept in memory only.
+ * A digest of what the agent's connection passes (method, fields, keychain secrets) and, on Codex's own sign-in, of the
+ * ChatGPT workspace it is in (which picks the models), to tell that the one a running agent process started with is out
+ * of date (`Chat`). Kept in memory only.
  */
 export function connectionFingerprint(provider: ProviderId): string {
   const { def, values } = resolved(provider)
-  return createHash('sha256').update(JSON.stringify([def.id, values])).digest('hex')
+  const workspace = provider === 'codex' && def.kind === 'cli' ? codexWorkspace() : undefined
+  return createHash('sha256').update(JSON.stringify([def.id, values, workspace])).digest('hex')
+}
+
+/**
+ * A name for the agent's connection in files (the saved model lists): a digest of its method and fields, with only whether
+ * each secret is set, since a short token could be guessed from a digest of it.
+ */
+export function connectionKey(provider: ProviderId): string {
+  const { def, connection } = activeConnection(getSettings().connections, provider)
+  const saved = savedSecrets(provider)
+  const fields = def.fields.map((f) => [f.key, f.secret ? saved.includes(`${def.id}:${f.key}`) : fieldValue(connection, def, f)])
+  return createHash('sha256').update(JSON.stringify([def.id, fields])).digest('hex').slice(0, 32)
 }

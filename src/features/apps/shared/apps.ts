@@ -2,6 +2,7 @@ import type { AppItemData } from '../../../shared/core/app-items'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { Rect } from '../../../shared/core/workspace'
 import type { AppAlertSettings } from '../../notifications/shared'
+import type { AppPageDef } from './pages'
 import type { AppInstallation, AppsSettingsPart } from './types'
 
 /**
@@ -81,6 +82,8 @@ export interface AppManifest {
   sdk?: string
   /** The keys each installation needs, typed at install and kept per installation. */
   keys?: AppKeyDef[]
+  /** Its pages that show one item, and the item's address on the web: its links open in the app (./pages.ts). */
+  pages?: AppPageDef[]
   /** It has a settings page at the route `/settings`: shown on its page in Settings → Apps. */
   settings?: boolean
   /** That page must be filled before the app can work: an installation first opens there. */

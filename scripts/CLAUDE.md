@@ -31,8 +31,24 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   agent.
 - To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
   "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
+- To make it ask for something (variables, by their `renshi://settings/…` links), write `try-reply.md` in the session's
+  folder (`project`): Claude Code's next answer is its text, once.
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.
 - On Linux without a DISPLAY it starts its own Xvfb (no `xvfb-run` needed: its 640×480 screen is too small for a
   video). Electron, ffmpeg and Xvfb never outlive the run; never use Playwright's `recordVideo`, it hangs Electron.
+
+## The agents' latest CLIs: `pnpm check:agents`
+
+`pnpm check:agents [claude codex copilot deepseek]` (not part of `pnpm check`) drives each installed CLI with the app's
+real runner against a mock model on 127.0.0.1, in a throwaway home: it starts, its models are read (not Copilot's: they
+need a sign-in), a message is answered, Renshi's MCP servers connect, a tool runs, a refused one reads as failed.
+`RENSHI_<AGENT>_PATH` picks another install; DeepSeek needs the script run with Node.js 24.22.3 or later. No account and no
+real model: the CLIs get the mock as their proxy, which refuses (and lists) any other address.
+
+- The check is `src/features/agents/main/testing/check-agent.ts` (an agent = an entry of `TRIALS`), the model
+  `mock-model.ts` beside it. Events the pinned SDK does not declare are a warning; after an SDK update, add its new ones.
+- `.github/workflows/nightly-agents.yml` runs it every night on the latest npm versions, a job per agent. A failure opens
+  the issue "Latest … breaks Renshi", or updates the open one; close it once fixed. Those jobs run third-party code:
+  keep them without secrets, cache or a token that writes.

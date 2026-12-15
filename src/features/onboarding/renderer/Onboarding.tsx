@@ -124,7 +124,7 @@ export function Onboarding({
                   setStep(step.project ? { step: 'confirm', project: step.project } : { step: 'project' })
                 }}
               >
-                <Button type="button" variant="ghost" size="sm" disabled={checking} onClick={() => void refreshSystemChecks()}>
+                <Button type="button" variant="outline" disabled={checking} onClick={() => void refreshSystemChecks()}>
                   {checking ? <Spinner data-icon="inline-start" /> : <RotateCwIcon data-icon="inline-start" />}
                   Check again
                 </Button>

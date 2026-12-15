@@ -2,6 +2,7 @@ import { sdkRangeAccepts } from '@renshi/app-sdk'
 import { z } from 'zod'
 import type { AppConnectorDef, AppKeyDef, AppManifest } from '../../shared'
 import { isSecretKey, keyHostPatterns, parseHostPattern } from '../../shared/keys'
+import { pagePathProblem, pageUrlProblem, type AppPageDef } from '../../shared/pages'
 
 /**
  * An app's manifest (package.json's `renshi` field, merged over the package's own name, version, description and author),
@@ -57,6 +58,24 @@ const connectorSchema = (sites: Set<string>) =>
     }, 'https (http only to this computer), or {{SITE_KEY}}/path for a site key of this app'),
     headers: z.record(z.string(), z.string()).optional()
   })
+
+/** A page that shows one item; its web addresses are checked against its path and the app's keys. */
+const pageSchema = (keys: AppKeyDef[]) =>
+  z
+    .object({
+      name: z.string().trim().min(1, 'what the page shows, such as "Issue"'),
+      path: z.string(),
+      url: z.union([z.string(), z.array(z.string()).min(1)], 'an address, or a list of addresses').optional()
+    })
+    .superRefine(({ path, url }, ctx) => {
+      const wrong = pagePathProblem(path)
+      // The addresses are read against the path: nothing to say about them until it is right.
+      if (wrong) return ctx.addIssue({ code: 'custom', path: ['path'], message: wrong })
+      for (const [i, address] of [url ?? []].flat().entries()) {
+        const message = pageUrlProblem(address, path, keys)
+        if (message) ctx.addIssue({ code: 'custom', path: Array.isArray(url) ? ['url', i] : ['url'], message })
+      }
+    })
 
 const where = (path: PropertyKey[]) => path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')
 
@@ -122,6 +141,13 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
   // After the keys: a connector's url may start with one of the site keys.
   const mcp = take('mcp', connectorSchema(new Set((keys ?? []).filter((k) => k.format === 'site').map((k) => k.name))), json.mcp) as AppConnectorDef | undefined
 
+  // After the keys too: a page's web address may name them.
+  let pages: AppPageDef[] | undefined
+  if (json.pages !== undefined) {
+    if (!Array.isArray(json.pages)) problems.push(`${field}.pages: a list`)
+    else pages = json.pages.flatMap((raw, i) => take(`pages[${i}]`, pageSchema(keys ?? []), raw) ?? [])
+  }
+
   // Every secret key says where it goes, its default resolved: what the key fields show and what main freezes.
   if (keys) keys = keys.map((key) => (isSecretKey(key) ? { ...key, hosts: keyHostPatterns(key, { keys, mcp }) } : key))
 
@@ -138,6 +164,7 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
     ...(json.setup === true && { setup: true }),
     ...(typeof json.system === 'boolean' && { system: json.system }),
     ...(keys && { keys }),
+    ...(pages && { pages }),
     ...(mcp && { mcp })
   }
   return { manifest, problems }

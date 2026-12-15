@@ -15,6 +15,12 @@ import type { EnvVar, ProjectEnvironment, ProjectSettings, VariableScope } from 
 
 export type { VariableScope }
 
+/** A variable at one scope, without its value: what the user entered, as the chat tells main and the agent. */
+export interface VariableAt {
+  key: string
+  scope: VariableScope
+}
+
 export const envScope = (id: string): VariableScope => `env:${id}`
 export const scopeEnvironmentId = (scope: VariableScope): string | undefined => (scope.startsWith('env:') ? scope.slice(4) : undefined)
 

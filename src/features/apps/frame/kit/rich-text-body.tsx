@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Extension, type Editor } from '@tiptap/react'
 import type { RichTextEditorProps } from '@renshi/app-sdk'
-import { NoteEditor } from '@/editor'
+import { NoteEditor, writtenHtml } from '@/editor'
 
 /** A link's attributes kept as written, so that the text saved still says them (a mention's id). */
 const keptLinkAttributes = (names: string[]) =>
@@ -42,7 +42,7 @@ export default function RichTextBody({
   useEffect(() => {
     blur.current = onBlur
   })
-  const read = (editor: Editor) => (editor.isEmpty ? '' : format === 'markdown' ? editor.getMarkdown() : editor.getHTML())
+  const read = (editor: Editor) => (editor.isEmpty ? '' : format === 'markdown' ? editor.getMarkdown() : writtenHtml(editor.getHTML()))
   return (
     <NoteEditor
       content={value}

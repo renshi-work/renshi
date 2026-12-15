@@ -4,11 +4,17 @@
 export { appItemRendererKind } from './items/kind'
 export { appsSettingsGroup } from './settings'
 export { appViewTabs } from './views/tab'
+export { appPageTabs } from './pages/tab'
 export { notificationsApps } from './notifications'
 
 // What core hands the apps (App, main.tsx): Renshi's sessions, projects and actions, the chat on screen, `@renshi/app`'s api.
 export { setViewActions, setViewProjects, setViewSessions } from './runtime/app-runtime'
 export { appViewActions, setAppViewActions, setChatOnScreen, type AppOpenedFrom } from './views/app-views'
+
+// An app's page in a session's tab, the links that open one, the one on screen ("this one").
+export { openAppPages } from './pages/app-pages'
+export { useAppLinks } from './pages/use-app-links'
+export { useShownAppPage } from './pages/use-shown-app-page'
 
 // The host and the views (App's screens, the sidebar, SessionView).
 export { AppHost } from './host/AppHost'

@@ -12,10 +12,12 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { ArtifactCommentThread } from './ArtifactCommentThread'
 import { ArtifactCommentsPanel } from './ArtifactCommentsPanel'
 import { ArtifactStatusBar } from './ArtifactStatusBar'
-import { anchorLabel, artifactImageSrc, isUnread, joinFrontMatter, splitFrontMatter } from './lib'
+import { anchorLabel, artifactMediaSrc, isUnread } from './lib'
 import { useChatTargets } from '@/chat/chat-targets'
+import { useOpenInBrowser } from '@/workspace/open-in-browser'
 import {
   CommentHighlights,
+  commentAt,
   followPassages,
   loadWithoutHistory,
   quoteAnchor,
@@ -25,8 +27,9 @@ import {
   type TextAnchor
 } from './artifact-editor'
 import { useFind } from '../../find/renderer'
-import { NoteEditor, REPLACE_META, docText, editorFindTarget } from '@/editor'
+import { NoteEditor, REPLACE_META, docText, editorFindTarget, joinFrontMatter, openedMarkdown, retryMedia, splitFrontMatter, type MarkdownSource } from '@/editor'
 import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 import { agentArtifactsClient as client } from './client'
 import { ignore } from '@/lib/report'
 
@@ -62,7 +65,7 @@ interface Draft {
 
 /**
  * A markdown file of an agent artifact as a Notes page: the same editor, editable, saved back as
- * markdown (front matter kept verbatim) after a real edit. Reloads when the agent writes and keeps
+ * markdown after a real edit, its other blocks and its front matter as they were. Reloads when the agent writes and keeps
  * the user's text as a version on a conflict. Comments highlight their passage; one thread at a time
  * opens in a popover at its passage, and the side panel lists them all. The page never makes room
  * for them.
@@ -102,8 +105,10 @@ export function ArtifactDocument({
   const frontMatter = useRef('')
   const mtime = useRef(0)
   const dirty = useRef(false)
-  /** The body as last read or saved: the editor also changes the document by itself (a trailing paragraph after a list, table fixes), which is not an edit. */
+  /** The body as last read or saved: nothing is written when the document still says the same. */
   const baseline = useRef('')
+  /** The body the editor was last given, which a save changes only where the document was edited. */
+  const source = useRef<MarkdownSource | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const reportedOutdated = useRef(new Map<string, boolean>())
   /** Anchors moved by a replacement in this page, until the comments from main carry them. */
@@ -146,21 +151,26 @@ export function ArtifactDocument({
     (body: string) => {
       if (!editor) return
       loadWithoutHistory(editor, body)
+      source.current = openedMarkdown(editor, body)
       snapshots.current = []
     },
     [editor]
   )
 
+  const onReady = useCallback((ready: Editor) => {
+    source.current = openedMarkdown(ready, baseline.current)
+    setEditor(ready)
+  }, [])
+
   /** Writes the user's edits now; returns the result, or undefined when there was nothing to save. */
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
-    if (!editor || !dirty.current || viewing) return undefined
+    if (!editor || !source.current || !dirty.current || viewing) return undefined
     dirty.current = false
-    const body = editor.getMarkdown()
-    if (editor.markdown && body.trim() === editor.markdown.serialize(editor.markdown.parse(baseline.current)).trim()) return undefined
-    const text = joinFrontMatter(frontMatter.current, body)
     try {
-      const result = await client.writeText(sessionId, artifact.id, file, text, mtime.current)
+      const body = source.current.save(editor.state.doc)
+      if (body === baseline.current) return undefined
+      const result = await client.writeText(sessionId, artifact.id, file, joinFrontMatter(frontMatter.current, body), mtime.current)
       mtime.current = result.mtime
       baseline.current = body
       return result
@@ -208,6 +218,11 @@ export function ArtifactDocument({
       cancelled = true
     }
   }, [editor, loaded, viewing, artifact.updatedAt, artifact.updatedBy, flush, read, showBody])
+
+  // A picture missing when the page was drawn may have come with the agent's next write.
+  useEffect(() => {
+    if (editor && loaded && !artifact.writing) retryMedia(editor)
+  }, [editor, loaded, artifact.updatedAt, artifact.writing])
 
   // ---- versions ----------------------------------------------------------------------------
 
@@ -343,13 +358,19 @@ export function ArtifactDocument({
     if (!editor) return
     const dom = editor.view.dom
     const onClick = (e: MouseEvent) => {
-      const id = (e.target as HTMLElement).closest('[data-comment]')?.getAttribute('data-comment') ?? null
+      // Ctrl/⌘-click on a link opens it in Renshi's browser (NoteLinkCard), commented or not.
+      if ((e.ctrlKey || e.metaKey) && (e.target as Element).closest('a')?.querySelector('.note-link')) return
+      const id = commentAt(editor.view, e.target as Element)
       if (id) setOpen(id)
       else close()
     }
     dom.addEventListener('click', onClick)
     return () => dom.removeEventListener('click', onClick)
   }, [editor, close])
+
+  // On a commented link the thread wins the plain click; its card and Ctrl/⌘-click still open the link.
+  const claimsClick = useCallback((target: Element) => !!editor && !!commentAt(editor.view, target), [editor])
+  const openInBrowser = useOpenInBrowser()
 
   // A thread picked in the side panel: its passage scrolls into view and lights up for a moment.
   const locate = useCallback((id: string) => {
@@ -502,31 +523,43 @@ export function ArtifactDocument({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {bar}
-      {find.bar}
       {error && <p className="px-4 pt-2 text-xs text-destructive">{error}</p>}
       {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
       <div className="@container relative flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1">
+        {/* Never over the Comments panel: beside it while that one lies over the page, above it in a pane too narrow for both. */}
+        <div className={cn('pointer-events-none absolute inset-0 z-20', showComments && '@min-[36rem]:@max-2xl:right-80')}>{find.bar}</div>
         <div ref={setScroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-5 py-6 @lg:px-10 @lg:pt-8">
+          {/* Room on the left for the block handle ("+" and grip), which the scroller would clip. */}
+          <div className="mx-auto w-full max-w-3xl py-6 pr-5 pl-14 @lg:px-14 @lg:pt-8">
             <NoteEditor
               key={`${artifact.id}/${file}`}
               content={loaded.body}
               contentType="markdown"
               extensions={EDITOR_EXTENSIONS}
-              imageSrc={(src) => artifactImageSrc(sessionId, artifact.id, file, src)}
+              imageSrc={(src) => artifactMediaSrc(sessionId, artifact.id, file, src)}
               editable={!artifact.writing && !viewing}
               autofocus={false}
               onChange={onChange}
               onComment={startComment}
-              onReady={setEditor}
+              linkAuthor="agent"
+              claimsClick={claimsClick}
+              onOpenInApp={openInBrowser}
+              onReady={onReady}
               className="artifact-prose"
             />
           </div>
         </div>
         {find.marks}
         </div>
-        {showComments && <ArtifactCommentsPanel comments={ordered} renderThread={thread} onPick={(c) => locate(c.id)} />}
+        {showComments && (
+          <ArtifactCommentsPanel
+            findBottom={find.bottom}
+            comments={ordered}
+            renderThread={thread}
+            onPick={(c) => locate(c.id)}
+          />
+        )}
       </div>
       {anchor && (
         <Popover open={!!open && (open === 'draft' ? !!draft : !!openComment)} onOpenChange={(o) => !o && close()}>

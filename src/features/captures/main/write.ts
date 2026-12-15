@@ -161,8 +161,20 @@ const SCOPES: ScreenshotScope[] = ['area', 'visible', 'full', 'image']
 const SOURCES: ScreenshotSource[] = ['view', 'full', 'image']
 const COLORS: MarkColor[] = ['red', 'yellow', 'blue', 'green']
 const MAX_MARKS = 500
+const MAX_PEN_POINTS = 2000
 
 const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0)
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+
+/** A pen's points: pairs of finite numbers, rounded to a tenth of a pixel; null under two. */
+function penPoints(input: unknown): [number, number][] | null {
+  if (!Array.isArray(input)) return null
+  const points: [number, number][] = []
+  for (const p of input.slice(0, MAX_PEN_POINTS)) {
+    if (Array.isArray(p) && finite(p[0]) && finite(p[1])) points.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10])
+  }
+  return points.length >= 2 ? points : null
+}
 
 /** Marks as the renderer sent them, kept only when well formed. */
 export function sanitizeMarks(input: unknown): ScreenshotMark[] {
@@ -180,6 +192,9 @@ export function sanitizeMarks(input: unknown): ScreenshotMark[] {
       marks.push({ id, kind: 'number', color, x: num(m.x), y: num(m.y) })
     } else if (m.kind === 'text' && typeof m.text === 'string' && m.text.trim()) {
       marks.push({ id, kind: 'text', color, x: num(m.x), y: num(m.y), text: m.text.slice(0, 2000), size: Math.max(1, num(m.size)) })
+    } else if (m.kind === 'pen') {
+      const points = penPoints(m.points)
+      if (points) marks.push({ id, kind: 'pen', color, points })
     }
   }
   return marks
@@ -194,6 +209,7 @@ export function summarizeMarks(marks: ScreenshotMark[]): ScreenshotMarks {
     blurs: count('blur'),
     numbers: count('number'),
     highlights: count('highlight'),
+    pens: count('pen'),
     texts: marks.flatMap((m) => (m.kind === 'text' ? [m.text.trim()] : []))
   }
 }

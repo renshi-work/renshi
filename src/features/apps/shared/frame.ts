@@ -159,6 +159,8 @@ export const FRAME_OPS = {
   modality: z.object({ pointer: z.boolean() }),
   /** The page's first render (or why it does not run) is on screen: Renshi shows its row and drops its placeholder. */
   rendered: z.object({}),
+  /** The page says its item does not exist or is out of reach (it threw a 404 `Response`), or no longer does. */
+  missing: z.object({ missing: z.boolean() }),
   /** The mouse's Back (-1) or Forward (1) over the page: Renshi moves it as its row's Back / Forward do. */
   step: z.object({ step: z.union([z.literal(-1), z.literal(1)]) }),
   /** The page's router moved. */
@@ -341,6 +343,8 @@ export type FrameDown =
   | { type: 'navigate'; to: string | number; replace?: boolean }
   /** Reload in Renshi's row, or check_app showing the preview again: the page remounts and asks again. */
   | { type: 'reload' }
+  /** The agent changed the app's data: the page asks again where it stands, nothing remounts. */
+  | { type: 'refresh' }
   /** Another page of the app wrote a `useStored` / `useViewState` value. */
   | { type: 'stored'; name: string; value: unknown }
   | { type: 'viewState'; name: string; value: unknown }

@@ -3,10 +3,12 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import type { AppObject } from '../../../features/apps/shared'
-import { startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../features/agents/shared'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
+import { NO_PROJECT } from '../../../shared/core/no-project'
+import type { NewSessionRetry } from '@/screens/NewSession'
 import { createSessionStarter, type DraftDoc, type StarterPorts } from './start'
 
 // Today's session start flows, as App.tsx ran them before they moved here (S1, R18–R21): which client call with which
@@ -23,8 +25,8 @@ const P1 = project('/p1')
 const P2 = project('/p2')
 const PLAIN = project('/plain', false)
 
-const meta = (id: string, path = '/p1'): SessionMeta =>
-  ({ id, project: path, activeChat: `${id}-c1`, chats: [{ id: `${id}-c1`, createdAt: 0 }] }) as unknown as SessionMeta
+const meta = (id: string, path = '/p1', title = 'New session'): SessionMeta =>
+  ({ id, title, project: path, activeChat: `${id}-c1`, chats: [{ id: `${id}-c1`, createdAt: 0 }] }) as unknown as SessionMeta
 
 const ITEM = { title: 'Fix login', key: 'ENG-1', kind: 'issue', source: { app: 'linear' } } as unknown as AppObject
 const ITEM2 = { title: 'Fix logout', key: 'ENG-2', kind: 'issue', source: { app: 'linear' } } as unknown as AppObject
@@ -40,6 +42,10 @@ interface State {
   /** What the start-session picker answers. */
   pick?: Project | AddProjectKind | null
   hasCommits?: boolean
+  /** The sidebar chip's project. */
+  chip?: string | null
+  /** The blank session main's quickStart answers with (default: one named 'blank' in the request's place). */
+  blank?: SessionMeta
 }
 
 /** Fake ports recording each call; clients answer at once unless a test replaces them. */
@@ -56,6 +62,7 @@ function setup(state: State = {}) {
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
+    catalogs: () => FALLBACK_CATALOGS,
     projects: () => state.projects ?? [P1, P2],
     orderedProjects: () => state.projects ?? [P1, P2],
     sessions: () => state.sessions ?? [],
@@ -66,6 +73,8 @@ function setup(state: State = {}) {
     leaveFor: record('leaveFor'),
     setNewScreen: record('setNewScreen'),
     showHome: record('showHome'),
+    chipProject: () => state.chip ?? null,
+    showAllProjects: record('showAllProjects'),
     showAgentSettings: record('showAgentSettings'),
     placeError: record('placeError'),
     askProject: async (...args) => {
@@ -94,7 +103,7 @@ function setup(state: State = {}) {
       sessions: {
         quickStart: async (request: CreateSessionOptions) => {
           record('sessions.quickStart')(request)
-          return meta('blank', request.project)
+          return state.blank ?? meta('blank', request.project)
         },
         create: async (request: CreateSessionOptions) => {
           record('sessions.create')(request)
@@ -134,7 +143,7 @@ function setup(state: State = {}) {
 
 /** What a blank session started in `path` asks main for. */
 function blankRequest(path: string, settings = DEFAULT_SETTINGS, providers = READY): CreateSessionOptions {
-  const model = startingModel(settings, providers)
+  const model = startingModel(settings, providers, FALLBACK_CATALOGS)
   return {
     project: path,
     provider: model.provider,
@@ -173,6 +182,26 @@ describe('newSessionIn (⌘N, every "New session")', () => {
     recent.starter.newSessionIn()
     await settle()
     expect(recent.calls[1]).toEqual(['sessions.quickStart', blankRequest('/p1')])
+  })
+
+  it('the chip on No project: a blank session there', async () => {
+    const { starter, calls } = setup()
+    starter.newSessionIn(NO_PROJECT)
+    await settle()
+    expect(calls).toEqual([
+      ['sessions.quickStart', blankRequest(NO_PROJECT)],
+      ['open', 'blank']
+    ])
+  })
+
+  it('a No-project session on screen: the most recent project, home when none', async () => {
+    const onScreen = setup({ openMeta: meta('app', NO_PROJECT) })
+    onScreen.starter.newSessionIn()
+    await settle()
+    expect(onScreen.calls[1]).toEqual(['sessions.quickStart', blankRequest('/p1')])
+    const none = setup({ projects: [], openMeta: meta('app', NO_PROJECT) })
+    none.starter.newSessionIn()
+    expect(none.calls).toEqual([['showHome']])
   })
 
   it('with no agent ready: Settings → Agents; with no project: home', async () => {
@@ -511,29 +540,77 @@ describe('startFromApp (an app\'s startSession)', () => {
 })
 
 describe('buildApp ("Create app")', () => {
-  it('the latest project\'s blank session, its draft calling build-app', async () => {
-    const { starter, drafts } = setup()
+  it('No project\'s blank session, on the default profile, its draft calling build-app, renamed "New app"', async () => {
+    const { starter, drafts, calls } = setup({ sessions: [{ ...meta('old', NO_PROJECT), chats: [{ id: 'old-c1', createdAt: 5, profile: 'builtin:general' }] } as unknown as SessionMeta] })
     starter.buildApp()
     await settle()
+    expect(calls).toEqual([
+      ['sessions.quickStart', blankRequest(NO_PROJECT)],
+      ['open', 'blank'],
+      ['sessions.rename', 'blank', 'New app']
+    ])
     expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
   })
 
-  it('no agent ready: Settings → Agents; no project: home', () => {
+  it('works with no project added', async () => {
+    const { starter, calls } = setup({ projects: [] })
+    starter.buildApp()
+    await settle()
+    expect(calls[0]).toEqual(['sessions.quickStart', blankRequest(NO_PROJECT)])
+  })
+
+  it('reopens the "New app" session as it is; another draft there gets a session of its own', async () => {
+    const again = setup({ blank: meta('blank', NO_PROJECT, 'New app') })
+    again.drafts.set('blank-c1' as ChatId, { text: '/claude:build-app ' })
+    again.starter.buildApp()
+    await settle()
+    expect(names(again.calls)).toEqual(['sessions.quickStart', 'open'])
+    const busy = setup()
+    busy.drafts.set('blank-c1' as ChatId, { text: 'Something else' })
+    busy.starter.buildApp()
+    await settle()
+    expect(names(busy.calls)).toEqual(['sessions.quickStart', 'sessions.create', 'open', 'sessions.rename'])
+    expect(busy.drafts.get('new1-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
+  })
+
+  it('the chip on a project goes back to All projects; on No project or All projects it stays', async () => {
+    for (const [chip, reset] of [['/p1', true], [NO_PROJECT, false], [null, false]] as const) {
+      const { starter, calls } = setup({ chip })
+      starter.buildApp()
+      await settle()
+      expect(names(calls).includes('showAllProjects'), String(chip)).toBe(reset)
+    }
+  })
+
+  it('a failed start: the error screen with no project, and Try again starts in No project again', async () => {
+    const { starter, ports, calls } = setup()
+    ports.clients.sessions.quickStart = async () => {
+      throw new Error('~/renshi/no-project is inside a git repository.')
+    }
+    starter.buildApp()
+    await settle()
+    const error = calls.find((c) => c[0] === 'leaveFor')![1] as { project?: Project; retry: NewSessionRetry }
+    expect(error).toMatchObject({ state: 'error', error: '~/renshi/no-project is inside a git repository.' })
+    expect(error.project).toBeUndefined()
+    const retried = setup()
+    await retried.starter.retry(error.project, error.retry)
+    expect(retried.calls[0]).toEqual(['sessions.quickStart', blankRequest(NO_PROJECT)])
+  })
+
+  it('no agent ready: Settings → Agents', () => {
     const none = setup({ providers: NONE_READY })
     none.starter.buildApp()
-    const empty = setup({ projects: [] })
-    empty.starter.buildApp()
     expect(none.calls).toEqual([['showAgentSettings']])
-    expect(empty.calls).toEqual([['showHome']])
   })
 })
 
 describe('editApp ("Edit with the agent")', () => {
   const installation = { id: 'i1', name: 'Linear' } as Parameters<ReturnType<typeof setup>['starter']['editApp']>[0]
 
-  it('a session with the app as a folder artifact, renamed, opened, then the artifact posted to it', async () => {
-    const { starter, calls, drafts } = setup()
+  it('a session in No project with the app as a folder artifact, renamed, opened, then the artifact posted to it', async () => {
+    const { starter, calls, drafts } = setup({ chip: '/p2' })
     await starter.editApp(installation)
+    expect(calls.slice(0, 2)).toEqual([['showAllProjects'], ['sessions.quickStart', blankRequest(NO_PROJECT)]])
     expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Change the app "Linear": ' })
     expect(calls.slice(-4)).toEqual([
       ['apps.edit', 'i1', 'blank'],
@@ -552,13 +629,13 @@ describe('editApp ("Edit with the agent")', () => {
     expect(calls.at(-1)).toEqual(['toastError', 'Could not open Linear to edit it', 'Gone'])
   })
 
-  it('no agent ready, no project, or no session: nothing more', async () => {
+  it('no agent ready, or no session: nothing more; no project added is fine', async () => {
     const none = setup({ providers: NONE_READY })
     await none.starter.editApp(installation)
     expect(none.calls).toEqual([['showAgentSettings']])
     const empty = setup({ projects: [] })
     await empty.starter.editApp(installation)
-    expect(empty.calls).toEqual([['showHome']])
+    expect(names(empty.calls)).toEqual(['sessions.quickStart', 'open', 'apps.edit', 'sessions.rename', 'open', 'post'])
     const failed = setup()
     failed.ports.clients.sessions.quickStart = async () => {
       throw new Error('No disk')

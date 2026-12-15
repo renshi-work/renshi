@@ -3,9 +3,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
+import type { EnvVar } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { SettingsToolsContext } from './context'
+import { NO_PROJECT } from '../../../shared/core/no-project'
 
 /**
  * The settings server's own tools, called as an agent calls them: the real settings actions run on in-memory settings
@@ -44,13 +46,18 @@ interface Harness {
   approve: ReturnType<typeof vi.fn>
 }
 
-async function harness({ permissionMode = 'bypass', answer = true, worktree = true }: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean } = {}): Promise<Harness> {
+async function harness({
+  permissionMode = 'bypass',
+  answer = true,
+  worktree = true,
+  project = PROJECT
+}: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean; project?: string } = {}): Promise<Harness> {
   const approve = vi.fn(async () => answer)
   const fail = async (): Promise<never> => {
     throw new Error('not in this test')
   }
   const ctx: SettingsToolsContext = {
-    session: { id: 's1', title: 'S', project: PROJECT, cwd: PROJECT, createdAt: 0, updatedAt: 0, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
+    session: { id: 's1', title: 'S', project, cwd: PROJECT, createdAt: 0, updatedAt: 0, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
     chat: { permissionMode },
     signal: new AbortController().signal,
     approve,
@@ -77,6 +84,24 @@ beforeEach(() => {
   store.settings = structuredClone(DEFAULT_SETTINGS)
   projects.clear()
   projects.set(PROJECT, { name: 'Shop', path: PROJECT, git: true })
+})
+
+describe('a session in No project', () => {
+  it('has no project tools, and its skills are for all projects', async () => {
+    const h = await harness({ project: NO_PROJECT, worktree: false })
+    expect((await h.call('get_project_settings')).isError).toBe(true)
+    expect((await h.call('get_settings')).isError).toBe(false)
+    const created = await h.call('create_skill', { name: 'tidy', description: 'Tidy', body: 'Tidy up.' })
+    expect(created.text).toContain('all projects')
+    expect(store.settings.skills.find((s) => s.name === 'tidy')?.projects).toBeUndefined()
+    const scoped = await h.call('create_skill', { name: 'mine', description: 'Mine', body: 'Mine.', projects: 'this' })
+    expect(scoped).toMatchObject({ isError: true, text: expect.stringContaining('no project') })
+    expect((await h.call('set_skill_values', { name: 'tidy', values: {} })).isError).toBe(true)
+    // Bookmarks are app-wide: the Private browsers' still.
+    expect((await h.call('set_bookmark', { browser: 'private', name: 'Docs', url: 'https://docs.test' })).isError).toBe(false)
+    expect(store.settings.privateBookmarks?.map((b) => b.name)).toEqual(['Docs'])
+    expect(store.settings.projects[NO_PROJECT]).toBeUndefined()
+  })
 })
 
 describe('set_new_session_folder', () => {
@@ -134,6 +159,88 @@ describe('the settings writer', () => {
     const ask = await harness({ permissionMode: 'ask' })
     await ask.call('set_project_pinned', { pinned: false })
     expect(ask.approve).toHaveBeenCalledOnce()
+  })
+})
+
+describe('declare_variable', () => {
+  const SECRET = 'Fake-pass-1234'
+  const staging = (env: EnvVar[]) => ({ environments: [{ id: 'staging', name: 'Staging', env }] })
+  const declare = (h: Harness, args: Record<string, unknown>) =>
+    h.call('declare_variable', { name: 'TEST_PASSWORD', description: 'Password of the test account', environment: 'Staging', ...args })
+  const entry = () => store.settings.projects[PROJECT].environments![0].env![0]
+
+  it.each(['bypass', 'ask'] as const)('refuses to make a saved secret visible in %s mode, without asking', async (permissionMode) => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: SECRET, description: '' }]) }
+    const before = structuredClone(store.settings)
+    const h = await harness({ permissionMode })
+    const { text, isError } = await declare(h, { secret: false })
+    expect(isError).toBe(true)
+    expect(text).toContain('only the user can make it visible')
+    expect(text).not.toContain(SECRET)
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(store.settings).toEqual(before)
+  })
+
+  it('refuses it for a secret saved for every project, and for one another environment holds', async () => {
+    store.settings.env = [{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: true }]
+    store.settings.projects = { [PROJECT]: staging([]) }
+    const h = await harness()
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect((await declare(h, { secret: false, scope: 'global' })).isError).toBe(true)
+
+    store.settings.env = []
+    store.settings.projects = {
+      [PROJECT]: { environments: [{ id: 'staging', name: 'Staging' }, { id: 'prod', name: 'Production', env: [{ key: 'TEST_PASSWORD', value: SECRET, description: '' }] }] }
+    }
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses it when the name is secret through every project and another project holds a value', async () => {
+    store.settings.env = [{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]
+    store.settings.projects = { [PROJECT]: staging([]), '/work/other': { env: [{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: false }] } }
+    const h = await harness()
+    expect((await declare(h, { secret: false, scope: 'global' })).isError).toBe(true)
+    expect(store.settings.env[0].secret).toBe(true)
+  })
+
+  it('refuses it when the value was saved while the user was being asked', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    h.approve.mockImplementation(async () => {
+      store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: SECRET, description: '', secret: true }]) }
+      return true
+    })
+    expect((await declare(h, { secret: false })).isError).toBe(true)
+    expect(entry()).toMatchObject({ value: SECRET, secret: true })
+  })
+
+  it('corrects a secret that never had a value, and says so when asking', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: '', description: '', secret: true }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    const { text, isError } = await declare(h, { secret: false })
+    expect(isError).toBe(false)
+    expect(entry().secret).toBe(false)
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: 'Describe variable TEST_PASSWORD in Staging and make it visible (not secret): Password of the test account' })
+    expect(text).toContain('It has no value yet: do not type its name')
+  })
+
+  it('keeps a visible variable visible when secret is left out, and can make it secret', async () => {
+    store.settings.projects = { [PROJECT]: staging([{ key: 'TEST_PASSWORD', value: 'qa', description: '', secret: false }]) }
+    const h = await harness({ permissionMode: 'ask' })
+    expect((await declare(h, {})).text).toContain('It already has a value')
+    expect(entry()).toMatchObject({ value: 'qa', secret: false })
+    await declare(h, { secret: true })
+    expect(entry()).toMatchObject({ value: 'qa', secret: true })
+    expect(h.approve.mock.calls[1][1]).toMatchObject({ change: 'Describe variable TEST_PASSWORD in Staging and make it secret: Password of the test account' })
+  })
+
+  it('declares a new variable as secret when secret is left out', async () => {
+    store.settings.projects = { [PROJECT]: staging([]) }
+    const h = await harness()
+    const { text } = await declare(h, {})
+    expect(entry()).toMatchObject({ key: 'TEST_PASSWORD', value: '', secret: true })
+    expect(text).toContain('Add secret variable TEST_PASSWORD in Staging')
   })
 })
 
@@ -237,6 +344,71 @@ describe('set_view_order', () => {
     expect(isError).toBe(true)
     expect(text).toContain('No view "nope"')
     expect(text).toContain('Issues (id v1')
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
+describe('set_browser_identity', () => {
+  const withIdentity = (given: boolean, description?: string) => {
+    store.settings.browserIdentities = [{ id: 'admin', name: 'Admin', createdAt: 0, ...(description && { description }) }]
+    if (given) store.settings.projects[PROJECT] = { browserIdentities: [{ identity: 'admin' }] }
+  }
+
+  it('asks before giving an identity, even in a full-access chat, scoped to the project', async () => {
+    withIdentity(false)
+    const h = await harness({ permissionMode: 'bypass' })
+    const { text, isError } = await h.call('set_browser_identity', { name: 'admin' })
+    expect(isError).toBe(false)
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toEqual({ change: 'Give Admin to this project', scope: 'project' })
+    expect(store.settings.projects[PROJECT]?.browserIdentities).toEqual([{ identity: 'admin' }])
+    expect(text).toContain('renshi://settings/')
+    expect(text).toContain('identity%3Aadmin')
+  })
+
+  it('asks app-wide when it creates the identity or changes its description, with the text as detail', async () => {
+    const h = await harness({ permissionMode: 'bypass' })
+    await h.call('set_browser_identity', { name: 'Customer', description: ' A buyer ' })
+    expect(h.approve.mock.calls[0][1]).toEqual({ change: 'Create Customer and give it to this project', scope: 'app', detail: 'A buyer' })
+    const customer = store.settings.browserIdentities.find((i) => i.name === 'Customer')!
+    expect(customer.description).toBe('A buyer')
+    expect(store.settings.projects[PROJECT]?.browserIdentities).toEqual([{ identity: customer.id }])
+
+    await h.call('set_browser_identity', { name: 'customer', description: 'A returning buyer' })
+    expect(h.approve.mock.calls[1][1]).toEqual({ change: 'Describe Customer (every project)', scope: 'app', detail: 'A returning buyer' })
+    expect(store.settings.browserIdentities.find((i) => i.id === customer.id)?.description).toBe('A returning buyer')
+  })
+
+  it('asks nothing when nothing changes', async () => {
+    withIdentity(true, 'Shop admin')
+    const h = await harness({ permissionMode: 'ask' })
+    for (const args of [{ name: 'Admin' }, { name: 'Admin', description: 'Shop admin' }]) {
+      const { text, isError } = await h.call('set_browser_identity', args)
+      expect(isError).toBe(false)
+      expect(text).toContain('Nothing changed')
+    }
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing when the user declines', async () => {
+    withIdentity(false)
+    const before = structuredClone(store.settings)
+    const h = await harness({ answer: false })
+    const { text, isError } = await h.call('set_browser_identity', { name: 'Admin', description: 'Shop admin' })
+    expect(isError).toBe(true)
+    expect(text).toContain('declined')
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: 'Give Admin to this project and describe it (every project)', scope: 'app' })
+    expect(store.settings).toEqual(before)
+  })
+})
+
+describe('set_bookmark', () => {
+  it('refuses an identity the project does not have', async () => {
+    store.settings.browserIdentities = [{ id: 'admin', name: 'Admin', createdAt: 0 }]
+    const h = await harness()
+    const { text, isError } = await h.call('set_bookmark', { browser: 'Admin', name: 'Orders', url: 'https://shop.test/orders' })
+    expect(isError).toBe(true)
+    expect(text).toContain('neither "private" nor a browser identity of this project')
     expect(h.approve).not.toHaveBeenCalled()
   })
 })

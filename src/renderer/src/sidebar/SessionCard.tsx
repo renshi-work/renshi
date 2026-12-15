@@ -5,11 +5,13 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import { Button } from '@renshi/design/components/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@renshi/design/components/context-menu'
 import { SidebarMenuItem } from '@renshi/design/components/sidebar'
+import { KeyHint } from '@/components/KeyHint'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjects } from '@/hooks/use-projects'
 import { useTimerNow } from '@/hooks/use-now'
 import { cardStatus, workingSince, type CardStatus } from '@/lib/session-card'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
+import { ariaShortcut } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { SessionMenuItems, type SessionAction } from '@/sidebar/SessionMenuItems'
 
@@ -19,7 +21,9 @@ import { SessionMenuItems, type SessionAction } from '@/sidebar/SessionMenuItems
  * agent works; what the session waits for is only in its tooltip, the bold title and the card's place say the rest.
  * Hovering or keyboard focus puts "✓ Settle" (Unsettle in Settled) in the slot, unless the session works or waits on
  * the user; right-click, Shift+F10 or the Menu key opens the session menu; double-clicking the title renames it. `group` is where the sidebar shows it:
- * Working and Settled dim the title. `data-session` is the card's session id, for the sidebar's arrow keys.
+ * Working and Settled dim the title. `data-session` is the card's session id, for the sidebar's arrow keys. While ⌘ (Ctrl)
+ * is held (`useKeyHints`), the first nine cards show their key (⌘1…⌘9) in the slot's place; hover and focus still put
+ * Settle there.
  */
 export function SessionCard({
   session,
@@ -28,6 +32,8 @@ export function SessionCard({
   renaming,
   onRenameDone,
   deleting,
+  shortcut,
+  showShortcut,
   onOpen,
   onAction
 }: {
@@ -41,10 +47,14 @@ export function SessionCard({
   onRenameDone: (title: string | null) => void
   /** Its folder is being removed after the Delete confirmation. */
   deleting?: boolean
+  /** Its digit for ⌘1…⌘9 (`sessionShortcuts`), for the first nine. */
+  shortcut?: number
+  /** ⌘ (Ctrl) is held: the slot shows the key, when the card has one. */
+  showShortcut: boolean
   onOpen: (id: string) => void
   onAction: (action: SessionAction, session: SessionMeta) => void
 }) {
-  const project = useProjects().find((p) => p.path === session.project)
+  const place = placeName(session.project, useProjects())
   const now = useTimerNow(workingSince(session))
   const [menuOpen, setMenuOpen] = useState(false)
   const status = cardStatus(session, now)
@@ -60,11 +70,15 @@ export function SessionCard({
     <>
       <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <ProjectAvatar path={session.project} />
-        <span className="min-w-0 flex-1 truncate">{project?.name ?? projectName(session.project)}</span>
+        <span className="min-w-0 flex-1 truncate">{place}</span>
         {deleting ? (
           <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
             <span aria-hidden className="size-2 shrink-0 rounded-full bg-muted-foreground" />
             Deleting…
+          </span>
+        ) : showShortcut && shortcut && !renaming ? (
+          <span className={cn('flex shrink-0 items-center', actions && swap, actions && menuOpen && 'invisible')}>
+            <KeyHint keys={`mod+${shortcut}`} />
           </span>
         ) : (
           <StatusSlot {...status} className={cn(actions && swap, actions && menuOpen && 'invisible')} />
@@ -104,6 +118,7 @@ export function SessionCard({
               data-nav=""
               title={session.title}
               aria-current={active ? 'page' : undefined}
+              aria-keyshortcuts={shortcut ? ariaShortcut(`mod+${shortcut}`) : undefined}
               disabled={deleting}
               className={cn(look, 'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset')}
               onClick={() => onOpen(session.id)}

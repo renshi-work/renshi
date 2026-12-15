@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { iconData, parseManifest } from './compile'
+import { appPageUrl, matchAppLink } from '../../shared/pages'
 import { checkManifest, strictManifest } from './manifest'
 
 const check = (renshi: Record<string, unknown>) => checkManifest({ name: 'x', ...renshi })
@@ -81,6 +82,37 @@ describe('checkManifest', () => {
     expect(problemsOf({ id: 'you/app', icon: 'assets/icon.svg', sdk: '^1' })).toEqual([])
   })
 
+  it('reads the pages that show one item, their addresses checked against the keys', () => {
+    const keys = [{ name: 'SITE', format: 'site', secret: false }, { name: 'ORG', secret: false }, { name: 'TOKEN' }]
+    const pages = [
+      { name: 'Ticket', path: '/tickets/:key', url: '{{SITE}}/browse/:key' },
+      { name: 'Work item', path: '/items/:id', url: ['https://dev.azure.com/{{ORG}}/*/_workitems/edit/:id', 'https://*.visualstudio.com/*/_workitems/edit/:id'] },
+      { name: 'Update', path: '/updates/:id' }
+    ]
+    const { manifest, problems } = check({ keys, pages })
+    expect(problems).toEqual([])
+    expect(manifest.pages).toEqual(pages)
+    expect(check({}).manifest).not.toHaveProperty('pages')
+  })
+
+  it('leaves out a page that breaks a rule, named by its path', () => {
+    const good = { name: 'Issue', path: '/issues/:key' }
+    const broken = (page: unknown) => {
+      const { manifest, problems } = check({ keys: [{ name: 'TOKEN' }], pages: [page, good] })
+      expect(manifest.pages).toEqual([good])
+      return problems
+    }
+    expect(broken({ ...good, url: '{{SITE}}/browse/:key' })).toEqual([expect.stringMatching(/^renshi\.pages\[0\]\.url: .*not a site key/)])
+    expect(broken({ ...good, url: ['https://a.com/:key', 'https://a.com/{{TOKEN}}/:key'] })).toEqual([expect.stringMatching(/^renshi\.pages\[0\]\.url\[1\]: .*only a plain key/)])
+    expect(broken({ ...good, url: [] })).toEqual([expect.stringMatching(/^renshi\.pages\[0\]\.url/)])
+    expect(broken({ ...good, url: 7 })).toEqual(['renshi.pages[0].url: an address, or a list of addresses'])
+    expect(broken({ name: 'Issue', path: '/issues', url: 'nope' })).toEqual([expect.stringMatching(/^renshi\.pages\[0\]\.path: a parameter/)])
+    expect(broken({ name: ' ', path: '/issues/:key' })).toEqual([expect.stringMatching(/^renshi\.pages\[0\]\.name: /)])
+    expect(broken('/issues/:key')).toEqual([expect.stringMatching(/^renshi\.pages\[0\]: /)])
+    expect(problemsOf({ pages: good })).toEqual(['renshi.pages: a list'])
+    expect(() => strictManifest(check({ pages: [{ path: '/issues/:key' }] }))).toThrow(/renshi\.pages\[0\]\.name/)
+  })
+
   it('gives every secret key its hosts, the default resolved', () => {
     const { manifest } = check({ keys: [{ name: 'K', link: 'https://www.sentry.io/x' }, { name: 'EMAIL', secret: false }], mcp: { url: 'https://mcp.sentry.dev/mcp' } })
     expect(manifest.keys).toEqual([
@@ -94,6 +126,24 @@ describe('checkManifest', () => {
     expect(included('jira').problems).toEqual([])
     expect(included('odoo').problems).toEqual([])
     expect(included('azure-devops').problems).toEqual([])
+  })
+
+  it('finds an item of Linear, Jira and Odoo by its web addresses', () => {
+    const path = (app: string, href: string, values?: Record<string, string>) => matchAppLink(included(app).manifest.pages, href, values)?.path
+    expect(path('linear', 'https://linear.app/acme/issue/ENG-12/fix-the-login#comment-3')).toBe('/issues/ENG-12')
+    expect(path('linear', 'https://linear.app/acme/team/ENG/active')).toBeUndefined()
+
+    const jira = { JIRA_SITE: 'https://acme.atlassian.net' }
+    for (const at of ['browse/WEB-3?focusedCommentId=7', 'jira/software/projects/WEB/boards/4?selectedIssue=WEB-3', 'jira/software/c/projects/WEB/boards/4/backlog?epics=visible&selectedIssue=WEB-3'])
+      expect(path('jira', `https://acme.atlassian.net/${at}`, jira), at).toBe('/tickets/WEB-3')
+    expect(path('jira', 'https://acme.atlassian.net/jira/software/projects/WEB/boards/4', jira)).toBeUndefined()
+    expect(appPageUrl(included('jira').manifest.pages, '/tickets/WEB-3', jira)).toBe('https://acme.atlassian.net/browse/WEB-3')
+
+    const odoo = { ODOO_SITE: 'https://acme.odoo.com' }
+    for (const at of ['mail/view?model=project.task&res_id=12', 'odoo/project.task/12', 'odoo/project/5/tasks/12', 'odoo/my-tasks/12', 'odoo/all-tasks/12'])
+      expect(path('odoo', `https://acme.odoo.com/${at}`, odoo), at).toBe('/tasks/12')
+    expect(path('odoo', 'https://acme.odoo.com/odoo/project/5/tasks', odoo)).toBeUndefined()
+    expect(appPageUrl(included('odoo').manifest.pages, '/tasks/12', odoo)).toBe('https://acme.odoo.com/mail/view?model=project.task&res_id=12')
   })
 
   it('refuses a manifest with problems when strict', () => {

@@ -17,12 +17,13 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Queue
 
-- Renshi's own, the same for every agent: the message box and the model / effort / permission pickers never lock.
-  Sending while the agent works queues the message (`Chat.send` → `enqueue`); its attachments leave the draft with it,
-  inline, and count as attached so the sweep keeps them. Each turn's end sends the next, which never takes the draft's
-  attachments; Stop or an error pauses the queue (Resume), and a queue found on load is paused.
+- The same for every agent: the message box and the model / effort / permission pickers never lock.
+  While the agent works Stop always shows, Send beside it once the box holds anything (`composer-buttons.ts`): it
+  queues the message (`Chat.send` → `enqueue`); its attachments leave the draft with it, inline, and stay attached so
+  the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
+  a reload pauses the queue (Resume).
 - Rows: Send now ("Stop and send" while the agent works: the turn stops, this one goes first, the queue carries on),
-  Edit in place (a small `MessageEditor`; it keeps only the attachments it had), Remove. ↑ in an empty box edits the
+  Edit in place (a small `MessageEditor`; only the attachments it had), Remove. ↑ in an empty box edits the
   last one; the tray folds to "n queued" while an `AskCard` is up.
 - Pickers changed mid-turn never cut the turn (`Chat.configure`): Claude Code takes model and permission mode on the
   live process (a switch to Full access needs a new one), Copilot permission modes at once, anything else waits for
@@ -101,8 +102,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 An item an app hands over (dropped from its page, Attach to chat, Start session) becomes an `AppItem` pill (kind
 `app-item`, one-message like `file-ref`), never listed in a tab, the paperclip or @: the app's logo, the key in mono,
 the title, "· ‹installation›" if there are several; card `AppItemAttachmentDetails`; a click opens it in its app, else
-its url. Attach to chat leaves the caret after it (`focus-chat`). Drop hint: "Attach ‹key or title›"
-(`draggedAppObject`). The first message's item keys name the chat (`autoChatName`). Data and prompt:
+its url. Attach to chat leaves the caret after it (`focus-chat`). Drop hint:
+`draggedAppObject`. The first message's item keys name the chat (`autoChatName`). Data and prompt:
 `src/features/apps/CLAUDE.md`.
 
 ## Context ring

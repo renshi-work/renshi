@@ -44,7 +44,7 @@ export function SetupChecksDialog({
         </AlertDialogHeader>
         {checks && <ComputerChecks gate checks={checks} onGitSettings={() => onOpenSettings('git', 'git-executable')} />}
         <AlertDialogFooter>
-          <Button variant="ghost" size="sm" disabled={checking} onClick={() => void refreshSystemChecks()}>
+          <Button variant="outline" disabled={checking} onClick={() => void refreshSystemChecks()}>
             {checking ? <Spinner data-icon="inline-start" /> : <RotateCwIcon data-icon="inline-start" />}
             Check again
           </Button>

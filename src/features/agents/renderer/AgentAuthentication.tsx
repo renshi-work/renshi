@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { ArrowUpRightIcon, CloudIcon, KeyRoundIcon, LogInIcon, RefreshCwIcon, Settings2Icon, SquareTerminalIcon } from 'lucide-react'
-import { activeConnection, CONNECTIONS, customModels, type ConnectionDef } from '../shared'
+import { ACCOUNT_WORKSPACES, activeConnection, CONNECTIONS, customModels, type ConnectionDef } from '../shared'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { AgentAction, ProviderStatus } from '../shared'
 import { Button } from '@renshi/design/components/button'
@@ -11,11 +11,13 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { DraftInput } from '@/settings/DraftInput'
 import { ModelListEditor } from './ModelListEditor'
 import { SecretInput } from '@/settings/SecretInput'
+import { CodexWorkspace } from './CodexWorkspace'
 import { ConnectionNotice } from './ConnectionNotice'
+import { refreshWorkspaces, useCodexWorkspaces, workspaceName } from './use-codex-workspaces'
 import { StatusDot } from '@/components/StatusDot'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
-import { modelLabel, providerName } from '../shared'
+import { CLAUDE_ALIAS_MODELS, providerName } from '../shared'
 import { cn } from '@/lib/utils'
 import { settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
@@ -112,7 +114,14 @@ export function AgentAuthentication({
 
   // The status describes the connection main checked, which lags a switch for a moment.
   const current = status?.connection === def.id ? status : undefined
-  const line = !current || refreshing ? 'Checking…' : usable ? 'Connected' : current.detail
+  const account = useCodexWorkspaces()
+  // Its own sign-in can be in one of several workspaces (Codex).
+  const inWorkspace = ACCOUNT_WORKSPACES[provider] && def.kind === 'cli' && usable
+  const switching = inWorkspace && account.change?.step === 'switching'
+  const line = switching ? 'Switching…' : !current || refreshing ? 'Checking…' : usable ? 'Connected' : current.detail
+  // With a single workspace there is nothing to pick: a fact like the others.
+  const only = inWorkspace && account.workspaces.length === 1 ? workspaceName(account, account.current) : undefined
+  const facts = [...(current?.facts ?? []), ...(only ? [{ label: 'Workspace', value: only }] : [])]
   const fields = def.fields.filter((f) => advanced || !f.advanced)
   const attention = current?.attention
 
@@ -123,6 +132,7 @@ export function AgentAuthentication({
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [attention, onRefresh])
+  useEffect(() => refreshWorkspaces(provider), [provider])
   const hasAdvanced = def.fields.some((f) => f.advanced)
 
   return (
@@ -186,17 +196,22 @@ export function AgentAuthentication({
       )}
 
       <div className="flex items-center gap-2 text-sm">
-        <StatusDot status={!current || refreshing ? 'off' : !usable ? 'error' : attention ? 'warning' : 'ok'} />
+        <StatusDot status={!current || refreshing || switching ? 'off' : !usable ? 'error' : attention ? 'warning' : 'ok'} />
         <span className={cn(!usable && 'text-muted-foreground')}>{line}</span>
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={refreshing} onClick={() => void onRefresh()}>
+        <Button variant="ghost" size="sm" className="ml-auto" disabled={refreshing || switching} onClick={() => {
+          refreshWorkspaces(provider, true)
+          void onRefresh()
+        }}>
           {refreshing ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
           Refresh
         </Button>
       </div>
 
-      {usable && current?.facts && current.facts.length > 0 && (
+      {inWorkspace && <CodexWorkspace state={account} />}
+
+      {usable && facts.length > 0 && (
         <div className="divide-y overflow-hidden rounded-lg border text-sm">
-          {current.facts.map((f) => (
+          {facts.map((f) => (
             <div key={f.label} className="flex">
               <div className="w-40 shrink-0 bg-muted/50 px-3 py-2 text-muted-foreground">{f.label}</div>
               <div className="min-w-0 flex-1 truncate px-3 py-2" title={f.value}>
@@ -252,7 +267,7 @@ export function AgentAuthentication({
 
       {def.models === 'aliases' && (
         <p className="text-sm text-muted-foreground">
-          Sessions pick {['fable', 'opus', 'sonnet', 'haiku'].map(modelLabel).join(', ')}: {def.label} runs Claude Code’s default version of each
+          Sessions pick {CLAUDE_ALIAS_MODELS.map((m) => m.label).join(', ')}: {def.label} runs Claude Code’s default version of each
           {hasAdvanced && ', unless you pin a model id in the advanced options'}.
         </p>
       )}

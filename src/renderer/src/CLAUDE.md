@@ -10,7 +10,7 @@ The window's React app: `main.tsx` mounts `screens/App.tsx`. The `@` alias point
 - `chat/` – the chat pane, its composer and transcript: `chat/CLAUDE.md`.
 - `workspace/` – the session workspace, its tab registry and the list-tab shell: `workspace/CLAUDE.md`.
 - `settings/` – the Settings screen's pages, registry and links: `settings/CLAUDE.md`.
-- `sidebar/` (`AppSidebar` and its parts: `sidebar/CLAUDE.md`) and `palette/` (`CommandPalette`, ⌘K).
+- `sidebar/` (`AppSidebar` and its parts: `sidebar/CLAUDE.md`) and `palette/` (⌘K: `palette/CLAUDE.md`).
 - `attachables/` – the renderer kinds' registry (`KINDS`; see `src/shared/CLAUDE.md`) and the helpers the chat asks.
 - `commands/` – where every menu / palette command runs and how Session requests reach a session: `commands/CLAUDE.md`.
 - `sessions/` – every way a session starts: `sessions/CLAUDE.md`.
@@ -56,7 +56,7 @@ fails typecheck. Features import the entry types, never `workspace/tabs` or `set
 - Workspace tab: a `WorkspaceTabEntry` (`workspace/tab-entry.ts`) exported by the feature's renderer side and listed
   in `workspace/tabs.ts`; its id, label and default slot stay in `shared/core/workspace-tabs.ts`, its keys are its
   `show-workspace-tab` shortcut. Tabs known only while Renshi runs (the apps' views, `app:<view id>`) are a
-  `DynamicWorkspaceTabs` in `DYNAMIC_WORKSPACE_TABS`.
+  `DynamicWorkspaceTabs` in `workspace/tabs.ts`.
 - Settings page: a `SettingsPageEntry` (`settings/page-entry.ts`; its id in `STATIC_SETTINGS_PAGES` of
   `settings/page-ids.ts`) listed in `settings/pages.ts`, where a feature's searchable rows join `SETTING_ROWS`. A
   sidebar group of pages known only while Renshi runs (Settings → Apps) is a `SettingsPageGroupEntry` in

@@ -22,13 +22,13 @@ export function registerBrowserTools(server: McpServer, { browsers, signal }: Br
 
   tool(
     'open_browser',
-    'Open a browser for yourself and make it current: your browser tools act on it from the next call. "private" is blank and keeps nothing (tests, sign-up and sign-in flows); an identity\'s name opens one with its kept sign-ins (exploring as that signed-in user). Some identities ask the user first.',
+    'Open a browser for yourself and make it current: your browser tools act on it from the next call. "private" is blank and keeps nothing (tests, sign-up and sign-in flows); an identity\'s name opens one with its kept sign-ins (exploring as that signed-in user).',
     {
       kind: z.string().describe('"private", or an identity\'s name from list_browsers, e.g. "Admin"'),
       url: z.string().optional().describe("Where it opens; the session's start URL by default"),
       name: z.string().optional().describe('A short name saying what it is for, shown to the user, e.g. "Checkout" or "Refund flow"')
     },
-    async ({ kind, url, name }) => text(await browsers.open(kind, url, name, signal))
+    async ({ kind, url, name }) => text(browsers.open(kind, url, name))
   )
 
   tool(

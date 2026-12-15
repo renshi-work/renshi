@@ -3,6 +3,8 @@ import { useSettings } from '@/hooks/use-settings'
 import { projectAvatar } from '@/lib/project-avatar'
 import { projectName } from '@/lib/sessions'
 import { cn } from '@/lib/utils'
+import { isNoProject } from '../../../shared/core/no-project'
+import { NoProjectMark } from './NoProjectMark'
 
 // Whole class names, so Tailwind finds them: index n-1 is the `project-<n>` colour.
 const COLORS = [
@@ -28,12 +30,13 @@ export const projectColorClass = (color: number) => COLORS[(color - 1) % COLORS.
 
 /**
  * A project's two letters on its colour (lib/project-avatar.ts). `path` is a `Project.path` or a session's `project`:
- * a folder that is no longer a project still gets one, from its folder name.
+ * a folder that is no longer a project still gets one, from its folder name; No project gets `NoProjectMark`.
  */
 export function ProjectAvatar({ path, size = 'sm', className }: { path: string; size?: 'sm' | 'md'; className?: string }) {
   const project = useProjects().find((p) => p.path === path)
   const settings = useSettings().projects[path]?.avatar
   const { letters, color } = projectAvatar(project?.name ?? projectName(path), path, settings)
+  if (isNoProject(path)) return <NoProjectMark size={size} className={className} />
   return (
     <span
       aria-hidden

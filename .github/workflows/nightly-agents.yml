@@ -1,0 +1,98 @@
+# Every night, installs the latest version of each agent's CLI and runs the app's own runners on it against a mock model
+# (`pnpm check:agents`), so a CLI release that breaks Renshi shows before users update to it. No account, no real model.
+#
+#   check    one job per agent. It runs third-party code at `latest` on purpose: a read-only token kept off the disk, no
+#            secret, and no cache (one it could write is one a release would restore).
+#   report   when one failed: opens the issue "Latest <agent> breaks Renshi", or updates the one already open. It never
+#            runs the CLIs, and takes what the check said of them as plain text.
+name: Nightly agents
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-agents
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - agent: claude
+            package: '@anthropic-ai/claude-code'
+          - agent: codex
+            package: '@openai/codex'
+          - agent: copilot
+            package: '@github/copilot'
+          - agent: deepseek
+            package: '@deepseek-ai/dsh'
+    name: ${{ matrix.agent }}
+    # macOS: what most users run, and where Codex's sandbox needs no setup.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    # One line of JSON per agent, each under its own name (a matrix's outputs are merged).
+    outputs:
+      claude: ${{ steps.check.outputs.claude }}
+      codex: ${{ steps.check.outputs.codex }}
+      copilot: ${{ steps.check.outputs.copilot }}
+      deepseek: ${{ steps.check.outputs.deepseek }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install the latest CLI
+        run: npm install -g "$PACKAGE@latest"
+        env:
+          PACKAGE: ${{ matrix.package }}
+      - id: check
+        run: pnpm check:agents "$AGENT"
+        env:
+          AGENT: ${{ matrix.agent }}
+
+  report:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs.check.outputs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for agent in claude codex copilot deepseek; do
+            # `[title, body]`, or nothing when it passed. What the check said goes in a code block: cut short, no backticks.
+            issue="$(jq -c --arg agent "$agent" --arg run "$RUN_URL" '
+              ({ claude: "Claude Code", codex: "Codex", copilot: "Copilot", deepseek: "DeepSeek" }[$agent]) as $name
+              | def plain: tostring | gsub("`"; "") | .[:2000];
+              (.[$agent] // "" | fromjson? // null) as $r
+              | if $r == null then ["The nightly check of \($name) did not finish", "The job ended before the check could say anything: \($run)"]
+                elif $r.step then ["Latest \($name) breaks Renshi",
+                  "The nightly check fails on its latest version. To run it: `pnpm check:agents \($agent)`.\n\n```\nVersion: \($r.version | plain)\nStep: \($r.step | plain)\n\($r.error | plain)\n```\n\nLast seen: \($run)"]
+                else empty end' <<< "$RESULTS")"
+            [ -n "$issue" ] || continue
+            title="$(jq -r '.[0]' <<< "$issue")"
+            body="$(jq -r '.[1]' <<< "$issue")"
+            number="$(gh issue list --state open --app github-actions --limit 200 --json number,title |
+              jq --arg title "$title" 'map(select(.title == $title))[0].number // empty')"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body"
+            fi
+          done

@@ -19,6 +19,12 @@ notifications).
   where Renshi's place is (`page-box.ts`, insets applied once the viewport has the size they are for), with the text
   metrics the place inherits. `overlays.ts` reports the page's portals and toasts, held unseen until Renshi lifted the
   frame; `keys.ts` relays keys and the input modality, and turns Edit › Undo / Redo (`history`: the menu takes ⌘Z first) into the key on the focused element, sent back when no handler prevented it. `history-buttons.ts`: the mouse's Back / Forward over the page go up as `step`. Link chips (`kit/LinkChip.tsx`) ask Renshi their look and open.
+- A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
+  (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
+  no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the
+  keyed answers no page reads (`QueryCache.forget`): a kept "not there" would throw before the page asks.
+- `refresh` (the agent changed the app's data): `runtime.refresh()` with nothing remounted, so queries ask again with
+  their data still shown. `reload` also remounts. Heard outside the `<Activity>`: a hidden page asks when shown again.
 - Drags (`drag.ts`, events in `drag-events.ts`, both sides): Chromium delivers none between this frame and Renshi. Out of
   the page, Renshi lifts the frame over the window for the drag; each point over Renshi (the frame's empty body) and the drop
   go up, Renshi fires the events on its element there and answers the effect. Into the page, Renshi's `dragIn` is fired on

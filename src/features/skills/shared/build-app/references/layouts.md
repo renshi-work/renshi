@@ -436,7 +436,7 @@ const config = { open: { label: 'Open', color: 'var(--chart-1)' }, done: { label
 
 ## 8. An item's page
 
-`/items/:key`. The toolbar has previous / next (they replace the page, so Back returns to the list), where the item sits, and its actions. Esc goes back. Opened straight at its path, it loads the item itself and steps through the default list. Its comments go to a chat on their own.
+`/items/:key`. The toolbar has previous / next (they replace the page, so Back returns to the list), where the item sits, and its actions. Esc goes back. Opened straight at its path, it loads the item itself and steps through the default list. An item that does not exist is a 404, and the manifest declares the page (api.md, `pages`): `{ "name": "Issue", "path": "/items/:key", "url": "https://linear.app/*/issue/:key/*" }`. Its comments go to a chat on their own.
 
 ```tsx
 // detail.tsx
@@ -449,8 +449,14 @@ import { filterItems, issueItem, linear, loadItems } from './data'
 
 type Detail = { key: string; title: string; url: string; status: string; comments: { id: string; author: string; body: string }[] }
 
-async function loadItem(key: string): Promise<Detail> {
-  const { issue: i } = await linear('query ($id: String!) { issue(id: $id) { identifier title url state { name } comments { nodes { id body user { name } } } } }', { id: key })
+/** null: Linear has no such issue, or the user may not see it. */
+async function loadItem(key: string): Promise<Detail | null> {
+  const found = await linear('query ($id: String!) { issue(id: $id) { identifier title url state { name } comments { nodes { id body user { name } } } } }', { id: key }).catch((err: Error) => {
+    if (/entity not found/i.test(err.message)) return null
+    throw err
+  })
+  const i = found?.issue
+  if (!i) return null
   return {
     key: i.identifier,
     title: i.title,
@@ -464,7 +470,7 @@ export function ItemPage() {
   const { key = '' } = useParams()
   const navigate = useNavigate()
   const state = useLocation().state as { list?: string } | null
-  const { data: item, error } = useQuery(() => loadItem(key), [key])
+  const { data: item, error, loading } = useQuery(() => loadItem(key), [key])
   const { data: all } = useQuery(loadItems)
   const siblings = useMemo(() => filterItems(all ?? [], new URLSearchParams(state?.list ?? '')), [all, state?.list])
   const index = siblings.findIndex((i) => i.key === key)
@@ -487,6 +493,8 @@ export function ItemPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+  // Renshi's "This item can't be opened".
+  if (item === null && !loading) throw new Response(null, { status: 404 })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

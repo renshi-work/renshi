@@ -42,6 +42,10 @@ export type WorkspaceRequest =
   /** A menu command the workspace runs as it always did (`WORKSPACE_COMMANDS`). */
   | { kind: 'command'; command: WorkspaceCommand }
   | { kind: 'show-tab'; tab: WorkspaceTab }
+  /** The Terminal, shown with a shell (the palette's Open terminal; ⌘J's command toggles it). */
+  | { kind: 'open-terminal' }
+  /** An app's view placed in this session, shown (its `DynamicWorkspaceTab.value`; the palette). */
+  | { kind: 'open-view'; value: string }
   /** Tree ↔ strip in the list tab on screen (Uploads), else in Artifacts, which it shows. */
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
@@ -66,10 +70,15 @@ export type WorkspaceRequest =
   | { kind: 'browser-full-screen' }
 
 /**
- * What the chat pane is asked to do: text for the active chat's composer, a chat command (the menu's, the palette's), or
- * the caret at the end of a chat's composer once it is on screen (an app's Attach to chat).
+ * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there), another
+ * of the session's chats on screen, a chat command (the menu's, the palette's), or the caret at the end of a chat's
+ * composer once it is on screen (an app's Attach to chat).
  */
-export type ChatPaneRequest = { kind: 'compose'; text: string } | { kind: 'chat'; command: ChatCommand } | { kind: 'focus-chat'; chat: ChatId }
+export type ChatPaneRequest =
+  | { kind: 'compose'; text: string; append?: true }
+  | { kind: 'show-chat'; chatId: ChatId }
+  | { kind: 'chat'; command: ChatCommand }
+  | { kind: 'focus-chat'; chat: ChatId }
 
 /** Something the app asks one session's screen to do (GLOSSARY: Session request), posted on `commands/session-channel`. */
 export type SessionRequest = WorkspaceRequest | ChatPaneRequest

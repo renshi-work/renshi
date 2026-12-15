@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_APP_TITLE, NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -26,6 +26,9 @@ describe('sessionMovable', () => {
   it('a blank session moves', () => {
     expect(sessionMovable(session([]))).toBe(true)
     expect(sessionBlank(session([]))).toBe(true)
+  })
+  it('"New app" is a placeholder title too: still blank', () => {
+    expect(sessionBlank({ ...session([]), meta: { ...meta, title: NEW_APP_TITLE } })).toBe(true)
   })
   it("apps' items in its unsent first message move with it, but it is no longer blank", () => {
     const item = { ...fixture('issue'), sent: undefined } as Attachable
@@ -145,6 +148,14 @@ describe('chatUnsentBranch', () => {
   it('holds for a branch with only its copied turns, even an Edit on the first message', () => {
     expect(chatUnsentBranch({ ...chat, branch }, { items: copied })).toBe(true)
     expect(chatUnsentBranch({ ...chat, branch: { ...branch, items: 0 } }, { items: [] })).toBe(true)
+  })
+
+  it('fails once the agent carried on with variables the user entered, not for another notice', () => {
+    const notice = { id: 'n1', kind: 'notice' as const, level: 'info' as const, text: 'Set: TEST_EMAIL', ts: 3 }
+    expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, { ...notice, resumed: true }] })).toBe(false)
+    expect(chatUnsentBranch({ ...chat, branch }, { items: [...copied, notice] })).toBe(true)
+    // One copied from the source chat is not this chat's.
+    expect(chatUnsentBranch({ ...chat, branch: { ...branch, items: 3 } }, { items: [...copied, { ...notice, resumed: true }] })).toBe(true)
   })
 
   it('fails once a message was sent, for a chat not branched, a closed or a running one', () => {

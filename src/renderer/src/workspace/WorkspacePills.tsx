@@ -59,7 +59,7 @@ export function WorkspacePills({
   browsers: WorkspaceBrowsers<ChatMeta>
   /** Several chats drive browsers: a browser pill carries its driver's badge. */
   chatBadges: boolean
-  /** The apps' views the session can show. */
+  /** The tabs features add: the apps' views the session can show, the apps' pages open in it. */
   views: DynamicWorkspaceTab[]
   /** The + menu's rows (`launchItems` with Run). */
   items: WorkspaceLaunchItem[]
@@ -87,12 +87,12 @@ export function WorkspacePills({
   /** A browser pill's dot: an approval waited for in it, or an agent acting in it. */
   const browserDot = (browser: WorkspaceBrowsers<ChatMeta>['list'][number]): PillDot =>
     browsers.isWaiting(browser) ? 'waiting' : browser.state?.agent ? 'working' : null
-  /** A pill's dot, as the toggle sums them up: a browser's, a tab's (`tabDot`), the Terminal's while a shell runs something. */
+  /** A pill's dot, as the toggle sums them up: a browser's, a tab's (`tabDot`, a feature's its own), the Terminal's while a shell runs something. */
   const pillDot = (key: PillKey): PillDot => {
     const target = pillTarget(key)
     if (target.kind === 'tab') return tabDot(target.tab)
     if (target.kind === 'terminal') return terminal.running.length ? 'running' : null
-    if (target.kind === 'app') return null
+    if (target.kind === 'app') return views.find((v) => v.value === key)?.dot?.() ?? null
     const browser = browsers.list.find((b) => b.id === target.id)
     return browser ? browserDot(browser) : null
   }
@@ -175,10 +175,23 @@ export function WorkspacePills({
           if (target.kind === 'app') {
             const view = views.find((v) => v.value === key)
             if (!view) return null
+            const dot = view.dot?.() ?? null
             return (
-              <Pill key={key} {...pill} name={view.name} onClose={() => dispatch({ type: 'close', key })} onRename={view.rename} menu={view.menu()}>
+              <Pill
+                key={key}
+                {...pill}
+                name={view.name}
+                description={dot ? `${view.name}, ${DOTS[dot].label}` : undefined}
+                onClose={() => {
+                  dispatch({ type: 'close', key })
+                  view.onClosed?.()
+                }}
+                onRename={view.rename}
+                menu={view.menu()}
+              >
                 {view.icon(pill.active)}
                 {view.label()}
+                {dot && <Dot dot={dot} />}
               </Pill>
             )
           }

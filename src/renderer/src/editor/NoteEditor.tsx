@@ -1,25 +1,37 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, Extension, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
-import { Markdown } from '@tiptap/markdown'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { StarterKit } from '@tiptap/starter-kit'
 import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
-import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { createLatest, MentionCommand, MentionNode, type MentionMenuProps, type NoteMentions } from './mentions'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteMentionMenu } from './NoteMentionMenu'
+import { NoteLinkCard } from './NoteLinkCard'
+import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
-import { SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { NoteTableControls } from './NoteTableControls'
+import { noteBlocks } from './note-schema'
+import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
+import type { LinkAuthor } from '../../../features/links/renderer'
 
-// Stable: the drag handle re-registers its plugin when this changes.
-const HANDLE_POSITION = { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(6)] }
+/**
+ * Where the block handle sits: stable (the drag handle re-registers its plugin when it changes), further from a table
+ * than from a line, clear of the table's row grips.
+ */
+function handlePosition() {
+  let table = false
+  return {
+    position: { placement: 'left-start' as const, strategy: 'absolute' as const, middleware: [offset(() => (table ? 12 : 6))] },
+    overTable: (yes: boolean) => {
+      table = yes
+    }
+  }
+}
 
 /** What an empty block says: `empty`, when given, in an empty editor. */
 const placeholderOf =
@@ -33,8 +45,9 @@ const placeholderOf =
  * A Notion-like block editor: markdown shortcuts as you type (#, -, [], >, ```, **bold**…),
  * "/" to pick a block, a toolbar over selected text, and a handle beside each block to drag it
  * or add one under it. The Notes tab feeds it JSON; artifact documents feed it markdown
- * (`contentType: 'markdown'`, read back with `editor.getMarkdown()`) and add their own plugins; an app's
- * `RichTextEditor` (features/apps) feeds it HTML or markdown, `compact` (as tall as its text).
+ * (`contentType: 'markdown'`, read back with `openedMarkdown`, never `editor.getMarkdown()`, which rewrites the whole
+ * file) and add their own plugins; an app's `RichTextEditor` (features/apps) feeds it HTML or markdown, `compact` (as
+ * tall as its text).
  * Calls `onChange` after every edit the user makes; never for content set from outside.
  */
 export function NoteEditor({
@@ -51,13 +64,16 @@ export function NoteEditor({
   mentions,
   blockHandle = true,
   onComment,
+  linkAuthor,
+  claimsClick,
+  onOpenInApp,
   onReady
 }: {
   content: JSONContent | string | undefined
   contentType?: 'json' | 'markdown' | 'html'
   /** Extra TipTap extensions (decoration plugins…), read once when the editor is created. */
   extensions?: Extensions
-  /** Where a markdown image loads from, by its `src` as written (relative paths need a base). */
+  /** Where a markdown image, video or sound loads from, by its `src` as written (relative paths need a base); "" refuses it. */
   imageSrc?: (src: string) => string
   /** False while someone else writes the file: the text can still be selected and commented. */
   editable?: boolean
@@ -74,14 +90,29 @@ export function NoteEditor({
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /**
+   * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
+   * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
+   */
+  linkAuthor?: LinkAuthor
+  /** With `linkAuthor`: a plain click on a link the owner keeps for itself. */
+  claimsClick?: (target: Element) => boolean
+  /** With `linkAuthor`: opens a link in Renshi's browser. */
+  onOpenInApp?: (href: string) => void
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
+  // An app's HTML keeps what a note's JSON does (a table's header row, its widths).
+  const tableMode = contentType === 'markdown' ? 'markdown' : 'json'
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
   const [mention, setMention] = useState<MentionMenuProps | null>(null)
   const [mentionKeys] = useState(createKeyRelay)
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
+  const [handle] = useState(handlePosition)
+  // A table grip's menu or drag is on: the selection toolbar stays hidden.
+  const tableBusy = useRef(false)
   // The callbacks the editor's extensions see; kept current without re-creating the editor.
   const callbacks = useRef({ onChange, onComment, onReady })
   // The mentions' search and insert as last given, read by the "@" extension at each use.
@@ -94,24 +125,12 @@ export function NoteEditor({
   const editor = useEditor(
     {
       extensions: [
-        StarterKit.configure({
-          paragraph: false,
-          heading: { levels: [1, 2, 3] },
-          link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
-          dropcursor: { width: 2, class: 'note-dropcursor' }
-        }),
-        MarkdownParagraph,
-        TaskList,
-        TaskItem.configure({ nested: true }),
-        Table,
-        TableRow,
-        TableHeader,
-        TableCell,
+        ...noteBlocks(contentType, imageSrc),
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
-        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle }),
+        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode }),
         FindHighlights,
-        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } })] : []),
-        ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })]),
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
+        ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(mentions
           ? [
               MentionCommand.configure({ mentions: latestMentions.get, onChange: setMention, onKeyDown: mentionKeys.handle }),
@@ -142,11 +161,22 @@ export function NoteEditor({
       editable,
       autofocus,
       editorProps: {
-        attributes: { class: cn('note-prose outline-none', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
-        // Links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
+        // A gutter left of the text as wide as the block handle (pulled back so the text stays put): the handle lies
+        // over the editor, which hides it once the pointer leaves the editor on its way to it.
+        attributes: { class: cn('note-prose outline-none', blockHandle && '-ml-14 pl-14', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
+        // A double-click on a column's border forgets its width.
+        handleDOMEvents: {
+          mousedown: (view, event) => collapseCellSelection(view, event),
+          dblclick: (view) => resetColumnWidthAtHandle(view)
+        },
+        // Without `linkAuthor`, links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
+          // An image inside a web link opens it (NoteLinkCard) rather than being selected.
+          if (linkAuthor && link?.querySelector('.note-link') && (event.target as HTMLElement).closest('.note-media')) return true
           if (!link?.href || !(event.metaKey || event.ctrlKey)) return false
+          // NoteLinkCard opens it; ProseMirror would select the block on a ⌘-click.
+          if (linkAuthor) return true
           window.open(link.href, '_blank')
           return true
         }
@@ -170,6 +200,17 @@ export function NoteEditor({
     callbacks.current.onReady?.(editor)
   }, [editor])
 
+  const onTableBusy = useCallback(
+    (busy: boolean) => {
+      if (tableBusy.current === busy || editor.isDestroyed) return
+      tableBusy.current = busy
+      // An empty step, so the selection toolbar asks again whether to show.
+      editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false))
+    },
+    [editor]
+  )
+  const isTableBusy = useCallback(() => tableBusy.current, [])
+
   /** Under the hovered block (or in it, when it is an empty line): a new line with the "/" menu open. */
   const addBlock = () => {
     const { node, pos } = hovered.current
@@ -192,9 +233,10 @@ export function NoteEditor({
       {editable && blockHandle && (
         <DragHandle
           editor={editor}
-          computePositionConfig={HANDLE_POSITION}
+          computePositionConfig={handle.position}
           onNodeChange={({ node, pos }) => {
             hovered.current = { node, pos }
+            handle.overTable(node?.type.name === 'table')
           }}
           className="note-drag-handle"
         >
@@ -224,8 +266,13 @@ export function NoteEditor({
           </div>
         </DragHandle>
       )}
-      <EditorContent editor={editor} className={cn('relative', !compact && 'min-h-full', className)} />
-      <NoteBubbleMenu editor={editor} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
+      <div ref={setFrame} className={cn('relative', !compact && 'min-h-full', className)}>
+        <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
+        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
+      </div>
+      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
       {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>

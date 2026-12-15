@@ -17,7 +17,7 @@ import {
   chatUnsentBranch,
   MAX_OPEN_CHATS,
   neighbourChat,
-  NEW_SESSION_TITLE,
+  isPlaceholderTitle,
   needsYou,
   nextSlot,
   openChats,
@@ -26,8 +26,8 @@ import {
   shouldAutoSettle
 } from '../../shared/chats'
 import { signInFor } from '../../shared/core/http-sign-in'
-import { AGENT_NAMES, EXACT_BRANCH, FAST_MODE, agentPermission } from '../../features/agents/shared'
-import { forkConversation, titleFromMessage } from '../../features/agents/main'
+import { AGENT_NAMES, EXACT_BRANCH, chatModel, chatPermission, fitOptions } from '../../features/agents/shared'
+import { agentCatalogs, forkConversation, titleFromMessage } from '../../features/agents/main'
 import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
@@ -88,6 +88,16 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const provider = opts.provider ?? settings.defaultProvider
   const chatId = randomUUID() as ChatId
   const now = Date.now()
+  const defaults = sessionDefaults(settings, provider)
+  const model = opts.model?.trim() || defaults.model
+  // Fitted to the model its connection runs for it (a cloud's alias).
+  const runs = chatModel(settings, { provider, model })
+  const { effort, fast } = fitOptions(agentCatalogs(), {
+    provider,
+    model: runs,
+    effort: opts.effort?.trim() || defaults.effort,
+    fast: opts.fast ?? !!defaults.fast
+  })
   return {
     id: chatId,
     sessionId,
@@ -95,10 +105,10 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
     autoName: true,
     slot,
     provider,
-    permissionMode: agentPermission(provider, opts.permissionMode ?? settings.defaultPermissionMode),
-    model: opts.model?.trim() || sessionDefaults(settings, provider).model,
-    effort: opts.effort?.trim() || sessionDefaults(settings, provider).effort,
-    fast: FAST_MODE[provider] && (opts.fast ?? settings.agents[provider]?.fast) ? true : undefined,
+    ...chatPermission(agentCatalogs(), provider, runs, opts.permissionMode ?? settings.defaultPermissionMode),
+    model,
+    effort,
+    fast: fast || undefined,
     status: 'idle',
     profile: resolveProfile(settings, opts.profile ?? settings.defaultProfile).id,
     createdAt: now,
@@ -367,6 +377,13 @@ export class Session {
     this.manager.events.sessions.meta({ meta: this.meta })
   }
 
+  /** The branch the Changes tab compares this session's changes with (`SessionMeta.targetBranch`). */
+  setTargetBranch(branch: string) {
+    if (branch === this.meta.targetBranch) return
+    this.meta.targetBranch = branch
+    this.changed()
+  }
+
   /**
    * A chat was sent a message, stopped or asked the user something (`ChatSessionHost.activity`): `activityAt` moves.
    * A message also brings a settled session back. Saved by the chat's touch that follows.
@@ -442,12 +459,12 @@ export class Session {
   // ---- first message -------------------------------------------------------
 
   /**
-   * A session still called "New session" is named after its first message at once (its words, cut), then a 3–4 word
+   * A session still called "New session" (or "New app") is named after its first message at once (its words, cut), then a 3–4 word
    * title from the agent of the chat that sent it (`provider`, else another usable one) replaces that name when it
    * comes, unless the session was renamed meanwhile.
    */
   adoptTitle(text: string, provider: ProviderId) {
-    if (this.meta.title !== NEW_SESSION_TITLE) return
+    if (!isPlaceholderTitle(this.meta.title)) return
     const words = text.replace(/\s+/g, ' ').trim()
     if (!words) return
     const fallback = words.slice(0, 48)
@@ -562,10 +579,11 @@ export class Session {
     const { meta: from } = source
     const meta = newChatMeta(this.meta.id, nextSlot(this.meta.chats), {
       provider: from.provider,
-      permissionMode: from.permissionMode,
+      permissionMode: from.chosenPermission ?? from.permissionMode,
       model: from.model,
       effort: from.effort,
-      fast: from.fast,
+      // Unset is off here, not the agent's default.
+      fast: !!from.fast,
       profile: from.profile
     })
     if (from.profileSnapshot) meta.profileSnapshot = structuredClone(from.profileSnapshot)

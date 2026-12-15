@@ -1,6 +1,6 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import type { ToolId } from '../../../shared/core/agents'
-import type { AgentSettings } from '../shared'
+import type { AgentCatalogs, AgentSettings, CodexWorkspaces, ProviderStatus } from '../shared'
 
 /**
  * What the agents feature needs from the app, app-wide: given once at startup by core (`configureAgents` in
@@ -19,8 +19,18 @@ export interface AgentsHost {
   secrets: AgentSecrets
   /** Where a connection's key or an agent's launch files wait for its CLI to read them (`privateFolder`): in the data folder, outside every working folder. */
   keysFolder: string
+  /** Where the agents' model lists are kept between launches (`agent-models.json`, in the data folder). */
+  modelsFile: string
+  /** An agent's model list was read, is being read, or could not be (the `catalogsChanged` event). */
+  catalogsChanged(catalogs: AgentCatalogs): void
+  /** Codex's ChatGPT workspaces were read, or a switch went a step further (the `codexWorkspacesChanged` event). */
+  codexWorkspacesChanged(workspaces: CodexWorkspaces): void
+  /** Opens a web page in the user's browser (a sign-in). */
+  openExternal(url: string): Promise<void>
   /** A usage event (`agent_connected`). */
   track(event: string, properties: Record<string, string | number | boolean | undefined>): void
+  /** The agents were looked at again without the window asking (one could not start): it shows these. */
+  statusesChanged(providers: ProviderStatus[]): void
   /** What a Claude Code process reported about its own MCP servers, without Renshi's (`ours`): the apps' connectors keep it. */
   noteClaudeServers(statuses: McpServerStatus[], ours: Set<string>): void
 }

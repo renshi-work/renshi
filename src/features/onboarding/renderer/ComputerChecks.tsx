@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CircleAlertIcon, CircleCheckIcon, CircleIcon, ExternalLinkIcon } from 'lucide-react'
 import { agentList, CONNECTIONS, NODE_DOWNLOAD } from '../../agents/shared'
 import { AgentBetaBadge } from '../../agents/renderer'
+import { UpdateRenshiButton } from '../../updates/renderer'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { ProviderStatus } from '../../agents/shared'
 import type { SystemChecks } from '../shared'
@@ -106,8 +107,10 @@ function AgentRow({ agent, checks, quiet }: { agent: ProviderStatus; checks: Sys
             Get Node.js
             <ExternalLinkIcon data-icon="inline-end" />
           </Button>
+        ) : outdated === 'renshi' ? (
+          <UpdateRenshiButton />
         ) : outdated ? (
-          <InstallButton label="Update" command={checks.install[agent.id]} variant={variant} run={() => settingsClient.installAgent(agent.id)} />
+          <InstallButton label="Update" command={agent.updateCommand ?? checks.install[agent.id]} variant={variant} run={() => settingsClient.installAgent(agent.id)} />
         ) : agent.installed ? (
           <SignInButton provider={agent.id} variant={variant} />
         ) : (

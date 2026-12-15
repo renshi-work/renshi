@@ -30,7 +30,7 @@ export const advancedPage: Page<'advanced'> = { id: 'advanced', label: 'Advanced
 
 /** The searchable rows of core settings, every page's (search lists them in this order). */
 export const CORE_SETTING_ROWS: SettingEntry[] = [
-  { id: 'send-with', page: 'general', label: 'Send messages with', keywords: 'enter cmd keyboard chat' },
+  { id: 'send-with', page: 'general', label: 'Send messages with', keywords: 'enter cmd keyboard keys chat' },
   { id: 'keep-awake', page: 'general', label: 'Keep the computer awake while agents run', keywords: 'sleep caffeinate power' },
   { id: 'expand-tools', page: 'general', label: 'Expand tool calls', keywords: 'collapse trace' },
   { id: 'your-name', page: 'general', label: 'Your name', keywords: 'user name call me identity' },
@@ -83,7 +83,7 @@ export function projectSettingRows(cwd: string): SettingEntry[] {
       id: 'project-identities',
       page,
       label: 'Browser identities',
-      keywords: `${cwd} browser identity sign-ins signed in login account role admin customer agent access allow ask never clear`
+      keywords: `${cwd} browser identity sign-ins signed in login account role admin customer manage`
     },
     { id: 'project-skills', page, label: 'Skills', keywords: `${cwd} skill values parameters placeholders prompt` },
     { id: 'project-app-repo', page, label: 'App repository', keywords: `${cwd} source code application repo folder investigate` },

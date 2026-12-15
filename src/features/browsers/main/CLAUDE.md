@@ -1,6 +1,6 @@
 # Browsers in main
 
-From the outside in: `WindowBrowsers` (the app window's browsers, every open session) → `SessionBrowsers`
+From the outside in: `WindowBrowsers` (the app window's, every open session) → `SessionBrowsers`
 (`session.browsers`, one session's) and `ChatBrowsers` (`chat.browsers`, one chat's side) → `WorkspaceBrowser` (one
 browser) → `BrowserTabs` → `BrowserController` (one tab, `browser.ts`). Map, seams and rules: `../CLAUDE.md`;
 identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
@@ -33,13 +33,13 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   keep rendering) and share the bounds the renderer reports (CSS px × the window's zoom factor). All are hidden while
   no session is on screen; only the shown browser of that session shows its DevTools.
 - `show(id)`: the browser the workspace shows, whatever chat is active. Its pages open if needed, its active tab is
-  raised. `pageOnScreen()` is what the menu's page and find items read, `shownIn(session)` the paperclip's
+  raised. `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's
   "Screenshot the page".
+- `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so; pages live on.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
 - An identity deleted closes its browsers in every session, clears its partition and drops its history;
   `clearIdentity` clears the partition and reloads its open browsers signed out, keeping the history.
-- Electron stays behind `electron.ts` and the window: `window-browsers.test.ts` runs in Node.
 
 ## Tabs and the Playwright bridge
 
@@ -62,7 +62,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   folder and the output folder, saying to copy them in.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
 - Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking each
-  time would change every QA flow); controls: the identities' Allow / Ask / Never, `secrets`.
+  time would change every QA flow); controls: which identities a project has, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
   browser is chosen. `REVIEWED_OFF` says why one is off. `webmcp: false`. `@playwright/mcp` pinned;
@@ -89,11 +89,12 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 
 ## The agent's browser tools (`agent-browsers.ts`, `tools.ts`, `briefing.ts`)
 
-- `list_browsers`, `open_browser`, `rename_browser`, `switch_browser`, `close_browser` on the `qa` server. An Ask
-  identity asks once per chat ("Open a browser as Admin", with Allow for this chat; Full access chats are never asked,
-  here or for a switch); a Never identity, or one the project does not use, is refused and never listed. Rename: only
-  the chat's own browsers. Switch: its own at once, the user's after asking ("Let chat 2 use Customer"), another chat's
-  never. Close: only the ones its agent opened. The prompts' words: `@/chat/composer/permissions.ts`.
+- `list_browsers`, `open_browser`, `rename_browser`, `switch_browser`, `close_browser` on the `qa` server. An
+  identity given to the project opens unasked; one it lacks is refused and its browsers never listed. Checked on each
+  call, page tools too (`ChatBrowsers.current`): a browser it opened on one taken away goes back to the user. Rename:
+  only the chat's own. Switch: its own at once, the user's after asking ("Let chat 2 use Customer"; not in Full
+  access), another chat's never. Close: only the ones it opened. The prompts' words:
+  `@/chat/composer/permissions.ts`.
 - The briefing's Browser section gives the kinds it may open, their bookmarks and the rules for choosing (Private for
   tests and sign-in flows, an identity for signed-in exploration, never sign out, one browser per user, close what you
   opened, never another chat's). What is open now is `list_browsers`' job.

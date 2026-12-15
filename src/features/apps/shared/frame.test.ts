@@ -68,6 +68,7 @@ describe('parseFrameOp', () => {
       history: { action: 'undo' },
       modality: { pointer: true },
       rendered: {},
+      missing: { missing: true },
       step: { step: -1 },
       location: { key: 'k1', type: 'PUSH', path: '/issues/1' },
       leave: { path: '/issues/1' },

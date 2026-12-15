@@ -4,10 +4,11 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -32,7 +33,9 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { isNoProject } from '../shared/core/no-project'
+import { createChatArrows } from './shell/chat-arrows'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
 import { notesFiles, notesHandlers } from '../features/notes/main'
@@ -46,7 +49,7 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
-import { loadWindowPage } from './shell/window-load'
+import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
   APP_FRAME_PRIVILEGES,
   APP_FRAME_SCHEME,
@@ -92,6 +95,7 @@ const redactRoots = (): RedactRoots => [
   { path: app.getAppPath(), as: '<app>' },
   { path: workspacesDir(), as: '<workspaces>' },
   { path: reposDir(), as: '<repos>' },
+  { path: noProjectDir(), as: '<no-project>' },
   ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
 ]
 setLogRoots(redactRoots)
@@ -156,8 +160,13 @@ configureAgents({
   agentEnv,
   secrets: agentSecrets,
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
+  modelsFile: join(app.getPath('userData'), 'agent-models.json'),
+  catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
+  codexWorkspacesChanged: (workspaces) => events.agents.codexWorkspacesChanged({ workspaces }),
+  openExternal: (url) => shell.openExternal(url),
   track,
-  noteClaudeServers
+  noteClaudeServers,
+  statusesChanged: (providers) => events.system.providers({ providers })
 })
 
 // No debugging port: Playwright drives the session browsers through the CDP bridge
@@ -274,6 +283,8 @@ async function createWindow() {
     manager = null
   })
 
+  onWindowReload(win.webContents, () => manager?.windowReloaded())
+
   const devServer = process.env.ELECTRON_RENDERER_URL
   await loadWindowPage(win, {
     load: () => (devServer ? win.loadURL(devServer) : win.loadFile(join(import.meta.dirname, '../renderer/index.html'))),
@@ -337,6 +348,7 @@ const contracts = contractServer(appContents)
 const sendEvent: EventSender = (event) => manager?.emit(event)
 const events = {
   system: emitter(CONTRACTS.system, sendEvent),
+  agents: emitter(CONTRACTS.agents, sendEvent),
   settings: emitter(CONTRACTS.settings, sendEvent),
   projects: emitter(CONTRACTS.projects, sendEvent),
   updates: emitter(CONTRACTS.updates, sendEvent),
@@ -364,12 +376,15 @@ configureApps({
   },
   secrets: appSecrets,
   projects: () => listProjects(),
-  sessions: () => (manager?.list() ?? []).map(({ id, title, project }) => ({ id, title, project })),
+  // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
   dataChanged: (key) => events.apps.data({ key }),
   changed: () => events.apps.changed({}),
+  openPages: (request) => events.apps.openPages(request),
+  connectorUsed: (call) => events.apps.connectorUsed(call),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
   capture: (rect) => captureWindow(appWindow(), rect)
 })
@@ -484,6 +499,7 @@ function registerIpc() {
       logError: (message) => appLog.error('renderer', message)
     })
   )
+  contracts.implement(CONTRACTS.agents, agentsHandlers())
   contracts.implement(
     CONTRACTS.sessions,
     sessionsHandlers({
@@ -698,8 +714,9 @@ function registerIpc() {
     changesHandlers({
       folder(id) {
         const { meta } = sessions().session(id)
-        return { cwd: meta.cwd, base: meta.worktree?.base }
+        return { cwd: meta.cwd, base: meta.worktree?.base, target: meta.targetBranch }
       },
+      setTargetBranch: (id, branch) => sessions().session(id).setTargetBranch(branch),
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
       branchSeen: (id) => sessions().find(id)?.syncCheckedOut(),
@@ -775,6 +792,9 @@ app.whenReady().then(async () => {
   void adoptUserPath()
   // The packaged app's icon comes from its bundle; `pnpm dev` runs Electron's own.
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
+  // The saved model lists, before anything asks; the agents are asked once their statuses are known.
+  startAgentCatalogs(CATALOG_PROBES)
+  startCodexWorkspaces()
   registerIpc()
   checkContracts()
   try {
@@ -802,13 +822,23 @@ app.whenReady().then(async () => {
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()
+  const chatArrows = createChatArrows({
+    ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
+    send: (command) => events.system.command({ command })
+  })
+  if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
   installMenu(
     (command) => {
       // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.
       // (Only when it is elsewhere: focusing the window again puts the caret back where it was, after the field asked for.)
       const ours = BrowserWindow.getAllWindows()[0]?.webContents
-      if ((command.type === 'find' || command.type === 'find-step') && ours && !ours.isFocused()) ours.focus()
-      events.system.command({ command })
+      const focused = webContents.getFocusedWebContents()
+      const inPage = !!ours && !!focused && focused !== ours
+      // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
+      if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
+      // The palette's field takes the caret as Find's does, and opens on the page's commands.
+      if ((command.type === 'find' || command.type === 'find-step' || command.type === 'palette') && ours && !ours.isFocused()) ours.focus()
+      events.system.command({ command: command.type === 'palette' && inPage ? { type: 'palette', page: true } : command })
     },
     (direction) => {
       if (!manager?.browsers.zoomFocused(direction)) events.system.command({ command: { type: 'zoom', direction } })

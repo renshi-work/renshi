@@ -15,10 +15,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   Checked by sending to a local stand-in for Sentry and reading the envelope.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
-- Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback. The LangSmith traces
-  of the agent's work were removed on 2026-12-10: a key built into the app is readable by anyone, and strangers'
-  conversations need an opt-in first. Bringing them back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and
-  redact.ts, is in git history).
+- Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback.
 
 ## The app log and Send feedback
 
@@ -40,8 +37,8 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 ## Events
 
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
-  the list. `agent_turn_ended` carries agent, model, effort, permissions, profile, connection, outcome, duration, tool
-  calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
+  the list. `agent_turn_ended` carries agent and its version, model, effort, permissions, profile, connection, outcome, a failed
+  one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
   `custom` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`
