@@ -9,7 +9,7 @@ const fs = vi.hoisted(() => ({ existsSync: vi.fn(() => false), readFileSync: vi.
 vi.mock('node:fs', async (actual) => ({ ...(await actual<object>()), ...fs }))
 vi.mock('../electron', () => ({ userData: () => '/nowhere' }))
 const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'vqa/linear', name: 'Linear' }] as Record<string, unknown>[] }))
-vi.mock('../host', () => ({ getSettings: () => ({ apps: apps.installed, appPreviews: {} }) }))
+vi.mock('../host', () => ({ agentEnv: () => ({}), getSettings: () => ({ apps: apps.installed, appPreviews: {} }) }))
 vi.mock('./connector', () => ({
   connectorDef: (found: { app: string }) => (found.app === 'vqa/odoo' ? { url: 'https://acme.odoo.com/mcp' } : undefined),
   holderConnectorDef: () => holders.def
@@ -26,7 +26,7 @@ vi.mock('../keys/holders', () => ({
   sourceHolder: () => undefined
 }))
 
-const { agentConnectors, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
+const { agentConnectors, agentFileServers, chatApps, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
 
 const qa = { id: 'builtin:qa', name: 'QA', instructions: '', tools: { browser: true, results: true, artifacts: true } } as AgentProfile
 
@@ -37,7 +37,7 @@ beforeEach(() => {
 
 describe('chatConnectors', () => {
   it("with no app holding a key and no preview connected, reads none of the agent's files", () => {
-    for (const provider of PROVIDER_IDS) expect(chatConnectors(provider, qa, '', 's1')).toEqual({ servers: [], exclude: [] })
+    for (const provider of PROVIDER_IDS) expect(chatConnectors(provider, qa, '', 's1', {})).toEqual({ servers: [], exclude: [] })
     expect(fs.existsSync).not.toHaveBeenCalled()
     expect(fs.readFileSync).not.toHaveBeenCalled()
   })
@@ -45,7 +45,37 @@ describe('chatConnectors', () => {
   it('gives no server for an installation whose service has no MCP server, and keeps one that is unreachable', () => {
     const odoo = (id: string, error: string) => ({ id, app: 'vqa/odoo', name: `Odoo ${id}`, keys: ['ODOO_API_KEY'], connector: { error } })
     apps.installed = [odoo('a', 'missing'), odoo('b', 'unreachable')]
-    expect(chatConnectors('deepseek', qa, 'http://x', 's1').servers.map((s) => s.installationId)).toEqual(['b'])
+    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers.map((s) => s.installationId)).toEqual(['b'])
+  })
+})
+
+describe('chatApps', () => {
+  it('lists the installed apps with a connector and its keys, with the agent’s own when it has one', () => {
+    const odoo = { app: 'vqa/odoo', name: 'Odoo', keys: ['ODOO_API_KEY'] }
+    apps.installed = [{ ...odoo, id: 'a', connector: { error: 'refused' } }, { ...odoo, id: 'no-key', keys: [] }, { id: 'no-mcp', app: 'x/y', name: 'Y', keys: ['K'] }]
+    expect(chatApps('deepseek', qa, {})).toEqual([{ id: 'a', label: 'Odoo', service: 'Odoo', error: 'refused' }])
+    fs.existsSync.mockReturnValue(true)
+    fs.readFileSync.mockReturnValue('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
+    expect(chatApps('codex', qa, {})[0].own).toEqual({ name: 'erp' })
+    expect(chatApps('codex', { ...qa, id: 'none' }, {})).toEqual([])
+    fs.existsSync.mockReturnValue(false)
+    fs.readFileSync.mockReturnValue('{}')
+  })
+})
+
+describe('agentFileServers', () => {
+  it('reads each agent’s file where its own environment says, without what is turned off there', () => {
+    const at = { CLAUDE_CONFIG_DIR: '/moved/claude', CODEX_HOME: '/moved/codex', COPILOT_HOME: '/moved/copilot' }
+    const files: Record<string, string> = {
+      '/moved/claude/.claude.json': '{"mcpServers":{"a":{}}}',
+      '/moved/codex/config.toml': '[mcp_servers.b]\ncommand = "x"\n[mcp_servers.off]\nenabled = false\n',
+      '/moved/copilot/mcp-config.json': '{"mcpServers":{"c":{}}}'
+    }
+    const path = (p: string) => p.replaceAll('\\', '/')
+    fs.existsSync.mockImplementation(((p: string) => path(p) in files) as () => boolean)
+    fs.readFileSync.mockImplementation(((p: string) => files[path(p)]) as () => string)
+    expect(PROVIDER_IDS.map((provider) => agentFileServers(provider, at).map((s) => s.name))).toEqual([['a'], ['b'], ['c'], []])
+    expect(PROVIDER_IDS.flatMap((provider) => agentFileServers(provider, {}))).toEqual([])
   })
 })
 
@@ -60,25 +90,25 @@ describe('ownServer', () => {
 
   it("matches an Odoo on the installation's site by its host only", () => {
     codex('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
-    expect(ownServer('codex', odoo, acme)?.name).toBe('erp')
+    expect(ownServer('codex', odoo, {}, acme)?.name).toBe('erp')
     codex('[mcp_servers.odoo]\nurl = "https://globex.odoo.com/mcp"\n')
-    expect(ownServer('codex', odoo, acme)).toBeUndefined()
+    expect(ownServer('codex', odoo, {}, acme)).toBeUndefined()
     codex('[mcp_servers.odoo]\ncommand = "npx"\n')
-    expect(ownServer('codex', odoo, acme)).toBeUndefined()
+    expect(ownServer('codex', odoo, {}, acme)).toBeUndefined()
   })
 
   it('matches nothing while the site is not entered', () => {
     codex('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
-    expect(ownServer('codex', odoo, () => undefined)).toBeUndefined()
-    expect(ownServer('codex', odoo)).toBeUndefined()
+    expect(ownServer('codex', odoo, {}, () => undefined)).toBeUndefined()
+    expect(ownServer('codex', odoo, {})).toBeUndefined()
   })
 
   it("keeps matching a fixed url by host or by the service's name", () => {
     const linear = { url: 'https://mcp.linear.app/mcp' }
     codex('[mcp_servers.tracker]\nurl = "https://mcp.linear.app/sse"\n')
-    expect(ownServer('codex', linear)?.name).toBe('tracker')
+    expect(ownServer('codex', linear, {})?.name).toBe('tracker')
     codex('[mcp_servers.linear]\ncommand = "npx"\n')
-    expect(ownServer('codex', linear)?.name).toBe('linear')
+    expect(ownServer('codex', linear, {})?.name).toBe('linear')
   })
 })
 

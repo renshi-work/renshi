@@ -9,6 +9,9 @@ import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
 import type { ChatHost, StoredChat } from './host'
 
+// A chat reads the agents' own files (its MCP servers): never the computer's in a test.
+for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) process.env[variable] = '/nowhere'
+
 /**
  * A test's stand-in for the agent's process: it records what it was sent and how it was stopped, and ends a turn only
  * when the test says so (`finish`), as a real agent reports the end of its turn through `host.turnEnded`.
@@ -55,6 +58,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
       host.turnEnded(error)
     },
     async stopSubagent() {},
+    async checkMcpServers() {},
     ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
@@ -73,8 +77,8 @@ export interface FakeChatHostOptions {
   runner?: FakeRunnerOptions
   /** What the first message waits for (the setup script); resolves at once by default. */
   beforeFirstSend?: () => Promise<void>
-  /** The installed apps' connectors the chat's agent gets (none by default). */
-  connectors?: ChatConnector[]
+  /** The installed apps' connectors the chat's agent gets (none by default); a function, when they change. */
+  connectors?: ChatConnector[] | (() => ChatConnector[])
   /** The agent's connection digest (`ChatAgentHost.connection`): change it to see the next message restart the process. */
   connection?: () => string
   /** The line under a failed turn's error (`ChatAgentHost.errorNote`). None by default. */
@@ -209,14 +213,16 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       version: () => '1.2.3',
       mcpUrls: () => ({ browser: 'http://mcp/browser', report: 'http://mcp/report', settings: 'http://mcp/settings', apps: 'http://mcp/app', token: '' }),
       closeTools: () => call('agent.closeTools'),
-      connectors: () => ({ servers: options.connectors ?? [], exclude: [] }),
+      connectors: () => ({ servers: (typeof options.connectors === 'function' ? options.connectors() : options.connectors) ?? [], exclude: [] }),
+      apps: () => [],
       browsers: () => ({}) as SessionBrowsers,
       browserServer: (target: BrowserTarget) => {
         call('agent.browserServer', target)
         return Promise.reject(new Error('No browser in this test.'))
       }
     },
-    emit
+    emit,
+    mcpServersChanged: () => call('mcpServersChanged')
   }
   return {
     host,

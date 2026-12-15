@@ -1,6 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProviderId } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
@@ -23,6 +26,16 @@ vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, lin
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; their tools only call them when they run.
 vi.mock('../../features/notifications/main', () => ({}))
+
+// The vendor's server behind an app's connector: what it lists is what the chat may use (connector.test.ts).
+vi.mock('../../features/apps/main', async (actual) => ({ ...(await actual<object>()), connectorRefusal: () => undefined, connectorServer: () => listing(['search', 'read']) }))
+
+/** A server with those tools. */
+function listing(names: string[]) {
+  const server = new Server({ name: 'x', version: '0' }, { capabilities: { tools: {} } })
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: names.map((name) => ({ name, inputSchema: { type: 'object' as const } })) }))
+  return server
+}
 
 const { registerChatTools, serverRefusal, ToolServer } = await import('./mcp')
 
@@ -179,5 +192,47 @@ describe("the tools that run the project's code", () => {
     const allowed = await settingsTools(true, run)
     expect(await allowed.call()).toMatch(/^The setup script succeeded\./)
     expect(started).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the tools an agent asked for', () => {
+  it('are counted for the chat, by server, as the profile gives them', async () => {
+    const listed = vi.fn()
+    const profile = { ...PROFILES.QA, tools: { ...PROFILES.QA.tools, artifacts: false } }
+    const { chat, session } = fakeContext(profile, 'claude')
+    Object.assign(chat, { mcp: { toolsListed: listed } })
+    const tools = new ToolServer(() => ({ chat, session }))
+    await tools.start()
+    try {
+      const client = new Client({ name: 'agent', version: '0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(tools.urlsFor('s1', 's1-c1' as ChatId).report)))
+      expect(listed).not.toHaveBeenCalled()
+      const { tools: got } = await client.listTools()
+      await client.close()
+      expect(listed.mock.calls).toEqual([['qa', got.length]])
+      expect(got).toHaveLength((await toolsOn('qa', profile, 'claude')).length)
+    } finally {
+      tools.stop()
+    }
+  })
+
+  it("are counted for the browser and an app's connector too, under the name the agent knows it by", async () => {
+    const listed = vi.fn()
+    const { chat, session } = fakeContext(PROFILES.QA, 'claude')
+    Object.assign(chat, { mcp: { toolsListed: listed }, browsers: { createServer: async () => listing(['click', 'type', 'wait']), using: () => () => {} } })
+    const tools = new ToolServer(() => ({ chat, session }))
+    await tools.start()
+    try {
+      const urls = tools.urlsFor('s1', 's1-c1' as ChatId)
+      for (const url of [urls.browser, `${urls.apps}/i1/linear_globex`]) {
+        const client = new Client({ name: 'agent', version: '0' })
+        await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+        await client.listTools()
+        await client.close()
+      }
+      expect(listed.mock.calls).toEqual([['playwright', 3], ['linear_globex', 2]])
+    } finally {
+      tools.stop()
+    }
   })
 })

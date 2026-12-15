@@ -87,14 +87,14 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `project-files` – the Files tab, the @ file search, file refs; `notes` – the Notes tab; `find` – find and replace.
 - `links` – links in the chat and the message box; `open-in` – the session's folder in another app.
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
-- `skills` – the skill library, built-in skills, the skill tools.
+- `skills` – the library, built-in skills, tools; `mcp-servers` – a chat's.
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
 - `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
-- `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, extensions, safe file names,
-  `FilePreview`) and the path containment every kept file goes through (`keptFile`).
+- `files` – file helpers shared by Downloads, Uploads and Artifacts (sizes, names, `FilePreview`) and the path
+  containment every kept file goes through (`keptFile`).
 
 Packages: `packages/design` (`@renshi/design`: primitives and theme, `packages/design/CLAUDE.md`), `packages/app-sdk`
 (`@renshi/app-sdk`: what apps build against, `src/features/apps/CLAUDE.md`).

@@ -15,6 +15,7 @@ import {
 } from '@renshi/design/components/dropdown-menu'
 import { DeleteProfileDialog } from '@/settings/DeleteProfileDialog'
 import { PROFILE_TOOLS, ProfileEditor } from '@/settings/ProfileEditor'
+import type { SettingsPageProps } from '@/settings/page-entry'
 import { SettingRows, SettingsPage } from '@/settings/SettingsPage'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { cn } from '@/lib/utils'
@@ -23,12 +24,17 @@ import { cn } from '@/lib/utils'
  * Agent profiles: what a chat's agent is for (its instructions) and which of the app's tools it
  * gets. Every one is the user's to edit or delete (a new install starts with QA and General), and
  * a chat can also run with no agent at all. The editor takes the page over for one profile. The
- * list is the search anchor (`profiles`).
+ * list is the search anchor (`profiles`); a target `profile:<id>` opens that one.
  */
-export function ProfilesSettings() {
+export function ProfilesSettings({ target }: Pick<SettingsPageProps, 'target'>) {
   const settings = useSettings()
   const profiles = allProfiles(settings)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [seenTarget, setSeenTarget] = useState<number>()
+  if (target && target.nonce !== seenTarget) {
+    setSeenTarget(target.nonce)
+    if (target.id.startsWith('profile:')) setEditing(target.id.slice('profile:'.length))
+  }
   const [deleting, setDeleting] = useState<AgentProfile | null>(null)
 
   const close = () => setEditing(null)

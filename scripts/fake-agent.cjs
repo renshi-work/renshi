@@ -1,16 +1,30 @@
 // The agent CLIs pnpm try gives the app (scripts/app-launch.cjs `fakeAgents`), so a check never talks to a real agent:
 // `node fake-agent.cjs <claude|codex|copilot|deepseek> ...args`. Each answers `--version` (99.0.0, newer than any real
 // install) and says it is signed in. A message gets a canned reply ($RENSHI_TRY_REPLY, else the line below): Claude Code
-// and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot and DeepSeek only
-// print it and exit (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
-// `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned. A `try-reply.md` in the
-// folder it works in is its next reply, once: an answer with links (the variables it asks for) keeps the message short.
+// and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot only answers the
+// sign-in check and DeepSeek prints the reply and exits (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
+// `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned. A `try-reply.md` in the folder it works in is
+// its next reply, once: an answer with links (the variables it asks for) keeps the message short.
+// The user's own MCP servers come from the JSON file $RENSHI_TRY_MCP, read at each request so a check can change it:
+//   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
+//   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
+//   authUrl: the sign-in page both give; reconnectMs: how long Claude Code takes to reconnect one
 const { randomUUID } = require('crypto')
 const fs = require('fs')
 const readline = require('readline')
 
 const REPLY = process.env.RENSHI_TRY_REPLY || 'A canned reply from the fake agent of pnpm try.'
 const [agent, ...args] = process.argv.slice(2)
+// Codex's settings for one run come before its command.
+while (agent === 'codex' && args[0] === '-c') args.splice(0, 2)
+/** The user's MCP servers now; none without the file. */
+const mcp = () => {
+  try {
+    return JSON.parse(fs.readFileSync(process.env.RENSHI_TRY_MCP, 'utf8'))
+  } catch {
+    return {}
+  }
+}
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\n')
 
 if (args[0] === '--version') {
@@ -21,6 +35,12 @@ if (args[0] === '--version') {
   claudeStream()
 } else if (agent === 'codex' && args[0] === 'exec') {
   codexExec()
+} else if (agent === 'codex' && args[0] === 'mcp' && args[1] === 'list') {
+  say(mcp().codex ?? [])
+} else if (agent === 'codex' && args[0] === 'mcp' && args[1] === 'login') {
+  codexLogin()
+} else if (agent === 'copilot' && args.includes('--headless')) {
+  copilotServer()
 } else {
   console.log(REPLY)
 }
@@ -43,7 +63,7 @@ function claudeStream() {
   let servers = {}
   // One message at a time, in order: a tool call takes a while.
   let queue = Promise.resolve()
-  readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     let message
     try {
       message = JSON.parse(line)
@@ -52,10 +72,18 @@ function claudeStream() {
     }
     if (message.type === 'control_request') {
       // The chat's MCP servers come with initialize (`mcpServersDelivery: 'initialize'`).
-      if (message.request?.subtype === 'initialize' && message.request.mcpServers) servers = message.request.mcpServers
+      if (message.request?.subtype === 'initialize' && message.request.mcpServers) {
+        servers = message.request.mcpServers
+        // As the real one: it asks each for its tools as it starts.
+        for (const server of Object.values(servers)) void listTools(server.url, server.headers)
+      }
+      const { claude = [], authUrl, reconnectMs } = mcp()
+      if (message.request?.subtype === 'mcp_reconnect' && reconnectMs) await new Promise((done) => setTimeout(done, reconnectMs))
+      const given = Object.keys(servers).filter((name) => !claude.some((s) => s.name === name))
+      const mcpServers = [...claude, ...given.map((name) => ({ name, status: 'connected', source: 'dynamic', tools: [] }))]
       // Initialize: what the SDK checks before it sends a prompt (that the servers, hooks and settings it sent were read).
       const applied = { hooks_applied: true, hook_on_failure_supported: true, plugins_applied: true, managed_settings_applied: true, mcp_servers_applied: true, code_running_mcp_tools_applied: true }
-      const response = { ...applied, claude_code_version: '99.0.0', commands: [], agents: [], models: MODELS, mcpServers: [], account: {}, output_style: 'default', available_output_styles: ['default'] }
+      const response = { ...applied, claude_code_version: '99.0.0', commands: [], agents: [], models: MODELS, mcpServers, ...(authUrl && { authUrl }), account: {}, output_style: 'default', available_output_styles: ['default'] }
       say({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } })
     } else if (message.type === 'user') {
       queue = queue.then(() => answer(message))
@@ -80,6 +108,21 @@ function claudeStream() {
     say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } })
     say({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session, uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [] })
   }
+}
+
+/** Asks one of the chat's MCP servers for its tools, as an agent does at its start. */
+async function listTools(url, headers) {
+  if (!url) return
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js')
+  const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const client = new Client({ name: 'fake-agent', version: '99.0.0' })
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
+    await client.listTools()
+  } catch {
+    // Refused: the app knows.
+  }
+  await client.close().catch(() => {})
 }
 
 /** The folder's `try-reply.md`, taken (the next message gets the canned line again), else the canned line. */
@@ -129,10 +172,45 @@ async function callTools(servers, json) {
 function codexExec() {
   process.stdin.resume()
   process.stdin.on('data', () => {})
-  process.stdin.on('end', () => {
+  process.stdin.on('end', async () => {
     say({ type: 'thread.started', thread_id: randomUUID() })
     say({ type: 'turn.started' })
+    // The chat's servers come in `--config mcp_servers.<name>…`, their token in a variable.
+    const config = args.join('\n')
+    const token = process.env[/bearer_token_env_var="([^"]+)"/.exec(config)?.[1]]
+    for (const [, url] of config.matchAll(/^mcp_servers\.[\w-]+\.url="([^"]+)"/gm)) await listTools(url, token && { Authorization: `Bearer ${token}` })
+    ;(mcp().codexCalls ?? []).forEach(({ server, error }, i) =>
+      say({ type: 'item.completed', item: { id: `call_${i}`, type: 'mcp_tool_call', server, tool: 'search', arguments: {}, status: error ? 'failed' : 'completed', ...(error ? { error: { message: error } } : { result: { content: [], structured_content: null } }) } })
+    )
     say({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: REPLY } })
     say({ type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } })
   })
+}
+
+/** `codex mcp login`: the address, then it waits for the user, signed in once the check changes the file. */
+function codexLogin() {
+  console.log(`Authorize by opening this URL in your browser:\n${mcp().authUrl}\n`)
+  const before = JSON.stringify(mcp())
+  setInterval(() => JSON.stringify(mcp()) !== before && process.exit(0), 200)
+}
+
+/** Copilot's JSON-RPC on stdio as its SDK drives it: the handshake and who is signed in; anything else is refused. */
+function copilotServer() {
+  const answers = { connect: { ok: true, protocolVersion: 4, version: '99.0.0' }, 'auth.getStatus': { isAuthenticated: true, authType: 'user', login: 'try' } }
+  let input = Buffer.alloc(0)
+  process.stdin.on('data', (chunk) => {
+    input = Buffer.concat([input, chunk])
+    for (;;) {
+      const head = input.indexOf('\r\n\r\n')
+      const length = head >= 0 && Number(/Content-Length: (\d+)/i.exec(input.toString('latin1', 0, head))?.[1])
+      if (!length || input.length < head + 4 + length) return
+      const { id, method } = JSON.parse(input.toString('utf8', head + 4, head + 4 + length))
+      input = input.subarray(head + 4 + length)
+      if (id === undefined) continue
+      const result = answers[method]
+      const body = JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: `The fake Copilot of pnpm try has no ${method}` } }) })
+      process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+    }
+  })
+  process.stdin.on('end', () => process.exit(0))
 }

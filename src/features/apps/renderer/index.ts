@@ -23,6 +23,7 @@ export { AddAsViewButton } from './views/AddAsViewButton'
 export { AppViewHost } from './views/AppViewHost'
 export { AppViewMenuItems } from './views/AppViewMenuItems'
 export { AppViewBarButton } from './views/AppViewBarButton'
+export { AppLogo } from './AppLogo'
 export { AppViewLogo } from './views/AppViewLogo'
 export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type ViewRowDrag } from './views/app-views'
 

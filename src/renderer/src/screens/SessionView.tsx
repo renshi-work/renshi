@@ -520,6 +520,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
                     report(browsersClient.open(meta.id, { kind: 'private', url: href }).then((id) => showBrowser(id)), 'Could not open a browser')
                 }}
                 onManageProfiles={() => onSettings('profiles')}
+                onSettings={onSettings}
+                onOpenFile={(path) => sessionChannel.post(meta.id, { kind: 'open-file', path })}
                 onOpenArtifact={(id) => sessionChannel.post(meta.id, { kind: 'reveal', id })}
                 onAddAgent={() => onSettings('agents')}
                 onEditDefaults={() => onSettings('models')}
