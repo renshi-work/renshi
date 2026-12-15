@@ -1,0 +1,107 @@
+import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon, PaperclipIcon } from 'lucide-react'
+import type { ChatId } from '../../../shared/core/ids'
+import { IS_WINDOWS } from '../../../shared/core/platform'
+import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
+import {
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
+} from '@renshi/design/components/context-menu'
+import { SHOW_IN_FOLDER } from '@/lib/platform'
+import { report } from '@/lib/report'
+import { pathInFolder } from '@/workspace/list-tab'
+import { projectFilesClient } from './client'
+import type { FileRow } from './file-rows'
+
+const copy = (text: string) => report(navigator.clipboard.writeText(text), 'Could not copy the path')
+
+/** The right-click menu of a row of the Files tree: a deleted file only has its paths and its diff. */
+export function FileMenu({
+  row,
+  sessionId,
+  chatId,
+  cwd,
+  changed,
+  onShowDiff
+}: {
+  row: FileRow
+  sessionId: string
+  /** The chat whose next message Attach goes to. */
+  chatId: ChatId
+  /** The session's folder. */
+  cwd: string
+  /** The file has uncommitted changes. */
+  changed: boolean
+  onShowDiff: (path: string) => void
+}) {
+  const { path, dir } = row.entry
+  const canOpenIn = useCanOpenIn(dir)
+  const onDisk = !row.deleted
+  const absolute = pathInFolder(cwd, path)
+  return (
+    <ContextMenuContent className="w-54">
+      {onDisk && (
+        <>
+          <ContextMenuGroup>
+            <ContextMenuItem onSelect={() => report(projectFilesClient.attach(chatId, absolute), 'Could not attach it')}>
+              <PaperclipIcon />
+              Attach to chat
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+        </>
+      )}
+      <ContextMenuGroup>
+        <ContextMenuItem onSelect={() => copy(absolute)}>
+          <CopyIcon />
+          Copy path
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => copy(IS_WINDOWS ? path.replaceAll('/', '\\') : path)}>
+          <CopyIcon />
+          Copy relative path
+        </ContextMenuItem>
+      </ContextMenuGroup>
+      {(onDisk || changed) && <ContextMenuSeparator />}
+      <ContextMenuGroup>
+        {changed && (
+          <ContextMenuItem onSelect={() => onShowDiff(path)}>
+            <GitCompareIcon />
+            Show diff
+          </ContextMenuItem>
+        )}
+        {onDisk && (
+          <>
+            {(canOpenIn || !dir) && (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>
+                  <ExternalLinkIcon />
+                  Open in
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent className="min-w-44">
+                  <OpenInItems sessionId={sessionId} path={path} folder={dir} Item={ContextMenuItem} />
+                  {!dir && (
+                    <>
+                      {canOpenIn && <ContextMenuSeparator />}
+                      <ContextMenuItem onSelect={() => report(projectFilesClient.open(sessionId, path), 'Could not open the file')}>
+                        <ExternalLinkIcon />
+                        Default app
+                      </ContextMenuItem>
+                    </>
+                  )}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            )}
+            <ContextMenuItem onSelect={() => report(projectFilesClient.reveal(sessionId, path), 'Could not show it')}>
+              <FolderOpenIcon />
+              {SHOW_IN_FOLDER}
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuGroup>
+    </ContextMenuContent>
+  )
+}
