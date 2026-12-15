@@ -6,8 +6,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { StarterKit } from '@tiptap/starter-kit'
 import type { MessagePart } from '../../../../shared/core/transcript'
-import { FALLBACK_ICON, knownFavicon, linkify, loadFavicon, originOf } from '../../../../features/links/renderer'
-import { ignore } from '@/lib/report'
+import { linkIcon, linkify, originOf, releaseLinkIcon } from '../../../../features/links/renderer'
 
 /**
  * The message composer's document (MessageEditor): paragraphs of plain text and inline
@@ -181,7 +180,12 @@ function linkDecorations(doc: PmNode): DecorationSet {
         const url = segment.text
         decorations.push(
           // Keyed by site: the same icon element stays while the rest of the link is typed.
-          Decoration.widget(from, () => linkIcon(url), { side: -1, key: `link-icon:${originOf(url)}`, ignoreSelection: true }),
+          Decoration.widget(from, () => linkIcon(url, 'user', 'message-link-icon'), {
+            side: -1,
+            key: `link-icon:${originOf(url)}`,
+            ignoreSelection: true,
+            destroy: releaseLinkIcon
+          }),
           Decoration.inline(from, from + url.length, { class: 'message-link' })
         )
       }
@@ -189,37 +193,6 @@ function linkDecorations(doc: PmNode): DecorationSet {
     }
   })
   return DecorationSet.create(doc, decorations)
-}
-
-/** How long a link's site stays the same before its icon is asked for: typing one makes a new site at each key. */
-const ICON_DELAY_MS = 400
-
-/** The site's icon, a globe until it arrives or when the site has none. ProseMirror leaves a widget's insides alone. */
-function linkIcon(url: string): HTMLElement {
-  const element = document.createElement('span')
-  element.className = 'message-link-icon'
-  element.contentEditable = 'false'
-  element.setAttribute('aria-hidden', 'true')
-  const show = (icon: string | null) => {
-    if (!icon) {
-      element.innerHTML = FALLBACK_ICON
-      return
-    }
-    const img = document.createElement('img')
-    img.alt = ''
-    img.draggable = false
-    img.src = icon
-    img.onerror = () => (element.innerHTML = FALLBACK_ICON)
-    element.replaceChildren(img)
-  }
-  const known = knownFavicon(url)
-  show(known ?? null)
-  if (known === undefined) {
-    window.setTimeout(() => {
-      if (element.isConnected) void loadFavicon(url).then((icon) => icon && show(icon)).catch(ignore)
-    }, ICON_DELAY_MS)
-  }
-  return element
 }
 
 export interface MessagePlaceholderOptions {

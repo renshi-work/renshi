@@ -34,6 +34,9 @@ export function saveSettings(action: SettingsAction): void {
   report(applySettings(action), 'Could not save the setting')
 }
 
+/** The settings as they are now, for code outside React (an editor's widget); a component reads `useSettings`. */
+export const currentSettings = (): Settings => store.get()
+
 /** The settings, read only: every change is an action, through `applySettings` or `saveSettings`. */
 export function useSettings(): Settings {
   return useStore(store, (s) => s)
