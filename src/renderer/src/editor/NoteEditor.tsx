@@ -53,7 +53,7 @@ export function NoteEditor({
   contentType?: 'json' | 'markdown'
   /** Extra TipTap extensions (decoration plugins…), read once when the editor is created. */
   extensions?: Extensions
-  /** Where a markdown image loads from, by its `src` as written (relative paths need a base). */
+  /** Where a markdown image, video or sound loads from, by its `src` as written (relative paths need a base); "" refuses it. */
   imageSrc?: (src: string) => string
   /** False while someone else writes the file: the text can still be selected and commented. */
   editable?: boolean
@@ -131,6 +131,8 @@ export function NoteEditor({
         // Without `linkAuthor`, links open with ⌘-click (the app window sends http(s) to the default browser); a plain click edits.
         handleClick: (_view, _pos, event) => {
           const link = (event.target as HTMLElement).closest('a')
+          // An image inside a web link opens it (NoteLinkCard) rather than being selected.
+          if (linkAuthor && link?.querySelector('.note-link') && (event.target as HTMLElement).closest('.note-media')) return true
           if (!link?.href || !(event.metaKey || event.ctrlKey)) return false
           // NoteLinkCard opens it; ProseMirror would select the block on a ⌘-click.
           if (linkAuthor) return true

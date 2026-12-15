@@ -72,6 +72,26 @@ describe('serveArtifactFile', () => {
   })
 })
 
+describe('serveArtifactFile, media', () => {
+  it.each([
+    ['call.mp3', 'audio/mpeg'],
+    ['call.m4a', 'audio/mp4'],
+    ['call.wav', 'audio/wav'],
+    ['CALL.OGG', 'audio/ogg'],
+    ['run.webm', 'video/webm']
+  ])('serves %s as %s, with ranges', async (file, type) => {
+    writeFileSync(join(dir, file), '0123456789')
+    const part = await get(file, { range: 'bytes=2-4' })
+    expect(part).toMatchObject({ status: 206, body: '234' })
+    expect(part.headers.get('content-type')).toBe(type)
+  })
+
+  it('refuses a format the window cannot play', async () => {
+    writeFileSync(join(dir, 'run.mov'), 'x')
+    expect((await get('run.mov')).status).toBe(403)
+  })
+})
+
 describe('ensureFilesDir / attachableDir', () => {
   const session = () => join(root, 'project', '.renshi', 'sessions', 's2')
 

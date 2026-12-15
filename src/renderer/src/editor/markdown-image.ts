@@ -1,16 +1,17 @@
 import { mergeAttributes } from '@tiptap/react'
 import { Image, type ImageOptions } from '@tiptap/extension-image'
 import { Paragraph } from '@tiptap/extension-paragraph'
+import { mediaView, type ResolveSrc } from './media-view'
 
 /*
  * Images in markdown: `![alt](src)` is an inline node wherever it sits (alone on its line, in a sentence, in a
  * table cell). Without a node for it the markdown parser left its alt text loose in the document, which
- * ProseMirror refuses (the page crashed).
+ * ProseMirror refuses (the page crashed). Videos and sounds are written the same way; how each shows: media-view.ts.
  */
 
 export interface MarkdownImageOptions extends ImageOptions {
-  /** Where the image loads from; the file keeps `src` as written. */
-  resolveSrc?: (src: string) => string
+  /** Where the image loads from, "" for nowhere; the file keeps `src` as written. With it, the node is drawn by `mediaView`. */
+  resolveSrc?: ResolveSrc
 }
 
 export const MarkdownImage = Image.extend<MarkdownImageOptions>({
@@ -19,8 +20,12 @@ export const MarkdownImage = Image.extend<MarkdownImageOptions>({
   },
   renderHTML({ HTMLAttributes }) {
     const src: unknown = HTMLAttributes.src
-    const shown = typeof src === 'string' && this.options.resolveSrc ? { src: this.options.resolveSrc(src) } : {}
+    // Never an address the gate refused: this is what a copy or a drag carries. null leaves the attribute out.
+    const shown = typeof src === 'string' && this.options.resolveSrc ? { src: this.options.resolveSrc(src) || null } : {}
     return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, shown)]
+  },
+  addNodeView() {
+    return this.options.resolveSrc ? mediaView(this.options.resolveSrc) : null
   }
 })
 

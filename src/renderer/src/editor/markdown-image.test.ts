@@ -44,3 +44,13 @@ describe('markdown images', () => {
     expect(markdown.serialize(parse('# Tour\n\n![Login page](images/01-login.png)\n\nText').toJSON()).trim()).toBe('# Tour\n\n![Login page](images/01-login.png)\n\nText')
   })
 })
+
+describe('what the editor writes as HTML (a copy, a drag)', () => {
+  it('never holds an address the gate refused', () => {
+    const gated = [StarterKit.configure({ paragraph: false }), MarkdownParagraph, MarkdownImage.configure({ resolveSrc: (src) => (src.startsWith('https:') ? '' : `app://${src}`) })]
+    const image = getSchema(gated).nodes.image
+    const written = (src: string) => JSON.stringify(image.spec.toDOM!(image.create({ src })))
+    expect(written('a.png')).toContain('"src":"app://a.png"')
+    expect(written('https://example.com/a.png')).toContain('"src":null')
+  })
+})

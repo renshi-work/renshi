@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
+import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { PopoverAnchor } from '@renshi/design/components/popover'
 import { LinkCardPopover, openInDefaultBrowser, useLinkCard } from '../../../features/links/renderer'
+import { MEDIA_LINK } from './media-view'
 import { linkAt } from './note-links'
 
 /** A web link of the page, as the pointer or the caret found it. */
@@ -16,11 +18,14 @@ interface PageLink {
 
 /** The web link drawn by `a`, or null for a link that leads nowhere. */
 function pageLink(view: EditorView, a: Element): PageLink | null {
+  // An image of the web: its address, under its description.
+  if (a.classList.contains(MEDIA_LINK)) return { element: a, href: a.getAttribute('href') ?? '', words: a.querySelector('.note-link')?.textContent ?? '' }
   const link = linkAt(view.state, view.posAtDOM(a, 0))
   return link && { element: a, href: link.href, words: link.words, range: link.words ? { from: link.from, to: link.to } : undefined }
 }
 
-const anchorOf = (target: EventTarget | null) => (target instanceof Element ? target.closest('a') : null)
+/** The link under the pointer; a player inside one keeps its own clicks. */
+const anchorOf = (target: EventTarget | null) => (target instanceof Element && !(target instanceof HTMLMediaElement) ? target.closest('a') : null)
 
 /** How far the pointer moves before a press is a drag. */
 const DRAG_PX = 4
@@ -112,7 +117,7 @@ export function NoteLinkCard({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
       // Read-only: a link reached with Tab. Editable: the caret's.
-      const a = anchorOf(e.target) ?? caretAnchor(view)
+      const a = anchorOf(e.target) ?? selectedAnchor(view) ?? caretAnchor(view)
       const link = a && pageLink(view, a)
       if (!link) return
       e.preventDefault()
@@ -175,10 +180,19 @@ export function NoteLinkCard({
   )
 }
 
+/** The link of a selected web image. */
+function selectedAnchor(view: EditorView): Element | null {
+  const { selection } = view.state
+  const node = selection instanceof NodeSelection ? view.nodeDOM(selection.from) : null
+  return node instanceof Element ? node.querySelector(`.${MEDIA_LINK}`) : null
+}
+
 /** The element of the link holding the caret, its edges included. */
 function caretAnchor(view: EditorView): Element | null {
   const link = linkAt(view.state, view.state.selection.head)
   if (!link) return null
-  const { node } = view.domAtPos(link.from + 1)
+  // Beside an image the place is in its parent: the node before it is the image.
+  const at = view.domAtPos(link.from + 1)
+  const node = (at.node instanceof Element && at.node.childNodes[at.offset - 1]) || at.node
   return (node instanceof Element ? node : node.parentElement)?.closest('a') ?? null
 }
