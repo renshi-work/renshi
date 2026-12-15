@@ -274,6 +274,10 @@ export const ado: AdoData = {
     // Removed too, as Azure DevOps offers it: the work item then leaves the lists, which leave removed ones out.
     return type?.states ?? []
   },
+  async movesFrom(item) {
+    const type = (await read.types(item.project)).find((t) => t.name === item.type.name)
+    return type?.transitions?.[item.state.name]
+  },
   async boardStates(query, scope) {
     const named = query.filters.type ?? []
     const types = (await read.each(read.projectsOf(query, scope), read.types)).flat()

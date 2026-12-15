@@ -106,7 +106,13 @@ export function metadata(client: Client) {
         get(`/${enc(project)}/_apis/wit/workitemtypecategories`).then((r) => r.value ?? [], () => [])
       ])
       const hidden = new Set<string>((categories.find((c) => c.referenceName === 'Microsoft.HiddenCategory')?.workItemTypes ?? []).map((t: any) => t.name))
-      return all.map((t) => ({ ...toType(t.name), disabled: !!t.isDisabled, hidden: hidden.has(t.name), states: (t.states ?? []).map((s: any) => ({ name: s.name, category: toCategory(s.category) })) }))
+      return all.map((t) => ({
+        ...toType(t.name),
+        disabled: !!t.isDisabled,
+        hidden: hidden.has(t.name),
+        states: (t.states ?? []).map((s: any) => ({ name: s.name, category: toCategory(s.category) })),
+        ...(t.transitions && { transitions: Object.fromEntries(Object.entries(t.transitions as Record<string, any[]>).map(([from, to]) => [from, (to ?? []).map((x) => x.to)])) })
+      }))
     })
 
   /** The process' order and effort fields. */

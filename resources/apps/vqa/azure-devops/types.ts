@@ -40,6 +40,8 @@ export interface ItemType {
 /** A work item type of a project, with its states in the process' order. */
 export interface TypeInfo extends ItemType {
   states: State[]
+  /** The states each state may move to, by its name ('' for a new work item's), when Azure DevOps says. */
+  transitions?: Record<string, string[]>
   disabled: boolean
   /** In Azure DevOps' hidden category (code reviews, feedback, test plans and suites): no board column of its own. */
   hidden: boolean
@@ -365,6 +367,8 @@ export interface AdoData {
   item(id: number): Promise<ItemDetail>
   /** The states its type may take, in the process' order. */
   states(item: WorkItem): Promise<State[]>
+  /** The states the process lets it move to from its own; undefined when Azure DevOps does not say. */
+  movesFrom(item: WorkItem): Promise<string[] | undefined>
   /** A board's columns: the states of the types it may show (the Type filter's, else every type but the hidden ones), each name once, by category. */
   boardStates(query: Query, scope: Scope[]): Promise<State[]>
   setState(item: WorkItem, state: string): Promise<void>
