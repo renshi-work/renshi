@@ -14,4 +14,4 @@ matter and another drive is outside).
   write there): artifacts, captures, uploads, downloads, test batches (`batchFile`). The `renshi-artifact://` protocol
   goes through it, then checks the real path again as it opens the file.
 - `insideFolder(folder, rel)`: the Files tab's project files. It follows links on purpose: in the user's own project
-  they are legitimate (pnpm, monorepos).
+  they are legitimate (pnpm, monorepos). What the protocol serves from there (`servedFile`) does not.

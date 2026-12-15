@@ -74,8 +74,9 @@ export function artifactImage(artifact: { dir: string }, file: string): string |
 // ---- renshi-artifact:// protocol -------------------------------------------------
 
 /**
- * Scheme the renderer loads artifact media from: renshi-artifact://file/<sessionId>/<artifactId>/<file>, and
- * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts.
+ * Scheme the renderer loads artifact media from: renshi-artifact://file/<sessionId>/<artifactId>/<file>,
+ * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts, and
+ * renshi-artifact://project/<sessionId>/<path> for the session's folder (`serveProjectFile`).
  */
 export const ARTIFACT_SCHEME = 'renshi-artifact'
 /** Legacy vQA name, kept for data saved before the rename: served as `ARTIFACT_SCHEME` is. */
@@ -119,6 +120,28 @@ export async function serveArtifactFile(
   } catch {
     return fail(404)
   }
+  return serveMedia(request, path)
+}
+
+/**
+ * The same for a file of the folder a session works in. `find` gives its real path; it throws for an unknown session and
+ * for a file that is not served (missing, outside the folder by its name or through a link, git's or Renshi's own).
+ */
+export async function serveProjectFile(request: Request, find: (sessionId: string, file: string) => string): Promise<Response> {
+  let path: string
+  try {
+    const [sessionId, ...rest] = new URL(request.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)
+    if (!sessionId || !rest.length) return new Response(null, { status: 400 })
+    path = find(sessionId, rest.join('/'))
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+  return serveMedia(request, path)
+}
+
+/** One media file, whole or the range asked for; anything that is not in `PREVIEW_TYPES` is refused. */
+async function serveMedia(request: Request, path: string): Promise<Response> {
+  const fail = (status: number) => new Response(null, { status })
   const type = PREVIEW_TYPES[extname(path).toLowerCase()]
   if (!type) return fail(403)
   const info = await stat(path).catch(() => null)

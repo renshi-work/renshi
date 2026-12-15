@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, ut
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { attachableDir, ensureFilesDir, serveArtifactFile } from './files'
+import { SessionProjectFiles } from '../../features/project-files/main'
+import { projectFileUrl } from '../../renderer/src/lib/artifacts'
+import { attachableDir, ensureFilesDir, serveArtifactFile, serveProjectFile } from './files'
 
 /** The renshi-artifact:// protocol over a temporary session: what it serves, and every way out it refuses. */
 
@@ -69,6 +71,74 @@ describe('serveArtifactFile', () => {
     expect((await get('shot.png', { range: 'bytes=10-' })).status).toBe(416)
     expect((await get('shot.png', { range: 'bytes=-0' })).status).toBe(416)
     expect(await get('shot.png', { range: 'bytes=a-b' })).toMatchObject({ status: 200, body: '0123456789' })
+  })
+})
+
+describe('serveProjectFile', () => {
+  const cwd = () => join(root, 'copy')
+  async function getProject(url: string, headers: Record<string, string> = {}) {
+    const files = new SessionProjectFiles({
+      sessionId: 's1',
+      attachables: { list: () => [], add: () => {}, changed: () => {}, attachedTo: () => [], folder: () => root },
+      cwd,
+      appRepository: () => undefined,
+      agentWorking: () => false,
+      events: { fileChanged: () => {} }
+    })
+    const response = await serveProjectFile(new Request(url, { headers }), (sessionId, file) => {
+      if (sessionId !== 's1') throw new Error('This session no longer exists.')
+      return files.servedFile(file)
+    })
+    return { status: response.status, headers: response.headers, body: response.body ? Buffer.from(await response.arrayBuffer()).toString() : '' }
+  }
+  const status = async (path: string) => (await getProject(`renshi-artifact://project/s1/${path}`)).status
+
+  it('serves pictures, videos and PDFs of the folder at the address the renderer builds, with ranges', async () => {
+    mkdirSync(join(cwd(), 'docs', 'C# & co 100%'), { recursive: true })
+    for (const [name, type] of [['shot #1?.png', 'image/png'], ['é.PDF', 'application/pdf'], ['run.webm', 'video/webm']]) {
+      writeFileSync(join(cwd(), 'docs', 'C# & co 100%', name), '0123456789')
+      const url = projectFileUrl('s1', `docs/C# & co 100%/${name}`, 'v1')
+      const part = await getProject(url, { range: 'bytes=2-4' })
+      expect(part).toMatchObject({ status: 206, body: '234' })
+      expect(part.headers.get('content-type')).toBe(type)
+      expect(part.headers.get('x-content-type-options')).toBe('nosniff')
+    }
+  })
+
+  it('never serves SVG, HTML, text or a folder', async () => {
+    for (const name of ['logo.svg', 'page.html', 'page.xhtml', 'notes.md', 'app.js', 'png']) {
+      writeFileSync(join(cwd(), name), '<svg/>')
+      expect(await status(name)).toBe(403)
+    }
+    mkdirSync(join(cwd(), 'folder.png'))
+    expect(await status('folder.png')).toBe(404)
+  })
+
+  it('never leaves the folder, whatever the address, a link included; a link inside it is followed', async () => {
+    expect(await status('%2F..%2F..%2Foutside%2Fsecret.png')).toBe(404)
+    expect(await status('..%2Foutside%2Fsecret.png')).toBe(404)
+    expect(await status(encodeURIComponent(join(outside, 'secret.png')))).toBe(404)
+    symlinkSync(join(outside, 'secret.png'), join(cwd(), 'out.png'))
+    symlinkSync(outside, join(cwd(), 'outdir'))
+    expect(await status('out.png')).toBe(404)
+    expect(await status('outdir/secret.png')).toBe(404)
+    writeFileSync(join(cwd(), 'real.png'), 'x')
+    writeFileSync(join(cwd(), 'page.html'), 'x')
+    symlinkSync('real.png', join(cwd(), 'link.png'))
+    symlinkSync('page.html', join(cwd(), 'page.png'))
+    expect(await status('link.png')).toBe(200)
+    // What a link names is what counts, not the link's own extension.
+    expect(await status('page.png')).toBe(403)
+  })
+
+  it('refuses git\'s and Renshi\'s own files, an unknown session, a missing file, no file', async () => {
+    mkdirSync(join(cwd(), '.git'))
+    writeFileSync(join(cwd(), '.git', 'x.png'), 'x')
+    expect(await status('.git/x.png')).toBe(404)
+    expect(await status('.renshi/sessions/s1/screenshots/shot-1/shot.png')).toBe(404)
+    expect(await status('gone.png')).toBe(404)
+    expect(await status('')).toBe(400)
+    expect((await getProject('renshi-artifact://project/s2/x.png')).status).toBe(404)
   })
 })
 

@@ -14,6 +14,7 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
   // The page the walk's private browser loads (file://: no network).
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   const errors = []
   const app = await launchApp(data)
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
@@ -52,6 +53,28 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
         const meta = await window.api.sessions.quickStart({ project: p.path })
         await window.api.projectFiles.list(meta.id, '')
         return window.api.projectFiles.search(meta.chats[0].id, 'playwright')
+      },
+      // A file of the same session: read, saved (its own save is not told), refused against another version, its picture address served.
+      'projectFiles.write': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        const file = await window.api.projectFiles.readText(meta.id, 'playwright.config.ts')
+        await window.api.projectFiles.watch(meta.id, [{ path: 'playwright.config.ts', version: file.version }])
+        const heard = []
+        const off = window.api.projectFiles.on('fileChanged', (e) => heard.push(e))
+        const saved = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', `${file.text}// smoke\n`, file.version)
+        const stale = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', 'x', 'another version')
+        const image = await new Promise((done) => {
+          const img = new Image()
+          img.onload = () => done(img.naturalWidth)
+          img.onerror = () => done(0)
+          img.src = `renshi-artifact://project/${meta.id}/dot.png`
+        })
+        await new Promise((done) => setTimeout(done, 1200))
+        off()
+        await window.api.projectFiles.watch(meta.id, [])
+        if (!saved.ok || stale.ok || stale.disk.version !== saved.version || image !== 1 || heard.length) throw new Error(JSON.stringify({ saved, stale, image, heard }))
+        return saved
       },
       // The same blank session (quickStart gives it again): its folder's git status, null outside git.
       'changes.status': async () => {

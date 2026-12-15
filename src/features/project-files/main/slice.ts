@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { statSync, writeFileSync } from 'node:fs'
+import { realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Emitter } from '../../../shared/ipc-contract'
+import { isInside } from '../../../main/platform'
 import type { FileContent } from '../../files/shared'
 import { insideFolder, readFileContent } from '../../files/main'
 import { isFileRef, type DirEntry, type FileMatch, type FileRef, type ProjectFile, type ProjectFilesEvents, type ProjectFileWriteResult, type WatchedFile } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
+import { isProtected } from './disk'
 import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
 import { projectFileLabel, searchProjectFiles } from './search'
@@ -88,6 +90,18 @@ export class SessionProjectFiles {
   /** The files open in the window: `fileChanged` is told for these until the next call, or the session goes. */
   async watch(files: WatchedFile[]): Promise<void> {
     if (!this.disposed) await this.watcher.set(files)
+  }
+
+  /**
+   * Where a picture, video or PDF of the session's folder really is, for the `renshi-artifact://project/…` protocol.
+   * Throws for one outside it, through a link too (unlike the viewer's text, a page can ask for these by itself), and
+   * for git's and Renshi's own files.
+   */
+  servedFile(rel: string): string {
+    const path = this.path(rel)
+    const real = realpathSync.native(path)
+    if (!isInside(realpathSync.native(this.host.cwd()), real) || isProtected(this.host.cwd(), path, real)) throw new Error('That file is not served.')
+    return real
   }
 
   /** The absolute path of `rel`, refusing one that leaves the session's folder. */
