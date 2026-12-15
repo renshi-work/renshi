@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ScreenshotMark } from '../shared'
-import { arrowGeometry, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, PIN_RADIUS, PIN_RING, resized, spanBox, type MarkDrag } from './screenshot'
+import { arrowGeometry, BLUR_RADIUS, blurRadius, clampBox, draftArea, draftMarks, draggedTo, dragMoved, hitTest, mappedMark, markBounds, markHistory, movedMark, numberLabels, penPath, PIN_RADIUS, PIN_RING, resized, resizedPen, simplifyPoints, spanBox, type MarkDrag, type PenMark } from './screenshot'
 
 const box = (id: string, x: number, y: number, w: number, h: number): ScreenshotMark => ({ id, kind: 'box', color: 'red', x, y, w, h })
 
@@ -157,5 +157,68 @@ describe('blurRadius', () => {
   it('blurs a tall area by a quarter of its short side, so big text is hidden too', () => {
     expect(blurRadius(blur(400, 160), 1)).toBe(40)
     expect(blurRadius(blur(120, 600), 1)).toBe(30)
+  })
+})
+
+describe('freehand drawings', () => {
+  type Pt = [number, number]
+  // A circle of radius 50 round (100, 100), ending where it began.
+  const circle: Pt[] = Array.from({ length: 33 }, (_, i) => [100 + 50 * Math.cos((i / 32) * 2 * Math.PI), 100 + 50 * Math.sin((i / 32) * 2 * Math.PI)])
+  const pen = (points: Pt[]): PenMark => ({ id: 'p', kind: 'pen', color: 'red', points })
+
+  it('is picked by its line, not inside a circle, so what it rings stays clickable', () => {
+    const marks: ScreenshotMark[] = [{ id: 'under', kind: 'highlight', color: 'red', x: 90, y: 90, w: 20, h: 20 }, pen(circle)]
+    expect(hitTest(marks, { x: 152, y: 100 }, 1, 'sans', 6)?.id).toBe('p')
+    expect(hitTest(marks, { x: 100, y: 100 }, 1, 'sans', 6)?.id).toBe('under')
+    expect(hitTest(marks, { x: 125, y: 100 }, 1, 'sans', 6)).toBeNull()
+  })
+
+  it('spans the box of its points, moves and carries all of them', () => {
+    const m = pen([[10, 20], [30, 5], [50, 40]])
+    expect(markBounds(m, 1, 'sans')).toEqual({ x: 10, y: 5, w: 40, h: 35 })
+    expect(movedMark(m, 5, -5)).toEqual(pen([[15, 15], [35, 0], [55, 35]]))
+    expect(mappedMark(m, (p) => ({ x: p.x * 2, y: p.y + 100 }), 2)).toEqual(pen([[20, 120], [60, 105], [100, 140]]))
+  })
+
+  it('scales its points with a handle, flips past the opposite edge, and leaves a straight stroke straight', () => {
+    const m = pen([[0, 0], [10, 20], [20, 10]])
+    expect(resizedPen(m, 'se', 20, 20).points).toEqual([[0, 0], [20, 40], [40, 20]])
+    expect(resizedPen(m, 'w', 30, 0).points).toEqual([[30, 0], [25, 20], [20, 10]])
+    const flat = pen([[0, 5], [10, 5], [20, 5]])
+    expect(resizedPen(flat, 'se', 20, 30).points).toEqual([[0, 5], [20, 5], [40, 5]])
+    expect(draftMarks([m], { kind: 'resize', id: 'p', handle: 'se', x0: 0, y0: 0, x: 20, y: 20 }, 'red')).toEqual([resizedPen(m, 'se', 20, 20)])
+  })
+
+  it('keeps every point of the drag, and counts how far it ever went, so a closed circle is kept', () => {
+    let drag: MarkDrag = { kind: 'pen', points: [circle[0]], x0: circle[0][0], y0: circle[0][1], x: circle[0][0], y: circle[0][1] }
+    for (const [x, y] of circle.slice(1)) drag = draggedTo(drag, x, y)
+    drag = draggedTo(drag, drag.x, drag.y)
+    expect(drag.kind === 'pen' && drag.points.length).toBe(33)
+    expect(Math.hypot(drag.x - drag.x0, drag.y - drag.y0)).toBeLessThan(1)
+    expect(dragMoved(drag, 4)).toBe(true)
+    expect(draftMarks([], drag, 'blue')).toEqual([{ id: 'draft', kind: 'pen', color: 'blue', points: (drag as { points: Pt[] }).points }])
+  })
+
+  it('keeps a straight stroke with no height, and drops a click', () => {
+    const line: MarkDrag = { kind: 'pen', points: [[0, 10], [30, 10]], x0: 0, y0: 10, x: 30, y: 10 }
+    expect(dragMoved(line, 4)).toBe(true)
+    const click: MarkDrag = { kind: 'pen', points: [[0, 10], [1, 11]], x0: 0, y0: 10, x: 1, y: 11 }
+    expect(dragMoved(click, 4)).toBe(false)
+  })
+
+  it('simplifies a stroke to fewer points that stay on its path', () => {
+    const wobbly: Pt[] = Array.from({ length: 101 }, (_, i) => [i, i % 2 ? 0.3 : 0])
+    expect(simplifyPoints(wobbly, 1)).toEqual([[0, 0], [100, 0]])
+    const corner: Pt[] = [[0, 0], [5, 0], [10, 0], [10, 5], [10, 10]]
+    expect(simplifyPoints(corner, 1)).toEqual([[0, 0], [10, 0], [10, 10]])
+    const simple = simplifyPoints(circle, 1)
+    expect(simple.length).toBeLessThan(circle.length)
+    expect(simple[0]).toEqual(circle[0])
+    expect(simple[simple.length - 1]).toEqual(circle[circle.length - 1])
+  })
+
+  it('draws a straight line through two points and curves through the midpoints of more', () => {
+    expect(penPath([[0, 0], [10, 5]])).toBe('M0 0L10 5')
+    expect(penPath([[0, 0], [10, 0], [10, 10]])).toBe('M0 0Q10 0 10 5L10 10')
   })
 })

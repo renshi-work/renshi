@@ -139,6 +139,8 @@ export type ScreenshotMark =
   | { id: string; kind: 'number'; color: MarkColor; x: number; y: number }
   /** `size` is the font size in source pixels; `x`/`y` its top-left corner. */
   | { id: string; kind: 'text'; color: MarkColor; x: number; y: number; text: string; size: number }
+  /** A freehand line through `points` ([x, y], at least two), simplified when the stroke ended. */
+  | { id: string; kind: 'pen'; color: MarkColor; points: [number, number][] }
 
 /** How many marks of each kind the user drew on a screenshot, and what they wrote on it. Older screenshots only have the first three. */
 export interface ScreenshotMarks {
@@ -147,6 +149,8 @@ export interface ScreenshotMarks {
   blurs: number
   numbers?: number
   highlights?: number
+  /** Freehand drawings (Pen); missing on screenshots made before it. */
+  pens?: number
   texts?: string[]
 }
 

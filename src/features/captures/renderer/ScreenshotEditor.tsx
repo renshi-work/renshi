@@ -6,6 +6,7 @@ import {
   EyeOffIcon,
   HighlighterIcon,
   MousePointer2Icon,
+  PenLineIcon,
   Redo2Icon,
   SquareIcon,
   TypeIcon,
@@ -33,12 +34,14 @@ import {
   COLOR_LABELS,
   draftArea,
   draftMarks,
+  draggedTo,
+  dragMoved,
   drawnMark,
   HANDLES,
   handleAt,
   hitTest,
   HIT_SLOP,
-  isRect,
+  isResizable,
   loadImage,
   mappedMark,
   MARK_COLORS,
@@ -46,7 +49,9 @@ import {
   markHistory,
   MIN_DRAG,
   newMarkId,
+  PEN_TOLERANCE,
   renderScreenshot,
+  simplifyPoints,
   SWATCH_CLASS,
   TEXT_LINE,
   TEXT_SIZE,
@@ -95,6 +100,7 @@ const TOOLS: Array<{ tool: MarkTool; label: string; key: string; icon: LucideIco
   { tool: 'select', label: 'Select', key: 'v', icon: MousePointer2Icon },
   { tool: 'box', label: 'Box', key: 'b', icon: SquareIcon },
   { tool: 'arrow', label: 'Arrow', key: 'a', icon: ArrowUpRightIcon },
+  { tool: 'pen', label: 'Pen', key: 'p', icon: PenLineIcon },
   { tool: 'number', label: 'Number', key: 'n', icon: null },
   { tool: 'text', label: 'Text', key: 't', icon: TypeIcon },
   { tool: 'highlight', label: 'Highlight', key: 'h', icon: HighlighterIcon },
@@ -119,6 +125,7 @@ const TOOL_CURSOR: Record<MarkTool, string> = {
   text: 'cursor-text',
   box: 'cursor-crosshair',
   arrow: 'cursor-crosshair',
+  pen: 'cursor-crosshair',
   number: 'cursor-crosshair',
   highlight: 'cursor-crosshair',
   blur: 'cursor-crosshair'
@@ -203,7 +210,7 @@ export function ScreenshotEditor({
   const [cropMode, setCropMode] = useState(!!start.crop)
   const [crop, setCrop] = useState<Box | null>(start.crop ?? null)
   const [history, setHistory] = useState<MarkHistory>({ marks: start.marks ?? [], past: [], future: [] })
-  const [tool, setTool] = useState<MarkTool>('box')
+  const [tool, setTool] = useState<MarkTool>('pen')
   const [color, setColor] = useState<MarkColor>('red')
   const [selected, setSelected] = useState<string | null>(null)
   const [drag, setDrag] = useState<MarkDrag | null>(null)
@@ -334,7 +341,7 @@ export function ScreenshotEditor({
       y: Math.max(0, Math.min(((e.clientY - r.top) * h) / r.height, h))
     }
   }
-  const moved = (d: MarkDrag) => Math.hypot(d.x - d.x0, d.y - d.y0) * ratio >= MIN_DRAG
+  const moved = (d: MarkDrag) => dragMoved(d, MIN_DRAG / ratio)
   const clamp = (b: Box) => clampBox(b, pic?.width ?? 0, pic?.height ?? 0)
 
   // The marks and the area as the screen shows them, with the drag under way applied once it moved far enough.
@@ -396,6 +403,9 @@ export function ScreenshotEditor({
         const size = TEXT_SIZE * unit
         startEditing({ id: newMarkId(), kind: 'text', color, x: p.x, y: Math.max(0, p.y - (size * TEXT_LINE) / 2), text: '', size }, true)
       }
+    } else if (tool === 'pen') {
+      capture()
+      setDrag({ kind: 'pen', points: [[p.x, p.y]], ...at })
     } else {
       capture()
       setDrag({ kind: 'draw', tool, ...at })
@@ -403,8 +413,14 @@ export function ScreenshotEditor({
   }
   const pointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag) return
-    const p = toPicture(e)
-    setDrag({ ...drag, x: p.x, y: p.y })
+    // A drawing takes every position the pointer went through since the last frame, not only the last one.
+    const events = drag.kind === 'pen' ? (e.nativeEvent.getCoalescedEvents?.() ?? []) : []
+    let next = drag
+    for (const ev of events.length ? events : [e]) {
+      const p = toPicture(ev)
+      next = draggedTo(next, p.x, p.y)
+    }
+    setDrag(next)
   }
   const pointerUp = () => {
     if (!drag) return
@@ -415,7 +431,9 @@ export function ScreenshotEditor({
       return
     }
     if (!moved(drag)) return
-    if (drag.kind === 'draw' && draft) {
+    if (drag.kind === 'pen' && draft?.kind === 'pen') {
+      commit([...marks, { ...draft, id: newMarkId(), points: simplifyPoints(draft.points, PEN_TOLERANCE * unit) }])
+    } else if (drag.kind === 'draw' && draft && draft.kind !== 'pen') {
       const big = draft.kind === 'arrow' ? true : draft.w * ratio >= MIN_DRAG && draft.h * ratio >= MIN_DRAG
       if (big) commit([...marks, { ...draft, id: newMarkId() }])
     } else commit(shown)
@@ -597,11 +615,11 @@ export function ScreenshotEditor({
         })}
       {selectedMark &&
         !dragging &&
-        isRect(selectedMark) &&
+        isResizable(selectedMark) &&
         HANDLES.map((h) => {
           const [fx, fy] = handleAt(h)
-          const m = selectedMark
-          return handle(`mark-${h}`, { x: m.x + m.w * fx, y: m.y + m.h * fy }, { kind: 'resize', id: m.id, handle: h }, HANDLE_CURSOR[h])
+          const b = markBounds(selectedMark, unit, family)
+          return handle(`mark-${h}`, { x: b.x + b.w * fx, y: b.y + b.h * fy }, { kind: 'resize', id: selectedMark.id, handle: h }, HANDLE_CURSOR[h])
         })}
       {selectedMark &&
         !dragging &&
