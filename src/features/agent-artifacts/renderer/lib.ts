@@ -49,19 +49,6 @@ export function refFor(attached: ArtifactRef[], artifactId: string, file?: strin
   return attached.find((r) => r.artifactId === artifactId && (r.file ?? '') === (file ?? ''))
 }
 
-/** YAML front matter at the top of a markdown file, kept verbatim and put back on save. */
-export function splitFrontMatter(text: string): { frontMatter: string; body: string } {
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(text)
-  if (!match) return { frontMatter: '', body: text }
-  return { frontMatter: match[0], body: text.slice(match[0].length) }
-}
-
-export function joinFrontMatter(frontMatter: string, body: string): string {
-  if (!frontMatter) return body
-  return frontMatter.endsWith('\n') ? frontMatter + body : `${frontMatter}\n${body}`
-}
-
-
 /**
  * The one gate for what a markdown artifact loads by itself (images, video, audio, posters): where `src` loads from, or
  * "" when it must not. An allow list: a path relative to the file, inside its artifact, comes over renshi-artifact://

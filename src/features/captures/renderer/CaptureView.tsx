@@ -520,6 +520,7 @@ function ScreenshotDetails({ sessionId, screenshot }: { sessionId: string; scree
   const drawn = [
     count(marks.boxes, 'box', 'boxes'),
     count(marks.arrows, 'arrow'),
+    count(marks.pens, 'drawing'),
     count(marks.numbers, 'number'),
     count(marks.highlights, 'highlight'),
     count(marks.texts?.length, 'note'),

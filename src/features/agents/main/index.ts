@@ -7,6 +7,7 @@ export { configSecrets, PLAIN_SETTINGS, SECRET_NAME, type ReportedCommand, type 
 export { plusUsage } from './usage'
 export { agentCatalogs, startAgentCatalogs } from './catalog'
 export { CATALOG_PROBES } from './catalog/probes'
+export { startCodexWorkspaces } from './codex-workspaces/workspaces'
 export { agentsHandlers } from './handlers'
 export { agentVersion, installAgent, invalidateProviderStatus, providerStatuses, signIn } from './status'
 export { causeFromWords, newerThanTestedNote, type TurnErrorCause } from './tested-versions'

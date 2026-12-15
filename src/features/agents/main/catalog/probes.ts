@@ -6,11 +6,11 @@ import { activeConnection, connectionModels, fieldValue } from '../../shared'
 import type { CatalogProbe, CatalogProbes } from '../catalog'
 import { claudeEnv, claudeLaunch } from '../claude'
 import { accountCatalog, codexExecutable, withPathDirs, type CodexCatalogModel } from '../codex'
+import { codexAccount } from '../codex-workspaces/account'
 import { claudeConnection, codexConnection } from '../connections'
 import { copilotClient, stopCopilotClient } from '../copilot-cli'
 import { agentsHost } from '../host'
 import { writeKeyFile } from '../key-file'
-import { codexAccount } from '../status'
 import { claudeModels, codexModels, copilotModels } from './lists'
 
 /** The environment of an agent started for no project: the global variables only. */

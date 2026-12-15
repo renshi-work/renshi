@@ -207,8 +207,8 @@ export class SessionManager {
   private projectSettingsChanged(settings: Settings) {
     const before = this.lastSettings
     this.lastSettings = settings
-    // Identity names and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
-    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.bookmarks]), s.privateBookmarks])
+    // Identity names, descriptions and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
+    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.description, i.bookmarks]), s.privateBookmarks])
     // The installed apps' pages, by their names ("Other tools"); their manifests change with an update.
     const apps = (s: Settings) => JSON.stringify(s.apps.map((a) => [a.id, a.app, a.name, a.updatedAt]))
     const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings) || apps(before) !== apps(settings)

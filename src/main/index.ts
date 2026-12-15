@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -163,6 +163,8 @@ configureAgents({
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
   modelsFile: join(app.getPath('userData'), 'agent-models.json'),
   catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
+  codexWorkspacesChanged: (workspaces) => events.agents.codexWorkspacesChanged({ workspaces }),
+  openExternal: (url) => shell.openExternal(url),
   track,
   noteClaudeServers,
   statusesChanged: (providers) => events.system.providers({ providers })
@@ -805,6 +807,7 @@ app.whenReady().then(async () => {
   if (!app.isPackaged) app.dock?.setIcon(appIcon)
   // The saved model lists, before anything asks; the agents are asked once their statuses are known.
   startAgentCatalogs(CATALOG_PROBES)
+  startCodexWorkspaces()
   registerIpc()
   checkContracts()
   try {

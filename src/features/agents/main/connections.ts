@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ProviderId } from '../../../shared/core/agents'
 import { activeConnection, CLAUDE_ALIASES, CONNECTIONS, fieldValue, missingFields } from '../shared'
+import { codexWorkspace } from './codex-workspaces/account'
 import { agentsHost } from './host'
 import type { ApiKeyConnection } from './acp-agents'
 
@@ -184,12 +185,14 @@ export function apiKeyConnection(provider: ProviderId): ApiKeyConnection | undef
 }
 
 /**
- * A digest of what the agent's connection passes (method, fields, keychain secrets), to tell that the one a running
- * agent process started with is out of date (`Chat`). Kept in memory only.
+ * A digest of what the agent's connection passes (method, fields, keychain secrets) and, on Codex's own sign-in, of the
+ * ChatGPT workspace it is in (which picks the models), to tell that the one a running agent process started with is out
+ * of date (`Chat`). Kept in memory only.
  */
 export function connectionFingerprint(provider: ProviderId): string {
   const { def, values } = resolved(provider)
-  return createHash('sha256').update(JSON.stringify([def.id, values])).digest('hex')
+  const workspace = provider === 'codex' && def.kind === 'cli' ? codexWorkspace() : undefined
+  return createHash('sha256').update(JSON.stringify([def.id, values, workspace])).digest('hex')
 }
 
 /**

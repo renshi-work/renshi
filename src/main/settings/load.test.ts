@@ -152,4 +152,78 @@ describe('settingsFromFile', () => {
       expect(settingsFromFile({ defaultProfile: '' }).defaultProfile).toBe(DEFAULT_SETTINGS.defaultProfile)
     })
   })
+
+  describe('browser identities given to projects (Allow / Ask / Never before)', () => {
+    const identities = [
+      { id: 'admin', name: 'Admin', createdAt: 1 },
+      { id: 'customer', name: 'Customer', createdAt: 1 }
+    ]
+    const file = (projects: Record<string, unknown>, browserIdentities: unknown[] = identities) => ({ browserIdentities, projects })
+    const lookups: string[] = []
+    const lastUse = (visits: Record<string, number>) => (identity: string) => {
+      lookups.push(identity)
+      return visits
+    }
+
+    it('gives Allow and Ask identities, takes Never out, and unsets an emptied list', () => {
+      const { projects } = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'allow' }, { identity: 'customer', agentAccess: 'ask' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'never' }] }
+        })
+      )
+      expect(projects['/a'].browserIdentities).toEqual([{ identity: 'admin' }, { identity: 'customer' }])
+      expect(projects['/b'].browserIdentities).toBeUndefined()
+    })
+
+    it('keeps a single text, and identical texts, as the identity’s description', () => {
+      const { browserIdentities } = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: ' Shop admin ' }, { identity: 'customer', agentAccess: 'ask', description: 'Buyer' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'allow', description: 'Shop admin' }, { identity: 'customer', agentAccess: 'never' }] }
+        })
+      )
+      expect(browserIdentities.map((i) => i.description)).toEqual(['Shop admin', 'Buyer'])
+    })
+
+    it('keeps the text of the project that browsed on the identity last when texts differ, else the first project’s', () => {
+      const projects = {
+        '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Admin of A' }] },
+        '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Admin of B' }] },
+        '/c': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask' }] }
+      }
+      lookups.length = 0
+      expect(settingsFromFile(file(projects), lastUse({ '/a': 10, '/b': 20, '/c': 30 })).browserIdentities[0].description).toBe('Admin of B')
+      expect(lookups).toEqual(['admin'])
+      expect(settingsFromFile(file(projects), lastUse({})).browserIdentities[0].description).toBe('Admin of A')
+      expect(settingsFromFile(file(projects)).browserIdentities[0].description).toBe('Admin of A')
+    })
+
+    it('keeps an identity’s own description', () => {
+      const { browserIdentities } = settingsFromFile(
+        file({ '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'Old' }] } }, [{ ...identities[0], description: 'Own' }])
+      )
+      expect(browserIdentities[0].description).toBe('Own')
+    })
+
+    it('leaves a migrated file as it is, without reading the history', () => {
+      const once = settingsFromFile(
+        file({
+          '/a': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'A' }] },
+          '/b': { browserIdentities: [{ identity: 'admin', agentAccess: 'ask', description: 'B' }] }
+        }),
+        lastUse({ '/b': 1 })
+      )
+      expect(once.browserIdentities[0].description).toBe('B')
+      lookups.length = 0
+      expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>, lastUse({ '/a': 1 }))).toEqual(once)
+      expect(lookups).toEqual([])
+    })
+
+    it('migrates the legacy fixture', () => {
+      const settings = settingsFromFile(fixture('legacy-projects'))
+      expect(settings.projects['/work/shop'].browserIdentities).toEqual([{ identity: 'admin' }])
+      expect(settings.browserIdentities[0].description).toBe('Shop admin')
+    })
+  })
 })

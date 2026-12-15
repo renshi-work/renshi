@@ -12,6 +12,7 @@ import {
   PIN_FONT,
   PIN_RADIUS,
   PIN_RING,
+  penPath,
   pinLabelDark,
   TEXT_BASELINE,
   TEXT_HALO,
@@ -115,6 +116,19 @@ export function ScreenshotMarkLayer({
               <line x1={m.x1} y1={m.y1} x2={base.x} y2={base.y} strokeWidth={stroke} strokeLinecap="round" className="stroke-current" />
               <polygon points={`${tip.x},${tip.y} ${left.x},${left.y} ${right.x},${right.y}`} strokeLinejoin="round" className="fill-current" />
             </g>
+          )
+        }
+        if (m.kind === 'pen') {
+          return (
+            <path
+              key={m.id}
+              d={penPath(m.points)}
+              fill="none"
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={cn('stroke-current', color)}
+            />
           )
         }
         if (m.kind === 'number') {
