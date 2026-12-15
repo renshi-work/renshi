@@ -117,6 +117,8 @@ export class ChatBrowsers {
         browser.setAgent(false)
         this.agentBrowser = null
       }
+      // The user's from now on: Give to chat hands it over for good, as any browser of theirs.
+      browser.meta.openedBy = 'user'
       this.host.session().setDriver(browser.id, null, { quiet: true })
       const why = `The user took ${browserBaseName(browser.meta, settings)} away from this project: the browser "${browser.name}" went back to them.`
       if (wasCurrent) this.lost = `${why} That call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`

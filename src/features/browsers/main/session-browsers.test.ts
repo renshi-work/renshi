@@ -286,6 +286,18 @@ describe('AgentBrowsers', () => {
     expect(next.meta.kind).toBe('private')
   })
 
+  it('keeps a browser given back to the user with the chat when the user gives it to the chat again', () => {
+    const { session, chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    const admin = chat(C1).forAgent()
+    settings.projects[PROJECT] = {}
+    expect(() => chat(C1).forAgent()).toThrow('went back to them')
+    expect(admin.meta.openedBy).toBe('user')
+    session.setDriver(admin.id, C1)
+    expect(chat(C1).forAgent()).toBe(admin)
+    expect(admin.driver).toBe(C1)
+  })
+
   it('tells the agent when a browser it opened, not its current one, goes back to the user', () => {
     const { chat, settings } = setup()
     chat(C1).agent.open('Admin', undefined, 'Orders')
