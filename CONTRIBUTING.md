@@ -54,6 +54,9 @@ A dependency shipped in the app must allow use in an Apache-2.0 product: MIT, IS
 GPL or AGPL. Check the license before you add one (`pnpm licenses list --prod`) and ask in the issue first for any
 other license. [`docs/adr/0008-apache-2-license.md`](docs/adr/0008-apache-2-license.md) explains why.
 
+Versions are exact: `pnpm add` writes them so, and refuses a version less than three days old (`pnpm-workspace.yaml`).
+GitHub Actions are pinned to a commit, with the version in a comment. Dependabot proposes the updates every week.
+
 Code or assets copied from another project keep their own license: put the license file next to them and say where
 they come from.
 
