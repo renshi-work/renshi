@@ -130,3 +130,8 @@ export function projectIdentities(settings: Settings, project: string): (Project
     return identity ? [{ identity: p.identity, name: identity.name, ...(identity.description && { description: identity.description }) }] : []
   })
 }
+
+/** The identity is given to the project (an unknown id, or none, is not). */
+export function identityGiven(settings: Settings, project: string, id: string | undefined): boolean {
+  return !!id && projectIdentities(settings, project).some((i) => i.identity === id)
+}

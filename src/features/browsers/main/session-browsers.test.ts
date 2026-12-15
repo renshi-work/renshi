@@ -270,12 +270,38 @@ describe('AgentBrowsers', () => {
     expect(session.list().map((b) => b.name)).toContain('Shop')
   })
 
+  it('gives back a browser its agent opened once its identity is taken from the project, and refuses that call', () => {
+    const { session, chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    const admin = chat(C1).forAgent()
+    expect(admin.name).toBe('Orders')
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'customer' }] }
+    expect(chat(C1).currentPage()).toBeUndefined()
+    expect(() => chat(C1).forAgent()).toThrow('The user took Admin away from this project: the browser "Orders" went back to them. That call did not run.')
+    expect(admin.driver).toBeUndefined()
+    expect(session.has(admin.id)).toBe(true)
+    // The next call opens a private browser, never the Admin one.
+    const next = chat(C1).forAgent()
+    expect(next).not.toBe(admin)
+    expect(next.meta.kind).toBe('private')
+  })
+
+  it('tells the agent when a browser it opened, not its current one, goes back to the user', () => {
+    const { chat, settings } = setup()
+    chat(C1).agent.open('Admin', undefined, 'Orders')
+    chat(C1).agent.open('private', undefined, 'Scratch')
+    settings.projects[PROJECT] = {}
+    expect(chat(C1).forAgent().name).toBe('Scratch')
+    expect(chat(C1).note()).toContain('The user took Admin away from this project: the browser "Orders" went back to them. You no longer drive it.')
+  })
+
   it('still drives a browser on an identity the project lacks when the user gives it to the chat', () => {
     const { session, chat } = setup()
     const root = session.open({ kind: 'identity', identity: 'root' })
     session.setDriver(root.id, C1)
     expect(root.driver).toBe(C1)
     expect(chat(C1).current()).toBe(root)
+    expect(chat(C1).forAgent()).toBe(root)
   })
 
   it('switches to its own browsers at once, asks for the user’s, and never takes another chat’s', async () => {

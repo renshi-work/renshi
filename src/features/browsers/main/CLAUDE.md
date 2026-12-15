@@ -90,10 +90,11 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## The agent's browser tools (`agent-browsers.ts`, `tools.ts`, `briefing.ts`)
 
 - `list_browsers`, `open_browser`, `rename_browser`, `switch_browser`, `close_browser` on the `qa` server. An
-  identity given to the project opens unasked; one it lacks is refused and its browsers never listed (checked on each
-  call: one taken from the project leaves its browsers to the user). Rename: only the chat's own. Switch: its own at
-  once, the user's after asking ("Let chat 2 use Customer"; not in Full access), another chat's never. Close: only
-  the ones its agent opened. The prompts' words: `@/chat/composer/permissions.ts`.
+  identity given to the project opens unasked; one it lacks is refused and its browsers never listed. Checked on each
+  call, page tools too (`ChatBrowsers.current`): a browser it opened on one taken away goes back to the user. Rename:
+  only the chat's own. Switch: its own at once, the user's after asking ("Let chat 2 use Customer"; not in Full
+  access), another chat's never. Close: only the ones it opened. The prompts' words:
+  `@/chat/composer/permissions.ts`.
 - The briefing's Browser section gives the kinds it may open, their bookmarks and the rules for choosing (Private for
   tests and sign-in flows, an identity for signed-in exploration, never sign out, one browser per user, close what you
   opened, never another chat's). What is open now is `list_browsers`' job.

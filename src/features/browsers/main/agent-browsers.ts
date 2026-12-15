@@ -1,6 +1,6 @@
 import { browserBaseName } from '../shared'
 import type { ChatBrowsers, ChatBrowsersHost } from './chat-browsers'
-import { projectIdentities } from './identities/settings'
+import { identityGiven, projectIdentities } from './identities/settings'
 import type { WorkspaceBrowser } from './workspace-browser'
 
 /** The approval prompt's input for the browser tools: one plain line, like the settings tools' `change`. */
@@ -27,7 +27,7 @@ export class AgentBrowsers {
 
   /** The identity is given to the project. */
   private given(identityId: string | undefined): boolean {
-    return projectIdentities(this.chatHost.settings(), this.chatHost.project()).some((i) => i.identity === identityId)
+    return identityGiven(this.chatHost.settings(), this.chatHost.project(), identityId)
   }
 
   /**
