@@ -63,11 +63,11 @@ Captures and every other kind: a new one is attached to the next message of the 
 when saving it), can be attached again or taken off without being deleted, and becomes a prompt section on send
 (`attachablePrompt`). Files go in `<session files folder>/<kind>/`. Adding a kind: `src/shared/CLAUDE.md`.
 
-Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`renshi-artifact://agent/…` for agent
-artifacts), registered privileged in `src/main/index.ts` on the app window's default session only (browser partitions
-cannot load it), served by `serveArtifactFile` (`files.ts`): media and PDFs only (`nosniff`; never SVG, HTML
-or text), the path kept inside the artifact's folder under `.renshi` (symlinks resolved), Range requests for seeking. The
-CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` for Chromium's PDF viewer.
+Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` for agent artifacts,
+`…//project/<sessionId>/<path>` for project files), registered in `src/main/index.ts` on the app window's session only
+(browser partitions cannot load it), served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
+or text), kept inside the artifact's folder under `.renshi`, or the session's (symlinks resolved), with Range. The
+CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for the PDF viewer.
 
 ## What the agent gets
 

@@ -23,6 +23,16 @@ export function agentArtifactFileUrl(sessionId: string, artifactId: string, file
   return `renshi-artifact://agent/${encodeURIComponent(sessionId)}/${encodeURIComponent(artifactId)}/${path}`
 }
 
+/**
+ * URL of a picture, video or PDF of the session's folder (`path` relative to it, "/"-separated), served by the main
+ * process on renshi-artifact://project. `version` (the file's, from `readText` or `fileChanged`) shows a changed file
+ * again: the page keeps what it loaded from an address.
+ */
+export function projectFileUrl(sessionId: string, path: string, version?: string): string {
+  const file = path.split('/').map(encodeURIComponent).join('/')
+  return `renshi-artifact://project/${encodeURIComponent(sessionId)}/${file}${version ? `?v=${encodeURIComponent(version)}` : ''}`
+}
+
 /** The chip of an agent artifact going out with a message. */
 export const isArtifactRef = (a: Attachable): a is ArtifactRef => a.kind === 'artifact-ref'
 

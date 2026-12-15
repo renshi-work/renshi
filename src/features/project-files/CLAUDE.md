@@ -7,6 +7,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 ## Behaviour
 
 - Files tab: `FileTree` lists the session's folder one level at a time (folders first, `.git` / `.DS_Store` hidden,
+  Renshi's files folder too at the top,
   gitignored entries greyed through `git check-ignore`, changed files with their git letter and colour, a dot on a
   closed folder holding one; open folders are listed again when the uncommitted files change); `FileViewer` shows the
   selected file read-only (`CodeLines`, highlighted under `HIGHLIGHT_LIMIT`; binary and over 1 MB files are not shown),
@@ -22,16 +23,35 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   in Files when it is inside the session's folder (the app repository's are not listed there). The agent reads
   "File of the project: …" with its path (`fileRefPrompt`).
 
+## Editing (main side; the tab does not use it yet)
+
+- `readText` gives the text with "\n" endings and no BOM, and a `version` (sha256 of the bytes; of size and time over
+  1 MB), or says why not: binary, too large, missing, or text that is `readOnly` (`encoding`: not UTF-8, `protected`:
+  `.git` or Renshi's files folder at any depth, by name or link; `permission`).
+- `write` saves only over `base`; else nothing is written and `disk` comes back. The BOM and endings are put back
+  (`withEndingsOf`, line by line in a file that mixes them). Temp file beside the real file (links kept), mode, fsync, a
+  last look, then rename: never half a file. No in-place fallback on Windows: an error after 1.5 s. A rename cuts hard
+  links and drops extended attributes.
+- A save built on this session's own last save's base is no conflict (`ProjectFileEdits.follows`), until anything else is
+  seen on disk. Reads and saves of one file take turns across sessions (`inTurn`). `base` null creates, never replaces.
+- `watch`: `ProjectFileWatch` stats the given files every 500 ms (no `fs.watch`: its comment says why) and reads one only
+  when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
+  other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
+  saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
+- `mergeEdits` ("Keep both"): null when edits overlap or touch (no unchanged line between them).
+- Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
+  `SessionProjectFiles.servedFile`: the real path stays in the folder (unlike `insideFolder`), never `.git` or `.renshi`.
+
 ## Seams
 
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
-  `projectFilesContract` (`window.api.projectFiles`, in `CONTRACTS`, all `invoke`): `search(chatId, query)`,
-  `attach(chatId, path)` (absolute path), `list(sessionId, path)`, `read(sessionId, path)`, `open(sessionId, path)`
-  (paths relative to the session's folder, refused when they leave it).
+  `projectFilesContract` (`window.api.projectFiles`, all `invoke`; event `fileChanged`): `search(chatId, query)`,
+  `attach(chatId, path)` (absolute path), `list(sessionId, path)`, `read(sessionId, path)`, `open(sessionId, path)`,
+  `readText`, `write`, `watch` (paths relative to the session's folder, refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the
-  session's `cwd` and its project's app repository. No session hooks.
-- `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
+  session's `cwd`, its project's app repository, `agentWorking` and the events. Session hooks: `turnEnded`, `dispose`.
+- `main/edits.ts`, `main/watch.ts`, `main/disk.ts` (reading, versions, protection); `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
   `main/platform/git.ts`), reading through features/files' `readFileContent` / `insideFolder`.
 - `main/projectFilesHandlers`: main's side of the contract, registered by `main/index.ts` with the session's or chat's
   slice and Electron's `shell.openPath`.
@@ -39,7 +59,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `renderer/`: `filesTab` (`FilesTabContext` adds the session folder's git `status`, polled by the core), `FileTree`,
   `FileViewer`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
   `use-file-attach` accept it; `Chat.tsx` attaches what lands).
-- Tests (Node): search and labels on a folder outside git, the slice (attach, refusals, listing, reading) and the
+- Tests (Node, real temporary folders): saves and their races, the watch, merging, search and labels on a folder outside git, the slice (attach, refusals, listing, reading) and the
   handlers.
 
 ## Still outside this folder

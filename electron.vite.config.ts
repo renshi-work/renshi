@@ -37,8 +37,9 @@ export default defineConfig({
   main: { plugins: [appServerHost()] },
   preload: {
     build: {
-      // A sandboxed preload can only require `electron`: Sentry's preload is bundled in.
-      externalizeDeps: { exclude: ['@sentry/electron'] },
+      // A sandboxed preload can only require `electron`: Sentry's preload is bundled in, and so would be `diff` (behind
+      // features/project-files' shared index, which the contracts import) if the preload used it: it is dropped instead.
+      externalizeDeps: { exclude: ['@sentry/electron', 'diff'] },
       // Sandboxed preload scripts must be CommonJS.
       rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } }
     }

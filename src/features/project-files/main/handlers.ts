@@ -20,6 +20,9 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     attach: (chatId, path) => deps.chatFiles(chatId).attach(chatId, path),
     list: (sessionId, path) => deps.files(sessionId).list(path),
     read: (sessionId, path) => deps.files(sessionId).read(path),
+    readText: (sessionId, path) => deps.files(sessionId).readText(path),
+    write: (sessionId, path, text, base) => deps.files(sessionId).write(path, text, base),
+    watch: (sessionId, files) => deps.files(sessionId).watch(files),
     async open(sessionId, path) {
       const error = await deps.openPath(deps.files(sessionId).path(path))
       if (error) throw new Error(error)

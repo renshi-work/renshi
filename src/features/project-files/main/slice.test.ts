@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
+import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../../shared/core/legacy-names'
 import type { FileRef } from '../shared'
 import { projectFilesHandlers } from './handlers'
 import { SessionProjectFiles } from './slice'
@@ -41,11 +42,17 @@ describe('a session\'s project files', () => {
           return dir
         }
       },
+      sessionId: 's1',
       cwd: () => cwd,
-      appRepository: () => undefined
+      appRepository: () => undefined,
+      agentWorking: () => false,
+      events: { fileChanged: () => {} }
     })
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    files.dispose()
+    rmSync(root, { recursive: true, force: true })
+  })
 
   it('attaches a file as a reference (its path, ref.json beside it), once per chat\'s next message', () => {
     const path = join(cwd, 'src', 'pay.ts')
@@ -78,6 +85,26 @@ describe('a session\'s project files', () => {
     expect(await files.read('src/pay.ts')).toEqual({ kind: 'text', text: 'export {}\n', size: 10 })
     await expect(files.read('../elsewhere.txt')).rejects.toThrow('outside the session folder')
     expect(() => files.path('../..')).toThrow('outside the session folder')
+  })
+
+  it('hides Renshi\'s files folder, under both its names, at the top only; .context stays', async () => {
+    for (const dir of [FILES_FOLDER, LEGACY_FILES_FOLDER, '.context', join('src', FILES_FOLDER)]) mkdirSync(join(cwd, dir), { recursive: true })
+    expect((await files.list('')).map((e) => e.name)).toEqual(['.context', 'src', '.gitignore'])
+    expect((await files.list('src')).map((e) => e.name)).toEqual([FILES_FOLDER, 'pay.ts'])
+  })
+
+  it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '' })
+    const read = await handlers.readText('s1', 'src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
+    expect(await handlers.write('s1', 'src/pay.ts', 'export const a = 1\n', read.version)).toMatchObject({ ok: true })
+    expect(readFileSync(join(cwd, 'src', 'pay.ts'), 'utf8')).toBe('export const a = 1\n')
+    await expect(files.watch([{ path: '../elsewhere.txt' }])).rejects.toThrow('outside the session folder')
+    rmSync(join(cwd, 'src'), { recursive: true })
+    files.dispose()
+    await expect(files.write('src/pay.ts', 'x', null)).rejects.toThrow('This session is closed.')
+    expect(existsSync(join(cwd, 'src'))).toBe(false)
   })
 
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
