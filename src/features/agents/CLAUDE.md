@@ -14,7 +14,7 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`, so a new agent shows up in `pnpm typecheck`.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
   preview, formerly `@github/copilot-sdk`; v2 renamed most options: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
-- Per-agent abilities are sets in `shared/agents.ts` (`FAST_MODE`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
+- Per-agent abilities are sets in `shared/agents.ts` (`AUTO_MODE`, `SANDBOXED`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
   `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
 
 ## Connections
@@ -50,10 +50,9 @@ efforts, the loadout of default models, the agents' marks (logos) and the picker
 ## Permissions
 
 `PermissionMode`: `ask` | `acceptEdits` | `auto` | `bypass` (Ask first / Auto-accept edits / Auto / Full access).
-Auto is Claude Code's own mode (its classifier approves or blocks each action, asking only after repeated blocks);
-`agentPermission` turns it into `acceptEdits` for agents outside `AUTO_MODE` (new chats, `Chat.configure`, Copilot's
-decisions, the menu). Without auto mode for the model or account, Claude Code falls back to its default: the runner
-posts a notice once.
+Auto is Claude Code's own (its classifier approves or blocks each action), on the models that have it. `SANDBOXED`
+agents offer only Sandboxed (`ask`) and Full access. `agentPermission` fits the mode chosen to the agent and model;
+`ChatMeta.chosenPermission` keeps the choice. Where the account has no auto mode, the runner posts a notice once.
 
 ## DeepSeek over ACP
 

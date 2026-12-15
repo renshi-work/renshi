@@ -1,48 +1,101 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
+import { shortDate } from '@/lib/time'
+import {
+  AGENT_NAMES,
+  AUTO_MODE,
+  SANDBOXED,
+  agentDefaults,
+  agentPermission,
+  effortLabel,
+  fitOptions,
+  modelCapabilities,
+  modelLabel,
+  permissionLabel,
+  permissionModes,
+  sessionDefaults,
+  type AgentCatalog,
+  type AgentCatalogs,
+  type AgentSettings,
+  type LoadoutModel,
+  type ModelValue
+} from '../shared'
 
-/** The permission modes the pickers offer, with what each means for each agent. */
-export const PERMISSIONS: Array<{ id: PermissionMode; label: string; hint: Record<ProviderId, string> }> = [
-  {
-    id: 'ask',
-    label: 'Ask first',
-    hint: {
-      claude: 'Asks before running commands or editing files. Browser actions never need approval.',
-      codex: 'Codex cannot pause for approval, so it runs sandboxed: writes are confined to the session folder.',
-      copilot: 'Asks before running commands, editing files or opening URLs. Browser actions never need approval.',
-      deepseek: 'DeepSeek does not pause before each action, so it runs sandboxed: writes are confined to the session folder, and it asks before writing elsewhere.'
-    }
+/** What the pickers and Settings → Default models say (pure). */
+
+const COMMANDS_AND_EDITS = 'Runs commands and edits without asking. Only for projects and sites you trust.'
+const NO_SANDBOX = 'No sandbox: can write anywhere. Only for projects and sites you trust.'
+
+/** What each mode an agent offers (`permissionModes`) means for it, as its runner applies it (main/). */
+export const PERMISSION_HINTS: Record<ProviderId, Partial<Record<PermissionMode, string>>> = {
+  claude: {
+    ask: 'Asks before file edits, and before commands that do more than read.',
+    acceptEdits: 'Edits the project’s files without asking. Still asks before most commands.',
+    auto: 'Runs what Claude Code judges safe without asking, and blocks what is risky.',
+    bypass: COMMANDS_AND_EDITS
   },
-  {
-    id: 'acceptEdits',
-    label: 'Auto-accept edits',
-    hint: {
-      claude: 'File edits are applied without asking; shell commands still ask.',
-      codex: 'Same sandbox as "Ask first": writes are confined to the session folder.',
-      copilot: 'File edits are applied without asking; commands and URLs still ask.',
-      deepseek: 'Same sandbox as "Ask first", and writes it asks for in the app repository go ahead without asking.'
-    }
+  codex: { ask: 'Works without asking. Can only write in the session folder and temporary folders.', bypass: NO_SANDBOX },
+  copilot: {
+    ask: 'Asks before each command, file edit and web address.',
+    acceptEdits: 'Edits the project’s files without asking. Still asks before commands and web addresses.',
+    bypass: COMMANDS_AND_EDITS
   },
-  {
-    id: 'auto',
-    label: 'Auto',
-    hint: {
-      claude: 'Claude Code checks each command and tool call and runs the safe ones without asking; risky ones are blocked. Needs a model and plan with auto mode.',
-      codex: 'Not available for Codex: runs as "Auto-accept edits".',
-      copilot: 'Not available for Copilot: runs as "Auto-accept edits".',
-      deepseek: 'Not available for DeepSeek: runs as "Auto-accept edits".'
-    }
-  },
-  {
-    id: 'bypass',
-    label: 'Full access',
-    hint: {
-      claude: 'Runs every command and edit without asking. Only for projects and sites you trust.',
-      codex: 'Removes the sandbox entirely. Only for projects and sites you trust.',
-      copilot: 'Runs every command, edit and tool without asking. Only for projects and sites you trust.',
-      deepseek: 'Removes the sandbox entirely. Only for projects and sites you trust.'
-    }
-  }
-]
+  deepseek: { ask: 'Works in the session folder without asking. Asks before going outside it.', bypass: NO_SANDBOX }
+}
+
+/** Every permission mode, for the default one new sessions start with: each agent runs the closest it has. */
+export const DEFAULT_PERMISSION_CHOICES: PermissionMode[] = ['ask', 'acceptEdits', 'auto', 'bypass']
+
+/** How a chat behaves in the mode it goes back to. */
+const AGAIN: Record<PermissionMode, string> = { ask: 'asks first', acceptEdits: 'accepts edits', auto: 'runs on Auto', bypass: 'has Full access' }
+
+/**
+ * The permissions menu's last line: why the model has no Auto, or which choice waits for another agent (one of the
+ * `connected`). A started chat keeps its agent (`fixed`), so nothing waits there. "Sandboxed" is the `ask` mode: on an
+ * agent that can ask, the same chat asks first.
+ */
+export function permissionNote(
+  catalogs: AgentCatalogs,
+  chat: { provider: ProviderId; model: string; mode: PermissionMode; chosen?: PermissionMode; fixed?: boolean },
+  connected: ProviderId[]
+): string | undefined {
+  const { provider, model } = chat
+  if (AUTO_MODE[provider] && !modelCapabilities(catalogs, provider, model).auto) return `Auto is not available with ${modelLabel(catalogs, provider, model)}.`
+  const kept = chat.chosen ?? (SANDBOXED[provider] && chat.mode === 'ask' ? 'ask' : undefined)
+  if (!kept || chat.fixed) return undefined
+  const back = connected.filter((id) => id !== provider && !SANDBOXED[id] && permissionModes(id, { auto: true }).includes(kept))
+  if (!back.length) return undefined
+  return `${AGENT_NAMES[provider]} has no ${permissionLabel(back[0], kept)}. Back on ${back.map((id) => AGENT_NAMES[id]).join(' or ')}, this chat ${AGAIN[kept]} again.`
+}
+
+/** "Claude Code: Auto · Codex: Sandboxed": what each of `agents` runs with when new sessions start on `mode`, on its default model. */
+export function defaultPermissionLine(catalogs: AgentCatalogs, settings: AgentSettings, mode: PermissionMode, agents: ProviderId[]): string {
+  return agents
+    .map((id) => `${AGENT_NAMES[id]}: ${permissionLabel(id, agentPermission(id, mode, modelCapabilities(catalogs, id, sessionDefaults(settings, id).model)))}`)
+    .join(' · ')
+}
+
+/** What turning Fast on costs, under its label; undefined where there is nothing to add. */
+export const FAST_HINTS: Record<ProviderId, string | undefined> = { claude: undefined, codex: 'Uses more of your plan', copilot: undefined, deepseek: undefined }
+
+/** "High · Fast": the options a model runs with, only those it has ("" for a model with none). */
+export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string {
+  const { effort, fast } = fitOptions(catalogs, value)
+  const levels = modelCapabilities(catalogs, value.provider, value.model).efforts.length > 0
+  return [levels && effortLabel(effort), fast && 'Fast'].filter(Boolean).join(' · ')
+}
+
+/** A model added to the loadout: its agent's default effort, fitted to it, and no Fast until the user asks for it. */
+export function newSlot(catalogs: AgentCatalogs, settings: AgentSettings, provider: ProviderId, model: string): LoadoutModel {
+  return fitOptions(catalogs, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false })
+}
+
+/** Said under an agent's models when it did not answer: whose list this is, and from when. */
+export function listNote(provider: ProviderId, { readAt }: Pick<AgentCatalog, 'readAt'>, now = Date.now()): string {
+  const said = `${AGENT_NAMES[provider]} did not answer.`
+  if (readAt === undefined) return `${said} This is the list that came with Renshi.`
+  const today = new Date(readAt).toDateString() === new Date(now).toDateString()
+  return `${said} This is its list from ${today ? 'earlier today' : shortDate(readAt)}.`
+}
 
 /** Drag-and-drop type of a model dragged into (or within) the loadout. */
 export const MODEL_DRAG_TYPE = 'application/x-renshi-model'

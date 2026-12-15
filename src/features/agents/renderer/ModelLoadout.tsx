@@ -1,10 +1,10 @@
 import { useState, type DragEvent } from 'react'
-import { connectionModel } from '../shared'
-import { LOADOUT_SIZE, agentDefaults } from '../shared'
+import { LOADOUT_SIZE, connectionModel, connectionModels, fitOptions, modelUnlisted } from '../shared'
 import type { LoadoutModel } from '../shared'
 import { Badge } from '@renshi/design/components/badge'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -17,13 +17,13 @@ import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useCatalogs } from './use-catalogs'
 import { effortLabel, modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
-import { MODEL_DRAG_TYPE, type ModelDrag } from './pickers'
+import { FAST_HINTS, MODEL_DRAG_TYPE, newSlot, optionsLabel, type ModelDrag } from './pickers'
 import { cn } from '@/lib/utils'
 
 /**
  * The loadout: LOADOUT_SIZE slots of models the model pickers offer first, the first being the
  * default for new sessions. Models are dropped in from AgentModelColumns or moved between
- * slots; a slot's menu sets its effort, makes it the default or removes it.
+ * slots; a slot's menu sets the effort and Fast its model has, makes it the default or removes it.
  */
 export function ModelLoadout() {
   const settings = useSettings()
@@ -38,7 +38,7 @@ export function ModelLoadout() {
   const place = (index: number, drag: ModelDrag) => {
     const same = (m: LoadoutModel) => m.provider === drag.provider && m.model === drag.model
     const existing = loadout.find(same)
-    const entry = existing ?? { provider: drag.provider, model: drag.model, effort: agentDefaults(settings.agents, drag.provider).effort, fast: false }
+    const entry = existing ?? newSlot(catalogs, settings, drag.provider, drag.model)
     if (!existing && loadout.length === LOADOUT_SIZE) return save(loadout.map((m, i) => (i === index ? entry : m)))
     const next = loadout.filter((m) => !same(m))
     next.splice(Math.min(index, next.length), 0, entry)
@@ -80,7 +80,11 @@ export function ModelLoadout() {
         const usable = !providers.length || providerUsable(providers, m.provider)
         // A model the agent's connection does not offer (an OpenAI model while Codex runs on Ollama).
         const offered = connectionModel(settings.connections, m.provider, m.model) === m.model
-        const note = !usable ? 'Not connected' : !offered ? 'Unavailable' : effortLabel(m.effort)
+        const unlisted = connectionModels(settings.connections, m.provider).catalog && modelUnlisted(catalogs, m.provider, m.model)
+        const note = !usable ? 'Not connected' : !offered ? 'Unavailable' : unlisted ? 'No longer listed' : optionsLabel(catalogs, m)
+        const can = modelCapabilities(catalogs, m.provider, m.model)
+        const { effort, fast } = fitOptions(catalogs, m)
+        const change = (patch: Partial<LoadoutModel>) => save(loadout.map((x, j) => (j === i ? { ...x, ...patch } : x)))
         return (
           <DropdownMenu key={`${m.provider}:${m.model}`}>
             <DropdownMenuTrigger asChild>
@@ -105,24 +109,35 @@ export function ModelLoadout() {
                     className="truncate text-xs text-muted-foreground"
                     title={offered ? undefined : `${providerName(m.provider)}'s connection does not offer this model (Settings → Agents)`}
                   >
-                    {note}
+                    {/* A model without options keeps the line, so the names line up. */}
+                    {note || '\u00a0'}
                   </span>
                 </span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
-              <DropdownMenuLabel>Effort</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={m.effort}
-                onValueChange={(effort) => save(loadout.map((x, j) => (j === i ? { ...x, effort } : x)))}
-              >
-                {modelCapabilities(catalogs, m.provider, m.model).efforts.map((e) => (
-                  <DropdownMenuRadioItem key={e} value={e}>
-                    {effortLabel(e)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
+              {can.efforts.length > 0 && (
+                <>
+                  <DropdownMenuLabel>Effort</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup value={effort} onValueChange={(next) => change({ effort: next })}>
+                    {can.efforts.map((e) => (
+                      <DropdownMenuRadioItem key={e} value={e}>
+                        <span className="truncate">{effortLabel(e)}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              {can.fast && (
+                <>
+                  <DropdownMenuCheckboxItem checked={fast} onCheckedChange={(on) => change({ fast: on })} className="flex-col items-start gap-0.5">
+                    Fast
+                    {FAST_HINTS[m.provider] && <span className="text-xs text-muted-foreground">{FAST_HINTS[m.provider]}</span>}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               {i > 0 && <DropdownMenuItem onSelect={() => save([m, ...loadout.filter((_, j) => j !== i)])}>Make default</DropdownMenuItem>}
               <DropdownMenuItem variant="destructive" onSelect={() => save(loadout.filter((_, j) => j !== i))}>
                 Remove

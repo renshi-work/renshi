@@ -1,44 +1,55 @@
+import { useEffect } from 'react'
 import { CheckIcon, GripVerticalIcon } from 'lucide-react'
-import { PROVIDER_IDS } from '../shared'
-import { LOADOUT_SIZE, agentDefaults } from '../shared'
+import { LOADOUT_SIZE, PROVIDER_IDS, connectionModels, modelChoices, providerName, providerUsable } from '../shared'
 import type { ProviderId } from '../../../shared/core/agents'
+import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
 import { AgentBetaBadge } from './AgentBetaBadge'
 import { StatusDot } from '@/components/StatusDot'
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
-import { MODEL_DRAG_TYPE, type ModelDrag } from './pickers'
-import { useCatalogs } from './use-catalogs'
-import { modelChoices, providerName, providerUsable } from '../shared'
+import { CatalogNote, CatalogSpinner } from './CatalogNote'
+import { MODEL_DRAG_TYPE, newSlot, type ModelDrag } from './pickers'
+import { refreshCatalog, useCatalogs } from './use-catalogs'
 import { cn } from '@/lib/utils'
 
 /**
  * Every model of each agent, as its connection offers them, to drag into the loadout (or
- * click to add or remove). An agent that is not connected links to its setup instead.
+ * click to add or remove). An agent that is not connected links to its setup instead. Opening the page reads the
+ * connected agents' lists again when they are stale.
  */
 export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: ProviderId) => void }) {
   const settings = useSettings()
   const providers = useProviders()
+  const catalogs = useCatalogs()
   const { loadout } = settings
-  const choices = modelChoices(useCatalogs(), settings.connections)
+  const choices = modelChoices(catalogs, settings.connections)
   const full = loadout.length >= LOADOUT_SIZE
 
   const toggle = (provider: ProviderId, model: string) => {
     const inLoadout = loadout.some((m) => m.provider === provider && m.model === model)
     if (inLoadout) return saveSettings({ type: 'loadout', loadout: loadout.filter((m) => !(m.provider === provider && m.model === model)) })
-    if (!full) saveSettings({ type: 'loadout', loadout: [...loadout, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false }] })
+    if (!full) saveSettings({ type: 'loadout', loadout: [...loadout, newSlot(catalogs, settings, provider, model)] })
   }
+
+  // The statuses may come after the page opened.
+  const connected = PROVIDER_IDS.filter((id) => providerUsable(providers, id)).join(' ')
+  useEffect(() => {
+    for (const id of PROVIDER_IDS) if (connected.split(' ').includes(id)) refreshCatalog(id)
+  }, [connected])
 
   return (
     <div className="grid grid-cols-3 divide-x overflow-hidden rounded-lg border">
       {PROVIDER_IDS.map((provider) => {
         const usable = providerUsable(providers, provider)
+        const listed = connectionModels(settings.connections, provider).catalog
         return (
           <div key={provider} className="flex min-w-0 flex-col">
             <div className="flex h-10 items-center gap-2 border-b bg-muted/50 px-3 text-sm text-muted-foreground">
               <StatusDot status={usable ? 'ok' : 'off'} />
               {providerName(provider)}
               <AgentBetaBadge provider={provider} />
+              {usable && listed && <CatalogSpinner provider={provider} catalog={catalogs[provider]} />}
             </div>
             {usable || !providers.length ? (
               <div className="flex flex-col divide-y">
@@ -63,11 +74,13 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
                         )}
                       >
                         <span className="truncate">{c.label}</span>
+                        {c.isNew && <Badge variant="secondary">New</Badge>}
                         {inLoadout && <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                         <GripVerticalIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
                       </button>
                     )
                   })}
+                {usable && listed && <CatalogNote provider={provider} catalog={catalogs[provider]} className="py-2 pr-1 pl-3" />}
               </div>
             ) : (
               <Button variant="ghost" className="m-1 text-muted-foreground" onClick={() => onConfigure(provider)}>
