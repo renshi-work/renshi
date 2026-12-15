@@ -4,7 +4,9 @@ import { Node } from '@tiptap/pm/model'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
-import { linkAt, linkFrom, linkDecorations, webLinks } from './note-links'
+import { EditorState } from '@tiptap/pm/state'
+import type { AppLinks } from '@/lib/app-links'
+import { linkAt, linkFrom, linkDecorations, NoteLinks, setLinkApps, webLinks } from './note-links'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 
 // The links feature's client takes window.api as it loads.
@@ -56,6 +58,39 @@ describe('linkFrom', () => {
     expect(linkFrom({ doc }, 1)?.words).toBe('Spec')
     expect(linkFrom({ doc }, 5)).toBeNull()
     expect(linkFrom({ doc }, 11)?.href).toBe('https://b.example.com/')
+  })
+})
+
+describe('links an installed app opens', () => {
+  const ISSUE = 'https://linear.app/acme/issue/ENG-12'
+  const linear: AppLinks = { targets: (href) => (href === ISSUE ? [{ id: 'l1', app: 'Linear', icon: 'L', open: () => undefined }] : []) }
+  const text = `[ENG-12](${ISSUE}) and [inbox](https://linear.app/acme/inbox)`
+  const icons = (set: ReturnType<typeof linkDecorations> | null | undefined) =>
+    (set?.find() ?? []).filter((d) => d.from === d.to).map((d) => (d.spec as { key: string }).key.replace('note-link-icon:', ''))
+
+  it("have the app's icon, the others their site's", () => {
+    expect(icons(linkDecorations(parse(text), 'agent', linear))).toEqual(['l1', 'https://linear.app'])
+    expect(icons(linkDecorations(parse(text), 'agent', null))).toEqual(['https://linear.app', 'https://linear.app'])
+  })
+
+  it('follow the apps, the document untouched', () => {
+    const [plugin] = NoteLinks.config.addProseMirrorPlugins!.call({ options: { author: 'agent' } } as never)
+    const view = { state: EditorState.create({ doc: parse(text), plugins: [plugin] }), dispatched: 0, dispatch(tr: EditorState['tr']) {
+      expect(tr.docChanged).toBe(false)
+      this.state = this.state.apply(tr)
+      this.dispatched++
+    } }
+    const shown = () => icons(plugin.props.decorations!.call(plugin, view.state) as ReturnType<typeof linkDecorations>)
+    expect(shown()).toEqual(['https://linear.app', 'https://linear.app'])
+    setLinkApps(view as never, linear)
+    expect(shown()).toEqual(['l1', 'https://linear.app'])
+    // Kept while the user types, and nothing to do for the same apps.
+    view.state = view.state.apply(view.state.tr.insertText('x', 1))
+    expect(shown()).toEqual(['l1', 'https://linear.app'])
+    setLinkApps(view as never, linear)
+    expect(view.dispatched).toBe(1)
+    setLinkApps(view as never, null)
+    expect(shown()).toEqual(['https://linear.app', 'https://linear.app'])
   })
 })
 

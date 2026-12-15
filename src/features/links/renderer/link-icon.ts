@@ -1,3 +1,5 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { AppLinkTarget } from '@/lib/app-links'
 import { readSettings } from '@/hooks/use-settings'
 import { ignore } from '@/lib/report'
 import { mayAskFavicon, type LinkAuthor } from './favicon-rule'
@@ -42,6 +44,16 @@ export function linkIcon(url: string, author: LinkAuthor, className: string): HT
     window.clearTimeout(timer)
     unsubscribe()
   })
+  return element
+}
+
+/** The same with the logo of the app that opens the link: its site is never asked. */
+export function linkAppIcon(app: AppLinkTarget, className: string): HTMLElement {
+  const element = document.createElement('span')
+  element.className = className
+  element.contentEditable = 'false'
+  element.setAttribute('aria-hidden', 'true')
+  element.innerHTML = renderToStaticMarkup(app.icon)
   return element
 }
 

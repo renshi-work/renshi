@@ -28,8 +28,8 @@ Core, entry `@/editor`; Notes and markdown artifacts both use it.
 
 - With `linkAuthor` (documents `agent`, Notes `user`: who wrote the links, `src/features/links/CLAUDE.md`), http(s) links look
   and open as the chat's. `note-links.ts`: which ones (`webLinks`), their icon and colour as decorations (nothing reaches
-  the saved text). `NoteLinkCard`: a click opens the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the
-  chat's card with an Edit row (the link's words selected; none while read-only). The context-menu key or Shift+F10
+  the saved text). `NoteLinkCard`: a click opens the installed app that knows the link (its logo is then the icon:
+  `setLinkApps`) else the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the chat's card with an Edit row (the link's words selected; none while read-only). The context-menu key or Shift+F10
   opens the card from the caret.
 - A drag, a shift-click, a middle click and the second click of a double click open nothing. Every click on an `<a>` is
   cancelled: in a read-only page the browser would follow it too. `claimsClick` lets the owner keep a plain click (a

@@ -1,12 +1,14 @@
 import { Extension } from '@tiptap/react'
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { linkIcon, originOf, releaseLinkIcon, type LinkAuthor } from '../../../features/links/renderer'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { linkAppIcon, linkIcon, originOf, releaseLinkIcon, type LinkAuthor } from '../../../features/links/renderer'
+import type { AppLinks, AppLinkTarget } from '@/lib/app-links'
 import { isWebUrl } from '../../../shared/core/links'
 
 /*
- * The web links of a document read as links: the link colour and the site's icon in front, as in the chat.
+ * The web links of a document read as links: the link colour and the site's icon in front (the logo of the
+ * installed app that opens it, if one does), as in the chat.
  * Decorations only, so the document and what is saved stay as written. Their clicks and card: NoteLinkCard.
  */
 
@@ -64,27 +66,28 @@ export function linkFrom(state: Pick<EditorState, 'doc'>, pos: number): WebLink 
 /** With `note-link-mark`'s padding, keeps the icon on the line of the link's first characters. */
 const WORD_JOINER = '⁠'
 
-function iconWidget(href: string, author: LinkAuthor): HTMLElement {
+function iconWidget(href: string, author: LinkAuthor, app: AppLinkTarget | undefined): HTMLElement {
   const element = document.createElement('span')
   element.className = 'note-link-mark'
   element.contentEditable = 'false'
   element.setAttribute('aria-hidden', 'true')
-  element.append(linkIcon(href, author, 'note-link-icon'), WORD_JOINER)
+  element.append(app ? linkAppIcon(app, 'note-link-icon') : linkIcon(href, author, 'note-link-icon'), WORD_JOINER)
   return element
 }
 
-export function linkDecorations(doc: PmNode, author: LinkAuthor): DecorationSet {
+export function linkDecorations(doc: PmNode, author: LinkAuthor, apps: AppLinks | null = null): DecorationSet {
   return DecorationSet.create(
     doc,
     webLinks(doc).flatMap((link) => {
       const look = Decoration.inline(link.from, link.to, { class: 'note-link' })
       if (link.textFrom === null) return [look]
-      const icon = Decoration.widget(link.textFrom, () => iconWidget(link.href, author), {
+      const app = apps?.targets(link.href)[0]
+      const icon = Decoration.widget(link.textFrom, () => iconWidget(link.href, author, app), {
         side: -1,
         // Inside the link's own element: it is clicked and hovered as part of it.
         marks: [link.mark],
-        // Keyed by site: the same icon element stays while the rest of the link is typed.
-        key: `note-link-icon:${originOf(link.href)}`,
+        // Keyed by the app, else the site: the same icon element stays while the rest of the link is typed.
+        key: `note-link-icon:${app ? app.id : originOf(link.href)}`,
         ignoreSelection: true,
         destroy: (node) => node.firstChild && releaseLinkIcon(node.firstChild)
       })
@@ -93,7 +96,17 @@ export function linkDecorations(doc: PmNode, author: LinkAuthor): DecorationSet 
   )
 }
 
-const noteLinksKey = new PluginKey<DecorationSet>('noteLinks')
+interface NoteLinksState {
+  set: DecorationSet
+  apps: AppLinks | null
+}
+
+const noteLinksKey = new PluginKey<NoteLinksState>('noteLinks')
+
+/** The installed apps that open links changed: the icons follow. Nothing of the document changes. */
+export function setLinkApps(view: EditorView, apps: AppLinks | null) {
+  if (noteLinksKey.getState(view.state)?.apps !== apps) view.dispatch(view.state.tr.setMeta(noteLinksKey, { apps }).setMeta('addToHistory', false))
+}
 
 /** `author`: who wrote the document's links, which decides whose site may be asked for its icon (features/links). */
 export const NoteLinks = Extension.create<{ author: LinkAuthor }>({
@@ -106,13 +119,18 @@ export const NoteLinks = Extension.create<{ author: LinkAuthor }>({
   addProseMirrorPlugins() {
     const { author } = this.options
     return [
-      new Plugin<DecorationSet>({
+      new Plugin<NoteLinksState>({
         key: noteLinksKey,
         state: {
-          init: (_, { doc }) => linkDecorations(doc, author),
-          apply: (tr, set) => (tr.docChanged ? linkDecorations(tr.doc, author) : set)
+          init: (_, { doc }) => ({ set: linkDecorations(doc, author), apps: null }),
+          apply: (tr, state) => {
+            const changed = tr.getMeta(noteLinksKey) as Pick<NoteLinksState, 'apps'> | undefined
+            if (!changed && !tr.docChanged) return state
+            const apps = changed ? changed.apps : state.apps
+            return { set: linkDecorations(tr.doc, author, apps), apps }
+          }
         },
-        props: { decorations: (state) => noteLinksKey.getState(state) }
+        props: { decorations: (state) => noteLinksKey.getState(state)?.set }
       })
     ]
   }

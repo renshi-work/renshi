@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { PopoverAnchor } from '@renshi/design/components/popover'
-import { LinkCardPopover, openInDefaultBrowser, useLinkCard } from '../../../features/links/renderer'
+import { LinkCardPopover, openLink, useLinkCard } from '../../../features/links/renderer'
+import { AppLinksContext } from '@/lib/app-links'
 import { MEDIA_LINK } from './media-view'
-import { linkAt, linkFrom } from './note-links'
+import { linkAt, linkFrom, setLinkApps } from './note-links'
 
 /** A web link of the page, as the pointer or the caret found it. */
 interface PageLink {
@@ -37,8 +38,8 @@ function selecting(view: EditorView): boolean {
 }
 
 /**
- * The page's web links behave as the chat's (ChatLink): a click opens one in the default browser, Ctrl/⌘-click in
- * Renshi's, and resting on it, a right-click or the context-menu key with the caret in it opens its card, which also
+ * The page's web links behave as the chat's (ChatLink): a click opens one in the installed app that knows it,
+ * else in the default browser, Ctrl/⌘-click in Renshi's, and resting on it, a right-click or the context-menu key with the caret in it opens its card, which also
  * has Edit: the link's words selected, under the toolbar.
  */
 export function NoteLinkCard({
@@ -55,10 +56,12 @@ export function NoteLinkCard({
 }) {
   const card = useLinkCard<PageLink>()
   const { close, rest, leave, keepOpen, openMenu } = card
-  const callbacks = useRef({ claimsClick, onOpenInApp })
+  const apps = useContext(AppLinksContext)
+  const callbacks = useRef({ claimsClick, onOpenInApp, apps })
   useEffect(() => {
-    callbacks.current = { claimsClick, onOpenInApp }
+    callbacks.current = { claimsClick, onOpenInApp, apps }
   })
+  useEffect(() => setLinkApps(editor.view, apps), [editor, apps])
 
   useEffect(() => {
     const view = editor.view
@@ -101,7 +104,7 @@ export function NoteLinkCard({
       // Chromium leaves a selected link selected when it is clicked: the toolbar would stay over it.
       if (link.range && selecting(view)) document.getSelection()?.collapseToEnd()
       if (e.metaKey || e.ctrlKey) callbacks.current.onOpenInApp(link.href)
-      else if (!callbacks.current.claimsClick?.(e.target as Element)) openInDefaultBrowser(link.href)
+      else if (!callbacks.current.claimsClick?.(e.target as Element)) openLink(link.href, link.words.trim(), callbacks.current.apps?.targets(link.href) ?? [])
     }
     const onAuxClick = (e: MouseEvent) => {
       if (anchorOf(e.target)) e.preventDefault()
@@ -168,7 +171,7 @@ export function NoteLinkCard({
       card={card}
       href={link.href}
       words={link.words.trim()}
-      apps={[]}
+      apps={apps?.targets(link.href) ?? []}
       onOpenInApp={onOpenInApp}
       onEdit={editable && range ? () => editor.chain().focus().setTextSelection(range).run() : undefined}
       onEscaped={() => {

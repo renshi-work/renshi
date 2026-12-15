@@ -13,9 +13,10 @@ read (the site's icon), where a click opens them, and the card on a link.
   a chat without the browser).
 - A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
   workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
-  (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats only
-  (`useAppLinks`, apps feature), so in an app's page and the Marketplace every link opens in the browser. `targets` is
-  asked by every link at each render: keep it cached, its object the same until an answer changes.
+  (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats
+  and its workspace (documents, Notes; `useAppLinks`, apps feature), not to an app's page (its own frame) nor the
+  Marketplace, whose links all open in the browser. `openLink` is the plain click everywhere. `targets` is asked by every
+  link at each render: keep it cached, its object the same until an answer changes.
 
 ## The link card
 
