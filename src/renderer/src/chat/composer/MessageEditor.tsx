@@ -149,8 +149,16 @@ export function MessageEditor({
     content,
     autofocus: autofocus ? 'end' : false,
     editorProps: {
-      // A function, so the label can change without new options (see the effect below).
-      attributes: () => ({ class: 'message-field outline-none', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label.current, spellcheck: 'true' }),
+      // A function, so the label and the placeholder can change without new options (see the effects below).
+      attributes: () => ({
+        class: 'message-field outline-none',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': label.current,
+        // On screen it may be cut with an ellipsis (tiptap.css).
+        ...(placeholderText.get() && { 'aria-placeholder': placeholderText.get() }),
+        spellcheck: 'true'
+      }),
       handleKeyDown: (view, event) => {
         if (callbacks.current.onKeyDown?.(event)) return true
         if (isPlainPaste(event)) {
