@@ -3,7 +3,8 @@
 Status: accepted (2026-12-10).
 
 Renshi's source code is open source under the Apache License 2.0 (`LICENSE`). The copyright holder is Neocap SRL
-(`NOTICE`). The packages in `packages/` carry the same license.
+(`NOTICE`). The packages in `packages/` carry the same license. Each included app (`resources/apps/vqa/<name>/`) has a
+`LICENSE` and a `NOTICE` of its own: "Make my own copy" and Share take its folder out of Renshi.
 
 Why Apache-2.0 rather than another license:
 
