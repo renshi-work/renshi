@@ -39,8 +39,8 @@ export class SessionBrowsers {
 
   /**
    * On load, once the chats are: private browsers went with their in-memory storage, an identity browser goes with its
-   * identity, and a legacy browser only lives while its chat is open; every open chat with a partition from before
-   * session browsers gets that browser back, driven by it.
+   * identity, and a legacy browser only lives while its chat is open; a browser its opener's chat no longer drives is
+   * the user's; every open chat with a partition from before session browsers gets that browser back, driven by it.
    */
   load() {
     const { host } = this
@@ -51,6 +51,8 @@ export class SessionBrowsers {
     )
     for (const meta of host.meta.browsers) {
       if (!open(meta.driver)) delete meta.driver
+      // Saved before a take-back made a browser the user's: one its opener no longer drives is theirs.
+      if (meta.openedBy !== 'user' && meta.openedBy !== meta.driver) meta.openedBy = 'user'
       this.browsers.set(meta.id, host.create(meta))
     }
   }

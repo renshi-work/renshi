@@ -191,6 +191,33 @@ describe('SessionBrowsers', () => {
     expect(session.list()).toHaveLength(2)
   })
 
+  it('on load makes a browser its opener no longer drives the user’s, so Give to chat and closing the chat keep it', () => {
+    const saved: SessionBrowser[] = [
+      // Taken back from chat 1 before this rule: no driver, still marked as chat 1's.
+      { id: 't' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 1, createdAt: 0, openedBy: C1 },
+      // Moved from chat 1 to chat 2.
+      { id: 'm' as BrowserId, kind: 'identity', identity: 'customer', ordinal: 1, createdAt: 0, openedBy: C1, driver: C2 },
+      // Still driven by the chat whose agent opened it.
+      { id: 'o' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 2, createdAt: 0, openedBy: C1, driver: C1 }
+    ]
+    const { session, chat, settings } = setup({ browsers: saved })
+    session.load()
+    expect(session.list().map((b) => [b.id, b.meta.openedBy])).toEqual([
+      ['t', 'user'],
+      ['m', 'user'],
+      ['o', C1]
+    ])
+    const taken = session.get('t' as BrowserId)!
+    settings.projects[PROJECT] = { browserIdentities: [{ identity: 'customer' }] }
+    session.setDriver(taken.id, C2)
+    expect(chat(C2).forAgent()).toBe(taken)
+    const moved = session.get('m' as BrowserId)!
+    expect(() => chat(C2).agent.close(moved.name)).toThrow('is not one you opened')
+    chat(C2).release()
+    expect(session.has(taken.id) && session.has(moved.id)).toBe(true)
+    expect([taken.driver, moved.driver]).toEqual([undefined, undefined])
+  })
+
   it('closes the browsers of a deleted identity', () => {
     const { session } = setup()
     session.open({ kind: 'identity', identity: 'admin' })
