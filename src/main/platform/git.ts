@@ -188,7 +188,7 @@ export const branchExists = (root: string, branch: string) =>
 
 export async function addWorktree(root: string, path: string, branch: string, base: string): Promise<void> {
   // --no-track: a plain `git push` must never target the base branch.
-  await git(root, ['worktree', 'add', '--no-track', '-b', branch, path, base], 120_000)
+  await git(root, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, base], 120_000)
 }
 
 export async function removeWorktree(root: string, path: string): Promise<void> {
