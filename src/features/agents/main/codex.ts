@@ -70,12 +70,9 @@ export interface CodexCatalogModel {
   priority?: number
 }
 
-/**
- * The models Codex offers the signed-in account: its catalog as refreshed from OpenAI for the account
- * (`codex debug models`). Undefined when it cannot say (a CLI without the command, output it cannot read).
- */
-function codexCatalog(executable: string, env: Record<string, string>): Promise<CodexCatalogModel[] | undefined> {
-  const s = spawnable(executable, ['debug', 'models'])
+/** What `codex debug models` prints with `args`, undefined when it fails or prints something else. */
+function codexModels(executable: string, env: Record<string, string>, args: string[] = []): Promise<CodexCatalogModel[] | undefined> {
+  const s = spawnable(executable, ['debug', 'models', ...args])
   return new Promise((resolve) => {
     execFile(
       s.command,
@@ -91,6 +88,23 @@ function codexCatalog(executable: string, env: Record<string, string>): Promise<
       }
     )
   })
+}
+
+/**
+ * The account's catalog, from what `codex debug models` printed and the catalog bundled with the CLI. Offline and with
+ * no saved catalog, Codex prints the bundled one and succeeds: the same list says nothing about the account.
+ */
+export function accountCatalog(printed: CodexCatalogModel[] | undefined, bundled: CodexCatalogModel[] | undefined): CodexCatalogModel[] | undefined {
+  return printed && JSON.stringify(printed) === JSON.stringify(bundled) ? undefined : printed
+}
+
+/**
+ * The models Codex offers the signed-in account: its catalog as refreshed from OpenAI for the account
+ * (`codex debug models`). Undefined when it cannot say (offline, a CLI without the command, output it cannot read).
+ */
+async function codexCatalog(executable: string, env: Record<string, string>): Promise<CodexCatalogModel[] | undefined> {
+  const [printed, bundled] = await Promise.all([codexModels(executable, env), codexModels(executable, env, ['--bundled'])])
+  return accountCatalog(printed, bundled)
 }
 
 /**
@@ -325,6 +339,8 @@ export class CodexRunner implements Runner {
             this.handleItem(event.item, true)
             break
           case 'turn.completed':
+            // Codex also sends an `error` for each retry of a dropped connection ("Reconnecting... 2/5"): the turn got through.
+            error = undefined
             // Input counts the cached tokens too, as for the other agents.
             this.host.addUsage({
               inputTokens: event.usage.input_tokens,
