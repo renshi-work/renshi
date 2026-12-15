@@ -16,7 +16,9 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProvid
 - `ModelPicker` lists only that agent's models, its loadout models first (those its connection still offers), then
   effort, the Fast switch (only agents in `FAST_MODE`) and "Edit defaults".
 - `PermissionsMenu`: Ask first / Auto-accept edits / Auto / Full access. Auto is shown only for agents in `AUTO_MODE`.
-  Its label hides in a narrow composer (`@lg:`, the composer card is the `@container`).
+- In a narrow composer (its card is the `@container`) `AgentPicker` and `PermissionsMenu` are 24 px squares under
+  `@lg`, without chevron or label; the model loses its effort under `@sm` and its name truncates, at any width, when
+  the row is full. `narrow` on `AgentPicker` and `ModelPicker` turns it on: the project set-up form has no container.
 - In a started chat the pickers change the next message: the agent process restarts with them, resuming the
   conversation, unless `Runner.update` applies model or permission mode live. The agent itself is fixed once the
   conversation started.

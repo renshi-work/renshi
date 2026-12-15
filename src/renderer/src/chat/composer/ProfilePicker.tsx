@@ -18,8 +18,8 @@ import { useSettings } from '@/hooks/use-settings'
 /**
  * Which profile (instructions and app tools) the chat's agent runs with, next to the model picker. "No profile"
  * (last) runs Claude Code, Codex, Copilot or DeepSeek with only what the user set up in Renshi (the project's settings, the
- * chat's tickets). A started chat keeps its profile (`freezeChatProfile`): a static label then, in the same place. The
- * name hides in a narrow composer (`@container`).
+ * chat's tickets). A started chat keeps its profile (`freezeChatProfile`): a static label then, in the same place. In
+ * a narrow composer (`@container`) the menu's button is its icon alone, and the static label hides.
  */
 export function ProfilePicker({
   value,
@@ -43,7 +43,7 @@ export function ProfilePicker({
   const name = <span className="hidden max-w-32 truncate @lg:block">{current.name}</span>
   if (fixed) {
     return (
-      <span role="img" aria-label={`Profile: ${current.name}`} className="flex h-6 min-w-0 items-center gap-1 pr-2 pl-1.5 text-xs text-muted-foreground">
+      <span role="img" aria-label={`Profile: ${current.name}`} className="hidden h-6 min-w-0 items-center gap-1 pr-2 pl-1.5 text-xs text-muted-foreground @lg:flex">
         <BotIcon className="size-3 shrink-0" />
         {name}
       </span>
@@ -52,10 +52,10 @@ export function ProfilePicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="quiet" size="xs" disabled={disabled} aria-label={`Profile: ${current.name}`}>
+        <Button variant="quiet" size="xs" className="min-w-0 shrink @max-lg:w-6 @max-lg:has-data-icon:px-0" disabled={disabled} aria-label={`Profile: ${current.name}`}>
           <BotIcon data-icon="inline-start" />
           {name}
-          <ChevronDownIcon data-icon="inline-end" />
+          <ChevronDownIcon data-icon="inline-end" className="hidden @lg:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-72">

@@ -15,7 +15,7 @@ import { PERMISSIONS } from './pickers'
 
 const ICONS: Record<PermissionMode, typeof ShieldIcon> = { ask: ShieldIcon, acceptEdits: ShieldCheckIcon, auto: ShieldHalfIcon, bypass: ShieldOffIcon }
 
-/** How much the agent may do without asking, next to the model picker. Its label hides in a narrow composer (`@container`). */
+/** How much the agent may do without asking, next to the model picker. In a narrow composer (`@container`) its button is the icon alone. */
 export function PermissionsMenu({
   value,
   provider,
@@ -35,10 +35,10 @@ export function PermissionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="quiet" size="xs" disabled={disabled} title={current.hint[provider]} aria-label={`Permissions: ${current.label}`}>
+        <Button variant="quiet" size="xs" className="@max-lg:w-6 @max-lg:has-data-icon:px-0" disabled={disabled} title={current.hint[provider]} aria-label={`Permissions: ${current.label}`}>
           <Icon data-icon="inline-start" />
           <span className="hidden @lg:inline">{current.label}</span>
-          <ChevronDownIcon data-icon="inline-end" />
+          <ChevronDownIcon data-icon="inline-end" className="hidden @lg:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-72">

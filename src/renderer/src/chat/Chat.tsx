@@ -806,7 +806,7 @@ function ChatView({
             )}
             <div
               className={cn(
-                // A container: the profile's and permissions' labels hide when the box is narrow.
+                // A container: in a narrow box the pickers shrink to icons (`@lg:`) and effort hides (`@sm:`).
                 '@container flex flex-col gap-1 overflow-hidden rounded-2xl border bg-card shadow-xs transition-[border-color] duration-200',
                 'focus-within:border-ring/60'
               )}
@@ -858,9 +858,10 @@ function ChatView({
                 />
               </AttachmentPillContext.Provider>
               {/* Two groups: what is picked for the message on the left; the agent, model, permissions and Send stay
-                  together at the right, in the same place before and after the first message. */}
+                  together at the right, in the same place before and after the first message. One row at any width: the
+                  model's name gives way, from `@lg` after the profile's (its group shrinks 999 times as fast). */}
               <div className="flex items-end gap-2 px-2 pb-2">
-                <div className="flex min-w-0 items-center gap-0.5">
+                <div className="flex shrink-0 items-center gap-0.5 @lg:min-w-16 @lg:shrink-999">
                   <ArtifactPicker
                     sessionId={session.id}
                     groups={paperclipGroups(artifacts, attachedIds)}
@@ -882,9 +883,10 @@ function ChatView({
                     onManage={onManageProfiles}
                   />
                 </div>
-                <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
+                <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-0.5">
                   {/* Main resets model, effort and fast to the new agent's defaults; fixed once the conversation started. */}
                   <AgentPicker
+                    narrow
                     value={chat.provider}
                     fixed={!!chat.providerSessionId}
                     disabled={running}
@@ -908,7 +910,7 @@ function ChatView({
                     provider={chat.provider}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
-                  <div className="ml-1 flex items-center gap-1.5">
+                  <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
                     {/* While the agent works: Stop with an empty box, Send (it queues) once something is written. */}
                     {running && !hasContent ? (
