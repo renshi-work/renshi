@@ -13,7 +13,7 @@ import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { ChatApps } from '../../features/apps/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -564,7 +564,8 @@ export class Chat implements RunnerHost {
   }
 
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
-  private trackTurn(outcome: 'done' | 'error' | 'interrupted') {
+  /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
+  private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
     const turn = this.turn
     this.turn = undefined
     if (!turn) return
@@ -573,6 +574,7 @@ export class Chat implements RunnerHost {
     const usage = turn.usage
     track('agent_turn_ended', {
       agent: meta.provider,
+      agent_version: this.host.agent.version(meta.provider),
       model: meta.model,
       effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
@@ -580,6 +582,7 @@ export class Chat implements RunnerHost {
       connection: def.id,
       connection_kind: def.kind,
       outcome,
+      error_cause: cause,
       duration_s: Math.round((Date.now() - turn.start) / 1000),
       tool_calls: this.items.slice(turn.from).filter((i) => i.kind === 'tool').length,
       input_tokens: usage?.inputTokens,
@@ -686,7 +689,7 @@ export class Chat implements RunnerHost {
       this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
-    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
+    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done', error ? (cause ?? causeFromWords(error) ?? 'unknown') : undefined)
     const sendNow = this.sendNowPending
     this.sendNowPending = false
     // Stop or an error pauses the queue: nothing goes out by itself after "stop" (Send now carries on).

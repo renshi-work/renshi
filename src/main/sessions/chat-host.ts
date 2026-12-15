@@ -50,6 +50,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       createRunner,
       connection: connectionFingerprint,
       errorNote: (provider, error, cause) => newerThanTestedNote(provider, agentVersion(provider), error, cause),
+      version: agentVersion,
       mcpUrls: () => manager.tools.urlsFor(session.meta.id, chat.id),
       closeTools: () => manager.tools.closeChat(chat.id),
       connectors: (provider, profile) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id),

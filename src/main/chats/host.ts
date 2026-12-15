@@ -88,6 +88,8 @@ export interface ChatAgentHost {
   connection(provider: ProviderId): string
   /** The line under a failed turn's error when the installed agent is newer than the one Renshi was tested with. */
   errorNote(provider: ProviderId, error: string, cause?: TurnErrorCause): string | undefined
+  /** The installed agent's version as last looked at (telemetry). */
+  version(provider: ProviderId): string | undefined
   /** The app's MCP endpoints for this chat. */
   mcpUrls(): McpUrls
   /** Drops this chat's connections to the app's tool servers. */
