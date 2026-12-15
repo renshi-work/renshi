@@ -82,7 +82,7 @@ An **Attachable** that points at something kept elsewhere (an **Agent artifact**
 A file or folder of the **Session**'s folder, attached by its path, never copied.
 
 **Agent artifact**:
-A document or folder the agent writes for the user to read, edit and comment on.
+A document, file or folder the agent writes for the user to read, edit and comment on.
 _Avoid_: Artifact (on its own)
 
 **Artifact comment**:

@@ -1,8 +1,49 @@
 # Files
 
-File helpers shared by Downloads, Uploads and Artifacts (and the Files tab): sizes, extensions, `OPENABLE_EXTENSIONS`,
-safe file names (`sanitizeFilename`, `nameBesideRecord`), `folderEntries`, and in the renderer `FilePreview`, `CsvTable`
-and `previewKind`.
+The page of an open file, shared by the Artifacts, Uploads and Downloads tabs (and made for Files), and the file helpers
+every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names (`sanitizeFilename`,
+`nameBesideRecord`), `folderEntries`, merging (`mergeEdits`, `lineEdits`), `CsvTable`.
+
+## The page (`renderer/page/`)
+
+`FilePage` is the header (`FileHeader`), a strip for the file's state, the file by its type (`fileView`) and the
+Comments panel. It never knows its tab: what a tab leaves out of the props is not there (`types.ts`). A folder or an
+app uses `FileHeader` alone.
+
+- Views: markdown in the rich editor (`DocumentView`) or its source, CSV as a table or its source, any other text in
+  `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
+  What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
+- `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
+  cut at 1 MB, why it is read-only. `CompareView` puts both versions side by side (`compareRows`).
+- "Copy contents" is added to ⋯ by the page. `PageHeaderProps.leading` is the place of "Show the list".
+- File › Save (⌘S) works while a file saved by hand shows: `registerSaveHost` turns the menu item on.
+- `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message being written.
+
+## The text: `open-files.ts`
+
+Pure state over the tab's `FilesAdapter` (`read`, `write` against a version, `saving`: `auto`, `manual` or `never`), tested
+with a fake disk. The rule: text the user typed is never replaced, dropped or written over someone else's without
+their choice.
+
+- `keptOpenFiles(key, adapter)` keeps one set per tab and session while other tabs show. Edits stay with their file when
+  another opens; a file without any is let go and read again next time.
+- `edit` takes the text, or a function where writing it out costs (a document): called once typing pauses, before a
+  save and as the page goes.
+- Reads and writes of one file take turns. A save that finds another version writes nothing: `theirs` then waits for
+  Keep both (`mergeEdits`), Keep mine or Use theirs, and nothing is saved meanwhile. `auto` tries the save as soon as the
+  agent writes, so its refusal leaves a copy with the tab (Artifacts: a version); `keepCopy` does when edits are dropped.
+- The tab tells `changed(id, { by, version, writing })`. Only the agent's `writing` makes the file read-only.
+- `revision` counts the texts put in from outside: a view shows its text anew only then.
+- To close with unsaved edits: `unsaved()`, `UnsavedFilesDialog`, `saveAll()` (false: something stays) or `discard()`.
+
+## Comments on the page
+
+`PageComment` (`shared/comments.ts`); the tab keeps them (`PageComments`). `useThreads` holds the open thread, the draft and the
+anchors edits moved, sent once the text they are in is saved.
+
+- A passage of a document is a `text` anchor (`document-comments.ts`), selected text of any source a `line` one
+  (`anchors.ts` `findLines`: in place, else the nearest lines that say the same). Each view judges only its own kind as
+  outdated; the other kind is found by its words (`findLoosely`), so a comment shows in the page and in its source.
 
 ## Containment
 

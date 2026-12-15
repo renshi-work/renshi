@@ -47,6 +47,7 @@ const sources = (more: Partial<RowSources> = {}): RowSources => ({
   listToggle: null,
   browserShown: true,
   find: true,
+  save: true,
   feedback: false,
   ...more
 })

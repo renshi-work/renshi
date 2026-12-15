@@ -25,6 +25,7 @@ import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
 import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
 import type { VariableLink } from '@/settings/asked-variables'
 import type { VariableAt } from '../../../shared/variables'
+import { fileType } from '@/lib/file-formats'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
 import { composerButtons } from '@/chat/composer/composer-buttons'
@@ -592,7 +593,7 @@ function ChatView({
       key: `agent:${a.id}`,
       group: 'Artifacts' as const,
       title: a.title,
-      fact: a.type === 'folder' ? 'Folder' : 'Document',
+      fact: a.type === 'folder' ? 'Folder' : a.type === 'document' ? 'Document' : fileType(a.path),
       at: a.updatedAt,
       attached: attachedAgent.has(a.id)
     })),

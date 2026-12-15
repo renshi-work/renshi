@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { CameraIcon, FileTextIcon, FolderIcon, PaperclipIcon, UploadIcon } from 'lucide-react'
+import { CameraIcon, FolderIcon, PaperclipIcon, UploadIcon } from 'lucide-react'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
+import { fileType } from '@/lib/file-formats'
 import type { AgentArtifact } from '../../../../features/agent-artifacts/shared'
 import type { Attachable } from '../../../../shared/attachables'
 import { Button } from '@renshi/design/components/button'
@@ -86,11 +88,11 @@ export function ArtifactPicker({
                     data-checked={attachedAgent.has(a.id)}
                     onSelect={() => onToggleAgent(a.id, !attachedAgent.has(a.id))}
                   >
-                    {a.type === 'folder' ? <FolderIcon className="size-4 text-muted-foreground" /> : <FileTextIcon className="size-4 text-muted-foreground" />}
+                    {a.type === 'folder' ? <FolderIcon className="size-4 text-muted-foreground" /> : <FileTypeIcon file={a.path} className="size-4 text-muted-foreground" />}
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-xs font-medium">{a.title}</span>
                       <span className="truncate text-xs text-muted-foreground">
-                        {a.type === 'folder' ? `Folder · ${a.files ?? 0} files` : 'Document'} · {relativeTime(a.updatedAt)}
+                        {a.type === 'folder' ? `Folder · ${a.files ?? 0} files` : a.type === 'document' ? 'Document' : fileType(a.path)} · {relativeTime(a.updatedAt)}
                       </span>
                     </span>
                   </CommandItem>

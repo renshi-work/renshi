@@ -2,9 +2,13 @@
 
 The Artifacts tab (⌘⇧A): what the session's agents write for the user to read, edit and comment, in
 `<session files folder>/artifacts/` (`sessionArtifactsDir`; the `draft-test-cases` skill points at the folder its
-briefing names, since skills are shared by the sessions of a folder). A top-level `.md` is a **document**, a top-level
-folder a **folder artifact** (any files, any depth); other top-level files are ignored. The tab's UI (layouts, the
-document editor, comment threads): `renderer/CLAUDE.md`.
+briefing names, since skills are shared by the sessions of a folder). A top-level `.md` is a **document**, any other
+top-level file a **file**, titled by its name, a top-level folder a **folder artifact** (any files, any depth). The
+tab's UI: `renderer/CLAUDE.md`.
+
+Left out of the list (`main/top-level.ts`): hidden files, what the OS, an editor or a save in progress leaves
+(`Thumbs.db`, `~$…`, `.tmp`, `.swp`, `.part`), and a picture, video or sound that a document beside it shows, for as long as
+it does.
 
 ## Behaviour
 
@@ -12,14 +16,16 @@ document editor, comment threads): `renderer/CLAUDE.md`.
   or a message goes out, a turn ends or the agent creates one (`SessionManager.activate`, `beforeSend`, `turnEnded`,
   `create_artifact`; never at launch), skipping `node_modules` and `.git`,
   which never count or get versions; a watch event rescans only the entries it names (`changedEntries`). It keeps
-  `AgentArtifact` records and `ArtifactComment`s in the session file. It marks an artifact `writing` until 2 s without agent writes (documents
-  are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
+  `AgentArtifact` records and `ArtifactComment`s in the session file. It marks an artifact `writing` until 2 s without agent writes (its
+  files are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
   was missing at the start (kept until it is back). Rename only sets the display title (`customTitle`).
-- Markdown files are versioned in `artifact-history/<id>/` of the files folder: each settled agent write and user save;
-  the user's saves within 5 min merge; 50 kept. A start prunes the versions of files gone from a folder artifact. `writeText` takes the mtime the editor read: if the agent wrote since,
-  the user's text becomes a "Your unsaved edits" version and `conflict` is returned (no merge UI).
-- Comments are anchored to a passage (quote + prefix/suffix, re-found by the renderer's `resolveTextAnchor`, which
-  reports `outdated`), a line of a text file, or a whole file. A short quote only counts where at least 8 characters of
+- Text files (UTF-8, up to 1 MB) are versioned in `artifact-history/<id>/` of the files folder: each settled agent
+  write and user save; the user's saves within 5 min merge; 50 kept. A start reads documents only: what a save
+  replaces is always versioned first. It prunes the versions of files gone from a folder artifact.
+- `writeText` takes the mtime the editor read: if the agent wrote or deleted the file since, it is left alone, the
+  user's text becomes a "Your unsaved edits" version and `conflict` is returned. 0 writes a deleted file again.
+- Comments are anchored to a passage (quote + prefix/suffix, re-found by the page's `resolveTextAnchor`), one or several
+  lines of a text file, or a whole file; the page reports `outdated` and where edits moved them. A short quote only counts where at least 8 characters of
   its old surroundings still match, so a comment whose text was deleted is detached, never moved to the same words
   elsewhere; from 24 characters a quote is found anywhere.
 - A comment goes `open` (not sent) → `sent` → `resolved`, by the user only: the agent replies (there is no resolve

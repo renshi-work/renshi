@@ -1,25 +1,29 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import { containedPath, isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
-import type { FileContent } from '../../files/shared'
-import { MAX_ENTRIES, folderEntries, readFileContent } from '../../files/main'
+import { MAX_ENTRIES, MAX_FILE, firstPart, folderEntries, isBinary, isUtf8 } from '../../files/main'
+import { mediaKind } from '../../../shared/core/media'
 import type {
   AgentArtifact,
+  AgentArtifactType,
   ArtifactComment,
-  ArtifactCommentPatch,
   ArtifactEntry,
-  ArtifactText,
+  ArtifactFile,
   ArtifactVersion,
   ArtifactWriteResult,
-  CommentAnchor
+  CommentAnchor,
+  PageCommentPatch
 } from '../shared'
+import { TopLevel, isMarkdown } from './top-level'
 
 /**
  * The agent's artifacts: what it writes in <session files folder>/artifacts/ for the user to
- * read, edit and comment. Each top-level `.md` file is a document, each top-level folder a folder
- * artifact (any files, any depth). The agent writes them with its own file tools; this watches the
- * folder, keeps their metadata, the user's comments and the versions of their markdown files in
+ * read, edit and comment. Each top-level `.md` file is a document, each other top-level file a file
+ * (`top-level.ts` says which are left out), each top-level folder a folder artifact (any files, any
+ * depth). The agent writes them with its own file tools; this watches the folder, keeps their
+ * metadata, the user's comments and the versions of their text files in
  * <session files folder>/artifact-history/ (outside the watched folder).
  */
 
@@ -29,8 +33,6 @@ export const SETTLE_MS = 2000
 export const MAX_VERSIONS = 50
 /** The user's saves within this time of their last version replace it rather than add one. */
 export const USER_VERSION_WINDOW = 5 * 60_000
-
-const isMarkdown = (name: string) => ['.md', '.markdown'].includes(extname(name).toLowerCase())
 
 /**
  * What the session keeps of its agent artifacts (saved with the session): the session file's own object, whose two
@@ -53,7 +55,7 @@ export interface AgentArtifactStoreHost {
   /** Something changed: save and tell the renderer. */
   changed(): void
   /** The agent wrote a new artifact (telemetry `artifact_created`). */
-  created(kind: 'document' | 'folder'): void
+  created(kind: AgentArtifactType): void
 }
 
 /** versions.json of one file. */
@@ -72,10 +74,12 @@ export class AgentArtifactStore {
   private mtimes = new Map<string, number>()
   /** mtimes of the files the user saved through the app, so the watcher does not take them for the agent's. */
   private ownWrites = new Map<string, number>()
-  /** Markdown files the agent changed since its writing last settled. */
+  /** Files the agent changed since its writing last settled (pictures, videos and sounds left out): the text ones are versioned. */
   private agentChanged = new Set<string>()
   /** Titles and descriptions the agent gave before writing the file, by path relative to the root. */
   private pendingMeta = new Map<string, { title?: string; description?: string }>()
+
+  private topLevel = new TopLevel()
 
   constructor(private host: AgentArtifactStoreHost) {}
 
@@ -193,9 +197,9 @@ export class AgentArtifactStore {
     } catch {
       return
     }
+    const listed = new Set(this.topLevel.listed(this.root, entries.filter((e) => e.isFile()).map((e) => e.name)))
     for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue
-      const type = entry.isDirectory() ? 'folder' : entry.isFile() && isMarkdown(entry.name) ? 'document' : null
+      const type = typeOf(entry, listed)
       if (!type) continue
       // Seen before anything that can fail: an entry that cannot be read this round is skipped, not forgotten.
       seen.add(entry.name)
@@ -217,7 +221,8 @@ export class AgentArtifactStore {
         if (this.ownWrites.get(f.abs) === f.mtime) byUser = true
         else if (!initial || before === undefined) {
           byAgent = true
-          if (isMarkdown(f.abs)) this.agentChanged.add(f.abs)
+          // Found at a start: only documents, whose versions are read at every one. A save keeps what it replaces anyway.
+          if (isMarkdown(f.abs) || (!initial && !mediaKind(f.abs))) this.agentChanged.add(f.abs)
         }
       }
 
@@ -309,7 +314,8 @@ export class AgentArtifactStore {
       const artifact = this.owning(abs)
       if (!artifact || !existsSync(abs)) continue
       try {
-        this.addVersion(artifact, this.fileOf(artifact, abs), readFileSync(abs, 'utf8'), 'agent')
+        const text = editableText(abs)
+        if (text !== undefined) this.addVersion(artifact, this.fileOf(artifact, abs), text, 'agent')
       } catch (err) {
         // Gone or locked since the check: this version is missed, the next write is versioned.
         console.error('Agent artifacts: cannot version', abs, err)
@@ -325,9 +331,9 @@ export class AgentArtifactStore {
     return this.list.find((a) => a.path === top)
   }
 
-  /** A file's path inside its artifact ("" for a document). */
+  /** A file's path inside its artifact ("" for a file at the top). */
   private fileOf(artifact: AgentArtifact, abs: string): string {
-    return artifact.type === 'document' ? '' : relative(join(this.root, artifact.path), abs).split(sep).join('/')
+    return artifact.type !== 'folder' ? '' : relative(join(this.root, artifact.path), abs).split(sep).join('/')
   }
 
   // ---- lookups ---------------------------------------------------------------
@@ -343,7 +349,7 @@ export class AgentArtifactStore {
     return join(this.root, artifact.path)
   }
 
-  /** The folder files of an artifact are served from (a document's is the artifacts folder). */
+  /** The folder files of an artifact are served from (the artifacts folder for a document or file). */
   folderOf(artifactId: string): string {
     const artifact = this.find(artifactId)
     return artifact.type === 'folder' ? this.pathOf(artifact) : this.root
@@ -352,8 +358,8 @@ export class AgentArtifactStore {
   /** Absolute path of a file of the artifact, refusing anything outside it (symlinks included). */
   resolveFile(artifact: AgentArtifact, file: string): string {
     const base = this.pathOf(artifact)
-    if (artifact.type === 'document') {
-      if (file) throw new Error('A document has no files inside it.')
+    if (artifact.type !== 'folder') {
+      if (file) throw new Error('Only a folder artifact has files inside it.')
       return base
     }
     const path = containedPath(base, file, { real: true, allowRoot: true })
@@ -366,37 +372,51 @@ export class AgentArtifactStore {
     return artifact.type === 'folder' ? folderEntries(this.pathOf(artifact)) : []
   }
 
-  readFile(artifactId: string, file: string): Promise<FileContent> {
-    const artifact = this.find(artifactId)
-    const path = this.resolveFile(artifact, file)
-    return readFileContent(resolve(path, '..'), basename(path))
-  }
-
-  readText(artifactId: string, file: string): ArtifactText {
+  async read(artifactId: string, file: string): Promise<ArtifactFile> {
     const path = this.resolveFile(this.find(artifactId), file)
-    return { text: readFileSync(path, 'utf8'), mtime: statSync(path).mtimeMs }
+    const info = statSync(path, { throwIfNoEntry: false })
+    if (!info) return { kind: 'missing' }
+    if (!info.isFile()) throw new Error('That is not a file.')
+    // In one go up to the limit, so `mtime` is the text's: the agent may write between two awaits.
+    if (info.size <= MAX_FILE) return readSmall(path)
+    const handle = await open(path, 'r')
+    try {
+      const text = await firstPart(handle)
+      const { mtimeMs: mtime, size } = info
+      return text === undefined ? { kind: 'binary', mtime, size } : { kind: 'too-large', mtime, size, text }
+    } finally {
+      await handle.close()
+    }
   }
 
   // ---- the user's changes ----------------------------------------------------
 
   /**
-   * Saves the user's edit. When the file changed since `baseMtime` (the agent wrote it), it is left
-   * as the agent wrote it and the user's text is kept as a version instead.
+   * Saves the user's edit of a text file. When the file changed since `baseMtime` (the agent wrote or deleted it), it
+   * is left as the agent left it and the user's text is kept as a version instead. 0 is a deleted file's. What a save
+   * replaces is always in the versions.
    */
   writeText(artifactId: string, file: string, text: string, baseMtime: number): ArtifactWriteResult {
     const artifact = this.find(artifactId)
     const path = this.resolveFile(artifact, file)
-    if (!isMarkdown(path)) throw new Error('Only markdown files are edited in the app.')
-    const current = existsSync(path) ? statSync(path).mtimeMs : 0
+    const disk = existsSync(path) ? readSmall(path) : null
+    if (disk && (disk.kind !== 'text' || disk.readOnly)) throw new Error('This file is not edited in the app: it is too large, or not UTF-8 text.')
+    const current = disk?.mtime ?? 0
     if (current !== baseMtime) {
-      if (readFileSync(path, 'utf8') !== text) {
+      if (disk?.text !== text) {
         this.addVersion(artifact, file, text, 'user', 'Your unsaved edits', true)
         this.host.changed()
         return { mtime: current, conflict: true }
       }
       return { mtime: current }
     }
-    writeFileSync(path, text)
+    if (disk) this.addVersion(artifact, file, disk.text, 'agent', undefined, true)
+    try {
+      if (!disk) mkdirSync(join(path, '..'), { recursive: true })
+      writeFileSync(path, text)
+    } catch (err) {
+      throw new Error(notSaved(err), { cause: err })
+    }
     const mtime = statSync(path).mtimeMs
     this.ownWrites.set(path, mtime)
     this.mtimes.set(path, mtime)
@@ -442,15 +462,16 @@ export class AgentArtifactStore {
   // ---- the agent's tools -----------------------------------------------------
 
   /** Where the agent should write a new artifact; the title and description apply once it appears. */
-  create(name: string, type: 'document' | 'folder', title?: string, description?: string): string {
-    let slug = name
+  create(name: string, type: AgentArtifactType, title?: string, description?: string): string {
+    const extension = type === 'file' ? (/\.[a-z0-9]{1,10}$/i.exec(name)?.[0].toLowerCase() ?? '.txt') : type === 'document' ? '.md' : ''
+    let slug = (type === 'file' && name.toLowerCase().endsWith(extension) ? name.slice(0, -extension.length) : name)
       .toLowerCase()
       .replace(/\.(md|markdown)$/, '')
       .replace(/[^a-z0-9._-]+/g, '-')
       .replace(/^[-.]+|-+$/g, '')
       .slice(0, 80)
     if (!slug) slug = 'artifact'
-    const path = type === 'document' ? `${slug}.md` : slug
+    const path = slug + extension
     this.start()
     const existing = this.list.find((a) => a.path === path)
     if (existing) {
@@ -508,10 +529,11 @@ export class AgentArtifactStore {
     return comment
   }
 
-  updateComment(commentId: string, patch: ArtifactCommentPatch) {
+  updateComment(commentId: string, patch: PageCommentPatch) {
     const comment = this.comment(commentId)
-    // A replacement in the editor moved the passage's text: the thread stays on it, whatever it now says.
-    if (patch.anchor?.type === 'text' && patch.anchor.quote && comment.anchor.type === 'text') comment.anchor = patch.anchor
+    // An edit moved the passage or changed its text: the thread stays on it, whatever it now says.
+    const { anchor } = patch
+    if (anchor && anchor.type === comment.anchor.type && anchor.type !== 'file' && (anchor.type === 'text' ? anchor.quote : anchor.text)) comment.anchor = anchor
     if (patch.body !== undefined) comment.body = patch.body.trim() || comment.body
     if (patch.outdated !== undefined) comment.outdated = patch.outdated || undefined
     if (patch.status && patch.status !== comment.status) {
@@ -608,13 +630,13 @@ export class AgentArtifactStore {
   }
 
   /** Puts a version back; what was there is kept as a version first. */
-  restore(artifactId: string, file: string, versionId: string): ArtifactText {
+  restore(artifactId: string, file: string, versionId: string): Promise<ArtifactFile> {
     const artifact = this.find(artifactId)
     const text = this.readVersion(artifactId, file, versionId)
     const path = this.resolveFile(artifact, file)
     if (existsSync(path)) this.addVersion(artifact, file, readFileSync(path, 'utf8'), artifact.updatedBy, undefined, true)
-    const { mtime } = this.writeText(artifactId, file, text, existsSync(path) ? statSync(path).mtimeMs : 0)
-    return { text, mtime }
+    this.writeText(artifactId, file, text, existsSync(path) ? statSync(path).mtimeMs : 0)
+    return this.read(artifactId, file)
   }
 
   /**
@@ -669,9 +691,41 @@ export function changedEntries(names: Iterable<string | null>): Set<string> | 'a
   return top
 }
 
+/** What a top-level entry of the artifacts folder is, or null for one that is not an artifact. */
+function typeOf(entry: Dirent, listed: ReadonlySet<string>): AgentArtifactType | null {
+  if (entry.isDirectory()) return entry.name.startsWith('.') ? null : 'folder'
+  if (!entry.isFile() || !listed.has(entry.name)) return null
+  return isMarkdown(entry.name) ? 'document' : 'file'
+}
+
+/** A file within the viewer's limit, read in one go with its mtime. */
+function readSmall(path: string): Exclude<ArtifactFile, { kind: 'missing' }> {
+  const { mtimeMs: mtime } = statSync(path)
+  const bytes = readFileSync(path)
+  const size = bytes.length
+  if (isBinary(bytes) || size > MAX_FILE) return { kind: 'binary', mtime, size }
+  return { kind: 'text', text: bytes.toString('utf8'), mtime, size, ...(!isUtf8(bytes) && { readOnly: 'encoding' as const }) }
+}
+
+/** The text of a file the app edits and versions; undefined for one it does not (not text, not UTF-8, over 1 MB). */
+function editableText(path: string): string | undefined {
+  if (statSync(path).size > MAX_FILE) return undefined
+  const file = readSmall(path)
+  return file.kind === 'text' && !file.readOnly ? file.text : undefined
+}
+
+/** Why a file could not be written, for the user. */
+function notSaved(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException).code ?? ''
+  if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return 'This file is read-only on disk.'
+  if (code === 'EBUSY') return 'Another program is using this file.'
+  if (code === 'ENOSPC') return 'The disk is full.'
+  return err instanceof Error ? err.message : String(err)
+}
+
 interface EntryFiles {
   files: { abs: string; mtime: number }[]
-  /** The entry's own mtime (a folder's; 0 for a document, whose file carries it). */
+  /** The entry's own mtime (a folder's; 0 for a file, which carries its own). */
   mtime: number
   /** Every folder could be read: the file count is the real one. */
   complete: boolean
@@ -687,10 +741,10 @@ function statOf(abs: string) {
 }
 
 /** A top-level entry's files, or undefined when the entry itself cannot be read now (gone, locked). */
-function readEntry(abs: string, type: 'document' | 'folder'): EntryFiles | undefined {
+function readEntry(abs: string, type: AgentArtifactType): EntryFiles | undefined {
   const stat = statOf(abs)
   if (!stat) return undefined
-  if (type === 'document') return { files: [{ abs, mtime: stat.mtimeMs }], mtime: 0, complete: true }
+  if (type !== 'folder') return { files: [{ abs, mtime: stat.mtimeMs }], mtime: 0, complete: true }
   const walked = walk(abs)
   return walked && { ...walked, mtime: stat.mtimeMs }
 }
@@ -725,8 +779,9 @@ function walk(dir: string): Omit<EntryFiles, 'mtime'> | undefined {
   return { files, complete }
 }
 
-/** The first `# ` heading of a document (or of a folder's README/index), else the name. */
-function derivedTitle(abs: string, type: 'document' | 'folder'): string {
+/** The first `# ` heading of a document (or of a folder's README/index), else the name; another file's name as it is. */
+function derivedTitle(abs: string, type: AgentArtifactType): string {
+  if (type === 'file') return basename(abs)
   const name = basename(abs).replace(/\.(md|markdown)$/i, '')
   const doc =
     type === 'document' ? abs : ['README.md', 'readme.md', 'index.md'].map((f) => join(abs, f)).find((f) => existsSync(f))

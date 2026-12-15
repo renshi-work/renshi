@@ -3,7 +3,7 @@ import { cpSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { Emitter } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import { isArtifactRef, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
+import { isArtifactRef, type AgentArtifactType, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
 import { AgentArtifactStore, type AgentArtifactData } from './store'
 
@@ -26,7 +26,7 @@ export interface AgentArtifactsHost {
   /** Saves the session's file (without telling the renderer: `changed` does). */
   save(): void
   /** The agent wrote a new artifact (telemetry). */
-  created(kind: 'document' | 'folder'): void
+  created(kind: AgentArtifactType): void
 }
 
 /**

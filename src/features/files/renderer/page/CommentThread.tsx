@@ -1,25 +1,27 @@
 import { useState, type ReactNode } from 'react'
 import { BotIcon, CheckIcon, EllipsisIcon, RotateCcwIcon, UserRoundIcon } from 'lucide-react'
-import type { ArtifactComment, CommentReply } from '../shared'
-import type { ChatId } from '../../../shared/core/ids'
+import type { CommentReply, PageComment } from '../../shared'
+import type { ChatId } from '../../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { CommentField } from '@/components/CommentField'
 import { CommentQuote } from '@/components/CommentQuote'
 import { relativeTime } from '@/lib/time'
-import { authorLabel } from './lib'
 import { cn } from '@/lib/utils'
 
+const authorLabel = (author: CommentReply['author']) => (author === 'agent' ? 'Agent' : 'You')
+
 /**
- * One comment thread on an artifact, as shown in the margin (or in a popover on narrow pages): the
+ * One comment thread on a file, as the popover at its passage and the Comments panel show it: the
  * quoted passage, the comment, the replies, and Reply / Resolve. Without a `comment` it is the draft
- * being written (Esc discards it): its Add to chat button puts the artifact's chip in the chat on screen, its chevron
+ * being written (Esc discards it): its Add to chat button hands it to the chat on screen, its chevron
  * (or ⇧⌘↵) in another open chat or a new one (⌥⌘↵). The only status word is "Not sent" until it goes out with a message.
- * Draws no frame of its own: the margin and the popover do.
+ * Draws no frame of its own: the panel and the popover do.
  */
-export function ArtifactCommentThread({
+export function CommentThread({
   comment,
   quote,
+  mono,
   onSave,
   onCancel,
   onEdit,
@@ -28,9 +30,11 @@ export function ArtifactCommentThread({
   onResolve,
   onReopen
 }: {
-  comment?: ArtifactComment
-  /** The anchored text. */
+  comment?: PageComment
+  /** What it is on (`anchorLabel`). */
   quote: string
+  /** On lines of code: the quote in the code's font. */
+  mono?: boolean
   /** Draft: store it, for the next message of `chat` (nothing: the chat on screen; null: a new chat). */
   onSave?: (body: string, chat?: ChatId | null) => void
   onCancel?: () => void
@@ -46,7 +50,7 @@ export function ArtifactCommentThread({
   if (!comment) {
     return (
       <div className="flex flex-col gap-2 p-3">
-        <CommentQuote quote={quote} />
+        <CommentQuote quote={quote} className={cn(mono && 'font-mono')} />
         <CommentField placeholder="Comment…" autoFocus chooseChat onSubmit={(body, chat) => onSave?.(body, chat)} onCancel={onCancel} />
       </div>
     )
@@ -58,7 +62,7 @@ export function ArtifactCommentThread({
   return (
     <div className={cn('flex flex-col gap-2 p-3 text-xs', resolved && 'opacity-70')}>
       <div className="flex items-center gap-2">
-        <CommentQuote quote={quote} struck={outdated} className="min-w-0 flex-1" />
+        <CommentQuote quote={quote} struck={outdated} className={cn('min-w-0 flex-1', mono && 'font-mono')} />
         {comment.status === 'open' && <span className="shrink-0 text-xs text-muted-foreground">Not sent</span>}
         {resolved && <span className="shrink-0 text-xs text-muted-foreground">Resolved</span>}
         <DropdownMenu>
@@ -97,7 +101,7 @@ export function ArtifactCommentThread({
           <p className="wrap-break-word whitespace-pre-wrap">{r.body}</p>
         </Entry>
       ))}
-      {outdated && <p className="text-xs text-muted-foreground">The text is no longer in the document.</p>}
+      {outdated && <p className="text-xs text-muted-foreground">The text is no longer in the file.</p>}
 
       {replying ? (
         <CommentField
@@ -138,7 +142,7 @@ function Entry({ author, at, children }: { author: CommentReply['author']; at: n
       <span
         className={cn(
           'flex size-5 shrink-0 items-center justify-center rounded-full border',
-          author === 'agent' ? 'border-agent/40 bg-agent/10 text-agent' : 'bg-muted text-muted-foreground'
+          author === 'agent' ? 'border-agent/40 bg-agent/10 text-agent-text' : 'bg-muted text-muted-foreground'
         )}
         aria-hidden
       >

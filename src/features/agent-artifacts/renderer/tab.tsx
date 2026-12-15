@@ -1,5 +1,6 @@
 import type { ListShape } from '@/workspace/list-tab'
 import { selectItemAndFile, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
+import { sessionArtifactsDir } from '../../../shared/core/session-files'
 import type { AgentArtifact, ArtifactRef } from '../shared'
 import { ArtifactsPanel } from './ArtifactsPanel'
 
@@ -25,6 +26,7 @@ function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Artif
       sessionId={meta.id}
       chatId={ctx.chat.id}
       artifactsDir={ctx.artifactsDir}
+      artifactsPath={sessionArtifactsDir(meta)}
       artifacts={ctx.agentArtifacts}
       comments={ctx.data.comments ?? []}
       attached={ctx.attachedRefs}

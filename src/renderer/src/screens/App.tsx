@@ -36,6 +36,7 @@ import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTheme } from '@/hooks/use-theme'
 import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions/hooks'
 import { Onboarding, SetupChecksDialog, setupComplete, useSetupGate, useSystemChecks } from '../../../features/onboarding/renderer'
+import { saveOpenFile } from '../../../features/files/renderer'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft } from '@/chat/chats'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
@@ -423,6 +424,7 @@ export function App() {
       command: (command) => findHost()?.command(command),
       forward: forwardToFind,
     },
+    saveFile: saveOpenFile,
     post: (request) => {
       if (activeId) sessionChannel.post(activeId, request)
     },

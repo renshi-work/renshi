@@ -24,8 +24,8 @@ feature's CLAUDE.md.
   badges, an optional middle line, facts and time, a chevron when stacked. It drags to the composer. Rows carry no
   actions.
 - `DetailHeader`: back arrow or icon, title, badges, Sent, facts, the tab's own actions, Attach, then ⋯ with the tab's
-  `menu` items (with icons), Show in the file manager and Delete; no ⋯ when there is nothing in it. Artifacts and
-  Uploads set `borderless`, and `titleHidden` beside their tree (title for screen readers only, no icon).
+  `menu` items (with icons), Show in the file manager and Delete; no ⋯ when there is nothing in it. Artifacts, Uploads
+  and Downloads open files on the shared page instead (`src/features/files/CLAUDE.md`), with `PageDetails` under it.
 - `DetailBody` is the scrolling column with the action's error on top; `DetailSection` a title with a count;
   `DetailFacts` label / value rows, empty ones dropped; `TechnicalDetails` the one fold, at the end of a page.
 - No helper copy in empty states or under lists, and no `title` tooltips repeating a label.
@@ -33,7 +33,7 @@ feature's CLAUDE.md.
 ## Where the list sits (Artifacts, Uploads, Files)
 
 - `ListLayoutMenu`, the last button of the list's own header: on the side, on top (not Files), hidden. Hidden, the open
-  file's header starts with `ShowListButton` (`DetailHeader`'s `icon`, `FileViewer`'s `leading`). No menu under 500 px,
+  file's header starts with `ShowListButton` (its `leading`). No menu under 500 px,
   nor for a lone document, which has no list.
 - `list-layout.ts` (pure, tested) decides: `listLayout`, and `listToggle`, what ⌥⌘L / Ctrl+Shift+L, the View menu and the
   palette's row do: a hidden list comes back where it was, else Files' hides and the others change side.

@@ -1,5 +1,6 @@
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
+import { isOpenableFile } from '../../files/shared'
 import type { AgentArtifactsCalls } from '../shared'
 import type { SessionAgentArtifacts } from './session-artifacts'
 
@@ -9,6 +10,10 @@ export interface AgentArtifactsHandlersDeps {
   artifacts(sessionId: string): SessionAgentArtifacts
   /** The agent artifacts of the session an open chat is in (throws when the chat is closed or gone). */
   chatArtifacts(chatId: ChatId): SessionAgentArtifacts
+  /** Opens a file with the default app; resolves with an error message, empty when it worked (Electron's `shell.openPath`). */
+  openPath(path: string): Promise<string>
+  /** "Finder", "File Explorer"…: where a file that is not opened from the app can be shown. */
+  fileManager: string
   /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
   /** For telemetry: where a comment's chip went (the chat on screen, another, a new one). */
@@ -23,9 +28,12 @@ export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handle
     async entries(sessionId, artifactId) {
       return store(sessionId).entries(artifactId)
     },
-    read: (sessionId, artifactId, file) => store(sessionId).readFile(artifactId, file),
-    async readText(sessionId, artifactId, file) {
-      return store(sessionId).readText(artifactId, file)
+    read: (sessionId, artifactId, file) => store(sessionId).read(artifactId, file),
+    async open(sessionId, artifactId, file) {
+      const path = deps.artifacts(sessionId).revealPath(artifactId, file)
+      if (!isOpenableFile(path)) throw new Error(`This type of file is not opened from the app. Show it in ${deps.fileManager} instead.`)
+      const error = await deps.openPath(path)
+      if (error) throw new Error(error)
     },
     async writeText(sessionId, artifactId, file, text, baseMtime) {
       return store(sessionId).writeText(artifactId, file, text, baseMtime)

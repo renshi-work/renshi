@@ -2,11 +2,11 @@ import { Extension, type Editor } from '@tiptap/react'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import type { CommentAnchor } from '../shared'
+import type { CommentAnchor } from '../../shared'
 import { docText, type DocText } from '@/editor'
 
 /*
- * The artifact editor's comment plumbing: anchors (a quoted passage found again by its text) and
+ * The document editor's comment plumbing: anchors (a quoted passage found again by its text) and
  * the highlight decorations (never marks, so nothing reaches the markdown).
  */
 

@@ -67,8 +67,10 @@ export type ProjectFile =
       /** Why `write` would refuse it; unset when it can be edited. */
       readOnly?: ReadOnlyReason
     }
-  /** Not text, or over the viewer's limit (1 MB): never editable. */
-  | { kind: 'binary' | 'too-large'; version: string; size: number }
+  /** Not text: never editable. */
+  | { kind: 'binary'; version: string; size: number }
+  /** Over the viewer's limit (1 MB), never editable: `text` is its first part, when it is text. */
+  | { kind: 'too-large'; version: string; size: number; text?: string }
   | { kind: 'missing' }
 
 /**

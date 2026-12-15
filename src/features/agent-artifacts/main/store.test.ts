@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
+import type { AgentArtifactType } from '../shared'
 import { AgentArtifactStore, changedEntries, MAX_VERSIONS, SETTLE_MS, USER_VERSION_WINDOW, type AgentArtifactData } from './store'
 
 const CHAT = 'chat-1' as ChatId
@@ -12,7 +13,7 @@ describe('AgentArtifactStore', () => {
   let cwd: string
   let files: string
   let data: AgentArtifactData
-  let host: { changed: () => void; created: (kind: 'document' | 'folder') => void }
+  let host: { changed: () => void; created: (kind: AgentArtifactType) => void }
   let store: AgentArtifactStore
 
   beforeEach(() => {
@@ -44,7 +45,7 @@ describe('AgentArtifactStore', () => {
   })
 
   const artifactsDir = () => join(files, 'artifacts')
-  const write = (rel: string, text: string) => {
+  const write = (rel: string, text: string | Buffer) => {
     const path = join(artifactsDir(), rel)
     mkdirSync(join(path, '..'), { recursive: true })
     writeFileSync(path, text)
@@ -58,16 +59,18 @@ describe('AgentArtifactStore', () => {
     return data.agentArtifacts.find((a) => a.path === name)!
   }
 
-  it('lists a top-level markdown file as a document and a top-level folder as a folder, and nothing else', () => {
+  it('lists a top-level markdown file as a document, any other file as a file, a folder as a folder, and no leftover', () => {
     write('plan.md', '# The plan\n')
     write('suite/a.spec.ts', 'test()')
     write('suite/data/users.csv', 'a,b')
-    write('notes.txt', 'ignored')
+    write('promo-codes.csv', 'code,percent\n')
+    write('Thumbs.db', 'x')
     write('.hidden.md', 'ignored')
     store.start()
     const byPath = Object.fromEntries(data.agentArtifacts.map((a) => [a.path, a]))
-    expect(Object.keys(byPath).sort()).toEqual(['plan.md', 'suite'])
+    expect(Object.keys(byPath).sort()).toEqual(['plan.md', 'promo-codes.csv', 'suite'])
     expect(byPath['plan.md']).toMatchObject({ type: 'document', title: 'The plan' })
+    expect(byPath['promo-codes.csv']).toMatchObject({ type: 'file', title: 'promo-codes.csv' })
     expect(byPath.suite).toMatchObject({ type: 'folder', files: 2 })
     // Found at launch: nothing counts as being written, nothing was "created" by the agent now.
     expect(data.agentArtifacts.every((a) => !a.writing)).toBe(true)
@@ -88,9 +91,17 @@ describe('AgentArtifactStore', () => {
     expect(store.versions(report.id, '').map((v) => v.author)).toEqual(['agent'])
   })
 
+  /** The text the editor reads, with what goes back with its save. */
+  const textOf = async (id: string, file = '') => {
+    const read = await store.read(id, file)
+    if (read.kind !== 'text') throw new Error(read.kind)
+    return read
+  }
+  const mtimeOf = (rel = 'plan.md') => statSync(join(artifactsDir(), rel)).mtimeMs
+
   it("merges the user's saves within 5 minutes into one version, and keeps 50", () => {
     const doc = agentDocument()
-    const save = (text: string) => store.writeText(doc.id, '', text, store.readText(doc.id, '').mtime)
+    const save = (text: string) => store.writeText(doc.id, '', text, mtimeOf())
     save('# Plan\nA\n')
     vi.advanceTimersByTime(USER_VERSION_WINDOW - MINUTE)
     save('# Plan\nAB\n')
@@ -119,17 +130,20 @@ describe('AgentArtifactStore', () => {
     const dir = join(historyDir, hashDir!)
     writeFileSync(join(dir, 'versions.json'), '{"file": "", "versions": [')
     vi.advanceTimersByTime(USER_VERSION_WINDOW + MINUTE)
-    store.writeText(doc.id, '', '# Plan\nMine\n', store.readText(doc.id, '').mtime)
+    store.writeText(doc.id, '', '# Plan\nMine\n', mtimeOf())
     expect(readFileSync(join(dir, '1.md'), 'utf8')).toBe('# Plan\n')
     expect(readdirSync(dir).filter((f) => f.startsWith('versions.json.corrupt-'))).toHaveLength(1)
-    const [version] = store.versions(doc.id, '')
-    expect(version!.number).toBe(2)
-    expect(store.readVersion(doc.id, '', version!.id)).toBe('# Plan\nMine\n')
+    // What the save replaced is a version again, as the index no longer knew it.
+    const versions = store.versions(doc.id, '')
+    expect(versions.map((v) => [v.number, v.author, store.readVersion(doc.id, '', v.id)])).toEqual([
+      [2, 'agent', '# Plan\n'],
+      [3, 'user', '# Plan\nMine\n']
+    ])
   })
 
   it('keeps the file as the agent wrote it when it changed since the editor read it, the user’s text as a version', () => {
     const doc = agentDocument()
-    const { mtime } = store.readText(doc.id, '')
+    const mtime = mtimeOf()
     const path = write('plan.md', '# Plan by the agent, again\n')
     utimesSync(path, new Date(mtime + 5000), new Date(mtime + 5000))
     const result = store.writeText(doc.id, '', '# My edit\n', mtime)
@@ -140,6 +154,90 @@ describe('AgentArtifactStore', () => {
     expect(store.readVersion(doc.id, '', last.id)).toBe('# My edit\n')
     // The same text as on disk is no conflict: nothing to keep.
     expect(store.writeText(doc.id, '', '# Plan by the agent, again\n', mtime).conflict).toBeUndefined()
+  })
+
+  it('edits and versions any text file as it does documents, at the top and in a folder', async () => {
+    store.start()
+    write('promotions.json', '{ "percent": 10 }\n')
+    write('suite/codes.csv', 'code\r\nTRAIL10\r\n')
+    write('suite/shot.png', Buffer.from([0x89, 0x50, 0, 1]))
+    store.turnEnded()
+    const [json, suite] = ['promotions.json', 'suite'].map((path) => data.agentArtifacts.find((a) => a.path === path)!)
+    expect(store.versions(json!.id, '').map((v) => v.author)).toEqual(['agent'])
+    expect(store.versions(suite!.id, 'shot.png')).toEqual([])
+
+    const csv = await textOf(suite!.id, 'codes.csv')
+    expect(csv.text).toBe('code\r\nTRAIL10\r\n')
+    expect(store.writeText(suite!.id, 'codes.csv', 'code\r\nTRAIL20\r\n', csv.mtime).conflict).toBeUndefined()
+    expect(readFileSync(join(artifactsDir(), 'suite/codes.csv'), 'utf8')).toBe('code\r\nTRAIL20\r\n')
+    expect(store.versions(suite!.id, 'codes.csv').map((v) => v.author)).toEqual(['agent', 'user'])
+    const restored = await store.restore(suite!.id, 'codes.csv', store.versions(suite!.id, 'codes.csv')[0]!.id)
+    expect(restored).toMatchObject({ kind: 'text', text: 'code\r\nTRAIL10\r\n' })
+  })
+
+  it('never replaces text that is in no version: a file found at a start is kept before the first save', async () => {
+    write('promotions.json', 'agent\n')
+    store.start()
+    const json = data.agentArtifacts[0]!
+    expect(store.versions(json.id, '')).toEqual([])
+    store.writeText(json.id, '', 'mine\n', mtimeOf('promotions.json'))
+    expect(store.versions(json.id, '').map((v) => [v.author, store.readVersion(json.id, '', v.id)])).toEqual([
+      ['agent', 'agent\n'],
+      ['user', 'mine\n']
+    ])
+  })
+
+  it('says what a file is when it is not text to edit, and refuses to save it', async () => {
+    write('data.bin', Buffer.from([1, 0, 2]))
+    write('big.log', 'one line\n'.repeat(150_000))
+    write('latin.txt', Buffer.from('caf\xe9\n', 'latin1'))
+    store.start()
+    const id = (path: string) => data.agentArtifacts.find((a) => a.path === path)!.id
+    expect(await store.read(id('data.bin'), '')).toMatchObject({ kind: 'binary', size: 3 })
+    const big = await store.read(id('big.log'), '')
+    expect(big).toMatchObject({ kind: 'too-large', size: 1_350_000 })
+    expect(big.kind === 'too-large' && big.text.length).toBe(Math.floor((1024 * 1024) / 9) * 9)
+    expect(await store.read(id('latin.txt'), '')).toMatchObject({ kind: 'text', readOnly: 'encoding' })
+    for (const path of ['data.bin', 'big.log', 'latin.txt']) expect(() => store.writeText(id(path), '', 'x', mtimeOf(path))).toThrow('not edited')
+  })
+
+  it('keeps the user’s text as a version when the file was deleted meanwhile, and writes it again when asked', async () => {
+    store.start()
+    write('suite/a.md', 'one\n')
+    write('suite/b.md', 'b\n')
+    store.turnEnded()
+    const suite = data.agentArtifacts[0]!
+    const { mtime } = await textOf(suite.id, 'a.md')
+    rmSync(join(artifactsDir(), 'suite/a.md'))
+    expect(store.writeText(suite.id, 'a.md', 'mine\n', mtime)).toEqual({ mtime: 0, conflict: true })
+    expect(store.versions(suite.id, 'a.md').at(-1)).toMatchObject({ label: 'Your unsaved edits' })
+    expect(await store.read(suite.id, 'a.md')).toEqual({ kind: 'missing' })
+    store.writeText(suite.id, 'a.md', 'mine\n', 0)
+    expect(readFileSync(join(artifactsDir(), 'suite/a.md'), 'utf8')).toBe('mine\n')
+  })
+
+  it('does not list the pictures a top-level document shows, as long as it shows them', () => {
+    store.start()
+    write('report.md', '# Report\n![cart](cart%20line.png)\n')
+    write('cart line.png', 'x')
+    write('other.png', 'x')
+    store.turnEnded()
+    const paths = () => data.agentArtifacts.map((a) => a.path).sort()
+    expect(paths()).toEqual(['other.png', 'report.md'])
+    write('report.md', '# Report, without its picture\n')
+    utimesSync(join(artifactsDir(), 'report.md'), new Date(), new Date(Date.now() + 5000))
+    store.rescan(['report.md'])
+    expect(paths()).toEqual(['cart line.png', 'other.png', 'report.md'])
+  })
+
+  it('moves a comment with its lines or passage, never to nothing or to another kind of place', () => {
+    const doc = agentDocument()
+    const comment = store.addComment(doc.id, { file: '', anchor: { type: 'line', line: 2, text: 'a' }, body: 'x' })
+    store.updateComment(comment.id, { anchor: { type: 'line', line: 4, end: 5, text: 'a\nb' } })
+    expect(comment.anchor).toEqual({ type: 'line', line: 4, end: 5, text: 'a\nb' })
+    store.updateComment(comment.id, { anchor: { type: 'line', line: 4, text: '' } })
+    store.updateComment(comment.id, { anchor: { type: 'text', quote: 'a', prefix: '', suffix: '' } })
+    expect(comment.anchor).toEqual({ type: 'line', line: 4, end: 5, text: 'a\nb' })
   })
 
   it('takes a comment from open to sent to resolved; only the user resolves, and a reply of theirs reopens it', () => {

@@ -5,10 +5,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@renshi/des
 import { cn } from '@/lib/utils'
 
 /** What only a developer needs, folded at the end of an item's page (DetailBody). The content mounts when opened. */
-export function TechnicalDetails({ defaultOpen = false, children }: { defaultOpen?: boolean; children: ReactNode }) {
+export function TechnicalDetails({ defaultOpen = false, bare, children }: { defaultOpen?: boolean; /** Without its line and padding (PageDetails). */ bare?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-3 border-t px-1.5 pt-3">
+    <Collapsible open={open} onOpenChange={setOpen} className={cn('flex flex-col gap-3', !bare && 'border-t px-1.5 pt-3')}>
       <CollapsibleTrigger asChild>
         <button
           type="button"

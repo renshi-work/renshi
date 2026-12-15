@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { artifactMediaSrc } from './lib'
+import { agentArtifactFileUrl } from '@/lib/artifacts'
+import { documentMediaSrc } from './views'
+
+/** The gate as the Artifacts tab uses it. */
+const artifactMediaSrc = (session: string, artifact: string, file: string, src: string) => documentMediaSrc(file, src, (path) => agentArtifactFileUrl(session, artifact, path))
 
 const url = (artifact: string, path: string) => `renshi-artifact://agent/s1/${artifact}/${path}`
 
-describe('artifactMediaSrc', () => {
+describe('documentMediaSrc', () => {
   it('finds an image next to a file of a folder artifact', () => {
     expect(artifactMediaSrc('s1', 'tour', 'README.md', 'images/01-login.png')).toBe(url('tour', 'images/01-login.png'))
     expect(artifactMediaSrc('s1', 'tour', 'docs/page.md', './shot.png')).toBe(url('tour', 'docs/shot.png'))
