@@ -1,7 +1,7 @@
 # Apps
 
 React code the agent writes and Renshi runs. An **app** is a folder whose `package.json` `renshi` field (`vqa` before the rename) is its manifest
-(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `mcp`, `settings`, `setup`, `sdk`, `system`) and whose `app.tsx`
+(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `pages`, `mcp`, `settings`, `setup`, `sdk`, `system`) and whose `app.tsx`
 exports React Router 7 `routes` (a default-exported component is a one-page app).
 
 ## Words
@@ -16,6 +16,9 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   installation was made from yet. The first Install moves them over.
 - **Connector**: the vendor's own MCP server (manifest `mcp`), given to the agents. Renshi writes no tools of its own for
   a service.
+- **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
+  `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. A page throws
+  `new Response(null, { status: 404 })` while it renders when its item does not exist. `docs/architecture/app-pages-plan.md`.
 - **App item** (`AppItemData`): anything an app hands to a chat; an Attachable of kind `app-item`.
 
 ## Where things are

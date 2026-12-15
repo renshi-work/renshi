@@ -93,15 +93,16 @@ export function TaskPage() {
       // An address that names no task answers as a number Odoo does not have.
       const result: Loaded<TaskDetail> = Number.isSafeInteger(id) && id > 0 ? await attempt(() => odoo.task(id)) : { error: new OdooError('missing', `No #${param}`) }
       if (!result.error) seen.set(id, result)
-      return { id, error: result.error, result: result.error ? undefined : result }
+      return { param, error: result.error, result: result.error ? undefined : result }
     },
-    [id],
+    [param],
     { key: 'task' }
   )
-  const answer = load.data?.id === id ? load.data : undefined
-  const error = answer?.error
+  const answer = load.data?.param === param ? load.data : undefined
   // "No #9914": it does not exist, or the user may not see it. Offline, the last one read stays readable.
-  const last = error?.kind === 'missing' ? undefined : (answer?.result ?? seen.get(id))
+  const missing = answer?.error?.kind === 'missing'
+  const error = missing ? undefined : answer?.error
+  const last = missing ? undefined : (answer?.result ?? seen.get(id))
 
   // Changes made here show at once, until Odoo gives a later version of the task.
   const [local, setLocal] = useState<{ on?: string; value: Partial<Task> }>({ value: {} })
@@ -115,6 +116,12 @@ export function TaskPage() {
 
   const title = task ? `#${task.id} ${task.title}` : `#${param}`
   useEffect(() => void setTitle(title), [title])
+
+  // "This item can't be opened", over the page. A kept answer shows before this page asks again: thrown then, the page
+  // would never ask, and Try again would find the same answer.
+  const [asked, setAsked] = useState<string>()
+  useEffect(() => setAsked(param), [param])
+  if (missing && asked === param && !load.loading) throw new Response(null, { status: 404 })
 
   const own = task?.id
   useEffect(() => {
