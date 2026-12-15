@@ -31,7 +31,7 @@ export interface WorkspaceTabEntry<C extends WorkspaceTabContext = WorkspaceTabC
 
 /**
  * The session on screen as the tabs read it: no transcripts, so that a streamed item does not render the workspace
- * (what it derives from them comes as its own field: `sent`, the Changes tab's `touched`).
+ * (what it derives from them comes as its own field: `sent`).
  */
 export type WorkspaceSession = Pick<SessionData, 'meta' | 'artifacts' | 'agentArtifacts' | 'comments'>
 
@@ -107,6 +107,8 @@ export interface DynamicWorkspaceTab {
   value: string
   /** Its name (the launcher, the + menu, its pill's accessible name). */
   name: string
+  /** The app it belongs to (the palette's grey word). */
+  app: string
   /** Its mark, before its name; `shown` on the pill shown (an app's logo then in full colour). */
   icon: (shown?: boolean) => ReactNode
   /** Its name on its pill (or a field renaming it). */

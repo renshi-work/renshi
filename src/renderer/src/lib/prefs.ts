@@ -15,6 +15,8 @@ export const PREFS = {
   sessionSplit: 'renshi:session-split',
   /** The Artifacts and Uploads lists' layout, 'tree' or 'strip' (use-list-layout). */
   listLayout: 'renshi:list-layout',
+  /** The command palette's last picks, a JSON list of row ids, the latest first (palette/recent.ts). */
+  paletteRecent: 'renshi:palette-recent',
   /** A list tab's rail as dragged, in px; lists with their own toolbar keep theirs apart (ListDetail). */
   listRail: 'renshi:list-rail',
   listRailWide: 'renshi:list-rail-wide'

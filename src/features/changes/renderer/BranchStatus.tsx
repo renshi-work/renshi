@@ -11,6 +11,7 @@ import {
   GitPullRequestArrowIcon,
   UploadIcon
 } from 'lucide-react'
+import { refLabel } from '../../../shared/core/git-refs'
 import type { ChatId } from '../../../shared/core/ids'
 import type { CiCheck, GitStatus, MergeMethod, PullRequestInfo } from '../shared'
 import { Button } from '@renshi/design/components/button'
@@ -19,6 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { cn } from '@/lib/utils'
+import { showLatestChanges } from './changes-view'
 import { changesClient } from './client'
 import { branchState, fixChecksPrompt, resolveConflictsPrompt } from './lib'
 import type { BranchWork } from './use-branch-work'
@@ -34,7 +36,7 @@ const MERGE_LABEL: Record<MergeMethod, string> = {
 /**
  * Where the session's branch stands, at the right of the line under the message box: the pull request's number (a
  * link), the state (uncommitted → pushed → PR → checks → merged) in the line's muted text, the CI checks (a popover)
- * and the one action that moves it forward. The count of changes opens the Changes tab.
+ * and the one action that moves it forward. The counts of changes and of commits to push open the Changes tab.
  */
 export function BranchStatus({
   sessionId,
@@ -62,7 +64,7 @@ export function BranchStatus({
   work: BranchWork
   /** Shows the Changes tab with the commit message focused. */
   onCommit: () => void
-  /** Shows the Changes tab (the count of changes). */
+  /** Shows the Changes tab (the count of changes, or of commits to push). */
   onShowChanges: () => void
 }) {
   const { busy, error, act } = work
@@ -72,13 +74,23 @@ export function BranchStatus({
   // Local work hides the pull request's own state: an open one says so before it.
   const openAside = pr?.state === 'OPEN' && (state.action === 'commit' || state.action === 'push')
 
+  // Both lead to the work the line speaks of: the uncommitted files, or with none the commits to push.
+  const commit = () => {
+    showLatestChanges(sessionId)
+    onCommit()
+  }
+  const showChanges = () => {
+    showLatestChanges(sessionId)
+    onShowChanges()
+  }
+
   const ask = (prompt: string) => act(() => chatsClient.send(chatId, prompt))
 
   const action = (() => {
     switch (state.action) {
       case 'commit':
         return (
-          <Button variant="outline" size="xs" onClick={onCommit}>
+          <Button variant="outline" size="xs" onClick={commit}>
             <GitCommitHorizontalIcon data-icon="inline-start" />
             Commit…
           </Button>
@@ -156,7 +168,7 @@ export function BranchStatus({
         ) : null
       case 'resolve-conflicts': {
         if (!askAgent) return null
-        const base = pr?.baseRefName ?? status.base ?? 'the base branch'
+        const base = pr?.baseRefName ?? (status.base ? refLabel(status.base) : 'the base branch')
         return (
           <Button variant="outline" size="xs" disabled={busy || agentRunning} onClick={() => void ask(resolveConflictsPrompt(base))}>
             <BotIcon data-icon="inline-start" />
@@ -185,8 +197,8 @@ export function BranchStatus({
           #{pr.number}
         </button>
       )}
-      {state.action === 'commit' ? (
-        <Button variant="quiet" size="xs" className="min-w-0" onClick={onShowChanges}>
+      {state.action === 'commit' || state.action === 'push' ? (
+        <Button variant="quiet" size="xs" className="min-w-0" onClick={showChanges}>
           {openAside && <span className="shrink-0">Open ·</span>}
           <span className="truncate">{state.label}</span>
         </Button>

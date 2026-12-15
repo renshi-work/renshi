@@ -39,7 +39,7 @@ export const artifactRefRendererKind: RendererKind<ArtifactRef> = {
           : 'The whole document'
       return <CaptureAttachmentDetails {...props} heading={a.type === 'folder' ? 'Folder' : 'Document'} summary={summary} />
     },
-    // The comments that went out with it, under the sent message.
+    // The comments that went out with it, as its card with the sent message.
     AfterMessage: function ArtifactRefAfterMessage({ attachable, onOpen }) {
       return <ArtifactRefComments artifact={attachable} onOpen={onOpen} />
     }

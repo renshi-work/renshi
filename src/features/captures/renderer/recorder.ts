@@ -2,6 +2,8 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { capturesClient, browsersClient } from './client'
 import { sessionsClient } from '@/lib/clients'
 import { FragmentedMp4 } from './mp4'
+import { drawPointer, fitImage, pointerOnCanvas } from './pointer'
+import type { RecordingPointer } from '../shared'
 
 /**
  * H.264 in MP4 first: it plays in QuickTime, Finder previews and issue trackers. Chromium's MP4 MediaRecorder keeps
@@ -141,8 +143,9 @@ async function openVideo(canvas: HTMLCanvasElement, send: Send): Promise<Video |
 }
 
 /**
- * Turns the browser's screencast frames (JPEGs from the main process) into a video: each frame is drawn on a canvas,
- * which is encoded as it changes. The video's bytes go to main as they come (appended to the recording's folder), so
+ * Turns the browser's screencast frames (JPEGs from the main process) into a video: each frame is drawn on a canvas
+ * with the mouse pointer over it (the screencast leaves it out; main sends its place), and the canvas is encoded as
+ * either changes. The video's bytes go to main as they come (appended to the recording's folder), so
  * a long recording never sits whole in memory or in one IPC message.
  */
 class Encoder {
@@ -157,7 +160,12 @@ class Encoder {
   private sent = false
   /** Only the newest frame waits while one is being drawn; older ones are dropped. */
   private next: Uint8Array | null = null
+  /** The pointer moved since the canvas was last drawn. */
+  private moved = false
   private drawing = false
+  /** The last page picture and the pointer's place on it: the canvas is drawn from both. */
+  private page: ImageBitmap | null = null
+  private pointerAt: RecordingPointer = null
   /** Set once the main process confirmed the recording, so stale state events can't cancel it. */
   live = false
 
@@ -177,23 +185,29 @@ class Encoder {
     if (!this.drawing) void this.drain()
   }
 
+  pointer(at: RecordingPointer) {
+    this.pointerAt = at
+    this.moved = true
+    if (!this.drawing) void this.drain()
+  }
+
   private async drain() {
     this.drawing = true
-    while (this.next) {
+    while (this.next || this.moved) {
       const jpeg = this.next
       this.next = null
-      try {
-        await this.draw(jpeg)
-      } catch {
-        // A corrupt frame is skipped; the previous one stays on screen.
-      }
+      this.moved = false
+      // A corrupt frame is skipped; the previous one stays on screen, under the pointer.
+      if (jpeg) await this.decode(jpeg).catch(() => {})
+      this.draw()
     }
     this.drawing = false
   }
 
-  private async draw(jpeg: Uint8Array) {
+  /** The frame becomes the page picture; the first one opens the video. */
+  private async decode(jpeg: Uint8Array) {
     const bitmap = await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' }))
-    const { ctx, canvas } = this
+    const { canvas } = this
     if (!this.opening) {
       // The first frame fixes the video size (H.264 needs even dimensions); later frames are letterboxed.
       canvas.width = bitmap.width - (bitmap.width % 2)
@@ -204,16 +218,27 @@ class Encoder {
       })
     }
     await this.opening
-    if (ctx && !this.ended) {
-      const scale = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height)
-      const w = bitmap.width * scale
-      const h = bitmap.height * scale
-      ctx.fillStyle = 'black'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
-      this.video?.frame()
-    }
-    bitmap.close()
+    this.page?.close()
+    this.page = bitmap
+    if (this.ended) this.dropPage()
+  }
+
+  /** The page picture, then the pointer over it. */
+  private draw() {
+    const { ctx, canvas, page } = this
+    if (!ctx || !page || this.ended) return
+    const at = fitImage(canvas, page)
+    ctx.fillStyle = 'black'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(page, at.x, at.y, at.width, at.height)
+    const tip = pointerOnCanvas(this.pointerAt, at)
+    if (tip) drawPointer(ctx, tip)
+    this.video?.frame()
+  }
+
+  private dropPage() {
+    this.page?.close()
+    this.page = null
   }
 
   /** Stops encoding once the last bytes are on disk: the video's format, or null when nothing was encoded. */
@@ -221,6 +246,7 @@ class Encoder {
     this.next = null
     await this.opening
     this.ended = true
+    this.dropPage()
     const { video } = this
     if (!video) return null
     await video.finish()
@@ -231,6 +257,7 @@ class Encoder {
   cancel() {
     this.next = null
     this.ended = true
+    this.dropPage()
     this.video?.cancel()
   }
 }
@@ -239,6 +266,7 @@ class Encoder {
 const encoders = new Map<BrowserId, { encoder: Encoder; sessionId: string }>()
 
 capturesClient.on('frame', ({ browserId, jpeg }) => encoders.get(browserId)?.encoder.frame(jpeg))
+capturesClient.on('pointer', ({ browserId, at }) => encoders.get(browserId)?.encoder.pointer(at))
 
 // The main process ends recordings on its own when the page or session goes away.
 sessionsClient.on('deleted', (e) => {

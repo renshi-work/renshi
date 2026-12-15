@@ -54,7 +54,10 @@ import { agentArtifactsClient, isPending } from '../../../features/agent-artifac
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
+import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { Kbd } from '@renshi/design/components/kbd'
 import {
   attachableKindLabel,
   attachableTitle,
@@ -156,6 +159,7 @@ function ChatView({
   turnCommand = null,
   hidden = false,
   focusKey = 0,
+  askFocusKey = 0,
   launcherGap = null,
   banner,
   onOpenInApp,
@@ -178,13 +182,15 @@ function ChatView({
   /** The user's comments on them: unsent ones are counted on the chips. */
   comments: ArtifactComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
-  compose?: { text: string; n: number } | null
+  compose?: { text: string; append?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
   focusKey?: number
+  /** Bumped to give its question or approval the keyboard (Review from the browser's full screen). */
+  askFocusKey?: number
   /** The workspace's launcher over a narrow pane: the transcript leaves it 48 px on the right (its rail), or 192 (its list). */
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
@@ -454,7 +460,8 @@ function ChatView({
     composed.current = compose
     const editor = editorRef.current
     if (!compose || !editor) return
-    replaceText(editor, compose.text)
+    if (compose.append && !editor.isEmpty) editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(compose.text).content ?? [])
+    else replaceText(editor, compose.text)
     editor.commands.focus('end')
   }, [compose])
   const putText = useStableCallback((text: string) => {
@@ -660,6 +667,7 @@ function ChatView({
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
       await chatsClient.send(chat.id, parts)
+      recordMessageSent()
     } catch (err) {
       setError(errorMessage(err))
       resetDraft(editor, doc)
@@ -774,6 +782,7 @@ function ChatView({
             onRespond={ask}
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
+            focusKey={askFocusKey}
           />
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
@@ -918,7 +927,10 @@ function ChatView({
                             <SquareIcon className="size-3 fill-current" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Stop ({shortcutLabel('mod+.')})</TooltipContent>
+                        <TooltipContent side="top">
+                          Stop
+                          <Kbd>{shortcutLabel(SHORTCUTS.stopAgent.keys)}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     ) : (
                       <Tooltip>
@@ -927,7 +939,10 @@ function ChatView({
                             <ArrowUpIcon className="size-4" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Send ({sendKey})</TooltipContent>
+                        <TooltipContent side="top">
+                          Send
+                          <Kbd>{sendKey}</Kbd>
+                        </TooltipContent>
                       </Tooltip>
                     )}
                   </div>

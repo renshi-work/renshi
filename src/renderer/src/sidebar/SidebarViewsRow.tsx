@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { TooltipProvider } from '@renshi/design/components/tooltip'
 import { AppViewBarButton, APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, type ViewRowDrag } from '../../../features/apps/renderer'
 import { NotificationsBarButton } from '../../../features/notifications/renderer'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
@@ -48,9 +47,6 @@ export function SidebarViewsRow({
   }
 
   return (
-    // Each icon's name shows in a tooltip under it after 0.1 s, at once when sliding to the next one, and goes as soon
-    // as the pointer leaves the icon (not kept open while the pointer moves onto it).
-    <TooltipProvider delayDuration={100} disableHoverableContent>
     <div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 pb-2">
       <NotificationsBarButton active={notificationsActive} onOpen={onNotifications} className={ICON_BUTTON} />
       {views.map(({ installation, view }) => (
@@ -71,7 +67,6 @@ export function SidebarViewsRow({
         {moved}
       </span>
     </div>
-    </TooltipProvider>
   )
 }
 

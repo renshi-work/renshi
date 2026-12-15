@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { BrowserState, SessionBrowser } from '../shared'
 import { inIdentityOrder, type BrowserChat, type WorkspaceBrowser } from './browsers'
-import { type WaitingOn, browserCommandEffect, browserFindEffect, browserRequestEffect, browserWaiting, pickBrowser } from './strip'
+import { type WaitingOn, browserCommandEffect, escapeLeavesFullScreen, browserFindEffect, browserRequestEffect, browserWaiting, pickBrowser } from './strip'
 
 const id = (s: string) => s as BrowserId
 const chatId = (s: string) => s as ChatId
@@ -70,7 +70,7 @@ describe('browserCommandEffect', () => {
   const shown = { id: id('a'), state: state({ devtools: true }) }
   const picked = { id: id('b'), state: state() }
 
-  it('opens a private browser when there is none, for Show browser, New tab and DevTools only', () => {
+  it('opens a private browser when there is none, for Open browser, New tab and DevTools only', () => {
     const none = { shown: null, picked: undefined }
     expect(browserCommandEffect({ type: 'show-browser' }, none)).toEqual([{ type: 'open-private' }])
     expect(browserCommandEffect({ type: 'new-browser-tab' }, none)).toEqual([{ type: 'open-private', then: 'focus-address' }])
@@ -79,7 +79,7 @@ describe('browserCommandEffect', () => {
     expect(browserCommandEffect({ type: 'print-page' }, none)).toEqual([])
   })
 
-  it('shows the picked browser (its pill, the workspace with it) for Show browser, New tab and DevTools', () => {
+  it('shows the picked browser (its pill, the workspace with it) for Open browser, New tab and DevTools', () => {
     const show = [{ type: 'show', id: id('b') }]
     expect(browserCommandEffect({ type: 'show-browser' }, { shown: null, picked })).toEqual(show)
     expect(browserCommandEffect({ type: 'new-browser-tab' }, { shown: null, picked })).toEqual([...show, { type: 'new-tab', id: id('b'), focus: true }])
@@ -121,6 +121,39 @@ describe('browserCommandEffect', () => {
     expect(browserCommandEffect({ type: 'cycle-browser-tab', offset: 1 }, { shown, picked })).toEqual([{ type: 'select-tab', id: id('a'), tab: 't2' }])
     const one = { id: id('a'), state: state({ tabs: state().tabs.slice(0, 1) }) }
     expect(browserCommandEffect({ type: 'cycle-browser-tab', offset: 1 }, { shown: one, picked })).toEqual([])
+  })
+})
+
+describe('browser full screen', () => {
+  const shown = { id: id('a'), state: state() }
+  const picked = { id: id('b'), state: state() }
+
+  it('from the menu: the browser on screen only', () => {
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown, picked })).toEqual([{ type: 'full-screen', id: id('a') }])
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown: null, picked })).toEqual([])
+    expect(browserCommandEffect({ type: 'browser-full-screen' }, { shown: null, picked: undefined })).toEqual([])
+  })
+
+  it('from the palette: the browser on screen, else the one looked at last, shown first; none without a browser', () => {
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown, picked })).toEqual([
+      { type: 'show', id: id('a') },
+      { type: 'full-screen', id: id('a') }
+    ])
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown: null, picked })).toEqual([
+      { type: 'show', id: id('b') },
+      { type: 'full-screen', id: id('b') }
+    ])
+    expect(browserRequestEffect({ kind: 'browser-full-screen' }, { shown: null, picked: undefined })).toEqual([])
+  })
+})
+
+describe('escapeLeavesFullScreen', () => {
+  const rest = { defaultPrevented: false, overlay: false, textField: false, picking: false, shot: false, history: false }
+  it('leaves when nothing else wants Esc', () => expect(escapeLeavesFullScreen(rest)).toBe(true))
+  it('stays for anything that takes Esc first', () => {
+    for (const key of ['defaultPrevented', 'overlay', 'textField', 'picking', 'shot', 'history'] as const) {
+      expect(escapeLeavesFullScreen({ ...rest, [key]: true })).toBe(false)
+    }
   })
 })
 

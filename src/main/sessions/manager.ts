@@ -29,7 +29,7 @@ import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
-import { defaultBase, git, hasCommits } from '../platform/git'
+import { git, hasCommits, worktreeBase } from '../platform/git'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
 import { newChatMeta, sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
@@ -270,7 +270,8 @@ export class SessionManager {
       page,
       find: page || this.findAvailable,
       report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
-      reopen: !!session && closedChats(session.meta).length > 0
+      reopen: !!session && closedChats(session.meta).length > 0,
+      fullScreen: page && this.browsers.fullScreen
     })
   }
 
@@ -415,7 +416,7 @@ export class SessionManager {
       throw new Error('This repository has no commit yet, so there is nothing to make a separate copy from. Commit once, then try again.')
     }
     const worktree = s.meta.worktree
-    const sameFolder = separate === !!worktree && (!worktree || (await defaultBase(project.path, environment.branch)) === worktree.base)
+    const sameFolder = separate === !!worktree && (!worktree || (await worktreeBase(project.path, environment.branch)) === worktree.base)
     if (sameFolder) {
       // No agent has started, so no briefing went out with the old one.
       s.meta.environment = { id: environment.id, name: environment.name }

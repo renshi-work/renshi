@@ -8,7 +8,7 @@ import type { BrowserState } from '../shared'
  * does to it. `useWorkspaceBrowsers` carries the effects out.
  */
 
-/** The browser "Show browser" brings up: the one looked at last, else one the active chat drives, else the first. */
+/** The browser "Open browser" brings up: the one looked at last, else one the active chat drives, else the first. */
 export function pickBrowser<B extends { id: BrowserId; driver?: { id: ChatId } }>(browsers: B[], lastShown: BrowserId | undefined, chat: ChatId): B | undefined {
   return browsers.find((b) => b.id === lastShown) ?? browsers.find((b) => b.driver?.id === chat) ?? browsers[0]
 }
@@ -46,6 +46,8 @@ export type BrowserEffect =
   | { type: 'bookmark'; id: BrowserId }
   | { type: 'tool'; id: BrowserId; tool: BrowserTool }
   | { type: 'find-step'; id: BrowserId; query: string; step: 'next' | 'previous' }
+  /** The browser enters full screen, or leaves it (the workspace's `onFullScreen`). */
+  | { type: 'full-screen'; id: BrowserId }
 
 type Target = { id: BrowserId; state: BrowserState | null }
 
@@ -61,18 +63,19 @@ const BROWSER_COMMANDS: readonly BrowserCommand['type'][] = [
   'print-page',
   'browser-history',
   'focus-address',
-  'bookmark-page'
+  'bookmark-page',
+  'browser-full-screen'
 ]
 export const isBrowserCommand = (command: WorkspaceCommand): command is BrowserCommand => (BROWSER_COMMANDS as readonly string[]).includes(command.type)
 
 /**
- * A browser shortcut: Show browser, and the page ones, which open the browser first (⌘T, DevTools) or only act on one
+ * A browser shortcut: Open browser, and the page ones, which open the browser first (⌘T, DevTools) or only act on one
  * on screen (⌘W, ⌥⌘←/→, ⌘P, ⌘Y, ⌘L, ⌘D). `picked`: `pickBrowser`'s, for when none is on screen.
  */
 export function browserCommandEffect(command: BrowserCommand, { shown, picked }: { shown: Target | null; picked: Target | undefined }): BrowserEffect[] {
   const target = shown ?? picked
   if (!target) {
-    // No browser yet: Show browser, New tab and DevTools open a private one.
+    // No browser yet: Open browser, New tab and DevTools open a private one.
     if (command.type === 'show-browser') return [{ type: 'open-private' }]
     if (command.type === 'new-browser-tab') return [{ type: 'open-private', then: 'focus-address' }]
     if (command.type === 'toggle-devtools') return [{ type: 'open-private', then: 'devtools' }]
@@ -99,6 +102,9 @@ export function browserCommandEffect(command: BrowserCommand, { shown, picked }:
       return shown ? [{ type: 'focus-address' }] : []
     case 'bookmark-page':
       return shown && state?.url ? [{ type: 'bookmark', id: shown.id }] : []
+    // Like ⌘W: only the browser on screen (the menu's item is there only then).
+    case 'browser-full-screen':
+      return shown ? [{ type: 'full-screen', id: shown.id }] : []
     case 'cycle-browser-tab': {
       if (!shown || !state || state.tabs.length < 2) return []
       const at = state.tabs.findIndex((t) => t.id === state.activeTab)
@@ -111,7 +117,7 @@ export function browserCommandEffect(command: BrowserCommand, { shown, picked }:
 /** The session requests about browsers (the palette, a tool's shortcut, a ⌘-clicked link). */
 export type BrowserRequest = Extract<
   WorkspaceRequest,
-  { kind: 'show-browser' | 'reload-browser' | 'find-in-page' | 'print-page' | 'browser-history' | 'bookmark-page' | 'browser-tool' }
+  { kind: 'show-browser' | 'reload-browser' | 'find-in-page' | 'print-page' | 'browser-history' | 'bookmark-page' | 'browser-tool' | 'browser-full-screen' }
 >
 
 const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
@@ -121,7 +127,8 @@ const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
   'print-page',
   'browser-history',
   'bookmark-page',
-  'browser-tool'
+  'browser-tool',
+  'browser-full-screen'
 ]
 export const isBrowserRequest = (request: WorkspaceRequest): request is BrowserRequest => (BROWSER_REQUESTS as readonly string[]).includes(request.kind)
 
@@ -149,6 +156,8 @@ export function browserRequestEffect(request: BrowserRequest, { shown, picked }:
       return target.state?.url ? [...show, { type: 'bookmark', id: target.id }] : show
     case 'browser-tool':
       return [...show, { type: 'tool', id: target.id, tool: request.tool }]
+    case 'browser-full-screen':
+      return [...show, { type: 'full-screen', id: target.id }]
   }
 }
 
@@ -160,4 +169,22 @@ export function browserFindEffect(command: FindCommand, shown: Target | null): B
   const query = shown.state?.find?.query
   if (query) return [{ type: 'find-step', id: shown.id, query, step: command.offset > 0 ? 'next' : 'previous' }]
   return [{ type: 'find', id: shown.id }]
+}
+
+/** What may want an Esc before full screen does: the browser panel's state when it was pressed. */
+export interface EscapeContext {
+  /** Something already took it (the find bar, the screenshot editor, a menu). */
+  defaultPrevented: boolean
+  /** A menu, dialog or popover is open (core's `useOverlayOpen`). */
+  overlay: boolean
+  /** The focus is in a text field (the address bar, find): Esc is the field's. */
+  textField: boolean
+  picking: boolean
+  shot: boolean
+  history: boolean
+}
+
+/** Esc leaves full screen only when nothing else wants it. With the focus in the page the renderer never sees it. */
+export function escapeLeavesFullScreen(c: EscapeContext): boolean {
+  return !c.defaultPrevented && !c.overlay && !c.textField && !c.picking && !c.shot && !c.history
 }

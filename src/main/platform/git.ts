@@ -146,6 +146,15 @@ export async function defaultBase(root: string, configured?: string): Promise<st
   }
 }
 
+/**
+ * `defaultBase` as a separate copy keeps it: on a detached HEAD, the commit it stands for, since "HEAD" in the copy is
+ * the copy's own last commit.
+ */
+export async function worktreeBase(root: string, configured?: string): Promise<string> {
+  const base = await defaultBase(root, configured)
+  return base === 'HEAD' ? git(root, ['rev-parse', '--verify', 'HEAD^{commit}']) : base
+}
+
 /** False for a repository with no commit yet (`git init` only): no branch to make a worktree from. */
 export const hasCommits = (root: string) => verify(root, 'HEAD')
 

@@ -20,7 +20,7 @@ import { ChatBrowsers } from '../../features/browsers/main'
 import { agentEnv, getSettings, sessionVariableList, sessionVariables } from '../settings'
 import type { ChatConnectors, ChatHost, StoredChat } from './host'
 import { skillTelemetry } from '../../shared/telemetry'
-import { track } from '../telemetry'
+import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
 import { errorMessage } from '../../shared/core/errors'
 
@@ -641,6 +641,7 @@ export class Chat implements RunnerHost {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
+        appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
         this.notice('error', runnerError)
         this.host.session.activity('stopped')
         this.setStatus('error')
@@ -659,7 +660,10 @@ export class Chat implements RunnerHost {
       }
     }
     this.stopRequested = false
-    if (error) this.notice('error', error)
+    if (error) {
+      appLog.error('agent', `${this.meta.provider}: ${error}`)
+      this.notice('error', error)
+    }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
     this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
     const sendNow = this.sendNowPending

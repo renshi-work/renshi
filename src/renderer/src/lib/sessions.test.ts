@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta } from '../../../shared/core/sessions'
-import { matchesQuery, orderedSessions, sidebarSessions } from './sessions'
+import { matchesQuery, orderedSessions, sessionShortcuts, sidebarSessions } from './sessions'
 
 const chat = (extra: Partial<ChatMeta> = {}, slot = 1): ChatMeta =>
   ({ id: `c${slot}` as ChatId, slot, provider: 'claude', status: 'idle', ...extra }) as ChatMeta
@@ -146,6 +146,25 @@ describe('orderedSessions', () => {
   it('keeps the project chosen in the chip', () => {
     const order = orderedSessions([session('a', 2), session('b', 1, { project: '/other' })], '/other')
     expect(ids(order)).toEqual(['b'])
+  })
+})
+
+describe('sessionShortcuts', () => {
+  it('numbers the list then Working, stops at nine, never Settled', () => {
+    const many = Array.from({ length: 10 }, (_, i) => session(`s${i}`, 100 - i))
+    const shortcuts = sessionShortcuts([
+      session('run', 200, {}, [chat({ status: 'running' })]),
+      session('settled', 300, { settledAt: 1 }),
+      ...many
+    ])
+    expect([...shortcuts]).toEqual([...many.slice(0, 8).map((s, i) => [s.id, i + 1]), ['s8', 9]])
+    expect(shortcuts.has('run')).toBe(false)
+    expect(shortcuts.has('settled')).toBe(false)
+  })
+
+  it('follows the chip\'s project', () => {
+    const shortcuts = sessionShortcuts([session('a', 2), session('b', 1, { project: '/other' }), session('run', 0, { project: '/other' }, [chat({ status: 'running' })])], '/other')
+    expect([...shortcuts]).toEqual([['b', 1], ['run', 2]])
   })
 })
 

@@ -8,10 +8,11 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from '@renshi/design/components/switch'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
-import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { DraftInput } from '@/settings/DraftInput'
+import { applySettings, saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTelemetryScope } from '@/hooks/use-telemetry-scope'
 import { systemClient } from '@/lib/clients'
-import { report } from '@/lib/report'
+import { report, showError } from '@/lib/report'
 import { shortcutLabel } from '@/lib/shortcuts'
 import type { SettingsPageProps } from '@/settings/page-entry'
 
@@ -24,6 +25,19 @@ export function GeneralSettings({ rows }: SettingsPageProps) {
     <SettingsPage title="General">
       <SettingRow id="your-name" label="Your name" description="The agent calls you by this name.">
         <UserNameInput key={settings.userName} name={settings.userName ?? ''} onSave={(name) => saveSettings({ type: 'user.name', name })} />
+      </SettingRow>
+      <SettingRow id="feedback-email" label="Email for feedback" description="Optional. Sent only with the feedback you send, so the Renshi team can reply.">
+        <DraftInput
+          key={settings.feedbackEmail}
+          className="w-56"
+          mono={false}
+          type="email"
+          autoComplete="email"
+          aria-label="Email for feedback"
+          placeholder="you@example.com"
+          value={settings.feedbackEmail ?? ''}
+          onCommit={(email) => applySettings({ type: 'feedback.email', email }).catch((err: unknown) => showError('Could not save the email', err))}
+        />
       </SettingRow>
       <SettingRow
         id="send-with"

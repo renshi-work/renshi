@@ -7,6 +7,7 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { Textarea } from '@renshi/design/components/textarea'
 import { errorMessage } from '@/lib/errors'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { ignore, report } from '@/lib/report'
 import { changesClient } from './client'
 
 /** Commit message and the Commit / Commit and push button for the selected files. */
@@ -39,9 +40,15 @@ export function CommitBox({
     setBusy(andPush ? 'push' : 'commit')
     setError('')
     try {
-      await changesClient.commit(sessionId, message, paths, andPush)
+      await changesClient.commit(sessionId, message, paths)
       setMessage('')
       onDone()
+      if (andPush) {
+        // Once committed this box is hidden, so a refused push says so in a toast; its Push stays under the message box.
+        const pushed = changesClient.push(sessionId)
+        report(pushed, 'Could not push')
+        await pushed.then(onDone, ignore)
+      }
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -69,7 +76,7 @@ export function CommitBox({
       />
       {error && <p className="text-xs text-destructive">{error}</p>}
       <ButtonGroup className="w-full">
-        <Button size="sm" className="flex-1" disabled={disabled} onClick={() => void run(false)} title={shortcutLabel('mod+enter')}>
+        <Button size="sm" className="min-w-0 flex-1 shrink" disabled={disabled} onClick={() => void run(false)} title={shortcutLabel('mod+enter')}>
           {busy === 'commit' ? <Spinner data-icon="inline-start" /> : <GitCommitHorizontalIcon data-icon="inline-start" />}
           <span className="truncate">
             Commit {paths.length} file{paths.length === 1 ? '' : 's'}

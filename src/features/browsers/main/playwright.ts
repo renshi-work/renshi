@@ -17,7 +17,8 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { withoutAgentOverlay } from './agent-overlay'
 import { CdpBridge } from './cdp-bridge'
 import { hookPage } from './page-hooks'
-import { browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
+import { PASTE_FILES, browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
+import { PASTE_FILES_TOOL, markedPage, pasteFiles, pasteInPage } from './paste-files'
 import { errorMessage } from '../../../shared/core/errors'
 import { sleep } from '../../../shared/core/async'
 
@@ -155,13 +156,16 @@ export class PlaywrightBridge {
    */
   async createServer(target: BrowserTarget, workspace: string, outputDir: string, secrets: Record<string, string>): Promise<Server> {
     const inner = new Map<string, Promise<Client>>()
+    // The pages each browser's Playwright MCP server was shown, by its client (the paste looks for its current one).
+    const pagesOf = new WeakMap<Client, () => Page[]>()
     const connect = async (tabs: SessionTabs | null): Promise<Client> => {
-      const server = await this.createBrowserServer(tabs, outputDir, secrets)
+      const { server, pages } = await this.createBrowserServer(tabs, outputDir, secrets)
       const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
       await server.connect(serverSide)
       const client = new Client({ name: 'renshi', version: '1.0.0' }, { capabilities: { roots: {} } })
       client.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: [{ uri: pathToFileURL(workspace).href, name: 'session' }] }))
       await client.connect(clientSide)
+      pagesOf.set(client, pages)
       return client
     }
     const clientFor = (id: string, tabs: SessionTabs) => {
@@ -181,14 +185,14 @@ export class PlaywrightBridge {
       }
     }
     // The tool list is the same for every browser: read once from a server bound to none (listing opens no browser),
-    // only the reviewed tools (browser-tools.ts).
+    // only the reviewed tools (browser-tools.ts), then Renshi's paste (paste-files.ts).
     let tools: Promise<Tool[]> | null = null
     const listTools = () => {
       if (!tools) {
         tools = connect(null).then(async (client) => {
           const list = (await client.listTools()).tools
           void client.close().catch(() => {})
-          return reviewedTools(list)
+          return [...reviewedTools(list), PASTE_FILES_TOOL]
         })
         tools.catch(() => (tools = null))
       }
@@ -201,8 +205,9 @@ export class PlaywrightBridge {
       // First, so a tool that is not reviewed (a page's webmcp_* included) never opens or reaches a browser.
       const refusal = browserToolRefusal(request.params.name)
       if (refusal) return refusal
-      // Files it saves only in the output folder, with a safe extension; also before a browser is chosen.
-      const call = browserCallArgs(request.params.name, request.params.arguments ?? {}, outputDir)
+      // Files it saves only in the output folder, with a safe extension, and files it gives a page only from the
+      // session's folder; also before a browser is chosen.
+      const call = browserCallArgs(request.params.name, request.params.arguments ?? {}, outputDir, workspace)
       if ('refusal' in call) return call.refusal
       prune()
       let browser: { id: string; tabs: SessionTabs }
@@ -212,7 +217,24 @@ export class PlaywrightBridge {
         return { content: [{ type: 'text', text: errorMessage(err) }], isError: true }
       }
       const client = await clientFor(browser.id, browser.tabs)
-      const result = (await client.callTool({ ...request.params, arguments: call.args }, undefined, { signal: extra.signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
+      const options = { signal: extra.signal, timeout: CALL_TIMEOUT_MS }
+      if (request.params.name === PASTE_FILES) {
+        return pasteFiles(
+          {
+            click: async (args) => (await client.callTool({ name: 'browser_click', arguments: args }, undefined, options)) as CallToolResult,
+            mark: async (script) => (await client.callTool({ name: 'browser_evaluate', arguments: { function: script } }, undefined, options)) as CallToolResult,
+            // The page Playwright MCP marked: its current one, where the click went (not the tab the user shows).
+            paste: async (token, files) => {
+              const page = await markedPage(pagesOf.get(client)?.() ?? [], token)
+              if (!page) throw new Error("the agent's tab was not found")
+              return page.evaluate(pasteInPage, files)
+            },
+            snapshot: async () => (await client.callTool({ name: 'browser_snapshot', arguments: {} }, undefined, options)) as CallToolResult
+          },
+          call.args
+        )
+      }
+      const result = (await client.callTool({ ...request.params, arguments: call.args }, undefined, options)) as CallToolResult
       if (savesNamedFile(request.params.name, call.args) && !result.isError) target.wrote()
       return result
     })
@@ -223,9 +245,16 @@ export class PlaywrightBridge {
     return server
   }
 
-  /** A Playwright MCP server bound to one browser's tabs (`null`: none, for listing the tools only). */
-  private async createBrowserServer(session: SessionTabs | null, outputDir: string, secrets: Record<string, string>): Promise<Server> {
-    if (!session) return this.connectPlaywright(null, outputDir, secrets)
+  /**
+   * A Playwright MCP server bound to one browser's tabs (`null`: none, for listing the tools only), and the pages it
+   * was shown.
+   */
+  private async createBrowserServer(
+    session: SessionTabs | null,
+    outputDir: string,
+    secrets: Record<string, string>
+  ): Promise<{ server: Server; pages: () => Page[] }> {
+    if (!session) return { server: await this.connectPlaywright(null, outputDir, secrets), pages: () => [] }
     const context = await this.context()
     const pages = new Map<WebContents, Page>()
     const listeners = new Set<(page: Page) => void>()
@@ -262,7 +291,7 @@ export class PlaywrightBridge {
       offTabs()
       onclose?.()
     }
-    return server
+    return { server, pages: () => [...pages.values()].filter((p) => !p.isClosed()) }
   }
 
   /** Playwright MCP over `context` (null: a server only asked for its tool list). */

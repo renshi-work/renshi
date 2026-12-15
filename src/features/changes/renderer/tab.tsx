@@ -8,8 +8,6 @@ export interface ChangesTabContext extends WorkspaceTabContext {
   status: GitStatus | null | undefined
   /** Something changed on the branch: look again. */
   onGitChanged: () => void
-  /** The files the session's agents touched (`touchedFiles`). */
-  touched: Set<string>
   /** Counts the requests to focus the commit message (Commit… under the message box). */
   commitFocus: number
 }
@@ -19,17 +17,18 @@ function ChangesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Changes
     <ChangesPanel
       sessionId={ctx.data.meta.id}
       status={ctx.status}
-      touched={ctx.touched}
+      targetBranch={ctx.data.meta.targetBranch}
       selected={selection.selected}
       onSelect={onSelect}
       commitFocus={ctx.commitFocus}
       projectFolder={!ctx.data.meta.worktree}
+      startKnown={!!ctx.data.meta.worktree && ctx.data.meta.worktree.base !== 'HEAD'}
       onChanged={ctx.onGitChanged}
     />
   )
 }
 
-/** The Changes tab: the uncommitted files, a file's diff, and the commit box; not offered outside git. */
+/** The Changes tab: the session's changes, a file's diff, and the commit box; not offered outside git. */
 export const changesTab: WorkspaceTabEntry<ChangesTabContext, 'changes'> = {
   id: 'changes',
   offered: ({ git }) => git !== false,

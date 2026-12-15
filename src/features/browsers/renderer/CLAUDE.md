@@ -22,7 +22,7 @@ registers the shown browser as the `workspace` find host (features/find).
 
 ## Decisions (`strip.ts`, tested in Node: read it for each command's effect)
 
-- Show browser (⌘⇧B) brings up the browser looked at last, else one the active chat drives, else the first; with none,
+- Open browser (⌘⇧B) brings up the browser looked at last, else one the active chat drives, else the first; with none,
   ⌘⇧B, ⌘T and ⌥⌘I open a Private one. Showing a browser opens its pill, and the workspace with it.
 - ⌘W, ⌥⌘←/→, ⌘P, ⌘Y, ⌘L and ⌘D act only on the browser on screen (print and bookmark only on a page).
 - The palette's browser commands show the browser, then act. ⌘G steps through the page's search, or opens find when
@@ -46,8 +46,14 @@ registers the shown browser as the `workspace` find host (features/find).
 - The page tools (Comment, Screenshot, Record, DevTools) are icons named in their tooltips; their shortcuts and the
   palette reach the panel as a `browser-tool` `WorkspaceRequest` from App only, so a toggle fires once. Picking and
   recording show as a 2 px frame; the agent acting, a glowing one. Below 640 px the record button drops its count.
+- Full screen (core's `workspace/full-screen.ts`): the button at the strip's end, the ⋯ menu, the Browser menu, the
+  palette and ⌃⇧F / Shift+F11 (`full-screen` effect, through the hook's `onFullScreen`). The strip is then the window's
+  top bar (44 px, dragged by its empty space, no tooltips); Esc leaves when `escapeLeavesFullScreen` agrees (in the page
+  the page keeps Esc). `banner` is a row right under the toolbar.
 - Find in page has its own row between toolbar and page (nothing floats over the native view); the field takes the
-  caret only once no menu or dialog is open. The pick row takes its place.
+  caret only once no menu or dialog is open. The pick row takes its place. After Stop, captures' `RecordingSavedRow`
+  sits above the error row while the recording waits in a message box (`recording-notice.ts`: kept per browser for the
+  launch, so it is back when the browser shows again; `noticeChat`).
 - The address bar shows the page's identity at rest and the full URL on focus. Its suggestions (`browser-suggestions.ts`,
   tested): what Enter does, then bookmarks, the project's environments (the session's first), then history pages
   (this project's first; typed ones count more, the agent's less). Pages are read once at focus and filtered per key;

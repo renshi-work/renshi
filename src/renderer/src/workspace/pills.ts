@@ -64,6 +64,11 @@ export type PillsAction =
   | { type: 'open'; key: PillKey }
   /** Shows an open pill, or with no key the workspace on its shown pill (a handle double-click). */
   | { type: 'show'; key?: PillKey }
+  /**
+   * Puts a pill in the bar without showing it, nor the workspace (a recording saved: Captures); shown only when nothing
+   * is. Nothing when it is already there.
+   */
+  | { type: 'add'; key: PillKey }
   /** Shows the pill shown before this one (⌘J on the Terminal); with none still open, hides the workspace, not as the user. */
   | { type: 'back' }
   /**
@@ -78,7 +83,8 @@ export type PillsAction =
   /** A pill dragged before or after another. */
   | { type: 'reorder'; key: PillKey; target: PillKey; side: 'before' | 'after' }
   /** The agent opened these (`newAgentItems`): their pills, the last one shown, the workspace too unless `userHid`. */
-  | { type: 'agentOpened'; keys: PillKey[]; seen: ReadonlySet<PillKey> }
+  /** `hold`: the browser's full screen holds the screen: the pills join, nothing is shown or opened. */
+  | { type: 'agentOpened'; keys: PillKey[]; seen: ReadonlySet<PillKey>; hold?: boolean }
   /** The session's browsers, in bar order: new ones get a pill at the end (not shown), gone ones close. */
   | { type: 'syncBrowsers'; ids: readonly (BrowserId | string)[] }
   /** Tabs the session does not have (and, when given, the app views it still has): other pills close. */
@@ -117,6 +123,9 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
         return { ...state, shown: state.shown ?? state.order[0], hidden: false, userHid: false }
       }
       return state.order.includes(action.key) ? show(state, action.key) : state
+    case 'add':
+      if (state.order.includes(action.key)) return state
+      return { ...state, order: [...state.order, action.key], shown: state.shown ?? action.key }
     case 'back': {
       const { previous } = state
       if (previous && previous !== state.shown && state.order.includes(previous)) return show(state, previous)
@@ -144,6 +153,7 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
       const last = action.keys.at(-1)
       const order = [...state.order, ...action.keys.filter((k, i) => !state.order.includes(k) && action.keys.indexOf(k) === i)]
       if (last === undefined) return { ...state, seen: action.seen }
+      if (action.hold) return { ...state, order, seen: action.seen }
       return { ...state, order, seen: action.seen, shown: last, hidden: state.userHid ? state.hidden : false }
     }
     case 'syncBrowsers': {
@@ -183,6 +193,16 @@ export function seenCountsPatch(
     if (seen === undefined || seen > counts[tab] || (onScreen && seen !== counts[tab])) patch[tab] = counts[tab]
   }
   return Object.keys(patch).length ? patch : null
+}
+
+/**
+ * Whether a session's recordings rose since last looked at (a recording saved: the Captures pill is added): `seen`
+ * holds each session's last count, the first one of a session not new. Records `count`.
+ */
+export function recordingsRose(seen: Map<string, number>, sessionId: string, count: number): boolean {
+  const before = seen.get(sessionId)
+  seen.set(sessionId, count)
+  return before !== undefined && count > before
 }
 
 /** A tab pill's dot: something runs there, or it got something while not on screen. */

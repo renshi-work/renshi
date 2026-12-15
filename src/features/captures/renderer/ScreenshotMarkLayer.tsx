@@ -3,7 +3,7 @@ import type { ScreenshotMark } from '../shared'
 import {
   ARROW_HEAD,
   arrowGeometry,
-  BLUR_RADIUS,
+  blurRadius,
   COLOR_CLASS,
   HIGHLIGHT_OPACITY,
   MARK_RADIUS,
@@ -53,9 +53,11 @@ export function ScreenshotMarkLayer({
   return (
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" className={cn('font-sans select-none', className)}>
       <defs>
-        <filter id={`${id}-blur`} x="-5%" y="-5%" width="110%" height="110%">
-          <feGaussianBlur stdDeviation={BLUR_RADIUS * unit} />
-        </filter>
+        {blurs.map((m) => (
+          <filter key={m.id} id={`${id}-${m.id}-blur`} x="-5%" y="-5%" width="110%" height="110%">
+            <feGaussianBlur stdDeviation={blurRadius(m, unit)} />
+          </filter>
+        ))}
         {blurs.map((m) => (
           <clipPath key={m.id} id={`${id}-${m.id}`}>
             <rect x={m.x} y={m.y} width={m.w} height={m.h} />
@@ -70,7 +72,7 @@ export function ScreenshotMarkLayer({
           width={width}
           height={height}
           preserveAspectRatio="none"
-          filter={`url(#${id}-blur)`}
+          filter={`url(#${id}-${m.id}-blur)`}
           clipPath={`url(#${id}-${m.id})`}
         />
       ))}

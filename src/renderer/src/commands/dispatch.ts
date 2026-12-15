@@ -2,6 +2,7 @@ import type { AppCommand } from '../../../shared/core/commands'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { SessionMeta, SessionStatus } from '../../../shared/core/sessions'
 import type { FindCommand } from '../../../features/find/shared'
+import type { FeedbackEntry } from '../../../shared/core/feedback'
 import type { browsersClient } from '../../../features/browsers/renderer'
 import type { openInClient } from '../../../features/open-in/renderer'
 import type { chatsClient, settingsClient, systemClient } from '@/lib/clients'
@@ -19,8 +20,15 @@ export type PaletteOnly =
   | { type: 'toggle-theme' }
   | { type: 'refresh-agents' }
   | { type: 'session-action'; action: SessionAction; session: SessionMeta }
-  /** Text for the active chat's composer ("Draft test cases"). */
-  | { type: 'compose'; text: string }
+  /** Text for the active chat's composer ("Draft test cases"); `append`: after what is written there, never in its place. */
+  | { type: 'compose'; text: string; append?: true }
+  /** A blank session with `text` written in its composer, not sent. */
+  | { type: 'new-session-with'; text: string }
+  /** Another open chat of the session on screen. */
+  | { type: 'show-chat'; chatId: ChatId }
+  /** The Terminal, or an app's view (its workspace tab's value), shown in the workspace. */
+  | { type: 'open-terminal' }
+  | { type: 'open-view'; value: string }
   | { type: 'open-artifact'; id: string }
   | { type: 'reload-page' }
   | { type: 'find-in-page' }
@@ -56,18 +64,23 @@ export interface CommandPorts {
   /** The browser whose panel holds the focus. */
   focusedBrowser(): BrowserId | undefined
   focusedEditor(): HistoryEditor | undefined
+  /** ⌘← / ⌘→ are not the chats' now: the focused field holds text, and its caret moved; or a dialog is open. */
+  keepsArrow(offset: 1 | -1): boolean
 
   /** A blank session in `project`, else the current session's project, else the latest one. */
   newSessionIn(project?: string): void
+  /** The same, `text` written in its composer. */
+  newSessionWith(text: string): void
   open(id: string, chatId?: ChatId): void
   /** The previous / next session of the sidebar's order. */
   step(delta: 1 | -1): void
   goToSession(index: number): void
-  showSettings(page?: string): void
+  showSettings(page?: string, target?: string): void
   /** The Notifications screen, on notification `id` if given. */
   showNotifications(id?: string): void
   showApp(installation: string): void
-  togglePalette(): void
+  /** `page`: the keyboard was in a browser's page. */
+  togglePalette(page?: true): void
   setSidebar(open: boolean): void
   /** The sidebar shown, the cursor in its search field. */
   searchSessions(): void
@@ -76,6 +89,8 @@ export interface CommandPorts {
   cloneRepo(): void
   sessionAction(action: SessionAction, session: SessionMeta): void
   exportReport(sessionId: string): void
+  /** Send feedback, opened from `entry` (a capture of the window first), about `error` if given. */
+  openFeedback(entry: FeedbackEntry, error?: string): void
   setTheme(theme: 'light' | 'dark'): void
   refreshAgents(): void
   /** features/find: the find host on screen, and the find row's claim on Undo / Redo (`forwardToFind`). */
@@ -100,6 +115,11 @@ const BROWSER_TOOLS = { 'take-screenshot': 'screenshot', 'comment-element': 'com
  */
 export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: CommandPorts): void {
   const menu = origin === 'menu'
+  // ⌘← / ⌘→ (macOS) stay the caret's in a text field that holds text.
+  if (command.type === 'cycle-chat' && command.arrow) {
+    if (!p.keepsArrow(command.offset)) p.post({ kind: 'chat', command: { type: 'cycle-chat', offset: command.offset } })
+    return
+  }
   // The zoom keys with no page focused: the browser whose panel has focus, else the app (src/main/shell/menu.ts).
   if (command.type === 'zoom') {
     const id = p.focusedBrowser()
@@ -119,8 +139,8 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
   // field are its options).
   if (menu && isChatCommand(command)) return p.post({ kind: 'chat', command })
   if (menu && isWorkspaceCommand(command)) return p.post({ kind: 'command', command })
-  // The setup gate holds the menu's other commands but Settings (the palette is not gated).
-  if (menu && p.gated && command.type !== 'settings') return
+  // The setup gate holds the menu's other commands but Settings and Send feedback (the palette is not gated).
+  if (menu && p.gated && command.type !== 'settings' && command.type !== 'send-feedback') return
   switch (command.type) {
     // The browser on screen, else the document on screen, else Settings' search (features/find).
     case 'find':
@@ -130,15 +150,17 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'new-session':
       return p.newSessionIn(command.project)
     case 'palette':
-      return p.togglePalette()
+      return p.togglePalette(command.page)
     case 'toggle-sidebar':
       return p.setSidebar(!p.sidebarOpen)
     case 'search-sessions':
       return p.searchSessions()
     case 'settings':
-      return p.showSettings(command.page)
+      return p.showSettings(command.page, command.target)
     case 'export-report':
       return void (p.activeId && p.exportReport(p.activeId))
+    case 'send-feedback':
+      return p.openFeedback(command.entry, command.error)
     case 'open-in':
       return void (p.activeId && p.clients.openIn.open(p.activeId, command.appId))
     // The menu stops a running chat only; the palette (which lists it while the session runs) asks the chat whatever.
@@ -180,14 +202,17 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'print-page':
     case 'browser-history':
     case 'bookmark-page':
+    case 'browser-full-screen':
       return p.post({ kind: command.type })
     // The palette's tab and layout requests (no find-field check, unlike the menu's ⌥⌘L).
     case 'show-workspace-tab':
       return p.post({ kind: 'show-tab', tab: command.tab })
     case 'toggle-list-layout':
       return p.post({ kind: 'toggle-list-layout' })
-    // The palette's New chat, Reopen and the turn rail's commands, run by the chat pane like the menu's.
+    // The palette's chat commands, run by the chat pane like the menu's.
     case 'new-chat':
+    case 'close-chat':
+    case 'cycle-chat':
     case 'reopen-chat':
     case 'go-to-turn':
     case 'step-turn':
@@ -199,12 +224,18 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'find-in-page':
       return p.post({ kind: 'find-in-page' })
     case 'compose':
-      return p.post({ kind: 'compose', text: command.text })
+      return p.post({ kind: 'compose', text: command.text, ...(command.append && { append: true }) })
+    case 'new-session-with':
+      return p.newSessionWith(command.text)
+    case 'show-chat':
+      return p.post({ kind: 'show-chat', chatId: command.chatId })
+    case 'open-terminal':
+      return p.post({ kind: 'open-terminal' })
+    case 'open-view':
+      return p.post({ kind: 'open-view', value: command.value })
     case 'open-artifact':
       return p.post({ kind: 'open-artifact', id: command.id })
-    // The menu's only (posted above); the palette has none of them.
-    case 'close-chat':
-    case 'cycle-chat':
+    // The palette's, run by the workspace like the menu's (it lists the page ones with a browser on screen only).
     case 'show-browser':
     case 'new-browser-tab':
     case 'toggle-devtools':
@@ -213,7 +244,7 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'focus-address':
     case 'toggle-terminal':
     case 'run':
-      return
+      return p.post({ kind: 'command', command })
     default:
       // A new command needs its case.
       command satisfies never

@@ -7,7 +7,8 @@ type Values<E> = { [K in Exclude<keyof E, 'event'>]-?: readonly NonNullable<E[K]
 export const UI_EVENTS: { [E in UiEvent as E['event']]: Values<E> } = {
   onboarding_step_completed: { step: ['name', 'computer', 'project'], returning: [true, false] },
   onboarding_setup_choice: { choice: ['start', 'skip'] },
-  setup_blocked: { missing: ['git', 'agent', 'git_and_agent'] }
+  setup_blocked: { missing: ['git', 'agent', 'git_and_agent'] },
+  star_prompt: { action: ['star', 'dismiss'] }
 }
 
 /** The event as main sends it, or null when it is not one `UI_EVENTS` allows. */

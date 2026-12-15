@@ -241,7 +241,8 @@ export class Session {
       },
       chatOnScreen: () => this.active.id,
       images: electronPngs,
-      frame: (browserId, jpeg) => manager.events.captures.frame({ browserId, jpeg })
+      frame: (browserId, jpeg) => manager.events.captures.frame({ browserId, jpeg }),
+      pointer: (browserId, at) => manager.events.captures.pointer({ browserId, at })
     })
     this.uploads = new SessionUploads({
       attachables: this.attachables.view('upload', 'upload-ref'),
@@ -364,6 +365,13 @@ export class Session {
   private changed() {
     this.save()
     this.manager.events.sessions.meta({ meta: this.meta })
+  }
+
+  /** The branch the Changes tab compares this session's changes with (`SessionMeta.targetBranch`). */
+  setTargetBranch(branch: string) {
+    if (branch === this.meta.targetBranch) return
+    this.meta.targetBranch = branch
+    this.changed()
   }
 
   /**

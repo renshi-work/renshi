@@ -1,18 +1,30 @@
-import { SettingsIcon } from 'lucide-react'
+import { MessageSquareIcon, SettingsIcon, ZapIcon } from 'lucide-react'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { ProviderStatus } from '../../../features/agents/shared'
 import { agentList, providerUsable } from '../../../features/agents/shared'
 import { UpdateButton } from '../../../features/updates/renderer'
-import { Button } from '@renshi/design/components/button'
 import { StatusDot } from '@/components/StatusDot'
+import { ToolbarButton } from '@/components/ToolbarButton'
 import { ICON_BUTTON } from '@/sidebar/SidebarViewsRow'
 import type { SettingsPageId } from '@/settings/page-ids'
 
 /**
- * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear, alone
- * on the left, and on the right the update button once an update is ready. Nothing else lives down here: Notifications
- * and the views are in `SidebarViewsRow`, at the top.
+ * The sidebar's footer: the "Connect …" notice while no agent can run, then under a hairline Settings as a gear, the
+ * command palette as a bolt and Send feedback as a speech bubble (only in a build that can send it) on the left, and on
+ * the right the update button once an update is ready. A button's key is in its tooltip, after the name. Nothing else lives down here: Notifications and the views are in `SidebarViewsRow`, at
+ * the top.
  */
-export function SidebarFooterBar({ providers, onSettings }: { providers: ProviderStatus[]; onSettings: (page?: SettingsPageId) => void }) {
+export function SidebarFooterBar({
+  providers,
+  onSettings,
+  onPalette,
+  onFeedback
+}: {
+  providers: ProviderStatus[]
+  onSettings: (page?: SettingsPageId) => void
+  onPalette: () => void
+  onFeedback?: () => void
+}) {
   const noAgent = providers.length > 0 && !providers.some((p) => providerUsable(providers, p.id))
   return (
     <div className="flex flex-col gap-1.5">
@@ -28,9 +40,17 @@ export function SidebarFooterBar({ providers, onSettings }: { providers: Provide
         </button>
       )}
       <div className="flex items-center gap-0.5 border-t border-sidebar-border px-2.5 py-1.5">
-        <Button variant="sidebar" size="icon-sm" title="Settings" aria-label="Settings" className={ICON_BUTTON} onClick={() => onSettings()}>
+        <ToolbarButton variant="sidebar" tooltip="Settings" shortcut={SHORTCUTS.settings.keys} aria-label="Settings" className={ICON_BUTTON} onClick={() => onSettings()}>
           <SettingsIcon />
-        </Button>
+        </ToolbarButton>
+        <ToolbarButton variant="sidebar" tooltip="Command palette" shortcut={SHORTCUTS.palette.keys} aria-label="Command palette" className={ICON_BUTTON} onClick={onPalette}>
+          <ZapIcon />
+        </ToolbarButton>
+        {onFeedback && (
+          <ToolbarButton variant="sidebar" tooltip="Send feedback" aria-label="Send feedback" className={ICON_BUTTON} onClick={onFeedback}>
+            <MessageSquareIcon />
+          </ToolbarButton>
+        )}
         <UpdateButton className="ml-auto" />
       </div>
     </div>

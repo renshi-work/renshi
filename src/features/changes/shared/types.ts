@@ -33,6 +33,32 @@ export interface GitStatus {
   files: GitFile[]
 }
 
+/** A commit of the session's branch. */
+export interface BranchCommit {
+  sha: string
+  subject: string
+  /** When it was committed. */
+  at: number
+  /** A remote has it. */
+  pushed: boolean
+}
+
+/** What the session's branch changed, committed or not, and its commits. */
+export interface BranchChanges {
+  /** The branch it is compared with, e.g. "origin/main"; unset when there is none. */
+  target?: string
+  /** The commit where the branch left the target: what the files' diffs start from. Unset without a commit. */
+  from?: string
+  files: GitFile[]
+  /** The commits since the session's branch started, newest first. */
+  commits: BranchCommit[]
+  /** Why the files cannot be read (the target is gone…). */
+  error?: string
+}
+
+/** What a file's diff compares, when not the folder with its last commit: the folder since a commit, or one commit. */
+export type DiffRange = { from: string } | { commit: string }
+
 export interface CiCheck {
   name: string
   workflow?: string

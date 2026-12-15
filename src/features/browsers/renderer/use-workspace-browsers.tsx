@@ -47,7 +47,7 @@ export interface StripSession<C extends StripChat> {
 /** What the workspace gives its browsers: the session, the browser its pills show and the ways out to the rest of the screen. */
 export interface WorkspaceBrowsersOptions<C extends StripChat> {
   data: StripSession<C>
-  /** The active chat: Show browser falls back to a browser it drives; captures go to it. */
+  /** The active chat: Open browser falls back to a browser it drives; captures go to it. */
   chatId: ChatId
   /** The chats a browser can be given to: open, with the browser tools. */
   drivers: C[]
@@ -63,6 +63,8 @@ export interface WorkspaceBrowsersOptions<C extends StripChat> {
   onShowChat: (chatId: ChatId) => void
   /** Opens a Settings page (a browser's "Identity settings…"). */
   onSettings: (page: 'browser', target: string) => void
+  /** Full screen for this browser, or out of it (the shortcut, the menu, the palette). */
+  onFullScreen?: (id: BrowserId) => void
 }
 
 /**
@@ -80,7 +82,8 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   shownId,
   onShow,
   onShowChat,
-  onSettings
+  onSettings,
+  onFullScreen
 }: WorkspaceBrowsersOptions<C>) {
   type WorkspaceBrowser = WorkspaceBrowserOf<C>
   const { meta } = data
@@ -88,7 +91,7 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   // The session's browsers in identity order (their pills' first order), and the one the workspace shows.
   const list = inIdentityOrder(sessionBrowsers(data, settings), settings, meta.project)
   const shown = list.find((b) => b.id === shownId) ?? null
-  // The browser looked at last, for Show browser and a link's new tab.
+  // The browser looked at last, for Open browser and a link's new tab.
   useEffect(() => {
     if (shownId) rememberShownBrowser(meta.id, shownId)
   }, [meta.id, shownId])
@@ -203,6 +206,9 @@ export function useWorkspaceBrowsers<C extends StripChat>({
           break
         case 'find-step':
           report(browsersClient.find(effect.id, { query: effect.query, step: effect.step }), 'Could not search the page')
+          break
+        case 'full-screen':
+          onFullScreen?.(effect.id)
           break
       }
     }

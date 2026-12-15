@@ -1,0 +1,153 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { Settings } from '../../../shared/app-settings'
+import type { Project } from '../../../shared/core/projects'
+import type { ChatMeta, SessionMeta } from '../../../shared/core/sessions'
+import { QA_PROFILE_ID, STARTER_PROFILES } from '../../../shared/profiles'
+import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
+import type { PaletteFocus } from './focus'
+import { rankRows } from './rank'
+import type * as Rows from './rows'
+import type { RowSources } from './rows'
+
+/** Something any property of which, called or not, answers again: what the rows' modules read when they load. */
+const anything: unknown = new Proxy(() => anything, { get: () => anything })
+let { messageRows, openRows, openingGroups, paletteRows } = {} as typeof Rows
+beforeAll(async () => {
+  vi.stubGlobal('window', { api: anything, addEventListener: () => undefined })
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
+  ;({ messageRows, openRows, openingGroups, paletteRows } = await import('./rows'))
+})
+
+// The design's examples (DUC-1490): the same text gives the same rows first.
+const chat = (slot: number, name: string, more: Partial<ChatMeta> = {}) => ({ id: `c${slot}`, name, slot, provider: 'claude', status: 'idle', profile: QA_PROFILE_ID, ...more }) as ChatMeta
+const session = (id: string, title: string, project: string, chats: ChatMeta[], at: number) =>
+  ({ id, title, project, chats, activeChat: chats[0].id, createdAt: at, updatedAt: at, activityAt: at }) as unknown as SessionMeta
+const project = (name: string) => ({ path: `/code/${name}`, name, addedAt: 0 }) as Project
+
+const active = session('s1', 'Column order in the orders table', '/code/renshi-web', [chat(42, 'Column order', { status: 'running' }), chat(43, 'Event log filters'), chat(44, 'Tests')], 90)
+const waiting = session('s2', 'Refund webhook retries twice', '/code/checkout-api', [chat(1, 'Refund', { waiting: true, status: 'running' })], 80)
+const sessions = [
+  active,
+  waiting,
+  session('s3', 'Newsletter signup form', '/code/renshi-web', [chat(1, 'Newsletter')], 70),
+  session('s4', 'Sales export times out', '/code/checkout-api', [chat(1, 'Sales')], 60)
+]
+const view = (name: string, app: string) => ({ value: `app:${name}`, name, app, icon: () => null }) as unknown as DynamicWorkspaceTab
+const sources = (more: Partial<RowSources> = {}): RowSources => ({
+  settings: { projects: {}, profiles: STARTER_PROFILES, apps: [] } as unknown as Settings,
+  sessions,
+  chip: null,
+  projects: [project('renshi-web'), project('checkout-api')],
+  active,
+  artifacts: [],
+  openInApps: [],
+  absent: [],
+  unoffered: ['tests', 'batches', 'downloads'],
+  views: [view('Sales dashboard', 'Metrics'), view('Release checklist', 'Checklists')],
+  listLayout: 'tree',
+  browserShown: true,
+  find: true,
+  layout: false,
+  feedback: false,
+  ...more
+})
+const CHAT = { area: 'chat' } as PaletteFocus
+const BROWSER = { area: 'browser', id: 'b' } as PaletteFocus
+const search = (text: string, { recent = [] as string[], here = CHAT, src = sources() } = {}) =>
+  rankRows(paletteRows(src), text, { recent, here: here.area }).map((r) => r.label)
+const opening = (src: RowSources, { recent = [] as string[], focus = CHAT } = {}) =>
+  openingGroups(paletteRows(src), { open: openRows(src), recent, focus, active: src.active }).map((g) => [g.heading, g.rows.map((r) => r.label)])
+
+describe('typing', () => {
+  it('“ne”: the chat’s commands first, the last picked before them, the app’s, sessions’ and browser’s, then things', () => {
+    const found = search('ne', { recent: ['cmd:nextChat'] })
+    expect(found.slice(0, 3)).toEqual(['Next chat', 'New chat', 'Next turn'])
+    const at = (label: string) => found.indexOf(label)
+    const order = ['New session', 'Next session', 'Next browser tab', 'Newsletter signup form', 'Name branches after the session'].map(at)
+    expect(order.slice(0, 4)).not.toContain(-1)
+    expect(order.slice(0, 4)).toEqual([...order.slice(0, 4)].sort((a, b) => a - b))
+  })
+  it('“ne” with the browser focused: its commands first', () => {
+    expect(search('ne', { here: BROWSER })[0]).toMatch(/browser tab$/)
+  })
+  it('“cls”: letters in order', () => {
+    const idle = { ...active, chats: active.chats.map((c) => ({ ...c, status: 'idle' as const })) }
+    const found = search('cls', { src: sources({ active: idle }) })
+    expect(found[0]).toBe('Close chat')
+    expect(found).toContain('Close browser tab')
+    // Its agent works: it cannot close.
+    expect(search('cls')).not.toContain('Close chat')
+  })
+  it('“open”: every view of the session, as its + menu lists them', () => {
+    const views = openRows(sources()).map((r) => r.label)
+    expect(views).toContain('Open Sales dashboard')
+    expect(search('open').slice(0, views.length)).toEqual(views)
+  })
+  it('a view held back by the + menu is found by its name, one the session lacks is not', () => {
+    expect(search('downloads')[0]).toBe('Open downloads')
+    expect(search('downloads', { src: sources({ absent: ['downloads'] }) })).not.toContain('Open downloads')
+  })
+  it('“sales”: the view, then the session', () => {
+    expect(search('sales').slice(0, 2)).toEqual(['Open Sales dashboard', 'Sales export times out'])
+  })
+  it('“tab”: what is named tab, and what has the Tab key', () => {
+    const found = search('tab')
+    expect(found.slice(0, 2)).toEqual(['Next chat', 'Previous chat'])
+    expect(found).toContain('New browser tab')
+  })
+  it('“keys”: the shortcuts page, once, then the key that sends', () => {
+    const found = search('keys').filter((l) => l === 'Keyboard shortcuts' || l === 'Send messages with')
+    expect(found).toEqual(['Keyboard shortcuts', 'Send messages with'])
+  })
+  it('in the terminal, its commands first', () => {
+    const src = sources({ settings: { projects: { '/code/renshi-web': { runScript: 'pnpm dev' } }, profiles: STARTER_PROFILES, apps: [] } as unknown as Settings })
+    const recent = ['cmd:newChat']
+    expect(search('open', { src, here: { area: 'terminal' } })[0]).toBe('Open terminal')
+    expect(search('run', { src, recent, here: { area: 'terminal' } })[0]).toBe('Run pnpm dev')
+  })
+  it('finds an open chat of the session', () => {
+    expect(search('event')).toContain('Event log filters')
+  })
+  it('gives nothing for a sentence, which can become a message', () => {
+    expect(search('rebase onto main')).toEqual([])
+    expect(messageRows('rebase onto main', active, project('renshi-web')).map((r) => r.label)).toEqual(['Write in Chat 42', 'New session'])
+    expect(messageRows('x', null, undefined).map((r) => r.label)).toEqual(['New session'])
+  })
+  it('gives every row its own id', () => {
+    const ids = paletteRows(sources()).map((r) => r.id)
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+  })
+})
+
+describe('the opening list', () => {
+  it('in a chat: recent, who waits, the chat, the views', () => {
+    const groups = opening(sources(), { recent: ['cmd:nextChat', 'session:gone', 'session:s3', 'session:s4'] })
+    expect(groups.slice(0, 3)).toEqual([
+      ['Recent', ['Next chat', 'Newsletter signup form']],
+      ['Needs you', ['Refund webhook retries twice']],
+      ['Chat 42', ['New chat', 'Stop agent']]
+    ])
+    expect(groups[3][0]).toBe('Open')
+    expect(groups[3][1]).toContain('Open terminal')
+    expect(groups).toHaveLength(4)
+  })
+  it('Stop agent only while the chat on screen works', () => {
+    const chats = active.chats.map((c) => ({ ...c, status: c.slot === 43 ? ('running' as const) : ('idle' as const) }))
+    const groups = opening(sources({ active: { ...active, chats } }))
+    expect(groups.find(([heading]) => heading === 'Chat 42')).toEqual(['Chat 42', ['New chat']])
+    expect(search('stop agent', { src: sources({ active: { ...active, chats } }) })).not.toContain('Stop agent')
+  })
+  it('in the browser: that tab’s commands, New chat still there', () => {
+    const groups = opening(sources(), { focus: BROWSER })
+    expect(groups[1]).toEqual(['This tab', ['Take screenshot', 'Comment on an element', 'Reload page', 'Find']])
+    expect(groups[2][1]).toContain('New chat')
+  })
+  it('without a session: where to start', () => {
+    const groups = opening(sources({ active: null, views: [] }), {})
+    expect(groups.map((g) => g[0])).toEqual(['Needs you', 'Start'])
+    expect(groups[1][1]).toEqual(['New session', 'Add project folder…'])
+  })
+  it('the first time: the app’s first steps', () => {
+    expect(opening(sources({ active: null, views: [], sessions: [], projects: [] }))).toEqual([['Start', ['New session', 'Add project folder…', 'Keyboard shortcuts', 'Settings']]])
+  })
+})
