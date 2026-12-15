@@ -378,6 +378,8 @@ configureApps({
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
   dataChanged: (key) => events.apps.data({ key }),
   changed: () => events.apps.changed({}),
+  openPages: (request) => events.apps.openPages(request),
+  connectorUsed: (call) => events.apps.connectorUsed(call),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
   capture: (rect) => captureWindow(appWindow(), rect)
 })

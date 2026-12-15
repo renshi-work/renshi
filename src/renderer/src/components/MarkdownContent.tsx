@@ -26,7 +26,7 @@ const urlTransform = (url: string) => (isSettingsLink(url) || parsePreviewTabLin
 
 /**
  * Assistant markdown. Web links are `ChatLink`s (written by the agent: only sites the user gave get
- * their icon, see `useFavicon`; default browser on click, Renshi's browser on
+ * their icon, see `useFavicon`; the installed app that knows it, else the default browser on click, Renshi's browser on
  * ⌘/Ctrl-click when `onOpenInApp` is given); `renshi://settings/…` links are settings chips, `renshi://preview/…` ones open
  * an app being built's tab. An image is a link to it
  * (its alt text, else its address) unless `images`: an agent's answer must not fetch a URL a prompt injection wrote
@@ -46,7 +46,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   images?: boolean
 }) {
   // The components stay the same across renders: a new `a` each time would remount every link,
-  // closing a settings chip's popover (or a link's card) as soon as anything re-renders the chat.
+  // closing a settings chip's dialog (or a link's card) as soon as anything re-renders the chat.
   const openInApp = useRef(onOpenInApp)
   useLayoutEffect(() => {
     openInApp.current = onOpenInApp

@@ -257,7 +257,8 @@
 
 /*
  * The message box (MessageEditor, TipTap): plain lines with attachment pills inline. The
- * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts).
+ * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts), out of the
+ * flow on one line: cut with an ellipsis in a narrow box, it never adds height.
  */
 @utility message-field {
   font-size: var(--text-sm);
@@ -269,10 +270,16 @@
   & p {
     margin: 0;
   }
+  & .is-empty {
+    position: relative;
+  }
   & .is-empty::before {
     content: attr(data-placeholder);
-    float: left;
-    height: 0;
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     pointer-events: none;
     color: var(--muted-foreground);
   }

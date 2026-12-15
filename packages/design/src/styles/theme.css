@@ -503,7 +503,8 @@
   & thead th:last-child {
     border-top-right-radius: var(--radius-md);
   }
-  & img {
+  /* The text's own images; a component's (a link's icon, an app's logo) has its own corners. */
+  & img:not([class]) {
     border-radius: var(--radius-md);
   }
   & input[type="checkbox"] {

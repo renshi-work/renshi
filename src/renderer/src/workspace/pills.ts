@@ -12,7 +12,7 @@ import type { SessionBrowser } from '../../../features/browsers/shared'
 
 /**
  * A pill: a fixed tab (`tab:<WorkspaceTab>`), a browser of the session (`browser:<BrowserId>`, as the browsers' Tabs
- * value), an app's view placed in sessions (`app:<view id>`, its `DynamicWorkspaceTab.value`) or the Terminal (the
+ * value), a tab a feature adds (`app:<view id>`, `app:page:<id>`: its `DynamicWorkspaceTab.value`) or the Terminal (the
  * session's shells, one pill for all of them).
  */
 export type PillKey = `tab:${WorkspaceTab}` | `browser:${string}` | `app:${string}` | 'terminal'
@@ -80,14 +80,19 @@ export type PillsAction =
   | { type: 'close'; key: PillKey }
   /** The user hides the workspace (the toggle, a handle double-click or drag): it stays hidden when the agent opens something. */
   | { type: 'hide'; byUser?: false }
+  /** A pill becomes another at its place, shown (an app's page kept as a view). Nothing when it is not open. */
+  | { type: 'replace'; key: PillKey; by: PillKey }
   /** A pill dragged before or after another. */
   | { type: 'reorder'; key: PillKey; target: PillKey; side: 'before' | 'after' }
-  /** The agent opened these (`newAgentItems`): their pills, the last one shown, the workspace too unless `userHid`. */
-  /** `hold`: the browser's full screen holds the screen: the pills join, nothing is shown or opened. */
-  | { type: 'agentOpened'; keys: PillKey[]; seen: ReadonlySet<PillKey>; hold?: boolean }
+  /**
+   * The agent opened these: their pills, `shown` (else the last one) shown, the workspace too unless `userHid`. `seen`:
+   * the session's own items (`newAgentItems`). `hold`: the browser's full screen holds the screen: the pills join,
+   * nothing is shown or opened.
+   */
+  | { type: 'agentOpened'; keys: PillKey[]; shown?: PillKey; seen?: ReadonlySet<PillKey>; hold?: boolean }
   /** The session's browsers, in bar order: new ones get a pill at the end (not shown), gone ones close. */
   | { type: 'syncBrowsers'; ids: readonly (BrowserId | string)[] }
-  /** Tabs the session does not have (and, when given, the app views it still has): other pills close. */
+  /** Tabs the session does not have (and, when given, the features' own tabs it has, by value): other pills close. */
   | { type: 'pruneAbsent'; absent: readonly WorkspaceTab[]; appViews?: readonly string[] }
   | { type: 'setLauncherNames'; names: boolean | undefined }
   /** What the counted tabs hold as the user saw them (`seenCountsPatch`). */
@@ -141,6 +146,13 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
       const userHid = action.byUser === false ? state.userHid : true
       return state.hidden && state.userHid === userHid ? state : { ...state, hidden: true, userHid }
     }
+    case 'replace': {
+      const { key, by } = action
+      if (key === by || !state.order.includes(key)) return state
+      const becomes = (k: PillKey | null) => (k === key ? by : k)
+      const order = state.order.filter((k) => k !== by).map((k) => (k === key ? by : k))
+      return show({ ...state, order, shown: becomes(state.shown), previous: becomes(state.previous) }, by)
+    }
     case 'reorder': {
       const { key, target, side } = action
       if (key === target || !state.order.includes(key) || !state.order.includes(target)) return state
@@ -150,11 +162,11 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
       return { ...state, order }
     }
     case 'agentOpened': {
-      const last = action.keys.at(-1)
+      const { seen = state.seen, shown = action.keys.at(-1) } = action
       const order = [...state.order, ...action.keys.filter((k, i) => !state.order.includes(k) && action.keys.indexOf(k) === i)]
-      if (last === undefined) return { ...state, seen: action.seen }
-      if (action.hold) return { ...state, order, seen: action.seen }
-      return { ...state, order, seen: action.seen, shown: last, hidden: state.userHid ? state.hidden : false }
+      if (shown === undefined) return { ...state, seen }
+      if (action.hold) return { ...state, order, seen }
+      return { ...state, order, seen, shown, hidden: state.userHid ? state.hidden : false }
     }
     case 'syncBrowsers': {
       const present = new Set(action.ids.map(browserPill))
@@ -266,10 +278,10 @@ export type LaunchItem<V> =
 
 /**
  * What the workspace can open, in the launcher's and the + menu's fixed order: New browser, the fixed tabs offered (all
- * but `unoffered`: those the session lacks or that hold nothing yet), the apps' views, Terminal, and Run when `withRun`
- * (the + menu).
+ * but `unoffered`: those the session lacks or that hold nothing yet), the apps' views (a tab that is only ever open,
+ * `unlisted`, left out), Terminal, and Run when `withRun` (the + menu).
  */
-export function launchItems<V extends { value: string }>({
+export function launchItems<V extends { value: string; unlisted?: boolean }>({
   unoffered,
   appViews,
   withRun = false
@@ -281,7 +293,7 @@ export function launchItems<V extends { value: string }>({
   return [
     { kind: 'new-browser' },
     ...WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) })),
-    ...appViews.map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey })),
+    ...appViews.filter((view) => !view.unlisted).map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey })),
     { kind: 'terminal' },
     ...(withRun ? [{ kind: 'run' } as const] : [])
   ]

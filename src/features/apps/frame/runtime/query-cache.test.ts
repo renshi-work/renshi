@@ -79,6 +79,23 @@ describe('QueryCache', () => {
     expect(cache.state('b').data).toBe('b2')
   })
 
+  it('keeps a question with no answer yet loading when the page asks again at once', () => {
+    const cache = new QueryCache('b1')
+    void cache.fetch('new', () => deferred().promise)
+    cache.stale(true)
+    expect(cache.state('new')).toEqual({ loading: true })
+  })
+
+  it('forgets only the answers no page reads', async () => {
+    const cache = new QueryCache('b1')
+    cache.subscribe('read', () => {})
+    await cache.fetch('read', async () => 'a')
+    await cache.fetch('gone', async () => null)
+    cache.forget()
+    expect(cache.state('read').data).toBe('a')
+    expect(cache.state('gone')).toEqual({ loading: true })
+  })
+
   it('tells each page that reads the query', async () => {
     const cache = new QueryCache('b1')
     const heard: string[] = []

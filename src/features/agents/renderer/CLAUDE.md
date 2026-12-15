@@ -23,7 +23,9 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
 - `PermissionsMenu`: the modes `permissionModes` gives the agent and model, named by `permissionLabel` ("Sandboxed" for
   Codex and DeepSeek), explained by `PERMISSION_HINTS`, which must stay true to the runners. Its last line
   (`permissionNote`) says the model has no Auto, or which choice comes back with another agent (not once the chat started).
-  Its label hides in a narrow composer (`@lg:`, the composer card is the `@container`).
+- In a narrow composer (its card is the `@container`) `AgentPicker` and `PermissionsMenu` are 24 px squares under
+  `@lg`, without chevron or label, named in a tooltip (`IconOnlyTooltip`); the model loses its effort under `@sm` and its name truncates, at any width, when
+  the row is full. `narrow` on `AgentPicker` and `ModelPicker` turns it on: the project set-up form has no container.
 - In a started chat the pickers change the next message: the agent process restarts with them, resuming the
   conversation, unless `Runner.update` applies model or permission mode live. The agent itself is fixed once the
   conversation started.

@@ -37,6 +37,15 @@ describe('codexConfig', () => {
     expect(codexConfig(connection, { qa: { url: 'http://x', default_tools_approval_mode: 'approve', bearer_token_env_var: 'RENSHI_MCP_TOKEN' } })).toHaveProperty('mcp_servers.qa.url', 'http://x')
   })
 
+  it('turns OpenAI’s own browser and computer-use plugins off, and no other', () => {
+    expect(codexConfig({ env: {} }, {}).plugins).toEqual({
+      'chrome@openai-bundled': { enabled: false },
+      'browser@openai-bundled': { enabled: false },
+      'computer-use@openai-bundled': { enabled: false },
+      'unified-computer-use@openai-bundled': { enabled: false }
+    })
+  })
+
   it('cannot be talked out of the exclusion by the connection’s own config', () => {
     const config = codexConfig({ config: { shell_environment_policy: { ignore_default_excludes: true } }, env: {} }, {})
     expect(config.shell_environment_policy).toHaveProperty('exclude', ['CODEX_API_KEY', 'RENSHI_MODEL_PROVIDER_API_KEY', 'RENSHI_MCP_TOKEN'])

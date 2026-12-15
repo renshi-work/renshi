@@ -2,6 +2,7 @@ import '@/test-window-api'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@renshi/design/components/tooltip'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS } from '../shared'
 
 // Rendered to a string: the stores have no server snapshot.
@@ -16,7 +17,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 const model = (id: string) =>
   text(renderToStaticMarkup(createElement(ModelPicker, { value: { provider: 'claude', model: id, effort: 'xhigh', fast: true }, permission: 'auto', onChange: () => {} })))
 const permissions = (provider: 'claude' | 'codex', id: string) =>
-  text(renderToStaticMarkup(createElement(PermissionsMenu, { value: 'ask', provider, model: id, onChange: () => {} })))
+  text(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PermissionsMenu, { value: 'ask', provider, model: id, onChange: () => {} }))))
 
 describe('the composer’s buttons', () => {
   it('the model’s names only the options it has', () => {

@@ -77,7 +77,7 @@ export interface ChatMeta {
   /** Hash of the briefing its agent last got (`Chat.briefingDelivered`), without the project folder's live facts. */
   briefingHash?: string
   /**
-   * The AgentProfile it was started with (instructions and app tools); 'none' (NO_PROFILE_ID): the CLI as is, plus what the user set up (project settings). Unset: the QA
+   * The AgentProfile it was started with (instructions and app tools); 'none' (NO_PROFILE_ID): the CLI with nothing of Renshi's profiles, plus what the user set up (project settings). Unset: the QA
    * agent (chats from before agents). Only changeable until the first message.
    */
   profile?: string

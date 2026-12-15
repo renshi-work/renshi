@@ -140,13 +140,20 @@ export function codexMcpServers(servers: Partial<Record<AppServer, string>>, con
  */
 const CODEX_OWN_KEYS = ['CODEX_API_KEY', CODEX_KEY_VAR, MCP_TOKEN_VAR]
 
-/** The `config` the Codex SDK passes as `-c` overrides: the connection's provider, the shell's env and the app's servers. */
+/**
+ * OpenAI's own plugins for driving a browser or the computer, which the user may have turned on in `~/.codex`: off in
+ * Renshi's processes, whose agents use Renshi's browsers. Subagents inherit it; one that is not installed is ignored.
+ */
+const OPENAI_BROWSER_PLUGINS = ['chrome@openai-bundled', 'browser@openai-bundled', 'computer-use@openai-bundled', 'unified-computer-use@openai-bundled']
+
+/** The `config` the Codex SDK passes as `-c` overrides: the connection's provider, the shell's env, OpenAI's browsers off and the app's servers. */
 export function codexConfig(connection: ReturnType<typeof codexConnection>, mcpServers: ReturnType<typeof codexMcpServers>): NonNullable<CodexOptions['config']> {
   return {
     ...(connection.config as NonNullable<CodexOptions['config']> | undefined),
     // The session's variables (API_KEY, AUTH_TOKEN…) are for the commands the agent runs, the tests above all:
     // never let Codex's name filter (*KEY*, *SECRET*, *TOKEN*) drop them from its shell. Only Renshi's own keys go.
     shell_environment_policy: { ignore_default_excludes: true, exclude: CODEX_OWN_KEYS },
+    plugins: Object.fromEntries(OPENAI_BROWSER_PLUGINS.map((name) => [name, { enabled: false }])),
     // An empty table would go out as `-c mcp_servers={}` and replace the user's own servers: leave it out instead.
     ...(Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
   }

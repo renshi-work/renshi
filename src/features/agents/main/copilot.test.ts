@@ -1,15 +1,34 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Model, PermissionRequest } from '@microsoft/copilot-sdk'
+import type { Model, PermissionRequest, ResumeSessionOptions } from '@microsoft/copilot-sdk'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
+import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
+import { configureAgents, type AgentsHost } from './host'
+import { fakeRunnerHost } from './test-host'
 
-// Only the pure parts run: no Copilot runtime is started.
-vi.mock('@microsoft/copilot-sdk', () => ({ CopilotClient: class {}, RuntimeConnection: {} }))
+// No Copilot runtime is started: a runner's client is this one, which keeps the options it is given.
+const started: ResumeSessionOptions[] = []
+const copilot = { servers: [] as { name: string; sourcePlugin?: string }[], resumed: [] as string[] }
+vi.mock('@microsoft/copilot-sdk', () => ({
+  CopilotClient: class {
+    rpc = { mcp: { discover: async () => ({ servers: copilot.servers }) } }
+    start = async () => {}
+    stop = async () => {}
+    listModels = async () => []
+    createSession = async (options: ResumeSessionOptions) => {
+      started.push(options)
+      return { sessionId: 'c1', rpc: { skills: { list: async () => ({ skills: [] }) } }, sendAndWait: async () => {}, disconnect: async () => {} }
+    }
+    resumeSession = (id: string, options: ResumeSessionOptions) => (copilot.resumed.push(id), this.createSession(options))
+  },
+  RuntimeConnection: { forSpawnedStdio: () => ({}) }
+}))
+vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/copilot', onProviderStatuses: () => {}, startFailure: async (_: string, message: string) => message }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotEffort, copilotTurnFailure, writtenPaths } = await import('./copilot')
-const { fakeRunnerHost } = await import('./test-host')
+const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotEffort, copilotTurnFailure, writtenPaths } = await import('./copilot')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -219,5 +238,85 @@ describe('copilotBackground', () => {
 
   it('falls back to now without a start time', () => {
     expect(copilotBackground([agent('a', 'running', { startedAt: '' })], 42)[0].startedAt).toBe(42)
+  })
+})
+
+describe('GitHub’s own browsers', () => {
+  const client = (discover: () => Promise<unknown>) => ({ rpc: { mcp: { discover } } }) as unknown as Parameters<typeof copilotBrowserServers>[0]
+
+  it('are told by the plugin a server comes from: one the user added under the same name stays', async () => {
+    const servers = [
+      { name: 'browser-use', source: 'builtin', sourcePlugin: 'browser-use' },
+      { name: 'desktop', source: 'plugin', sourcePlugin: 'computer-use' },
+      { name: 'computer-use', source: 'user' },
+      { name: 'playwright', source: 'plugin', sourcePlugin: 'my-tools' }
+    ]
+    expect(await copilotBrowserServers(client(async () => ({ servers })), '/work/shop')).toEqual(['browser-use', 'desktop'])
+  })
+
+  it('are left out by name when Copilot cannot say where a server comes from', async () => {
+    expect(await copilotBrowserServers(client(async () => Promise.reject(new Error('Unhandled method mcp.discover'))), '/work/shop')).toEqual(['browser-use', 'computer-use'])
+  })
+
+  it('are left out by name when Copilot does not answer in time, and a late answer or failure changes nothing', async () => {
+    vi.useFakeTimers()
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      let answerLate = (_: unknown) => {}
+      let failLate = (_: Error) => {}
+      const late = new Promise((resolve) => (answerLate = resolve))
+      const failing = new Promise((_, reject) => (failLate = reject))
+      const results = [new Promise(() => {}), late, failing].map((answer) => copilotBrowserServers(client(() => answer), '/work/shop'))
+      const settled = vi.fn()
+      void Promise.all(results).then(settled)
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toHaveBeenCalledWith(Array(3).fill(['browser-use', 'computer-use']))
+      answerLate({ servers: [] })
+      failLate(new Error('Connection closed'))
+      vi.useRealTimers()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(await results[1]).toEqual(['browser-use', 'computer-use'])
+      expect(unhandled).not.toHaveBeenCalled()
+      // An answer in time leaves no timer behind.
+      vi.useFakeTimers()
+      await copilotBrowserServers(client(async () => ({ servers: [] })), '/work/shop')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['a new chat', undefined, false],
+    ['a resumed one', 'c0', false],
+    ['"No profile"', undefined, true]
+  ])('are off in %s, Renshi’s browser and the user’s setup kept', async (_name, providerSessionId, bare) => {
+    configureAgents({ appVersion: '0', settings: () => ({ connections: DEFAULT_CONNECTIONS }) as unknown as AgentSettings } as unknown as AgentsHost)
+    started.length = 0
+    copilot.resumed.length = 0
+    copilot.servers = [{ name: 'browser-use', sourcePlugin: 'browser-use' }, { name: 'my-browser' }]
+    const fake = fakeRunnerHost('copilot', { providerSessionId })
+    if (bare) Object.assign(fake.host, { profile: { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } } })
+    const runner = new CopilotRunner(fake.host)
+    await runner.send('hi')
+    const [options] = started
+    expect(copilot.resumed).toEqual(providerSessionId ? [providerSessionId] : [])
+    expect(options.mcp?.disabledServers).toEqual(['browser-use'])
+    expect(Object.keys(options.mcp?.servers ?? {})).toEqual(bare ? [] : ['playwright', 'qa', 'settings'])
+    // Full names only: a skill of the user's own called `browser-use` stays.
+    expect(options.skills?.disabledSkills).toEqual([
+      'browser-use:browser-use',
+      'browser-use:activate',
+      'browser-use:deactivate',
+      'browser-use:doctor',
+      'computer-use:computer-use'
+    ])
+    expect(options.skills?.directories).toEqual(bare ? undefined : [join('/data/agent-context/shop', 'skills')])
+    expect(options.enableConfigDiscovery).toBe(true)
+    runner.dispose()
   })
 })

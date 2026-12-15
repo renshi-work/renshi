@@ -59,7 +59,7 @@ export function ModelPicker({
   onChange: (patch: Partial<Pick<ModelValue, 'model' | 'effort' | 'fast'>>, dropped?: string) => void
   disabled?: boolean
   onEditDefaults?: () => void
-  /** Inside a narrow `@container` (the message box): effort and Fast drop from the button, a long model name truncates. */
+  /** Inside a narrow `@container` (the message box): effort and Fast drop from the button, the model's name is cut when the row is full. */
   narrow?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -96,7 +96,7 @@ export function ModelPicker({
     onChange(patch, dropped)
     setOpen(false)
   }
-  const option = cn('max-w-24 truncate text-muted-foreground/70', narrow && 'hidden @sm:inline')
+  const option = cn('text-muted-foreground/70', narrow && 'hidden @sm:inline')
 
   return (
     <Popover
@@ -108,7 +108,7 @@ export function ModelPicker({
     >
       <PopoverTrigger asChild>
         <Button variant="quiet" size="xs" className={cn(narrow && 'min-w-0 shrink')} disabled={disabled}>
-          <span className="max-w-48 truncate">{modelLabel(catalogs, provider, value.model)}</span>
+          <span className={cn(narrow && 'min-w-0 truncate')}>{modelLabel(catalogs, provider, value.model)}</span>
           {level && <span className={option}>{level}</span>}
           {fast && <span className={option}>Fast</span>}
           <ChevronDownIcon data-icon="inline-end" />

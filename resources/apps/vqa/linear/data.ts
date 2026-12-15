@@ -1,6 +1,6 @@
 import { fetch } from '@renshi/app'
 import { format } from 'date-fns'
-import { CHANGE_FIELDS, issueFields, issuePath, linear, mapIssue, type Change, type Comment, type Issue, type IssueDetail, type Label, type Ref, type State, type TeamRef, type User } from './issue'
+import { CHANGE_FIELDS, issueFields, issuePath, linear, mapIssue, NotFound, type Change, type Comment, type Issue, type IssueDetail, type Label, type Ref, type State, type TeamRef, type User } from './issue'
 
 export * from './issue'
 
@@ -114,7 +114,13 @@ const COMMENT_FIELDS = 'id body createdAt user { id name avatarUrl }'
 const readComments = (list: Comment[]) => oldestFirst(list.map((c) => ({ ...c, body: readText(c.body) })))
 const oldestFirst = <T extends { createdAt: string }>(list: T[]) => [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
-export async function loadIssue(id: string): Promise<Loaded<IssueDetail>> {
+/** The answer about one item; undefined when Linear does not have it, or the user may not see it. */
+const unlessMissing = (err: unknown): undefined => {
+  if (!(err instanceof NotFound)) throw err
+}
+
+/** Undefined when there is no such issue for this user. */
+export async function loadIssue(id: string): Promise<Loaded<IssueDetail> | undefined> {
   const at = Date.now()
   const d = await gqlWithFiles(
     `query($id: String!) { issue(id: $id) {
@@ -123,8 +129,9 @@ export async function loadIssue(id: string): Promise<Loaded<IssueDetail>> {
       history(first: 50) { nodes { ${CHANGE_FIELDS} } }
     } }`,
     { id }
-  )
-  const i = d.issue
+  ).catch(unlessMissing)
+  const i = d?.issue
+  if (!i) return undefined
   const value: IssueDetail = {
     ...mapIssue(i),
     description: i.description && readText(i.description),
@@ -148,15 +155,17 @@ export type ProjectUpdate = {
   comments: Comment[]
 }
 
-export async function loadUpdate(id: string): Promise<ProjectUpdate> {
+/** Undefined when there is no such update for this user. */
+export async function loadUpdate(id: string): Promise<ProjectUpdate | undefined> {
   const d = await gqlWithFiles(
     `query($id: String!) { projectUpdate(id: $id) {
       id body health url createdAt user { id name avatarUrl } project { id name progress targetDate }
       comments(first: 100) { nodes { ${COMMENT_FIELDS} } }
     } }`,
     { id }
-  )
-  return { ...d.projectUpdate, body: readText(d.projectUpdate.body), comments: readComments(d.projectUpdate.comments.nodes) }
+  ).catch(unlessMissing)
+  const u = d?.projectUpdate
+  return u ? { ...u, body: readText(u.body), comments: readComments(u.comments.nodes) } : undefined
 }
 
 export type IssueInput = Partial<{

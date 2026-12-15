@@ -46,7 +46,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void storage.set(k, v)
 })
 
-const { AppFrameHost } = await import('./frame-host')
+const { AppFrameHost, refreshApp } = await import('./frame-host')
 const { setViewActions } = await import('../runtime/app-runtime')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
@@ -245,7 +245,7 @@ describe('drags out of a page and into it (the relay)', () => {
 
 describe('the page on screen', () => {
   it("gives Renshi's place what the page says about itself, and the page where to be", async () => {
-    const ui = { onRendered: vi.fn(), onLocation: vi.fn(), onOverlay: vi.fn(), onKey: vi.fn(), onLink: vi.fn(), onOpenLink: vi.fn(), onStep: vi.fn(), grantFocus: vi.fn(() => true) }
+    const ui = { onRendered: vi.fn(), onLocation: vi.fn(), onOverlay: vi.fn(), onKey: vi.fn(), onLink: vi.fn(), onOpenLink: vi.fn(), onStep: vi.fn(), onMissing: vi.fn(), grantFocus: vi.fn(() => true) }
     const { start, raw } = await frame(linear, ui)
     expect(start.geometry).toEqual({ page: [0, 0, 0, 0], size: [800, 600], clip: null })
     raw.postMessage({ op: 'rendered' })
@@ -254,6 +254,9 @@ describe('the page on screen', () => {
     raw.postMessage({ op: 'key', key: 'Escape', code: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, field: true })
     raw.postMessage({ op: 'link', href: 'renshi://settings/skills', watch: true })
     raw.postMessage({ op: 'openLink', href: 'renshi://settings/skills', rect: { x: 5, y: 6, width: 7, height: 8 } })
+    raw.postMessage({ op: 'missing', missing: true })
+    raw.postMessage({ op: 'missing', missing: 'yes' })
+    raw.postMessage({ op: 'missing', missing: false })
     raw.postMessage({ op: 'step', step: -1 })
     raw.postMessage({ op: 'step', step: 1 })
     raw.postMessage({ op: 'step', step: 2 })
@@ -266,6 +269,7 @@ describe('the page on screen', () => {
     expect(ui.onKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape', field: true }))
     expect(ui.onLink).toHaveBeenCalledWith('renshi://settings/skills', true)
     expect(ui.onOpenLink).toHaveBeenCalledWith('renshi://settings/skills', { x: 5, y: 6, width: 7, height: 8 })
+    expect(ui.onMissing.mock.calls).toEqual([[true], [false]])
     expect(ui.onStep.mock.calls).toEqual([[-1], [1]])
   })
 })
@@ -336,5 +340,43 @@ describe("the app's state across its frames", () => {
     expect(loadB).toHaveBeenCalledTimes(1)
     expect(b.link.queries('b1').state('issues').data).toEqual([new Issue(2)])
     expect((b.link.queries('b1').state('issues').data as Issue[])[0]).toBeInstanceOf(Issue)
+  })
+})
+
+describe("data the agent changed through an installation's connector", () => {
+  it("asks the installation's pages to refresh, its kept answers stale, and no other app's", async () => {
+    const a = await frame(linear)
+    const b = await frame(linear)
+    const other = await frame(jira)
+    const heard: string[] = []
+    for (const [name, page] of Object.entries({ a, b, other })) {
+      page.port.on('refresh', () => heard.push(name))
+      page.port.on('reload', () => heard.push(`${name} reloads`))
+    }
+    await a.link.queries('b1').fetch('refreshed', async () => 1)
+    await tick()
+    refreshApp('linear-1')
+    await tick()
+    expect(heard).toEqual(['a', 'b'])
+    // A page opening now shows the answer and, as old as can be, asks again.
+    expect((await frame(linear)).start.queries.find(([key]) => key === 'refreshed')).toEqual(['refreshed', { data: 1, loading: false }, 0])
+  })
+
+  it('refreshes once for calls in a row, and not for one that only read', async () => {
+    const { port } = await frame(linear)
+    const refreshed = vi.fn()
+    port.on('refresh', refreshed)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      emit('apps:connectorUsed', { installationId: 'linear-1', wrote: false, links: ['https://linear.app/a/issue/ENG-1'] })
+      vi.advanceTimersByTime(1000)
+      emit('apps:connectorUsed', { installationId: 'linear-1', wrote: true, links: [] })
+      emit('apps:connectorUsed', { installationId: 'linear-1', wrote: true, links: [] })
+      vi.advanceTimersByTime(1000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await tick()
+    expect(refreshed).toHaveBeenCalledTimes(1)
   })
 })

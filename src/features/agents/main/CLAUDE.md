@@ -33,7 +33,7 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
 - Claude's API key, gateway and OpenRouter keys reach Claude Code through a flag-tier `apiKeyHelper`, never its env:
   `claudeConnection` returns the key, `writeKeyFile` puts it in `<userData>/agent-keys/<pid>-<random>/claude-key`
   (0700 / 0600) for that process only (removed when it ends; a dead pid's swept at launch), the helper prints it
-  (`printFileCommand`: `cat`, cmd's `type` on Windows). A deliberate read of that path stays possible (Claude asks).
+  (`printFileCommand`: `cat`, cmd's `type` on Windows). A deliberate read stays possible (Claude asks).
 - Accepted: Bedrock's and Foundry's keys stay in Claude Code's env (no helper takes a bearer key; only a local auth
   proxy would). Traces redact them (core telemetry).
 
@@ -48,7 +48,7 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
   the project's `.mcp.json` / `.github/mcp.json` once Copilot trusts the folder; `.vscode/mcp.json` is deliberately not
   read. `mcp.servers` = the profile's app servers (timeouts: qa and settings 900 s) and the apps' connectors;
   `skills.directories` = the `renshi` plugin's; `systemMessage` append = the briefing, again on every resume.
-- Turns are `sendAndWait`. Any rejection but our Stop (`copilotTurnFailure`: the turn's signal, not the wording) is
+- Turns are `sendAndWait`. Any rejection but our Stop (`copilotTurnFailure`) is
   shown and forgets the process; the next message resumes in a new one. At start the model is checked
   against `listModels()` (a model this account lacks: a notice with its ids); `reasoningEffort` only when supported.
 - Permissions like Claude: `approvedWithoutAsking` never approves what a managed policy wants a person to answer;
@@ -76,9 +76,14 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
 
 `claudeCanUseTool` is its permission callback: the app's own tools pass, `AskUserQuestion` goes to the composer's card
 in every mode, the rest is asked ("Allow for this chat" = the suggestions with `destination: 'session'`). A stream
-that fails after Stop's fallback abort (or `dispose`) ends the turn with no error. `claudeMcpServers` gives each
+failing after Stop's abort (or `dispose`) ends the turn with no error. `claudeMcpServers` gives each
 app server and connector its `timeout` (ms) from the table the others read (`APP_SERVER_TIMEOUT_S`,
-`CONNECTOR_TIMEOUT_S`): without one Claude Code drops a silent HTTP call (and the question it asks) after 60 s.
+`CONNECTOR_TIMEOUT_S`): else Claude Code drops a silent HTTP call (and its question) after 60 s.
+
+## The vendors' own browsers
+
+Off in every chat ("No profile" too) and its subagents: `--no-chrome`, `ANTHROPIC_BROWSER_SKILLS`,
+`OPENAI_BROWSER_PLUGINS`, `copilotBrowserServers`. The user's own servers stay.
 
 ## Tool rows
 
@@ -90,7 +95,7 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Context usage and tokens
 
-- Context ring (`RunnerHost.setContextUsage`): Claude adds input + cache + output tokens of each top-level assistant
+- Context ring (`RunnerHost.setContextUsage`): Claude adds input, cache and output tokens of a main assistant
   message, the window from the result's `modelUsage`, refined by `query.getContextUsage({ detail: 'summary' })`
   (as `/context`). `codex exec` reports only per-turn sums: after each turn `codex-usage.ts` reads the last
   `token_count` event from the thread's rollout file in `$CODEX_HOME/sessions` (`.jsonl` or `.jsonl.zst`).
@@ -102,5 +107,4 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Tests
 
-No SDK process or network: each runner's pure parts (permissions, config guard, sandbox, connection, key
-file, rows, usage, Codex's rollout reader) and `copilotExecutable` on a fake install.
+Node only, no SDK process or network: pure parts, fake clients and installs.

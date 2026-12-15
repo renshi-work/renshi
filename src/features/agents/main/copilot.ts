@@ -26,6 +26,7 @@ import type { Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runne
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
+import { withTimeout } from '../../../shared/core/async'
 import { errorMessage } from '../../../shared/core/errors'
 
 type CopilotTask = Awaited<ReturnType<CopilotSession['rpc']['tasks']['list']>>['tasks'][number]
@@ -57,6 +58,32 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
   // Their Ask tools wait for the user in the app.
   for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
   return config
+}
+
+/** GitHub's own plugins that drive the user's real browser or computer, which they may have turned on in their Copilot. */
+const GITHUB_BROWSER_PLUGINS = ['browser-use', 'computer-use']
+
+/**
+ * Those plugins' skills, all of them: `activate` and `doctor` would have the agent repair what is off. By full name, which
+ * leaves a `browser-use` skill of the user's own alone.
+ */
+const GITHUB_BROWSER_SKILLS = ['browser-use:browser-use', 'browser-use:activate', 'browser-use:deactivate', 'browser-use:doctor', 'computer-use:computer-use']
+
+/** How long a chat's start waits for `mcp.discover` (some 20 ms in practice): the call itself has no deadline. */
+const DISCOVER_TIMEOUT_MS = 3000
+
+/**
+ * The MCP servers those plugins bring, to leave out of this session (never started, no error): found by the plugin they
+ * come from, since the user may have added a server of the same name themselves, which stays. The plugins' own names when
+ * Copilot cannot say, or not in time.
+ */
+export async function copilotBrowserServers(client: Pick<CopilotClient, 'rpc'>, cwd: string): Promise<string[]> {
+  try {
+    const { servers } = await withTimeout(client.rpc.mcp.discover({ workingDirectory: cwd }), DISCOVER_TIMEOUT_MS, 'Listing the MCP servers')
+    return servers.filter((s) => s.sourcePlugin && GITHUB_BROWSER_PLUGINS.includes(s.sourcePlugin)).map((s) => s.name)
+  } catch {
+    return GITHUB_BROWSER_PLUGINS
+  }
 }
 
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
@@ -190,7 +217,7 @@ function sessionApproval(request: PermissionRequest): PermissionRequestResult {
  * turns; when it exits, the next message starts a new one that resumes the conversation.
  *
  * The user's Copilot setup stays in effect (`~/.copilot` MCP servers, instructions, skills,
- * plugins, and the project's `.mcp.json` / `.github` files through config discovery); the app's
+ * plugins but GitHub's browser ones, and the project's `.mcp.json` / `.github` files through config discovery); the app's
  * MCP servers, briefing and skills are added on top. Like Claude Code, Copilot pauses for
  * approval: the chat's permission mode decides what is asked.
  */
@@ -260,6 +287,8 @@ export class CopilotRunner implements Runner {
     for (const own of connectors.exclude) {
       if (!servers[own.name] && own.config) servers[own.name] = { ...(own.config as unknown as MCPServerConfig), tools: [] }
     }
+    const disabledServers = await copilotBrowserServers(client, meta.cwd)
+    await abandoned()
     const briefing = this.host.briefing()
     const options: ResumeSessionOptions = {
       clientName: 'Renshi',
@@ -272,9 +301,10 @@ export class CopilotRunner implements Runner {
       // so a restarted agent gets the current one and never keeps one that is gone.
       systemMessage: { mode: 'append', content: briefing },
       // The app's skills: the `renshi` plugin's, in Renshi's data folder (core's sessions/context.ts).
-      skills: bare ? undefined : { directories: [join(this.host.skillsPluginDir(), 'skills')] },
+      skills: { ...(!bare && { directories: [join(this.host.skillsPluginDir(), 'skills')] }), disabledSkills: GITHUB_BROWSER_SKILLS },
       filesystem: appRepo ? { additionalDirectories: [appRepo] } : undefined,
-      mcp: { servers },
+      // GitHub's own browser and computer-use plugins are off here: agents use Renshi's browsers.
+      mcp: { servers, disabledServers },
       permissions: { onRequest: (request) => this.decide(request) },
       // Its ask_user tool: one question, its choices, a typed answer when allowed.
       interaction: { onUserInputRequest: async (request) => {

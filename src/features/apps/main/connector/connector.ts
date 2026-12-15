@@ -7,8 +7,9 @@ import type { PermissionMode } from '../../../../shared/core/agents'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { isNoProfile } from '../../../../shared/core/no-profile'
 import { type AppConnectorDef, type AppConnectorState, type AppInstallation, type ConnectorTool, isPreviewHolder, previewSource, toolAccess } from '../../shared'
-import { getSettings } from '../host'
+import { appsHost, getSettings } from '../host'
 import type { ChatApps } from './chat-apps'
+import { answerLinks } from './item-links'
 import { filledRequest } from '../server/fetch'
 import { appManifest, holder, holderManifest, holderName, holderScope, saveHolder } from '../keys/holders'
 import { errorMessage } from '../../../../shared/core/errors'
@@ -199,6 +200,26 @@ export function downReason(error: string | undefined, service: string): string {
 }
 
 /**
+ * A call ended: the window hears whether it changed the installation's data (its pages on screen ask again) and which of
+ * the app's items its answer names (a link to one opens in this installation). Nothing for a preview's connector, a call
+ * that failed, or one with neither. After the answer left (`setImmediate`), and never a reason for it to fail.
+ */
+function noteCall(installationId: string, tool: Tool | undefined, answer: CallToolResult) {
+  if (answer.isError) return
+  setImmediate(() => {
+    try {
+      const installation = holder(installationId)?.installation
+      if (!installation) return
+      const wrote = tool?.annotations?.readOnlyHint !== true
+      const links = answerLinks(answer, holderManifest(installationId)?.pages, installation.keyValues)
+      if (wrote || links.length) appsHost().connectorUsed({ installationId, wrote, links })
+    } catch {
+      // The pages ask again at the next call, or at Reload.
+    }
+  })
+}
+
+/**
  * The connector as one chat's agent sees it, under `serverName` (`linear_globex`): the vendor's tools minus
  * those set Off; a call to a tool set Ask waits for the user (not in Full access). The vendor's answer goes back
  * as it came.
@@ -240,7 +261,9 @@ export function connectorServer(installationId: string, serverName: string, targ
       if (!ok) return text('The user declined. Do not retry this call unless they ask you to.', true)
     }
     try {
-      return (await current.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
+      const answer = (await current.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
+      noteCall(installationId, tool, answer)
+      return answer
     } catch (err) {
       // A dropped connection: the next call connects again.
       if (live.get(installationId) === current) resetConnector(installationId)
