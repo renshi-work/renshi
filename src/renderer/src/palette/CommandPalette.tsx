@@ -12,7 +12,7 @@ import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, Comman
 import type { PaletteCommand } from '@/commands/dispatch'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useSettings } from '@/hooks/use-settings'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import { shortcutLabel, spokenShortcut } from '@/lib/shortcuts'
 import { useOpenBrowsers } from '@/store/sessions/hooks'
 import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
@@ -51,7 +51,7 @@ interface PaletteContext {
 function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[]): PaletteContext | null {
   const browsers = useOpenBrowsers()
   if (!active) return null
-  const name = projects.find((p) => p.path === active.project)?.name ?? projectName(active.project)
+  const name = placeName(active.project, projects)
   const url = focus.area === 'browser' ? browsers?.[focus.id]?.url : undefined
   const view = focus.area === 'workspace' ? views.find((v) => v.value === focus.view)?.name : undefined
   return { project: active.project, parts: [name, active.title, focusLabel(focus, { chat: `Chat ${activeChat(active).slot}`, url, view })] }

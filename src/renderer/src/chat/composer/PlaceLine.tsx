@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
 import type { ProjectEnvironment } from '../../../../shared/core/projects'
 import type { SessionMeta, SessionPlaceChange } from '../../../../shared/core/sessions'
+import { isNoProject } from '../../../../shared/core/no-project'
 import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
 import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
@@ -34,7 +35,7 @@ export interface PlacePicking {
  * The line under the message box, the same in every chat of the session: where the session works, then where its
  * branch stands (`status`, `BranchStatus`). While nothing was sent (`place`, `sessionMovable`) the branch and the
  * environment are pickers; after it, `project › branch · environment` as text. In a narrow composer the project's
- * name goes first, then branch and environment are cut; the status keeps its room.
+ * name goes first, then branch and environment are cut; the status keeps its room. In No project: "No project" alone.
  */
 export function PlaceLine({
   meta,
@@ -60,7 +61,10 @@ export function PlaceLine({
   return (
     <div className="@container mt-1.5 flex h-6 min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
       <div className="flex min-w-0 flex-1 items-center">
-        {place ? (
+        {isNoProject(meta.project) ? (
+          // Nothing to pick or name but the place, so it shows in a narrow composer too.
+          <span className="min-w-0 truncate">{project}</span>
+        ) : place ? (
           <>
             <span className="mr-1 hidden shrink-0 @lg:inline">{project}</span>
             <PlacePickers meta={meta} environment={environment} place={place} picking={picking} />

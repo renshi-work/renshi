@@ -2,6 +2,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react'
 import { CircleAlertIcon, CircleCheckIcon, SettingsIcon } from 'lucide-react'
 import { projectEnvironments } from '../../../shared/core/environments'
 import type { SettingsLink } from '../../../shared/core/settings-links'
+import { isNoProject } from '../../../shared/core/no-project'
 import { allSkills } from '../../../features/skills/shared'
 import { variableTable, type VariableScope } from '../../../shared/variables'
 import type { Settings } from '../../../shared/app-settings'
@@ -20,6 +21,8 @@ export type SettingsLinkLook =
 
 /** What a settings link in `project` shows and opens, with these settings; null when it names no page Renshi has. */
 export function settingsLinkLook(link: SettingsLink, settings: Settings, project: string): SettingsLinkLook | null {
+  // No project has no project settings page, environments or project variables: such links stay text.
+  if (isNoProject(project) && (link.kind === 'environment' || link.kind === 'project' || (link.kind === 'variable' && link.scope !== 'global'))) return null
   if (link.kind === 'variable') {
     const cell = variableTable(settings, project).find((r) => r.key === link.key)?.cells[link.scope]
     const set = cell?.state === 'set' || cell?.state === 'inherited'

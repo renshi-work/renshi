@@ -2,21 +2,23 @@ import { useState, type ReactNode } from 'react'
 import { FolderIcon, FolderPlusIcon, PinIcon, PinOffIcon, SettingsIcon } from 'lucide-react'
 import type { Project } from '../../../shared/core/projects'
 import type { SessionMeta } from '../../../shared/core/sessions'
+import { isNoProject, NO_PROJECT, NO_PROJECT_NAME } from '../../../shared/core/no-project'
 import { Button } from '@renshi/design/components/button'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@renshi/design/components/command'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@renshi/design/components/context-menu'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
+import { NoProjectMark } from '@/components/NoProjectMark'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { ADD_PROJECT, type AddProjectKind } from '@/lib/add-project'
 import { cn } from '@/lib/utils'
 import { ProjectMenuItems, type ProjectAction } from '@/sidebar/ProjectMenuItems'
-import { projectMenuOrder, projectsNeedingYou } from '@/sidebar/project-menu'
+import { projectMenuOrder, projectsNeedingYou, showsNoProject } from '@/sidebar/project-menu'
 
 /**
- * The project chip next to the sidebar's search field: which project the list shows (`value`, a `Project.path`, or
- * null for All projects). Its menu: a search line, All projects and the projects (pinned first, then most recently
- * used) in one list that scrolls, and the ways to add a project in a footer that does not, shown while searching too.
+ * The project chip next to the sidebar's search field: which project the list shows (`value`, a `Project.path`,
+ * `NO_PROJECT`, or null for All projects). Its menu: a search line, All projects and the projects (pinned first, then
+ * most recently used), then "No project" while a session is there, in one list that scrolls, and the ways to add a project in a footer that does not, shown while searching too.
  * Enter right after opening keeps the current choice. Hovering a project offers its settings and the pin; a right-click
  * gives the project menu. `attention`: a dot, a session of another project needs you. `wide`: the menu opens
  * under the chip's positioned parent (the sidebar's top line) and takes its width, else under the chip.
@@ -45,9 +47,12 @@ export function ProjectChip({
   const settings = useSettings()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const noProject = isNoProject(value)
   const current = value ? projects.find((p) => p.path === value) : undefined
   const listed = projectMenuOrder(projects, sessions, settings.projects, query)
+  const withNoProject = showsNoProject(sessions, query)
   const waiting = projectsNeedingYou(sessions)
+  const label = noProject ? NO_PROJECT_NAME : current?.name
 
   const show = (next: boolean) => {
     setOpen(next)
@@ -66,8 +71,8 @@ export function ProjectChip({
           trigger could stay the anchor, measured 0 × 0: the menu opened invisible at the window's corner. */}
       {wide && <PopoverAnchor key={String(open)} aria-hidden className="pointer-events-none absolute inset-0" />}
       <PopoverTrigger asChild>
-        <Button variant="sidebar" size="icon-sm" className="relative" title={current?.name ?? 'All projects'} aria-label={current ? `Project: ${current.name}` : 'All projects'}>
-          {current ? <ProjectAvatar path={current.path} size="md" /> : projects.length ? <FolderIcon /> : <FolderPlusIcon />}
+        <Button variant="sidebar" size="icon-sm" className="relative" title={label ?? 'All projects'} aria-label={label ? `Project: ${label}` : 'All projects'}>
+          {noProject ? <NoProjectMark size="md" /> : current ? <ProjectAvatar path={current.path} size="md" /> : projects.length ? <FolderIcon /> : <FolderPlusIcon />}
           {attention && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-warning ring-2 ring-sidebar" />}
         </Button>
       </PopoverTrigger>
@@ -78,7 +83,7 @@ export function ProjectChip({
           <CommandList className="max-h-none overflow-visible">
             <div className="scrollbar-none max-h-72 scroll-py-1 overflow-y-auto p-1">
               {/* Not cmdk's Empty: the footer's items always count as results. */}
-              {query.trim() && listed.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No project matches</p>}
+              {query.trim() && listed.length === 0 && !withNoProject && <p className="py-6 text-center text-sm text-muted-foreground">No project matches</p>}
               <CommandGroup className="p-0">
                 {!query.trim() && (
                   <CommandItem value="all" data-checked={value === null} onSelect={then(() => onChange(null))}>
@@ -118,6 +123,14 @@ export function ProjectChip({
                     </ContextMenu>
                   )
                 })}
+                {/* A place, not a project: no settings, pin or project menu. */}
+                {withNoProject && (
+                  <CommandItem value={NO_PROJECT} data-checked={noProject} onSelect={then(() => onChange(NO_PROJECT))}>
+                    <NoProjectMark size="md" />
+                    <span className="min-w-0 flex-1 truncate">{NO_PROJECT_NAME}</span>
+                    {waiting.has(NO_PROJECT) && <span aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-warning" />}
+                  </CommandItem>
+                )}
               </CommandGroup>
             </div>
             <CommandSeparator alwaysRender className="mx-0" />
