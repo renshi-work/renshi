@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { GithubRepo } from '../../shared/core/projects'
 import { adoptUserPath, findOnPath, ghInstallHint, installCommand, spawnable, toolPath } from './index'
@@ -186,10 +186,45 @@ export const branchExists = (root: string, branch: string) =>
     () => false
   )
 
-export async function addWorktree(root: string, path: string, branch: string, base: string): Promise<void> {
+/** Makes a branch; fails when one of that name exists. */
+export async function createBranch(root: string, branch: string, base: string): Promise<void> {
   // --no-track: a plain `git push` must never target the base branch.
-  await git(root, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, base], 120_000)
+  await git(root, ['branch', '--no-track', branch, base])
 }
+
+/** Checks `branch` out in `path`, a new or empty folder. */
+export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
+  await git(root, ['worktree', 'add', '--quiet', path, branch], 120_000)
+}
+
+/** The worktree of the repository at that folder, if it is one. `unfinished`: git stopped while making it. */
+export async function worktreeAt(root: string, path: string): Promise<{ branch?: string; unfinished: boolean } | undefined> {
+  // Git lists real paths, with forward slashes on Windows too.
+  const real = (p: string) => {
+    try {
+      return realpathSync.native(p)
+    } catch {
+      return undefined
+    }
+  }
+  const at = real(path)
+  if (!at) return undefined
+  for (const entry of (await git(root, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/)) {
+    const lines = entry.split(/\r?\n/)
+    const value = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1)
+    if (real(value('worktree') ?? '') === at) return { branch: value('branch')?.replace('refs/heads/', ''), unfinished: value('locked') === 'initializing' }
+  }
+  return undefined
+}
+
+/** The worktree holds changes, or git could not tell (kept, to be safe). A folder removed outside Renshi holds nothing. */
+export const worktreeDirty = (cwd: string): Promise<boolean> =>
+  existsSync(cwd)
+    ? git(cwd, ['status', '--porcelain']).then(
+        (out) => out !== '',
+        () => true
+      )
+    : Promise.resolve(false)
 
 export async function removeWorktree(root: string, path: string): Promise<void> {
   await git(root, ['worktree', 'remove', '--force', path], 60_000).catch(() => {})

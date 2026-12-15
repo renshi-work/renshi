@@ -29,22 +29,13 @@ import { reportError, track } from '../telemetry'
 import { profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
-import { git, hasCommits, worktreeBase } from '../platform/git'
+import { hasCommits, worktreeBase, worktreeDirty } from '../platform/git'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
 import { SessionDrafts } from './drafts'
 import { newSessionMeta, resolvePlace } from './place'
 import { sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
 import { FolderWritesByFolder } from '../chats/folder-writes'
-
-/** The worktree holds changes, or git could not tell (kept, to be safe). A folder removed outside Renshi holds nothing. */
-const worktreeDirty = (cwd: string) =>
-  existsSync(cwd)
-    ? git(cwd, ['status', '--porcelain']).then(
-        (out) => out !== '',
-        () => true
-      )
-    : Promise.resolve(false)
 
 /** How often the automatic settle rule runs, after the one at launch. */
 const SETTLE_CHECK_MS = 60 * 60 * 1000
@@ -142,16 +133,16 @@ export class SessionManager {
     for (const session of this.sessions.values()) if (shouldAutoSettle(session.meta, now)) session.setSettled(true)
   }
 
-  /** The launch's `deleteBlankSessions`: ⌘N waits for it, so it never reopens a session about to go. */
+  /** The launch's `deleteBlankSessions`: `quickStart` waits for it, so it never reopens a session about to go. */
   private cleanup: Promise<void>
-  /** ⌘N's session being created, per project: a second ⌘N meanwhile waits for it instead of making another. */
+  /** `quickStart`'s session being created, per project: a second one meanwhile waits for it instead of making another. */
   private quickStarts = new Map<string, Promise<SessionMeta>>()
   /** Blank sessions made again elsewhere (`reconfigure`): old id → new id, for a notes save arriving late. */
   private replaced = new Map<string, string>()
 
   /**
    * At launch: the sessions left blank last time go, separate copy and all, except one whose copy holds changes
-   * (never the user's edits). Nothing disappears while the app runs: ⌘N reuses a blank session instead.
+   * (never the user's edits). Nothing disappears while the app runs: `quickStart` reuses a blank session instead.
    */
   private async deleteBlankSessions() {
     const blank = [...this.sessions.values()].filter((s) => s.blank())
@@ -378,7 +369,7 @@ export class SessionManager {
     return meta
   }
 
-  /** ⌘N: the project's blank session (the newest) if it has one, else a new one with no message. */
+  /** "Edit with the agent": the project's blank session (the newest) if it has one, else a new one with no message. */
   async quickStart(opts: CreateSessionOptions): Promise<{ meta: SessionMeta; created: boolean }> {
     await this.cleanup
     for (let pending = this.quickStarts.get(opts.project); pending; pending = this.quickStarts.get(opts.project)) {

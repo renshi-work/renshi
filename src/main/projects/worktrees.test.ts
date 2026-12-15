@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -92,18 +92,18 @@ describe('createWorktree', () => {
     expect(made).toMatchObject({ remoteAnswered: false, start: { subject: 'First' } })
   })
 
-  it('names the branch and folder before the remote is waited for and the folder exists', async () => {
+  it('names the branch and claims the folder, empty, before the remote is waited for', async () => {
     let fetched = (_: boolean) => {}
     fetchBase.mockReturnValue(new Promise((resolve) => (fetched = resolve)))
-    const seen: boolean[] = []
+    const seen: string[][] = []
     const made = await createWorktree(project as never, 'Early name', undefined, {
       onBranch: ({ branch, cwd }) => {
         expect(branch).toBe('early-name')
-        seen.push(existsSync(cwd))
+        seen.push(readdirSync(cwd), [git(project.path, 'branch', '--list', branch)])
         fetched(true)
       }
     })
-    expect(seen).toEqual([false])
+    expect(seen).toEqual([[], ['']])
     expect(existsSync(made.cwd)).toBe(true)
   })
 
@@ -125,15 +125,52 @@ describe('createWorktree', () => {
     const failed = createWorktree(project as never, 'Cannot be made', 'main', {
       onBranch: (planned) => {
         cwd = planned.cwd
-        // A folder that is not empty where the copy goes: git refuses.
-        mkdirSync(cwd, { recursive: true })
-        writeFileSync(join(cwd, 'x'), '')
+        // The copy is made, then its hook fails.
+        writeFileSync(join(project.path, '.git', 'hooks', 'post-checkout'), '#!/bin/sh\ntouch made-by-the-hook\nexit 1\n', { mode: 0o755 })
       }
     })
-    await expect(failed).rejects.toThrow(/already exists/)
+    await expect(failed).rejects.toThrow()
     expect(git(project.path, 'branch', '--list', 'cannot-be-made')).toBe('')
     expect(git(project.path, 'worktree', 'list').split('\n')).toHaveLength(1)
     expect(existsSync(cwd)).toBe(false)
+  })
+
+  it('a failure removes nothing it did not make: files put in the folder during the wait, a branch of that name', async () => {
+    let cwd = ''
+    const filled = createWorktree(project as never, 'Filled meanwhile', 'main', {
+      onBranch: (planned) => {
+        cwd = planned.cwd
+        writeFileSync(join(cwd, 'work.txt'), 'Mine')
+      }
+    })
+    await expect(filled).rejects.toThrow(/already exists/)
+    expect(readFileSync(join(cwd, 'work.txt'), 'utf8')).toBe('Mine')
+    expect(git(project.path, 'branch', '--list', 'filled-meanwhile')).toBe('')
+
+    const taken = createWorktree(project as never, 'Taken meanwhile', 'main', {
+      onBranch: (planned) => {
+        cwd = planned.cwd
+        git(project.path, 'branch', planned.branch)
+      }
+    })
+    await expect(taken).rejects.toThrow(/already exists/)
+    expect(git(project.path, 'branch', '--list', 'taken-meanwhile')).toContain('taken-meanwhile')
+    expect(existsSync(cwd)).toBe(false)
+  })
+
+  it('a folder made by something else just before is left, another name taken', async () => {
+    const parent = join(root, 'workspaces', project.name)
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    const first = await createWorktree(project as never, 'One', undefined)
+    const next = await createWorktree(project as never, 'Two', undefined)
+    await undoWorktree(project.path, { cwd: next.cwd, ...next.worktree })
+    mkdirSync(next.cwd)
+    writeFileSync(join(next.cwd, 'work.txt'), '')
+    const third = await createWorktree(project as never, 'Three', undefined)
+    random.mockRestore()
+    expect(new Set([first.cwd, next.cwd, third.cwd]).size).toBe(3)
+    expect(readdirSync(parent)).toHaveLength(3)
+    expect(existsSync(join(next.cwd, 'work.txt'))).toBe(true)
   })
 
   it('undoing a copy keeps a branch that holds work of its own', async () => {

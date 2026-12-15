@@ -82,7 +82,7 @@ export class SessionDrafts {
 
   /**
    * At launch, once the sessions are loaded: a message sent while the app stopped comes back as its project's draft, the
-   * unfinished copy made for it removed. Everything else staged goes.
+   * unfinished copy made for it removed, unless it holds changes. Everything else staged goes.
    */
   recover() {
     const folder = dirname(draftFilesDir('x'))
@@ -90,7 +90,7 @@ export class SessionDrafts {
     for (const id of existsSync(folder) ? readdirSync(folder) : []) {
       const sent = readJson<SentMessage | null>(messageFile(id), { fallback: null, guard: isSentMessage, cache: true })
       if (sent?.copy && !this.host.uses({ id, cwd: sent.copy.cwd })) {
-        undone.push(undoWorktree(sent.meta.project, sent.copy).catch((err: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(err))))
+        undone.push(undoWorktree(sent.meta.project, sent.copy, { keepChanges: true }).catch((err: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(err))))
       }
       if (!sent || this.host.uses({ id }) || !getProject(sent.meta.project)) {
         rmSync(draftFilesDir(id), { recursive: true, force: true })
