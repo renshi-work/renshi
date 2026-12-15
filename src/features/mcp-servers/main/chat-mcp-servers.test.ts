@@ -229,3 +229,26 @@ describe('values in the files, however odd', () => {
     expect(t.chat.list().servers.filter((s) => s.status === 'failed').map((s) => s.reason)).toEqual([`Failed. ${error}`, `Failed. ${error}`, 'Failed. MCP … -32000: Could not start'])
   })
 })
+
+it('an unexpected error never leaves with its own words', async () => {
+  const raw = () => {
+    throw new Error('Invalid regular expression: /s3cret/', { cause: 's3cret' })
+  }
+  const broken = mcpServersHandlers({ chatServers: () => setup({ apps: raw }).chat, opener: { url: raw, file: raw } })
+  const t = setup()
+  t.runner.checkMcpServers.mockImplementation(async () => raw())
+  t.chat.report([server('a', 'needs-sign-in')])
+  const opening = mcpServersHandlers({ chatServers: () => t.chat, opener: { url: raw, file: raw } })
+  const id = 'c' as ChatId
+  for (const [call, message] of [
+    [async () => broken.list(id), 'Could not list the MCP servers.'],
+    [async () => broken.open(id, 'own:a'), 'Could not open it.'],
+    [async () => opening.check(id, true), 'Could not check the MCP servers.'],
+    [async () => opening.open(id, 'own:a'), 'Could not open it.']
+  ] as const) {
+    const err = await call().then(() => undefined, (e: Error) => e)
+    expect(err).toMatchObject({ message })
+    expect(err!.cause).toBeUndefined()
+    expect(err!.stack).not.toContain('s3cret')
+  }
+})

@@ -14,7 +14,7 @@ where it is set up or fixed. Nothing is configured in the list.
   that server's own values, its files' included (`fileSecrets`). They are looked for as text, never made into a RegExp
   (one that is too large throws with all of them in its message); it reads 2,000 characters at most, as the text is a stranger's. Never
   send a `ReportedServer`, log one or put one in telemetry. A path outside the session's folder stays in main: `open`
-  takes a row's id and finds the file again.
+  takes a row's id and finds the file again. What a call throws leaves as a fixed message, unless it is a `PlainError` (`main/handlers.ts`).
 - The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.
 
 ## Pieces
