@@ -159,7 +159,8 @@ configureAgents({
   secrets: agentSecrets,
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
   track,
-  noteClaudeServers
+  noteClaudeServers,
+  statusesChanged: (providers) => events.system.providers({ providers })
 })
 
 // No debugging port: Playwright drives the session browsers through the CDP bridge

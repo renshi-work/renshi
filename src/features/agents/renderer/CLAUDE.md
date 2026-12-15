@@ -1,6 +1,6 @@
 # Agents (renderer): pickers and settings pages
 
-Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProviders` / `refreshProviders`, and the Settings pages
+Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProviders` / `refreshProviders`, `useOutdatedAgent` / `OutdatedAgentCard`, and the Settings pages
 `agentsSettingsPage` / `modelsSettingsPage` with their search rows (through the settings registry).
 
 ## Pickers
@@ -10,7 +10,7 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProvid
 - `AgentMark`: each agent's logo, one colour (`currentColor`), `size-3.5`; `AGENT_MARKS` is a `Record<ProviderId, …>`.
   Paths copied once from `@lobehub/icons-static-svg` (MIT, `marks-LICENSE.md`), no dependency.
 - `AgentPicker` is the mark and a chevron (`aria-label` "Agent: ‹name›"); once the conversation started (`fixed`) the
-  mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected") and "Add agent…" (Settings →
+  mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected" or "Needs an update") and "Add agent…" (Settings →
   Agents) while one is not set up. Switching resets model, effort and fast mode to that agent's defaults
   (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode.
 - `ModelPicker` lists only that agent's models, its loadout models first (those its connection still offers), then
@@ -26,6 +26,13 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `useProvid
 `AgentsSettings` → `AgentAuthentication` (one tab per agent; no kind cards when an agent has one kind, as Copilot) and
 `ModelListEditor` for user models. Tabs keep their place during a visit; an added one goes at the end (`agentTabOrder`). Install and sign-in open a terminal on every OS. Secret fields are sent to the
 keychain, never kept in settings.
+
+## An agent that needs an update (`OutdatedAgent.tsx`)
+
+- Its Settings tab (amber dot) and a card above the composer of its chats say what is installed and needed, with
+  "Update" (`installAgent`: a terminal with the command for that copy), "Get Node.js" or Renshi's own update, and
+  "Check again". Send is off and the draft stays. `useCheckAgain` also looks when the window gets the focus back.
+- A look takes seconds and several run at once: give each answer to its `startLook`, which drops an overtaken one.
 
 ## Default models (page id `models`)
 

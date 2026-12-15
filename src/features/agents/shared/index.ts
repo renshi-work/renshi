@@ -44,5 +44,5 @@ export {
   normalizeConnections,
   normalizeLoadout
 } from './defaults'
-export { agentSetUp, agentTabOrder, effortLabel, modelChoices, modelLabel, noAgentReady, providerName, providerUsable, startingModel } from './choices'
+export { agentSetUp, agentTabOrder, effortLabel, modelChoices, modelLabel, noAgentReady, outdatedTitle, providerName, providerUsable, startingModel } from './choices'
 export { ASK_TOOLS, CODEX_TOOL_NAMES, COPILOT_TOOL_NAMES, SUBAGENT_TOOLS, toolKind, type ToolKind } from './tool-kinds'

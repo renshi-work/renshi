@@ -3,7 +3,7 @@ import { AGENT_NAMES, PROVIDER_IDS } from './agents'
 import { agentSwitch, connectionModel, connectionModels } from './connections'
 import { DEFAULT_CONNECTIONS } from './defaults'
 import { MODEL_CATALOGS } from './models'
-import type { AgentConnections, AgentSettings, ModelChoice, ModelValue, ProviderStatus } from './types'
+import type { AgentConnections, AgentOutdated, AgentSettings, ModelChoice, ModelValue, ProviderStatus } from './types'
 
 /** What the model pickers offer and what a new session or chat starts on (pure: the renderer's pickers use it). */
 
@@ -46,6 +46,18 @@ export function effortLabel(effort: string): string {
 
 export function providerName(id: ProviderId): string {
   return AGENT_NAMES[id]
+}
+
+/** What an agent that cannot run until an update says, over its status's `detail`. */
+export function outdatedTitle(id: ProviderId, outdated: AgentOutdated): string {
+  switch (outdated) {
+    case 'agent':
+      return `${providerName(id)} needs an update`
+    case 'node':
+      return `${providerName(id)} needs a newer Node.js`
+    case 'renshi':
+      return 'Renshi needs an update'
+  }
 }
 
 /**

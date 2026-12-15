@@ -1,7 +1,7 @@
 import type { ChatMeta } from '../../shared/core/sessions'
 import { folderPeers, openChats } from '../../shared/chats'
 import { AGENT_NAMES } from '../../features/agents/shared'
-import { connectionFingerprint, createRunner } from '../../features/agents/main'
+import { agentVersion, connectionFingerprint, createRunner, newerThanTestedNote } from '../../features/agents/main'
 import { chatConnectors } from '../../features/apps/main'
 import { checkedOut } from '../platform/git'
 import type { ChatHost } from '../chats/host'
@@ -49,6 +49,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
     agent: {
       createRunner,
       connection: connectionFingerprint,
+      errorNote: (provider, error, cause) => newerThanTestedNote(provider, agentVersion(provider), error, cause),
       mcpUrls: () => manager.tools.urlsFor(session.meta.id, chat.id),
       closeTools: () => manager.tools.closeChat(chat.id),
       connectors: (provider, profile) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id),

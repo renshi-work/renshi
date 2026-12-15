@@ -80,7 +80,9 @@ export function AgentPicker({
                 {providerName(p)}
                 <AgentBetaBadge provider={p} />
                 {providers.length > 0 && !providerUsable(providers, p) && (
-                  <span className="text-xs text-muted-foreground">Not connected</span>
+                  <span className="text-xs text-muted-foreground">
+                    {providers.find((s) => s.id === p)?.outdated ? 'Needs an update' : 'Not connected'}
+                  </span>
                 )}
               </DropdownMenuRadioItem>
             ))}

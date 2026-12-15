@@ -7,7 +7,7 @@ import type { SessionMeta } from '../../shared/core/sessions'
 import type { QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import type { ChatsEvents } from '../../shared/contracts/chats'
 import type { Emitter } from '../../shared/ipc-contract'
-import type { Runner, RunnerConnectors, RunnerHost } from '../../features/agents/main'
+import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
 import type { ChatConnector } from '../../features/apps/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { Attachables } from '../sessions/attachables'
@@ -86,6 +86,8 @@ export interface ChatAgentHost {
   createRunner(provider: ProviderId, host: RunnerHost): Runner
   /** A digest of the agent's connection now (method, fields, keys): a process started on another one is restarted. */
   connection(provider: ProviderId): string
+  /** The line under a failed turn's error when the installed agent is newer than the one Renshi was tested with. */
+  errorNote(provider: ProviderId, error: string, cause?: TurnErrorCause): string | undefined
   /** The app's MCP endpoints for this chat. */
   mcpUrls(): McpUrls
   /** Drops this chat's connections to the app's tool servers. */

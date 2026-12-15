@@ -3,8 +3,11 @@
  */
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 
-/** What is too old for an installed agent to run: the agent itself, or the Node.js it runs on. */
-export type AgentOutdated = 'agent' | 'node'
+/**
+ * What is too old for an installed agent to run: the agent itself, the Node.js it runs on, or Renshi (an agent newer
+ * than its SDK speaks with).
+ */
+export type AgentOutdated = 'agent' | 'node' | 'renshi'
 
 export interface ProviderStatus {
   id: ProviderId
@@ -21,8 +24,10 @@ export interface ProviderStatus {
   facts?: Array<{ label: string; value: string }>
   /** This agent's secrets saved in the keychain, as `connection:field`. */
   secrets: string[]
-  /** Installed but too old for Renshi (`agent`: "Update") or on a Node.js too old for it (`node`): never usable until then. */
+  /** Installed, but it cannot run until something is updated (`detail` says what is installed and needed): never usable until then. */
   outdated?: AgentOutdated
+  /** With `outdated: 'agent'`: the command that updates the copy at `path` ("Update" runs it in a terminal). */
+  updateCommand?: string
   /**
    * Usable, but not as set up in Renshi: what the user should know, shown under the connection and marking the agent's
    * tab (DeepSeek's own saved key wins over the API key saved in Renshi).
