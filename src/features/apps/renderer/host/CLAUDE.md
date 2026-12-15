@@ -9,7 +9,9 @@
   there, and the next frame of the view starts its router on the same entries (objects keep their `key`,
   `initialIndex`), so a view shows where it was left while Renshi runs, Back / Forward included.
 - The sidebar keeps its last views mounted in an `<Activity>` (`screens/AppViewScreen.tsx`): hiding runs the effects'
-  cleanups, so nothing an effect tears down may be final. The router is disposed when the next build's replaces it,
+  cleanups, so nothing an effect tears down may be final. They stay in the order they were mounted (`mountOrder`): React
+  moves a child that changes place, and a moved iframe loads again. A frame that loads again after it started (moved,
+  reloaded) is connected and started again, on its build at the page it was on (`AppFrame`'s `reconnect`). The router is disposed when the next build's replaces it,
   `AppRuntime.start` hooks `useStored` up again (re-reading its values) and `useData` reads again.
 - `goTo` = a push on the live router (re-click, Home) or a fresh start. It remembers a page that sent on to another
   (`/` to `/issues`, `shows(path)`) so Home knows it is there. Only a replace within 300 ms of a page opening counts:

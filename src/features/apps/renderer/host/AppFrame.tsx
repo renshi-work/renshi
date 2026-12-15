@@ -52,6 +52,8 @@ const sameBuild = (a: Build | null, b: Build) =>
 interface Mounted {
   place: FramePlace
   frame: PageFrame
+  /** Stops listening for the frame's loads. */
+  off: () => void
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
@@ -61,7 +63,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
     build: { build: start.build.built, uses: start.build.uses, history: start.history.initial() },
-    state: { ...start.state, hidden: false },
+    state: { ...start.state, hidden: !shown.place.visible },
     embedded: start.embedded,
     geometry,
     pointer: document.documentElement.hasAttribute('data-pointer')
@@ -112,9 +114,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state })
+  const latest = useRef({ onCount, onPath, onLeave, slot, opener, state, build })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, slot, opener, state }
+    latest.current = { onCount, onPath, onLeave, slot, opener, state, build }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement) => {
@@ -160,13 +162,44 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     [history]
   )
 
+  /**
+   * The frame's document loaded again after it started (moved in the document, or reloaded): the page that ran is gone
+   * and the new one waits for a port. Connected and started again, on the build it had, at the page it was on.
+   */
+  const reconnect = (shown: Mounted) => {
+    shown.place.host?.dispose()
+    shown.place.host = null
+    // Its overlays went with the page.
+    shown.place.setOverlay(null)
+    const ready = latest.current.build
+    const target = shown.frame.element.contentWindow
+    if (!ready || ready.error || !target) return
+    shown.frame.origin
+      .then((origin) => {
+        if (mount.current !== shown || shown.place.host || shown.frame.element.contentWindow !== target) return
+        const channel = new MessageChannel()
+        target.postMessage({ type: FRAME_CONNECT }, origin, [channel.port2])
+        sent.current = ready.built
+        startFrame(shown, channel.port1, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build: ready, history, embedded, state: startState(shown.place.place) })
+      })
+      .catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
+  }
+
   // ---- the frame in its place: a spare moved in, else a new one. Kept while an <Activity> hides it.
   useLayoutEffect(() => {
     const place = placeRef.current!
     if (!mount.current) {
       const app = JSON.parse(sourceKey) as AppSource
       const frame = adopt(takeSpare(app, version) ?? pageFrame(app), place)
-      mount.current = { frame, place: new FramePlace(place, frame.element, inScroller, setPopup) }
+      const reloaded = () => {
+        const shown = mount.current
+        // Its first load (the place connects it then), or a new frame already.
+        if (!shown?.place.host || shown.frame !== frame) return
+        reconnect(shown)
+      }
+      frame.element.addEventListener('load', reloaded)
+      const off = () => frame.element.removeEventListener('load', reloaded)
+      mount.current = { frame, place: new FramePlace(place, frame.element, inScroller, setPopup), off }
       mount.current.place.sync(true)
       // A prepared spare starts now, on the build it loaded: the page shows in the next frames.
       const ready = frame.prepared
@@ -188,6 +221,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       // Hidden by an <Activity>, the place stays in the document; gone, the frame goes with it.
       setTimeout(() => {
         if (place.isConnected) return
+        shown.off()
         shown.place.dispose()
         if (mount.current === shown) mount.current = null
       })
