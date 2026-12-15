@@ -107,6 +107,8 @@ export interface DynamicWorkspaceTab {
   value: string
   /** Its name (the launcher, the + menu, its pill's accessible name). */
   name: string
+  /** The app it belongs to (the palette's grey word). */
+  app: string
   /** Its mark, before its name; `shown` on the pill shown (an app's logo then in full colour). */
   icon: (shown?: boolean) => ReactNode
   /** Its name on its pill (or a field renaming it). */

@@ -22,7 +22,7 @@ registers the shown browser as the `workspace` find host (features/find).
 
 ## Decisions (`strip.ts`, tested in Node: read it for each command's effect)
 
-- Show browser (⌘⇧B) brings up the browser looked at last, else one the active chat drives, else the first; with none,
+- Open browser (⌘⇧B) brings up the browser looked at last, else one the active chat drives, else the first; with none,
   ⌘⇧B, ⌘T and ⌥⌘I open a Private one. Showing a browser opens its pill, and the workspace with it.
 - ⌘W, ⌥⌘←/→, ⌘P, ⌘Y, ⌘L and ⌘D act only on the browser on screen (print and bookmark only on a page).
 - The palette's browser commands show the browser, then act. ⌘G steps through the page's search, or opens find when

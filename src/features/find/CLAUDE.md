@@ -46,7 +46,7 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
   transaction (`followPassages`, widened to a replacement across its edges), re-derives its anchor (`quoteAnchor`) and
   saves it (`comments:update` `anchor`); undo / redo put back exactly the anchors of a state seen around a replacement
   (snapshots by `doc.eq`).
-- Shortcuts moved for it: Show changes is ⌃⇧G on macOS; ⌥⌘W (Close chat) and ⌥⌘L (list on the side / on top) mean
+- Shortcuts moved for it: Open changes is ⌃⇧G on macOS; ⌥⌘W (Close chat) and ⌥⌘L (list on the side / on top) mean
   Whole word and Find in selection while a find field has the focus: their handlers call
   `forwardToFind('whole-word' | 'in-selection')` first (it never lets those keys fall through from a find field), and
   `FindBar`'s own keydown matches `event.code`. Tooltips on the row's controls are an accepted exception to the

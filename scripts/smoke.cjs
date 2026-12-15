@@ -282,7 +282,14 @@ async function walk(app, win, errors, page) {
 
   await step('command palette', async () => {
     await menu('Command Palette…')
-    const field = await find(win.getByPlaceholder('Search sessions, projects and actions…'), 'the palette')
+    const field = await find(win.getByPlaceholder('Search or run a command…'), 'the palette')
+    const row = (name) => win.locator('[cmdk-item]').filter({ hasText: name }).first()
+    await find(row(/^New chat/), 'New chat before anything is typed')
+    await find(row(/^Open terminal/), 'the Open group')
+    await field.fill('next turn')
+    await find(win.locator('[cmdk-item][data-selected="true"]').filter({ hasText: /^Next turn/ }), 'the best match selected')
+    await field.fill('qqq zzz')
+    await find(row(/^Write in Chat/), 'the text offered as a message')
     await field.press('Escape')
     await gone(field, 'the palette')
   })

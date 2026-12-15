@@ -333,11 +333,15 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
   // Text to put in the composer, from the workspace (an empty state's call to action, "Send comments") or the palette;
   // `n` repeats the same text (Chat's prop). It is for the chat on screen when asked (`chat`), and only that one gets it:
   // a chat activated later must not take it again.
-  const [compose, setCompose] = useState<{ text: string; n: number; chat: ChatId } | null>(null)
-  const composeText = (text: string) => setCompose((c) => ({ text, n: (c?.n ?? 0) + 1, chat: chat.id }))
+  const [compose, setCompose] = useState<{ text: string; append?: true; n: number; chat: ChatId } | null>(null)
+  const composeText = (text: string, append?: true) => setCompose((c) => ({ text, append, n: (c?.n ?? 0) + 1, chat: chat.id }))
   // The chat pane's session requests (commands/session-channel.ts): the composer's text and the chat commands. They
   // arrive through the subscription below; route them to this render's handlers so they see current state.
-  const runRequest = (request: ChatPaneRequest) => (request.kind === 'compose' ? composeText(request.text) : runCommand(request.command))
+  const runRequest = (request: ChatPaneRequest) => {
+    if (request.kind === 'compose') return composeText(request.text, request.append)
+    if (request.kind === 'show-chat') return showChat(request.chatId)
+    runCommand(request.command)
+  }
   const chatPaneRequest = useRef(runRequest)
   useEffect(() => {
     chatPaneRequest.current = runRequest

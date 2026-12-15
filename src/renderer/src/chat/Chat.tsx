@@ -182,7 +182,7 @@ function ChatView({
   /** The user's comments on them: unsent ones are counted on the chips. */
   comments: ArtifactComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
-  compose?: { text: string; n: number } | null
+  compose?: { text: string; append?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
@@ -460,7 +460,8 @@ function ChatView({
     composed.current = compose
     const editor = editorRef.current
     if (!compose || !editor) return
-    replaceText(editor, compose.text)
+    if (compose.append && !editor.isEmpty) editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(compose.text).content ?? [])
+    else replaceText(editor, compose.text)
     editor.commands.focus('end')
   }, [compose])
   const putText = useStableCallback((text: string) => {

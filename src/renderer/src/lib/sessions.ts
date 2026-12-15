@@ -23,7 +23,7 @@ export function matchesQuery(text: string, query: string): boolean {
 }
 
 /** Waiting sessions stay pinned on top: their agent is blocked until the user answers. */
-const waitsOnUser = (meta: SessionMeta) => {
+export const waitsOnUser = (meta: SessionMeta) => {
   const look = sessionLook(meta)
   return look === 'waiting' || look === 'question'
 }
