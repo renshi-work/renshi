@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Project } from '../../../shared/core/projects'
 import { CommandDialog } from '@renshi/design/components/command'
-import { StartSessionPicker } from '../../../features/apps/renderer'
+import { focusPicker, StartSessionPicker } from '../../../features/apps/renderer'
 import { hasUnsent } from './unsent'
 
 interface Request {
@@ -33,6 +33,7 @@ export function useNewSessionDialog() {
       title="Start session in"
       description="Choose the project of the new session"
       className="top-16 flex max-h-4/5 flex-col gap-0 sm:max-w-md motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none"
+      onOpenAutoFocus={focusPicker}
       // A choice leads to the page's message box; dismissed, the focus goes back where it was.
       onCloseAutoFocus={(e) => request.choice && e.preventDefault()}
     >

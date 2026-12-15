@@ -9,6 +9,14 @@ import { shortcutLabel } from '@/lib/shortcuts'
 /** From this many projects on, a field filters them. */
 const FIND_FROM = 8
 
+/** `onOpenAutoFocus` of what holds the picker: its keys work at once, in the field or on the list. */
+export function focusPicker(e: Event) {
+  e.preventDefault()
+  const box = e.currentTarget as HTMLElement
+  const target = box.querySelector('input') ?? box.querySelector<HTMLElement>('[cmdk-root]')
+  target?.focus()
+}
+
 /**
  * "Start session in": the projects, the likely one first and highlighted, so Enter starts there; with none, the ways to
  * add one. `marked`: the projects holding an unsent message, which read "Draft". Typing goes to the project starting with those letters, or filters a long list.

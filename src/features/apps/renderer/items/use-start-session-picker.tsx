@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '../../../../shared/core/projects'
-import { StartSessionPicker } from './StartSessionPicker'
+import { focusPicker, StartSessionPicker } from './StartSessionPicker'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import type { AddProjectKind } from '@/lib/add-project'
 import { lastPress } from './last-press'
@@ -40,11 +40,7 @@ export function useStartSessionPicker(marked?: (path: string) => boolean) {
         aria-label="Start session in"
         // Its keys are its own: the page under it may have letters as shortcuts.
         onKeyDown={(e) => e.stopPropagation()}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-          const list = e.currentTarget as HTMLElement
-          (list.querySelector('input') ?? list.querySelector<HTMLElement>('[cmdk-root]'))?.focus()
-        }}
+        onOpenAutoFocus={focusPicker}
         onCloseAutoFocus={(e) => {
           e.preventDefault()
           if (request.choice === null) request.from.focus()

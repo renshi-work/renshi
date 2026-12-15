@@ -28,7 +28,7 @@ export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type View
 
 // Starting a session on an app's items, dragging them to the composer.
 export { likelyFirst, rememberStartProject } from './items/start-session'
-export { StartSessionPicker } from './items/StartSessionPicker'
+export { focusPicker, StartSessionPicker } from './items/StartSessionPicker'
 export { useStartSessionPicker } from './items/use-start-session-picker'
 export { BUILD_APP_SKILL, appKeyState, draggedAppObject, isAppFolder, keyRefusedLine, keyWithArticle } from './apps'
 

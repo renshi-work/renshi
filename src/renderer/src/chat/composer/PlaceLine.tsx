@@ -9,7 +9,7 @@ import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
 import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } from '@/chat/composer/FolderModeMenu'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
-import { StartSessionPicker } from '../../../../features/apps/renderer'
+import { focusPicker, StartSessionPicker } from '../../../../features/apps/renderer'
 import { hasUnsent } from '@/sessions/unsent'
 import { ignore } from '@/lib/report'
 
@@ -134,11 +134,7 @@ function ProjectPicker({ meta, name, project, picking }: { meta: SessionMeta; na
         align="start"
         className="w-60 gap-0 p-0"
         aria-label="Start session in"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-          const list = e.currentTarget as HTMLElement
-          ;(list.querySelector('input') ?? list.querySelector<HTMLElement>('[cmdk-root]'))?.focus()
-        }}
+        onOpenAutoFocus={focusPicker}
         onCloseAutoFocus={(e) => {
           if (!picked) return
           e.preventDefault()
