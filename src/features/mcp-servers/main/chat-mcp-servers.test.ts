@@ -134,6 +134,35 @@ describe('checking again', () => {
     expect(row()?.reason).toContain('Not used. ')
   })
 
+  it('opening the list never asks for a new process, whatever changed meanwhile', async () => {
+    let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
+    const t = setup({ connectors: () => connectors })
+    t.chat.report([])
+    connectors = { servers: [], exclude: [] }
+    await t.chat.check(false)
+    expect(t.chat.needsRestart()).toBe(false)
+    expect(t.chat.beforeCheck()).toBeUndefined()
+    await t.chat.check(true)
+    expect(t.chat.needsRestart()).toBe(true)
+  })
+
+  it('tells what the connectors were before the checks that changed them, until something else does', async () => {
+    const first = { servers: [linear], exclude: [] }
+    let connectors: ReturnType<ChatMcpHost['connectors']> = first
+    const t = setup({ connectors: () => connectors })
+    t.chat.report([])
+    const checked = (servers: typeof first.servers) => {
+      t.runner.checkMcpServers.mockImplementationOnce(async () => void (connectors = { servers, exclude: [] }))
+      return t.chat.check(true)
+    }
+    await checked([])
+    await checked([{ ...linear, installationId: 'i2', name: 'linear_2' }])
+    await t.chat.check(true)
+    expect(t.chat.beforeCheck()).toEqual(first)
+    connectors = { servers: [{ ...linear, label: 'Renamed' }], exclude: [] }
+    expect(t.chat.beforeCheck()).toBeUndefined()
+  })
+
   it('a process that ended meanwhile changes nothing', async () => {
     let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
     const t = setup({ connectors: () => connectors })
@@ -176,7 +205,7 @@ describe('a new process waits for the work in the background', () => {
     const file = join(root, 'home/.claude.json')
     const app = { id: 'i1', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
     const asks: ((t: ReturnType<typeof setup>, connect: () => void) => Promise<unknown> | void)[] = [
-      (t, connect) => (connect(), t.chat.check(false)),
+      (t, connect) => (connect(), t.chat.check(true)),
       (t) => t.open('own:claude.ai Linear'),
       () => writeFileSync(file, '{"mcpServers":{"new":{"command":"x"}}}')
     ]

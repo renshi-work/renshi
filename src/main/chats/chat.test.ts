@@ -918,41 +918,65 @@ describe("the chat's MCP servers", () => {
     expect(t.runners).toHaveLength(2)
   })
 
-  it('a connector that comes or goes starts no new process while work runs in the background, though the briefing names it', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
-    const t = open({ connectors: () => connectors })
+  /** A chat whose agent left a dev server running, and how many processes it had after one more message. */
+  async function withDevServer(over: Parameters<typeof open>[0] = {}) {
+    const t = open(over)
     await t.chat.send([{ text: 'First' }])
     t.chat.setMcpServers('unknown')
     t.chat.briefingDelivered()
     t.runner().finish()
     t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
-    connectors = []
-    t.chat.markBriefingStale()
-    await t.chat.mcp.check(false)
-    await t.chat.send([{ text: 'Second' }])
-    t.runner().finish()
-    expect(t.runners).toHaveLength(1)
-    t.chat.setBackground([])
-    await t.chat.send([{ text: 'Third' }])
-    expect(t.runners).toHaveLength(2)
-  })
+    const processes = async () => {
+      await t.chat.send([{ text: 'Next' }])
+      t.runner().finish()
+      return t.runners.length
+    }
+    return { t, processes }
+  }
 
-  it('an app installed while work runs in the background waits too, though the briefing names its items', async () => {
-    const t = open()
-    await t.chat.send([{ text: 'First' }])
-    t.chat.setMcpServers('unknown')
-    t.chat.briefingDelivered()
-    t.runner().finish()
-    t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
-    settings.apps = [{ id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }]
+  it('a connector a check changed waits for the background work, though the briefing names it', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const { t, processes } = await withDevServer({ connectors: () => connectors })
+    t.runner().checkMcpServers = async () => void (connectors = [])
+    await t.chat.mcp.check(true)
     t.chat.markBriefingStale()
     expect(t.chat.briefingChanged()).toBe(true)
-    await t.chat.send([{ text: 'Second' }])
-    t.runner().finish()
-    expect(t.runners).toHaveLength(1)
+    expect(await processes()).toBe(1)
     t.chat.setBackground([])
-    await t.chat.send([{ text: 'Third' }])
-    expect(t.runners).toHaveLength(2)
+    expect(await processes()).toBe(2)
+  })
+
+  it('an app installed, changed or removed starts the agent again at the next message, background work or not, the list opened or checked', async () => {
+    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const other = { ...linear, installationId: 'i2', label: 'Jira', name: 'jira' }
+    const app = { id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }
+    const changes: [string, typeof linear[], (typeof app)[]][] = [
+      ['its items', [linear], [app]],
+      ['its name', [{ ...linear, label: 'Linear · Globex' }], []],
+      ['one more', [linear, other], []],
+      ['removed', [], []]
+    ]
+    for (const [what, next, apps] of changes) {
+      for (const opened of [undefined, false, true]) {
+        settings.apps = []
+        let connectors = [linear]
+        const { t, processes } = await withDevServer({ connectors: () => connectors })
+        connectors = next
+        settings.apps = apps
+        t.chat.markBriefingStale()
+        if (opened !== undefined) await t.chat.mcp.check(opened)
+        expect(await processes(), `${what}, ${opened}`).toBe(2)
+      }
+    }
+  })
+
+  it('opening the list starts no new process, though a connector changed', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const { t, processes } = await withDevServer({ connectors: () => connectors })
+    t.chat.setBackground([])
+    connectors = []
+    await t.chat.mcp.check(false)
+    expect(await processes()).toBe(1)
   })
 
   it('change with the agent and the profile', () => {

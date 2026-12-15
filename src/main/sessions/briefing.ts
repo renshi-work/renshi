@@ -326,16 +326,9 @@ function projectInstructionsSection(meta: SessionMeta): string {
  * the session (workspace, environment, other chats, variables, context), then the project's instructions.
  * A chat with "No profile" gets only what the user set up: the project's settings (environment, variables, app
  * repository, project instructions); nothing about Renshi, its tools or the session. `folder`: the project folder now
- * (`ChatHost.session.folder`); `connectors`: the installed apps' connectors the chat's agent gets (`ChatHost.agent.connectors`);
- * `appPages`: the items the installed apps can show.
+ * (`ChatHost.session.folder`); `connectors`: the installed apps' connectors the chat's agent gets (`ChatHost.agent.connectors`).
  */
-export function chatBriefing(
-  meta: SessionMeta,
-  chat: ChatMeta,
-  folder: FolderFacts,
-  connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[],
-  appPages = appPagesBriefing(getSettings().apps)
-): string {
+export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
   const settings = getSettings()
   const profile = chatProfile(settings, chat)
   const variables = contextVariables(meta)
@@ -349,7 +342,7 @@ export function chatBriefing(
   const { instructions: base, tools } = profile
   const others = otherChats(meta, chat.id)
   return `${base.trim() ? `${base.trim()}
-` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors) + appPages)}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
+` : ''}${tools.browser ? browserSection(meta) : noBrowserSection(chat)}${otherToolsSection(meta, tools, connectorBriefing(connectors) + appPagesBriefing(settings.apps))}${settingsSection(chat)}${tools.browser ? userArtifactsSection(meta) : ''}${
     tools.artifacts ? agentArtifactsSection(join(meta.cwd, ...sessionArtifactsDir(meta).split('/')), tools.results) : ''
   }${tools.results ? resultsSection(tools.browser) : ''}${userSection()}${workspaceSection(meta, others, folder)}${computerSection(meta)}${environmentSection(meta, tools)}${
     tools.results ? automatedTestsSection(testConfig(meta), meta.cwd, tools.browser) : ''

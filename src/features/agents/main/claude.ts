@@ -697,7 +697,8 @@ export class ClaudeRunner implements Runner {
       // A refusal says nothing more than the status read after it.
       await Promise.all(before.filter((s) => s.status === 'failed' || s.status === 'needs-auth').map((s) => q.reconnectMcpServer(s.name).catch(() => {})))
     }
-    await this.readMcpServers(true)
+    // Opening the list only reads: what the apps are told may start agents again.
+    await this.readMcpServers(reconnect)
   }
 
   async signInMcpServer(name: string) {

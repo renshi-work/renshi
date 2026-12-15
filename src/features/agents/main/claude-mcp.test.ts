@@ -90,7 +90,7 @@ describe("a running Claude Code's servers", () => {
 
   it('are asked for half a minute at most, then read as unknown', async () => {
     const { runner, reports, q } = running([server('a', 'pending')])
-    const check = runner.checkMcpServers(false)
+    const check = runner.checkMcpServers(true)
     await vi.advanceTimersByTimeAsync(32_000)
     await check
     expect(reports().at(-1)).toEqual([{ name: 'a', status: 'unknown', from: 'agent' }])
@@ -112,6 +112,14 @@ describe("a running Claude Code's servers", () => {
     await check
     expect(noted).toHaveBeenCalledOnce()
     expect(reports()).toHaveLength(2)
+  })
+
+  it('a read without reconnecting (the list opens) tells the apps nothing, which could start agents again', async () => {
+    const { runner, reconnected, reports } = running([server('ok', 'connected'), server('bad', 'failed')])
+    await runner.checkMcpServers(false)
+    expect(reports()).toHaveLength(1)
+    expect(reconnected).toEqual([])
+    expect(noted).not.toHaveBeenCalled()
   })
 
   it('say nothing once the process ended, and a process that cannot answer is unknown', async () => {

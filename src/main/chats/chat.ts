@@ -14,7 +14,7 @@ import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
-import { agentFileServers, appPagesBriefing, ChatApps } from '../../features/apps/main'
+import { agentFileServers, ChatApps } from '../../features/apps/main'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -420,8 +420,8 @@ export class Chat implements RunnerHost {
     this.host.session.save()
   }
 
-  private briefingHashNow(connectors: Parameters<typeof chatBriefing>[3] = this.connectors().servers, appPages?: string): string {
-    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, connectors, appPages)).digest('hex')
+  private briefingHashNow(connectors: Parameters<typeof chatBriefing>[3] = this.connectors().servers): string {
+    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, connectors)).digest('hex')
   }
 
   /** What the next agent start gives the agent, and what is in the context folder (Context tab). */
@@ -625,9 +625,6 @@ export class Chat implements RunnerHost {
   /** The agent's connection (method, fields, keys) the current agent process was started with, as a digest. */
   private runnerConnection?: string
 
-  /** The briefing's line on the installed apps' items when the current agent process was started. */
-  private runnerAppPages?: string
-
   /**
    * The mode `chose` as the chat's agent and model run it now (`permissionMode`, which every gate reads), the choice
    * kept. Also on load and before each process: a chat saved by an older Renshi may hold a mode its agent lacks (Codex
@@ -644,7 +641,6 @@ export class Chat implements RunnerHost {
     if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
-    this.runnerAppPages = appPagesBriefing(getSettings().apps)
     this.mcp.started(this.connectors())
     return this.host.agent.createRunner(this.meta.provider, this)
   }
@@ -1003,7 +999,7 @@ export class Chat implements RunnerHost {
     // What the agent could not take while it worked.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
-    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged() && !this.onlyAppsWait()
+    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged() && !this.checkWaits()
     // Every agent (Codex included) gets the variables as its process's environment, and the briefing only names
     // secrets, so a value the user just entered changes no briefing: a new process resumes with it (its Playwright
     // connection then gets the new secrets too). The Catch-up note tells the agent which ones were set.
@@ -1016,12 +1012,12 @@ export class Chat implements RunnerHost {
   }
 
   /**
-   * The briefing changed only in what it says of the installed apps (their connectors and items), and the agent has work
-   * in the background: the new process waits for that work, as for any change of the MCP servers (`ChatMcpServers.needsRestart`).
+   * The briefing changed only in the connectors a check of the MCP servers chose, and the agent has work in the
+   * background: the new process waits for that work (`ChatMcpServers.needsRestart`). Any other change of it does not.
    */
-  private onlyAppsWait(): boolean {
-    const given = this.background.length > 0 && this.mcp.given
-    return !!given && this.briefingHashNow(given.servers, this.runnerAppPages) === this.meta.briefingHash
+  private checkWaits(): boolean {
+    const before = this.background.length > 0 && this.mcp.beforeCheck()
+    return !!before && this.briefingHashNow(before.servers) === this.meta.briefingHash
   }
 
   /** Set by Stop until the turn ends, so the turn's `turn-end` says the user stopped it (and a message not sent yet stays unsent). */

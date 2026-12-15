@@ -58,6 +58,9 @@ const sameConnectors = (a: Connectors, b: Connectors) => {
   return key(a) === key(b)
 }
 
+/** The briefing says the same of both: it names them, by their labels too. */
+const sameBriefing = (a: Connectors, b: Connectors) => JSON.stringify(a.servers) === JSON.stringify(b.servers)
+
 /**
  * A chat's MCP servers: what its running agent was given, what it says of them, what it asked of Renshi's. In memory, for
  * the life of the agent's process (`cleared`): it describes that process.
@@ -66,6 +69,8 @@ export class ChatMcpServers {
   private reported: ReportedServer[] | 'unknown' | null = null
   /** The connectors the process started with, those it is to have since the last check, and its files' servers then. */
   private process?: { given: Connectors; connectors: Connectors; digest: string }
+  /** The connectors of the chat before and after the checks that changed them. */
+  private checked?: { before: Connectors; after: Connectors }
   private listed = new Map<string, number>()
   /** claude.ai was opened from the list: a connector added there only appears in a new process. */
   private visitedClaudeAi = false
@@ -81,6 +86,7 @@ export class ChatMcpServers {
   /** A new agent process is about to start, with these connectors. */
   started(connectors: Connectors) {
     this.process = { given: connectors, connectors, digest: serversDigest(this.scope()) }
+    this.checked = undefined
     this.visitedClaudeAi = false
   }
 
@@ -105,6 +111,7 @@ export class ChatMcpServers {
   cleared() {
     const known = this.reported !== null || this.listed.size > 0
     this.process = undefined
+    this.checked = undefined
     this.reported = null
     this.listed.clear()
     this.visitedClaudeAi = false
@@ -139,8 +146,9 @@ export class ChatMcpServers {
   }
 
   /**
-   * Reads every status, after reconnecting the servers that are not connected (`reconnect`). A sign-in may have changed which connector
-   * this agent is to use (its own again): the rows say so at once, the agent follows at the next message.
+   * Reads every status; `reconnect`: after connecting again the servers that are not connected. A sign-in may then have
+   * changed which connector this agent is to use (its own again): the rows say so at once, the agent follows at the next
+   * message. Without it (the list opens), it only reads: opening the list never starts the agent again.
    */
   check(reconnect: boolean): Promise<void> {
     const running = this.checks.get(reconnect)
@@ -154,17 +162,21 @@ export class ChatMcpServers {
     const { process } = this
     const runner = this.host.runner()
     if (!process || !runner?.checkMcpServers) return
+    const start = this.host.connectors()
+    const before = this.beforeCheck() ?? start
     await runner.checkMcpServers(reconnect)
-    if (this.process !== process) return
+    if (!reconnect || this.process !== process) return
     const now = this.host.connectors()
+    if (!sameBriefing(start, now)) this.checked = { before, after: now }
     if (sameConnectors(now, process.connectors)) return
     process.connectors = now
     this.host.changed()
   }
 
-  /** The connectors the running process was given. */
-  get given(): Connectors | undefined {
-    return this.process?.given
+  /** The connectors the chat would have without its checks, while nothing else changed them since. */
+  beforeCheck(): Connectors | undefined {
+    const { checked } = this
+    return checked && sameBriefing(checked.after, this.host.connectors()) ? checked.before : undefined
   }
 
   /**
