@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, relative } from 'node:path'
 import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import type { Worktree } from '../../shared/core/worktree'
+import type { ProjectEnvironment } from '../../shared/core/projects'
+import { isNoProject, NO_PROJECT } from '../../shared/core/no-project'
 import { EVENT_CHANNEL, type ContractEvent } from '../../shared/ipc-contract'
 import { chatsContract } from '../../shared/contracts/chats'
 import { sessionsContract } from '../../shared/contracts/sessions'
@@ -22,14 +27,15 @@ import { findingsContract } from '../../features/findings/shared'
 import { agentArtifactsContract } from '../../features/agent-artifacts/shared'
 import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
-import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
+import { adoptLegacyFolders, forgetProject, getProject, listProjects, noProjectDir } from '../projects/projects'
 import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
 import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
-import { git, hasCommits, worktreeBase } from '../platform/git'
+import { git, hasCommits, mainCheckout, worktreeBase } from '../platform/git'
+import { isInside, realTarget } from '../platform/paths'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
 import { newChatMeta, sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
@@ -43,6 +49,44 @@ const worktreeDirty = (cwd: string) =>
         () => true
       )
     : Promise.resolve(false)
+
+/** Where a new session works: its project (or No project), folder, separate copy and environment. */
+interface WorkPlace {
+  project: string
+  cwd: string
+  worktree: Worktree | undefined
+  environment?: ProjectEnvironment
+  setupScript?: string
+}
+
+/** `~/…` for a folder in the home folder, as messages name it. */
+const homeRelative = (path: string) => (isInside(homedir(), path) ? join('~', relative(homedir(), path)) : path)
+
+/**
+ * A No-project session's own folder, `<noProjectDir>/<id>`: no environment, no copy, no setup script. Refused inside a
+ * git repository (git walks up: the session would show that repository's branch and changes as its own).
+ */
+async function noProjectPlace(id: string): Promise<WorkPlace> {
+  const dir = noProjectDir()
+  const cwd = join(dir, id)
+  try {
+    mkdirSync(cwd, { recursive: true })
+  } catch (err) {
+    throw new Error(`The folder ${homeRelative(dir)} could not be created: ${errorMessage(err).replace(/\.$/, '')}.`, { cause: err })
+  }
+  if ((await mainCheckout(cwd)) !== null) {
+    rmSync(cwd, { recursive: true, force: true })
+    throw new Error(`${homeRelative(dir)} is inside a git repository.`)
+  }
+  return { project: NO_PROJECT, cwd, worktree: undefined }
+}
+
+/** A No-project session's folder really is inside the No-project folder (links resolved), so deleting it is safe. */
+function insideNoProjectDir(cwd: string): boolean {
+  const root = realTarget(noProjectDir())
+  const target = realTarget(cwd)
+  return !!root && !!target && isInside(root, target)
+}
 
 /** How often the automatic settle rule runs, after the one at launch. */
 const SETTLE_CHECK_MS = 60 * 60 * 1000
@@ -113,7 +157,7 @@ export class SessionManager {
       this.updateMenu()
     })
     this.unsubscribe = offSettings
-    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project))
+    void adoptLegacyFolders([...this.sessions.values()].map((s) => s.meta.project).filter((p) => !isNoProject(p)))
     this.cleanup = this.deleteBlankSessions()
     this.autoSettle()
     this.settleTimer = setInterval(() => this.autoSettle(), SETTLE_CHECK_MS)
@@ -334,34 +378,21 @@ export class SessionManager {
   }
 
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
-    const project = getProject(opts.project)
-    if (!project) throw new Error('Add the project first.')
-    const settings = getSettings()
-    const projectSettings = settings.projects[project.path] ?? {}
-    const environment = opts.environment ? findEnvironment(projectSettings, opts.environment) : defaultEnvironment(projectSettings)
-    if (!environment) throw new Error('That environment no longer exists. Choose another one.')
-    const title = opts.title?.trim()
-    // A separate copy (worktree) or the project folder: the dialog's pick, else the project's default. A repository
-    // with no commit yet has nothing to branch from, so it works in the project folder until its first commit.
-    const separate = project.git && (opts.worktree ?? projectSettings.worktrees !== false) && (await hasCommits(project.path))
-    const workspace = separate
-      ? await createWorktree(project, title, environment.branch).catch((err: unknown) => {
-          throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
-        })
-      : { cwd: project.path, worktree: undefined }
-    const now = Date.now()
     const id = randomUUID()
+    const title = opts.title?.trim()
+    const place = isNoProject(opts.project) ? await noProjectPlace(id) : await this.projectPlace(opts, title)
+    const now = Date.now()
     const chat = newChatMeta(id, nextSlot([]), opts)
     const chatId = chat.id
     const meta: SessionMeta = {
       id,
       title: title || NEW_SESSION_TITLE,
-      project: project.path,
-      cwd: workspace.cwd,
-      worktree: workspace.worktree,
+      project: place.project,
+      cwd: place.cwd,
+      worktree: place.worktree,
       files: 'session',
-      environment: { id: environment.id, name: environment.name },
-      startUrl: (opts.startUrl ?? environment.url)?.trim() || undefined,
+      environment: place.environment && { id: place.environment.id, name: place.environment.name },
+      startUrl: (opts.startUrl ?? place.environment?.url)?.trim() || undefined,
       createdAt: now,
       updatedAt: now,
       activityAt: now,
@@ -374,12 +405,31 @@ export class SessionManager {
     session.active.save()
     this.events.sessions.meta({ meta })
     const first = session.active
-    const script = projectSettings.setupScript?.trim()
+    const script = place.setupScript?.trim()
     if (meta.worktree && script) session.runSetup(script, first)
     // Errors end up in the transcript as a notice.
     // The worktree exists now: what was attached before the session existed goes with the first message.
     void sendFirstMessage(first, opts).catch((err: unknown) => first.notice('error', errorMessage(err)))
     return meta
+  }
+
+  /** Where a session of a project works: its environment, and a separate copy or the project folder. */
+  private async projectPlace(opts: CreateSessionOptions, title: string | undefined): Promise<WorkPlace> {
+    const project = getProject(opts.project)
+    if (!project) throw new Error('Add the project first.')
+    const settings = getSettings()
+    const projectSettings = settings.projects[project.path] ?? {}
+    const environment = opts.environment ? findEnvironment(projectSettings, opts.environment) : defaultEnvironment(projectSettings)
+    if (!environment) throw new Error('That environment no longer exists. Choose another one.')
+    // A separate copy (worktree) or the project folder: the dialog's pick, else the project's default. A repository
+    // with no commit yet has nothing to branch from, so it works in the project folder until its first commit.
+    const separate = project.git && (opts.worktree ?? projectSettings.worktrees !== false) && (await hasCommits(project.path))
+    const workspace = separate
+      ? await createWorktree(project, title, environment.branch).catch((err: unknown) => {
+          throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
+        })
+      : { cwd: project.path, worktree: undefined }
+    return { project: project.path, ...workspace, environment, setupScript: projectSettings.setupScript }
   }
 
   /** ⌘N: the project's blank session (the newest) if it has one, else a new one with no message. */
@@ -418,6 +468,7 @@ export class SessionManager {
 
   private async replace(s: Session, change: SessionPlaceChange): Promise<SessionMeta> {
     const id = s.meta.id
+    if (isNoProject(s.meta.project)) throw new Error('A session in No project has no environment or folder to choose.')
     const project = getProject(s.meta.project)
     if (!project) throw new Error('Add the project first.')
     const projectSettings = getSettings().projects[project.path] ?? {}
@@ -498,6 +549,10 @@ export class SessionManager {
     // A shell still in the folder would keep Windows from removing it.
     await terminalsClosed
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
+    // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
+    else if (isNoProject(s.meta.project)) {
+      if (insideNoProjectDir(s.meta.cwd)) rmSync(s.meta.cwd, { recursive: true, force: true })
+    }
     // In the project folder, exactly its own part (older sessions kept theirs at the top of .renshi, shared: left alone).
     else if (s.meta.files === 'session') {
       for (const dir of [filesDir(s.meta), contextDir(s.meta)]) rmSync(dir, { recursive: true, force: true })
@@ -512,6 +567,7 @@ export class SessionManager {
 
   /** Deletes the project's sessions (and their worktrees) and forgets the project. Its folder is left alone. */
   async removeProject(path: string) {
+    if (isNoProject(path)) throw new Error('No project cannot be removed.')
     const ids = [...this.sessions.values()].filter((s) => s.meta.project === path).map((s) => s.meta.id)
     for (const id of ids) await this.delete(id)
     forgetProject(path)
