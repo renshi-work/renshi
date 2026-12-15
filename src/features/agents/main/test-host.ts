@@ -34,7 +34,7 @@ export function fakeRunnerHost(provider: ProviderId, chat: Partial<RunnerChat> =
     session: { id: 's1', cwd: '/work/shop' },
     chat: { provider, permissionMode: 'ask', status: 'running', ...chat },
     mcpUrls: { browser: 'http://mcp/browser', report: 'http://mcp/report', settings: 'http://mcp/settings', apps: 'http://mcp/app', token: '' },
-    profile: { id: 'builtin:qa', name: 'QA', tools: { browser: true, results: true, artifacts: true } } as AgentProfile,
+    profile: { id: 'builtin:qa', name: 'QA', instructions: '' } as AgentProfile,
     env: () => ({}),
     appRepository: () => undefined,
     skillsPluginDir: () => '/data/agent-context/shop',

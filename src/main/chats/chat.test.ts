@@ -30,7 +30,7 @@ vi.mock('../projects/projects', () => ({ getProject: () => ({ path: '/work/shop'
 // What an installed app's manifest says of its items (the briefing's line on them).
 vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(await original<object>()), readManifest: () => ({ name: 'Linear', pages: [{ name: 'Issue', path: '/issues/:key' }] }) }))
 
-const { Chat } = await import('./chat')
+const { Chat, freezeChatProfile } = await import('./chat')
 const { configureApps } = await import('../../features/apps/main')
 configureApps({ settings: () => settings } as unknown as AppsHost)
 
@@ -57,6 +57,18 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('the frozen profile', () => {
+  it('keeps the `tools` older versions read: all on with a profile, all off with "No profile"', () => {
+    const meta = (profile: string) => ({ id: 's1-c1', profile }) as unknown as Parameters<typeof freezeChatProfile>[0]
+    const general = meta('builtin:general')
+    expect(freezeChatProfile(general)).toBe(true)
+    expect(general.profileSnapshot).toMatchObject({ id: 'builtin:general', tools: { browser: true, results: true, artifacts: true } })
+    const none = meta('none')
+    freezeChatProfile(none)
+    expect(none.profileSnapshot).toMatchObject({ id: 'none', tools: { browser: false, results: false, artifacts: false } })
+  })
 })
 
 describe('the queue', () => {

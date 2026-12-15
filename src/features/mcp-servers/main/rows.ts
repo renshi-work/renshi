@@ -1,5 +1,6 @@
 import type { ProviderId } from '../../../shared/core/agents'
-import { profileHasServer, type AppServer } from '../../../shared/core/app-servers'
+import type { AppServer } from '../../../shared/core/app-servers'
+import { hasAppTools } from '../../../shared/core/no-profile'
 import type { AgentProfile } from '../../../shared/core/profiles'
 import { AGENT_NAMES } from '../../agents/shared'
 import type { ReportedServer } from '../../agents/main'
@@ -73,13 +74,13 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
   /** Renshi's, or an app's, in what the agent reports. */
   function isRenshis(s: ReportedServer) {
     if (s.from !== 'agent') return false
-    return RENSHI.some(([server]) => server === s.name && profileHasServer(profile, server)) || ours.has(s.name)
+    return (hasAppTools(profile) && RENSHI.some(([server]) => server === s.name)) || ours.has(s.name)
   }
 
   /** What the agent says of one of the servers Renshi gave it, when it could not reach it. */
   const failureOf = (name: string) => said.find((s) => s.name === name && isRenshis(s) && s.status === 'failed')
 
-  const renshi = RENSHI.filter(([server]) => profileHasServer(profile, server)).map(([server, name]): McpServerRow => {
+  const renshi = (hasAppTools(profile) ? RENSHI : []).map(([server, name]): McpServerRow => {
     const failure = failureOf(server)
     const tools = listed.get(server)
     return {

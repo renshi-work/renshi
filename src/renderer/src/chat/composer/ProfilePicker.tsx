@@ -17,7 +17,7 @@ import { IconOnlyTooltip } from '@/components/IconOnlyTooltip'
 import { useSettings } from '@/hooks/use-settings'
 
 /**
- * Which profile (instructions and app tools) the chat's agent runs with, next to the model picker. "No profile"
+ * Which profile (instructions) the chat's agent runs with, next to the model picker. "No profile"
  * (last) runs Claude Code, Codex, Copilot or DeepSeek with only what the user set up in Renshi (the project's settings, the
  * chat's tickets). A started chat keeps its profile (`freezeChatProfile`): a static label then, in the same place. In
  * a narrow composer (`@container`) the menu's button is its icon alone, named in a tooltip, and the static label hides, as it does

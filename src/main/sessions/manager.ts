@@ -17,6 +17,7 @@ import { attachablesContract } from '../../shared/contracts/attachables'
 import { systemContract } from '../../shared/contracts/system'
 import { emitter } from '../ipc/contract'
 import { closedChats, NEW_SESSION_TITLE, nextSlot, openChats, sessionMovable, shouldAutoSettle } from '../../shared/chats'
+import { hasAppTools } from '../../shared/profiles'
 import { defaultEnvironment, findEnvironment } from '../../shared/core/environments'
 import { contextDir, filesDir } from './briefing'
 import { capturesContract } from '../../features/captures/shared'
@@ -317,7 +318,7 @@ export class SessionManager {
       browser: true,
       page,
       find: page || this.findAvailable,
-      report: !session || session.findings.list().length > 0 || chats.some((c) => c.profile.tools.results),
+      report: !session || session.findings.list().length > 0 || chats.some((c) => hasAppTools(c.profile)),
       reopen: !!session && closedChats(session.meta).length > 0,
       fullScreen: page && this.browsers.fullScreen
     })

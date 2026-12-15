@@ -16,14 +16,12 @@ export interface FindingsPage {
 export interface FindingToolsContext {
   findings: SessionFindings
   chatId: ChatId
-  /** The chat's profile has the browser tools: report_bug says it attaches a screenshot. */
-  browser: boolean
-  /** The page the chat's agent is on: its current browser's, when it has the browser tools and drives one; never opens a browser. */
+  /** The page the chat's agent is on: its current browser's, when it drives one; never opens a browser. */
   page(): FindingsPage | undefined
 }
 
-/** record_check / report_bug, which build the exported report. On the `qa` server of a chat whose profile records results. */
-export function registerFindingTools(server: McpServer, { findings, chatId, browser, page }: FindingToolsContext) {
+/** record_check / report_bug, which build the exported report. On the `qa` server of every chat with a profile. */
+export function registerFindingTools(server: McpServer, { findings, chatId, page }: FindingToolsContext) {
   const tool = toolRegistrar(server)
 
   tool(
@@ -42,9 +40,7 @@ export function registerFindingTools(server: McpServer, { findings, chatId, brow
 
   tool(
     'report_bug',
-    browser
-      ? 'File a defect in the test report. A screenshot of the current page is attached automatically, so call this while the problem is visible.'
-      : 'File a defect in the test report.',
+    'File a defect in the test report. A screenshot of the current page is attached automatically, so call this while the problem is visible.',
     {
       title: z.string().describe('One-line summary of the defect'),
       severity: z

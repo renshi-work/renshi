@@ -9,10 +9,10 @@ import { registerFindingTools, type FindingsPage } from './tools'
 const CHAT = 'chat-1' as ChatId
 
 /** The agent's side: an MCP client talking to a server that has only the reporting tools. */
-async function agentWith(page: FindingsPage | undefined, browser = !!page) {
+async function agentWith(page: FindingsPage | undefined) {
   const add = vi.fn()
   const server = new McpServer({ name: 'qa', version: '0' })
-  registerFindingTools(server, { findings: { add } as unknown as SessionFindings, chatId: CHAT, browser, page: () => page })
+  registerFindingTools(server, { findings: { add } as unknown as SessionFindings, chatId: CHAT, page: () => page })
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   await server.connect(serverSide)
   const client = new Client({ name: 'agent', version: '0' })
@@ -27,12 +27,10 @@ async function agentWith(page: FindingsPage | undefined, browser = !!page) {
 const bug = { title: 'Pay crashes', severity: 'high', steps: ['Pay'], expected: 'Paid', actual: 'Crash' }
 
 describe('reporting tools', () => {
-  it('offers record_check and report_bug, saying a screenshot is attached only with the browser', async () => {
-    const withBrowser = (await (await agentWith({ url: () => '', screenshot: async () => '' })).client.listTools()).tools
-    expect(withBrowser.map((t) => t.name)).toEqual(['record_check', 'report_bug'])
-    expect(withBrowser[1].description).toMatch(/screenshot of the current page is attached/)
-    const without = (await (await agentWith(undefined)).client.listTools()).tools
-    expect(without[1].description).toBe('File a defect in the test report.')
+  it('offers record_check and report_bug, saying a screenshot is attached', async () => {
+    const tools = (await (await agentWith({ url: () => '', screenshot: async () => '' })).client.listTools()).tools
+    expect(tools.map((t) => t.name)).toEqual(['record_check', 'report_bug'])
+    expect(tools[1].description).toMatch(/screenshot of the current page is attached/)
   })
 
   it("record_check records a check for this chat at the agent's page", async () => {
@@ -51,7 +49,7 @@ describe('reporting tools', () => {
   })
 
   it('report_bug without a page files it without a screenshot', async () => {
-    const { call, add } = await agentWith(undefined, true)
+    const { call, add } = await agentWith(undefined)
     expect(await call('report_bug', bug)).toBe('Filed high bug: Pay crashes')
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ url: undefined, screenshot: undefined }), CHAT)
   })

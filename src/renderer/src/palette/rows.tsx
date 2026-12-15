@@ -32,7 +32,7 @@ import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS, WORKSPACE_TAB_LABELS } from '../../../shared/core/workspace-tabs'
-import { chatProfile, sessionHasReport } from '../../../shared/profiles'
+import { chatProfile, hasAppTools, sessionHasReport } from '../../../shared/profiles'
 import type { PaletteCommand } from '@/commands/dispatch'
 import { ActivityIcon } from '@/components/ActivityIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
@@ -341,7 +341,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   const { active, settings } = src
   const chat = active && activeChat(active)
   const open = active ? openChats(active).length : 0
-  const browserTools = !!chat && chatProfile(settings, chat).tools.browser
+  const browserTools = !!chat && hasAppTools(chatProfile(settings, chat))
   const preferred = preferredOpenInApp(src.openInApps, settings.openInApp)
   const commands = shortcutRows(
     {

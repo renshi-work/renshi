@@ -13,7 +13,7 @@ export interface DownloadToolsContext {
   signal: AbortSignal
 }
 
-/** `list_downloads` and `wait_for_download`, on the `qa` server of a chat whose profile has the browser tools. */
+/** `list_downloads` and `wait_for_download`, on the `qa` server of every chat with a profile. */
 export function registerDownloadTools(server: McpServer, { downloads, chatId, signal }: DownloadToolsContext) {
   const tool = toolRegistrar(server)
 

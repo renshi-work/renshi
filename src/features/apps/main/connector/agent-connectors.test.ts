@@ -28,7 +28,7 @@ vi.mock('../keys/holders', () => ({
 
 const { agentConnectors, agentFileServers, chatApps, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
 
-const qa = { id: 'builtin:qa', name: 'QA', instructions: '', tools: { browser: true, results: true, artifacts: true } } as AgentProfile
+const qa = { id: 'builtin:qa', name: 'QA', instructions: '' } as AgentProfile
 
 beforeEach(() => {
   fs.existsSync.mockClear()

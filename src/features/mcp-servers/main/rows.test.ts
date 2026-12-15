@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PROVIDER_IDS } from '../../agents/shared'
 import type { ReportedServer } from '../../agents/main'
 import { NO_PROFILE, QA_PROFILE_ID, STARTER_PROFILES } from '../../../shared/profiles'
+import type { AgentProfile } from '../../../shared/core/profiles'
 import { mcpRows, type RowsInput } from './rows'
 
 const QA = STARTER_PROFILES.find((p) => p.id === QA_PROFILE_ID)!
@@ -100,9 +101,11 @@ describe("Renshi's own servers", () => {
     expect(list).toHaveLength(3)
   })
 
-  it('are the profile’s: none with No profile', () => {
+  it('are all there with any profile, none with No profile', () => {
     expect(rows({ profile: NO_PROFILE })).toEqual([])
-    expect(rows({ profile: { ...QA, tools: { browser: false, results: false, artifacts: false } } }).map((r) => r.name)).toEqual(['Settings'])
+    // An old saved profile's switches are not read.
+    const restricted = { ...QA, tools: { browser: false, results: false, artifacts: false } } as AgentProfile
+    expect(rows({ profile: restricted }).map((r) => r.name)).toEqual(rows({ profile: QA }).map((r) => r.name))
   })
 })
 

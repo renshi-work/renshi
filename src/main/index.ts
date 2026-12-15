@@ -588,7 +588,7 @@ function registerIpc() {
       pick: () => askPath('open', { title: 'Attach files', buttonLabel: 'Attach', properties: ['openFile', 'openDirectory', 'multiSelections'] }),
       async screenshot(chatId) {
         const chat = sessions().chat(chatId)
-        if (!chat.hasBrowser) throw new Error("This chat's profile has no browser.")
+        if (!chat.hasBrowser) throw new Error('This chat runs without a profile and has no browser.')
         // The page the user sees, else the chat's current one; never a browser opened for it (it would be blank).
         const page = sessions().browsers.shownIn(chat.session.id)?.tabsIfOpen?.active ?? chat.browsers.currentPage()
         if (!page) throw new Error('No page to take: show a browser first.')
