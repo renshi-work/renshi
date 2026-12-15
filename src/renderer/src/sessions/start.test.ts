@@ -106,6 +106,10 @@ function setup(state: State = {}) {
       written: (id) => drafts.has(`${id}-c1` as ChatId),
       sending: (id) => !!list.find((u) => u.id === id)?.sending,
       blank: () => list.filter((u) => !u.sending && !drafts.has(u.chatId)).map((u) => u.id),
+      send: async (...args) => {
+        record('unsent.send')(...args)
+        return true
+      },
       forget: (id) => void (list = list.filter((u) => u.id !== id))
     },
     buildAppPrompt: (provider) => `/${provider}:build-app `,
@@ -153,7 +157,6 @@ function setup(state: State = {}) {
         }
       },
       chats: {
-        send: async (chatId: ChatId, parts: unknown) => record('chats.send')(chatId, parts),
         activate: async (chatId: ChatId) => record('chats.activate')(chatId)
       }
     } as unknown as StarterPorts['clients']
@@ -454,34 +457,6 @@ describe('quickStart', () => {
     expect(names(calls)).not.toContain('sessions.create')
   })
 
-  it('app items: their pills first, then the app\'s words, in the draft', async () => {
-    const { starter, calls, drafts } = setup()
-    drafts.set('blank-c1' as ChatId, { text: 'Something else' })
-    await starter.quickStart(P1, { appItems: [ITEM, ITEM2], prompt: 'Look at these' })
-    expect(names(calls)).not.toContain('sessions.create')
-    expect(calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([
-      ['apps.attachItem', 'blank-c1', 'ENG-1', true],
-      ['apps.attachItem', 'blank-c1', 'ENG-2', true]
-    ])
-    // A draft already there is kept.
-    expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Something else' })
-    const fresh = setup()
-    await fresh.starter.quickStart(P1, { appItems: [ITEM, ITEM2], prompt: 'Look at these' })
-    expect(fresh.drafts.get('blank-c1' as ChatId)).toEqual({ parts: '[ENG-1 Fix login] [ENG-2 Fix logout] Look at these' })
-  })
-
-  it('app items with send: sent at once (pills only with no words), nothing drafted', async () => {
-    const { starter, calls, drafts } = setup()
-    await starter.quickStart(P1, { appItems: [ITEM], prompt: 'Fix it', send: true })
-    await settle()
-    expect(calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }]])
-    expect(drafts.size).toBe(0)
-    const bare = setup()
-    await bare.starter.quickStart(P1, { appItems: [ITEM], prompt: '', send: true })
-    await settle()
-    expect(bare.calls).toContainEqual(['chats.send', 'blank-c1', [{ artifactId: 'item-ENG-1' }]])
-  })
-
   it('the agent not ready: the error screen with Try again', async () => {
     // Try again on the error screen comes here whatever the agents' state.
     const { starter, calls } = setup({ providers: NONE_READY })
@@ -636,9 +611,9 @@ describe('startFromApp (an app\'s startSession)', () => {
 
   it('the project the app chose is not asked', async () => {
     const { starter, calls } = setup()
-    expect(await starter.startFromApp([ITEM], { project: '/p2', prompt: ' Fix it ' })).toBe('blank')
+    expect(await starter.startFromApp([ITEM], { project: '/p2', prompt: ' Fix it ' })).toBe('draft1')
     expect(names(calls)).not.toContain('askProject')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
     expect(calls.filter((c) => c[0] === 'apps.attachItem')).toHaveLength(1)
   })
 
@@ -646,7 +621,7 @@ describe('startFromApp (an app\'s startSession)', () => {
     const { starter, calls } = setup({ projects: [P2] })
     await starter.startFromApp([ITEM])
     expect(names(calls)).not.toContain('askProject')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
   })
 
   it('asked, the session on screen\'s project passed; the pick remembered', async () => {
@@ -654,7 +629,7 @@ describe('startFromApp (an app\'s startSession)', () => {
     await starter.startFromApp([ITEM])
     expect(calls[0]).toEqual(['askProject', [ITEM], '/p1'])
     expect(calls[1]).toEqual(['rememberProject', [ITEM], '/p2'])
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/p2')])
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
   })
 
   it('off the session screen no current project is passed', async () => {
@@ -675,8 +650,8 @@ describe('startFromApp (an app\'s startSession)', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(calls.at(-1)).toEqual(['addProject', 'folder'])
     expect(starter.projectAdded(PLAIN)).toBe(true)
-    expect(await started).toBe('blank')
-    expect(calls).toContainEqual(['sessions.quickStart', blankRequest('/plain')])
+    expect(await started).toBe('draft1')
+    expect(calls).toContainEqual(['sessions.draft', blankRequest('/plain')])
     // Nobody waits any more: the next project added is App's (Set up ‹project›).
     expect(starter.projectAdded(P1)).toBe(false)
     const none = setup({ pick: 'clone' })
@@ -687,23 +662,51 @@ describe('startFromApp (an app\'s startSession)', () => {
     expect(names(none.calls)).toEqual(['askProject', 'addProject'])
   })
 
-  it('no items: the words drafted, or the session created with them sent', async () => {
-    const drafted = setup({ projects: [P1] })
-    expect(await drafted.starter.startFromApp([], { prompt: 'Triage' })).toBe('blank')
-    expect(drafted.drafts.get('blank-c1' as ChatId)).toEqual({ text: 'Triage' })
-    const sent = setup({ projects: [P1] })
-    expect(await sent.starter.startFromApp([], { prompt: 'Triage', send: true })).toBe('new1')
-    expect(sent.calls).toContainEqual(['sessions.create', { ...blankRequest('/p1'), prompt: 'Triage' }])
-    expect(sent.calls.at(-1)).toEqual(['open', 'new1'])
+  it('items: their pills first, then the app\'s words, in the box; the app is told at Send only', async () => {
+    const { starter, calls, drafts } = setup({ projects: [P1] })
+    await starter.startFromApp([ITEM, ITEM2], { prompt: 'Look at these' })
+    expect(calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([
+      ['apps.attachItem', 'draft1-c1', 'ENG-1'],
+      ['apps.attachItem', 'draft1-c1', 'ENG-2']
+    ])
+    expect(drafts.get('draft1-c1' as ChatId)).toEqual({ parts: '[ENG-1 Fix login] [ENG-2 Fix logout] Look at these' })
+  })
+
+  it('with send: the page opens on the message sent (pills only with no words), nothing in the box', async () => {
+    const { starter, calls, drafts } = setup({ projects: [P1] })
+    const page = { id: 'draft1', chatId: 'draft1-c1', name: 'p1' }
+    expect(await starter.startFromApp([ITEM], { prompt: 'Fix it', send: true })).toBe('draft1')
+    expect(calls.slice(-2)).toEqual([
+      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }]],
+      ['open', 'draft1']
+    ])
+    expect(drafts.size).toBe(0)
+    const bare = setup({ projects: [P1] })
+    await bare.starter.startFromApp([ITEM], { send: true })
+    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }]])
+    const words = setup({ projects: [P1] })
+    await words.starter.startFromApp([], { prompt: 'Triage', send: true })
+    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }]])
+    expect(names(words.calls)).not.toContain('sessions.create')
+  })
+
+  it('no items: the words in the box; nothing given, the page alone', async () => {
+    const words = setup({ projects: [P1] })
+    expect(await words.starter.startFromApp([], { prompt: 'Triage' })).toBe('draft1')
+    expect(words.drafts.get('draft1-c1' as ChatId)).toEqual({ text: 'Triage' })
+    const bare = setup({ projects: [P1] })
+    await bare.starter.startFromApp([], { send: true })
+    expect(names(bare.calls)).toEqual(['sessions.draft', 'open'])
+    expect(bare.drafts.size).toBe(0)
   })
 })
 
 describe('buildApp ("Create app")', () => {
-  it('the latest project\'s blank session, its draft calling build-app', async () => {
+  it('the latest project\'s new session page, its message calling build-app', async () => {
     const { starter, drafts } = setup()
     starter.buildApp()
     await settle()
-    expect(drafts.get('blank-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
+    expect(drafts.get('draft1-c1' as ChatId)).toEqual({ text: '/claude:build-app ' })
   })
 
   it('no agent ready: Settings → Agents; no project: home', () => {
