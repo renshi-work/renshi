@@ -76,12 +76,14 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
 
 `claudeCanUseTool` is its permission callback: the app's own tools pass, `AskUserQuestion` goes to the composer's card
 in every mode, the rest is asked ("Allow for this chat" = the suggestions with `destination: 'session'`). A stream
-that fails after Stop's fallback abort (or `dispose`) ends the turn with no error. `claudeMcpServers` gives each
+failing after Stop's abort (or `dispose`) ends the turn with no error. `claudeMcpServers` gives each
 app server and connector its `timeout` (ms) from the table the others read (`APP_SERVER_TIMEOUT_S`,
 `CONNECTOR_TIMEOUT_S`): else Claude Code drops a silent HTTP call (and its question) after 60 s.
 
-Every chat ("No profile" too) and its subagents run with `--no-chrome` and Anthropic's synced browser skills
-off (`ANTHROPIC_BROWSER_SKILLS`).
+## The vendors' own browsers
+
+Off in every chat ("No profile" too) and its subagents: `--no-chrome`, `ANTHROPIC_BROWSER_SKILLS`,
+`OPENAI_BROWSER_PLUGINS`, `copilotBrowserServers`. The user's own servers stay.
 
 ## Tool rows
 
@@ -93,7 +95,7 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Context usage and tokens
 
-- Context ring (`RunnerHost.setContextUsage`): Claude adds input + cache + output tokens of each top-level assistant
+- Context ring (`RunnerHost.setContextUsage`): Claude adds input, cache and output tokens of a main assistant
   message, the window from the result's `modelUsage`, refined by `query.getContextUsage({ detail: 'summary' })`
   (as `/context`). `codex exec` reports only per-turn sums: after each turn `codex-usage.ts` reads the last
   `token_count` event from the thread's rollout file in `$CODEX_HOME/sessions` (`.jsonl` or `.jsonl.zst`).
@@ -105,4 +107,4 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Tests
 
-Node only, no SDK process or network: each runner's pure parts and `copilotExecutable` on a fake install.
+Node only, no SDK process or network: pure parts, fake clients and installs.

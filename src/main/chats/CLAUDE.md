@@ -73,7 +73,7 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
   `STARTER_PROFILES` (QA, General, Functional Analyst; the ids `builtin:qa` / `builtin:general` are historical).
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
-- "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (Claude: without Anthropic's browsers):
+- "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):
   the briefing holds only what the user set up (environment, variables, app source, project instructions; empty when
   none, then no append, prefix or `chat-<slot>.md`), no app MCP servers or `renshi` skills, no `RENSHI_*` variables in
   the Context tab. The app repository stays an additional directory. Without skills or settings tools, the
