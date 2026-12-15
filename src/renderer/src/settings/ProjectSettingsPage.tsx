@@ -58,7 +58,8 @@ export function ProjectSettingsPage({
   /** A row or variable cell to show (settings search, a link from the agent). */
   target?: { id: string; nonce: number }
   onRemove: (path: string) => void
-  onNavigate: (page: SettingsPageId) => void
+  /** Another Settings page, and the row or item to show there (`identity:<id>` on Browser). */
+  onNavigate: (page: SettingsPageId, target?: string) => void
 }) {
   const settings = useSettings()
   const info = useProjects().find((p) => p.path === cwd)
@@ -142,7 +143,7 @@ export function ProjectSettingsPage({
         <TabsContent value="browser">
           <SettingRows>
             <SettingRow id="project-identities" stacked label="Identities">
-              <ProjectBrowserIdentities cwd={cwd} />
+              <ProjectBrowserIdentities cwd={cwd} onOpen={(identity) => onNavigate('browser', identity && `identity:${identity}`)} />
             </SettingRow>
           </SettingRows>
         </TabsContent>

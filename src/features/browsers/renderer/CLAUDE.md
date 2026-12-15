@@ -70,5 +70,6 @@ Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `down
 identities, each opening `IdentitySettings`, an identity's one editor (rename in place, its Description, its
 Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
 bookmarks, Clear sign-ins, Clear history, Delete), and the Private browsers' bookmarks. Project settings → Browser
-(`ProjectBrowserIdentities`): the identities given to the project, with their description.
+(`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
+identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.
