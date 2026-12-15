@@ -1,6 +1,6 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
 // the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
-// browser on a local page with its history and a screenshot, the terminal, every Settings page, the command palette, the
+// browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
 // page's CSP forbids eval), with arguments as JSON: pnpm smoke '["updates.get", ["system.checks", false]]'. No network.
@@ -221,6 +221,38 @@ async function walk(app, win, errors, page) {
     await (await find(item, 'the attached screenshot in the paperclip')).click()
     await gone(pill, 'the screenshot pill')
     await win.keyboard.press('Escape')
+  })
+  // View › Reload with the focus in the app: the page is the window's own native view, not part of the interface, so a
+  // reloaded interface starts on home with no page over it, until the browser is shown again.
+  /** The native views visible over the interface: their page's address and place. */
+  const pagesShown = () => app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => ({ url: v.webContents.getURL(), ...v.getBounds() })))
+  /** Runs in the loaded page: how the walk knows it is the same document after the interface's reload. */
+  const inPage = (code) => app.evaluate(({ webContents }, { url, code }) => webContents.getAllWebContents().find((w) => w.getURL() === url).executeJavaScript(code), { url: require('url').pathToFileURL(page).href, code })
+  let placed
+  await step('interface reload', async () => {
+    placed = await pagesShown()
+    if (placed.length !== 1) throw new Error(`expected the page on screen before the reload, got ${JSON.stringify(placed)}`)
+    await inPage('void (window.smokeKept = true)')
+    await Promise.all([win.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.reload())])
+    await find(sidebar.locator('[data-session]'), 'the session card after the reload', 10000)
+    await gone(address, 'the browser after the reload')
+    const over = await pagesShown()
+    if (over.length) throw new Error(`a page still over home: ${JSON.stringify(over)}`)
+  })
+  await step('interface reload, browser shown again', async () => {
+    await (await find(sidebar.locator('[data-session] button[data-nav]'), 'the session card')).click()
+    await find(composer, 'the composer', 10000)
+    await (await find(win.getByRole('tab', { name: /^Private/ }), 'the browser pill')).click()
+    await find(address, 'the address bar')
+    const want = JSON.stringify(placed)
+    const deadline = Date.now() + 5000
+    let now
+    while ((now = JSON.stringify(await pagesShown())) !== want) {
+      if (Date.now() > deadline) throw new Error(`the page is not back in its place: ${now}, was ${want}`)
+      await win.waitForTimeout(100)
+    }
+    if (!(await inPage('window.smokeKept === true'))) throw new Error('the page was loaded again')
   })
   // New Tab leaves the caret in the new tab's address bar (it is mounted afresh for that tab).
   await step('browser new tab', async () => {
