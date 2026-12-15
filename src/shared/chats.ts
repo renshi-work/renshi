@@ -241,10 +241,12 @@ export function sessionStarted(data: Pick<SessionState, 'meta' | 'chats'>): bool
 
 /**
  * Its environment and folder can still change (`sessions:reconfigure`): a blank session, or one whose first message,
- * not sent yet, holds apps' items (Start session), which move with it.
+ * not sent yet, holds apps' items (Start session), which move with it; a draft until it is sent.
  */
 export function sessionMovable(data: SessionState): boolean {
   const { meta } = data
+  // A draft has no folder or branch yet, whatever is attached: only its creation holds its place still.
+  if (meta.draft) return meta.chats.every((c) => c.status !== 'running')
   return (
     meta.title === NEW_SESSION_TITLE &&
     meta.chats.length === 1 &&

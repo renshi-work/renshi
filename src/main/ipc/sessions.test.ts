@@ -12,6 +12,7 @@ function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<Ses
     create: vi.fn(async () => meta('s2')),
     quickStart: vi.fn(async () => ({ meta: meta('s1'), created: false })),
     reconfigure: vi.fn(async (id: string) => meta(id)),
+    drafts: { create: vi.fn(async () => meta('d1')), move: vi.fn(async (id: string) => meta(id)), discard: vi.fn() },
     get: () => null,
     delete: vi.fn(async () => {}),
     session: (id) => {
@@ -53,6 +54,16 @@ describe('sessionsHandlers', () => {
     expect((await handlers.reconfigure('s1', { worktree: false })).id).toBe('s9')
     await handlers.delete('s2')
     expect(manager.delete).toHaveBeenCalledWith('s2')
+  })
+
+  it('a draft is prepared, moved and dropped, and not counted as a session', async () => {
+    const { handlers, deps, manager } = handlersWith()
+    expect((await handlers.draft(OPTS)).id).toBe('d1')
+    await handlers.moveDraft('d1', '/code/site')
+    await handlers.discardDraft('d1')
+    expect(manager.drafts.move).toHaveBeenCalledWith('d1', '/code/site')
+    expect(manager.drafts.discard).toHaveBeenCalledWith('d1')
+    expect(deps.track).not.toHaveBeenCalled()
   })
 
   it('renames, marks read and settles on the session itself', async () => {

@@ -113,6 +113,13 @@ export interface SessionMeta {
   cwd: string
   /** Set when the session works in its own git worktree (a "separate copy"); unset = in the project folder. */
   worktree?: Worktree
+  /** Its first message is not sent: nothing exists on disk yet but its staged attachments. Never in the session list, never saved. */
+  draft?: {
+    /** Its session will work in a separate copy. */
+    separate: boolean
+    /** The branch choice is offered: a git project with a commit. */
+    git: boolean
+  }
   /**
    * 'session': its own files live in `.renshi/sessions/<id>/` and `.context/sessions/<id>/` of its folder, so
    * several sessions can share one (`src/shared/core/session-files.ts`). Unset: sessions from before, at the top of `.renshi/` / `.context/`.

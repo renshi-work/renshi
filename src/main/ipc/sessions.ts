@@ -16,6 +16,11 @@ export interface SessionsManager {
   create(opts: CreateSessionOptions): Promise<SessionMeta>
   quickStart(opts: CreateSessionOptions): Promise<{ meta: SessionMeta; created: boolean }>
   reconfigure(id: string, change: SessionPlaceChange): Promise<SessionMeta>
+  readonly drafts: {
+    create(opts: CreateSessionOptions): Promise<SessionMeta>
+    move(id: string, project: string): Promise<SessionMeta>
+    discard(id: string): void
+  }
   get(id: string): SessionData | null
   delete(id: string): Promise<void>
   /** An open session; throws when it is not. */
@@ -59,6 +64,9 @@ export function sessionsHandlers(deps: SessionsHandlersDeps): Handlers<SessionsC
       return meta
     },
     reconfigure: (id, change) => m().reconfigure(id, change),
+    draft: (opts) => m().drafts.create(opts),
+    moveDraft: (id, project) => m().drafts.move(id, project),
+    discardDraft: (id) => m().drafts.discard(id),
     get: (id) => m().get(id),
     delete: (id) => m().delete(id),
     rename: (id, title) => m().session(id).rename(title),

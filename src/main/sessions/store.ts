@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { FILES_FOLDER } from '../../shared/core/legacy-names'
 import { autoChatName } from '../../shared/chats'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
@@ -52,6 +53,10 @@ const backupDir = () => join(userData(), 'sessions-v1-backup')
 const sessionFile = (id: string) => join(dir(), `${id}.json`)
 /** The session's own folder in userData (its chats, its findings' screenshots), removed with it. */
 export const sessionDataDir = (id: string) => join(dir(), id)
+/** The drafts' staged attachments, a files folder each (`draftFilesDir`): never a session's, emptied at launch. */
+export const draftsDir = () => join(userData(), 'session-drafts')
+/** Where a draft's attachments wait for its folder; this shape, as `files.ts` and `keptFile` refuse any other. */
+export const draftFilesDir = (id: string) => join(draftsDir(), FILES_FOLDER, 'sessions', id)
 const chatsDir = (sessionId: string) => join(dir(), sessionId, 'chats')
 const chatFile = (sessionId: string, chatId: string) => join(chatsDir(sessionId), `${chatId}.json`)
 // Notes are saved on their own: they change while the transcript does not, and the reverse.

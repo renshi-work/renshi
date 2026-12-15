@@ -9,9 +9,15 @@ export interface SessionsCalls {
   quickStart(opts: CreateSessionOptions): Promise<SessionMeta>
   /**
    * Another environment or folder for a blank session: in place when the folder and base branch stay, else the
-   * session is made again and the blank one deleted (the meta returned then has a new id).
+   * session is made again and the blank one deleted (the meta returned then has a new id). A draft only keeps the choice.
    */
   reconfigure(id: string, change: SessionPlaceChange): Promise<SessionMeta>
+  /** The session a first message is written for (`SessionMeta.draft`): nothing is created until it is sent. */
+  draft(opts: CreateSessionOptions): Promise<SessionMeta>
+  /** The same draft in another project, on that project's environment and folder defaults. */
+  moveDraft(id: string, project: string): Promise<SessionMeta>
+  /** Drops a draft and its staged files; nothing while its session is being created. */
+  discardDraft(id: string): Promise<void>
   get(id: string): Promise<SessionData | null>
   delete(id: string): Promise<void>
   rename(id: string, title: string): Promise<void>
@@ -44,6 +50,9 @@ export const sessionsContract = defineContract<SessionsCalls, SessionsEvents>('s
     create: 'invoke',
     quickStart: 'invoke',
     reconfigure: 'invoke',
+    draft: 'invoke',
+    moveDraft: 'invoke',
+    discardDraft: 'invoke',
     get: 'invoke',
     delete: 'invoke',
     rename: 'invoke',

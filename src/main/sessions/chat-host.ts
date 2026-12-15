@@ -8,7 +8,6 @@ import type { ChatHost } from '../chats/host'
 import { playwrightOutputDir } from './briefing'
 import type { SessionManager } from './manager'
 import type { Session } from './session'
-import { saveChat } from './store'
 
 /** The real `ChatHost` of one chat of `session` (`chat`: its meta), built by the session when it opens the chat. */
 export function chatHost(session: Session, manager: SessionManager, chat: ChatMeta): ChatHost {
@@ -20,7 +19,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       save: () => session.save(),
       touch: () => session.touch(),
       metaChanged: () => manager.events.sessions.meta({ meta: session.meta }),
-      saveChat: (data) => saveChat(session.meta.id, chat.id, data),
+      saveChat: (data) => session.saveChat(chat.id, data),
       // The provider the chat runs on now (the meta is the chat's own, changed in place).
       adoptTitle: (words) => session.adoptTitle(words, chat.provider),
       beforeFirstSend: () => session.beforeFirstSend(),

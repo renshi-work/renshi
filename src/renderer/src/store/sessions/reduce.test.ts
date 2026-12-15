@@ -56,6 +56,16 @@ describe('reduce', () => {
     expect(renamed.list[0]).toBe(both.list[0])
   })
 
+  it('a draft updates the session on screen but is listed only once created', () => {
+    const state = { list: [meta('s0')], open: session() }
+    const draft = { ...meta('s1', undefined, 'New session'), draft: { separate: true, git: true } }
+    const during = reduce(state, { type: 'sessions:meta', meta: draft })
+    expect(during.list).toBe(state.list)
+    expect(during.open?.meta).toBe(draft)
+    const created = reduce(during, { type: 'sessions:meta', meta: meta('s1') })
+    expect(created.list.map((s) => s.id)).toEqual(['s1', 's0'])
+  })
+
   it("updates the open session's meta and drops the state of chats no longer open, keeping the others' objects", () => {
     const state = opened()
     const next = reduce(state, { type: 'sessions:meta', meta: meta('s1', [chatMeta(A, 1), chatMeta(B, 2, 5)]) })
