@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 // Only the pure parts run: no Codex process is started.
 vi.mock('@openai/codex-sdk', () => ({ Codex: class {} }))
 
-const { CodexRunner, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
+const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { fakeRunnerHost } = await import('./test-host')
 
 describe('codexConfig', () => {
@@ -83,6 +83,40 @@ describe('codexModelChoice', () => {
   it('leaves the model alone when the catalog cannot be read', () => {
     expect(codexModelChoice('gpt-6.1-sol', undefined)).toEqual({ model: 'gpt-6.1-sol' })
     expect(codexModelChoice('gpt-6.1-sol', [{ slug: 'x', visibility: 'hide' }])).toEqual({ model: 'gpt-6.1-sol' })
+  })
+})
+
+describe('accountCatalog', () => {
+  const bundled = [{ slug: 'gpt-6-sol', visibility: 'list' }]
+
+  it('does not take the catalog bundled with Codex (printed offline) for the account’s', () => {
+    expect(accountCatalog([{ slug: 'gpt-6-sol', visibility: 'list' }], bundled)).toBeUndefined()
+    expect(accountCatalog([{ slug: 'gpt-6-luna', visibility: 'list' }], bundled)).toEqual([{ slug: 'gpt-6-luna', visibility: 'list' }])
+  })
+
+  it('keeps what Codex printed when it has no bundled catalog to show', () => {
+    expect(accountCatalog(bundled, undefined)).toEqual(bundled)
+    expect(accountCatalog(undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('a Codex turn whose connection dropped', () => {
+  it('ends without an error once a retry got through', async () => {
+    const fake = fakeRunnerHost('codex', { model: 'gpt-6-sol' })
+    const runner = new CodexRunner(fake.host)
+    const thread = {
+      runStreamed: async () => ({
+        events: (async function* () {
+          yield { type: 'thread.started', thread_id: 't1' }
+          yield { type: 'turn.started' }
+          yield { type: 'error', message: 'Reconnecting... 2/5' }
+          yield { type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: 'Done.' } }
+          yield { type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } }
+        })()
+      })
+    }
+    await (runner as unknown as { runTurn(t: unknown, i: string, s: AbortSignal): Promise<void> }).runTurn(thread, 'hi', new AbortController().signal)
+    expect(fake.calls.find(([name]) => name === 'turnEnded')).toEqual(['turnEnded', undefined])
   })
 })
 
