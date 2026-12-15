@@ -110,6 +110,8 @@ function mediaElement(look: Extract<MediaLook, { as: 'media' }>, attrs: MediaAtt
   }
   if (el instanceof HTMLImageElement) {
     el.alt = attrs.alt ?? ''
+    // Its own width, for the least a table cell may shrink it to (tiptap.css): CSS alone cannot ask for it.
+    el.addEventListener('load', () => el.style.setProperty('--image-width', `${el.naturalWidth}px`))
     el.src = look.urls[0]
     return el
   }

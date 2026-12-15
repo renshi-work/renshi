@@ -412,6 +412,14 @@
   & .note-media video:not([width]) {
     width: 100%;
   }
+  /* A table column may shrink to its header's width: an image stays legible (never above its own
+     size) and a player keeps enough for its controls, the table scrolls. */
+  & :is(th, td) .note-media img:not([width]) {
+    min-width: min(var(--image-width, 0px), 14rem);
+  }
+  & :is(th, td) .note-media:is([data-media='video'], [data-media='audio']):not(:has(> [width])) {
+    min-width: 14rem;
+  }
   /* What cannot be shown: its kind's struck icon and its path, in place. */
   & .note-media-missing {
     display: inline-flex;
