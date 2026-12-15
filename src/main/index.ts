@@ -33,7 +33,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
@@ -95,6 +96,7 @@ const redactRoots = (): RedactRoots => [
   { path: app.getAppPath(), as: '<app>' },
   { path: workspacesDir(), as: '<workspaces>' },
   { path: reposDir(), as: '<repos>' },
+  { path: noProjectDir(), as: '<no-project>' },
   ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
 ]
 setLogRoots(redactRoots)
@@ -374,7 +376,8 @@ configureApps({
   },
   secrets: appSecrets,
   projects: () => listProjects(),
-  sessions: () => (manager?.list() ?? []).map(({ id, title, project }) => ({ id, title, project })),
+  // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
