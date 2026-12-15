@@ -9,10 +9,10 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   over a selection), appended to `body` because the main area's entrance transform would capture `position: fixed`.
 - `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
   `REPLACE_META`; see `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
-  of every character, also read by the artifact comments' anchors.
+  of every character, also for comments' anchors.
 - Styles: `editor/tiptap.css` holds all the TipTap editors' styles (`note-prose`, `artifact-prose`, the message box),
   imported by `globals.css`.
-- Headings are levels 1 to 6; the "/" menu and the toolbar offer 1 to 3.
+- Headings go from 1 to 6; the "/" menu offers 1 to 3.
 - Markdown mode adds `MarkdownImage` (`markdown-image.ts`): an inline node wherever `![alt](src)` sits, an image, a video
   or a sound by its extension (`src/shared/core/media.ts`); without it TipTap crashes on images. `MarkdownParagraph`
   replaces StarterKit's paragraph in every mode, to keep an image alone on its line inside its paragraph.
@@ -33,7 +33,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   off in tables with merged cells. Alignment is the cells' `align`, a width their `colwidth`: no new schema.
 - `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each has its own schema).
   prosemirror-history's branches are private: tests hold this to the installed version; failing costs only the history.
-- The selection's toolbar stays over the pane that scrolls the page, and drops its words under 490 px.
+- The selection's toolbar stays over the page's pane, without words under 490 px.
 - ⌘B is the sidebar accelerator, so bold is `**text**` or the bubble button.
 
 ## Links
@@ -79,9 +79,9 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   blank lines too), also when moved. Blocks without nodes (comments, reference definitions) always stay.
 - An edited block keeps its own text with the edit made in it (`markdown-merge.ts`: the difference between the editor's
   writing of the block before and after, carried over). Only a result that reads back as the edited nodes is used; else
-  the block is written by the serializer. So one item, cell or word of a long list or table changes alone.
-- Typed text is read back from the page by ProseMirror, so what the schema forbids or converts changes under an
-  untouched word: `SoftLineBreaks` keeps a wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
+  the block is written by the serializer. So one item, cell or word changes alone.
+- ProseMirror reads typed text back from the page, which changes what the schema forbids: `SoftLineBreaks` keeps a
+  wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
 - Changed beyond the edit: the numbers after an item added or removed; a block no merge fits (its HTML tags are lost,
   its comments put after it); two lists left side by side read as one.
 - In the tests (Node) HTML is text: check a change on HTML in the built app (`pnpm try`).
