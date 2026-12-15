@@ -31,6 +31,8 @@ export interface RowsInput {
   listed: ReadonlyMap<string, number>
   /** The file that sets a server of the user's. */
   file(server: ReportedServer): ServerFile | undefined
+  /** The agent works in the background: the new process that follows a changed choice waits for it. */
+  background: boolean
   /** Values no error may repeat, on top of the reported ones. */
   secrets: string[]
 }
@@ -64,8 +66,18 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
   const secrets = [...input.secrets, ...said.flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
   const clean = (text: string | undefined) => cleanError(text, secrets)
 
+  const ours = new Set([...connectors.servers, ...(given?.servers ?? [])].map((c) => c.name))
+  /** Renshi's, or an app's, in what the agent reports. */
+  function isRenshis(s: ReportedServer) {
+    if (s.from !== 'agent') return false
+    return RENSHI.some(([server]) => server === s.name && profileHasServer(profile, server)) || ours.has(s.name)
+  }
+
+  /** What the agent says of one of the servers Renshi gave it, when it could not reach it. */
+  const failureOf = (name: string) => said.find((s) => s.name === name && isRenshis(s) && s.status === 'failed')
+
   const renshi = RENSHI.filter(([server]) => profileHasServer(profile, server)).map(([server, name]): McpServerRow => {
-    const failure = said.find((s) => s.name === server && isRenshis(s) && s.status === 'failed')
+    const failure = failureOf(server)
     const tools = listed.get(server)
     return {
       id: `renshi:${server}`,
@@ -93,7 +105,8 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     if (!connector && app.own) {
       instead.set(id, `own:${app.own.name}`)
       // The running agent was given it and keeps it until its next start.
-      const when = given?.servers.some((c) => c.installationId === app.id) ? 'Not used from your next message.' : 'Not used.'
+      const still = given?.servers.some((c) => c.installationId === app.id)
+      const when = !still ? 'Not used.' : input.background ? 'Not used once the background work ends.' : 'Not used from your next message.'
       return { ...base, status: 'not-used', reason: `${when} ${agent} uses its own ${app.own.name}.`, where }
     }
     switch (app.error) {
@@ -104,6 +117,8 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
       case 'missing':
         return { ...base, status: 'missing', reason: `Missing. ${app.service} has no MCP server at this address.`, where }
       case undefined: {
+        const failure = connector && failureOf(connector.name)
+        if (failure) return { ...base, status: 'failed', reason: failed(clean(failure.error)), where, reconnects: true }
         const tools = connector && listed.get(connector.name)
         return tools === undefined ? { ...base, status: 'unknown' } : { ...base, status: 'connected', tools }
       }
@@ -114,17 +129,20 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
   // The app being built in the session: not installed, so there is no page for it yet.
   for (const c of connectors.servers.filter((s) => s.building)) {
     const tools = listed.get(c.name)
-    apps.push({ id: `app:${c.installationId}`, name: c.label, owner: 'app', ...(tools === undefined ? { status: 'unknown' } : { status: 'connected', tools }) })
+    const failure = failureOf(c.name)
+    apps.push({
+      id: `app:${c.installationId}`,
+      name: c.label,
+      owner: 'app',
+      ...(failure
+        ? { status: 'failed', reason: failed(clean(failure.error)), where: 'The app being built in this session', reconnects: true }
+        : tools === undefined
+          ? { status: 'unknown' }
+          : { status: 'connected', tools })
+    })
   }
 
   // ---- the user's own ------------------------------------------------------
-  const ours = new Set([...connectors.servers, ...(given?.servers ?? [])].map((c) => c.name))
-  /** Renshi's, or an app's, in what the agent reports. Copilot gives the servers it was started with no origin of their own. */
-  function isRenshis(s: ReportedServer) {
-    if (s.from !== 'agent' && provider !== 'copilot') return false
-    return RENSHI.some(([server]) => server === s.name && profileHasServer(profile, server)) || ours.has(s.name)
-  }
-
   const own = new Map<string, McpServerRow>()
   const addOwn = (s: ReportedServer, use: Partial<McpServerRow> = {}) => {
     if (own.has(`own:${s.name}`)) return

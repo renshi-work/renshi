@@ -359,6 +359,7 @@ const sessions = () => {
 configureApps({
   settings: getSettings,
   apply: (action) => applySettingsAction(action),
+  agentEnv: () => agentEnv('', undefined, undefined),
   secretVariables: () => {
     const settings = getSettings()
     return [...settings.env, ...Object.values(settings.projects).flatMap((p) => [...(p.env ?? []), ...(p.environments ?? []).flatMap((e) => e.env ?? [])])]

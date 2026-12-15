@@ -26,6 +26,7 @@ const rows = (input: Partial<RowsInput> = {}) =>
         : s.from === 'project'
           ? { shown: '.mcp.json in the project', place: { kind: 'project-file', name: '.mcp.json', path: '.mcp.json' }, path: '/work/.mcp.json' }
           : undefined,
+    background: false,
     secrets: [],
     ...input
   })
@@ -71,8 +72,10 @@ describe("the user's own servers", () => {
   })
 
   it('keep their own row when one is named like one of ours', () => {
-    const list = rows({ reported: [server('qa', 'failed'), server('qa', 'connected', { from: 'agent' })], listed: new Map([['qa', 18]]) })
+    for (const provider of ['claude', 'copilot'] as const) {
+    const list = rows({ provider, reported: [server('qa', 'failed'), server('qa', 'connected', { from: 'agent' })], listed: new Map([['qa', 18]]) })
     expect(list.filter((r) => r.id.endsWith(':qa')).map((r) => [r.id, r.status])).toEqual([['own:qa', 'failed'], ['renshi:qa', 'connected']])
+    }
   })
 })
 
@@ -118,6 +121,18 @@ describe("the apps' connectors", () => {
     expect(app({ error: 'refused' }, { reported, listed: new Map([['linear_globex', 0]]) })).toMatchObject({ status: 'key-refused' })
     expect(rows({ apps: [linear], given, connectors: given, reported }).some((r) => r.id === 'own:linear_globex')).toBe(false)
     expect(app({}, { listed: new Map([['linear_globex', 31]]) })).toMatchObject({ status: 'connected', tools: 31 })
+  })
+
+  it('failed when the agent could not reach it, though it listed its tools before; its own error says more', () => {
+    const reported = [server('linear_globex', 'failed', { from: 'agent', error: 'fetch failed token=abc' })]
+    for (const listed of [new Map<string, number>(), new Map([['linear_globex', 31]])]) {
+      const failed = app({}, { reported, listed })
+      expect(failed).toMatchObject({ status: 'failed', reason: 'Failed. fetch failed token=…', where: 'An app installed in Renshi', reconnects: true })
+      expect(failed?.tools).toBeUndefined()
+    }
+    expect(app({ error: 'refused' }, { reported })).toMatchObject({ status: 'key-refused' })
+    const building = { servers: [{ ...connector, building: true as const }], exclude: [] }
+    expect(row({ connectors: building, reported }, 'app:i1')).toMatchObject({ status: 'failed' })
   })
 
   it('an app being built in the session has a row that leads nowhere', () => {

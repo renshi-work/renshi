@@ -7,7 +7,7 @@ import { AGENT_NAMES } from '../../agents/shared'
 import type { ReportedServer, Runner } from '../../agents/main'
 import type { ChatApp } from '../../apps/main'
 import type { ChatMcpServers as ChatMcpServersList, McpServerRow } from '../shared'
-import { configuredServers, serverFile, serversDigest, type ConfigScope, type FileServer } from './config'
+import { configuredServers, fileSecrets, serverFile, serversDigest, type ConfigScope, type FileServer } from './config'
 import { mcpRows, type Connectors } from './rows'
 import { cleanError } from './scrub'
 
@@ -15,6 +15,8 @@ import { cleanError } from './scrub'
 export interface ChatMcpHost {
   provider(): ProviderId
   profile(): AgentProfile
+  /** The environment the agent runs with: it may say where its files are. */
+  env(): Record<string, string | undefined>
   /** The session's folder, and the project's main checkout. */
   cwd(): string
   project(): string
@@ -45,6 +47,9 @@ const CLAUDE_AI_CONNECTORS = 'https://claude.ai/customize/connectors'
 /** The sign-in command of the agents that have one, shown when the page could not be opened. */
 const SIGN_IN_COMMAND: Partial<Record<ProviderId, string>> = { claude: 'claude', codex: 'codex' }
 
+/** The agents whose own servers Renshi cannot list. */
+const UNSEEN = new Set<ProviderId>(['deepseek'])
+
 const sameConnectors = (a: Connectors, b: Connectors) => {
   const key = (c: Connectors) => JSON.stringify([c.servers.map((s) => [s.installationId, s.name]), c.exclude.map((s) => s.name)])
   return key(a) === key(b)
@@ -67,7 +72,7 @@ export class ChatMcpServers {
   constructor(private host: ChatMcpHost) {}
 
   private scope(): ConfigScope {
-    return { provider: this.host.provider(), cwd: this.host.cwd(), project: this.host.project() }
+    return { provider: this.host.provider(), cwd: this.host.cwd(), project: this.host.project(), env: this.host.env() }
   }
 
   /** A new agent process is about to start, with these connectors. */
@@ -112,7 +117,7 @@ export class ChatMcpServers {
     return {
       started: running,
       canCheck: running && !!host.runner()?.checkMcpServers,
-      unseen: provider === 'deepseek',
+      unseen: UNSEEN.has(provider),
       servers: mcpRows({
         provider,
         profile: host.profile(),
@@ -123,7 +128,8 @@ export class ChatMcpServers {
         connectors,
         listed: running ? this.listed : new Map(),
         file: (server) => serverFile(scope, server),
-        secrets: host.secrets()
+        background: host.background(),
+        secrets: [...host.secrets(), ...fileSecrets(scope)]
       })
     }
   }
@@ -152,13 +158,20 @@ export class ChatMcpServers {
     this.host.changed()
   }
 
-  /** The next message needs a new process for the servers to be what the list says, or the files do. */
+  /** The connectors the running process was given. */
+  get given(): Connectors | undefined {
+    return this.process?.given
+  }
+
+  /**
+   * The next message needs a new process for the servers to be what the list says, or the files do. Not while the agent
+   * has work in the background (a dev server), which it would end: the first message after that work starts it.
+   */
   needsRestart(): boolean {
     const { process } = this
-    if (!process) return false
+    if (!process || this.host.background()) return false
     if (!sameConnectors(process.given, process.connectors)) return true
-    if (this.visitedClaudeAi && !this.host.background()) return true
-    return process.digest !== serversDigest(this.scope())
+    return this.visitedClaudeAi || process.digest !== serversDigest(this.scope())
   }
 
   /** Opens a row's place outside Renshi. The row is looked up again from its id: the window knows no path and no address. */
@@ -203,7 +216,7 @@ export class ChatMcpServers {
   }
 
   private signInFailure(name: string, message: string): string {
-    const secrets = [...this.host.secrets(), ...this.known().flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
+    const secrets = [...this.host.secrets(), ...fileSecrets(this.scope()), ...this.known().flatMap((s) => [...(s.secrets ?? []), ...(s.url ? [s.url] : [])])]
     const why = (cleanError(message, secrets) ?? 'The server did not say why').replace(/[.\s]*$/, '.')
     const cli = SIGN_IN_COMMAND[this.host.provider()]
     return `${why}${cli ? ` You can also run: ${shellInvocation(cli, ['mcp', 'login', name])}` : ''}`

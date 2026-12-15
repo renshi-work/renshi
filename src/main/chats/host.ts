@@ -93,10 +93,11 @@ export interface ChatAgentHost {
   /**
    * The installed apps' connectors this agent gets (at their address on the app's ToolServer), and its own servers to
    * leave out for them (`chatConnectors` of the apps feature). The runner and the briefing both read them.
+   * `env`: what the agent runs with, which may move its own files.
    */
-  connectors(provider: ProviderId, profile: AgentProfile): ChatConnectors
+  connectors(provider: ProviderId, profile: AgentProfile, env: Record<string, string>): ChatConnectors
   /** The installed apps with a connector, whether this agent gets it or keeps its own (`chatApps`). */
-  apps(provider: ProviderId, profile: AgentProfile): ChatApp[]
+  apps(provider: ProviderId, profile: AgentProfile, env: Record<string, string>): ChatApp[]
   /** The session's browsers. */
   browsers(): SessionBrowsers
   /** A Playwright MCP server acting on `target`, with the session's secret variables (typed by name, redacted). */

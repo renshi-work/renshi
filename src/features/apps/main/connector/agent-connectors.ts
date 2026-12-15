@@ -11,7 +11,7 @@ import type { ProviderId } from '../../../../shared/core/agents'
 import { codexTomlServers } from '../../../../shared/core/codex-config'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import type { AppInstallation } from '../../shared'
-import { getSettings } from '../host'
+import { agentEnv, getSettings } from '../host'
 import { connectorDef, holderConnectorDef } from './connector'
 import { holderManifest, holderScope, sourceHolder } from '../keys/holders'
 
@@ -41,6 +41,9 @@ export interface OwnServer {
   /** Claude Code, as a chat's process reported it: connected or not (one waiting for sign-in or failed is not its own). */
   connected?: boolean
 }
+
+/** The environment an agent runs with (the chat's, Settings → Variables included): it may move the agent's files. */
+type Env = Record<string, string | undefined>
 
 const claudeFile = () => join(userData(), 'agent-mcp-servers.json')
 let claudeReported: OwnServer[] | null = null
@@ -86,8 +89,8 @@ const readJson = (path: string): Record<string, unknown> => {
 }
 
 /** Claude Code's own servers as its files name them. */
-function claudeFileServers(): OwnServer[] {
-  const dir = process.env.CLAUDE_CONFIG_DIR
+function claudeFileServers(env: Env): OwnServer[] {
+  const dir = env.CLAUDE_CONFIG_DIR
   const config = readJson(dir ? join(dir, '.claude.json') : join(homedir(), '.claude.json'))
   const needsAuth = readJson(join(dir || join(homedir(), '.claude'), 'mcp-needs-auth-cache.json'))
   return [
@@ -103,8 +106,8 @@ function claudeFileServers(): OwnServer[] {
 }
 
 /** Claude Code's own servers from its files, then corrected by what its processes reported. */
-function claudeServers(): OwnServer[] {
-  const fromFiles = claudeFileServers()
+function claudeServers(env: Env): OwnServer[] {
+  const fromFiles = claudeFileServers(env)
   const reported = reportedClaude()
   const known = new Set(reported.map((s) => s.name))
   return [...reported.filter((s) => s.connected !== false), ...fromFiles.filter((s) => !known.has(s.name))]
@@ -118,15 +121,17 @@ function readText(path: string): string | undefined {
   }
 }
 
-/** `[mcp_servers.<name>]` tables of Codex's config.toml: their name and url. */
-function codexServers(): OwnServer[] {
-  const home = process.env.CODEX_HOME || join(homedir(), '.codex')
-  return codexTomlServers(readText(join(home, 'config.toml')) ?? '').map((server) => ({ ...server, from: "Codex's settings" }))
+/** `[mcp_servers.<name>]` tables of Codex's config.toml, without those turned off: their name and url. */
+function codexServers(env: Env): OwnServer[] {
+  const home = env.CODEX_HOME || join(homedir(), '.codex')
+  return codexTomlServers(readText(join(home, 'config.toml')) ?? '')
+    .filter((server) => !server.off)
+    .map((server) => ({ ...server, from: "Codex's settings" }))
 }
 
 /** `mcpServers` of Copilot's mcp-config.json. */
-function copilotServers(): OwnServer[] {
-  const home = process.env.COPILOT_HOME || join(homedir(), '.copilot')
+function copilotServers(env: Env): OwnServer[] {
+  const home = env.COPILOT_HOME || join(homedir(), '.copilot')
   try {
     const parsed = JSON.parse(readText(join(home, 'mcp-config.json')) ?? '{}') as { mcpServers?: Record<string, Record<string, unknown>> }
     return Object.entries(parsed.mcpServers ?? {}).map(([name, config]) => ({
@@ -143,10 +148,12 @@ function copilotServers(): OwnServer[] {
 /** DeepSeek's own MCP servers are not read (its profile files are not a stable format): it uses the app's connector. */
 const deepseekServers = (): OwnServer[] => []
 
-const SERVERS: Record<ProviderId, () => OwnServer[]> = { claude: claudeServers, codex: codexServers, copilot: copilotServers, deepseek: deepseekServers }
+const SERVERS: Record<ProviderId, (env: Env) => OwnServer[]> = { claude: claudeServers, codex: codexServers, copilot: copilotServers, deepseek: deepseekServers }
+
+const FILE_SERVERS: Record<ProviderId, (env: Env) => OwnServer[]> = { ...SERVERS, claude: claudeFileServers }
 
 /** An agent's own servers as its files name them, without what its processes reported (Claude Code's). */
-export const agentFileServers = (provider: ProviderId): OwnServer[] => (provider === 'claude' ? claudeFileServers() : SERVERS[provider]())
+export const agentFileServers = (provider: ProviderId, env: Env): OwnServer[] => FILE_SERVERS[provider](env)
 
 const hostOf = (url: string | undefined): string | undefined => {
   try {
@@ -181,7 +188,7 @@ export function holderSites(holderId: string): SiteValues {
  * service's word. A url on a site key (`{{ODOO_SITE}}/mcp`): filled with the holder's site, then the same host only
  * (a server named "odoo" may be another client's Odoo); none while the site is not entered.
  */
-export function ownServer(provider: ProviderId, def: AppConnectorDef, site?: SiteValues): OwnServer | undefined {
+export function ownServer(provider: ProviderId, def: AppConnectorDef, env: Env, site?: SiteValues): OwnServer | undefined {
   const onSite = /\{\{\w+\}\}/.test(def.url)
   let url = def.url
   if (onSite) {
@@ -196,7 +203,7 @@ export function ownServer(provider: ProviderId, def: AppConnectorDef, site?: Sit
   const host = hostOf(url)
   if (!host) return undefined
   const word = onSite ? undefined : serviceWord(host)
-  return SERVERS[provider]().find((s) => {
+  return SERVERS[provider](env).find((s) => {
     if (hostOf(s.url) === host) return true
     const words = s.name.toLowerCase().split(/[^a-z0-9]+/)
     return !!word && words.includes(word)
@@ -208,9 +215,10 @@ export function agentConnectors(holderId: string): AgentConnectors {
   const def = holderConnectorDef(holderId)
   if (!def) return {}
   const site = holderSites(holderId)
+  const env = agentEnv()
   const out: AgentConnectors = {}
   for (const provider of PROVIDER_IDS) {
-    const own = ownServer(provider, def, site)
+    const own = ownServer(provider, def, env, site)
     if (own) out[provider] = { name: own.name, from: own.from }
   }
   return out
@@ -253,11 +261,12 @@ export interface ChatConnector {
 
 /**
  * The connectors one agent gets in a chat (any profile but "No profile"), and its own servers to leave out
- * because the user picked this app's connector instead. `appsUrl`: the chat's base address for app connectors.
+ * because the user picked this app's connector instead. `appsUrl`: the chat's base address for app connectors. `env`: what
+ * its agent runs with.
  * The session's apps being built count too, before their first Install: once check_app connected one (its preview
  * holds every key and listed tools), named after the app, under the default rule (an agent's own connector is kept).
  */
-export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, sessionId: string): { servers: ChatConnector[]; exclude: OwnServer[] } {
+export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, sessionId: string, env: Env): { servers: ChatConnector[]; exclude: OwnServer[] } {
   const servers: ChatConnector[] = []
   const exclude: OwnServer[] = []
   if (isNoProfile(profile)) return { servers, exclude }
@@ -268,13 +277,13 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
   )
   // Asked at every message (the briefing's hash): the agent's own files are only read when an app could give one.
   if (!installed.length && !previews.length) return { servers, exclude }
-  const ownNames = new Set(SERVERS[provider]().map((s) => s.name.toLowerCase()))
+  const ownNames = new Set(SERVERS[provider](env).map((s) => s.name.toLowerCase()))
   const taken = new Set<string>(ownNames)
   for (const found of installed) {
     const def = connectorDef(found)
     // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
     if (!def || found.connector?.error === 'missing') continue
-    const own = ownServer(provider, def, holderSites(found.id))
+    const own = ownServer(provider, def, env, holderSites(found.id))
     if (connectorUse(found, provider, own) !== 'ours') continue
     const name = connectorServerName(found, taken)
     taken.add(name)
@@ -287,7 +296,7 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
     const def = holderConnectorDef(id)
     const manifest = holderManifest(id)
     if (!def || !manifest || !keysComplete(manifest.keys ?? [], preview.keys)) continue
-    if (connectorUse(preview, provider, ownServer(provider, def, holderSites(id))) !== 'ours') continue
+    if (connectorUse(preview, provider, ownServer(provider, def, env, holderSites(id))) !== 'ours') continue
     const name = connectorServerName({ name: manifest.name }, taken)
     taken.add(name)
     servers.push({ installationId: id, label: manifest.name, building: true, name, url: `${appsUrl}/${encodeURIComponent(id)}/${name}` })
@@ -309,12 +318,12 @@ export interface ChatApp {
 }
 
 /** The installed apps whose connector a chat's agent can have, whether it gets it or keeps its own. None with "No profile". */
-export function chatApps(provider: ProviderId, profile: AgentProfile): ChatApp[] {
+export function chatApps(provider: ProviderId, profile: AgentProfile, env: Env): ChatApp[] {
   if (isNoProfile(profile)) return []
   return getSettings().apps.flatMap((found) => {
     const def = found.keys?.length ? connectorDef(found) : undefined
     if (!def) return []
-    const own = ownServer(provider, def, holderSites(found.id))
+    const own = ownServer(provider, def, env, holderSites(found.id))
     const error = found.connector?.error
     return [{ id: found.id, label: found.name, service: holderManifest(found.id)?.name ?? found.name, ...(error && { error }), ...(own && { own: { name: own.name } }) }]
   })

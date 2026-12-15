@@ -790,6 +790,25 @@ describe("the chat's MCP servers", () => {
     expect(t.runners).toHaveLength(2)
   })
 
+  it('a connector that comes or goes starts no new process while work runs in the background, though the briefing names it', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const t = open({ connectors: () => connectors })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers('unknown')
+    t.chat.briefingDelivered()
+    t.runner().finish()
+    t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
+    connectors = []
+    t.chat.markBriefingStale()
+    await t.chat.mcp.check(false)
+    await t.chat.send([{ text: 'Second' }])
+    t.runner().finish()
+    expect(t.runners).toHaveLength(1)
+    t.chat.setBackground([])
+    await t.chat.send([{ text: 'Third' }])
+    expect(t.runners).toHaveLength(2)
+  })
+
   it('change with the agent and the profile', () => {
     const t = open()
     t.chat.configure({ permissionMode: 'bypass' })

@@ -13,10 +13,8 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'renshi-mcp-chat-'))
   mkdirSync(join(root, 'repo/web'), { recursive: true })
   mkdirSync(join(root, 'repo/.git'))
-  for (const v of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) vi.stubEnv(v, join(root, 'home'))
 })
 afterEach(() => {
-  vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -28,6 +26,7 @@ function setup(over: Partial<ChatMcpHost> = {}) {
   const host = {
     provider: () => 'claude' as const,
     profile: () => STARTER_PROFILES.find((p) => p.id === QA_PROFILE_ID)!,
+    env: () => ({ CLAUDE_CONFIG_DIR: join(root, 'home') }),
     cwd: () => join(root, 'repo/web'),
     project: () => join(root, 'repo'),
     runner: () => runner,
@@ -159,6 +158,39 @@ describe('the files of the servers', () => {
     expect(t.chat.needsRestart()).toBe(false)
     writeFileSync(file, '{"mcpServers":{"a":{"command":"y"}}}')
     expect(t.chat.needsRestart()).toBe(true)
+  })
+
+  it('give the values no error may repeat, though the agent left them out', () => {
+    mkdirSync(join(root, 'home'))
+    writeFileSync(join(root, 'home/.claude.json'), '{"mcpServers":{"a":{"command":"x","env":{"K":"plainword"}}}}')
+    const t = setup()
+    t.chat.report([server('a', 'failed', { error: 'refused plainword here' })])
+    expect(t.chat.list().servers.find((s) => s.id === 'own:a')?.reason).toBe('Failed. refused … here')
+  })
+})
+
+describe('a new process waits for the work in the background', () => {
+  it('whatever asked for it: the connectors, claude.ai or the files', async () => {
+    mkdirSync(join(root, 'home'))
+    const file = join(root, 'home/.claude.json')
+    const app = { id: 'i1', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
+    const asks: ((t: ReturnType<typeof setup>, connect: () => void) => Promise<unknown> | void)[] = [
+      (t, connect) => (connect(), t.chat.check(false)),
+      (t) => t.open('own:claude.ai Linear'),
+      () => writeFileSync(file, '{"mcpServers":{"new":{"command":"x"}}}')
+    ]
+    for (const ask of asks) {
+      writeFileSync(file, '{}')
+      let background = true
+      let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
+      const t = setup({ background: () => background, connectors: () => connectors, apps: () => [app] })
+      t.chat.report([server('claude.ai Linear', 'needs-sign-in', { from: 'claude.ai' })])
+      await ask(t, () => (connectors = { servers: [], exclude: [] }))
+      expect(t.chat.needsRestart()).toBe(false)
+      if (!connectors.servers.length) expect(t.chat.list().servers.find((s) => s.id === 'app:i1')?.reason).toContain('Not used once the background work ends.')
+      background = false
+      expect(t.chat.needsRestart()).toBe(true)
+    }
   })
 })
 

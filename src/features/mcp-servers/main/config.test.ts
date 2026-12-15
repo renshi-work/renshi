@@ -1,25 +1,26 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ProviderId } from '../../../shared/core/agents'
-import { configuredServers, serverFile, serversDigest, type ConfigScope } from './config'
+import { configuredServers, fileSecrets, serverFile, serversDigest, type ConfigScope } from './config'
 
 let root: string
 const put = (path: string, content: unknown) => {
   mkdirSync(dirname(join(root, path)), { recursive: true })
   writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content))
 }
-const scope = (provider: ProviderId, cwd = 'repo'): ConfigScope => ({ provider, cwd: join(root, cwd), project: '/work/shop' })
+/** What the agent runs with: its files moved by a variable of Settings. */
+let env: ConfigScope['env']
+const scope = (provider: ProviderId, cwd = 'repo'): ConfigScope => ({ provider, cwd: join(root, cwd), project: '/work/shop', env })
 const servers = (...names: string[]) => ({ mcpServers: Object.fromEntries(names.map((n) => [n, { url: `https://${n}.example/k`, headers: { A: 's3cret' } }])) })
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'renshi-mcp-config-'))
   mkdirSync(join(root, 'repo/.git'), { recursive: true })
-  for (const v of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) vi.stubEnv(v, join(root, 'home'))
+  env = { CLAUDE_CONFIG_DIR: join(root, 'home'), CODEX_HOME: join(root, 'home'), COPILOT_HOME: join(root, 'home') }
 })
 afterEach(() => {
-  vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -69,13 +70,26 @@ describe("a server's file", () => {
     expect(serverFile(scope('copilot'), { name: 'gone', from: 'project' })).toBeUndefined()
   })
 
+  it('is found for a Codex server turned off in the project, the row to turn on again', () => {
+    put('repo/.codex/config.toml', '[mcp_servers.out]\nenabled = false\n')
+    expect(serverFile(scope('codex'), { name: 'out', from: 'project' })?.place).toEqual({ kind: 'project-file', name: 'config.toml', path: '.codex/config.toml' })
+  })
+
   it("is the agent's own for the user's, and none for the others", () => {
     expect(serverFile(scope('codex'), { name: 'a', from: 'user' })).toEqual({ shown: 'config.toml', place: { kind: 'agent-file', name: 'config.toml' }, path: join(root, 'home/config.toml') })
-    vi.stubEnv('COPILOT_HOME', '')
+    env = {}
     expect(serverFile(scope('copilot'), { name: 'a', from: 'user' })?.shown).toBe('~/.copilot/mcp-config.json')
     for (const from of ['claude.ai', 'plugin', 'organization', 'agent'] as const) expect(serverFile(scope('claude'), { name: 'a', from })).toBeUndefined()
     expect(serverFile(scope('deepseek'), { name: 'a', from: 'user' })).toBeUndefined()
   })
+})
+
+it('the values the files give the servers are known: arguments, variables, headers and addresses', () => {
+  put('home/.claude.json', { mcpServers: { a: { command: 'npx', args: ['--k=arg1'], env: { K: 'env1' } } }, projects: { '/work/shop': servers('b'), '/work/other': { mcpServers: { c: { args: ['other'] } } } } })
+  put('repo/.mcp.json', { mcpServers: { d: { url: 'https://d.example/path1', headers: { A: 'head1' } } } })
+  expect(fileSecrets(scope('claude'))).toEqual(['--k=arg1', 'env1', 's3cret', 'https://b.example/k', 'head1', 'https://d.example/path1'])
+  put('home/mcp-config.json', { mcpServers: { a: { env: { K: 'env2' } } } })
+  expect(fileSecrets(scope('copilot'))).toContain('env2')
 })
 
 it('the digest follows the servers, not the rest of the files', () => {

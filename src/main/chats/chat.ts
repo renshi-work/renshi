@@ -128,12 +128,13 @@ export class Chat implements RunnerHost {
   readonly mcp = new ChatMcpServers({
     provider: () => this.meta.provider,
     profile: () => this.profile,
+    env: () => this.env(),
     cwd: () => this.session.cwd,
     project: () => this.session.project,
     runner: () => this.runner,
     connectors: () => this.connectors(),
-    apps: () => this.host.agent.apps(this.meta.provider, this.profile),
-    agentServers: () => agentFileServers(this.meta.provider),
+    apps: () => this.host.agent.apps(this.meta.provider, this.profile, this.env()),
+    agentServers: () => agentFileServers(this.meta.provider, this.env()),
     claudeAi: () => activeConnection(getSettings().connections, 'claude').def.kind === 'cli',
     background: () => this.background.length > 0,
     secrets: () => [this.mcpUrls.token, ...sessionVariableList(this.session.project, this.session.environment?.id).flatMap((v) => (v.secret && v.value ? [v.value] : []))],
@@ -417,8 +418,8 @@ export class Chat implements RunnerHost {
     this.host.session.save()
   }
 
-  private briefingHashNow(): string {
-    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, this.connectors().servers)).digest('hex')
+  private briefingHashNow(connectors: Parameters<typeof chatBriefing>[3] = this.connectors().servers): string {
+    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, connectors)).digest('hex')
   }
 
   /** What the next agent start gives the agent, and what is in the context folder (Context tab). */
@@ -640,7 +641,7 @@ export class Chat implements RunnerHost {
   }
 
   connectors(): ChatConnectors {
-    return this.host.agent.connectors(this.meta.provider, this.profile)
+    return this.host.agent.connectors(this.meta.provider, this.profile, this.env())
   }
 
   setCommands(commands: Omit<AgentCommand, 'insert'>[]) {
@@ -938,7 +939,7 @@ export class Chat implements RunnerHost {
     // Model, effort or fast mode changed while the agent worked: a new process takes them.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
-    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged()
+    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged() && !this.onlyConnectorsWait()
     // Every agent (Codex included) gets the variables as its process's environment, and the briefing only names
     // secrets, so a value the user just entered changes no briefing: a new process resumes with it (its Playwright
     // connection then gets the new secrets too). The Catch-up note tells the agent which ones were set.
@@ -948,6 +949,15 @@ export class Chat implements RunnerHost {
     // A sign-in changed which connectors it is to have, or the files of its own servers changed (features/mcp-servers).
     const servers = !!this.runner && this.mcp.needsRestart()
     return pending || briefing || variables || connection || servers
+  }
+
+  /**
+   * The briefing changed only in the connectors it names, and the agent has work in the background: the new process waits
+   * for that work, as for any change of the MCP servers (`ChatMcpServers.needsRestart`).
+   */
+  private onlyConnectorsWait(): boolean {
+    const given = this.background.length > 0 && this.mcp.given
+    return !!given && this.briefingHashNow(given.servers) === this.meta.briefingHash
   }
 
   /** Set by Stop until the turn ends, so the turn's `turn-end` says the user stopped it (and a message not sent yet stays unsent). */

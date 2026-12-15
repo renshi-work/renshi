@@ -51,7 +51,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       connection: connectionFingerprint,
       mcpUrls: () => manager.tools.urlsFor(session.meta.id, chat.id),
       closeTools: () => manager.tools.closeChat(chat.id),
-      connectors: (provider, profile) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id),
+      connectors: (provider, profile, env) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id, env),
       apps: chatApps,
       browsers: () => session.browsers,
       browserServer: (target, secrets) => manager.playwright.createServer(target, session.meta.cwd, playwrightOutputDir(session.meta), secrets)
