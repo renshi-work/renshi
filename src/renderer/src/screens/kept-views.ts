@@ -7,7 +7,10 @@ export interface KeptView {
 /** The sidebar views kept mounted (hidden) besides the one on screen: going back to one shows it as it was left. */
 export const KEPT_VIEWS = 4
 
-const same = (a: KeptView, b: KeptView) => a.view === b.view && a.installation === b.installation
+/** A view's identity: its React key, and what tells two kept views apart. */
+export const keptKey = (v: KeptView) => `${v.installation}:${v.view}`
+
+const same = (a: KeptView, b: KeptView) => keptKey(a) === keptKey(b)
 
 /** The views to keep, the one on screen last (the most recently shown), those that no longer exist left out. */
 export function keepView(kept: KeptView[], shown: KeptView | null, exists: (v: KeptView) => boolean, max = KEPT_VIEWS): KeptView[] {

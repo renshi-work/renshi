@@ -3,7 +3,7 @@ import { AppViewHost } from '../../../features/apps/renderer'
 import { SidebarToggle } from '@/components/SidebarToggle'
 import { TitleBarSpacer } from '@/components/TitleBarSpacer'
 import { useSettings } from '@/hooks/use-settings'
-import { keepView, mountOrder, type KeptView } from './kept-views'
+import { keepView, keptKey, mountOrder, type KeptView } from './kept-views'
 
 /**
  * The views placed in the sidebar: the one on screen (`shown`), and the last few shown before it, kept hidden in an
@@ -16,16 +16,14 @@ export function AppViewScreens({ shown, onGone }: { shown: KeptView | null; onGo
   const [{ kept, mounted }, setKept] = useState<{ kept: KeptView[]; mounted: KeptView[] }>({ kept: [], mounted: [] })
   const next = keepView(kept, shown, exists)
   const order = mountOrder(mounted, next)
-  const ids = (list: KeptView[]) => list.map(keyOf).join()
+  const ids = (list: KeptView[]) => list.map(keptKey).join()
   if (ids(next) !== ids(kept) || ids(order) !== ids(mounted)) setKept({ kept: next, mounted: order })
   return order.map((v) => (
-    <Activity key={keyOf(v)} mode={shown && keyOf(v) === keyOf(shown) ? 'visible' : 'hidden'}>
+    <Activity key={keptKey(v)} mode={shown && keptKey(v) === keptKey(shown) ? 'visible' : 'hidden'}>
       <AppViewScreen installation={v.installation} view={v.view} onGone={onGone} />
     </Activity>
   ))
 }
-
-const keyOf = (v: KeptView) => `${v.installation}:${v.view}`
 
 /** A view placed in the sidebar, full screen: Renshi's row is the window's title bar. */
 function AppViewScreen({ installation, view, onGone }: { installation: string; view: string; onGone: () => void }) {
