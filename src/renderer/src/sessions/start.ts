@@ -8,7 +8,7 @@ import type { CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../.
 import type { Project } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
 import type { AppInstallation, AppObject } from '../../../features/apps/shared'
-import { noAgentReady, providerUsable, startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { noAgentReady, providerUsable, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import type { AddProjectKind } from '@/lib/add-project'
 import type { SessionRequest } from '@/lib/workspace'
 import { errorMessage } from '@/lib/errors'
@@ -24,6 +24,7 @@ type Api = Window['api']
 export interface StarterPorts {
   settings(): Settings
   providers(): ProviderStatus[]
+  catalogs(): AgentCatalogs
   projects(): Project[]
   /** The projects, most recently used first. */
   orderedProjects(): Project[]
@@ -123,7 +124,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
   /** What a session on the starting defaults asks for (all of them editable in the composer until the first message). */
   const startingRequest = (project: Project): CreateSessionOptions => {
     const settings = ports.settings()
-    const model = startingModel(settings, ports.providers())
+    const model = startingModel(settings, ports.providers(), ports.catalogs())
     return {
       project: project.path,
       provider: model.provider,
@@ -287,7 +288,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       if (noAgentReady(ports.providers())) return ports.showAgentSettings()
       const project = ports.orderedProjects()[0]
       if (!project) return ports.showHome()
-      const { provider } = startingModel(ports.settings(), ports.providers())
+      const { provider } = startingModel(ports.settings(), ports.providers(), ports.catalogs())
       void quickStart(project, { prompt: ports.buildAppPrompt(provider) })
     },
 

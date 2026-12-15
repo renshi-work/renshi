@@ -27,11 +27,14 @@ export interface ChatMeta {
   slot: number
   provider: ProviderId
   model?: string
-  /** Reasoning effort passed to the agent; empty means the agent's default. */
+  /** Reasoning effort passed to the agent; empty means the agent's default. Kept on a model without effort levels, which runs without one. */
   effort?: string
-  /** Claude Code fast mode: faster output from the same model. */
+  /** Fast mode: faster output from the same model, for a model that has it. */
   fast?: boolean
+  /** The mode its agent runs with: one it offers (`agentPermission`). Every gate reads this one. */
   permissionMode: PermissionMode
+  /** The mode the user chose, when the agent or model does not offer it: back on one that does, the chat runs with it again. */
+  chosenPermission?: PermissionMode
   status: SessionStatus
   /** The agent is blocked on a permission prompt. Never persisted as true. */
   waiting?: boolean

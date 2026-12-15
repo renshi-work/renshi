@@ -8,6 +8,7 @@ import { StatusDot } from '@/components/StatusDot'
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { MODEL_DRAG_TYPE, type ModelDrag } from './pickers'
+import { useCatalogs } from './use-catalogs'
 import { modelChoices, providerName, providerUsable } from '../shared'
 import { cn } from '@/lib/utils'
 
@@ -19,13 +20,13 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
   const settings = useSettings()
   const providers = useProviders()
   const { loadout } = settings
-  const choices = modelChoices(settings.connections)
+  const choices = modelChoices(useCatalogs(), settings.connections)
   const full = loadout.length >= LOADOUT_SIZE
 
   const toggle = (provider: ProviderId, model: string) => {
     const inLoadout = loadout.some((m) => m.provider === provider && m.model === model)
     if (inLoadout) return saveSettings({ type: 'loadout', loadout: loadout.filter((m) => !(m.provider === provider && m.model === model)) })
-    if (!full) saveSettings({ type: 'loadout', loadout: [...loadout, { provider, model, effort: agentDefaults(settings.agents, provider).effort }] })
+    if (!full) saveSettings({ type: 'loadout', loadout: [...loadout, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false }] })
   }
 
   return (

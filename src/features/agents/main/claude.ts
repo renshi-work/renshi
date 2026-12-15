@@ -23,7 +23,7 @@ import { commandNamesConfig, writesAgentConfig, writesInside } from './agent-con
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
-import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
+import { contentToText, truncate, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
 import { providerPath } from './status'
 import { appToolRowName } from './tool-rows'
 import { turnShare } from './usage'
@@ -561,9 +561,10 @@ export class ClaudeRunner implements Runner {
     await this.stopTask(task)
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
+  async update(change: RunnerChange): Promise<boolean> {
     const q = this.q
-    if (!q) return false
+    // A changed effort or Fast needs a new process.
+    if (!q || change.options) return false
     const { chat } = this.host
     // Full access needs a process started with it.
     if (change.permissionMode && chat.permissionMode === 'bypass' && !this.canBypass) return false

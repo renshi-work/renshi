@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDownIcon, ChevronRightIcon, SettingsIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { FAST_MODE, connectionModel, sessionDefaults } from '../shared'
+import { connectionModel, sessionDefaults } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@renshi/design/components/command'
 import {
@@ -17,7 +17,8 @@ import { Separator } from '@renshi/design/components/separator'
 import { Switch } from '@renshi/design/components/switch'
 import { useProviders } from './use-providers'
 import { useSettings } from '@/hooks/use-settings'
-import { EFFORTS, effortLabel, modelChoices, modelLabel, providerName, providerUsable, type ModelValue } from '../shared'
+import { useCatalogs } from './use-catalogs'
+import { effortLabel, modelCapabilities, modelChoices, modelLabel, providerName, providerUsable, type ModelValue } from '../shared'
 
 /**
  * Model, effort and fast mode in one popover: "Opus 5.5 Medium ⌄". Always names the model
@@ -41,8 +42,10 @@ export function ModelPicker({
   const [open, setOpen] = useState(false)
   const providers = useProviders()
   const settings = useSettings()
+  const catalogs = useCatalogs()
   const { provider } = value
   const choices = modelChoices(
+    catalogs,
     settings.connections,
     [
       // The agent's default, even one typed in settings.json outside the lists.
@@ -51,7 +54,7 @@ export function ModelPicker({
     ],
     provider
   )
-  const efforts = EFFORTS[provider]
+  const { efforts, fast } = modelCapabilities(catalogs, provider, value.model)
   const name = providerName(provider)
   const heading = !providerUsable(providers, provider) && providers.length ? `${name} · not connected` : name
   // This agent's loadout models (Settings → Default models) its connection still offers, first.
@@ -67,7 +70,7 @@ export function ModelPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="quiet" size="xs" className={cn(narrow && 'min-w-0 shrink')} disabled={disabled}>
-          <span className={cn(narrow && 'truncate')}>{modelLabel(value.model)}</span>
+          <span className={cn(narrow && 'truncate')}>{modelLabel(catalogs, provider, value.model)}</span>
           <span className={cn('text-muted-foreground/70', narrow && 'hidden @sm:inline')}>{effortLabel(value.effort)}</span>
           {value.fast && <span className={cn('text-muted-foreground/70', narrow && 'hidden @sm:inline')}>Fast</span>}
           <ChevronDownIcon data-icon="inline-end" />
@@ -84,11 +87,11 @@ export function ModelPicker({
                   <CommandItem
                     key={`loadout:${m.model}:${m.effort}`}
                     value={`loadout:${m.model}:${m.effort}`}
-                    keywords={[modelLabel(m.model), effortLabel(m.effort)]}
+                    keywords={[modelLabel(catalogs, provider, m.model), effortLabel(m.effort)]}
                     data-checked={m.model === value.model && m.effort === value.effort}
                     onSelect={() => pick(m.model, m.effort)}
                   >
-                    {modelLabel(m.model)}
+                    {modelLabel(catalogs, provider, m.model)}
                     <span className="text-muted-foreground">{effortLabel(m.effort)}</span>
                   </CommandItem>
                 ))}
@@ -129,12 +132,12 @@ export function ModelPicker({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {FAST_MODE[provider] && (
+          {fast && (
             <div className="flex h-8 items-center justify-between px-2.5" title={`${name} fast mode: faster output from the same model.`}>
               <Label htmlFor="model-fast" className="font-normal">
                 Fast
               </Label>
-              <Switch id="model-fast" size="sm" checked={value.fast} onCheckedChange={(fast) => onChange({ fast })} />
+              <Switch id="model-fast" size="sm" checked={value.fast} onCheckedChange={(on) => onChange({ fast: on })} />
             </div>
           )}
         </div>

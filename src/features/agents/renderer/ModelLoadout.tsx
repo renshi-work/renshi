@@ -15,7 +15,8 @@ import {
 } from '@renshi/design/components/dropdown-menu'
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
-import { EFFORTS, effortLabel, modelLabel, providerName, providerUsable } from '../shared'
+import { useCatalogs } from './use-catalogs'
+import { effortLabel, modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
 import { MODEL_DRAG_TYPE, type ModelDrag } from './pickers'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +28,7 @@ import { cn } from '@/lib/utils'
 export function ModelLoadout() {
   const settings = useSettings()
   const providers = useProviders()
+  const catalogs = useCatalogs()
   const { loadout } = settings
   const [over, setOver] = useState<number | null>(null)
 
@@ -36,7 +38,7 @@ export function ModelLoadout() {
   const place = (index: number, drag: ModelDrag) => {
     const same = (m: LoadoutModel) => m.provider === drag.provider && m.model === drag.model
     const existing = loadout.find(same)
-    const entry = existing ?? { provider: drag.provider, model: drag.model, effort: agentDefaults(settings.agents, drag.provider).effort }
+    const entry = existing ?? { provider: drag.provider, model: drag.model, effort: agentDefaults(settings.agents, drag.provider).effort, fast: false }
     if (!existing && loadout.length === LOADOUT_SIZE) return save(loadout.map((m, i) => (i === index ? entry : m)))
     const next = loadout.filter((m) => !same(m))
     next.splice(Math.min(index, next.length), 0, entry)
@@ -98,7 +100,7 @@ export function ModelLoadout() {
                 <span className="flex h-5 justify-end">{i === 0 && <Badge variant="outline">Default</Badge>}</span>
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-xs text-muted-foreground">{providerName(m.provider)}</span>
-                  <span className={cn('truncate text-sm font-medium', (!usable || !offered) && 'text-muted-foreground')}>{modelLabel(m.model)}</span>
+                  <span className={cn('truncate text-sm font-medium', (!usable || !offered) && 'text-muted-foreground')}>{modelLabel(catalogs, m.provider, m.model)}</span>
                   <span
                     className="truncate text-xs text-muted-foreground"
                     title={offered ? undefined : `${providerName(m.provider)}'s connection does not offer this model (Settings → Agents)`}
@@ -114,7 +116,7 @@ export function ModelLoadout() {
                 value={m.effort}
                 onValueChange={(effort) => save(loadout.map((x, j) => (j === i ? { ...x, effort } : x)))}
               >
-                {EFFORTS[m.provider].map((e) => (
+                {modelCapabilities(catalogs, m.provider, m.model).efforts.map((e) => (
                   <DropdownMenuRadioItem key={e} value={e}>
                     {effortLabel(e)}
                   </DropdownMenuRadioItem>

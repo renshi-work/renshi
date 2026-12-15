@@ -26,7 +26,6 @@ export const modelsSettingRows: SettingEntry[] = [
     keywords: 'default model agent claude codex copilot github deepseek flash pro opus sonnet fable haiku gpt sol astra luna terra effort reasoning picker favorites'
   },
   { id: 'default-permissions', page: 'models', label: 'Default permissions', keywords: 'ask accept edits auto mode classifier full access new sessions' },
-  { id: 'claude-fast', page: 'models', label: 'Claude Code fast mode', keywords: 'speed faster opus' }
 ]
 
 /** Settings → Agents' searchable rows. */

@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile } from './sessions/files'
-import { configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
+import { agentsHandlers, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -158,6 +158,7 @@ configureAgents({
   agentEnv,
   secrets: agentSecrets,
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
+  catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
   track,
   noteClaudeServers
 })
@@ -341,6 +342,7 @@ const contracts = contractServer(appContents)
 const sendEvent: EventSender = (event) => manager?.emit(event)
 const events = {
   system: emitter(CONTRACTS.system, sendEvent),
+  agents: emitter(CONTRACTS.agents, sendEvent),
   settings: emitter(CONTRACTS.settings, sendEvent),
   projects: emitter(CONTRACTS.projects, sendEvent),
   updates: emitter(CONTRACTS.updates, sendEvent),
@@ -488,6 +490,7 @@ function registerIpc() {
       logError: (message) => appLog.error('renderer', message)
     })
   )
+  contracts.implement(CONTRACTS.agents, agentsHandlers())
   contracts.implement(
     CONTRACTS.sessions,
     sessionsHandlers({

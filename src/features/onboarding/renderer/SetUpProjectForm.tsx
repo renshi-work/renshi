@@ -7,7 +7,7 @@ import { Kbd } from '@renshi/design/components/kbd'
 import { AgentPicker } from '../../agents/renderer'
 import { ModelPicker } from '../../agents/renderer'
 import { type ModelValue } from '../../agents/shared'
-import { useProviders } from '../../agents/renderer'
+import { useCatalogs, useProviders } from '../../agents/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { projectLocation, setupSessionRequest } from './project-setup'
 import { startingModel } from '../../agents/shared'
@@ -31,9 +31,10 @@ export function SetUpProjectForm({
 }) {
   const settings = useSettings()
   const providers = useProviders()
+  const catalogs = useCatalogs()
   // Follows the agents' status until the user picks (it may still be loading when the form opens).
   const [picked, setPicked] = useState<ModelValue | null>(null)
-  const model = picked ?? startingModel(settings, providers)
+  const model = picked ?? startingModel(settings, providers, catalogs)
 
   return (
     <form
@@ -49,7 +50,7 @@ export function SetUpProjectForm({
       </div>
       <div className="flex items-center gap-2">
         {/* Switching agent resets the model to that agent's defaults. */}
-        <AgentPicker value={model.provider} onChange={(p) => setPicked({ ...model, ...agentSwitch(settings, p) })} />
+        <AgentPicker value={model.provider} onChange={(p) => setPicked({ ...model, ...agentSwitch(settings, p, catalogs) })} />
         <ModelPicker value={model} onChange={(patch) => setPicked({ ...model, ...patch })} />
         <Button type="button" variant="ghost" className="ml-auto" onClick={onSkip}>
           Skip

@@ -7,16 +7,20 @@ import {
   AGENT_NAMES,
   agentList,
   CONNECTIONS,
-  EFFORTS,
+  catalogModel,
+  effortLabel,
+  fitOptions,
+  modelCapabilities,
   LOADOUT_SIZE,
-  MODEL_CATALOGS,
   PROVIDER_IDS,
   activeConnection,
   connectionModels,
   fieldValue,
   type AgentAction,
+  type LoadoutModel,
   type AgentSettings as Settings
 } from '../shared'
+import { agentCatalogs } from './catalog'
 import { connectionProblem, savedSecrets } from './connections'
 import { userOnlyField } from './settings'
 
@@ -57,33 +61,40 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
 
   tool(
     'set_default_models',
-    `Set the loadout: the models offered first in every model picker (at most ${LOADOUT_SIZE}), the first one being the default for new sessions (each agent's first model becomes its default). Only models the agent's connection offers (get_settings lists them). Optionally Claude Code's fast mode. The user approves it first.`,
+    `Set the loadout: the models offered first in every model picker (at most ${LOADOUT_SIZE}), the first one being the default for new sessions (each agent's first model becomes its default). Only models the agent's connection offers (get_settings lists them). Each model's effort levels and whether it has a fast mode are in get_settings too. The user approves it first.`,
     {
       models: z
-        .array(z.object({ provider: z.enum(AGENTS), model: z.string(), effort: z.string().optional().describe(`Default: the agent's. One of ${[...new Set(Object.values(EFFORTS).flat())].join(', ')}`) }))
+        .array(
+          z.object({
+            provider: z.enum(AGENTS),
+            model: z.string(),
+            effort: z.string().optional().describe("One of the model's levels (get_settings). Default: the agent's, or the closest one the model has"),
+            fast: z.boolean().optional().describe("The model's fast mode (faster output, uses more of the user's plan). Default: as the loadout has it, else off")
+          })
+        )
         .min(1)
         .max(LOADOUT_SIZE)
-        .optional()
-        .describe('The whole loadout, in order; omit to keep it'),
-      fastMode: z.boolean().optional().describe('Claude Code fast mode for new sessions')
+        .describe('The whole loadout, in order')
     },
-    async ({ models, fastMode }) => {
+    async ({ models }) => {
       const settings = host.settings()
-      if (!models && fastMode === undefined) throw new Error('Nothing to change.')
-      if (models) {
-        const loadout = models.map((m) => {
-          const offered = offeredModels(settings, m.provider)
-          if (offered && !offered.includes(m.model)) throw new Error(`${AGENT_NAMES[m.provider]} does not offer "${m.model}" with its connection. Models: ${offered.join(', ')}.`)
-          const effort = m.effort ?? settings.agents[m.provider].effort
-          if (!EFFORTS[m.provider].includes(effort)) throw new Error(`Effort "${effort}" is not one of ${EFFORTS[m.provider].join(', ')}.`)
-          return { provider: m.provider, model: m.model, effort }
+      const loadout = models.map((m) => {
+        const offered = offeredModels(settings, m.provider)
+        if (offered && !offered.includes(m.model)) throw new Error(`${AGENT_NAMES[m.provider]} does not offer "${m.model}" with its connection. Models: ${offered.join(', ')}.`)
+        const can = modelCapabilities(agentCatalogs(), m.provider, m.model)
+        if (m.effort && can.efforts.length && !can.efforts.includes(m.effort)) throw new Error(`"${m.model}" has no effort "${m.effort}". Levels: ${can.efforts.join(', ')}.`)
+        if (m.effort && !can.efforts.length) throw new Error(`"${m.model}" has no effort levels: leave effort out.`)
+        if (m.fast && !can.fast) throw new Error(`"${m.model}" has no fast mode.`)
+        const saved = settings.loadout.find((l) => l.provider === m.provider && l.model === m.model)
+        return fitOptions(agentCatalogs(), {
+          provider: m.provider,
+          model: m.model,
+          effort: m.effort ?? saved?.effort ?? settings.agents[m.provider].effort,
+          fast: m.fast ?? saved?.fast ?? false
         })
-        const change = `Default models: ${loadout.map((m, i) => `${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model} (${m.effort})`).join(', ')}; the first is the default`
-        await write({ tool: 'set_default_models', scope: 'app', change, action: { type: 'loadout', loadout } })
-      }
-      if (fastMode !== undefined) {
-        await write({ tool: 'set_default_models', scope: 'app', change: `Claude Code fast mode: ${fastMode ? 'on' : 'off'}`, action: { type: 'fast-mode', enabled: fastMode } })
-      }
+      })
+      const change = `Default models: ${loadout.map((m, i) => `${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model}${optionsText(m)}`).join(', ')}; the first is the default`
+      await write({ tool: 'set_default_models', scope: 'app', change, action: { type: 'loadout', loadout } })
       return text(`Done. Settings: ${settingsLink({ kind: 'page', page: 'models', row: 'loadout' })}`)
     }
   )
@@ -139,15 +150,29 @@ const agentLink = (provider: ProviderId) => settingsLink({ kind: 'page', page: '
 /** The models an agent's connection offers, or undefined when any id goes (a custom list left empty). */
 function offeredModels(settings: Settings, provider: ProviderId): string[] | undefined {
   const { catalog, models } = connectionModels(settings.connections, provider)
-  const all = [...(catalog ? MODEL_CATALOGS[provider].map((m) => m.id) : []), ...models]
+  // Its current choices too: an agent may stop listing a model the user keeps.
+  const kept = catalog ? settings.loadout.filter((m) => m.provider === provider && !catalogModel(agentCatalogs(), provider, m.model)).map((m) => m.model) : []
+  const all = [...(catalog ? agentCatalogs()[provider].models.map((m) => m.id) : []), ...models, ...kept]
   return all.length ? all : undefined
+}
+
+/** " (High, Fast)": a loadout model's options, as far as the model has them. */
+function optionsText(m: LoadoutModel): string {
+  const can = modelCapabilities(agentCatalogs(), m.provider, m.model)
+  const options = [can.efforts.length ? effortLabel(m.effort) : '', m.fast && can.fast ? 'Fast' : ''].filter(Boolean)
+  return options.length ? ` (${options.join(', ')})` : ''
+}
+
+/** "gpt-6-sol [low, medium, high; fast]": a model with its effort levels and fast mode. */
+function modelLine(provider: ProviderId, id: string): string {
+  const can = modelCapabilities(agentCatalogs(), provider, id)
+  return `${id} [${can.efforts.join(', ') || 'no effort levels'}${can.fast ? '; fast' : ''}]`
 }
 
 /** get_settings' lines for the Default models page (the loadout) and the Agents page (each agent's connection). */
 export function agentSettingsLines(settings: Settings): { models: string[]; agents: string[] } {
   const models = [`Loadout (set_default_models), the first one is the default:`]
-  settings.loadout.forEach((m, i) => models.push(`  ${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model}, effort ${m.effort}`))
-  models.push(`- Claude Code fast mode: ${settings.agents.claude.fast ? 'on' : 'off'} (set_default_models)`)
+  settings.loadout.forEach((m, i) => models.push(`  ${i + 1}. ${AGENT_NAMES[m.provider]} ${m.model}${optionsText(m)}`))
 
   const agents: string[] = []
   for (const provider of PROVIDER_IDS) {
@@ -163,7 +188,7 @@ export function agentSettingsLines(settings: Settings): { models: string[]; agen
     }
     agents.push(`- Other connections (set_agent_connection): ${CONNECTIONS[provider].filter((c) => c.id !== def.id).map((c) => `${c.id} (${c.label}; fields ${c.fields.map((f) => `${f.key}${userOnlyField(f) ? '*' : ''}`).join(', ') || 'none'})`).join('; ')}. * = entered by the user`)
     const ownList = def.models === 'custom' || def.models === 'catalog+custom' ? ' (set_agent_models)' : ''
-    agents.push(`- Models${ownList}: ${offered?.join(', ') ?? 'any id'}; efforts ${EFFORTS[provider].join(', ')}`)
+    agents.push(`- Models${ownList}: ${offered?.map((id) => modelLine(provider, id)).join(', ') ?? 'any id'}`)
   }
   return { models, agents }
 }

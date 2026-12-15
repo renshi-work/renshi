@@ -26,8 +26,8 @@ import {
   shouldAutoSettle
 } from '../../shared/chats'
 import { signInFor } from '../../shared/core/http-sign-in'
-import { AGENT_NAMES, EXACT_BRANCH, FAST_MODE, agentPermission } from '../../features/agents/shared'
-import { forkConversation, titleFromMessage } from '../../features/agents/main'
+import { AGENT_NAMES, EXACT_BRANCH, chatPermission, fitOptions } from '../../features/agents/shared'
+import { agentCatalogs, forkConversation, titleFromMessage } from '../../features/agents/main'
 import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
@@ -88,6 +88,13 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const provider = opts.provider ?? settings.defaultProvider
   const chatId = randomUUID() as ChatId
   const now = Date.now()
+  const defaults = sessionDefaults(settings, provider)
+  const { model, effort, fast } = fitOptions(agentCatalogs(), {
+    provider,
+    model: opts.model?.trim() || defaults.model,
+    effort: opts.effort?.trim() || defaults.effort,
+    fast: opts.fast ?? !!defaults.fast
+  })
   return {
     id: chatId,
     sessionId,
@@ -95,10 +102,10 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
     autoName: true,
     slot,
     provider,
-    permissionMode: agentPermission(provider, opts.permissionMode ?? settings.defaultPermissionMode),
-    model: opts.model?.trim() || sessionDefaults(settings, provider).model,
-    effort: opts.effort?.trim() || sessionDefaults(settings, provider).effort,
-    fast: FAST_MODE[provider] && (opts.fast ?? settings.agents[provider]?.fast) ? true : undefined,
+    ...chatPermission(agentCatalogs(), provider, model, opts.permissionMode ?? settings.defaultPermissionMode),
+    model,
+    effort,
+    fast: fast || undefined,
     status: 'idle',
     profile: resolveProfile(settings, opts.profile ?? settings.defaultProfile).id,
     createdAt: now,
@@ -569,7 +576,7 @@ export class Session {
     const { meta: from } = source
     const meta = newChatMeta(this.meta.id, nextSlot(this.meta.chats), {
       provider: from.provider,
-      permissionMode: from.permissionMode,
+      permissionMode: from.chosenPermission ?? from.permissionMode,
       model: from.model,
       effort: from.effort,
       fast: from.fast,

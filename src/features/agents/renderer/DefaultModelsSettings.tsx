@@ -1,5 +1,4 @@
 import type { PermissionMode } from '../../../shared/core/agents'
-import { Switch } from '@renshi/design/components/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { AgentModelColumns } from './AgentModelColumns'
 import { ModelLoadout } from './ModelLoadout'
@@ -48,16 +47,6 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
             </SelectGroup>
           </SelectContent>
         </Select>
-      </SettingRow>
-      <SettingRow
-        id="claude-fast"
-        label="Claude Code fast mode"
-        description="Faster output from the same model for new Claude Code sessions. Can also be switched per session from the model picker."
-      >
-        <Switch
-          checked={!!settings.agents.claude.fast}
-          onCheckedChange={(enabled) => saveSettings({ type: 'fast-mode', enabled })}
-        />
       </SettingRow>
     </SettingsPage>
   )

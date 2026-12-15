@@ -146,6 +146,14 @@ export interface RunnerHost {
   turnStarted(): void
 }
 
+/** What changed on a chat whose agent may be running. */
+export interface RunnerChange {
+  model?: boolean
+  permissionMode?: boolean
+  /** Its effort or Fast. */
+  options?: boolean
+}
+
 export interface Runner {
   /** `images`: absolute paths of PNG, JPEG, GIF or WebP files the message carries as images (also named in `text`). */
   send(text: string, images?: string[]): Promise<void>
@@ -156,10 +164,10 @@ export interface Runner {
   /** Stops one subagent at work, by the call that started it (`SUBAGENT_STOP`). */
   stopSubagent?(toolUseId: string): Promise<void>
   /**
-   * The chat's model or permission mode changed: applied to the running process when the agent can (true), so it
+   * The chat's model, its options or its permission mode changed: applied to the running process when the agent can (true), so it
    * keeps its background work; false: the next message starts a new process with them.
    */
-  update?(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean>
+  update?(change: RunnerChange): Promise<boolean>
 }
 
 export function truncate(text: string, max = 6000): string {

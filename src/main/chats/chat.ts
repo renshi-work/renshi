@@ -5,14 +5,14 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../sh
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
-import { COMMAND_PREFIX, FAST_MODE, activeConnection, agentPermission, agentSwitch, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatPermission, fitOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
 import { ChatApps } from '../../features/apps/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -960,7 +960,7 @@ export class Chat implements RunnerHost {
     }
     if (options.provider && options.provider !== meta.provider) {
       if (meta.providerSessionId) throw new Error('The agent cannot change after the conversation has started.')
-      const defaults = agentSwitch(getSettings(), options.provider)
+      const defaults = agentSwitch(getSettings(), options.provider, agentCatalogs())
       meta.provider = options.provider
       this.liveCommands = undefined
       meta.model = defaults.model
@@ -970,16 +970,24 @@ export class Chat implements RunnerHost {
     // Clearing the model or effort means the app's default, never the CLI's.
     if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
     if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
-    if (options.fast !== undefined) meta.fast = FAST_MODE[meta.provider] && options.fast ? true : undefined
-    // Auto stays Auto only for an agent that has it (also when the agent changed under it).
-    meta.permissionMode = agentPermission(meta.provider, options.permissionMode ?? meta.permissionMode)
+    if (options.fast !== undefined) meta.fast = options.fast || undefined
+    const defaults = sessionDefaults(getSettings(), meta.provider)
+    const model = meta.model || defaults.model
+    // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
+    if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model, effort: meta.effort || defaults.effort, fast: !!meta.fast })
+      meta.effort = fitted.effort
+      meta.fast = fitted.fast || undefined
+    }
+    Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, model, options.permissionMode ?? meta.chosenPermission ?? meta.permissionMode))
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
-      restart: profile !== undefined || options.provider !== undefined || meta.effort !== before.effort || meta.fast !== before.fast
+      options: meta.effort !== before.effort || meta.fast !== before.fast,
+      restart: profile !== undefined || options.provider !== undefined
     }
     void this.applyToAgent(change)
     return !!profile
@@ -990,10 +998,10 @@ export class Chat implements RunnerHost {
    * mid-turn, "stop asking me" applies now), else the next message starts a new process with them (resuming the
    * conversation). A running turn is never cut for this.
    */
-  private async applyToAgent(change: { model: boolean; permissionMode: boolean; restart: boolean }) {
-    if (!change.model && !change.permissionMode && !change.restart) return
+  private async applyToAgent(change: { model: boolean; permissionMode: boolean; options: boolean; restart: boolean }) {
+    if (!change.model && !change.permissionMode && !change.options && !change.restart) return
     const runner = this.runner
-    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode }).catch(() => false))
+    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode, options: change.options }).catch(() => false))
     if (live || runner !== this.runner) return
     if (this.meta.status === 'running') this.restartPending = true
     else this.restartAgent()

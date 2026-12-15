@@ -1,6 +1,6 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import type { ToolId } from '../../../shared/core/agents'
-import type { AgentSettings } from '../shared'
+import type { AgentCatalogs, AgentSettings } from '../shared'
 
 /**
  * What the agents feature needs from the app, app-wide: given once at startup by core (`configureAgents` in
@@ -19,6 +19,8 @@ export interface AgentsHost {
   secrets: AgentSecrets
   /** Where a connection's key or an agent's launch files wait for its CLI to read them (`privateFolder`): in the data folder, outside every working folder. */
   keysFolder: string
+  /** An agent's model list was read, is being read, or could not be (the `catalogsChanged` event). */
+  catalogsChanged(catalogs: AgentCatalogs): void
   /** A usage event (`agent_connected`). */
   track(event: string, properties: Record<string, string | number | boolean | undefined>): void
   /** What a Claude Code process reported about its own MCP servers, without Renshi's (`ours`): the apps' connectors keep it. */
