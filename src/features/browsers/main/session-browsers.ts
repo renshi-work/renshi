@@ -183,6 +183,8 @@ export class SessionBrowsers {
     if (before?.running && browser.agentActive) throw new Error(`Chat ${before.slot}'s agent is using ${browser.name}. Stop it first.`)
     if (next) browser.meta.driver = next.chatId
     else delete browser.meta.driver
+    // Taken from the chat whose agent opened it: the user's from now on, whoever drives it next (Give to chat holds).
+    if (browser.meta.openedBy !== 'user' && browser.meta.openedBy !== next?.chatId) browser.meta.openedBy = 'user'
     if (before && !opts.quiet) before.taken(browser)
     else if (before) before.closed(browser)
     if (next && !opts.requested) next.given(browser)

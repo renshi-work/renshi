@@ -117,8 +117,6 @@ export class ChatBrowsers {
         browser.setAgent(false)
         this.agentBrowser = null
       }
-      // The user's from now on: Give to chat hands it over for good, as any browser of theirs.
-      browser.meta.openedBy = 'user'
       this.host.session().setDriver(browser.id, null, { quiet: true })
       const why = `The user took ${browserBaseName(browser.meta, settings)} away from this project: the browser "${browser.name}" went back to them.`
       if (wasCurrent) this.lost = `${why} That call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
@@ -170,6 +168,8 @@ export class ChatBrowsers {
   /** A browser was handed to this chat (or by an agent request the user allowed): it becomes current; the agent hears it. */
   given(browser: WorkspaceBrowser) {
     this.currentId = browser.id
+    // A browser taken back earlier no longer needs saying: this one is current now.
+    this.lost = null
     this.notes.push(`The user gave you the browser "${browser.name}": your browser tools now act on it.`)
   }
 
