@@ -170,13 +170,14 @@ export const AssistantMessage = memo(function AssistantMessage({ itemId, text, o
   )
 })
 
-export const Notice = memo(function Notice({ level, text }: { level: 'info' | 'error'; text: string }) {
+export const Notice = memo(function Notice({ level, text, note }: { level: 'info' | 'error'; text: string; note?: string }) {
   if (level === 'error') {
     return (
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertTitle>Something went wrong</AlertTitle>
         <AlertDescription className="whitespace-pre-wrap">{text}</AlertDescription>
+        {note && <p className="col-start-2 mt-1 text-sm text-muted-foreground">{note}</p>}
       </Alert>
     )
   }

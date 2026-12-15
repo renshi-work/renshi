@@ -18,7 +18,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     return { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }), interrupt: async () => {} }
   }
 }))
-vi.mock('./status', () => ({ providerPath: async () => '/usr/local/bin/claude' }))
+vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/claude', startFailure: async (_id: string, error: string) => error }))
 
 const { ClaudeRunner, claudeCanUseTool, claudeConfigGuard } = await import('./claude')
 const { claudeConnection } = await import('./connections')
@@ -161,13 +161,32 @@ describe('Claude Code’s stream ending', () => {
     const { r, calls } = runner()
     r.abort.abort()
     await r.pump(failing('Claude Code process aborted by user'))
-    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', undefined]])
+    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', undefined, undefined]])
   })
 
   it('shows the error when the process failed on its own', async () => {
     const { r, calls } = runner()
     await r.pump(failing('Claude Code process exited with code 1'))
-    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', 'Claude Code process exited with code 1']])
+    expect(calls.filter(([name]) => name === 'turnEnded')).toEqual([['turnEnded', 'Claude Code process exited with code 1', undefined]])
+  })
+
+  it('says what a failed turn is about when Claude Code does, for that turn only', async () => {
+    const { r, calls } = runner()
+    const usage = { input_tokens: 1, output_tokens: 1 }
+    const failed = (error?: string) => [
+      { type: 'assistant', uuid: 'u', parent_tool_use_id: null, message: { id: 'm', content: [], usage }, ...(error && { error }) },
+      { type: 'result', subtype: 'success', is_error: true, result: 'It failed', usage, modelUsage: {}, total_cost_usd: 0 }
+    ]
+    const messages = [...failed('authentication_failed'), ...failed()]
+    await r.pump(
+      (async function* () {
+        yield* messages
+      })()
+    )
+    expect(calls.filter(([name]) => name === 'turnEnded').slice(0, 2)).toEqual([
+      ['turnEnded', 'It failed', 'account'],
+      ['turnEnded', 'It failed', undefined]
+    ])
   })
 })
 

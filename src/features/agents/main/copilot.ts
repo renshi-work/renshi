@@ -22,7 +22,8 @@ import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { writesAgentConfig, writesInside } from './agent-config'
 import { agentsHost } from './host'
 import type { Runner, RunnerConnectors, RunnerHost } from './runner'
-import { providerPath } from './status'
+import { runnablePath, startFailure } from './status'
+import type { TurnErrorCause } from './tested-versions'
 import { copilotToolResult, copilotToolRow } from './tool-rows'
 import { errorMessage } from '../../../shared/core/errors'
 
@@ -59,6 +60,16 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
 
 /** Long enough for any turn: the wait ends with the turn (idle), an abort or the runtime exiting. */
 const TURN_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000
+
+/** What Copilot says an error is about, by its `errorType` (an open list; `query` and others may be its version). */
+const ERROR_CAUSE: Partial<Record<string, TurnErrorCause>> = {
+  authentication: 'account',
+  authorization: 'account',
+  policy: 'account',
+  quota: 'limit',
+  rate_limit: 'limit',
+  context_limit: 'limit'
+}
 
 /** Reasoning levels from lowest to highest, to step down to one a model takes. */
 const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -187,7 +198,7 @@ export class CopilotRunner implements Runner {
   /** Aborted at the end of each turn, so permission prompts still open resolve as "deny". */
   private turn = new AbortController()
   private streaming = new Map<string, string>()
-  private turnError: string | undefined
+  private turnError: { message: string; cause?: TurnErrorCause } | undefined
   private models: Model[] | undefined
   /** The model this process runs, to check what images it takes. */
   private model = ''
@@ -206,7 +217,7 @@ export class CopilotRunner implements Runner {
 
   private async start(): Promise<CopilotSession> {
     const { session: meta, chat } = this.host
-    const executable = await providerPath('copilot')
+    const executable = await runnablePath('copilot')
     if (this.disposed) throw new Disposed()
     if (!executable) throw new Error('The GitHub Copilot CLI is not installed on this machine.')
     const settings = agentsHost().settings()
@@ -225,7 +236,11 @@ export class CopilotRunner implements Runner {
       await stopCopilotClient(client)
       throw new Disposed()
     }
-    await client.start()
+    try {
+      await client.start()
+    } catch (err) {
+      throw new Error(await startFailure('copilot', errorMessage(err)), { cause: err })
+    }
     await abandoned()
 
     const model = connectionModel(settings.connections, 'copilot', chat.model || defaults.model)
@@ -473,7 +488,7 @@ export class CopilotRunner implements Runner {
         break
       case 'session.error':
         // The CLI's own words (an expired login, a policy that disables the CLI, a rate limit…).
-        this.turnError = event.data.message
+        this.turnError = { message: event.data.message, cause: ERROR_CAUSE[event.data.errorType] }
         break
       case 'session.skills_loaded':
         if (this.session) void this.listSkills(this.session)
@@ -543,7 +558,7 @@ export class CopilotRunner implements Runner {
       turn.abort()
       if (!this.disposed) {
         this.finishStreaming()
-        this.host.turnEnded(this.turnError ?? error)
+        this.host.turnEnded(this.turnError?.message ?? error, this.turnError?.cause)
       }
     }
   }

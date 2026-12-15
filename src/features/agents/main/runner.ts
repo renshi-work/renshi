@@ -1,6 +1,7 @@
 import type { McpUrls } from '../../../shared/core/app-servers'
 import type { AgentCommand, AgentItem, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../../shared/core/agents'
 import type { AgentProfile } from '../../../shared/core/profiles'
+import type { TurnErrorCause } from './tested-versions'
 
 /** What a runner reads of its session (core's `SessionMeta` has it). */
 export interface RunnerSession {
@@ -125,8 +126,11 @@ export interface RunnerHost {
   setCommands(commands: Omit<AgentCommand, 'insert'>[]): void
   /** The commands a running Claude Code reports, as it reports them. */
   reportCommands(commands: ReportedCommand[]): void
-  /** Called when a turn ends, successfully or not. */
-  turnEnded(error?: string): void
+  /**
+   * Called when a turn ends, successfully or not. `cause`: what the agent says its error is about, when it reports one
+   * (its account, a limit, the provider's service).
+   */
+  turnEnded(error?: string, cause?: TurnErrorCause): void
   /** Ask the user whether a tool call may run. */
   requestPermission(
     toolName: string,

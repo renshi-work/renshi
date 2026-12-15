@@ -72,6 +72,8 @@ export interface FakeChatHostOptions {
   connectors?: ChatConnector[]
   /** The agent's connection digest (`ChatAgentHost.connection`): change it to see the next message restart the process. */
   connection?: () => string
+  /** The line under a failed turn's error (`ChatAgentHost.errorNote`). None by default. */
+  errorNote?: ChatHost['agent']['errorNote']
   /** The project folder now (its branch, the sessions working there); asked at each message. Nothing by default. */
   folder?: () => FolderFacts
   /** The working folder's changes (another chat's host may share it); a new one by default. */
@@ -198,6 +200,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         return runner
       },
       connection: () => options.connection?.() ?? '',
+      errorNote: (...args) => options.errorNote?.(...args),
       mcpUrls: () => ({ browser: 'http://mcp/browser', report: 'http://mcp/report', settings: 'http://mcp/settings', apps: 'http://mcp/app', token: '' }),
       closeTools: () => call('agent.closeTools'),
       connectors: () => ({ servers: options.connectors ?? [], exclude: [] }),

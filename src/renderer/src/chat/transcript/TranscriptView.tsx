@@ -202,7 +202,7 @@ function renderItem(
     case 'assistant':
       return <AssistantMessage itemId={item.id} text={item.text} onOpenInApp={onOpenInApp} />
     case 'notice':
-      return <Notice level={item.level} text={item.text} />
+      return <Notice level={item.level} text={item.text} note={item.note} />
     // Tool calls are rows of a turn's timeline (`TurnTimeline`); a turn's end is never shown.
     case 'tool':
     case 'turn-end':
@@ -249,7 +249,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
     })
   }
   for (const item of turn.errors) {
-    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.text) }]
+    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
     blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
   }
   const actions = turnActions(turn, answerKey, onAction, onReport)

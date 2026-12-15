@@ -120,6 +120,36 @@ describe('the queue', () => {
     expect(t.sent()).toEqual([['First']])
   })
 
+  it('a failed turn says under its error what the version of its agent may have to do with it', async () => {
+    const asked: unknown[][] = []
+    let fail = false
+    const t = open({
+      errorNote: (...args) => {
+        asked.push(args)
+        return args[2] ? undefined : 'You have a newer version.'
+      },
+      beforeSend: () => {
+        if (fail) throw new Error('Disk full')
+      }
+    })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish('Unknown event')
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Unknown event', note: 'You have a newer version.' })
+    // Renshi failed before the agent was asked anything.
+    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Third' }])
+    fail = true
+    t.runner().finish()
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Disk full' })
+    expect(t.items('notice').at(-1)).not.toHaveProperty('note')
+    expect(asked).toEqual([
+      ['claude', 'Unknown event', undefined],
+      ['claude', 'Disk full', 'renshi']
+    ])
+  })
+
   it('a queued message that fails before it goes out is kept first in the queue, which pauses', async () => {
     let fail = false
     const t = open({
