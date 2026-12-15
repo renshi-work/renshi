@@ -4,7 +4,7 @@ import type { Editor, NodeViewRenderer } from '@tiptap/react'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { ImageIcon, ImageOffIcon, VideoIcon, VideoOffIcon, VolumeOffIcon, Volume2Icon, type LucideIcon } from 'lucide-react'
 import { isWebUrl } from '../../../shared/core/links'
-import { mediaKind, type MediaKind } from '../../../shared/core/media'
+import { mediaKindOfAddress, type MediaKind } from '../../../shared/core/media'
 
 /*
  * How a document shows an image, a video or a sound (MarkdownImage's node view, plain DOM). What loads is decided by
@@ -39,7 +39,7 @@ export type MediaLook =
 export function mediaLook(attrs: MediaAttrs, resolveSrc: ResolveSrc): MediaLook {
   const all = [attrs.src, ...(attrs.sources ?? [])].filter((src): src is string => !!src?.trim())
   const src = all[0]?.trim() ?? ''
-  const kind = attrs.kind ?? mediaKind(src) ?? 'image'
+  const kind = attrs.kind ?? mediaKindOfAddress(src) ?? 'image'
   const urls = [...new Set(all.map(resolveSrc).filter(Boolean))]
   if (urls.length) return { as: 'media', kind, urls }
   const said = attrs.alt || attrs.title || ''

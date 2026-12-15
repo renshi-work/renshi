@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/react'
-import { mediaKind } from '../../../shared/core/media'
+import { mediaKindOfAddress } from '../../../shared/core/media'
 import type { MediaAttrs } from './media-view'
 
 /*
@@ -58,7 +58,7 @@ const encode = (text: string) => text.replace(/\s+/g, ' ').replace(/&/g, '&amp;'
 
 /** A media element written from what the node knows, and nothing else its source may have held. */
 export function mediaToHtml(attrs: MediaAttrs): string {
-  const kind = attrs.kind ?? mediaKind(attrs.src ?? '') ?? 'image'
+  const kind = attrs.kind ?? mediaKindOfAddress(attrs.src ?? '') ?? 'image'
   const values: Record<string, string | null | undefined> = {
     src: attrs.src,
     [kind === 'image' ? 'alt' : 'aria-label']: attrs.alt,

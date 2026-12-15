@@ -18,15 +18,20 @@ const OTHERS: Readonly<Record<MediaKind, readonly string[]>> = {
 
 const KINDS = ['image', 'video', 'audio'] as const
 
-const extensionOf = (path: string) => /\.([a-z\d]+)$/i.exec(path.split(/[?#]/)[0])?.[1].toLowerCase()
+const extensionOf = (path: string) => /[^/\\]\.([a-z\d]+)$/i.exec(path)?.[1].toLowerCase()
 
-/** What a path or a web address names, by its extension; null when that does not say. */
+/** What a file is, by its path's extension; null when that does not say. A `#` or a `?` is part of a file's name. */
 export function mediaKind(path: string): MediaKind | null {
-  const ext = /^\s*data:/i.test(path) ? undefined : extensionOf(path)
+  const ext = extensionOf(path)
   return (ext && KINDS.find((kind) => Object.hasOwn(SERVED_MEDIA[kind], ext) || OTHERS[kind].includes(ext))) || null
 }
 
-/** The type a file is served as; null for a file the window may not load this way. */
+/** The same for an address as a document writes it, where `?` and `#` end the path. */
+export function mediaKindOfAddress(address: string): MediaKind | null {
+  return /^\s*data:/i.test(address) ? null : mediaKind(address.split(/[?#]/)[0])
+}
+
+/** The type a file is served as, by its path; null for a file the window may not load this way. */
 export function servedMediaType(path: string): string | null {
   const ext = extensionOf(path)
   const kind = ext && KINDS.find((k) => Object.hasOwn(SERVED_MEDIA[k], ext))
