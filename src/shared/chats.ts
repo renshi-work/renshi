@@ -218,6 +218,7 @@ type SessionState = {
   findings: Finding[]
   artifacts: Attachable[]
   agentArtifacts: AgentArtifact[]
+  fileComments?: unknown[]
   chats: Record<ChatId, { items: TranscriptItem[] } | undefined>
 }
 
@@ -254,6 +255,8 @@ export function sessionMovable(data: SessionState): boolean {
     !data.findings.length &&
     data.artifacts.every((a) => movesWithSession(a) && !a.sent) &&
     !data.agentArtifacts.length &&
+    // Comments on this folder's files: another folder would lose them.
+    !data.fileComments?.length &&
     (meta.browsers ?? []).every((b) => b.kind === 'private')
   )
 }

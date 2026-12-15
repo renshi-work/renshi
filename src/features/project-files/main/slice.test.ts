@@ -46,7 +46,9 @@ describe('a session\'s project files', () => {
       cwd: () => cwd,
       appRepository: () => undefined,
       agentWorking: () => false,
-      events: { fileChanged: () => {} }
+      data: { fileComments: [] },
+      events: { fileChanged: () => {}, commentsChanged: () => {} },
+      save: () => {}
     })
   })
   afterEach(() => {
@@ -94,7 +96,7 @@ describe('a session\'s project files', () => {
   })
 
   it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '' })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', captureTarget: () => 'on_screen', track: () => {} })
     const read = await handlers.readText('s1', 'src/pay.ts')
     if (read.kind !== 'text') throw new Error(read.kind)
     await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
@@ -109,7 +111,7 @@ describe('a session\'s project files', () => {
 
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
     const openPath = vi.fn(async (path: string) => (path.endsWith('gone') ? 'No application knows how to open it.' : ''))
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, captureTarget: () => 'on_screen', track: () => {} })
     expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
     const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
     expect(drafts[chat]).toEqual([id])

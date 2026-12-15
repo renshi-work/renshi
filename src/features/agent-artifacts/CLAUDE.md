@@ -18,6 +18,8 @@ document editor, comment threads): `renderer/CLAUDE.md`.
 - Markdown files are versioned in `artifact-history/<id>/` of the files folder: each settled agent write and user save;
   the user's saves within 5 min merge; 50 kept. A start prunes the versions of files gone from a folder artifact. `writeText` takes the mtime the editor read: if the agent wrote since,
   the user's text becomes a "Your unsaved edits" version and `conflict` is returned (no merge UI).
+- What comments have in common with a project file's (types, states, replies, the agent's text, the card of a sent
+  message) is in `src/features/files/CLAUDE.md`.
 - Comments are anchored to a passage (quote + prefix/suffix, re-found by the renderer's `resolveTextAnchor`, which
   reports `outdated`), a line of a text file, or a whole file. A short quote only counts where at least 8 characters of
   its old surroundings still match, so a comment whose text was deleted is detached, never moved to the same words
@@ -41,18 +43,19 @@ document editor, comment threads): `renderer/CLAUDE.md`.
   (`beforeSend` fills the chips going out, `turnEnded` rescans and settles, `dispose`). The session provides
   `AgentArtifactsHost`: the session file's own `{ agentArtifacts, comments }` object (the store replaces those arrays on
   a deletion), its folders, the core ledger seen through `artifact-ref`, the contract's emitter, `save` and telemetry.
-  `store` is the `AgentArtifactStore` (its own host, no Electron).
+  `store` is the `AgentArtifactStore` (its own host, no Electron); `store.threads` its comments once they exist (`CommentThreads`).
 - Core reaches the slice for apps: `store.folderOf` (the `renshi-artifact://agent/…` protocol), `importFolder` (Edit with
   the agent), `show`, and `store.rescan` / `byPath` (check_app and the other app tools, still in `mcp.ts`).
 - `main/registerCreateArtifactTool` (`create_artifact`) and `registerAgentArtifactTools` (`set_artifact_title`,
   `list_artifact_comments`, `reply_to_comment`) on the `qa` server, for chats whose profile has the artifact tools:
   two rows of the gating table in `mcp.ts`, around the core app tools, so the tool order stays create_artifact,
-  check_app, edit_app, app_sql, call_app_api, then this feature's three.
+  check_app, edit_app, app_sql, call_app_api, then this feature's three. The two comment tools also list and answer the
+  comments on project files, which the table passes as `OtherComments`; a relative `path` may match both.
 - `main/agentArtifactsHandlers`: main's side of the contract, registered by `main/index.ts`. `main/` agent text:
   `agentArtifactsSection` (the briefing's "# Artifacts you write", placed by `sessions/briefing.ts` when the profile has
   the artifact tools) and `artifactRefPrompt`.
 - `renderer/`: `artifactsTab` (the tab's `WorkspaceTabEntry`, with `ArtifactsTabContext`), `artifactRefRendererKind`,
-  `isPending`, `agentArtifactsClient`. The list-tab shell it shares with Uploads is core: `@/workspace/list-tab`.
+  `agentArtifactsClient`. The list-tab shell it shares with Uploads is core: `@/workspace/list-tab`.
 
 ## Still outside this folder
 

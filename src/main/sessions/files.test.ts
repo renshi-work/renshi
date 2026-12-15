@@ -115,7 +115,9 @@ describe('serveProjectFile', () => {
       cwd,
       appRepository: () => undefined,
       agentWorking: () => false,
-      events: { fileChanged: () => {} }
+      data: { fileComments: [] },
+      events: { fileChanged: () => {}, commentsChanged: () => {} },
+      save: () => {}
     })
     const response = await serveProjectFile(new Request(url, { headers }), (sessionId, file) => {
       if (sessionId !== 's1') throw new Error('This session no longer exists.')

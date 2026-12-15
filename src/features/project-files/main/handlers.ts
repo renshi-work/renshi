@@ -11,6 +11,9 @@ export interface ProjectFilesHandlersDeps {
   chatFiles(chatId: ChatId): SessionProjectFiles
   /** Opens a file or folder with the default app; resolves with an error message, empty when it worked (Electron's `shell.openPath`). */
   openPath(path: string): Promise<string>
+  /** For telemetry: where a comment's file went (the chat on screen, another, a new one). */
+  captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
+  track(event: 'file_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
 }
 
 /** Main's side of `window.api.projectFiles`. */
@@ -26,6 +29,26 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     async open(sessionId, path) {
       const error = await deps.openPath(deps.files(sessionId).path(path))
       if (error) throw new Error(error)
+    },
+    async comments(sessionId) {
+      return deps.files(sessionId).comments.list
+    },
+    async addComment(sessionId, chatId, path, comment) {
+      const files = deps.files(sessionId)
+      // The file goes to a chat of the same session (null: a new chat, which adopts it).
+      if (chatId && deps.chatFiles(chatId) !== files) throw new Error('That chat is in another session.')
+      const added = files.addComment(chatId, path, comment)
+      deps.track('file_comment_added', { target: deps.captureTarget(chatId) })
+      return added
+    },
+    async updateComment(sessionId, commentId, patch) {
+      deps.files(sessionId).comments.threads.update(commentId, patch)
+    },
+    async reply(sessionId, commentId, body) {
+      deps.files(sessionId).comments.threads.reply(commentId, body, 'user')
+    },
+    async deleteComment(sessionId, commentId) {
+      deps.files(sessionId).comments.threads.delete(commentId)
     }
   }
 }

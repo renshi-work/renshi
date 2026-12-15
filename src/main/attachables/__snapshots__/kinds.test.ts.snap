@@ -16,6 +16,7 @@ exports[`main Attachable kinds > main files 1`] = `
   "reply": "/nowhere/quotes/reply",
   "shot": "/nowhere/screenshots/shot",
   "src": "/repo/src/pay.ts",
+  "src-commented": "/repo/src/refund.ts",
   "src-dir": "/repo/src",
   "up": "/nowhere/uploads/up",
   "up-big": "/nowhere/uploads/up-big",
@@ -158,6 +159,29 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
   "src": "# Attachment 2 · File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
+  "src-commented": "# Attachment 2 · File of the project: src/refund.ts
+The user points at the project's file src/refund.ts (1.2 KB): /repo/src/refund.ts. Open it from that path; it may have changed since you last read it.
+It is a file of the project, not an artifact: edit it in place, at that path, and write no copy of it.
+
+## Comments (2)
+Address each one in the file, then answer it with reply_to_comment on the "qa" server, using its id: what you changed, or a question. The user resolves comments after reviewing your replies.
+
+### Comment k2
+- On lines 4-6:
+\`\`\`
+if (late) {
+  refund()
+}
+\`\`\`
+- Earlier, you: Which days?
+
+> Not after 30 days.
+> Ask first.
+
+### Comment k3
+- On the whole file
+
+> Add tests",
   "src-dir": "# Attachment 2 · Folder of the project: src
 The user points at the project's folder src: /repo/src. Read it there.",
   "up": "# Attachment 2 · File from the user: photo.png
@@ -305,6 +329,29 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
   "src": "# File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
+  "src-commented": "# File of the project: src/refund.ts
+The user points at the project's file src/refund.ts (1.2 KB): /repo/src/refund.ts. Open it from that path; it may have changed since you last read it.
+It is a file of the project, not an artifact: edit it in place, at that path, and write no copy of it.
+
+## Comments (2)
+Address each one in the file, then answer them in your reply (quote each comment briefly): what you changed, or a question. The user resolves comments after reviewing your answers.
+
+### Comment k2
+- On lines 4-6:
+\`\`\`
+if (late) {
+  refund()
+}
+\`\`\`
+- Earlier, you: Which days?
+
+> Not after 30 days.
+> Ask first.
+
+### Comment k3
+- On the whole file
+
+> Add tests",
   "src-dir": "# Folder of the project: src
 The user points at the project's folder src: /repo/src. Read it there.",
   "up": "# File from the user: photo.png
@@ -452,6 +499,29 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
   "src": "# File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
+  "src-commented": "# File of the project: src/refund.ts
+The user points at the project's file src/refund.ts (1.2 KB): /repo/src/refund.ts. Open it from that path; it may have changed since you last read it.
+It is a file of the project, not an artifact: edit it in place, at that path, and write no copy of it.
+
+## Comments (2)
+Address each one in the file, then answer it with reply_to_comment on the "qa" server, using its id: what you changed, or a question. The user resolves comments after reviewing your replies.
+
+### Comment k2
+- On lines 4-6:
+\`\`\`
+if (late) {
+  refund()
+}
+\`\`\`
+- Earlier, you: Which days?
+
+> Not after 30 days.
+> Ask first.
+
+### Comment k3
+- On the whole file
+
+> Add tests",
   "src-dir": "# Folder of the project: src
 The user points at the project's folder src: /repo/src. Read it there.",
   "up": "# File from the user: photo.png

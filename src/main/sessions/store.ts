@@ -4,6 +4,7 @@ import { join, sep } from 'node:path'
 import { autoChatName } from '../../shared/chats'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
@@ -16,7 +17,7 @@ import { filesFolders, renameChatPaths, renameSessionPaths } from './legacy-file
 
 /**
  * Sessions on disk (format 2):
- *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments }
+ *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments, fileComments }
  *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused? }
  * Files from before chats (format 1, one file per session) are converted on load; the original
  * is kept in sessions-v1-backup/<id>.json.
@@ -33,6 +34,8 @@ export interface StoredSession {
   /** The agent's artifacts (files in .renshi/artifacts) and the user's comments on them. */
   agentArtifacts: AgentArtifact[]
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, kept here only. */
+  fileComments: ProjectFileComment[]
   /** Every chat's transcript, by chat id. */
   chats: Record<ChatId, StoredChat>
 }
@@ -44,6 +47,7 @@ interface SessionFile {
   artifacts: Attachable[]
   agentArtifacts?: AgentArtifact[]
   comments?: ArtifactComment[]
+  fileComments?: ProjectFileComment[]
 }
 
 const userData = () => app.getPath('userData')
@@ -229,6 +233,7 @@ export function loadSessions(): StoredSession[] {
         artifacts: file.artifacts ?? [],
         agentArtifacts: file.agentArtifacts ?? [],
         comments: file.comments ?? [],
+        fileComments: file.fileComments ?? [],
         chats
       })
     } catch (err) {
@@ -302,7 +307,8 @@ export function saveSession(s: StoredSession) {
       artifacts: s.artifacts,
       // Whether the agent is writing is only true while the app runs.
       agentArtifacts: s.agentArtifacts.map((a) => ({ ...a, writing: undefined })),
-      comments: s.comments
+      comments: s.comments,
+      fileComments: s.fileComments
     } satisfies SessionFile)
   )
 }

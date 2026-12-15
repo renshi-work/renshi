@@ -42,15 +42,32 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
   `SessionProjectFiles.servedFile`: the real path stays in the folder (unlike `insideFolder`), never `.git` or `.renshi`.
 
+## Comments (main side; no page shows them yet)
+
+- `ProjectFileComment` = a `PageComment` (`src/features/files/CLAUDE.md`) and its `path`, relative to the session's
+  folder. Kept in the session file (`fileComments`), never in the project. Refused: a path that leaves the folder, a
+  folder, `.git` and Renshi's files, a file that is not there.
+- `addComment` attaches the file's FileRef to the chosen chat's next message (null: a new chat's). Any FileRef of that
+  file going out takes its open comments, marked sent (`beforeSend`), on a copy put in the message: the ref the session
+  keeps has none, since a sent one can be attached again. The app repository's files take none.
+- They stay with the path. A file renamed, deleted or on another branch keeps them: they show again when the path is
+  back, and are never moved to its new name nor cleaned up; only the user deletes them, or the session going. Sent
+  meanwhile, the prompt says the file is not there (`FileRef.gone`). They outlive the chat and a chip taken off, and keep
+  a session from being blank or moved (`sessionMovable`).
+- The agent answers with the artifact tools (`ProjectFileComments.located`, `ProjectFileComments.reply`); without them, in the chat.
+- Renderer: `useFileComments` (the session store, from `commentsChanged`), `commentCounts` per path for the tree (a path
+  that is not there counts too), `pathInSession` for a FileRef's key.
+
 ## Seams
 
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
-  `projectFilesContract` (`window.api.projectFiles`, all `invoke`; event `fileChanged`): `search(chatId, query)`,
+  `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `list(sessionId, path)`, `read(sessionId, path)`, `open(sessionId, path)`,
-  `readText`, `write`, `watch` (paths relative to the session's folder, refused when they leave it).
+  `readText`, `write`, `watch`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
+  refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the
-  session's `cwd`, its project's app repository, `agentWorking` and the events. Session hooks: `turnEnded`, `dispose`.
+  session's `cwd`, its project's app repository, `agentWorking`, the events, the session file's `fileComments` and `save`. Session hooks: `beforeSend`, `turnEnded`, `dispose`.
 - `main/edits.ts`, `main/watch.ts`, `main/disk.ts` (reading, versions, protection); `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
   `main/platform/git.ts`), reading through features/files' `readFileContent` / `insideFolder`.
 - `main/projectFilesHandlers`: main's side of the contract, registered by `main/index.ts` with the session's or chat's
@@ -59,8 +76,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `renderer/`: `filesTab` (`FilesTabContext` adds the session folder's git `status`, polled by the core), `FileTree`,
   `FileViewer`, `fileRefRendererKind`, `projectFilesClient`, `PROJECT_FILE_DRAG_TYPE` (core's `MessageEditor` and
   `use-file-attach` accept it; `Chat.tsx` attaches what lands).
-- Tests (Node, real temporary folders): saves and their races, the watch, merging, search and labels on a folder outside git, the slice (attach, refusals, listing, reading) and the
-  handlers.
+- Tests (Node, real temporary folders): saves and their races, the watch, merging, search and labels on a folder outside git, the slice (attach, refusals, listing, reading), the
+  comments and the handlers.
 
 ## Still outside this folder
 

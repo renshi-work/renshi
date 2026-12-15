@@ -370,7 +370,7 @@ export class SessionManager {
       chats: [chat],
       activeChat: chatId
     }
-    const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
+    const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
     this.add(session)
     session.save()
     session.active.save()

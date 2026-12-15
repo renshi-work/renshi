@@ -1,17 +1,19 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FileContent } from '../../files/shared'
-import type { DirEntry, FileMatch, ProjectFile, ProjectFileChange, ProjectFileWriteResult, WatchedFile } from './types'
+import type { FileContent, PageComment, PageCommentCalls } from '../../files/shared'
+import type { DirEntry, FileMatch, FileRef, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, WatchedFile } from './types'
 
 export type * from './types'
 export { fileRefSharedKind, isFileRef } from './kind'
 export { mergeEdits } from './merge'
+export { commentCounts, pathInSession, type CommentCount } from './comments'
 
 /**
  * What the renderer asks of main about the project's files: `window.api.projectFiles`. `sessionId` is a session,
- * `path` relative to its folder ("/"-separated, never leaving it).
+ * `path` relative to its folder ("/"-separated, never leaving it). The calls on an existing comment are the ones an
+ * artifact's comments have (`PageCommentCalls`).
  */
-export interface ProjectFilesCalls {
+export interface ProjectFilesCalls extends PageCommentCalls {
   /** Project files (and the app repository's) whose path matches `query`, best first, for the composer's @ menu; a query ending in "/" lists that folder. */
   search(chatId: ChatId, query: string): Promise<FileMatch[]>
   /** Attaches a project file or folder (absolute path, from the @ menu or the Files tab) to the chat's next message as a reference: the new (or already attached) ref's id. */
@@ -33,14 +35,42 @@ export interface ProjectFilesCalls {
   watch(sessionId: string, files: WatchedFile[]): Promise<void>
   /** Opens a file or folder of the session's folder with the OS default app. */
   open(sessionId: string, path: string): Promise<void>
+  /** The session's comments on its project's files, oldest first, those on files that are not there now included. The session's state has them too (`SessionData.fileComments`). */
+  comments(sessionId: string): Promise<ProjectFileComment[]>
+  /**
+   * Saves a comment on a file and attaches the file to the chat's next message (`ref`, the one already attached if any).
+   * `chatId` null: for a new chat ("New chat"), the ref attached nowhere until `createChat` adopts it (`captures`).
+   */
+  addComment(
+    sessionId: string,
+    chatId: ChatId | null,
+    path: string,
+    comment: Pick<PageComment, 'anchor' | 'body'>
+  ): Promise<{ comment: ProjectFileComment; ref: FileRef }>
 }
 
 export interface ProjectFilesEvents {
   /** A watched file changed on disk, or stopped changing (`writing`). This session's own saves are not told. */
   fileChanged: ProjectFileChange
+  /** The session's comments on project files changed (the user's edits, a message taking them, the agent's reply): the whole list. */
+  commentsChanged: { sessionId: string; comments: ProjectFileComment[] }
 }
 
 export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFilesEvents>('projectFiles', {
-  calls: { search: 'invoke', attach: 'invoke', list: 'invoke', read: 'invoke', readText: 'invoke', write: 'invoke', watch: 'invoke', open: 'invoke' },
-  events: { fileChanged: true }
+  calls: {
+    search: 'invoke',
+    attach: 'invoke',
+    list: 'invoke',
+    read: 'invoke',
+    readText: 'invoke',
+    write: 'invoke',
+    watch: 'invoke',
+    open: 'invoke',
+    comments: 'invoke',
+    addComment: 'invoke',
+    updateComment: 'invoke',
+    reply: 'invoke',
+    deleteComment: 'invoke'
+  },
+  events: { fileChanged: true, commentsChanged: true }
 })
