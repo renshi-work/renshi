@@ -190,7 +190,10 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
   const matchedViews = asked ? views.filter((v) => fits(words, v.name)) : views
   const matchedSprints = (sprints.value ?? []).filter((s) => fits(words, s.label, s.value.split('\\').join(' '))).slice(0, SOME.places)
   const limit = (n: number) => (only === 'all' ? n : Infinity)
-  const many = new Set(where).size > 1
+  const projects = [...new Set(where)]
+  const many = projects.length > 1
+  // The search covers the projects the app was set up with, whatever view is open: the box says so.
+  const across = many ? `all ${projects.length} projects` : projects.length ? `all of ${projects[0]}` : ''
   const waiting = typing || [items, typed, prs, wiki, queries, people].some((s) => s.waiting)
   const counted = (label: string, n: number | undefined, more?: boolean) => (n ? `${label} · ${n}${more ? '+' : ''}` : label)
 
@@ -312,7 +315,7 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
 
   return (
     <Command shouldFilter={false} loop>
-      <CommandInput placeholder="Search work items, pull requests, wiki…" value={text} onValueChange={setText} />
+      <CommandInput placeholder={across ? `Search ${across}…` : 'Search work items, pull requests, wiki…'} value={text} onValueChange={setText} />
       <div className="flex items-center gap-2 px-2 pt-1">
         <ToggleGroup type="single" size="sm" spacing={1} value={only} onValueChange={(o) => o && setOnly(o as Only)} aria-label="Search in">
           {(Object.keys(ONLY) as Only[]).map((o) => (
@@ -325,7 +328,7 @@ function ToolbarSearchPanel({ onDone }: { onDone: () => void }) {
       </div>
       <CommandList className="max-h-112">
         {groups}
-        {!groups.length && <p className="px-3 py-6 text-center text-muted-foreground">{asked ? (waiting ? 'Searching…' : 'Nothing found') : 'Type to search work items, pull requests and wiki pages'}</p>}
+        {!groups.length && <p className="px-3 py-6 text-center text-muted-foreground">{asked ? (waiting ? 'Searching…' : 'Nothing found') : `Type to search the work items, pull requests and wiki pages of ${across || 'your projects'}, not only this view`}</p>}
       </CommandList>
     </Command>
   )
