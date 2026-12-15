@@ -144,9 +144,8 @@ function PaletteBody({
     if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active })
     const found = rankRows(rows, text, { recent, here: active ? focus.area : null })
     if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true }]
-    const target = projects.find((p) => p.path === (active?.project ?? project)) ?? projects[0]
-    return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, target) }]
-  }, [text, rows, sources, recent, focus, active, projects, project])
+    return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, projects) }]
+  }, [text, rows, sources, recent, focus, active, projects])
 
   // The pointer selects the row under it only once it has moved: a list changing under a still one keeps its selection.
   const pointer = useRef<string | null>(null)

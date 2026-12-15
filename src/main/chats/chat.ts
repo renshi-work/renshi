@@ -820,9 +820,42 @@ export class Chat implements RunnerHost {
    * its section after it.
    */
   async send(parts: MessagePart[]) {
+    const { place } = this.host.session
+    if (place) return this.sendFirst(place, parts)
     // While the agent works the message waits its turn (the queue is Renshi's own, the same for every agent).
     if (this.meta.status === 'running') return this.enqueue(parts)
     return this.deliver(parts)
+  }
+
+  /**
+   * The first message of a draft: shown at once, then the session is made for it (its rows come under it), then it goes
+   * out like any other. When the session cannot be made the chat is empty again, the attachments are back on its next
+   * message and the error is the caller's; from there on the message is in the chat, and an error a notice of its turn.
+   */
+  private async sendFirst(place: NonNullable<ChatHost['session']['place']>, written: MessagePart[]) {
+    if (this.meta.status === 'running') throw new Error('This message is already being sent.')
+    const inline = new Set(written.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
+    const parts: MessagePart[] = [...written, ...this.attached.filter((id) => !inline.has(id)).map((artifactId) => ({ artifactId }))]
+    const artifacts = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))].flatMap((id) => this.host.ledger.find(id) ?? [])
+    const text = messageWords(parts)
+    if (!text && !artifacts.length) throw new Error('Write a message or attach something first.')
+    const taken = this.attached.splice(0)
+    const itemId = randomUUID()
+    this.stopRequested = false
+    this.setStatus('running')
+    this.write({ id: itemId, kind: 'user', text, ts: Date.now(), artifacts: artifacts.length ? artifacts : undefined, parts: hasInlineAttachments(parts) ? parts : undefined })
+    if (taken.length) this.host.ledger.changed()
+    try {
+      await place(text || artifacts.map(attachableTitle).join(', '), parts)
+    } catch (err) {
+      this.items.splice(0)
+      this.attached.unshift(...taken.filter((id) => !this.attached.includes(id)))
+      this.setStatus('idle')
+      this.host.ledger.changed()
+      this.host.emit.state({ sessionId: this.session.id, chatId: this.id, state: this.state() })
+      throw err
+    }
+    return this.deliver(parts, { own: true, itemId })
   }
 
   /**
@@ -842,22 +875,24 @@ export class Chat implements RunnerHost {
    * `queued`: a message from the queue, which carries its own attachments (the draft's stay for the draft). Whatever
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
    * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
-   * the draft's stay. `resumed`: no message, the variables the user entered (`continueWithVariables`).
+   * the draft's stay. `itemId`: the message is in the transcript already (`sendFirst`), so no error gives it back.
+   * `resumed`: no message, the variables the user entered (`continueWithVariables`).
    */
-  private async deliver(parts: MessagePart[], { queued, own = !!queued, resumed }: { queued?: QueuedMessage; own?: boolean; resumed?: VariableAt[] } = {}) {
-    this.stopRequested = false
+  private async deliver(parts: MessagePart[], { queued, own = !!queued, itemId, resumed }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[] } = {}) {
+    // A Stop while its session was being made counts.
+    if (!itemId) this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
     const ids = own ? inline : [...inline, ...this.attached.filter((id) => !inline.includes(id))]
     const known = ids.flatMap((id) => this.host.ledger.find(id) ?? [])
     const text = messageWords(parts)
-    if (!text && !known.length && !resumed) {
+    if (!text && !known.length && !resumed && !itemId) {
       if (queued) return this.sendQueued()
       throw new Error('Write a message or attach something first.')
     }
     const taken = own ? [] : this.attached.splice(0)
     const statusBefore = this.meta.status
     /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
-    let opened = false
+    let opened = !!itemId
     let reachedAgent = false
     this.turn = { start: Date.now(), from: this.items.length }
     this.setStatus('running')
@@ -868,7 +903,7 @@ export class Chat implements RunnerHost {
         resumed
           ? { id: randomUUID(), kind: 'notice', level: 'info', resumed: true, text: `Set: ${[...new Set(resumed.map((v) => v.key))].join(', ')}`, ts: Date.now() }
           : {
-              id: randomUUID(),
+              id: itemId ?? randomUUID(),
               kind: 'user',
               text,
               ts: Date.now(),

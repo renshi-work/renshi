@@ -31,8 +31,8 @@ export function McpServersButton({
   profile: AgentProfile
   /** Opens a page of Settings on a target. */
   onSettings: (page: 'profiles' | `app:${string}`, target: string) => void
-  /** Shows a file of the session's folder in the Files tab. */
-  onOpenFile: (path: string) => void
+  /** Shows a file of the session's folder in the Files tab; absent in a draft session, which has none. */
+  onOpenFile?: (path: string) => void
 }) {
   const { apps } = useSettings()
   const { list, load } = useMcpServers(chatId, provider, profile, apps)

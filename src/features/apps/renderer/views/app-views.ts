@@ -361,7 +361,7 @@ export interface AppViewActions {
    * "Back to Settings" or "Back to Notifications" for as long as the visit lasts.
    */
   open(installationId: string, path?: string, from?: AppOpenedFrom): void
-  /** "Create app": a blank session whose first message calls the `build-app` skill. */
+  /** "Create app": a new session page whose first message calls the `build-app` skill. */
   build(): void
   /** "App settings": the installation's page in Settings → Apps (`target`: `tab:connector` opens that tab). */
   settings(installationId: string, target?: string): void

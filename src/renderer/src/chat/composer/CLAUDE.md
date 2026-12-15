@@ -11,8 +11,8 @@ composer card. Nothing there takes the keyboard from a message being typed.
 
 ## Under the message box
 
-`PlaceLine`: before the first message the project, then the branch (`FolderModeMenu`) and environment
-(`EnvironmentMenu`) pickers, a pick holding Send until done (`placePending`); after it, `project › branch ·
+`PlaceLine`: the project's avatar; before the first message, pickers: project (if many),
+branch (`FolderModeMenu`), environment (`EnvironmentMenu`), a pick holding Send (`placePending`); then `project › branch ·
 environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Queue

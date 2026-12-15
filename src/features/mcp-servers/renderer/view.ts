@@ -43,6 +43,10 @@ export function destinationOf(place: McpPlace): { word: string; leaves: boolean 
   }
 }
 
+/** The rows where the project's files cannot be shown: the ones those files set open nothing. */
+export const withoutProjectFiles = (rows: McpServerRow[]): McpServerRow[] =>
+  rows.map((row) => (row.place?.kind === 'project-file' ? { ...row, place: undefined } : row))
+
 /** The title of the error when a place did not open. */
 export const openFailure = (row: McpServerRow): string =>
   row.place?.kind === 'sign-in' ? `Could not sign in to ${row.name}` : `Could not open ${row.place?.kind === 'agent-file' ? row.place.name : 'claude.ai'}`

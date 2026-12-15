@@ -472,7 +472,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.attachables,
     attachablesHandlers({
-      ledgerOf: (id) => sessions().session(id).attachables,
+      ledgerOf: (id) => sessions().sessionOrDraft(id).attachables,
       ledgerOfChat: (chatId) => sessions().chatSession(chatId).attachables,
       releaseClipboards: () => sessions().releaseClipboards(),
       reveal: (attachable) => shell.showItemInFolder(attachableMainFile(attachable))
@@ -582,7 +582,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.uploads,
     uploadsHandlers({
-      uploads: (id) => sessions().session(id).uploads,
+      uploads: (id) => sessions().sessionOrDraft(id).uploads,
       chatUploads: (chatId) => sessions().chatSession(chatId).uploads,
       clipboardPaths: clipboardFilePaths,
       pick: () => askPath('open', { title: 'Attach files', buttonLabel: 'Attach', properties: ['openFile', 'openDirectory', 'multiSelections'] }),
@@ -830,7 +830,7 @@ app.whenReady().then(async () => {
   // condition drops the module from production builds.
   if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc()
   const serveArtifact = (request: Request) => serveArtifactFile(request, (id, artifactId, host) =>
-    host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().session(id).attachables.require(artifactId)
+    host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
   )
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)

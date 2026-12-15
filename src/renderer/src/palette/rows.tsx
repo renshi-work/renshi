@@ -410,8 +410,9 @@ export function openingGroups(
   return groups.filter((g) => g.rows.length)
 }
 
-/** What can always be done with a text nothing matches: give it to the agent. */
-export function messageRows(text: string, active: SessionMeta | null, project: Project | undefined): PaletteRow[] {
+/** What can always be done with a text nothing matches: give it to the agent. Several projects: New session asks which, so none is named. */
+export function messageRows(text: string, active: SessionMeta | null, projects: Project[]): PaletteRow[] {
+  const project = projects.length === 1 ? projects[0] : undefined
   return [
     ...(active
       ? [commandRow({ id: 'text:write', area: 'chat', label: `Write in Chat ${activeChat(active).slot}`, icon: <MessageSquareIcon />, command: { type: 'compose', text, append: true } })]

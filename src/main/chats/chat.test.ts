@@ -59,6 +59,78 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe("a draft's first message", () => {
+  it('shows at once, waits for its session, then goes out as the same item', async () => {
+    let made = () => {}
+    const t = open({ attachables: [unsentUpload('a'), unsentUpload('b')], place: () => new Promise((resolve) => (made = resolve)) })
+    t.chat.attached.push('a', 'b')
+    const sending = t.chat.send([{ text: 'Look at ' }, { artifactId: 'a' }])
+    await flush()
+    expect(t.items('user')).toMatchObject([{ text: expect.stringContaining('Look at'), artifacts: [{ id: 'a' }, { id: 'b' }] }])
+    expect(t.meta.status).toBe('running')
+    expect(t.chat.attached).toEqual([])
+    expect(t.runners).toEqual([])
+    // A second Send never makes a second session, nor a queued message.
+    await expect(t.chat.send([{ text: 'Again' }])).rejects.toThrow('already being sent')
+    expect(t.chat.queue).toEqual([])
+
+    const { id } = t.items('user')[0]
+    made()
+    await sending
+    expect(t.callsOf('session.place')).toEqual([{ words: expect.stringContaining('Look at'), parts: [{ text: 'Look at ' }, { artifactId: 'a' }, { artifactId: 'b' }] }])
+    expect(t.items('user').map((i) => i.id)).toEqual([id])
+    expect(t.callsOf('ledger.markSent')).toEqual([['a', 'b']])
+    expect(t.sent()).toHaveLength(1)
+    t.runner().finish()
+    await t.chat.send([{ text: 'Next' }])
+    expect(t.callsOf('session.place')).toHaveLength(1)
+  })
+
+  it('comes back whole when its session could not be made, and can be sent again', async () => {
+    const answers = [() => Promise.reject(new Error('fatal: no space')), () => Promise.resolve()]
+    const t = open({ attachables: [unsentUpload('a')], place: () => answers.shift()!() })
+    t.chat.attached.push('a')
+    await expect(t.chat.send([{ text: 'Hello' }])).rejects.toThrow('fatal: no space')
+    expect(t.chat.items).toEqual([])
+    expect(t.chat.attached).toEqual(['a'])
+    expect(t.meta.status).toBe('idle')
+    expect(t.callsOf('emit.state')).toMatchObject([{ sessionId: 's1', chatId: 's1-c1', state: { items: [], attached: ['a'] } }])
+    expect(t.runners).toEqual([])
+    await t.chat.send([{ text: 'Hello' }])
+    expect(t.items('user')).toHaveLength(1)
+    expect(t.sent()).toHaveLength(1)
+  })
+
+  it('is refused when empty, and names the session after its attachments when it has no words', async () => {
+    const t = open({ attachables: [unsentUpload('a')], place: async () => {} })
+    await expect(t.chat.send([{ text: '  ' }])).rejects.toThrow('Write a message or attach something first.')
+    expect(t.callsOf('session.place')).toEqual([])
+    t.chat.attached.push('a')
+    await t.chat.send([])
+    expect(t.callsOf('session.place')).toMatchObject([{ words: expect.stringMatching(/\S/) }])
+  })
+
+  it('an error once its session exists is a notice in the turn, never a second copy of the message', async () => {
+    const t = open({ place: async () => {}, beforeSend: () => { throw new Error('disk') } })
+    await t.chat.send([{ text: 'Hello' }])
+    expect(t.items('user')).toHaveLength(1)
+    expect(t.meta.status).not.toBe('running')
+  })
+
+  it('a Stop while its session is made keeps the message and starts no agent', async () => {
+    let made = () => {}
+    const t = open({ place: () => new Promise((resolve) => (made = resolve)) })
+    const sending = t.chat.send([{ text: 'Hello' }])
+    await flush()
+    await t.chat.interrupt()
+    made()
+    await sending
+    expect(t.items('user')).toHaveLength(1)
+    expect(t.runners).toEqual([])
+    expect(t.meta.status).not.toBe('running')
+  })
+})
+
 describe('the frozen profile', () => {
   it('keeps the `tools` older versions read: all on with a profile, all off with "No profile"', () => {
     const meta = (profile: string) => ({ id: 's1-c1', profile }) as unknown as Parameters<typeof freezeChatProfile>[0]

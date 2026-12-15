@@ -13,7 +13,7 @@ The Notes tab of the session workspace (⌘⇧N, `SHORTCUTS.showNotes`): a per-s
   its folder: they are removed with the session, follow it when a blank session is made again elsewhere
   (`SessionManager.reconfigure`), and a save for a session deleted meanwhile (the tab saving as it unmounts) writes
   nothing.
-- Notes holding text keep a session from being blank (⌘N does not reuse it, a launch does not delete it); an empty doc
+- Notes holding text keep a session from being blank (a launch does not delete it); an empty doc
   left by opening the tab does not count.
 
 ## Seams
