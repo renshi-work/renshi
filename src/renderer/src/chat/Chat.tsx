@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP } from '../../../features/agents/shared'
@@ -21,6 +21,10 @@ import {
   useMessageScroller
 } from '@renshi/design/components/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
+import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
+import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
+import type { VariableLink } from '@/settings/asked-variables'
+import type { VariableAt } from '../../../shared/variables'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
 import { composerButtons } from '@/chat/composer/composer-buttons'
@@ -679,6 +683,25 @@ function ChatView({
     }
   }
 
+  // The variables an answer asks for: one dialog for the chat, `n` a new one at each opening (what was typed is gone).
+  const [asked, setAsked] = useState<{ itemId: string | null; link: VariableLink; open: boolean; n: number } | null>(null)
+  const askVariables = useMemo<AskVariables>(
+    () => ({ open: (itemId, link) => setAsked((before) => ({ itemId, link, open: true, n: (before?.n ?? 0) + 1 })) }),
+    []
+  )
+  // Another chat is shown: an open dialog would still block the window.
+  if (hidden && asked?.open) setAsked({ ...asked, open: false })
+  const continueWithVariables = async (entered: VariableAt[]) => {
+    setError('')
+    try {
+      // As a message does: the agent is about to touch the page.
+      for (const browserId of recordingIn) await stopRecording(browserId)
+      await chatsClient.continueWithVariables(chat.id, entered)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   const sendKey = sendWith === 'enter' ? 'Enter' : shortcutLabel('mod+enter')
   const userName = settings.userName?.trim()
   const greeting = userName ? `Let’s get things done, ${userName}.` : 'Let’s get things done.'
@@ -712,6 +735,7 @@ function ChatView({
 
   return (
     <div ref={paneRef} className={cn('flex min-h-0 flex-1 flex-col', hidden && 'hidden')}>
+      <AskVariablesContext.Provider value={askVariables}>
       <RevealContext.Provider value={quotes.revealer}>
       <MessageScrollerProvider autoScroll>
         <ScrollOnReveal hidden={hidden} />
@@ -742,6 +766,18 @@ function ChatView({
         </MessageScroller>
       </MessageScrollerProvider>
       </RevealContext.Provider>
+      </AskVariablesContext.Provider>
+      {asked && (
+        <AnswerVariablesDialog
+          key={asked.n}
+          chat={chat}
+          itemId={asked.itemId}
+          clicked={asked.link}
+          open={asked.open}
+          onClose={() => setAsked((before) => before && { ...before, open: false })}
+          onContinue={(entered) => void continueWithVariables(entered)}
+        />
+      )}
       <TranscriptQuoteMenu container={quotes.transcript} disabled={hidden} onAdd={quotes.add} />
       {quotes.editing && (
         <QuoteEditPopover

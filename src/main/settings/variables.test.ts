@@ -30,7 +30,7 @@ describe('variable actions', () => {
   it('sets a value at an environment, and refuses an environment the project does not have', () => {
     const s = apply(fixture(), { type: 'variable.set', project: P, scope: 'env:staging', key: 'API_URL', value: 'https://staging' })
     expect(scopeVars(s, P, 'env:staging')).toEqual([{ key: 'API_URL', value: 'https://staging', secret: false }])
-    expect(() => settingsPatch(fixture(), { type: 'variable.set', project: P, scope: 'env:nope', key: 'API_URL', value: 'x' })).toThrow('No environment "nope"')
+    expect(() => settingsPatch(fixture(), { type: 'variable.set', project: P, scope: 'env:nope', key: 'API_URL', value: 'x' })).toThrow('That environment no longer exists.')
   })
 
   it('refuses a new name the shells would not take, and the names Renshi sets', () => {
@@ -75,7 +75,7 @@ describe('variable actions', () => {
       expect.objectContaining({ key: 'TOKEN', value: 't', secret: true }),
       expect.objectContaining({ key: 'USER', value: 'u', secret: false })
     ])
-    expect(() => settingsPatch(fixture(), { type: 'variable.import', project: P, scope: 'env:gone', variables: [] })).toThrow('No environment')
+    expect(() => settingsPatch(fixture(), { type: 'variable.import', project: P, scope: 'env:gone', variables: [] })).toThrow('That environment no longer exists.')
   })
 
   it('a change computed in main keeps what another writer saved just before (no stale copy)', () => {

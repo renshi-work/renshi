@@ -120,6 +120,8 @@ These environment variables are set in your shell (and in the user's terminals) 
 
 Secret values are not shown to you, on purpose. To type one in the browser, pass the variable's name as the whole text of browser_type, or as the value of a browser_fill_form field (for example the text "GLOBAL_TOKEN"): the browser tools fill in the real value and show it back to you as <secret>GLOBAL_TOKEN</secret>. In test code read secrets from the environment (process.env.GLOBAL_TOKEN), in the shell use $GLOBAL_TOKEN. Never print, echo or log a secret value and never write one into a file.
 
+Only secrets are filled in by name in the browser. For a variable that is not secret, type the value shown above, never its name.
+
 # Session context
 /work/shop/.context/sessions/s1 is this session's context folder, ignored by git. It holds chat-1.md (these instructions), env.md (the variables above). The project's skills, when it has some, are in /tmp/renshi-test/agent-context/dbea7844263c6ce6/skills. Re-read them when you need to, for example after the conversation was compacted. You and the user may add notes, plans or reference files there; read what the user puts there when it is relevant. Do not commit the folder.
 

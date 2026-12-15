@@ -78,8 +78,39 @@ export function outgoingMessage({ parts, attachables, tools, notes }: OutgoingIn
  */
 export function variablesSetNote(before: Record<string, string> | undefined, now: Record<string, string>): string {
   if (!before) return ''
-  const set = Object.keys(now).filter((key) => now[key] && now[key] !== before[key])
+  const set = changedVariables(before, now)
   return set.length ? `Set since your last message: ${set.join(', ')}` : ''
+}
+
+const changedVariables = (before: Record<string, string>, now: Record<string, string>) => Object.keys(now).filter((key) => now[key] && now[key] !== before[key])
+
+/** A variable the user entered for the agent: where its value was saved, and whether that is the value the session gets. */
+export interface EnteredVariable {
+  key: string
+  place: string
+  used: boolean
+}
+
+/**
+ * What the agent reads when the user entered the variables it asked for and it carries on without a message: in place
+ * of `variablesSetNote`, with whatever else was set meanwhile. They are given, not found: after a launch there is no
+ * `before`. Each says where it was saved, as one saved elsewhere (another environment, or a wider scope the session's
+ * environment overrides) leaves the session's own value of that name as it was. `here`: the session's environment.
+ */
+export function resumeNote(entered: EnteredVariable[], here: string | undefined, before: Record<string, string> | undefined, now: Record<string, string>): string {
+  const named = (variables: EnteredVariable[]) => variables.map((v) => `${v.key} (${v.place})`)
+  const used = entered.filter((v) => v.used)
+  const others = before ? changedVariables(before, now).filter((key) => !used.some((v) => v.key === key)) : []
+  const elsewhere = entered.filter((v) => !v.used)
+  return [
+    used.length || others.length ? `Set since your last message: ${[...named(used), ...others].join(', ')}.` : '',
+    elsewhere.length
+      ? `Saved but not used in this session${here ? `, which works in the ${here}` : ''}: ${named(elsewhere).join(', ')}. A value this session has under such a name is another one.`
+      : '',
+    'The user entered the values you asked for: continue.'
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /**
