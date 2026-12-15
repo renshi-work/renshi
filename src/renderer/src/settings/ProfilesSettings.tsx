@@ -67,7 +67,7 @@ export function ProfilesSettings() {
     <>
       <SettingsPage
         title="Profiles"
-        description="The instructions and app tools a chat's agent starts with. New sessions and chats take the profile last used in their project, else the default one. Changes apply to new chats."
+        description="The instructions a chat's agent starts with. New sessions and chats take the profile last used in their project, else the default one. Changes apply to new chats."
         actions={
           <Button size="sm" onClick={() => setEditing('new')}>
             <PlusIcon data-icon="inline-start" />
