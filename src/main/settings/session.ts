@@ -4,6 +4,7 @@ import type { ContextVariable } from '../../shared/core/context'
 import type { EnvVar, HttpSignIn } from '../../shared/core/projects'
 import { normalizeUrl } from '../../shared/core/links'
 import { getSettings } from './store'
+import { isNoProject } from '../../shared/core/no-project'
 
 /** What a session's processes get from the settings: its variables, the agent's environment, HTTP sign-ins. */
 
@@ -19,12 +20,14 @@ export function sessionVariables(project: string, environmentId?: string): Recor
 }
 
 /**
- * The app's own variables (`shared/core/app-variables.ts`): the project folder, the session's folder
- * (`cwd`; the project folder before a session exists), the environment's name and URL.
+ * The app's own variables (`shared/core/app-variables.ts`): the project folder (the session's own in No project), the
+ * session's folder (`cwd`; the project folder before a session exists), the environment's name and URL.
  */
 function appVariables(project: string, environmentId: string | undefined, cwd: string | undefined): EnvVar[] {
   const app = (def: { key: string; description: string }, value: string): EnvVar => ({ ...def, value, secret: false })
-  const vars = [app(APP_VARIABLES.rootPath, project), app(APP_VARIABLES.workspacePath, cwd ?? project)]
+  // No project: its own folder is the root too ("no-project" is not a path).
+  const root = isNoProject(project) && cwd ? cwd : project
+  const vars = [app(APP_VARIABLES.rootPath, root), app(APP_VARIABLES.workspacePath, cwd ?? root)]
   const environment = findEnvironment(getSettings().projects[project], environmentId)
   if (environment) vars.push(app(APP_VARIABLES.environment, environment.name))
   if (environment?.url?.trim()) vars.push(app(APP_VARIABLES.appUrl, normalizeUrl(environment.url)))

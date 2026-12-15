@@ -9,6 +9,10 @@ Renshi is a desktop app where a person works with a coding agent (Claude Code, C
 **Session**:
 One piece of work on a project: its folder, its **Chats**, its browsers and everything kept from them.
 
+**No project**:
+Where a **Session** that belongs to no project works (Create app, Edit with the agent): a folder Renshi makes for it alone, never a git repository, with no environment, branch or project settings; deleting the **Session** removes that folder.
+_Avoid_: scratch, Apps
+
 **Chat**:
 One conversation with one agent inside a **Session**.
 

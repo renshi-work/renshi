@@ -13,10 +13,11 @@ export interface Point {
   y: number
 }
 
-export type MarkTool = 'select' | 'box' | 'arrow' | 'number' | 'text' | 'highlight' | 'blur'
+export type MarkTool = 'select' | 'box' | 'arrow' | 'pen' | 'number' | 'text' | 'highlight' | 'blur'
 export type RectMark = Extract<ScreenshotMark, { kind: 'box' | 'highlight' | 'blur' }>
 export type ArrowMark = Extract<ScreenshotMark, { kind: 'arrow' }>
 export type TextMark = Extract<ScreenshotMark, { kind: 'text' }>
+export type PenMark = Extract<ScreenshotMark, { kind: 'pen' }>
 
 export const MARK_COLORS: MarkColor[] = ['red', 'yellow', 'blue', 'green']
 export const COLOR_LABELS: Record<MarkColor, string> = { red: 'Red', yellow: 'Yellow', blue: 'Blue', green: 'Green' }
@@ -40,6 +41,8 @@ export const SWATCH_CLASS: Record<MarkColor, string> = {
  */
 export const MARK_STROKE = 3
 export const MARK_RADIUS = 4
+/** How far (CSS pixels) a drawing's simplified line may stray from the pointer's path. */
+export const PEN_TOLERANCE = 1
 export const ARROW_HEAD = 16
 export const PIN_RADIUS = 12
 export const PIN_RING = 2
@@ -57,6 +60,31 @@ export const BLUR_SHARE = 0.25
 export const MIN_DRAG = 4
 /** How far from a mark (screen pixels) a click still picks it. */
 export const HIT_SLOP = 6
+
+/**
+ * Editor widths (CSS pixels) under which the toolbar folds, so it fits and Add to chat stays in view. The full toolbar
+ * needs about 1000 px. Compact (about 715 px): the colours are one button, Copy loses its label, Add to chat its key,
+ * and Area / Visible / Full page are one menu. Narrow (about 500 px, Edit in Captures beside its list): the tools are
+ * one button too.
+ */
+export const COMPACT_WIDTH = 1010
+export const NARROW_WIDTH = 720
+
+/** What the toolbar folds at `width` (0: not measured yet, nothing folds). */
+export function toolbarFolds(width: number): { colours: boolean; scope: boolean; tools: boolean } {
+  const compact = width > 0 && width < COMPACT_WIDTH
+  return { colours: compact, scope: compact, tools: compact && width < NARROW_WIDTH }
+}
+
+/**
+ * What Escape does in the editor: nothing when a menu, popover or tooltip took it (it closed that, its default
+ * prevented), else it drops the drag under way, then the selection, then closes the editor (its marks lost).
+ */
+export function escapeAction(c: { taken: boolean; dragging: boolean; selected: boolean }): 'none' | 'drop-drag' | 'deselect' | 'close' {
+  if (c.taken) return 'none'
+  if (c.dragging) return 'drop-drag'
+  return c.selected ? 'deselect' : 'close'
+}
 
 /** The rectangle two corners span. */
 export function spanBox(x1: number, y1: number, x2: number, y2: number): Box {
@@ -105,6 +133,93 @@ export function arrowGeometry(m: Pick<ArrowMark, 'x1' | 'y1' | 'x2' | 'y2'>, hea
 }
 
 export const isRect = (m: ScreenshotMark): m is RectMark => m.kind === 'box' || m.kind === 'highlight' || m.kind === 'blur'
+/** The marks resized by their eight handles: rectangles, and drawings (their points scaled). */
+export const isResizable = (m: ScreenshotMark): m is RectMark | PenMark => isRect(m) || m.kind === 'pen'
+
+/** The box a drawing's points span (its line's width left out). */
+export function pointsBounds(points: [number, number][]): Box {
+  let x1 = Infinity
+  let y1 = Infinity
+  let x2 = -Infinity
+  let y2 = -Infinity
+  for (const [x, y] of points) {
+    x1 = Math.min(x1, x)
+    y1 = Math.min(y1, y)
+    x2 = Math.max(x2, x)
+    y2 = Math.max(y2, y)
+  }
+  return points.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : { x: 0, y: 0, w: 0, h: 0 }
+}
+
+/**
+ * The points with those closer than `tolerance` to the line kept between their neighbours left out
+ * (Ramer–Douglas–Peucker): a drawing keeps its shape with far fewer points, and the pointer's jitter goes.
+ */
+export function simplifyPoints(points: [number, number][], tolerance: number): [number, number][] {
+  if (points.length <= 2) return points
+  const keep = new Array<boolean>(points.length).fill(false)
+  keep[0] = keep[points.length - 1] = true
+  const stack: Array<[number, number]> = [[0, points.length - 1]]
+  while (stack.length) {
+    const [first, last] = stack.pop()!
+    const a = { x: points[first][0], y: points[first][1] }
+    const b = { x: points[last][0], y: points[last][1] }
+    let far = -1
+    let index = -1
+    for (let i = first + 1; i < last; i++) {
+      const d = distanceToSegment({ x: points[i][0], y: points[i][1] }, a, b)
+      if (d > far) {
+        far = d
+        index = i
+      }
+    }
+    if (index > 0 && far > tolerance) {
+      keep[index] = true
+      stack.push([first, index], [index, last])
+    }
+  }
+  return points.filter((_, i) => keep[i])
+}
+
+const fixed = (n: number) => String(Math.round(n * 100) / 100)
+
+/**
+ * A drawing's SVG path: straight between two points, else smoothed with curves through the midpoints of its
+ * segments. `ScreenshotMarkLayer` draws it as is and `renderScreenshot` through `Path2D`, so the two cannot differ.
+ */
+export function penPath(points: [number, number][]): string {
+  if (!points.length) return ''
+  const [[x0, y0]] = points
+  if (points.length <= 2) return points.map(([x, y], i) => `${i ? 'L' : 'M'}${fixed(x)} ${fixed(y)}`).join('')
+  let d = `M${fixed(x0)} ${fixed(y0)}`
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i]
+    const [nx, ny] = points[i + 1]
+    d += `Q${fixed(x)} ${fixed(y)} ${fixed((x + nx) / 2)} ${fixed((y + ny) / 2)}`
+  }
+  const [lx, ly] = points[points.length - 1]
+  return `${d}L${fixed(lx)} ${fixed(ly)}`
+}
+
+/** A drawing stretched from its bounds to where the edges `handle` holds moved by (dx, dy); past the other edge it flips. */
+export function resizedPen(m: PenMark, handle: Handle, dx: number, dy: number): PenMark {
+  const b = pointsBounds(m.points)
+  let x1 = b.x
+  let y1 = b.y
+  let x2 = b.x + b.w
+  let y2 = b.y + b.h
+  if (handle.includes('w')) x1 += dx
+  if (handle.includes('e')) x2 += dx
+  if (handle.includes('n')) y1 += dy
+  if (handle.includes('s')) y2 += dy
+  // A straight stroke has no width (or height) to scale: it stays as it is along that axis.
+  const sx = b.w ? (x2 - x1) / b.w : 0
+  const sy = b.h ? (y2 - y1) / b.h : 0
+  return {
+    ...m,
+    points: m.points.map(([x, y]) => [b.w ? x1 + (x - b.x) * sx : x, b.h ? y1 + (y - b.y) * sy : y])
+  }
+}
 
 /** Each number mark's label: its rank among the numbers, so deleting one renumbers the rest. */
 export function numberLabels(marks: ScreenshotMark[]): Map<string, number> {
@@ -140,6 +255,7 @@ export function textBox(m: Pick<TextMark, 'x' | 'y' | 'text' | 'size'>, family: 
 export function markBounds(m: ScreenshotMark, unit: number, family: string): Box {
   if (isRect(m)) return { x: m.x, y: m.y, w: m.w, h: m.h }
   if (m.kind === 'arrow') return spanBox(m.x1, m.y1, m.x2, m.y2)
+  if (m.kind === 'pen') return pointsBounds(m.points)
   if (m.kind === 'number') {
     const r = (PIN_RADIUS + PIN_RING) * unit
     return { x: m.x - r, y: m.y - r, w: 2 * r, h: 2 * r }
@@ -155,12 +271,27 @@ function distanceToSegment(p: Point, a: Point, b: Point) {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
-/** The topmost mark at `p`; `slop` is in picture pixels. An empty box is picked by its outline, the others anywhere on them. */
+/** How far `p` is from a drawing's line. */
+export function distanceToPen(p: Point, points: [number, number][]): number {
+  if (points.length === 1) return Math.hypot(p.x - points[0][0], p.y - points[0][1])
+  let d = Infinity
+  for (let i = 1; i < points.length; i++) {
+    d = Math.min(d, distanceToSegment(p, { x: points[i - 1][0], y: points[i - 1][1] }, { x: points[i][0], y: points[i][1] }))
+  }
+  return d
+}
+
+/**
+ * The topmost mark at `p`; `slop` is in picture pixels. An empty box is picked by its outline, an arrow and a drawing
+ * by their line (a circle drawn round something leaves what is inside it to click), the others anywhere on them.
+ */
 export function hitTest(marks: ScreenshotMark[], p: Point, unit: number, family: string, slop: number): ScreenshotMark | null {
   for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i]
     if (m.kind === 'arrow') {
       if (distanceToSegment(p, { x: m.x1, y: m.y1 }, { x: m.x2, y: m.y2 }) <= slop + MARK_STROKE * unit) return m
+    } else if (m.kind === 'pen') {
+      if (distanceToPen(p, m.points) <= slop + MARK_STROKE * unit) return m
     } else if (m.kind === 'box') {
       const edge = slop + MARK_STROKE * unit
       if (inside(p, m, edge) && !inside(p, { x: m.x + edge, y: m.y + edge, w: m.w - 2 * edge, h: m.h - 2 * edge })) return m
@@ -172,6 +303,7 @@ export function hitTest(marks: ScreenshotMark[], p: Point, unit: number, family:
 /** `m` moved by (dx, dy). */
 export function movedMark(m: ScreenshotMark, dx: number, dy: number): ScreenshotMark {
   if (m.kind === 'arrow') return { ...m, x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy }
+  if (m.kind === 'pen') return { ...m, points: m.points.map(([x, y]) => [x + dx, y + dy]) }
   return { ...m, x: m.x + dx, y: m.y + dy }
 }
 
@@ -181,6 +313,15 @@ export function mappedMark(m: ScreenshotMark, to: (p: Point) => Point, k: number
     const a = to({ x: m.x1, y: m.y1 })
     const b = to({ x: m.x2, y: m.y2 })
     return { ...m, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+  }
+  if (m.kind === 'pen') {
+    return {
+      ...m,
+      points: m.points.map(([x, y]) => {
+        const p = to({ x, y })
+        return [p.x, p.y]
+      })
+    }
   }
   const p = to({ x: m.x, y: m.y })
   if (isRect(m)) return { ...m, ...p, w: m.w * k, h: m.h * k }
@@ -221,13 +362,35 @@ export type MarkDrag = { x0: number; y0: number; x: number; y: number } & (
   | { kind: 'area' }
   | { kind: 'area-resize'; handle: Handle; start: Box }
   | { kind: 'draw'; tool: 'box' | 'highlight' | 'blur' | 'arrow' }
+  /** A drawing under way: every point the pointer went through, the first at (x0, y0). */
+  | { kind: 'pen'; points: [number, number][] }
   | { kind: 'move'; id: string }
   | { kind: 'resize'; id: string; handle: Handle }
   | { kind: 'end'; id: string; end: 1 | 2 }
 )
 
-/** The mark a `draw` drag is making (id `draft`), else null. */
-export function drawnMark(drag: MarkDrag | null, color: MarkColor): RectMark | ArrowMark | null {
+/** `drag` with the pointer at (x, y): a drawing also adds the point, unless it is the last one again. */
+export function draggedTo(drag: MarkDrag, x: number, y: number): MarkDrag {
+  if (drag.kind !== 'pen') return { ...drag, x, y }
+  const [lx, ly] = drag.points[drag.points.length - 1]
+  return lx === x && ly === y ? drag : { ...drag, x, y, points: [...drag.points, [x, y]] }
+}
+
+/**
+ * Whether a drag went at least `min` picture pixels from where it started. A drawing counts how far it ever got,
+ * not where it ended: a circle ends where it began.
+ */
+export function dragMoved(drag: MarkDrag, min: number): boolean {
+  if (drag.kind === 'pen') {
+    const b = pointsBounds(drag.points)
+    return Math.max(b.w, b.h) >= min
+  }
+  return Math.hypot(drag.x - drag.x0, drag.y - drag.y0) >= min
+}
+
+/** The mark a `draw` or `pen` drag is making (id `draft`), else null. */
+export function drawnMark(drag: MarkDrag | null, color: MarkColor): RectMark | ArrowMark | PenMark | null {
+  if (drag?.kind === 'pen') return { id: 'draft', kind: 'pen', color, points: drag.points }
   if (drag?.kind !== 'draw') return null
   if (drag.tool === 'arrow') return { id: 'draft', kind: 'arrow', color, x1: drag.x0, y1: drag.y0, x2: drag.x, y2: drag.y }
   return { id: 'draft', kind: drag.tool, color, ...spanBox(drag.x0, drag.y0, drag.x, drag.y) }
@@ -240,11 +403,16 @@ export function draftMarks(marks: ScreenshotMark[], drag: MarkDrag | null, color
   const dy = drag.y - drag.y0
   switch (drag.kind) {
     case 'draw':
+    case 'pen':
       return [...marks, drawnMark(drag, color)!]
     case 'move':
       return marks.map((m) => (m.id === drag.id ? movedMark(m, dx, dy) : m))
     case 'resize':
-      return marks.map((m) => (m.id === drag.id && isRect(m) ? { ...m, ...resized(m, drag.handle, dx, dy) } : m))
+      return marks.map((m) => {
+        if (m.id !== drag.id) return m
+        if (isRect(m)) return { ...m, ...resized(m, drag.handle, dx, dy) }
+        return m.kind === 'pen' ? resizedPen(m, drag.handle, dx, dy) : m
+      })
     case 'end':
       return marks.map((m) =>
         m.id === drag.id && m.kind === 'arrow' ? (drag.end === 1 ? { ...m, x1: m.x1 + dx, y1: m.y1 + dy } : { ...m, x2: m.x2 + dx, y2: m.y2 + dy }) : m
@@ -361,6 +529,8 @@ export async function renderScreenshot(image: HTMLImageElement, crop: Box, marks
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(String(labels.get(m.id) ?? ''), m.x, m.y + unit)
+    } else if (m.kind === 'pen') {
+      ctx.stroke(new Path2D(penPath(m.points)))
     } else if (m.kind === 'text') {
       ctx.font = markFont(m.size, family)
       ctx.textAlign = 'left'

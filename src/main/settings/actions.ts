@@ -1,4 +1,5 @@
 import type { Settings, SettingsAction } from '../../shared/app-settings'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import { appSettingsPatch } from '../../features/apps/main'
 import { preferencePatch } from './preferences'
 import { editSignIn, forgetProject, projectAvatarPatch, projectFields, projectPinned, projectWorktrees, removeEnvironment, removeSignIn, saveEnvironment, saveSignIn } from './project'
@@ -94,7 +95,10 @@ export function settingsPatch(settings: Settings, action: SettingsAction): Parti
   // Own keys only: the window can send any `type`, and `toString` or `constructor` is on every object.
   if (!Object.hasOwn(HANDLERS, action.type)) throw new Error(`Unknown settings action "${action.type}".`)
   const handler = HANDLERS[action.type] as (settings: Settings, action: SettingsAction) => Partial<Settings>
-  return handler(settings, action)
+  const patch = handler(settings, action)
+  // No project is a place, not a project: nothing (a screen, the agent's tools) ever gives it project settings.
+  if (patch.projects && Object.hasOwn(patch.projects, NO_PROJECT)) throw new Error('No project has no project settings.')
+  return patch
 }
 
 /**

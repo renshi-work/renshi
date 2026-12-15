@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { Project } from '../../shared/core/projects'
+import { CURRENT_NAMES } from '../../shared/core/legacy-names'
+import { isNoProject, NO_PROJECT } from '../../shared/core/no-project'
 import { isArray, readJson, writeJsonAtomic } from '../platform'
 import { clone, githubSlug, isRepoRoot, mainCheckout, parseGithub, repoName } from '../platform/git'
 import { getSettings } from '../settings'
@@ -34,6 +36,11 @@ export const getProject = (path: string) => load().find((p) => p.path === path)
 
 export const reposDir = () => getSettings().reposDir.trim() || join(homedir(), 'renshi', 'repos')
 export const workspacesDir = () => getSettings().workspacesDir.trim() || join(homedir(), 'renshi', 'workspaces')
+/**
+ * Where No-project sessions work, one folder each (`<dir>/<session id>`): `RENSHI_NO_PROJECT_DIR` for tests and
+ * try runs, else `~/renshi/no-project`.
+ */
+export const noProjectDir = () => process.env[`${CURRENT_NAMES.envPrefix}NO_PROJECT_DIR`] || join(homedir(), CURRENT_NAMES.slug, NO_PROJECT)
 
 async function describe(path: string): Promise<Project> {
   const git = await isRepoRoot(path)
@@ -76,10 +83,10 @@ export async function addProject(input: string): Promise<Project> {
 
 /**
  * Sessions from before projects existed keep their folder as their project,
- * even when it sits inside a repository, so their grouping does not change.
+ * even when it sits inside a repository, so their grouping does not change. No project is never one.
  */
 export async function adoptLegacyFolders(paths: string[]) {
-  const missing = [...new Set(paths)].filter((p) => !getProject(p))
+  const missing = [...new Set(paths)].filter((p) => !isNoProject(p) && !getProject(p))
   if (!missing.length) return
   const added = await Promise.all(missing.map(describe))
   save([...load(), ...added])

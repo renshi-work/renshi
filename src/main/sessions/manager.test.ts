@@ -1,12 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type { ChatId } from '../../shared/core/ids'
 import type { Settings } from '../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { StoredSession } from './store'
+import { NO_PROJECT } from '../../shared/core/no-project'
 
 /** What the window's reload leaves of the session on screen. The manager is real, over one stored session; Electron is mocked. */
 
@@ -86,4 +88,56 @@ it('an app installed, renamed or updated makes the open chats’ briefings stale
   apps({ name: 'Linear · Acme', updatedAt: 5 })
   expect(stale).toHaveBeenCalledTimes(3)
   manager.shutdown()
+})
+
+describe('No project', () => {
+  const win = { isDestroyed: () => false, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const dir = join(root, 'no-project')
+  beforeEach(() => vi.stubEnv('RENSHI_NO_PROJECT_DIR', dir))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('a session gets its own folder: no copy, no environment; ⌘N reuses it while blank; delete removes the folder', async () => {
+    const manager = new SessionManager(win, { closeTerminals: async () => {} })
+    const { meta, created } = await manager.quickStart({ project: NO_PROJECT })
+    expect(created).toBe(true)
+    expect(meta).toMatchObject({ project: NO_PROJECT, cwd: join(dir, meta.id), worktree: undefined, environment: undefined, title: 'New session' })
+    expect(existsSync(meta.cwd)).toBe(true)
+    expect((await manager.quickStart({ project: NO_PROJECT })).meta.id).toBe(meta.id)
+    await manager.delete(meta.id)
+    expect(existsSync(meta.cwd)).toBe(false)
+    manager.shutdown()
+  })
+
+  it('a session whose folder is not inside the No-project folder leaves it on delete', async () => {
+    const manager = new SessionManager(win, { closeTerminals: async () => {} })
+    const meta = await manager.create({ project: NO_PROJECT })
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-elsewhere-'))
+    manager.find(meta.id)!.meta.cwd = elsewhere
+    await manager.delete(meta.id)
+    expect(existsSync(elsewhere)).toBe(true)
+    rmSync(elsewhere, { recursive: true, force: true })
+    manager.shutdown()
+  })
+
+  it('refuses to start inside a git repository, and leaves no folder', async () => {
+    const repo = join(root, 'repo')
+    mkdirSync(repo, { recursive: true })
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    vi.stubEnv('RENSHI_NO_PROJECT_DIR', join(repo, 'no-project'))
+    const manager = new SessionManager(win, { closeTerminals: async () => {} })
+    await expect(manager.create({ project: NO_PROJECT })).rejects.toThrow('is inside a git repository.')
+    expect(readdirSync(join(repo, 'no-project'))).toEqual([])
+    manager.shutdown()
+  })
+
+  it('is never a project to adopt, remove or move', async () => {
+    const manager = new SessionManager(win, { closeTerminals: async () => {} })
+    const meta = await manager.create({ project: NO_PROJECT })
+    await expect(manager.removeProject(NO_PROJECT)).rejects.toThrow('cannot be removed')
+    await expect(manager.reconfigure(meta.id, { worktree: true })).rejects.toThrow('No project')
+    const { adoptLegacyFolders } = await import('../projects/projects')
+    await adoptLegacyFolders([NO_PROJECT])
+    expect(manager.projects().some((p) => p.path === NO_PROJECT)).toBe(false)
+    manager.shutdown()
+  })
 })

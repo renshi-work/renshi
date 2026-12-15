@@ -63,6 +63,6 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 
 `WorkspacePanel` places the pills and the panel (`src/renderer/src/workspace/CLAUDE.md`); `OpenInBrowserContext`
 (`src/renderer/src/workspace/open-in-browser.ts`) lets a `PageLink` in Captures and Downloads open a tab; the
-`set_browser_identity`, `set_browser_identity_pages`, `set_bookmark` and `remove_bookmark` settings tools
-(`src/main/tools/settings-server/project.ts`); the "HTTP sign-in" briefing section and `sessionSignIns`; the
+`set_browser_identity` and `set_browser_identity_pages` settings tools (`src/main/tools/settings-server/project.ts`),
+`set_bookmark` and `remove_bookmark` (`src/main/tools/settings-server/bookmarks.ts`); the "HTTP sign-in" briefing section and `sessionSignIns`; the
 shortcuts and menus; the `history_opened` and `browser_opened` telemetry.

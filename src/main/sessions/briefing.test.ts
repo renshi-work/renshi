@@ -4,6 +4,7 @@ import type { AppsHost } from '../../features/apps/main'
 import type { AppInstallation, AppManifest } from '../../features/apps/shared'
 import { ANALYST_PROFILE_ID, GENERAL_PROFILE_ID, NO_PROFILE_ID, QA_PROFILE_ID } from '../../shared/profiles'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { NO_PROJECT } from '../../shared/core/no-project'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { EnvVar } from '../../shared/core/projects'
@@ -120,6 +121,22 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     const meta: SessionMeta = { ...session(first), cwd: PROJECT, worktree: undefined, chats: [first] }
     const folder = { branch: 'feature/cart', peers: [{ title: 'Search', agent: 'Claude Code' }] }
     await expect(chatBriefing(meta, first, folder, connectors)).toMatchFileSnapshot('__snapshots__/briefing-qa-project-folder-codex.md')
+  })
+
+  it.each([
+    ['general', GENERAL_PROFILE_ID],
+    ['qa', QA_PROFILE_ID]
+  ])('%s in No project (Create app): its own folder, a variable left empty, no project tools', async (name, profile) => {
+    const first = chat(1, profile)
+    const meta: SessionMeta = { ...session(first), title: 'New app', project: NO_PROJECT, cwd: '/home/ada/renshi/no-project/s1', worktree: undefined, environment: undefined, startUrl: undefined, chats: [first] }
+    settings.env = [...settings.env, { key: 'OPENAI_API_KEY', value: '', description: 'For the app the agent builds' }]
+    try {
+      const briefing = chatBriefing(meta, first, { peers: [] }, connectors)
+      for (const tool of ['get_project_settings', 'set_environment', 'declare_variable', 'run_setup_script', 'set_browser_identity', 'set-up-project']) expect(briefing).not.toContain(tool)
+      await expect(briefing).toMatchFileSnapshot(`__snapshots__/briefing-${name}-no-project.md`)
+    } finally {
+      settings.env = settings.env.filter((v) => v.key !== 'OPENAI_API_KEY')
+    }
   })
 
   it('tells Claude a profile without the browser has none, and nobody else', () => {

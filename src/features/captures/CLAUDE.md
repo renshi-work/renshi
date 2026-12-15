@@ -35,14 +35,14 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
   their keys, four colours (`mark-*` tokens), Add to chat (⌘↵).
 - Marks are kept in pixels of the picture and sized in CSS pixels of the page (`unit`); numbers are labelled by rank.
   `ScreenshotMarkLayer` draws picture + marks as one SVG and `renderScreenshot` (`renderer/screenshot.ts`) the same on
-  a canvas: keep the two in step (a blur's radius from `blurRadius`: a quarter of a tall area, so big text is hidden).
+  a canvas: keep the two in step (a blur's radius from `blurRadius`: a quarter of a tall area, so big text is hidden;
+  a Pen line from `penPath`, simplified on release).
   The editor's rules are pure there and tested: hit-testing and geometry, the undo history (`markHistory`) and the
   marks and area while dragging (`draftMarks`, `draftArea`).
 - A saved screenshot keeps its uncropped `source-<v>.png` and `screenshot.json`, whose `edit` lets Captures reopen it
   (Edit in `CaptureView`). It is saved over itself under new file names (so nothing caches the old picture) unless a
   sent message carries it; then it becomes a new screenshot attached to the next message.
-- `importScreenshot` (an image as a screenshot without a page) stays, unused by the composer (pasted images are
-  uploads).
+- `importScreenshot` (an image as a screenshot without a page) stays, unused by the composer.
 - Screenshots work while an agent drives the browser (nothing is clicked); commenting and recording are refused
   while the driving chat's agent works, and refuse each other.
 - Captures tab (`CapturesPanel` on the list-tab shell, `CaptureView`): a row is the kind's icon, the title (a comment's
@@ -54,7 +54,7 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
 ## Seams
 
 - `shared/`: the types, the shared kinds, `captureTitle` / `isCapture`, and the IPC contract `capturesContract`
-  (`window.api.captures`); its `frame { browserId, jpeg }` event on `app:event` (formerly `recording:frame`);
+  (`window.api.captures`); its `frame { browserId, jpeg }` event on `app:event`;
   `pointer { browserId, at }` places the arrow on the frames (`RecordingPointer`).
 - A recording's video streams to disk: the renderer sends each fragment (about 2 s; `recordingChunk`, in order), main
   appends it to `video.part`, and `stopRecording(browserId, { ext } | null)` renames it (kept when the encoder is
