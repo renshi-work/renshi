@@ -35,6 +35,11 @@ describe('sessionMovable', () => {
     expect(sessionMovable(session([item]))).toBe(true)
     expect(sessionBlank(session([item]))).toBe(false)
   })
+  it('a draft moves whatever is attached, but not while it is being created', () => {
+    const draft = { ...session(FIXTURES), meta: { ...meta, draft: { separate: true, git: true } } }
+    expect(sessionMovable(draft)).toBe(true)
+    expect(sessionMovable({ ...draft, meta: { ...draft.meta, chats: [{ ...chat, status: 'running' }] } })).toBe(false)
+  })
   it('a sent app item keeps it in place', () => {
     expect(sessionMovable(session([{ ...fixture('issue'), sent: true } as Attachable]))).toBe(false)
   })

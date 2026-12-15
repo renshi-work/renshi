@@ -14,7 +14,7 @@ import type { WorkspaceTab } from './workspace'
  * (renderer/src/commands/dispatch.ts), with the optional fields only it fills.
  */
 export type AppCommand =
-  /** ⌘N: a blank session in `project` (the palette's "New session in ‹project›"), else the current or latest one. */
+  /** ⌘N: the new session page of `project` (the palette's "New session in ‹project›"), else of the one asked for. */
   | { type: 'new-session'; project?: string }
   /** `page`: the keyboard was in a browser's page (main says it: the renderer cannot see a page's focus). */
   | { type: 'palette'; page?: true }

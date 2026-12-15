@@ -44,7 +44,7 @@ export function SessionMenuItems({ session, onAction }: { session: SessionMeta; 
           <FolderOpenIcon />
           Open folder
         </ContextMenuItem>
-        {/* Only where checks and bugs are recorded (a profile with results), or were. */}
+        {/* Only where checks and bugs are recorded (a chat with a profile), or were. */}
         {sessionHasReport(settings, session) && (
           <ContextMenuItem onSelect={run('export')} disabled={!session.counts || !Object.values(session.counts).some(Boolean)}>
             <DownloadIcon />

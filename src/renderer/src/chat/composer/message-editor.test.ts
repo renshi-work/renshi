@@ -20,6 +20,7 @@ import {
   pastePills,
   pillBeforeCaret,
   pillIds,
+  pillsToText,
   plainText,
   settleFolded,
   settlePasted,
@@ -216,6 +217,20 @@ describe('a long paste folds into a pill (design 6f9yMfDJ: paste again or undo u
     expect(e.text()).toBe(`Look: ${LONG}`)
     e.run(undo)
     expect(e.text()).toBe('Look: ')
+  })
+
+  it('pills become words where they are, as one edit, the caret in its place', () => {
+    const doc = schema.nodes.doc.create(null, [para(pill('a'), ' and ', pill('b'), ' then'), para(pill('a'), '!')])
+    let state = EditorState.create({ doc, plugins: [history()], selection: TextSelection.create(doc, 12) })
+    const at = plainText(doc).length - textOffset(doc, 12)
+    const view = { get state() { return state }, dispatch: (tr: Transaction) => { state = state.apply(tr) } }
+    const editor = { isDestroyed: false, view, get state() { return state } } as unknown as Editor
+    pillsToText(editor, new Map([['a', 'src/login.ts']]))
+    expect(plainText(state.doc)).toBe(`src/login.ts and ${PILL_CHAR} then\nsrc/login.ts!`)
+    expect(pillIds(state.doc)).toEqual(['b'])
+    expect(plainText(state.doc).length - textOffset(state.doc, state.selection.head)).toBe(at + 'src/login.ts'.length - 1)
+    undo(state, view.dispatch)
+    expect(pillIds(state.doc)).toEqual(['a', 'b', 'a'])
   })
 
   it('a failed upload gives the text back', () => {

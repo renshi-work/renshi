@@ -364,3 +364,4 @@ export {
   ViewLayoutToolbar
 } from '@/components/ViewLayout'
 export { AppToolbar, AppToolbarSpacer } from './AppToolbar'
+export { RichTextEditor } from './RichTextEditor'

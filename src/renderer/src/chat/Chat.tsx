@@ -11,6 +11,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { MessagePart, PermissionRequest } from '../../../shared/core/transcript'
 import type { UploadItem } from '../../../features/uploads/shared'
 import { itemTitle, uploadsClient, useLeftOutNotice } from '../../../features/uploads/renderer'
+import { isFileRef } from '../../../features/project-files/shared'
 import { projectFilesClient } from '../../../features/project-files/renderer'
 import { Button } from '@renshi/design/components/button'
 import {
@@ -21,6 +22,7 @@ import {
   MessageScrollerViewport,
   useMessageScroller
 } from '@renshi/design/components/message-scroller'
+import { Spinner } from '@renshi/design/components/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
 import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
@@ -43,8 +45,11 @@ import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
+import { hasAppTools } from '../../../shared/core/no-profile'
+import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
+import { useProjects } from '@/hooks/use-projects'
 import { useSettings } from '@/hooks/use-settings'
 import { useSlashCommands } from '@/chat/composer/use-slash-commands'
 import { TranscriptView, type TranscriptAction } from '@/chat/transcript/TranscriptView'
@@ -97,6 +102,7 @@ import {
   replacePillWithText,
   partsToDoc,
   pillBeforeCaret,
+  pillsToText,
   replaceText,
   resetDraft,
   settleFolded,
@@ -113,6 +119,8 @@ import { useChatProfile } from '@/chat/use-chat-profile'
 import { readOpenSession, useAgentArtifacts, useArtifactComments, useChatLoaded, useChatPart, useFileComments, useFromChatItems, useSessionArtifacts } from '@/store/sessions/hooks'
 import { attachablesClient, chatsClient, sessionsClient, systemClient } from '@/lib/clients'
 import { ignore, report } from '@/lib/report'
+import { unsent } from '@/sessions/unsent'
+import { placeName } from '@/lib/sessions'
 
 
 /** No quick prompts (a stable empty list for the memoized transcript). */
@@ -250,11 +258,14 @@ function ChatView({
   const [placePending, setPlacePending] = useState<SessionPlacePending>(null)
   const settings = useSettings()
   const { sendWith } = settings
+  const projects = useProjects()
   // Chats saved without a model or effort run with the app's defaults (as main launches them).
   const defaults = sessionDefaults(settings, chat.provider)
   const profile = useChatProfile(chat)
+  // A draft's project can change: its files and commands are asked again.
+  const scope = `${chat.id}:${session.project}`
   const slash = useSlashCommands({
-    scope: chat.id,
+    scope,
     load: () => chatsClient.commands(chat.id),
     provider: chat.provider,
     text: field.text,
@@ -263,6 +274,8 @@ function ChatView({
     replaceLeading: (length, insert) => editorRef.current && replaceLeading(editorRef.current, length, insert)
   })
   const running = chat.status === 'running'
+  // A draft's first message went out and its session is being made: nothing to stop yet, and no second message.
+  const creating = running && !!session.draft
   const quickPrompts = profile.quickPrompts ?? NO_PROMPTS
   // Also while a permission or question waits (the turn is not over: its end marks unfinished calls as ended). The same
   // list while no subagent starts or returns.
@@ -330,6 +343,7 @@ function ChatView({
   const onDraftChange = (doc: JSONContent, change: PillChange) => {
     if (editorRef.current?.isEmpty) drafts.delete(chat.id)
     else drafts.set(chat.id, doc)
+    if (session.draft && !change.sync) unsent.clearError(session.id)
     setPillOrder(change.ids)
     for (const { id, attach } of changeRequests(change, attachedRef.current, intents.current)) request(id, attach)
     // A pill copied with its text (alt-drag): one goes.
@@ -598,6 +612,10 @@ function ChatView({
       setError(errorMessage(err))
     }
   }
+  /** The message goes to another project: the files of this one are only their paths there. */
+  const filesToText = useStableCallback(() => {
+    if (editorRef.current) pillsToText(editorRef.current, new Map(attached.filter(isFileRef).map((a) => [a.id, a.file])))
+  })
   // The paperclip offers what each kind says (`paperclip`); the one-message references are not offered.
   const pickable = artifacts.filter((a) => paperclipGroup(a, attachedIds) !== null)
   // What the @ menu offers from the session: the agent's artifacts, captures, sent uploads, downloads, test batches.
@@ -635,7 +653,7 @@ function ChatView({
     else placeArtifact(id, at)
   }
   const mentions = useMentions({
-    scope: chat.id,
+    scope,
     text: field.text,
     caret: field.caret,
     focused: field.focused && !slash.open,
@@ -684,8 +702,8 @@ function ChatView({
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
   // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
   const outdated = useOutdatedAgent(chat.provider)
-  const canSend = !placePending && !outdated && hasContent
-  const buttons = composerButtons({ running, hasContent })
+  const canSend = !placePending && !outdated && hasContent && !creating
+  const buttons = composerButtons({ running: running && !creating, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
@@ -698,6 +716,11 @@ function ChatView({
     sending.current = true
     resetDraft(editor, textDoc())
     try {
+      if (session.draft) {
+        // It says itself what went wrong, and gives the message back wherever the user is by then.
+        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts)) recordMessageSent()
+        return
+      }
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
       await chatsClient.send(chat.id, parts)
@@ -781,7 +804,7 @@ function ChatView({
                 onOpenArtifact={openArtifact}
                 greeting={greeting}
                 quickPrompts={quickPrompts}
-                browserHint={!!profile.tools.browser}
+                browserHint={hasAppTools(profile) && !session.draft}
                 onQuickPrompt={putText}
                 onAction={onTranscriptAction}
                 branch={chat.branch}
@@ -950,7 +973,7 @@ function ChatView({
                     onToggleAgent={(artifactId, value) => attachAgent(artifactId, value)}
                     onUpload={() => report(uploadsClient.pick().then((paths) => addUploads(paths.map((path) => ({ path })))), 'Could not add the files')}
                     onScreenshot={
-                      profile.tools.browser ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
+                      hasAppTools(profile) && !session.draft ? () => void place(['Screenshot'], () => uploadsClient.screenshot(chat.id)) : undefined
                     }
                   />
                   <ProfilePicker
@@ -986,7 +1009,7 @@ function ChatView({
                     fixed={!!chat.providerSessionId}
                     onChange={(permissionMode) => configure({ permissionMode })}
                   />
-                  <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={onOpenFile} />
+                  <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={session.draft ? undefined : onOpenFile} />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
                     {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
@@ -1006,8 +1029,8 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} onClick={() => void send()}>
-                            <ArrowUpIcon className="size-4" />
+                          <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                            {creating ? <Spinner /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top">
@@ -1021,7 +1044,7 @@ function ChatView({
               </div>
             </div>
             {/* Under the card, at its width: the session's place and where its branch stands. */}
-            {placeLine({ disabled: running, pending: placePending, onPendingChange: setPlacePending })}
+            {placeLine({ disabled: running, pending: placePending, onPendingChange: setPlacePending, filesToText, focusMessage: focusComposer })}
           </div>
         </div>
       </div>

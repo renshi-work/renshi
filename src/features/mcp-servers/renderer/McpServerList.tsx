@@ -14,7 +14,7 @@ import { AppLogo, AppViewLogo } from '../../apps/renderer'
 import type { ChatMcpServers, McpServerRow } from '../shared'
 import { mcpServersClient } from './client'
 import { McpServerCard } from './McpServerCard'
-import { cardBeside, cardTop, describe, destinationOf, inOrder, letterName, matching, openFailure, SEARCH_FROM, statusOf, whileChecking, type Glyph } from './view'
+import { cardBeside, cardTop, describe, destinationOf, inOrder, letterName, matching, openFailure, SEARCH_FROM, statusOf, whileChecking, withoutProjectFiles, type Glyph } from './view'
 
 const CARD_DELAY_MS = 150
 
@@ -37,7 +37,8 @@ export function McpServerList({
   /** The chat pane: a card beside the list stays in it. */
   pane?: Element
   onSettings: (page: 'profiles' | `app:${string}`, target: string) => void
-  onOpenFile: (path: string) => void
+  /** Absent while nothing can show it (a draft session has no Files tab): those rows open nothing. */
+  onOpenFile?: (path: string) => void
   onClose: () => void
 }) {
   const [order] = useState(() => list.servers.map((s) => s.id))
@@ -48,7 +49,8 @@ export function McpServerList({
   const [pointed, setPointed] = useState<string>()
   const [focused, setFocused] = useState<string>()
   const root = useRef<HTMLDivElement>(null)
-  const rows = inOrder(checking ? whileChecking(list.servers) : list.servers, order)
+  const servers = onOpenFile ? list.servers : withoutProjectFiles(list.servers)
+  const rows = inOrder(checking ? whileChecking(servers) : servers, order)
   const shown = matching(rows, search)
   const searchable = list.servers.length >= SEARCH_FROM
   const active = shown.find((row) => row.id === (pointed ?? focused))
@@ -90,7 +92,7 @@ export function McpServerList({
         return onSettings('profiles', `profile:${place.profile}`)
       case 'project-file':
         onClose()
-        return onOpenFile(place.path)
+        return onOpenFile?.(place.path)
       default:
         // Out of Renshi: the list waits here for the user to come back.
         setOpening(row.id)

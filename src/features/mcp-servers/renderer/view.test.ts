@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest'
 import type { McpServerRow, McpStatus } from '../shared'
-import { cardBeside, cardTop, describe, destinationOf, iconOf, inOrder, letterName, matching, openFailure, statusOf, whileChecking, withoutFixed, withSeen } from './view'
+import { cardBeside, cardTop, describe, destinationOf, iconOf, inOrder, letterName, matching, openFailure, statusOf, whileChecking, withoutFixed, withoutProjectFiles, withSeen } from './view'
 
 const row = (name: string, status: McpStatus, extra: Partial<McpServerRow> = {}): McpServerRow => ({ id: `own:${name}`, name, owner: 'own', status, ...extra })
 
@@ -21,6 +21,12 @@ group('a row', () => {
     expect(destinationOf({ kind: 'app', installation: 'i' })).toEqual({ word: 'Open in Settings', leaves: false })
     expect(openFailure(row('github', 'needs-sign-in', { place: { kind: 'sign-in' } }))).toBe('Could not sign in to github')
     expect(openFailure(row('x', 'connected', { place: { kind: 'agent-file', name: 'config.toml' } }))).toBe('Could not open config.toml')
+  })
+
+  it('goes nowhere when it opens a project file and nothing can show it', () => {
+    const file = row('pg', 'failed', { place: { kind: 'project-file', name: '.mcp.json', path: '.mcp.json' } })
+    const own = row('x', 'connected', { place: { kind: 'agent-file', name: 'config.toml' } })
+    expect(withoutProjectFiles([file, own])).toEqual([row('pg', 'failed'), own])
   })
 
   it('reads its card to a screen reader', () => {

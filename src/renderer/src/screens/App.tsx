@@ -10,7 +10,7 @@ import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
-import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient } from '../../../features/apps/renderer'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { CommandPalette } from '@/palette/CommandPalette'
@@ -41,7 +41,9 @@ import { saveOpenFile } from '../../../features/files/renderer'
 import { askUnsaved } from '../../../features/project-files/renderer'
 import { useLeaving } from './use-leaving'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
-import { drafts, moveDraft } from '@/chat/chats'
+import { drafts, moveDraft, putDraft } from '@/chat/chats'
+import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
+import { hasUnsent, unsent } from '@/sessions/unsent'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
@@ -66,7 +68,7 @@ import { SessionView } from './SessionView'
 import { Settings } from './Settings'
 import { systemClient, chatsClient, projectsClient, sessionsClient, settingsClient } from '@/lib/clients'
 import { browsersClient } from '../../../features/browsers/renderer'
-import { report, setErrorReport } from '@/lib/report'
+import { ignore, report, setErrorReport } from '@/lib/report'
 
 export function App() {
   const sessions = useSessionList()
@@ -92,6 +94,9 @@ export function App() {
   // The session on screen: its meta and artifacts only, so a streamed item does not re-render the app.
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
+  // The new session page: its draft is on the session's screen, yet no command, view or note has a session there.
+  const drafting = screen.kind === 'session' && !!openMeta?.draft
+  const onSession = screen.kind === 'session' && !drafting
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Where the keyboard was when the palette opened: its first commands act there.
   const [paletteFocus, setPaletteFocus] = useState<PaletteFocus>({ area: 'chat' })
@@ -179,7 +184,8 @@ export function App() {
     }
   }
 
-  const startPicker = useStartSessionPicker()
+  const startPicker = useStartSessionPicker(hasUnsent)
+  const newSessionDialog = useNewSessionDialog()
   // Apps reach Renshi through these (features/apps, its runtime).
   const appSessions = useMemo(
     () =>
@@ -222,16 +228,19 @@ export function App() {
     placeError: dialogs.placeError,
     askProject: (objects, current) =>
       startPicker.ask(likelyFirst(orderedProjects, objects, sessions, current)),
+    pickProject: newSessionDialog.ask,
     rememberProject: rememberStartProject,
     addProject: (kind) => void addProject(kind),
     drafts: {
       get: (chat) => drafts.get(chat),
       has: (chat) => drafts.has(chat),
       set: (chat, doc) => void drafts.set(chat, doc),
+      put: putDraft,
       move: moveDraft,
       text: textDoc,
       parts: partsToDoc,
     },
+    unsent,
     buildAppPrompt: (provider) =>
       `${skillCommand(provider, BUILD_APP_SKILL)} `,
     post: (sessionId, request) => sessionChannel.post(sessionId, request),
@@ -248,7 +257,7 @@ export function App() {
 
   // "Attach to chat" in an app goes to the chat on screen when there is one.
   const chatOnScreenId =
-    screen.kind === 'session' ? (openMeta?.activeChat ?? null) : null
+    onSession ? (openMeta?.activeChat ?? null) : null
   useEffect(() => setChatOnScreen(chatOnScreenId), [chatOnScreenId])
   // Apps reach Renshi through these (features/apps, its runtime).
   useEffect(() => {
@@ -366,13 +375,16 @@ export function App() {
   }
 
   // The chat the toolbar, composer and agent commands act on.
-  const chat = openMeta ? activeChat(openMeta) : null
+  const chat = openMeta && !drafting ? activeChat(openMeta) : null
+
+  /** Asks for the project when there are several, the one chosen in the sidebar's chip first. */
+  const newSession = (text?: string) => void starter.newSession({ current: chipProject ?? undefined, text })
 
   // What the menu's and the palette's commands read and do (commands/dispatch.ts), rebuilt each render; menu commands
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
-    activeId,
-    onSessionScreen: screen.kind === 'session',
+    activeId: drafting ? null : activeId,
+    onSessionScreen: onSession,
     chat: chat && { id: chat.id, status: chat.status },
     gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
     sidebarOpen,
@@ -384,6 +396,7 @@ export function App() {
           '[data-browser-id]',
         ) as HTMLElement | null
       )?.dataset.browserId as BrowserId | undefined,
+    appHistory: appEditHistory,
     keepsArrow: keepsChatArrows,
     focusedEditor: () => {
       const editor = (
@@ -398,10 +411,8 @@ export function App() {
         redo: () => void editor.commands.redo(),
       }
     },
-    // With a project chosen in the sidebar's chip, a new session starts there.
-    newSessionIn: (project) => starter.newSessionIn(project ?? chipProject ?? undefined),
-    newSessionWith: (text) =>
-      void starter.startFromApp([], { project: openMeta?.project ?? chipProject ?? orderedProjects[0]?.path, prompt: text }),
+    newSession: (project) => (project ? starter.newSessionIn(project) : newSession()),
+    newSessionWith: newSession,
     open: (id, chatId) => void open(id, chatId),
     step,
     goToSession: (index) => {
@@ -415,7 +426,7 @@ export function App() {
     },
     showApp: (installation) => showApp(installation),
     togglePalette: (page) => {
-      if (!paletteOpen) setPaletteFocus(readPaletteFocus(screen.kind === 'session' ? openMeta : null, page))
+      if (!paletteOpen) setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page))
       setPaletteOpen(!paletteOpen)
     },
     setSidebar: toggleSidebarTo,
@@ -440,7 +451,7 @@ export function App() {
     },
     saveFile: saveOpenFile,
     post: (request) => {
-      if (activeId) sessionChannel.post(activeId, request)
+      if (activeId && !drafting) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,
@@ -463,6 +474,7 @@ export function App() {
       dispatch(command, 'menu', portsRef.current),
     )
     const offDeleted = sessionsClient.on('deleted', ({ sessionId }) => {
+      unsent.forget(sessionId)
       // Deleted under the user (a blank session the launch cleaned up): nothing is left to show.
       if (forget(sessionId) && !starter.isReplacing(sessionId)) showHome()
     })
@@ -473,6 +485,23 @@ export function App() {
   }, [showHome, starter, forget])
 
   useLeaving()
+  // A draft that became a session is in the list.
+  useEffect(() => {
+    for (const { id } of sessions) unsent.created(id)
+  }, [sessions])
+  // First messages that came back while no window could show them (the app stopped as their session was being made).
+  useEffect(() => {
+    sessionsClient
+      .drafts()
+      .then((returned) => {
+        for (const { meta, parts } of returned) {
+          if (unsent.has(meta.id)) continue
+          unsent.add(meta)
+          drafts.set(meta.activeChat, partsToDoc(parts, () => ''))
+        }
+      })
+      .catch(ignore)
+  }, [])
 
   // What is on screen, for the notes of the dev feedback widget (dropped from production builds).
   useEffect(() => {
@@ -483,7 +512,7 @@ export function App() {
       settingsPage: screen.kind === 'settings' ? screen.page : undefined,
       newSession: screen.kind === 'new' ? screen.state : undefined,
       session:
-        screen.kind === 'session' && activeId
+        onSession && activeId
           ? {
               id: activeId,
               title: meta?.title,
@@ -529,6 +558,7 @@ export function App() {
           projects={projects}
           providers={providers}
           activeId={activeId}
+          drafting={drafting}
           notifications={screen.kind === 'notifications'}
           onNotifications={() => {
             openNotifications()
@@ -546,7 +576,7 @@ export function App() {
           deleting={deleting}
           // On the chat that needs the user (`cardChat`), not the one looked at last.
           onOpen={(session) => void open(session.id, cardChat(session).id)}
-          onNew={starter.newSessionIn}
+          onNew={() => newSession()}
           onSettings={showSettings}
           onPalette={() => dispatch({ type: 'palette' }, 'palette', ports)}
           onFeedback={feedbackAvailable ? () => void openFeedback('sidebar') : undefined}
@@ -634,6 +664,7 @@ export function App() {
               key={openMeta.id}
               onSettings={(page, target) => showSettings(page, target, true)}
               onReconfigure={(change) => starter.reconfigure(openMeta, change)}
+              onMoveDraft={(project, beforeMove) => starter.moveDraft(openMeta, project, beforeMove)}
             />
           </SettingsLinkContext.Provider>
         ) : (
@@ -668,18 +699,19 @@ export function App() {
       )}
 
       {startPicker.picker}
+      {newSessionDialog.dialog}
       <CommandPalette
         open={paletteOpen && welcome === 'closed'}
         onOpenChange={setPaletteOpen}
         sessions={sessions}
         project={chipProject}
         projects={orderedProjects}
-        active={screen.kind === 'session' ? (openMeta ?? null) : null}
+        active={onSession ? (openMeta ?? null) : null}
         focus={paletteFocus}
         artifacts={openArtifacts}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
-      <FeedbackHost chatId={screen.kind === 'session' ? (chat?.id ?? null) : null} />
+      <FeedbackHost chatId={onSession ? (chat?.id ?? null) : null} />
       <AppDialogs
         dialogs={dialogs}
         sessions={sessions}

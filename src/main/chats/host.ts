@@ -4,7 +4,7 @@ import type { McpUrls } from '../../shared/core/app-servers'
 import type { ProviderId } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { SessionMeta } from '../../shared/core/sessions'
-import type { QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import type { MessagePart, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import type { ChatsEvents } from '../../shared/contracts/chats'
 import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
@@ -39,6 +39,11 @@ export interface ChatSessionHost {
   saveChat(data: StoredChat): void
   /** A session still called "New session" is named after its first message. */
   adoptTitle(words: string): void
+  /**
+   * Only while the session is a draft: makes it a real one for this first message (its branch, copy and setup script;
+   * `words` name it). Rejects when it could not, with nothing left behind: the message goes back to the composer.
+   */
+  readonly place?: (words: string, parts: MessagePart[]) => Promise<void>
   /** What the first message waits for: the branch named after the session, the setup script. */
   beforeFirstSend(): Promise<void>
   /** A message is about to go out with these attachables: the session's slices fill and check them. */

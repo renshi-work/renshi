@@ -82,7 +82,7 @@ describe("what an app's packages name", () => {
 })
 
 describe('the included apps', () => {
-  for (const name of ['linear', 'jira', 'odoo']) {
+  for (const name of ['linear', 'jira', 'odoo', 'azure-devops']) {
     it(`${name} runs confined`, async () => {
       const server = await buildServer(join(import.meta.dirname, '../../../../../resources/apps/vqa', name))
       expect(server).toBeDefined()

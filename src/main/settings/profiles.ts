@@ -2,7 +2,7 @@ import { NO_PROFILE_ID, allProfiles, normalizeProfiles } from '../../shared/prof
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { Settings } from '../../shared/app-settings'
 
-/** Profiles (Settings → Profiles): what a chat's agent is for and which of the app's tools it gets. */
+/** Profiles (Settings → Profiles): what a chat's agent is for (every profile gets all of the app's tools). */
 
 /** Creates or updates a profile; names stay unique and "No profile" is not one the user defines. */
 export function saveProfile(settings: Settings, profile: AgentProfile): Partial<Settings> {

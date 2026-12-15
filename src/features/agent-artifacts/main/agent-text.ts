@@ -2,9 +2,9 @@ import { dirname } from 'node:path'
 import { commentsSection } from '../../files/main'
 import type { ArtifactRef } from '../shared'
 
-/** The briefing's "# Artifacts you write": where long-form output goes and how comments come back. `artifactsDir`: the session's artifacts folder; `results`: the profile records results (a testing chat). */
-export function agentArtifactsSection(artifactsDir: string, results: boolean): string {
-  const examples = results ? 'test plans, test cases, reports, analyses, generated test data' : 'plans, specifications, reports, analyses, documentation drafts'
+/** The briefing's "# Artifacts you write": where long-form output goes and how comments come back. `artifactsDir`: the session's artifacts folder. */
+export function agentArtifactsSection(artifactsDir: string): string {
+  const examples = 'plans, specifications, test plans, test cases, reports, analyses, documentation drafts'
   return `
 # Artifacts you write
 Long-form output the user should read, review or edit (${examples}) goes in ${artifactsDir}, never only in the chat. The user sees it in the Artifacts tab, edits it there and comments on passages.

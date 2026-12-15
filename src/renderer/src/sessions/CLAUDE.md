@@ -3,37 +3,48 @@
 Every way a session starts runs in `start.ts`: `createSessionStarter(ports)` returns a `SessionStarter`, plain TS with no
 React, tested in Node by `start.test.ts` (fake ports, Vitest fake timers; one test per behaviour, read as a table). App
 makes it once, gives it each render's `StarterPorts` (`SessionStarter.connect`, in an effect: every port is read when
-used) and passes its functions on: the dispatcher's `newSessionIn` (⌘N, the palette, the menu), the sidebar, the home
+used) and passes its functions on: the dispatcher's `newSession` (⌘N, the palette, the menu), the sidebar, the home
 screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, and the apps' view actions.
 
 ## Entries
 
-- `newSessionIn(path?)`: ⌘N and every "New session": the blank session of `path` (`NO_PROJECT`: the chip is on No
-  project), else of the session on screen's project (never No project), else of the most recent project. No agent
-  ready → Settings → Agents; no project → home.
-- `quickStart(project, message?)`: main's `sessions.quickStart` on the starting defaults (`startingModel`, default
-  permissions, `lastProjectProfile`), then opens it. `message` goes in the composer's draft (`drafts`), never over a
-  draft already there; a blank session holding a different draft gets a session of its own (`sessions.create`). App
-  items: their pills first (`apps.attachItem`, started), then the app's words; with `send` they are sent at once
-  (pills only when there are no words) and nothing is drafted.
-- `startSession(request)`: the setup session and an app's start with `send` and no item: `sessions.create` with its
-  first message, then opens it.
-- `enterProject(project)`: a project added and its setup skipped: its blank session (home when no agent is ready).
-- `reconfigure(meta, change)`: a blank session's environment or folder; made again elsewhere, its draft moves to the
+- `newSession({ current, text })`: the pencil, the menu's and the palette's "New session": asks for the project
+  (`NewSessionDialog`, `current` or the one on screen first), not asked with only one. No agent ready → Settings →
+  Agents; no project → home. The chip on No project (`current`): there, not asked. `newSessionIn(path)`: the same, its
+  project (or `NO_PROJECT`) named.
+- `openDraft(place, message?)`: the **new session page**, a draft of main's (`src/main/sessions/CLAUDE.md`): the one
+  on screen, else the place's unsent message, else a new one on the starting defaults (`startingModel`, default
+  permissions, `lastProjectProfile`). `message` (an app's items as pills, then its words) is written in the box, or sent
+  with `send`, never over words already there. Empty pages go when another opens.
+- `moveDraft(meta, project, beforeMove)`: the page's project picker. The message follows, its @ files as their paths
+  (`pillsToText`), unless one already waits there: that one opens and this one stays.
+- `quickStart(place, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's
+  folder before any message.
+- `startSession(request)`: the setup session: `sessions.create` with its first message, then opens it.
+- `enterProject(project)`: a project added and its setup skipped: its new session page (home when no agent is ready).
+- `reconfigure(meta, change)`: a draft's or a blank session's environment or folder; a blank one made again elsewhere, its draft moves to the
   new chat (`moveDraft`) and the new session opens if the old one is still on screen. A refusal goes to App's error
   dialog (`placeError`).
 - `startFromApp(objects, { project, prompt, send })`: an app's `startSession`. The project the app named, else the only
-  one, else asked (`askProject`: "Start session in", `likelyFirst`; the pick is remembered); dismissed = nothing.
-- `buildApp()`: "Create app": No project's blank session (default profile, no environment), its draft calling
-  `build-app`, renamed "New app" while still "New session". Works before any project; a chip on a project goes back
-  to All projects (`showAllProjects`), so the card shows.
+  one, else asked (`askProject`: "Start session in", `likelyFirst`; the pick is remembered), then `openDraft`;
+  dismissed = nothing.
+- `buildApp()`: "Create app": No project's new session page (default profile, no environment), its
+  message calling `build-app`; one already started there opens instead. Works before any project; a chip on a project
+  goes back to All projects (`showAllProjects`), so the card shows.
 - `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest
   version as a folder artifact there (`apps.edit`), renamed "Edit ‹app›", opened, then an `open-artifact` Session
   request posted to it (`commands/CLAUDE.md`). A failure is a toast.
 - `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; its session opens and the
   chat is activated.
-- `retry(project, retry)`: Try again on the error screen (`NewSessionRetry`): a blank start again with its message, or
-  the session created again.
+- `retry(project, retry)`: Try again on the error screen (`NewSessionRetry`): the page or the blank start again with its
+  message, or the session created again.
+
+## The message not sent yet
+
+`unsent.ts`: which project each draft is for, and how its Send went; the words are in `drafts` (`chat/chats.ts`).
+`unsent.send` gives a failed first message back to its box, before what was typed since, with the reason above it
+(`useUnsentError`) or in a toast when the user is elsewhere. Each project keeps one message (`unsentOf`: the last failed,
+else the last opened; "Draft" in the lists). `App` asks main for those that came back (`sessions.drafts()`).
 
 ## Its state
 
@@ -48,6 +59,6 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 
 ## Errors
 
-The agent not ready (`providerUsable`) or a failed call shows the new-session screen's error with Try again: a blank
-start leaves the session for it (`leaveFor`), a created one sets it in place (`setNewScreen`); neither when the user
+The agent not ready (`providerUsable`) or a failed call shows the new-session screen's error with Try again: a page or
+a blank start leaves the session for it (`leaveFor`), a created one sets it in place (`setNewScreen`); neither when the user
 went elsewhere meanwhile.

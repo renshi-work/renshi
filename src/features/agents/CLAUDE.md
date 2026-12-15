@@ -49,7 +49,7 @@ chat. Also their connections, models, logos and pickers.
   a new process at the next message.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
-  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
+  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
   chats) is the first loadout model whose agent is ready.
 
 ## Permissions

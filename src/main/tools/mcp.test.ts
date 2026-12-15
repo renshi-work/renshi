@@ -16,7 +16,7 @@ import type { Session } from '../sessions/session'
 import type { ChatToolContext } from './context'
 
 /**
- * Which tools each chat's agent sees on the app's servers, per profile shape and agent, through the gating table.
+ * Which tools each chat's agent sees on the app's servers, per profile and agent, through the gating table.
  * Registering only lists them (no handler runs), so a fake context does. A change to these lists must be on purpose:
  * update the snapshot with `vitest -u` only when the agent should see the new list.
  */
@@ -94,10 +94,21 @@ describe('the tools each chat gets', () => {
     expect(await toolsOn('settings', NO_PROFILE, 'codex')).toBeTypeOf('string')
   })
 
-  it('refuses the browser to a profile without it', () => {
-    expect(serverRefusal(PROFILES.General, 'playwright')).toBe(
-      "This chat's profile (General) has no access to the browser. The user can start a new chat with a profile that has it."
+  it('gives every profile the same tools, whatever an old saved profile said about them', async () => {
+    const restricted = { ...PROFILES.General, tools: { browser: false, results: false, artifacts: false } } as AgentProfile
+    for (const name of ['qa', 'settings'] as const) {
+      const qa = await toolsOn(name, PROFILES.QA, 'claude')
+      expect(await toolsOn(name, PROFILES.General, 'claude')).toEqual(qa)
+      expect(await toolsOn(name, PROFILES['Functional Analyst'], 'claude')).toEqual(qa)
+      expect(await toolsOn(name, restricted, 'claude')).toEqual(qa)
+    }
+  })
+
+  it('refuses the browser to "No profile" only', () => {
+    expect(serverRefusal(NO_PROFILE, 'playwright')).toBe(
+      'This chat runs without a profile and has no access to the browser. The user can start a new chat with a profile.'
     )
+    expect(serverRefusal(PROFILES.General, 'playwright')).toBeUndefined()
     expect(serverRefusal(PROFILES.QA, 'playwright')).toBeUndefined()
   })
 })
@@ -196,9 +207,9 @@ describe("the tools that run the project's code", () => {
 })
 
 describe('the tools an agent asked for', () => {
-  it('are counted for the chat, by server, as the profile gives them', async () => {
+  it('are counted for the chat, by server', async () => {
     const listed = vi.fn()
-    const profile = { ...PROFILES.QA, tools: { ...PROFILES.QA.tools, artifacts: false } }
+    const profile = PROFILES.General
     const { chat, session } = fakeContext(profile, 'claude')
     Object.assign(chat, { mcp: { toolsListed: listed } })
     const tools = new ToolServer(() => ({ chat, session }))

@@ -15,8 +15,8 @@ to its `download.json`, listed in the Downloads tab (⌘⇧D) and in `downloads.
   a partition (`will-download`), writing a context file. Electron stays behind the host, so the tests run in plain Node
   with a fake `DownloadItem`. It is a session slice (`SessionSlice`, `src/main/sessions/slice.ts`): Session calls
   its `deleted(attachable)` for every Attachable deleted (it acts on downloads only) and its `dispose()`.
-- `main/registerDownloadTools`: `list_downloads` and `wait_for_download` on the `qa` server, for chats whose profile has
-  the browser tools (the gating table in `mcp.ts` decides that and narrows the request's `ChatToolContext` to `{ downloads, chatId, signal }`).
+- `main/registerDownloadTools`: `list_downloads` and `wait_for_download` on the `qa` server, for every chat with
+  a profile (the gating table in `mcp.ts` narrows the request's `ChatToolContext` to `{ downloads, chatId, signal }`).
 - `main/downloadsHandlers`: main's side of the contract, registered by `main/index.ts` with `contracts.implement` (the
   sender is checked there); it passes the open session's downloads, Electron's `shell.openPath`, `readFileContent` and
   the file manager's name. A refusal is a plain `Error` whose message the renderer shows as is.

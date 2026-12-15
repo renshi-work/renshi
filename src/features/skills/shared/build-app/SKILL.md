@@ -15,7 +15,7 @@ If the request is vague, ask one short question (which tracker, which items, how
 - A new app: write `package.json` with its `keys` and a first `app.tsx` (a title is enough), run `check_app` (Renshi asks the user for the keys), then pass the folder as `path`. With no key to enter, call it at once.
 - An installed app: `edit_app` (its name), then its folder as `path`: the preview runs with the installation's keys.
 
-An installed app is changed only through `edit_app`: never copy its files into a new folder. When `check_app` and `edit_app` are not among your tools, write no app: tell the user Renshi's app tools are not available in this chat (its agent or profile) and stop.
+An installed app is changed only through `edit_app`: never copy its files into a new folder. When `check_app` and `edit_app` are not among your tools, write no app: tell the user Renshi's app tools are not available in this chat (it runs with "No profile") and stop.
 
 A GET/HEAD or a GraphQL query to the app's own key hosts runs at once; anything else (a POST search, a mutation, another host) asks the user.
 

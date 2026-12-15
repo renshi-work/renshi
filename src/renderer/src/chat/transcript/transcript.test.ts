@@ -35,6 +35,32 @@ const info = (id: string, text = 'FYI'): TranscriptItem => ({ id, kind: 'notice'
 const error = (id: string, text = 'Boom'): TranscriptItem => ({ id, kind: 'notice', level: 'error', text, ts: at() })
 const ids = (list: Array<{ id: string }>) => list.map((i) => i.id)
 
+describe('a first message’s preparation', () => {
+  const prep = [user('u1'), call('b1', 'New branch'), call('s1', 'Setup script')]
+  it('stays in sight beside the fold, and is none of the agent’s calls', () => {
+    const [turn] = groupTurns([...prep, call('t1'), say('a1'), end('e1')], false)
+    expect(turn.preparation.map((t) => t.id)).toEqual(['b1', 's1'])
+    expect(turn.body.map((e) => e.id)).toEqual(['t1'])
+    expect(turnFolds(turn)).toBe(false)
+    expect(turnSummary(turn).calls).toBe(1)
+  })
+  it('its failed setup script’s notice goes with its row, whatever the agent did since; another error does not', () => {
+    const failed = [user('u1'), call('b1', 'New branch'), call('s1', 'Setup script', { status: 'error' }), error('e1')]
+    const [turn] = groupTurns([...failed, info('n1'), call('t1'), error('e2'), say('a1'), end('e')], false)
+    expect(turn.preparationError?.id).toBe('e1')
+    expect(ids(turn.errors)).toEqual(['e1', 'e2'])
+    expect(groupTurns([...prep, error('e3')], false)[0].preparationError).toBeUndefined()
+  })
+  it('leaves the answer streaming outside the fold', () => {
+    expect(groupTurns([...prep, say('a1')], true)[0].answer.map((a) => a.id)).toEqual(['a1'])
+  })
+  it('a setup script without a new branch (a new project’s setup session) is a row of the work, as ever', () => {
+    const [turn] = groupTurns([user('u1'), call('s1', 'Setup script'), say('a1')], false)
+    expect(turn.preparation).toEqual([])
+    expect(turn.body.map((e) => e.id)).toEqual(['s1'])
+  })
+})
+
 describe('Turns: groupTurns cuts the items into turns, from one user message to the next', () => {
   it('starts a turn at each user message', () => {
     const turns = groupTurns([user('u1'), say('a1'), end('e1'), user('u2'), say('a2')], true)

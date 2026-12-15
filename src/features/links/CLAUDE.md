@@ -10,7 +10,7 @@ read (the site's icon), where a click opens them, and the card on a link.
   other hrefs (mailto, relative) do nothing.
 - Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
   (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
-  a chat without the browser).
+  a chat with "No profile").
 - A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
   workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
   (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats

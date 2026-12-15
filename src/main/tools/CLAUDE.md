@@ -1,7 +1,7 @@
 # Tools (the agent's MCP servers)
 
 `mcp.ts` is the `ToolServer`: the HTTP transport at `/mcp/<token>/<session>/<chat>/<server>`, the chat's own token (an
-HMAC of session and chat under a per-run secret: no agent process reaches another chat's tools), the 403 for a server the chat's profile lacks, and the gating table that registers each server's tools. `context.ts` is the
+HMAC of session and chat under a per-run secret: no agent process reaches another chat's tools), the 403 for a chat with "No profile", and the gating table that registers each server's tools. `context.ts` is the
 per-request `ChatToolContext`; `registrar.ts` (`toolRegistrar`, `text`, `ToolResult`) is how every tool, a feature's
 included, turns its errors into text for the agent. `settings-server/` holds the `settings` server's own tools. A
 feature registers its tools through `register<X>Tools(server, ctx)` on a narrowed context, which the gating table
@@ -20,11 +20,12 @@ question. How long each agent waits is one table, `APP_SERVER_TIMEOUT_S` / `CONN
 
 ## Which tools a chat gets
 
-`mcp.ts` registers only the profile's tools through one ordered gating table (`TOOL_GROUPS`: `{ server, when(tools, chat),
+`mcp.ts` registers a chat's tools through one ordered table (`TOOL_GROUPS`: `{ server, when?(chat),
 register(server, ctx) }`, each entry narrowing the per-request `ChatToolContext` of `main/tools/context.ts`, built
-by `chatToolContext(session, chat, signal)`; `qa`: record_check/report_bug and the test-batch tools with `results`, browsers
-and downloads with `browser`, artifact tools with `artifacts`; `settings`: the settings tools, the installed apps' pages, `ask_user` for Codex;
-the lists per profile are snapshotted in `mcp.test.ts`) and answers 403 on a server the profile lacks (`serverRefusal`). Which servers a profile gets: `chatMcpServers` in `src/shared/core/app-servers.ts`
+by `chatToolContext(session, chat, signal)`; `qa`: record_check/report_bug, the test-batch tools, browsers and
+downloads, the artifact and app tools; `settings`: the settings tools, the installed apps' pages, `ask_user` for Codex
+(`when`); the lists are snapshotted in `mcp.test.ts`). Every chat with a profile gets them all; "No profile" gets a 403
+on each server (`serverRefusal`). Which servers a profile gets: `chatMcpServers` in `src/shared/core/app-servers.ts`
 (`src/main/chats/CLAUDE.md`, Agent profiles).
 
 ## The settings server

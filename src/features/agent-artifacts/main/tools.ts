@@ -25,7 +25,7 @@ export interface OtherComments {
 /**
  * create_artifact: where the agent writes a new artifact. Its own registration because the tools that build apps
  * (check_app…, still core until apps moves) are listed right after it; the rest is `registerAgentArtifactTools`.
- * On the `qa` server of a chat whose profile has the artifact tools.
+ * On the `qa` server of every chat with a profile.
  */
 export function registerCreateArtifactTool(server: McpServer, { artifacts }: Pick<AgentArtifactToolsContext, 'artifacts'>) {
   toolRegistrar(server)(
