@@ -54,6 +54,22 @@ interface Mounted {
   frame: PageFrame
   /** Stops listening for the frame's loads (from its first start on). */
   unwatchLoads?: () => void
+  /** Stops waiting for its place to leave the document (while an <Activity> hides it). */
+  unwatchRemoval?: () => void
+}
+
+/**
+ * Calls `gone` once `node` leaves the document, and returns what stops waiting. React runs no cleanup when it deletes an
+ * <Activity> that is already hidden: the removal of one of the node's ancestors is all there is to see.
+ */
+function whenRemoved(node: Node, gone: () => void): () => void {
+  const observer = new MutationObserver(() => {
+    if (node.isConnected) return
+    observer.disconnect()
+    gone()
+  })
+  for (let at = node.parentNode; at; at = at.parentNode) observer.observe(at, { childList: true })
+  return () => observer.disconnect()
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
@@ -226,6 +242,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         setBuild(ready.build)
       }
     } else {
+      mount.current.unwatchRemoval?.()
+      mount.current.unwatchRemoval = undefined
       mount.current.place.show()
       mount.current.place.host?.push({ hidden: false })
     }
@@ -233,12 +251,16 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     return () => {
       shown.place.hide()
       shown.place.host?.push({ hidden: true })
-      // Hidden by an <Activity>, the place stays in the document; gone, the frame goes with it.
-      setTimeout(() => {
-        if (place.isConnected) return
+      const gone = () => {
         shown.unwatchLoads?.()
         shown.place.dispose()
         if (mount.current === shown) mount.current = null
+      }
+      // Unmounted, the place is out of the document already: the frame goes with it. Hidden by an <Activity>, it stays
+      // there until shown again or deleted while still hidden (a view dropped from those kept), which no cleanup tells.
+      setTimeout(() => {
+        if (!place.isConnected) gone()
+        else if (!shown.place.visible && !shown.unwatchRemoval) shown.unwatchRemoval = whenRemoved(place, gone)
       })
     }
     // One frame per app (AppHost keys AppFrame by it).

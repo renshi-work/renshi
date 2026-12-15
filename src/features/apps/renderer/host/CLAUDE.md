@@ -14,6 +14,8 @@
   reloaded) is connected and started again, on its build at the page it was on (`AppFrame`'s `reconnect`, watching
   loads only from the first start on). The router is disposed when the next build's replaces it, `AppRuntime.start`
   hooks `useStored` up again (re-reading its values) and `useData` reads again.
+- Deleting an `<Activity>` that is already hidden runs no cleanup (a view dropped from those kept): a frame hidden waits
+  for its place to leave the document (`whenRemoved`) and is disposed then, its page's port closed.
 - `goTo` = a push on the live router (re-click, Home) or a fresh start. It remembers a page that sent on to another
   (`/` to `/issues`, `shows(path)`) so Home knows it is there. Only a replace within 300 ms of a page opening counts:
   Linear's own replaces (its list writing its query) must not. Push or replace is the app's choice.
