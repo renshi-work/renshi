@@ -15,7 +15,7 @@ import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
-import { resetColumnWidthAt } from './note-table'
+import { collapseCellSelection, resetColumnWidthAt } from './note-table'
 import { cn } from '@/lib/utils'
 
 
@@ -75,6 +75,7 @@ export function NoteEditor({
 }) {
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
   const [handle] = useState(handlePosition)
   // A table grip's menu or drag is on: the selection toolbar stays hidden.
@@ -133,6 +134,7 @@ export function NoteEditor({
         attributes: { class: 'note-prose min-h-full pb-40 outline-none', spellcheck: 'true' },
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
+          mousedown: (view, event) => collapseCellSelection(view, event),
           dblclick: (view, event) => {
             const cell = (event.target as HTMLElement).closest('.column-resize-handle')?.closest('td, th')
             return !!cell && resetColumnWidthAt(view, cell)
@@ -226,8 +228,11 @@ export function NoteEditor({
           </div>
         </DragHandle>
       )}
-      <EditorContent editor={editor} className={cn('relative min-h-full', className)} />
-      {editable && <NoteTableControls editor={editor} mode={contentType} onBusy={onTableBusy} />}
+      {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
+      <div ref={setFrame} className={cn('relative min-h-full', className)}>
+        <EditorContent editor={editor} className="min-h-full" />
+        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
+      </div>
       <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
     </>

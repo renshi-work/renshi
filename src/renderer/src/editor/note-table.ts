@@ -423,3 +423,16 @@ export function resetColumnWidthAt(view: EditorView, cellDom: Element): boolean 
   const rect = TableMap.get($cell.node(-1)).findCell($cell.pos - start)
   return tableCommand(resetColumnWidth(start - 1, rect.right - 1))(view.state, view.dispatch)
 }
+
+/**
+ * A plain click while cells are selected (after a grip's click or drag) puts the caret where it lands. ProseMirror
+ * would wait for the browser to move its selection, which it does not when the click falls where it already was.
+ * Returns false so the click goes on as usual (a drag from there still selects cells).
+ */
+export function collapseCellSelection(view: EditorView, event: MouseEvent): boolean {
+  if (!(view.state.selection instanceof CellSelection) || event.button !== 0 || event.shiftKey) return false
+  const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
+  if (!at || !cellAround(view.state.doc.resolve(at.pos))) return false
+  view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))))
+  return false
+}

@@ -1,5 +1,4 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from 'lucide-react'
@@ -68,8 +67,18 @@ interface Press {
  * and beside the table that add a row or a column at the end. `onBusy` says when a grip's menu or a drag is on, so
  * the selection toolbar keeps out of the way.
  */
-export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mode: TableMode; onBusy: (busy: boolean) => void }) {
-  const [container, setContainer] = useState<HTMLElement | null>(null)
+export function NoteTableControls({
+  editor,
+  container,
+  mode,
+  onBusy
+}: {
+  editor: Editor
+  /** The positioned element around the editor that the controls are drawn in. */
+  container: HTMLElement
+  mode: TableMode
+  onBusy: (busy: boolean) => void
+}) {
   const [hover, setHover] = useState<HTMLElement | null>(null)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<GripTarget | null>(null)
@@ -77,19 +86,20 @@ export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mo
   const press = useRef<Press | null>(null)
   const [, remeasure] = useReducer((n: number) => n + 1, 0)
 
+  // The menu open now, for a closing menu to know whether to give the editor its focus back.
+  const openMenu = useRef<GripTarget | null>(null)
   useEffect(() => {
-    const attach = () => setContainer(editor.view.dom.parentElement)
-    if (editor.isInitialized) attach()
-    editor.on('create', attach)
+    openMenu.current = menu
+  }, [menu])
+
+  useEffect(() => {
     editor.on('transaction', remeasure)
     return () => {
-      editor.off('create', attach)
       editor.off('transaction', remeasure)
     }
   }, [editor])
 
   useEffect(() => {
-    if (!container) return
     const onMove = (e: PointerEvent) => {
       setPointer({ x: e.clientX, y: e.clientY })
       const wrapper = (e.target as Element).closest?.('.tableWrapper')
@@ -133,7 +143,7 @@ export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mo
     return () => window.removeEventListener('keydown', onKey, true)
   }, [drag])
 
-  if (!container || !editor.isEditable) return null
+  if (!editor.isEditable || !editor.isInitialized) return null
   const view = editor.view
   const caret = cellAt(editor.state)
   const pinned = drag?.target ?? menu
@@ -207,7 +217,17 @@ export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mo
     const active = (pinned?.kind === target.kind && pinned.index === target.index) || false
     const Icon = target.kind === 'row' ? GripVerticalIcon : GripHorizontalIcon
     return (
-      <NoteTableMenu key={`${target.kind}-${target.index}`} editor={editor} target={target} mode={mode} open={menu === target} onOpenChange={(open) => !open && setMenu(null)}>
+      <NoteTableMenu
+        key={`${target.kind}-${target.index}`}
+        editor={editor}
+        target={target}
+        mode={mode}
+        open={menu === target}
+        onOpenChange={(open) => !open && setMenu(null)}
+        onClosed={() => {
+          if (!openMenu.current) view.focus()
+        }}
+      >
         <button
           type="button"
           tabIndex={-1}
@@ -238,7 +258,7 @@ export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mo
   const dragged = drag && (drag.target.kind === 'row' ? layout.rows[drag.target.index] : layout.cols[drag.target.index])
   const slot = drag && dragged && drag.inside ? dropSlot(drag.target.kind === 'row' ? layout.rows : layout.cols, drag.target.index, drag.at) : null
 
-  return createPortal(
+  return (
     <div data-table-controls="" className="pointer-events-none absolute inset-0">
       {row && grip(target('row', rowIndex), { left: layout.frame.x.start - 7, top: row.start + row.size / 2 - 12 }, `Row ${rowIndex + 1}`)}
       {col && colCenter != null && grip(target('column', colIndex), { left: colCenter - 12, top: layout.table.y.start - 7 }, `Column ${colIndex + 1}`)}
@@ -286,7 +306,6 @@ export function NoteTableControls({ editor, mode, onBusy }: { editor: Editor; mo
           }
         />
       )}
-    </div>,
-    container
+    </div>
   )
 }

@@ -61,6 +61,7 @@ export function NoteTableMenu({
   mode,
   open,
   onOpenChange,
+  onClosed,
   children
 }: {
   editor: Editor
@@ -68,6 +69,8 @@ export function NoteTableMenu({
   mode: TableMode
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The menu finished closing: the owner gives the editor its focus back unless another menu opened meanwhile. */
+  onClosed: () => void
   children: ReactNode
 }) {
   const { table, index } = target
@@ -115,11 +118,12 @@ export function NoteTableMenu({
       <DropdownMenuContent
         side="bottom"
         align="start"
+        collisionPadding={8}
         className="min-w-44"
         // The caret stays in the table: the editor takes the focus back, not the grip.
         onCloseAutoFocus={(e) => {
           e.preventDefault()
-          editor.view.focus()
+          onClosed()
         }}
       >
         {items.map(item)}
