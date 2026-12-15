@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachable } from '../../shared/attachables'
 import type { Settings } from '../../shared/app-settings'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import type { BackgroundTask } from '../../shared/core/agents'
 import type { TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
@@ -749,6 +750,44 @@ describe("the chat's MCP servers", () => {
     t.chat.setMcpServers('unknown')
     expect(t.chat.mcp.list()).toMatchObject({ started: true, canCheck: true })
     expect(t.chat.mcp.list().servers[1].status).toBe('unknown')
+  })
+
+  it('start the agent again at the next message when a check gave it other connectors, not without one', async () => {
+    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    let connectors = [linear]
+    const t = open({ connectors: () => connectors })
+    const turn = async () => {
+      await t.chat.send([{ text: 'Go' }])
+      t.chat.setMcpServers('unknown')
+      t.runner().finish()
+    }
+    await turn()
+    // Another chat's sign-in: this one's agent keeps what it was given.
+    connectors = []
+    await turn()
+    expect(t.runners).toHaveLength(1)
+    await t.chat.mcp.check()
+    await turn()
+    expect(t.runners).toHaveLength(2)
+    await turn()
+    expect(t.runners).toHaveLength(2)
+  })
+
+  it('start the agent again after claude.ai was opened, unless work runs in the background', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    t.chat.setMcpServers([{ name: 'claude.ai Sentry', status: 'needs-sign-in', from: 'claude.ai' }])
+    t.runner().finish()
+    t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
+    const url = vi.fn(async () => {})
+    await t.chat.mcp.open('own:claude.ai Sentry', { url, file: async () => {} })
+    expect(url).toHaveBeenCalledWith('https://claude.ai/customize/connectors')
+    await t.chat.send([{ text: 'Second' }])
+    t.runner().finish()
+    expect(t.runners).toHaveLength(1)
+    t.chat.setBackground([])
+    await t.chat.send([{ text: 'Third' }])
+    expect(t.runners).toHaveLength(2)
   })
 
   it('change with the agent and the profile', () => {

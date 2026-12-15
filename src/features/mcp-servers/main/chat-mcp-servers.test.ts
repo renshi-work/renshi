@@ -1,0 +1,175 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReportedServer } from '../../agents/main'
+import type { ChatId } from '../../../shared/core/ids'
+import { QA_PROFILE_ID, STARTER_PROFILES } from '../../../shared/profiles'
+import { ChatMcpServers, type ChatMcpHost } from './chat-mcp-servers'
+import { mcpServersHandlers } from './handlers'
+
+let root: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'renshi-mcp-chat-'))
+  mkdirSync(join(root, 'repo/web'), { recursive: true })
+  mkdirSync(join(root, 'repo/.git'))
+  for (const v of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) vi.stubEnv(v, join(root, 'home'))
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
+
+const server = (name: string, status: ReportedServer['status'], extra: Partial<ReportedServer> = {}): ReportedServer => ({ name, status, from: 'user', ...extra })
+const linear = { installationId: 'i1', label: 'Linear', name: 'linear' }
+
+function setup(over: Partial<ChatMcpHost> = {}) {
+  const runner = { checkMcpServers: vi.fn(async (_reconnect: boolean) => {}), signInMcpServer: vi.fn(async (_name: string) => 'https://sign.in/page') }
+  const host = {
+    provider: () => 'claude' as const,
+    profile: () => STARTER_PROFILES.find((p) => p.id === QA_PROFILE_ID)!,
+    cwd: () => join(root, 'repo/web'),
+    project: () => join(root, 'repo'),
+    runner: () => runner,
+    connectors: () => ({ servers: [], exclude: [] }),
+    apps: () => [],
+    agentServers: () => [],
+    claudeAi: () => true,
+    background: () => false,
+    secrets: () => ['chatT0ken'],
+    changed: vi.fn(),
+    ...over
+  }
+  const chat = new ChatMcpServers(host)
+  const opener = { url: vi.fn(async () => {}), file: vi.fn(async () => {}) }
+  const handlers = mcpServersHandlers({ chatServers: () => chat, opener })
+  return { chat, host, runner, opener, open: async (id: string) => handlers.open('c' as ChatId, id) }
+}
+
+describe('opening a place', () => {
+  it('claude.ai, the sign-in page, the agent’s file and one above the session’s folder', async () => {
+    writeFileSync(join(root, 'repo/.mcp.json'), '{"mcpServers":{"top":{"command":"x"}}}')
+    const t = setup()
+    t.chat.report([server('claude.ai Sentry', 'connected', { from: 'claude.ai' }), server('github', 'needs-sign-in'), server('mine', 'connected'), server('top', 'failed', { from: 'project' })])
+    await t.open('own:claude.ai Sentry')
+    await t.open('own:github')
+    expect(t.opener.url.mock.calls).toEqual([['https://claude.ai/customize/connectors'], ['https://sign.in/page']])
+    expect(t.runner.signInMcpServer).toHaveBeenCalledWith('github')
+    await t.open('own:mine')
+    await t.open('own:top')
+    expect(t.opener.file.mock.calls).toEqual([[join(root, 'home/.claude.json')], [join(root, 'repo/.mcp.json')]])
+  })
+
+  it('refuses what is no page, what opens in Renshi and what is not in the list', async () => {
+    writeFileSync(join(root, 'repo/web/.mcp.json'), '{"mcpServers":{"pg":{"command":"x"}}}')
+    const t = setup()
+    t.chat.report([server('evil', 'needs-sign-in'), server('pg', 'failed', { from: 'project' }), server('wiki', 'failed', { from: 'organization' })])
+    for (const address of ['file:///etc/passwd', 'javascript:alert(1)', 'C:\\x.exe', 'https://a b']) {
+      t.runner.signInMcpServer.mockResolvedValueOnce(address)
+      await expect(t.open('own:evil')).rejects.toThrow('The server gave no web page.')
+    }
+    for (const id of ['own:pg', 'own:wiki', 'renshi:qa', 'own:nope', '../../x']) await expect(t.open(id)).rejects.toThrow('no longer in the list')
+    expect(t.opener.url).not.toHaveBeenCalled()
+    expect(t.opener.file).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing for a server signed in meanwhile', async () => {
+    const t = setup()
+    t.chat.report([server('a', 'needs-sign-in')])
+    t.runner.signInMcpServer.mockResolvedValueOnce('')
+    await t.open('own:a')
+    expect(t.opener.url).not.toHaveBeenCalled()
+  })
+
+  it('a sign-in that fails says why, without a secret, and the command to run', async () => {
+    const t = setup()
+    t.chat.report([server('git hub', 'needs-sign-in', { url: 'https://x.example/s/pathS3cret', secrets: ['headerS3cret'] })])
+    t.runner.signInMcpServer.mockRejectedValueOnce(new Error('refused pathS3cret headerS3cret chatT0ken'))
+    const error = await t.open('own:git hub').catch((err: Error) => err)
+    const message = (error as Error).message
+    expect(message).toMatch(/^Could not sign in to git hub\. refused … … …\. You can also run: .*'claude' 'mcp' 'login' 'git hub'$/)
+    expect((error as Error).cause).toBeUndefined()
+  })
+
+  it('a sign-in on Copilot has no command to give', async () => {
+    const t = setup({ provider: () => 'copilot' })
+    t.chat.report([server('a', 'needs-sign-in')])
+    t.runner.signInMcpServer.mockRejectedValueOnce(new Error('No.'))
+    await expect(t.open('own:a')).rejects.toThrow(/^Could not sign in to a\. No\.$/)
+  })
+})
+
+describe('checking again', () => {
+  it('reconnects through the agent, once at a time, and not before it runs', async () => {
+    const t = setup()
+    await t.chat.check()
+    expect(t.runner.checkMcpServers).not.toHaveBeenCalled()
+    t.chat.report([])
+    await Promise.all([t.chat.check(), t.chat.check()])
+    expect(t.runner.checkMcpServers.mock.calls).toEqual([[true]])
+    expect(t.chat.needsRestart()).toBe(false)
+  })
+
+  it('a sign-in shows at once which connector is used from the next message', async () => {
+    const app = { id: 'i1', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
+    let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
+    const t = setup({ connectors: () => connectors, apps: () => [app] })
+    t.chat.started(connectors)
+    t.chat.report([server('claude.ai Linear', 'needs-sign-in', { from: 'claude.ai' })])
+    t.chat.toolsListed('linear', 31)
+    const row = () => t.chat.list().servers.find((s) => s.id === 'app:i1')
+    expect(row()).toMatchObject({ status: 'connected', tools: 31 })
+    t.runner.checkMcpServers.mockImplementationOnce(async () => {
+      connectors = { servers: [], exclude: [] }
+      t.chat.report([server('claude.ai Linear', 'connected', { from: 'claude.ai' })])
+    })
+    await t.chat.check()
+    expect(row()).toMatchObject({ status: 'not-used', reason: expect.stringContaining('from your next message') })
+    expect(t.chat.needsRestart()).toBe(true)
+    // The new process has what the list says.
+    t.chat.cleared()
+    t.chat.started(connectors)
+    t.chat.report([])
+    expect(t.chat.needsRestart()).toBe(false)
+    expect(row()?.reason).toContain('Not used. ')
+  })
+
+  it('a process that ended meanwhile changes nothing', async () => {
+    let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
+    const t = setup({ connectors: () => connectors })
+    t.chat.report([])
+    t.runner.checkMcpServers.mockImplementationOnce(async () => {
+      t.chat.cleared()
+      connectors = { servers: [], exclude: [] }
+    })
+    await t.chat.check()
+    expect(t.chat.needsRestart()).toBe(false)
+  })
+})
+
+describe('the files of the servers', () => {
+  it('changed since the start: the agent starts again, not for the rest of the file', () => {
+    const file = join(root, 'home/.claude.json')
+    mkdirSync(join(root, 'home'))
+    writeFileSync(file, '{"mcpServers":{"a":{"command":"x"}},"n":1}')
+    const t = setup()
+    t.chat.report([])
+    // Claude Code rewrites its file all the time, for other projects too.
+    writeFileSync(file, '{"n":2,"mcpServers":{"a":{"command":"x"}},"projects":{"/other":{"mcpServers":{"b":{}}}}}')
+    expect(t.chat.needsRestart()).toBe(false)
+    writeFileSync(file, '{"mcpServers":{"a":{"command":"y"}}}')
+    expect(t.chat.needsRestart()).toBe(true)
+  })
+})
+
+it('tells the window of real changes only', () => {
+  const t = setup()
+  t.chat.cleared()
+  t.chat.started({ servers: [], exclude: [] })
+  expect(t.host.changed).not.toHaveBeenCalled()
+  t.chat.report([server('a', 'connected')])
+  t.chat.report([server('a', 'connected')])
+  t.chat.toolsListed('qa', 18)
+  t.chat.toolsListed('qa', 18)
+  expect(t.host.changed).toHaveBeenCalledTimes(2)
+})

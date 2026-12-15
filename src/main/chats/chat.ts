@@ -945,7 +945,9 @@ export class Chat implements RunnerHost {
     const variables = !!this.runner && this.runnerVariables !== this.variablesNow()
     // Another connection or key in Settings → Agents: a new process signs in with it and resumes.
     const connection = !!this.runner && this.runnerConnection !== this.host.agent.connection(this.meta.provider)
-    return pending || briefing || variables || connection
+    // A sign-in changed which connectors it is to have, or the files of its own servers changed (features/mcp-servers).
+    const servers = !!this.runner && this.mcp.needsRestart()
+    return pending || briefing || variables || connection || servers
   }
 
   /** Set by Stop until the turn ends, so the turn's `turn-end` says the user stopped it (and a message not sent yet stays unsent). */

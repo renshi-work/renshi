@@ -57,7 +57,7 @@ export interface SettingsGroupPageProps {
 export interface SettingsPageProps {
   /**
    * A setting row to scroll to and highlight (settings search, links), or a target the page handles itself
-   * (`var:<NAME>:<scope>`, `tab:variables`, `identity:<id>`, `skill:<id>`, `agent:<provider>`).
+   * (`var:<NAME>:<scope>`, `tab:variables`, `identity:<id>`, `skill:<id>`, `agent:<provider>`, `profile:<id>`).
    */
   target?: { id: string; nonce: number }
   providers: ProviderStatus[]
