@@ -12,7 +12,8 @@ the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Module reads on purpose:
 settings, telemetry and tracing, the briefing and context builders (driven for real by its tests) and `getProject`.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
-Restarts: `needsNewProcess()`, one `restartAgent()`. A call ends through `toolEnded`. `Chat.mcp`: its MCP servers.
+Restarts: `needsNewProcess()`, one `restartAgent()`. A call ends through `toolEnded`. `Chat.mcp`: MCP
+servers (their restart waits).
 
 ## Running the project's code
 

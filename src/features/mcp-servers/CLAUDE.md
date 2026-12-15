@@ -8,9 +8,10 @@ where it is set up or fixed. Nothing is configured in the list.
 
 - A status is only what Renshi or the agent knows, else the row is bare (`unknown`). Renshi's own servers and the
   connectors are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
-  Codex's own servers read "Used" or "Failed" after a call, never connected; DeepSeek's are not seen (`unseen`).
+  Codex's own servers read "Used" or "Failed" after a call, never connected (`codexCallSays`: a refused or cancelled call says nothing); DeepSeek's are not seen (`unseen`).
 - `mcpRows` (`main/rows.ts`) is the only place that builds what the window gets, from named fields. An address is cut to
-  its host, a command to its name, an error goes through `cleanError` (`main/scrub.ts`) with the known secrets. Never
+  its host, a command to its name, an error goes through `cleanError` (`main/scrub.ts`) with the known secrets, the files' values
+  included (`fileSecrets`); it reads 2,000 characters at most, as the text is a stranger's. Never
   send a `ReportedServer`, log one or put one in telemetry. A path outside the session's folder stays in main: `open`
   takes a row's id and finds the file again.
 - The agents' files are read, never written. Claude Code's `toggleMcpServer` is never called: it is saved for the repository.
@@ -23,17 +24,21 @@ where it is set up or fixed. Nothing is configured in the list.
   process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
   servers' part of the files.
 - `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
-- `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet, `seen.ts`), `McpServerList`,
-  `McpServerCard`, and `view.ts`, the pure part: order, words, what a row's click does. Opening the list only reads;
-  "Check again" and coming back to the window after a click reconnect the agent's own servers.
+- `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet), `McpServerList`, `McpServerCard`,
+  and `view.ts`, the pure part: order, words, what a row's click does, the card's place. Opening the list only reads;
+  "Check again", and the window getting the focus while the list is open, reconnect what the agent says is not connected.
+- `seen.ts`: the problems seen, shared by every chat. `noteServers` runs when a chat's list changes or opens, never when
+  the store does: the same server can work in one chat and not in another, and they would undo each other for ever.
 - The event `changed` carries no list: the window asks again (`list`).
 
 ## Starting the agent again
 
 `needsRestart` at the next message: a check found that the agent is to use another connector (the user signed in to their
-own Linear: the app's reads "Not used" at once), claude.ai was opened from the list (not with background work, which a
-restart would end), or the files' servers changed since the start (Claude Code and Copilot read them once). Only a
+own Linear: the app's reads "Not used" at once), claude.ai was opened from the list, or the files' servers changed since the start (Claude Code and Copilot read them once). Only a
 check in this chat compares connectors: what Claude Code reports is kept in one file for the whole computer.
+
+None of them ends the chat's background work (a dev server): `needsRestart` waits for it, and so does a briefing that
+changed only in the connectors it names (`Chat.needsNewProcess`).
 
 ## Signing in
 
@@ -41,6 +46,9 @@ The agent gives the address, the browser opens it, http(s) only: Claude Code's `
 `claudeSignInUrl`, with a test that fails when an update drops it), `codex mcp login --no-browser` with its input kept
 open, Copilot's `mcp.oauth.login`. If Claude's call goes, `claude mcp login <name>` in a hidden pseudo-terminal was
 tested and works. Try sign-ins only with a throwaway home and no session bus: Codex writes to the keyring.
+
+A reconnect while the user signs in breaks nothing (tried on Claude Code 2.1.347 and a fake OAuth server, also during
+its token exchange), so the pending server is reconnected like the others.
 
 ## Tests
 
