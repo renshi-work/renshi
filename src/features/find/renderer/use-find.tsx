@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FindBar, type FindField } from './FindBar'
 import { FindMarks } from './FindMarks'
+import { useFindRoom } from './use-find-room'
 import {
   countLabel,
   findMemory,
   findPattern,
   historyEntry,
+  regexError,
   registerFindHost,
   rememberFind,
   replacementFor,
@@ -26,10 +28,11 @@ const REGEX_DELAY_MS = 150
 const MESSAGE_MS = 2000
 
 /**
- * The find row of a document on screen (an artifact's page or file, Notes): VS Code's find widget, docked at the
- * top of the pane. Takes the menu's find commands while mounted (find.ts), searches `target`, and returns
- * the row and the scrollbar's marks for the view to place: `bar` above the page, `marks` inside a `relative`
- * wrapper of the scroller. `replace`: whether the document can be edited now ('disabled' keeps the replace row
+ * The find widget of a document on screen (an artifact's page or file, Notes), floating in its top right corner
+ * as VS Code's. Takes the menu's find commands while mounted (find.ts), searches `target`, and returns
+ * the widget and the scrollbar's marks for the view to place, both inside a `relative` wrapper of the scroller: `bar`
+ * before the scroller (reading and Tab order), `marks` after it. While it is open the scroller gets a blank band at
+ * its top (use-find-room.ts). `replace`: whether the document can be edited now ('disabled' keeps the replace row
  * in place, greyed); absent, no replace at all.
  */
 export function useFind({
@@ -50,6 +53,7 @@ export function useFind({
   const [message, setMessage] = useState<string | null>(null)
   const findRef = useRef<HTMLInputElement>(null)
   const replaceRef = useRef<HTMLInputElement>(null)
+  const widgetRef = useRef<HTMLDivElement>(null)
   /** Per field: the last action was a replacement (or its undo / redo) and the field was not typed in since. */
   const undoable = useRef({ find: false, replace: false })
 
@@ -62,7 +66,8 @@ export function useFind({
     return () => clearTimeout(timer)
   }, [typed, options.regex])
   const pattern = options.regex && typed !== null ? paused : typed
-  const invalid = pattern === 'invalid'
+  // Gone as soon as the pattern typed compiles, before it is searched.
+  const invalid = pattern === 'invalid' && typed === 'invalid'
 
   useEffect(() => {
     if (!target) return
@@ -75,6 +80,9 @@ export function useFind({
     if (!target) return
     target.search(open && pattern instanceof RegExp ? pattern : null)
   }, [target, open, pattern])
+
+  const hasReplace = !!replace && !!target?.replace
+  useFindRoom(scroller, widgetRef, !open || !target ? 0 : hasReplace && memory.unfolded ? 2 : 1)
 
   useEffect(() => {
     if (!message) return
@@ -186,15 +194,17 @@ export function useFind({
   const bar = (
     <FindBar
       label="Find"
+      widgetRef={widgetRef}
       query={query}
       onQueryChange={(q) => {
         undoable.current.find = false
+        setMessage(null)
         setFindMemory({ query: q })
       }}
       count={countLabel(pattern instanceof RegExp ? result : invalid ? { count: 0, index: -1, capped: false } : null)}
       canStep={!!result && result.count > 0 && pattern instanceof RegExp}
       invalid={invalid}
-      message={invalid ? { text: 'Invalid regular expression', tone: 'error' } : message ? { text: message, tone: 'info' } : null}
+      message={invalid ? { text: regexError(query), tone: 'error' } : message ? { text: message, tone: 'info' } : null}
       onStep={actions.step}
       onClose={actions.close}
       findRef={findRef}
@@ -202,7 +212,7 @@ export function useFind({
       toggles={{ ...options, onToggle: actions.toggle }}
       inSelection={{ on: inSelection, onToggle: actions.toggleInSelection }}
       replace={
-        replace && target.replace
+        hasReplace
           ? {
               disabled: replace === 'disabled',
               unfolded: memory.unfolded,
@@ -210,6 +220,7 @@ export function useFind({
               value: memory.replacement,
               onChange: (value) => {
                 undoable.current.replace = false
+                setMessage(null)
                 setFindMemory({ replacement: value })
               },
               preserveCase: memory.preserveCase,
