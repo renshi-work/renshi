@@ -44,6 +44,10 @@ export interface AppHostProps {
    * No row of Renshi's, no AppToolbar; a link to another page of the app comes here instead of being followed.
    */
   onLeave?: (path: string) => void
+  /** The item's address on the web, when known: offered in the browser when the page says the item cannot be opened. */
+  webUrl?: string
+  /** The page says its item does not exist or is out of reach (it threw a 404 `Response`), or no longer does. */
+  onMissing?: (missing: boolean) => void
   /** Inside a Renshi scroller (an app's settings page in Settings): the page is as tall as its content. */
   inScroller?: boolean
 }

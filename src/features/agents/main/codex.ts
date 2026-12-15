@@ -1,19 +1,19 @@
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join } from 'node:path'
 import { Codex, type CodexOptions, type Input, type ModelReasoningEffort, type Thread, type ThreadItem } from '@openai/codex-sdk'
-import { cmdShimTarget, isFile, isWindows, spawnable } from '../../../main/platform'
+import { cmdShimTarget, isFile, isWindows } from '../../../main/platform'
 import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
-import { activeConnection, CODEX_TOOL_NAMES, connectionModel, sessionDefaults } from '../shared'
+import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
+import { agentCatalogs, completeList } from './catalog'
 import { codexContextUsage } from './codex-usage'
 import { CODEX_KEY_VAR, codexConnection } from './connections'
 import { agentsHost } from './host'
 import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
-import { providerPath } from './status'
+import { runnablePath } from './status'
 import { mcpRowName } from './tool-rows'
 import { briefedMessage } from './briefing'
 
@@ -71,26 +71,25 @@ export interface CodexCatalogModel {
 }
 
 /**
- * The models Codex offers the signed-in account: its catalog as refreshed from OpenAI for the account
- * (`codex debug models`). Undefined when it cannot say (a CLI without the command, output it cannot read).
+ * The account's catalog, from what `codex debug models` printed and the catalog bundled with the CLI. Offline and with
+ * no saved catalog, Codex prints the bundled one and succeeds: the same list says nothing about the account.
  */
-function codexCatalog(executable: string, env: Record<string, string>): Promise<CodexCatalogModel[] | undefined> {
-  const s = spawnable(executable, ['debug', 'models'])
-  return new Promise((resolve) => {
-    execFile(
-      s.command,
-      s.args,
-      { env, timeout: 15_000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: s.windowsVerbatimArguments },
-      (err, stdout) => {
-        try {
-          const models = (JSON.parse(stdout) as { models?: CodexCatalogModel[] }).models
-          resolve(!err && Array.isArray(models) && models.length ? models : undefined)
-        } catch {
-          resolve(undefined)
-        }
-      }
-    )
-  })
+export function accountCatalog(printed: CodexCatalogModel[] | undefined, bundled: CodexCatalogModel[] | undefined): CodexCatalogModel[] | undefined {
+  return printed && JSON.stringify(printed) === JSON.stringify(bundled) ? undefined : printed
+}
+
+/**
+ * The account's models for `codexModelChoice`, from the agents' model lists (./catalog.ts): read again when they are old,
+ * and before saying that `model` is not among them. Undefined when Codex cannot say (offline, a CLI without the command).
+ */
+async function accountModels(model: string): Promise<CodexCatalogModel[] | undefined> {
+  const list = await completeList('codex', model)
+  return (
+    list && [
+      ...list.models.map((m, priority) => ({ slug: m.id, display_name: m.label, visibility: 'list', priority })),
+      ...(list.hidden ?? []).map((slug) => ({ slug, visibility: 'hide' }))
+    ]
+  )
 }
 
 /**
@@ -141,17 +140,31 @@ export function codexMcpServers(servers: Partial<Record<AppServer, string>>, con
  */
 const CODEX_OWN_KEYS = ['CODEX_API_KEY', CODEX_KEY_VAR, MCP_TOKEN_VAR]
 
-/** The `config` the Codex SDK passes as `-c` overrides: the connection's provider, the shell's env and the app's servers. */
+/**
+ * OpenAI's own plugins for driving a browser or the computer, which the user may have turned on in `~/.codex`: off in
+ * Renshi's processes, whose agents use Renshi's browsers. Subagents inherit it; one that is not installed is ignored.
+ */
+const OPENAI_BROWSER_PLUGINS = ['chrome@openai-bundled', 'browser@openai-bundled', 'computer-use@openai-bundled', 'unified-computer-use@openai-bundled']
+
+/** The `config` the Codex SDK passes as `-c` overrides: the connection's provider, the shell's env, OpenAI's browsers off and the app's servers. */
 export function codexConfig(connection: ReturnType<typeof codexConnection>, mcpServers: ReturnType<typeof codexMcpServers>): NonNullable<CodexOptions['config']> {
   return {
     ...(connection.config as NonNullable<CodexOptions['config']> | undefined),
     // The session's variables (API_KEY, AUTH_TOKEN…) are for the commands the agent runs, the tests above all:
     // never let Codex's name filter (*KEY*, *SECRET*, *TOKEN*) drop them from its shell. Only Renshi's own keys go.
     shell_environment_policy: { ignore_default_excludes: true, exclude: CODEX_OWN_KEYS },
+    plugins: Object.fromEntries(OPENAI_BROWSER_PLUGINS.map((name) => [name, { enabled: false }])),
     // An empty table would go out as `-c mcp_servers={}` and replace the user's own servers: leave it out instead.
     ...(Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
   }
 }
+
+/**
+ * Fast on or off in Codex's config. On: the `fast` service tier (OpenAI's `priority`). Off: the feature is turned off
+ * for this process, so a `service_tier = "fast"` in the user's config.toml does not spend more of their plan in a chat
+ * that shows Fast off; their `flex` tier stays, which `service_tier = "default"` would drop.
+ */
+export const codexSpeed = (fast: boolean): NonNullable<CodexOptions['config']> => (fast ? { service_tier: 'fast', features: { fast_mode: true } } : { features: { fast_mode: false } })
 
 /** A TOML inline table from string pairs (JSON strings are valid TOML basic strings). */
 const tomlTable = (pairs: Array<[string, string]>) => `{${pairs.map(([k, v]) => `${JSON.stringify(k)}=${v}`).join(', ')}}`
@@ -206,7 +219,7 @@ export class CodexRunner implements Runner {
   private async ensureThread(): Promise<Thread> {
     if (this.thread) return this.thread
     const { session, chat } = this.host
-    const installed = await providerPath('codex')
+    const installed = await runnablePath('codex')
     if (!installed) throw new Error('The Codex CLI is not installed on this machine.')
     const { executable, pathDirs } = codexExecutable(installed)
     // Its skills are listed in the instructions (chatBriefing), pointing into the `renshi` plugin's `skills/`.
@@ -215,7 +228,17 @@ export class CodexRunner implements Runner {
     // The connection picked in Settings → Agents: `codex login`, an API key or another provider.
     const connection = codexConnection()
     const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'codex')
+    let model = chatModel(settings, chat)
+    // On the `codex login` connection, OpenAI decides which models the account gets: checked before the first turn.
+    if (activeConnection(settings.connections, 'codex').def.kind === 'cli') {
+      // A session with a CODEX_HOME of its own is signed in on its own: the lists are not its account's.
+      const sameHome = this.host.env().CODEX_HOME === agentsHost().agentEnv('', undefined, undefined).CODEX_HOME
+      const choice = codexModelChoice(model, sameHome ? await accountModels(model) : undefined)
+      if (choice.notice) this.host.notice('info', choice.notice)
+      model = choice.model
+    }
+    // Effort and Fast fitted to the model that runs.
+    const run = launchOptions(settings, agentCatalogs(), { ...chat, model })
 
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
@@ -226,22 +249,14 @@ export class CodexRunner implements Runner {
       baseUrl: connection.baseUrl,
       env: withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs),
       // Added on top of the MCP servers in the user's ~/.codex/config.toml, which stay available.
-      config: { ...codexConfig(connection, mcpServers), ...sandbox.config },
+      config: { ...codexConfig(connection, mcpServers), ...codexSpeed(run.fast), ...sandbox.config },
       configOverrides: sandbox.configOverrides
     })
-    // Sessions saved without a model or effort run with the app's defaults, not ~/.codex/config.toml's.
-    let model = connectionModel(settings.connections, 'codex', chat.model || defaults.model)
-    // On the `codex login` connection, OpenAI decides which models the account gets: checked before the first turn.
-    if (activeConnection(settings.connections, 'codex').def.kind === 'cli') {
-      const choice = codexModelChoice(model, await codexCatalog(executable, withPathDirs(this.host.env(), pathDirs)))
-      if (choice.notice) this.host.notice('info', choice.notice)
-      model = choice.model
-    }
     const options = {
       workingDirectory: session.cwd,
       skipGitRepoCheck: true,
-      model,
-      modelReasoningEffort: (chat.effort || defaults.effort) as ModelReasoningEffort,
+      model: run.model,
+      modelReasoningEffort: run.effort as ModelReasoningEffort | undefined,
       sandboxMode: sandbox.sandboxMode,
       approvalPolicy: 'never' as const,
       // Lets the agent reach a dev server on localhost from the shell (the `renshi` profile carries its own).
@@ -325,6 +340,8 @@ export class CodexRunner implements Runner {
             this.handleItem(event.item, true)
             break
           case 'turn.completed':
+            // Codex also sends an `error` for each retry of a dropped connection ("Reconnecting... 2/5"): the turn got through.
+            error = undefined
             // Input counts the cached tokens too, as for the other agents.
             this.host.addUsage({
               inputTokens: event.usage.input_tokens,

@@ -3,7 +3,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import type { AppObject } from '../../../features/apps/shared'
-import { startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../features/agents/shared'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
@@ -56,6 +56,7 @@ function setup(state: State = {}) {
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
+    catalogs: () => FALLBACK_CATALOGS,
     projects: () => state.projects ?? [P1, P2],
     orderedProjects: () => state.projects ?? [P1, P2],
     sessions: () => state.sessions ?? [],
@@ -134,7 +135,7 @@ function setup(state: State = {}) {
 
 /** What a blank session started in `path` asks main for. */
 function blankRequest(path: string, settings = DEFAULT_SETTINGS, providers = READY): CreateSessionOptions {
-  const model = startingModel(settings, providers)
+  const model = startingModel(settings, providers, FALLBACK_CATALOGS)
   return {
     project: path,
     provider: model.provider,

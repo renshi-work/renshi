@@ -31,6 +31,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   agent.
 - To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
   "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
+- To make it ask for something (variables, by their `renshi://settings/…` links), write `try-reply.md` in the session's
+  folder (`project`): Claude Code's next answer is its text, once.
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.

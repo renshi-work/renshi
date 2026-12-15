@@ -202,7 +202,7 @@ function renderItem(
     case 'assistant':
       return <AssistantMessage itemId={item.id} text={item.text} onOpenInApp={onOpenInApp} />
     case 'notice':
-      return <Notice level={item.level} text={item.text} />
+      return <Notice level={item.level} text={item.text} note={item.note} />
     // Tool calls are rows of a turn's timeline (`TurnTimeline`); a turn's end is never shown.
     case 'tool':
     case 'turn-end':
@@ -211,7 +211,7 @@ function renderItem(
 }
 
 /**
- * The blocks a turn shows, each its own scroller item: the user's message, what the agent said before its first call,
+ * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what the agent said before its first call,
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
  * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
@@ -237,6 +237,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       )
     })
   }
+  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
   for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
   if (turn.body.length) {
     blocks.push({
@@ -249,7 +250,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
     })
   }
   for (const item of turn.errors) {
-    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.text) }]
+    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
     blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
   }
   const actions = turnActions(turn, answerKey, onAction, onReport)

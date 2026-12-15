@@ -15,7 +15,7 @@ import { ConnectionNotice } from './ConnectionNotice'
 import { StatusDot } from '@/components/StatusDot'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
-import { modelLabel, providerName } from '../shared'
+import { CLAUDE_ALIAS_MODELS, providerName } from '../shared'
 import { cn } from '@/lib/utils'
 import { settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
@@ -252,7 +252,7 @@ export function AgentAuthentication({
 
       {def.models === 'aliases' && (
         <p className="text-sm text-muted-foreground">
-          Sessions pick {['fable', 'opus', 'sonnet', 'haiku'].map(modelLabel).join(', ')}: {def.label} runs Claude Code’s default version of each
+          Sessions pick {CLAUDE_ALIAS_MODELS.map((m) => m.label).join(', ')}: {def.label} runs Claude Code’s default version of each
           {hasAdvanced && ', unless you pin a model id in the advanced options'}.
         </p>
       )}

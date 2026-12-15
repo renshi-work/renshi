@@ -67,6 +67,7 @@ describe('parseFrameOp', () => {
       key: { key: 'j', code: 'KeyJ', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false },
       modality: { pointer: true },
       rendered: {},
+      missing: { missing: true },
       step: { step: -1 },
       location: { key: 'k1', type: 'PUSH', path: '/issues/1' },
       leave: { path: '/issues/1' },

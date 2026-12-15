@@ -2,9 +2,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentSettings, type LoadoutModel } from '../shared'
+import { configureAgents, type AgentsHost } from './host'
 import { agentModelsPatch } from './settings'
-import { registerAgentTools, type AgentChange } from './tools'
+import { agentSettingsLines, registerAgentTools, type AgentChange, type AgentToolName } from './tools'
 
 /** The agents' tools of the `settings` server, called as an agent calls them, on a fake host that checks each action as core's writer does. */
 async function harness(settings: AgentSettings) {
@@ -19,11 +20,11 @@ async function harness(settings: AgentSettings) {
   await server.connect(serverSide)
   const client = new Client({ name: 'agent', version: '0' })
   await client.connect(clientSide)
-  const call = async (args: Record<string, unknown>) => {
-    const result = (await client.callTool({ name: 'set_agent_models', arguments: args })) as { content: Array<{ text?: string }>; isError?: boolean }
+  const run = async (name: AgentToolName, args: Record<string, unknown>) => {
+    const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ text?: string }>; isError?: boolean }
     return { text: result.content.map((c) => c.text ?? '').join('\n'), isError: !!result.isError }
   }
-  return { call, writes }
+  return { call: (args: Record<string, unknown>) => run('set_agent_models', args), setDefaults: (...models: Array<Record<string, unknown>>) => run('set_default_models', { models }), writes }
 }
 
 const withCodex = (method: string) => ({ connections: { ...DEFAULT_CONNECTIONS, codex: { ...DEFAULT_CONNECTIONS.codex, method } } }) as unknown as AgentSettings
@@ -58,5 +59,83 @@ describe('set_agent_models', () => {
     expect(isError).toBe(true)
     expect(text).toContain('takes no list of its own models')
     expect(h.writes).toEqual([])
+  })
+})
+
+/** Every agent with its own sign-in and Renshi's defaults. */
+const withLoadout = (...loadout: LoadoutModel[]): AgentSettings => ({ defaultProvider: 'claude', agents: DEFAULT_AGENTS, loadout, connections: DEFAULT_CONNECTIONS })
+const opus = (over: Partial<LoadoutModel> = {}): LoadoutModel => ({ provider: 'claude', model: 'claude-opus-5-5', effort: 'high', fast: true, ...over })
+
+describe('set_default_models', () => {
+  it('writes each model with its own effort and Fast, and says so in the approval', async () => {
+    const h = await harness(withLoadout())
+    const { isError } = await h.setDefaults(
+      { provider: 'claude', model: 'claude-opus-5-5', effort: 'xhigh', fast: true },
+      { provider: 'claude', model: 'claude-haiku-4-5' },
+      { provider: 'codex', model: 'gpt-6-sol', effort: 'low' }
+    )
+    expect(isError).toBe(false)
+    expect(h.writes).toHaveLength(1)
+    expect(h.writes[0]).toMatchObject({ tool: 'set_default_models', scope: 'app' })
+    expect(h.writes[0].change).toBe('Default models: 1. Claude Code claude-opus-5-5 (Extra high, Fast), 2. Claude Code claude-haiku-4-5-20251001, 3. Codex gpt-6-sol (Low); the first is the default')
+    expect(h.writes[0].action).toMatchObject({
+      type: 'loadout',
+      loadout: [
+        { provider: 'claude', model: 'claude-opus-5-5', effort: 'xhigh', fast: true },
+        { provider: 'claude', model: 'claude-haiku-4-5-20251001', fast: false },
+        { provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: false }
+      ]
+    })
+  })
+
+  it('what is left out stays as the loadout has it, else the agent’s default effort with Fast off', async () => {
+    const h = await harness(withLoadout(opus()))
+    await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5' }, { provider: 'claude', model: 'claude-sonnet-5' })
+    expect(h.writes[0].action).toMatchObject({ loadout: [opus(), { model: 'claude-sonnet-5', effort: DEFAULT_AGENTS.claude.effort, fast: false }] })
+    await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5', fast: false })
+    expect(h.writes[1].action).toMatchObject({ loadout: [opus({ fast: false })] })
+  })
+
+  it('takes a model’s other name for the model it stands for', async () => {
+    const h = await harness(withLoadout())
+    await h.setDefaults({ provider: 'claude', model: 'claude-haiku-4-5' })
+    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'claude-haiku-4-5-20251001' }] })
+  })
+
+  it.each([
+    ['a model the agent does not offer', [{ provider: 'codex', model: 'gpt-2' }], 'Codex does not offer "gpt-2"'],
+    ['an effort the model does not have', [{ provider: 'claude', model: 'claude-opus-4-6', effort: 'xhigh' }], '"claude-opus-4-6" has no effort "xhigh". Levels: low'],
+    ['an effort for a model without levels', [{ provider: 'claude', model: 'claude-haiku-4-5', effort: 'low' }], 'has no effort levels'],
+    ['Fast for a model without it', [{ provider: 'claude', model: 'claude-sonnet-5', fast: true }], 'has no fast mode'],
+    ['the same model twice', [{ provider: 'claude', model: 'claude-haiku-4-5' }, { provider: 'claude', model: 'claude-haiku-4-5-20251001' }], 'is in the list twice']
+  ])('refuses %s, and writes nothing', async (_, models, says) => {
+    const h = await harness(withLoadout())
+    const { text, isError } = await h.setDefaults(...models)
+    expect(isError).toBe(true)
+    expect(text).toContain(says)
+    expect(h.writes).toEqual([])
+  })
+
+  it('any id goes on a connection whose own list is empty, with the levels most models take and no Fast', async () => {
+    const h = await harness({ ...withLoadout(), connections: { ...DEFAULT_CONNECTIONS, codex: { ...DEFAULT_CONNECTIONS.codex, method: 'azure' } } })
+    await h.setDefaults({ provider: 'codex', model: 'my-deployment', effort: 'high' })
+    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'my-deployment', effort: 'high', fast: false }] })
+    expect((await h.setDefaults({ provider: 'codex', model: 'my-deployment', fast: true })).text).toContain('has no fast mode')
+  })
+})
+
+describe('agentSettingsLines', () => {
+  it('gives the values set_default_models takes, fitted to each model', () => {
+    const settings = withLoadout(opus({ effort: 'xhigh' }), opus({ model: 'claude-haiku-4-5-20251001' }), { provider: 'codex', model: 'gpt-5.5', effort: 'ultra', fast: false })
+    configureAgents({ settings: () => settings, onSettingsChange: () => {}, secrets: { get: () => undefined, set: () => {}, ids: () => [], unreadable: () => [] } } as unknown as AgentsHost)
+    const { models, agents } = agentSettingsLines(settings)
+    expect(models.slice(1)).toEqual([
+      '  1. Claude Code claude-opus-5-5 [effort xhigh; fast on]',
+      '  2. Claude Code claude-haiku-4-5-20251001 [no effort levels]',
+      '  3. Codex gpt-5.5 [effort xhigh]'
+    ])
+    const offered = agents.filter((line) => line.startsWith('- Models'))
+    expect(offered[0]).toContain('claude-opus-5-5 [low, medium, high, xhigh, max; fast]')
+    expect(offered[0]).toContain('claude-haiku-4-5-20251001 [no effort levels]')
   })
 })

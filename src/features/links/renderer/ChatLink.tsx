@@ -5,11 +5,12 @@ import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
+import { useLinkApps, type AppLinkTarget } from '@/lib/app-links'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { isWebUrl } from '../../../shared/core/links'
 import { linksClient } from './client'
-import { LinkFavicon } from './LinkFavicon'
+import { LinkFavicon, LinkIcon } from './LinkFavicon'
 import type { LinkAuthor } from './use-favicon'
 import { useDefaultBrowser, useWebBrowsers } from './use-web-browsers'
 import { systemClient } from '@/lib/clients'
@@ -28,8 +29,9 @@ const COPIED_MS = 1500
  * or right-clicking shows a card with the URL (only when the link's words are something else:
  * a labelled link; two lines at most, Copy link has all of it), those two choices (the default browser by
  * name), every installed browser ("Open in ▸", the default too) and Copy link. Anything but an http(s) URL is a plain link that goes nowhere.
+ * A link installed apps know (`useLinkApps`) opens in the first of them on a plain click; the card lists them first.
  * A web link starts with its site's icon; `author` says who wrote it, which decides whether the
- * site may be contacted for it (`useFavicon`).
+ * site may be contacted for it (`useFavicon`). One an app knows starts with the app's logo, its site never asked.
  */
 export function ChatLink({
   href,
@@ -46,6 +48,7 @@ export function ChatLink({
   className?: string
 }) {
   const web = isWebUrl(href)
+  const apps = useLinkApps(href)
   // `hover` cards close when the pointer leaves and never take focus; `menu` ones (right-click, keyboard) stay.
   const [open, setOpen] = useState<false | 'hover' | 'menu'>(false)
   const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -98,6 +101,11 @@ export function ChatLink({
     close()
     onOpenInApp?.(href)
   }
+  const words = linkText(children)?.trim()
+  const openApp = (app: AppLinkTarget) => {
+    close()
+    app.open(words && !isAddress(words, href) ? words : undefined)
+  }
   const openIn = (appId: string) => {
     close()
     void linksClient.openIn(href, appId).catch(() => undefined)
@@ -119,7 +127,9 @@ export function ChatLink({
           className={className}
           onClick={(e) => {
             e.preventDefault()
-            if ((e.metaKey || e.ctrlKey) && onOpenInApp) openInApp()
+            const modified = e.metaKey || e.ctrlKey
+            if (modified && onOpenInApp) openInApp()
+            else if (!modified && apps[0]) openApp(apps[0])
             else openDefault()
           }}
           onPointerEnter={(e) => {
@@ -137,13 +147,14 @@ export function ChatLink({
           }}
           onKeyDown={onKeyDown}
         >
-          <LinkFavicon url={href} author={author} />
+          {apps[0] ? <LinkIcon>{apps[0].icon}</LinkIcon> : <LinkFavicon url={href} author={author} />}
           {children}
         </a>
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        className="w-auto max-w-72 min-w-48 gap-1 p-1"
+        // Wider where rows name an installation: the end of the row is what tells them apart.
+        className={cn('w-auto min-w-48 gap-1 p-1', apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
         // Opened by resting the pointer it is passing, like a tooltip: Renshi's browser stays live
         // under it. Opened as a menu it counts as an overlay (`useOverlayHold` above).
         data-overlay-ignore=""
@@ -162,8 +173,10 @@ export function ChatLink({
       >
         <LinkCard
           href={href}
-          showUrl={linkText(children)?.trim() !== href}
+          showUrl={words !== href}
+          apps={apps}
           firstAction={firstAction}
+          onOpenApp={openApp}
           onOpenDefault={openDefault}
           onOpenInApp={onOpenInApp && openInApp}
           onOpenIn={openIn}
@@ -182,11 +195,17 @@ function linkText(children: ReactNode): string | null {
   return null
 }
 
+const bare = (address: string) => address.replace(/^https?:\/\//i, '').replace(/\/$/, '')
+/** Whether a link's words are its address, its scheme left out or not (`www.acme.com`): no name for a tab. */
+const isAddress = (words: string, href: string) => isWebUrl(words) || bare(words) === bare(href)
+
 /** The card's contents, mounted only while it is open (so the browser list is read then, not per link). */
 function LinkCard({
   href,
   showUrl,
+  apps,
   firstAction,
+  onOpenApp,
   onOpenDefault,
   onOpenInApp,
   onOpenIn,
@@ -196,7 +215,10 @@ function LinkCard({
   href: string
   /** The link's own words are not its URL (a labelled link): the card says where it goes. */
   showUrl: boolean
+  /** The installed apps that know the link, the one a click opens first. */
+  apps: AppLinkTarget[]
   firstAction: RefObject<HTMLButtonElement | null>
+  onOpenApp: (app: AppLinkTarget) => void
   onOpenDefault: () => void
   onOpenInApp?: () => void
   onOpenIn: (appId: string) => void
@@ -255,15 +277,27 @@ function LinkCard({
         </>
       )}
       <div className="flex flex-col">
-        <Button ref={firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenDefault}>
+        {apps.map((app, i) => (
+          <Button key={app.id} ref={i === 0 ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpenApp(app)}>
+            <span aria-hidden className="size-3.5 shrink-0">
+              {app.icon}
+            </span>
+            <span className="truncate pr-3">
+              Open in {app.app}
+              {app.installation && <span className="text-muted-foreground">&ensp;{app.installation}</span>}
+            </span>
+            {i === 0 && <Kbd className="ml-auto">Click</Kbd>}
+          </Button>
+        ))}
+        <Button ref={apps.length ? undefined : firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenDefault}>
           <ExternalLinkIcon />
           <span className="truncate pr-3">Open in {defaultBrowser ?? 'default browser'}</span>
-          <Kbd className="ml-auto">Click</Kbd>
+          {!apps.length && <Kbd className="ml-auto">Click</Kbd>}
         </Button>
         {onOpenInApp && (
           <Button variant="ghost" size="sm" className="justify-start" onClick={onOpenInApp}>
             <AppWindowIcon />
-            <span className="truncate pr-3">Open in Renshi</span>
+            <span className="truncate pr-3">Open in Renshi&apos;s browser</span>
             <Kbd className="ml-auto">{shortcutLabel('mod')}-click</Kbd>
           </Button>
         )}

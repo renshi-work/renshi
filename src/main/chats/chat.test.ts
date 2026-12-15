@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachable } from '../../shared/attachables'
 import type { Settings } from '../../shared/app-settings'
+import type { VariableScope } from '../../shared/variables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
@@ -16,7 +17,8 @@ import { fakeChatHost, type FakeChatHostOptions } from './test-host'
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
-vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
+const tracked: Array<[string, Record<string, unknown>]> = []
+vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 // The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The
@@ -118,6 +120,51 @@ describe('the queue', () => {
     expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'The model is overloaded' })
     expect(t.callsOf('app.notify')).toEqual([{ kind: 'finish', text: 'Stopped with an error: The model is overloaded' }])
     expect(t.sent()).toEqual([['First']])
+  })
+
+  it('a turn is counted with the agent’s version, and a failed one with what its error is about, never its words', async () => {
+    const t = open()
+    const turns = async (error?: string) => {
+      await t.chat.send([{ text: 'Go' }])
+      t.runner().finish(error)
+      await flush()
+      return tracked.filter(([event]) => event === 'agent_turn_ended').at(-1)?.[1]
+    }
+    expect(await turns()).toMatchObject({ outcome: 'done', agent_version: '1.2.3', error_cause: undefined })
+    expect(await turns('Too many requests for /Users/me/secret')).toMatchObject({ outcome: 'error', error_cause: 'limit' })
+    const failed = await turns('Could not read /Users/me/secret')
+    expect(failed).toMatchObject({ outcome: 'error', error_cause: 'unknown' })
+    expect(JSON.stringify(failed)).not.toContain('secret')
+  })
+
+  it('a failed turn says under its error what the version of its agent may have to do with it', async () => {
+    const asked: unknown[][] = []
+    let fail = false
+    const t = open({
+      errorNote: (...args) => {
+        asked.push(args)
+        return args[2] ? undefined : 'You have a newer version.'
+      },
+      beforeSend: () => {
+        if (fail) throw new Error('Disk full')
+      }
+    })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish('Unknown event')
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Unknown event', note: 'You have a newer version.' })
+    // Renshi failed before the agent was asked anything.
+    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Third' }])
+    fail = true
+    t.runner().finish()
+    await flush()
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Disk full' })
+    expect(t.items('notice').at(-1)).not.toHaveProperty('note')
+    expect(asked).toEqual([
+      ['claude', 'Unknown event', undefined],
+      ['claude', 'Disk full', 'renshi']
+    ])
   })
 
   it('a queued message that fails before it goes out is kept first in the queue, which pauses', async () => {
@@ -680,6 +727,66 @@ describe('a new agent process', () => {
   })
 })
 
+describe('a chat’s model, options and permissions', () => {
+  const modes = (t: ReturnType<typeof open>) => [t.meta.permissionMode, t.meta.chosenPermission]
+
+  it('an old Codex chat saved with a mode Codex lacks opens Sandboxed, its choice kept for another agent', () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'acceptEdits' } })
+    expect(modes(t)).toEqual(['ask', 'acceptEdits'])
+    t.chat.configure({ provider: 'claude' })
+    expect(modes(t)).toEqual(['acceptEdits', undefined])
+    expect(modes(open({ chat: { provider: 'deepseek', model: 'deepseek-flash', permissionMode: 'auto' } }))).toEqual(['ask', 'auto'])
+    expect(modes(open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'bypass' } }))).toEqual(['bypass', undefined])
+  })
+
+  it('a Codex chat whose choice was Auto runs Auto once it is Claude Code’s', () => {
+    const t = open({ chat: { provider: 'codex', model: 'gpt-6-sol', permissionMode: 'ask', chosenPermission: 'auto' } })
+    expect(modes(t)).toEqual(['ask', 'auto'])
+    t.chat.configure({ provider: 'claude' })
+    expect(modes(t)).toEqual(['auto', undefined])
+  })
+
+  it('a model without Auto runs Auto-accept edits, and the next one with it Auto again', async () => {
+    const t = open({ chat: { permissionMode: 'auto' }, runner: { live: true } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ model: 'claude-haiku-4-5' })
+    expect(modes(t)).toEqual(['acceptEdits', 'auto'])
+    t.chat.configure({ model: 'claude-opus-5-5' })
+    expect(modes(t)).toEqual(['auto', undefined])
+    await flush()
+    // The agent hears of the mode with the model.
+    expect(t.runner().changes).toEqual([expect.objectContaining({ model: true, permissionMode: true }), expect.objectContaining({ model: true, permissionMode: true })])
+    // A mode picked since replaces the choice.
+    t.chat.configure({ model: 'claude-haiku-4-5' })
+    t.chat.configure({ permissionMode: 'ask' })
+    t.chat.configure({ model: 'claude-opus-5-5' })
+    expect(modes(t)).toEqual(['ask', undefined])
+  })
+
+  it('fits the effort and Fast to a picked model, and tells the agent once', async () => {
+    const t = open({ chat: { effort: 'xhigh', fast: true }, runner: { live: true } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ model: 'claude-opus-4-6' })
+    await flush()
+    expect([t.meta.effort, t.meta.fast]).toEqual(['high', undefined])
+    expect(t.runner().changes).toEqual([expect.objectContaining({ model: true, options: true, permissionMode: false })])
+  })
+
+  it('a Fast saved as false is no change', async () => {
+    const t = open({ chat: { fast: false } })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.configure({ fast: false })
+    t.runner().finish()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+  })
+
+  it('opening a chat changes nothing else that is saved', () => {
+    const t = open({ chat: { model: 'claude-haiku-4-5', effort: 'xhigh', fast: true } })
+    expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-haiku-4-5', 'xhigh', true])
+  })
+})
+
 describe('what the host gives the chat', () => {
   const linear = { installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
 
@@ -775,5 +882,130 @@ describe('branches', () => {
     await flush()
     await t.chat.send([{ text: 'And then' }])
     expect(t.runner().sent.at(-1)?.text).toBe('And then')
+  })
+})
+
+describe('carrying on with the variables the user entered', () => {
+  const SECRET = 'Fake-pass-1234'
+  const password = (value: string) => ({ key: 'TEST_PASSWORD', value, secret: true })
+  const entered = (key: string, scope: VariableScope = 'global') => ({ key, scope })
+  const ended = async (options: FakeChatHostOptions = {}) => {
+    const t = open(options)
+    settings.env = [password('')]
+    await t.chat.send([{ text: 'Sign in' }])
+    t.runner().finish()
+    await flush()
+    return t
+  }
+
+  it.each(['claude', 'codex'] as const)('%s: a new process with the values, the names in its prompt, a notice and no message', async (provider) => {
+    const t = await ended({ chat: { provider } })
+    const users = t.items('user').length
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD'), entered('TEST_PASSWORD'), entered('not a name')])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runners[0].disposed).toBe(true)
+    expect(t.runner().sent[0].text).toBe('Set since your last message: TEST_PASSWORD (All projects). The user entered the values you asked for: continue.')
+    expect(t.items('notice').at(-1)).toMatchObject({ level: 'info', resumed: true, text: 'Set: TEST_PASSWORD' })
+    expect(t.items('user')).toHaveLength(users)
+    expect(t.meta.status).toBe('running')
+    expect(JSON.stringify([t.chat.items, t.calls.filter(([n]) => n.startsWith('emit.'))])).not.toContain(SECRET)
+
+    // The next message does not say it again.
+    t.runner().finish()
+    await flush()
+    await t.chat.send([{ text: 'And now?' }])
+    expect(t.runner().sent.at(-1)?.text).toBe('And now?')
+  })
+
+  it('names them after a launch too, when nothing is known of the values before', async () => {
+    const t = open({ chat: { providerSessionId: 'conversation', name: 'Sign-in' } })
+    t.data.items.push({ id: 'u1', kind: 'user', text: 'Sign in', ts: 1 }, { id: 'a1', kind: 'assistant', text: 'I need a value', ts: 2 }, { id: 'e1', kind: 'turn-end', ts: 3 })
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
+    expect(t.runner().sent[0].text).toContain('Set since your last message: TEST_PASSWORD (All projects).')
+    expect(t.callsOf('session.adoptTitle')).toEqual([])
+    expect(t.meta.name).toBe('Sign-in')
+  })
+
+  it('does nothing while the agent works', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    const items = t.chat.items.length
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
+    expect(t.sent()).toEqual([['First']])
+    expect(t.chat.queue).toEqual([])
+    expect(t.chat.items).toHaveLength(items)
+  })
+
+  it('carries on after a stopped turn, leaving a paused queue and the draft’s attachments alone', async () => {
+    const t = open({ attachables: [unsentUpload('draft')] })
+    t.chat.attached.push('draft')
+    t.data.items.push({ id: 'u1', kind: 'user', text: 'First', ts: 1 }, { id: 'e1', kind: 'turn-end', stopped: true, ts: 2 })
+    t.data.queue = [{ id: 'q1', parts: [{ text: 'Later' }], createdAt: 2 }]
+    t.data.queuePaused = true
+    settings.env = [password(SECRET)]
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
+    expect(t.meta.status).toBe('running')
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Later' }]])
+    expect(t.data.queuePaused).toBe(true)
+    expect(t.chat.attached).toEqual(['draft'])
+    expect(t.ledger.find('draft')).toBeDefined()
+  })
+
+  it('an agent that fails to start leaves the notice, the error and the chat ready for a message', async () => {
+    const t = await ended()
+    settings.env = [password(SECRET)]
+    t.host.agent.createRunner = () => {
+      throw new Error('Claude Code is not installed')
+    }
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
+    expect(t.items('notice').map((n) => n.text)).toEqual(['Set: TEST_PASSWORD', 'Claude Code is not installed'])
+    expect(t.meta.status).toBe('error')
+  })
+
+  describe('a value saved where this session does not read it', () => {
+    const url = (value: string) => [{ key: 'BASE_URL', value, secret: false }]
+    const environments = (production: string, staging: string) => [
+      { id: 'default', name: 'Production', env: url(production) },
+      { id: 'staging', name: 'Staging', env: url(staging) }
+    ]
+    const elsewhere = 'Saved but not used in this session, which works in the Production environment: BASE_URL'
+
+    it('Staging’s BASE_URL is not announced as set in a Production session that has its own', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { environments: environments('https://example.test', 'https://staging.example.test') }
+      await t.chat.send([{ text: 'Compare with staging' }])
+      t.runner().finish()
+      await flush()
+      await t.chat.continueWithVariables([entered('BASE_URL', 'env:staging')])
+      const prompt = t.runner().sent.at(-1)?.text
+      expect(prompt).toContain(`${elsewhere} (Staging environment). A value this session has under such a name is another one.`)
+      expect(prompt).not.toContain('Set since your last message')
+      expect(prompt).not.toContain('example.test')
+    })
+
+    it('nor one for all environments that the session’s environment overrides', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { env: url('https://shared.example.test'), environments: environments('https://example.test', '') }
+      await t.chat.continueWithVariables([entered('BASE_URL', 'project')])
+      expect(t.runner().sent.at(-1)?.text).toContain(`${elsewhere} (All environments).`)
+    })
+
+    it('entered for both, each is told apart, and the notice names it once', async () => {
+      const t = await ended()
+      settings.projects['/work/shop'] = { environments: environments('https://example.test', 'https://staging.example.test') }
+      await t.chat.continueWithVariables([entered('BASE_URL', 'env:default'), entered('BASE_URL', 'env:staging')])
+      const prompt = t.runner().sent.at(-1)?.text
+      expect(prompt).toContain('Set since your last message: BASE_URL (Production environment).')
+      expect(prompt).toContain(`${elsewhere} (Staging environment).`)
+      expect(t.items('notice').at(-1)?.text).toBe('Set: BASE_URL')
+    })
+  })
+
+  it('refuses names that are none', async () => {
+    const t = await ended()
+    await expect(t.chat.continueWithVariables([entered('a b'), entered('$X'), entered('X', 'env:')])).rejects.toThrow('No variable to continue with.')
+    expect(t.items('notice')).toEqual([])
   })
 })

@@ -1,0 +1,290 @@
+import type { SessionConfigOption } from '@agentclientprotocol/sdk'
+import type { ProviderId } from '../../../shared/core/agents'
+import { activeConnection, AGENT_NAMES, FALLBACK_CATALOGS, PROVIDER_IDS, providerUsable, type AgentCatalog, type AgentCatalogs, type ProviderStatus } from '../shared'
+import { acpModels, type AgentList } from './catalog/lists'
+import { loadLists, markNew, noLists, saveLists, withList, type SavedList, type SavedLists } from './catalog/saved'
+import { connectionFingerprint, connectionKey } from './connections'
+import { agentsHost } from './host'
+import { onProviderStatuses, providerStatuses } from './status'
+
+/**
+ * The agents' model lists, as the installed CLIs give them: the saved ones at once, read again in the background when an
+ * agent is first seen ready, when its version, executable, connection or account changes, and when a picker opens on an
+ * old one. A read that fails keeps the last good list.
+ */
+
+/** An installed agent, as its status found it. */
+export interface InstalledAgent {
+  path: string
+  version: string
+}
+
+/** How an agent is asked for its models (./catalog/probes.ts). */
+export interface CatalogProbe {
+  /** False on a connection whose models the agent does not know (its answer would be about another service). */
+  asks(): boolean
+  /** Undefined or a throw: it could not say. Stops its process when `signal` aborts. */
+  read(agent: InstalledAgent, signal: AbortSignal): Promise<AgentList | undefined>
+}
+
+/** Null: never asked, its chats tell (`noteAgentModels`). */
+export type CatalogProbes = Record<ProviderId, CatalogProbe | null>
+
+const STALE_MS = 60 * 60_000
+/** A read that failed is not tried again by itself before this long. */
+const RETRY_MS = 60_000
+/** Claude Code on a cloud it cannot reach answers after 16 s. */
+const READ_TIMEOUT_MS = 30_000
+
+interface AgentState {
+  /** Installed and usable at the last look. */
+  agent?: InstalledAgent
+  /** Who it is signed in as, from its status: kept in memory only. */
+  account?: string
+  /** The last read: what it asked (`Target.id`) and when. */
+  asked?: { target: string; at: number }
+  /** The target whose last read failed. */
+  failedOn?: string
+  reading?: Promise<void>
+  refreshing?: boolean
+  stop?: AbortController
+  /** What gave each connection's list in this run, without the CLI's version: another account's is no comparison. */
+  sources: Map<string, string>
+}
+
+/** What a read asks: an answer counts only while this has not changed. Kept in memory (it digests the connection's secrets). */
+interface Target {
+  id: string
+  agent: InstalledAgent
+  connection: string
+  source: string
+}
+
+const noStates = () => Object.fromEntries(PROVIDER_IDS.map((id) => [id, { sources: new Map() }])) as unknown as Record<ProviderId, AgentState>
+
+let probes: CatalogProbes | null = null
+let states = noStates()
+let lists: SavedLists = noLists()
+/** The lists an agent gave in this run, not read from disk. */
+let live = new WeakSet<SavedList>()
+let catalogs: AgentCatalogs = FALLBACK_CATALOGS
+let looked = false
+
+/** Every agent's models as known now (in memory, never waits). */
+export function agentCatalogs(): AgentCatalogs {
+  return catalogs
+}
+
+/** Loads the saved lists and starts following the agents (once, after `configureAgents`). */
+export function startAgentCatalogs(agentProbes: CatalogProbes) {
+  const host = agentsHost()
+  probes = agentProbes
+  states = noStates()
+  live = new WeakSet()
+  looked = false
+  lists = loadLists(host.modelsFile)
+  onProviderStatuses(noteStatuses)
+  let watched = connectionsOf(host.settings())
+  let looking: NodeJS.Timeout | undefined
+  host.onSettingsChange((settings) => {
+    const next = connectionsOf(settings)
+    if (next === watched) return
+    watched = next
+    looked = false
+    for (const id of PROVIDER_IDS) stopOutdatedRead(id)
+    publish()
+    // Settings looks at the agents again by itself; a change made by an agent's tool does not.
+    clearTimeout(looking)
+    looking = setTimeout(() => {
+      if (!looked) providerStatuses().catch(() => {})
+    }, 1500)
+    looking.unref()
+  })
+  publish()
+}
+
+const connectionsOf = (settings: { executables: unknown; connections: unknown }) => JSON.stringify([settings.executables, settings.connections])
+
+const listOf = (provider: ProviderId): SavedList | undefined => lists[provider][connectionKey(provider)]
+
+function targetOf(provider: ProviderId): Target | undefined {
+  const { agent, account } = states[provider]
+  if (!agent || !probes?.[provider]?.asks()) return undefined
+  const source = JSON.stringify([connectionFingerprint(provider), account])
+  return { id: JSON.stringify([agent.path, agent.version, source]), agent, connection: connectionKey(provider), source }
+}
+
+function catalogOf(provider: ProviderId): AgentCatalog {
+  const { agent, refreshing, failedOn } = states[provider]
+  const list = listOf(provider)
+  const failed = failedOn !== undefined && failedOn === targetOf(provider)?.id
+  if (!list && !refreshing && !failed) return FALLBACK_CATALOGS[provider]
+  const flags = { ...(refreshing && { refreshing }), ...(failed && { failed }) }
+  if (!list) return { ...FALLBACK_CATALOGS[provider], ...flags }
+  // Another version's list does not say what this one no longer runs.
+  const current = !agent || (agent.path === list.executable && agent.version === list.version)
+  return { source: live.has(list) && !failed ? 'live' : 'saved', models: list.models, complete: list.complete && current, readAt: list.readAt, ...flags }
+}
+
+function publish() {
+  const next = Object.fromEntries(PROVIDER_IDS.map((id) => [id, catalogOf(id)])) as AgentCatalogs
+  if (JSON.stringify(next) === JSON.stringify(catalogs)) return
+  catalogs = next
+  agentsHost().catalogsChanged(catalogs)
+}
+
+/** The agents were looked at: each that is ready and not the one last read is asked for its models. */
+function noteStatuses(statuses: ProviderStatus[]) {
+  looked = true
+  const { connections } = agentsHost().settings()
+  for (const status of statuses) {
+    // Looked at before the connection changed: another look follows.
+    if (status.connection !== activeConnection(connections, status.id).def.id) continue
+    const state = states[status.id]
+    state.agent = providerUsable(statuses, status.id) && status.path ? { path: status.path, version: status.version ?? '' } : undefined
+    state.account = JSON.stringify(status.facts?.filter((fact) => fact.label !== 'Version') ?? [])
+    stopOutdatedRead(status.id)
+    const target = targetOf(status.id)
+    // Not ready: asked again once it is, if nothing else changed.
+    if (!target) state.asked = undefined
+    else if (target.id !== state.asked?.target) void read(status.id)
+  }
+  publish()
+}
+
+function stopOutdatedRead(provider: ProviderId) {
+  const { reading, stop, asked } = states[provider]
+  if (reading && asked?.target !== targetOf(provider)?.id) stop?.abort()
+}
+
+/** Asks the agent for its models, or joins the read under way. Never rejects. */
+function read(provider: ProviderId): Promise<void> {
+  const state = states[provider]
+  state.reading ??= ask(provider, state)
+    .catch((err: unknown) => console.warn(`Could not read ${AGENT_NAMES[provider]}'s models:`, errorKind(err)))
+    .finally(() => {
+      state.reading = undefined
+      state.refreshing = false
+      publish()
+    })
+  return state.reading
+}
+
+/** An error's kind only: an agent's own message may hold an account or a key. */
+const errorKind = (err: unknown) => (err instanceof Error ? ((err as NodeJS.ErrnoException).code ?? err.name) : 'unknown error')
+
+async function ask(provider: ProviderId, state: AgentState) {
+  for (;;) {
+    const target = targetOf(provider)
+    const probe = probes?.[provider]
+    if (!target || !probe) return
+    const at = Date.now()
+    state.asked = { target: target.id, at }
+    state.refreshing = true
+    state.stop = new AbortController()
+    publish()
+    let answer: AgentList | undefined
+    let problem: unknown
+    try {
+      answer = await untilAborted(probe.read(target.agent, AbortSignal.any([state.stop.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])), state.stop.signal, READ_TIMEOUT_MS)
+    } catch (err) {
+      problem = err
+    }
+    // Its connection, executable or account changed meanwhile: the answer is about the old one, ask again.
+    if (targetOf(provider)?.id !== target.id) continue
+    if (answer?.models.length) return keep(provider, target, answer)
+    state.failedOn = target.id
+    console.warn(`${AGENT_NAMES[provider]} did not list its models${problem ? `: ${errorKind(problem)}` : ''}`)
+    return
+  }
+}
+
+/** `work`, given up on when `signal` aborts or after `ms`: a probe that does not stop must not hold the next one. */
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
+  work.catch(() => {})
+  let timer: NodeJS.Timeout | undefined
+  let stop = () => {}
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        const give = (name: string) => reject(Object.assign(new Error(name), { name }))
+        stop = () => give('AbortError')
+        // A moment after the probe's own, which says more.
+        timer = setTimeout(() => give('TimeoutError'), ms + 1000)
+        signal.addEventListener('abort', stop, { once: true })
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+  }
+}
+
+function keep(provider: ProviderId, target: Pick<Target, 'agent' | 'connection' | 'source'>, answer: AgentList) {
+  const state = states[provider]
+  const now = Date.now()
+  const source = state.sources.get(target.connection)
+  const models = markNew(provider, answer, lists[provider][target.connection], now, source === undefined || source === target.source)
+  const list: SavedList = { executable: target.agent.path, version: target.agent.version, readAt: now, complete: answer.complete, models, ...(answer.hidden && { hidden: answer.hidden }) }
+  state.sources.set(target.connection, target.source)
+  state.failedOn = undefined
+  live.add(list)
+  lists = withList(lists, provider, target.connection, list)
+  saveLists(agentsHost().modelsFile, lists)
+}
+
+/** Reads an agent's list again when it is stale, or whatever its age (`force`). Never rejects. */
+export async function refreshCatalog(provider: ProviderId, force = false): Promise<void> {
+  const state = states[provider]
+  if (!probes?.[provider]) return
+  // Never held up by a look when the agent is already known: the other agents' statuses can take seconds.
+  if (!state.agent && (force || !looked)) await providerStatuses(force).catch(() => {})
+  if (state.reading) return state.reading
+  const target = targetOf(provider)
+  if (!target) return
+  if (!force) {
+    if (state.failedOn === target.id && state.asked && Date.now() - state.asked.at < RETRY_MS) return
+    const list = listOf(provider)
+    if (list && live.has(list) && state.failedOn !== target.id && state.asked?.target === target.id && Date.now() - list.readAt < STALE_MS) return
+  }
+  return read(provider)
+}
+
+/**
+ * The agent's list when it names every model the agent runs, for a chat about to start on `model`: read again when it is
+ * old, and before saying it lacks `model`. Undefined when the agent cannot say.
+ */
+export async function completeList(provider: ProviderId, model: string): Promise<AgentList | undefined> {
+  const now = () => {
+    const { source, complete } = agentCatalogs()[provider]
+    return source === 'live' && complete ? listOf(provider) : undefined
+  }
+  await refreshCatalog(provider)
+  const list = now()
+  if (!list || list.hidden?.includes(model) || list.models.some((m) => m.id === model)) return list
+  await refreshCatalog(provider, true)
+  return now()
+}
+
+/** The connection a chat's process starts on, for `noteAgentModels`. */
+export const noteConnection = (provider: ProviderId): string | undefined => (probes ? connectionFingerprint(provider) : undefined)
+
+/**
+ * Keeps the models a chat's agent offered in its config options, for an agent that cannot be asked (DeepSeek: asking
+ * leaves a session in the user's history). `startedOn`: `noteConnection` when the process started.
+ */
+export function noteAgentModels(provider: ProviderId, options: SessionConfigOption[], modelId: (value: string) => string | undefined, startedOn: string | undefined) {
+  if (!probes || probes[provider]) return
+  try {
+    const fingerprint = connectionFingerprint(provider)
+    if (startedOn !== fingerprint) return
+    const { agent, account } = states[provider]
+    const answer = acpModels(provider, options, modelId, listOf(provider)?.models)
+    if (!answer) return
+    keep(provider, { agent: agent ?? { path: '', version: '' }, connection: connectionKey(provider), source: JSON.stringify([fingerprint, account]) }, answer)
+    publish()
+  } catch (err) {
+    console.warn(`Could not keep ${AGENT_NAMES[provider]}'s models:`, errorKind(err))
+  }
+}

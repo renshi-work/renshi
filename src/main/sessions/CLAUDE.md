@@ -73,9 +73,9 @@ CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` f
 
 - Briefing: `chatBriefing(session, chat, folder, connectors)` (Claude and Copilot: appended system prompt; Codex: prefixed to the first
   message). It starts with the profile's `instructions`, then the sections of the tools the profile has (wording that
-  needs a tool that is off is left out), then the settings rules, Workspace, This computer, the environment, the other
-  chats, variables, skills (Codex only), app repository and project instructions. `briefing.test.ts` snapshots it per
-  profile shape: a change restarts every agent process, so update the snapshots only on purpose.
+  needs an off tool is left out; no browser: `TOLD_NO_BROWSER`), then the settings rules, Workspace, This computer, the
+  environment, the other chats, variables, skills (Codex only), app repository and project instructions.
+  `briefing.test.ts` snapshots it per profile shape: a change restarts every agent process, so only on purpose.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
   stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. Its live
@@ -90,7 +90,7 @@ CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` f
   start (`writeSessionContext`): `chat-<slot>.md` (that chat's briefing), `env.md`, `downloads.md`, `playwright/`.
   The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
-  only when their hash changed (no agent start pulls one from under another); others are the user's.
+  only when changed (no agent start pulls one from under another); others are the user's.
 - Variables: the prompt lists names and descriptions, non-secret values only (`EnvVar.secret` is true unless `false`).
   Secret values go to Playwright MCP's `secrets` option: the agent types the variable's name, results show
   `<secret>NAME</secret>`, generated code uses `process.env['NAME']`. Its output folder is git-ignored.

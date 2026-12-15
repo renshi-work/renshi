@@ -11,13 +11,20 @@ card on a link.
 - Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
   (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
   a chat without the browser).
+- A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
+  workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
+  (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats only
+  (`useAppLinks`, apps feature), so in an app's page and the Marketplace every link opens in the browser. `targets` is
+  asked by every link at each render: keep it cached, its object the same until an answer changes.
 
 ## The link card
 
 - Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card (`LinkCard`, in
-  ChatLink.tsx): the URL when the link's words are not the URL itself (two lines at most), Open in ‹default browser›
-  (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in Renshi (⌘-click),
-  Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy link.
+  ChatLink.tsx): the URL when the link's words are not the URL itself (two lines at most), Open in ‹app› for each app
+  that knows it (the installation's name after it where the app has several), Open in ‹default browser› (the name asked
+  of the OS each time a card opens, "default browser" when it does not say), Open in Renshi's browser (⌘-click),
+  Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy link. The first row is the
+  plain click: it alone says Click, and takes the keyboard.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
   `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
   an action, an outside click or Esc and holds the overlay (`useOverlayHold`).
@@ -25,6 +32,7 @@ card on a link.
 
 ## Site icons
 
+- A link an app knows starts with the app's logo in the same box (`LinkIcon`); its site's icon is never asked for.
 - In the message box (`MessageLinks` in core's `chat/composer/message-editor.ts`, decorations only: the text sent stays
   plain) a URL (same `linkify` rules) reads in `info` with its site's icon in front, a globe until it arrives or when
   there is none, asked 400 ms after a link's site stopped changing. Sent links look the same (`LinkFavicon`).

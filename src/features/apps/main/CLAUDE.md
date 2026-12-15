@@ -1,24 +1,22 @@
 # Apps, main side
 
-The feature's words and rules are in ../CLAUDE.md; the subfolders with rules of their own have a CLAUDE.md.
+The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own has a CLAUDE.md.
 
 ## Layout
 
-- `host.ts`: `AppsHost`, given once by core (`configureApps` in src/main/index.ts): settings and `apply` (core's
-  `applySettingsAction`; the `app.*` rules are `settings.ts`), the user's secret variables (none may leave inside an
-  app's files), the keychain store, projects and sessions for server.ts, a session's folder artifacts and context
-  folder, the contract's two events, `capture` for check_app's screenshot, Renshi's own ports (`ownPorts`).
+- `host.ts`: `AppsHost`, given once by core (`configureApps` in src/main/index.ts): settings and `apply` (the `app.*`
+  rules are `settings.ts`), the user's secret variables (none may leave inside an app's files), the keychain store,
+  projects, sessions, a session's folder artifacts and context folder, the contract's events, `capture` for check_app's
+  screenshot, Renshi's own ports.
 - `keys/holders.ts` is a leaf the rest reads (whose keys, data folder and connector). `apps.ts`: an app at work (the
-  version it runs, building, server.ts calls, `appSql`, `checkAppDatabase`, installing, reports, `captureApp`).
-- Per chat: `ChatApps` (`chat.apps` on a `ChatAppsHost`, `connector/chat-apps.ts`): the connector tools allowed for the
-  chat, the connector-down notices and the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the
-  app items attached and sent, `summary` = `SessionMeta.appItems`, `beforeSend` tells an app once a message carries its
-  item.
-- `tools.ts`: `registerAppTools`, a row of core's `TOOL_GROUPS` on the narrow `AppToolsContext`. `handlers.ts`: main's
-  side of the contract. `notification-sources.ts`: the apps' side of the notifications' hosts (installations, and
-  previews whose pane is up: `watchPreviewNotifications`, `touchPreviewNotifications`, `previewAlertSettings`).
-- `frame-protocol.ts` (pure), `frames.ts`, `frame-bundle.ts` (the frame's own Vite build): `renshi-app://`
-  (`../frame/CLAUDE.md`).
+  version it runs, building, server.ts calls, its database, installing, reports).
+- Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the connector tools allowed, the connector-down notices,
+  the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
+  `beforeSend` tells an app once a message carries its item.
+- `tools.ts` (building apps) and `page-tools.ts`: rows of core's `TOOL_GROUPS`. `handlers.ts`: main's side of the
+  contract. `notification-sources.ts`: the apps' side of the notifications' hosts (installations, and previews whose
+  pane is up: `watchPreviewNotifications`).
+- `frame-protocol.ts`, `frames.ts`, `frame-bundle.ts`: `renshi-app://` (`../frame/CLAUDE.md`).
 
 ## Where an app lives
 
@@ -32,8 +30,8 @@ The feature's words and rules are in ../CLAUDE.md; the subfolders with rules of 
   `files/` (server.ts's `dataDir`), `backups/`. A preview made from an installed app gets a copy of its data.
 - `createInstallation` makes no view; the first one made from an artifact copies its preview's data and takes over
   its holder. `uninstallApp` removes the installation, views, database, files and keys; the app's folder stays.
-- Older manifests (`vqa-app.json`, the POC's `inbox-view.json`: `LEGACY_APP_MANIFESTS`) are still read and moved into
-  package.json at the next Install / Update app. A preview adopts its POC database (`inbox-view-data`) on first use.
+- Older manifests (`LEGACY_APP_MANIFESTS`) are still read, and moved into package.json at the next Install / Update app.
+  A preview adopts its POC database (`inbox-view-data`) on first use.
 
 ## Running an app
 
@@ -82,7 +80,11 @@ The feature's words and rules are in ../CLAUDE.md; the subfolders with rules of 
 - `call_app_api`: a service's API with the keys of the app being built (`path`; an installed app through `edit_app`).
   A read (`server/read-only.ts`: GET/HEAD, or a decoded GraphQL query without mutation/subscription, to the holder's
   key hosts) runs at once; anything else asks (not in Full access). `app_sql`: the preview's database. `edit_app`: an
-  installed app's latest version in a session. `open_app_view` is descoped.
+  installed app's latest version in a session.
+- `open_app_page`, `current_app_page` (on `settings` for every chat with a profile): an installation's
+  pages, by web link (`renshi.pages`) or path, in tabs of the session's workspace, unasked. A path
+  never brings a `{{KEY}}`, however encoded; what the page on screen (`shown-page.ts`) says goes fenced. The briefing
+  names the items (`appPagesBriefing`).
 - check_app's one question (`allow.ts`): when a preview's confinement refused something, its code
   names more than files (`namedNeeds`) or its packages have install scripts not run, it asks once with `call_app_api`'s
   card (not in Full access, where it allows), then renders again with all of Node; a Deny is kept with the preview

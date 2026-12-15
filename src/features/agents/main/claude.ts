@@ -9,6 +9,7 @@ import {
   type Options,
   type PermissionMode as ClaudePermissionMode,
   type Query,
+  type SDKAssistantMessageError,
   type SDKMessage,
   type SDKUserMessage,
   type SlashCommand
@@ -18,13 +19,15 @@ import { APP_SERVER_TIMEOUT_S, APP_TOOL, CONNECTOR_TIMEOUT_S, chatMcpServers, ty
 import type { AgentQuestion, BackgroundTask, PermissionMode, TurnUsage } from '../../../shared/core/agents'
 import { CLAUDE_IMAGE_MAX_SIDE } from '../../uploads/shared'
 import { imageForAgent } from '../../uploads/main'
-import { connectionModel, sessionDefaults } from '../shared'
+import { launchOptions } from '../shared'
 import { commandNamesConfig, writesAgentConfig, writesInside } from './agent-config'
+import { agentCatalogs } from './catalog'
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
-import { contentToText, truncate, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
-import { providerPath } from './status'
+import { contentToText, truncate, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
+import { runnablePath, startFailure } from './status'
+import type { TurnErrorCause } from './tested-versions'
 import { appToolRowName } from './tool-rows'
 import { turnShare } from './usage'
 
@@ -46,6 +49,13 @@ export function claudeMcpServers(servers: Partial<Record<AppServer, string>>, co
   for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
   return config
 }
+
+/**
+ * Anthropic's own skills for driving a browser or the desktop, which Claude Code syncs from the user's claude.ai account.
+ * Their tools do not exist in Renshi, so the agent would go looking for them instead of Renshi's browser. Full names: a
+ * bare one would also hide a skill of the user's own called the same.
+ */
+export const ANTHROPIC_BROWSER_SKILLS = ['anthropic-skills:chrome-browser', 'anthropic-skills:built-in-browser', 'anthropic-skills:computer-use']
 
 /** Claude Code's mode for each of the chat's permission modes. */
 const CLAUDE_PERMISSION: Record<PermissionMode, ClaudePermissionMode> = {
@@ -85,6 +95,24 @@ export async function claudeEnv(env: Record<string, string>): Promise<Record<str
   if (!isWindows || env.CLAUDE_CODE_GIT_BASH_PATH) return env
   const bash = await gitBashPath()
   return bash ? { ...env, CLAUDE_CODE_GIT_BASH_PATH: bash } : env
+}
+
+/** What Claude Code says a failed reply is about; undefined: it may be its version. */
+const ERROR_CAUSE: Record<SDKAssistantMessageError, TurnErrorCause | undefined> = {
+  authentication_failed: 'account',
+  oauth_org_not_allowed: 'account',
+  account_on_hold: 'account',
+  verification_required: 'account',
+  billing_error: 'account',
+  cloud_credential_error: 'account',
+  // The account or connection does not have it.
+  model_not_found: 'account',
+  rate_limit: 'limit',
+  max_output_tokens: 'limit',
+  overloaded: 'service',
+  server_error: 'service',
+  invalid_request: undefined,
+  unknown: undefined
 }
 
 /** Claude Code's task types, as the background strip groups them. */
@@ -227,6 +255,8 @@ export class ClaudeRunner implements Runner {
   private streamingText = ''
   private disposed = false
   private stderrTail = ''
+  /** What the turn's last reported error is about (`ERROR_CAUSE`), until its result. */
+  private errorCause: TurnErrorCause | undefined
   /** The commands were asked for in this agent process. */
   private listedCommands = false
   /** Commands bound to Claude Code's terminal UI (exit, statusline…), hidden from the composer. */
@@ -243,6 +273,8 @@ export class ClaudeRunner implements Runner {
   private connectorNames = new Set<string>()
   /** Auto mode was asked for and Claude Code said it runs in another mode (told once per process). */
   private autoRefused = false
+  /** `update` is changing the model or mode: the modes Claude Code passes through meanwhile say nothing about Auto. */
+  private updating = false
   /** The process was started able to bypass permissions (a later switch to Full access needs a new one otherwise). */
   private canBypass = false
   /** Background tasks this process started: the call that started each, and what it is. */
@@ -258,13 +290,10 @@ export class ClaudeRunner implements Runner {
 
   private async start() {
     const { session, chat } = this.host
-    const executable = await providerPath('claude')
+    const executable = await runnablePath('claude')
     if (!executable) throw new Error('Claude Code is not installed on this machine.')
     // "No profile": no app servers or skills, the briefing only what the user set up, and still the app repository.
     const appRepo = this.host.appRepository()
-    // Sessions saved without a model or effort run with the app's defaults, not the CLI's.
-    const settings = agentsHost().settings()
-    const defaults = sessionDefaults(settings, 'claude')
     // The app's skills for this project come as a plugin, in Renshi's data folder (core's sessions/context.ts).
     const { plugin } = this.host.prepareContext()
     // The app's own servers this chat's profile gets.
@@ -284,6 +313,7 @@ export class ClaudeRunner implements Runner {
     const connection = claudeConnection(this.host.env())
     this.keyFile?.dispose()
     this.keyFile = connection.key ? writeKeyFile(agentsHost().keysFolder, 'claude-key', connection.key) : undefined
+    const run = this.runOptions()
     const options: Options = {
       cwd: session.cwd,
       // The app's own source, when it lives elsewhere: the agent may read it (see the prompt). The plugin: its skills'
@@ -291,11 +321,16 @@ export class ClaudeRunner implements Runner {
       additionalDirectories: appRepo || plugin ? [appRepo, plugin].filter((d): d is string => !!d) : undefined,
       ...claudeLaunch(executable),
       resume: chat.providerSessionId,
-      // A model the connection can serve (a cloud runs Claude Code's aliases, a gateway may list its own).
-      model: connectionModel(settings.connections, 'claude', chat.model || defaults.model),
-      effort: (chat.effort || defaults.effort) as Options['effort'],
-      // Flag-tier settings win over the user's own Claude Code settings.
-      settings: { fastMode: !!chat.fast, ...(this.keyFile && { apiKeyHelper: this.keyFile.command }) },
+      model: run.model,
+      effort: run.effort,
+      // Flag-tier settings win over the user's own Claude Code settings (a `skillOverrides` of theirs stays, beside ours).
+      settings: {
+        fastMode: run.fast,
+        skillOverrides: Object.fromEntries(ANTHROPIC_BROWSER_SKILLS.map((name) => [name, 'off' as const])),
+        ...(this.keyFile && { apiKeyHelper: this.keyFile.command })
+      },
+      // Never Claude in Chrome, the user's real browser, even when their setup turns it on: agents here use Renshi's browsers.
+      extraArgs: { 'no-chrome': null },
       env: await claudeEnv(connection.env),
       abortController: this.abort,
       includePartialMessages: true,
@@ -342,6 +377,12 @@ export class ClaudeRunner implements Runner {
     void this.pump(this.q)
   }
 
+  /** The chat's model (one its connection can serve), and its effort and Fast fitted to it. */
+  private runOptions() {
+    const { effort, ...run } = launchOptions(agentsHost().settings(), agentCatalogs(), this.host.chat)
+    return { ...run, effort: effort as Options['effort'] }
+  }
+
   private async pump(q: Query) {
     let error: string | undefined
     try {
@@ -351,7 +392,7 @@ export class ClaudeRunner implements Runner {
       // Only Stop's fallback and dispose abort the process: neither is an error to show.
       if (!this.disposed && !this.abort.signal.aborted) {
         const tail = this.stderrTail.trim()
-        error = `${err?.message ?? String(err)}${tail ? `\n${tail}` : ''}`
+        error = await startFailure('claude', `${err?.message ?? String(err)}${tail ? `\n${tail}` : ''}`)
       }
     } finally {
       this.q = null
@@ -361,7 +402,8 @@ export class ClaudeRunner implements Runner {
       if (!this.disposed) {
         this.finishStreaming()
         // The CLI process ended: the next message starts a new one and resumes.
-        this.host.turnEnded(error ?? undefined)
+        this.host.turnEnded(error ?? undefined, this.errorCause)
+        this.errorCause = undefined
       }
     }
   }
@@ -482,7 +524,10 @@ export class ClaudeRunner implements Runner {
         }
         this.agentActive()
         this.host.conversationAt(message.uuid)
-        if (message.error) this.host.notice('error', `Claude reported an error: ${message.error}`)
+        if (message.error) {
+          this.errorCause = ERROR_CAUSE[message.error]
+          this.host.notice('error', `Claude reported an error: ${message.error}`)
+        }
         this.trackUsage(message.message)
         for (const block of message.message.content) {
           if (block.type === 'text') {
@@ -522,15 +567,19 @@ export class ClaudeRunner implements Runner {
         this.finishStreaming()
         this.readContextWindow(message.modelUsage)
         this.reportUsage(message.modelUsage, message.total_cost_usd)
+        const cause = this.errorCause
+        this.errorCause = undefined
         if (message.subtype === 'success') {
-          this.host.turnEnded(message.is_error ? message.result || 'The turn ended with an error.' : undefined)
+          this.host.turnEnded(message.is_error ? message.result || 'The turn ended with an error.' : undefined, cause)
         } else {
-          this.host.turnEnded(`The turn stopped early (${message.subtype.replace(/_/g, ' ')}).`)
+          // A limit on turns or cost is the user's own.
+          this.host.turnEnded(`The turn stopped early (${message.subtype.replace(/_/g, ' ')}).`, message.subtype === 'error_during_execution' ? cause : 'limit')
         }
         break
       }
       case 'rate_limit_event': {
         if (message.rate_limit_info.status === 'rejected') {
+          this.errorCause = 'limit'
           const resets = message.rate_limit_info.resetsAt
           this.host.notice(
             'error',
@@ -561,19 +610,35 @@ export class ClaudeRunner implements Runner {
     await this.stopTask(task)
   }
 
-  async update(change: { model?: boolean; permissionMode?: boolean }): Promise<boolean> {
+  /**
+   * All of it on the live process, so background work goes on. Anything Claude Code refuses (an older one, a mode the
+   * account lacks) rejects, and the chat starts a new process instead. Each step reads the chat as it is by then: the
+   * last of two changes made at once wins.
+   */
+  async update(change: RunnerChange): Promise<boolean> {
     const q = this.q
     if (!q) return false
     const { chat } = this.host
     // Full access needs a process started with it.
     if (change.permissionMode && chat.permissionMode === 'bypass' && !this.canBypass) return false
-    if (change.model) {
-      const settings = agentsHost().settings()
-      await q.setModel(connectionModel(settings.connections, 'claude', chat.model || sessionDefaults(settings, 'claude').model))
-    }
-    if (change.permissionMode) {
+    const setMode = async () => {
       this.autoRefused = false
       await q.setPermissionMode(CLAUDE_PERMISSION[chat.permissionMode])
+    }
+    // Auto is refused on a model without it: entered after the model changed, left before.
+    const toAuto = chat.permissionMode === 'auto'
+    this.updating = true
+    try {
+      if (change.permissionMode && !toAuto) await setMode()
+      if (change.model) await q.setModel(this.runOptions().model)
+      if (change.model || change.options) {
+        const { effort, fast } = this.runOptions()
+        // With a new model too: the process may have started on one without levels. Null clears the effort it had.
+        await q.applyFlagSettings({ effortLevel: effort ?? null, fastMode: fast })
+      }
+      if (change.permissionMode && toAuto) await setMode()
+    } finally {
+      this.updating = false
     }
     return true
   }
@@ -604,7 +669,7 @@ export class ClaudeRunner implements Runner {
    * default mode, where every action that needs approval asks.
    */
   private checkAutoMode(mode: ClaudePermissionMode | undefined) {
-    if (this.host.chat.permissionMode !== 'auto' || !mode || mode === 'auto' || this.autoRefused) return
+    if (this.host.chat.permissionMode !== 'auto' || !mode || mode === 'auto' || this.autoRefused || this.updating) return
     this.autoRefused = true
     this.host.notice('info', 'Auto mode is not available for this model or account, so Claude Code asks before acting, as in "Ask first".')
   }

@@ -1,18 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, ProviderId, TurnUsage } from '../../shared/core/agents'
+import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
-import { COMMAND_PREFIX, FAST_MODE, activeConnection, agentPermission, agentSwitch, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, isNoProfile, profileTelemetry } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionContext, writeSessionContext } from '../sessions/context'
-import { ASK_TOOLS, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { ChatApps } from '../../features/apps/main'
 import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
 import { summarize } from '../../features/findings/main'
@@ -87,6 +88,7 @@ export class Chat implements RunnerHost {
     /** Its session, the ledger, the app, its agent's process and tools, the events (sessions/chat-host.ts). */
     private host: ChatHost
   ) {
+    this.fitPermission(meta.chosenPermission ?? meta.permissionMode)
     this.knownBrowser = this.hasBrowser
     this.browsers = new ChatBrowsers({
       chatId: meta.id,
@@ -202,7 +204,7 @@ export class Chat implements RunnerHost {
   /** "Send now" on a queued message while the agent works: Stop, then this one goes first and the queue carries on. */
   private sendNowPending = false
 
-  /** Model, effort or fast mode changed while the agent worked: the next message starts a new process with them. */
+  /** A change the running agent could not take while it worked: the next message starts a new process with it. */
   private restartPending = false
 
   private emitQueue() {
@@ -256,7 +258,7 @@ export class Chat implements RunnerHost {
     if (!message) return
     this.queue.splice(index, 1)
     this.emitQueue()
-    void this.deliver(message.parts, message).catch((err: unknown) => this.turnEnded(errorMessage(err)))
+    void this.deliver(message.parts, { queued: message }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
   }
 
   resumeQueue() {
@@ -562,7 +564,8 @@ export class Chat implements RunnerHost {
   }
 
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
-  private trackTurn(outcome: 'done' | 'error' | 'interrupted') {
+  /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
+  private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
     const turn = this.turn
     this.turn = undefined
     if (!turn) return
@@ -571,13 +574,15 @@ export class Chat implements RunnerHost {
     const usage = turn.usage
     track('agent_turn_ended', {
       agent: meta.provider,
+      agent_version: this.host.agent.version(meta.provider),
       model: meta.model,
-      effort: meta.effort,
+      effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
       profile: profileTelemetry(this.profile),
       connection: def.id,
       connection_kind: def.kind,
       outcome,
+      error_cause: cause,
       duration_s: Math.round((Date.now() - turn.start) / 1000),
       tool_calls: this.items.slice(turn.from).filter((i) => i.kind === 'tool').length,
       input_tokens: usage?.inputTokens,
@@ -598,7 +603,20 @@ export class Chat implements RunnerHost {
   /** The agent's connection (method, fields, keys) the current agent process was started with, as a digest. */
   private runnerConnection?: string
 
+  /**
+   * The mode `chose` as the chat's agent and model run it now (`permissionMode`, which every gate reads), the choice
+   * kept. Also on load and before each process: a chat saved by an older Renshi may hold a mode its agent lacks (Codex
+   * in Auto-accept edits), and a model may lose or gain Auto.
+   */
+  private fitPermission(chose: PermissionMode) {
+    const { meta } = this
+    Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, chatModel(getSettings(), meta), chose))
+  }
+
   private createRunner(): Runner {
+    const mode = this.meta.permissionMode
+    this.fitPermission(this.meta.chosenPermission ?? mode)
+    if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
     return this.host.agent.createRunner(this.meta.provider, this)
@@ -636,13 +654,19 @@ export class Chat implements RunnerHost {
     return listCommands(meta.provider, session.cwd, session.project, env, live, !isNoProfile(this.profile))
   }
 
-  turnEnded(runnerError?: string) {
+  /** A failed turn's error, with what its agent's version may have to do with it (`ChatAgentHost.errorNote`). */
+  private turnError(error: string, cause?: TurnErrorCause) {
+    const note = this.host.agent.errorNote(this.meta.provider, error, cause)
+    this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
+  }
+
+  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
         appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
-        this.notice('error', runnerError)
+        this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
       }
@@ -662,10 +686,10 @@ export class Chat implements RunnerHost {
     this.stopRequested = false
     if (error) {
       appLog.error('agent', `${this.meta.provider}: ${error}`)
-      this.notice('error', error)
+      this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
-    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done')
+    this.trackTurn(stopped ? 'interrupted' : error ? 'error' : 'done', error ? (cause ?? causeFromWords(error) ?? 'unknown') : undefined)
     const sendNow = this.sendNowPending
     this.sendNowPending = false
     // Stop or an error pauses the queue: nothing goes out by itself after "stop" (Send now carries on).
@@ -778,45 +802,67 @@ export class Chat implements RunnerHost {
   }
 
   /**
+   * The user entered variables the agent asked for (saved already): the agent carries on as after a message, in a new
+   * process when a value changed, with a "Set: A, B" notice in the message's place. Names and scopes only, never a value. The
+   * draft and the queue stay as they are. While the agent works nothing goes out: the next message's note names them.
+   */
+  async continueWithVariables(entered: VariableAt[]) {
+    const valid = entered.filter(({ key, scope }) => VARIABLE_NAME.test(key) && (scope === 'global' || scope === 'project' || !!scopeEnvironmentId(scope)))
+    const set = [...new Map(valid.map((v) => [`${v.scope} ${v.key}`, v])).values()]
+    if (!set.length) throw new Error('No variable to continue with.')
+    if (this.meta.status === 'running') return
+    return this.deliver([], { own: true, resumed: set })
+  }
+
+  /**
    * `queued`: a message from the queue, which carries its own attachments (the draft's stay for the draft). Whatever
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
-   * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft.
+   * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
+   * the draft's stay. `resumed`: no message, the variables the user entered (`continueWithVariables`).
    */
-  private async deliver(parts: MessagePart[], queued?: QueuedMessage, own = !!queued) {
+  private async deliver(parts: MessagePart[], { queued, own = !!queued, resumed }: { queued?: QueuedMessage; own?: boolean; resumed?: VariableAt[] } = {}) {
     this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
     const ids = own ? inline : [...inline, ...this.attached.filter((id) => !inline.includes(id))]
     const known = ids.flatMap((id) => this.host.ledger.find(id) ?? [])
     const text = messageWords(parts)
-    if (!text && !known.length) {
+    if (!text && !known.length && !resumed) {
       if (queued) return this.sendQueued()
       throw new Error('Write a message or attach something first.')
     }
     const taken = own ? [] : this.attached.splice(0)
     const statusBefore = this.meta.status
-    let userItem = false
+    /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
+    let opened = false
+    let reachedAgent = false
     this.turn = { start: Date.now(), from: this.items.length }
     this.setStatus('running')
     try {
       const artifacts = known
       this.host.session.beforeSend(artifacts)
-      this.upsert({
-        id: randomUUID(),
-        kind: 'user',
-        text,
-        ts: Date.now(),
-        artifacts: artifacts.length ? artifacts : undefined,
-        parts: hasInlineAttachments(parts) ? parts : undefined
-      })
-      userItem = true
+      this.upsert(
+        resumed
+          ? { id: randomUUID(), kind: 'notice', level: 'info', resumed: true, text: `Set: ${[...new Set(resumed.map((v) => v.key))].join(', ')}`, ts: Date.now() }
+          : {
+              id: randomUUID(),
+              kind: 'user',
+              text,
+              ts: Date.now(),
+              artifacts: artifacts.length ? artifacts : undefined,
+              parts: hasInlineAttachments(parts) ? parts : undefined
+            }
+      )
+      opened = true
       this.host.session.activity('sent')
       this.host.ledger.markSent(known)
       if (ids.length) this.host.ledger.changed()
       this.host.ledger.sweepDetached()
-      // A message of attachments only is named after them.
-      const words = text || artifacts.map(attachableTitle).join(', ')
-      this.host.session.adoptTitle(words)
-      this.adoptName(words, artifacts.flatMap((a) => attachableKey(a) ?? []))
+      if (!resumed) {
+        // A message of attachments only is named after them.
+        const words = text || artifacts.map(attachableTitle).join(', ')
+        this.host.session.adoptTitle(words)
+        this.adoptName(words, artifacts.flatMap((a) => attachableKey(a) ?? []))
+      }
       this.freezeProfile()
       this.meta.lastActiveAt = Date.now()
       // Shows the session's new activity (and a settled one back in the list).
@@ -831,12 +877,13 @@ export class Chat implements RunnerHost {
       const fresh = !this.runner
       if (!this.runner) this.runner = this.createRunner()
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = [this.branchNote(), this.variablesSetNote(), this.browsers.note(), this.folderNote(fresh)]
+      const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, tools: this.profile.tools, notes })
+      reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {
       const message = errorMessage(err)
-      if (!userItem && !queued) {
+      if (!opened && !queued) {
         // Nothing went out: the draft keeps its words and pills, the chat its state.
         this.attached.unshift(...taken.filter((id) => !this.attached.includes(id)))
         if (taken.length) this.host.ledger.changed()
@@ -844,11 +891,11 @@ export class Chat implements RunnerHost {
         this.setStatus(statusBefore)
         throw err
       }
-      if (!userItem && queued) {
+      if (!opened && queued) {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message)
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
     }
   }
 
@@ -875,7 +922,7 @@ export class Chat implements RunnerHost {
       ...(item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ({ artifactId: a.id }))
     ].filter((p) => !('artifactId' in p) || !!this.host.ledger.find(p.artifactId))
     if (!parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Nothing of that message is left to send.')
-    if (this.meta.status !== 'running') return this.deliver(parts, undefined, true)
+    if (this.meta.status !== 'running') return this.deliver(parts, { own: true })
     this.queue.push({ id: randomUUID(), parts, createdAt: Date.now() })
     this.host.session.activity('sent')
     this.emitQueue()
@@ -885,12 +932,23 @@ export class Chat implements RunnerHost {
   /** The session's variable values when the last message went out (in memory: the first message after a launch only takes a baseline). */
   private variableValues?: Record<string, string>
 
-  /** The variables Catch-up note (`outgoing.variablesSetNote`), and the values the next one compares against. */
-  private variablesSetNote(): string {
+  /**
+   * The variables Catch-up note (`outgoing.variablesSetNote`, or `resumeNote` with what the user just entered), and
+   * the values the next one compares against.
+   */
+  private variablesSetNote(resumed?: VariableAt[]): string {
     const now = sessionVariables(this.session.project, this.session.environment?.id)
     const before = this.variableValues
     this.variableValues = now
-    return outgoing.variablesSetNote(before, now)
+    if (!resumed) return outgoing.variablesSetNote(before, now)
+    const { project, environment } = this.session
+    const settings = getSettings()
+    const entered = resumed.map(({ key, scope }) => {
+      const value = resolveVariable(settings, project, environment?.id ?? '', key)
+      return { key, place: scopeChoiceLabel(scope, settings.projects[project]), used: 'from' in value && value.from === scope }
+    })
+    const here = environment && scopeChoiceLabel(`env:${environment.id}`, settings.projects[project])
+    return outgoing.resumeNote(entered, here, before, now)
   }
 
   /** The folder as the agent last heard of it (briefing or note), in memory. */
@@ -913,7 +971,7 @@ export class Chat implements RunnerHost {
    * others say: `briefingChanged` clears a stale mark that changed nothing.
    */
   private needsNewProcess(): boolean {
-    // Model, effort or fast mode changed while the agent worked: a new process takes them.
+    // What the agent could not take while it worked.
     const pending = this.restartPending
     // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
     const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged()
@@ -947,8 +1005,10 @@ export class Chat implements RunnerHost {
     this.setBackground([])
   }
 
-  /** Changes the agent, model or permissions; the next message starts the agent again with them. */
-  /** True when it switched the chat to another profile. */
+  /**
+   * Changes the agent, its model and options, the permissions or the profile, as far as the model and agent have them
+   * (`applyToAgent` gives them to the agent). True when it switched the chat to another profile.
+   */
   configure(options: ChatOptionsPatch): boolean {
     const { meta } = this
     if (meta.status === 'running' && (options.profile !== undefined || options.provider !== undefined)) {
@@ -960,7 +1020,7 @@ export class Chat implements RunnerHost {
     }
     if (options.provider && options.provider !== meta.provider) {
       if (meta.providerSessionId) throw new Error('The agent cannot change after the conversation has started.')
-      const defaults = agentSwitch(getSettings(), options.provider)
+      const defaults = agentSwitch(getSettings(), options.provider, agentCatalogs())
       meta.provider = options.provider
       this.liveCommands = undefined
       meta.model = defaults.model
@@ -970,16 +1030,23 @@ export class Chat implements RunnerHost {
     // Clearing the model or effort means the app's default, never the CLI's.
     if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
     if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
-    if (options.fast !== undefined) meta.fast = FAST_MODE[meta.provider] && options.fast ? true : undefined
-    // Auto stays Auto only for an agent that has it (also when the agent changed under it).
-    meta.permissionMode = agentPermission(meta.provider, options.permissionMode ?? meta.permissionMode)
+    if (options.fast !== undefined) meta.fast = options.fast || undefined
+    // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
+    if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
+      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
+      meta.effort = fitted.effort
+      meta.fast = fitted.fast || undefined
+    }
+    this.fitPermission(options.permissionMode ?? meta.chosenPermission ?? meta.permissionMode)
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
-      restart: profile !== undefined || options.provider !== undefined || meta.effort !== before.effort || meta.fast !== before.fast
+      options: meta.effort !== before.effort || !!meta.fast !== !!before.fast,
+      restart: profile !== undefined || options.provider !== undefined
     }
     void this.applyToAgent(change)
     return !!profile
@@ -990,10 +1057,10 @@ export class Chat implements RunnerHost {
    * mid-turn, "stop asking me" applies now), else the next message starts a new process with them (resuming the
    * conversation). A running turn is never cut for this.
    */
-  private async applyToAgent(change: { model: boolean; permissionMode: boolean; restart: boolean }) {
-    if (!change.model && !change.permissionMode && !change.restart) return
+  private async applyToAgent(change: { model: boolean; permissionMode: boolean; options: boolean; restart: boolean }) {
+    if (!change.model && !change.permissionMode && !change.options && !change.restart) return
     const runner = this.runner
-    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode }).catch(() => false))
+    const live = !change.restart && !!runner?.update && (await runner.update({ model: change.model, permissionMode: change.permissionMode, options: change.options }).catch(() => false))
     if (live || runner !== this.runner) return
     if (this.meta.status === 'running') this.restartPending = true
     else this.restartAgent()

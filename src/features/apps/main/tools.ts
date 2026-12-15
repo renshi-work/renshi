@@ -8,8 +8,7 @@ import { renderLines, withUntrustedRule } from './check-report'
 import { appServer, appSql, buildApp, captureApp, checkAppDatabase, settledReport } from './apps'
 import type { ChatApps } from './connector/chat-apps'
 import { holderConnectorDef, refreshConnector } from './connector/connector'
-import { getSettings } from './host'
-import { appKeys, fetchScope, holder, holderManifest, keyRules, sourceHolder } from './keys/holders'
+import { appKeys, fetchScope, holder, holderManifest, installationNamed, keyRules, sourceHolder } from './keys/holders'
 import { editAppInSession, finishInclude, isShared, noteNews } from './marketplace/marketplace'
 import { appFetch } from './server/fetch'
 import { forgetRefusals } from './server/server'
@@ -139,9 +138,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
     'Open an installed app (Settings → Apps) in this session to change it, when the user asks for a change to it: its latest version becomes a folder artifact, its preview on a copy of the installed data. Read the build-app skill first.',
     { installation: z.string().describe("The app's name, as installed") },
     async ({ installation }) => {
-      const source = installedSource(installation.trim())
-      if (source.kind !== 'installation') throw new Error('Say which installed app.')
-      const { artifactId } = await editAppInSession(source.installationId, ctx.sessionId)
+      const { artifactId } = await editAppInSession(installationNamed(installation).id, ctx.sessionId)
       return text(`Its files are in ${artifacts.folderOf(artifactId)}. Change them there, then check_app.`)
     }
   )
@@ -198,14 +195,6 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
 function artifactSource({ artifacts, sessionId }: AppToolsContext, path: string): AppSource {
   artifacts.rescan()
   return { kind: 'artifact', sessionId, artifactId: artifacts.byPath(path).id }
-}
-
-/** An installed app, by its name or id. */
-function installedSource(installation: string): AppSource {
-  const { apps } = getSettings()
-  const found = apps.find((a) => a.name.toLowerCase() === installation.toLowerCase() || a.id === installation)
-  if (!found) throw new Error(`No installed app named "${installation}": ${apps.map((a) => a.name).join(', ') || 'none'}.`)
-  return { kind: 'installation', installationId: found.id }
 }
 
 const connectedTo = (check: AppKeyCheck | undefined) =>

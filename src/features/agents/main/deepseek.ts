@@ -163,16 +163,16 @@ function deepseekError(message: string, ctx?: AcpContext): string | undefined {
 }
 
 /**
- * DeepSeek's CLI (`dsh`, npm `@deepseek-ai/dsh`) in its `acp` profile. Plain JavaScript on the user's Node (24.9 or
- * newer), state in `$DSH_HOME`. It sandboxes instead of asking before each action: writes stay in the session's folder
- * and it asks only to leave the sandbox (Full access removes it, which needs a new process).
+ * DeepSeek's CLI (`dsh`, npm `@deepseek-ai/dsh`) in its `acp` profile. Plain JavaScript on the user's Node (0.3.0-rc.2's
+ * `engines`: neither 25 nor 26.0), state in `$DSH_HOME`. It sandboxes instead of asking before each action: writes stay
+ * in the session's folder and it asks only to leave the sandbox (Full access removes it, which needs a new process).
  */
 export const DEEPSEEK: AcpAgent = {
   id: 'deepseek',
   args: ['--profile', 'acp'],
   runtime: 'node',
   minVersion: '0.2.2-rc.5',
-  minNode: '24.9',
+  nodeRange: '^24.22.3 || >=26.13.1',
   withConnection: deepseekConnectionEnv,
   env: (ctx) => ({ DSH_PERMISSION_MODE: ctx.permissionMode === 'bypass' ? 'danger-full-access' : 'workspace-write' }),
   prepare(ctx) {

@@ -3,13 +3,29 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ProviderId } from '../../../shared/core/agents'
-import { adoptUserPath, findOnPath, installCommand, locateTool, runInTerminal, shellInvocation, spawnable, TOOL_BINARIES } from '../../../main/platform'
-import { activeConnection, connectionDef, type ProviderStatus } from '../shared'
+import {
+  adoptUserPath,
+  AGENT_PACKAGES,
+  findOnPath,
+  installCommand,
+  locateTool,
+  olderThan,
+  packageNodeRange,
+  runInTerminal,
+  shellInvocation,
+  spawnable,
+  TOOL_BINARIES,
+  updateCommand,
+  versionNumber
+} from '../../../main/platform'
+import { errorMessage } from '../../../shared/core/errors'
+import { activeConnection, connectionDef, outdatedTitle, type ProviderStatus } from '../shared'
 import { connectionProblem, savedSecrets } from './connections'
-import { copilotClient, stopCopilotClient } from './copilot-cli'
+import { copilotClient, copilotMismatch, stopCopilotClient } from './copilot-cli'
 import { acpOutdated, nodeNeeded, type AcpAgent } from './acp-agents'
 import { DEEPSEEK, DEEPSEEK_AUTH, DEEPSEEK_SAVED_KEY_WINS, readDeepseekCredential } from './deepseek'
 import { agentsHost, whenConfigured } from './host'
+import { MIN_VERSION, needsUpdateText, TESTED_VERSION } from './tested-versions'
 
 const getSettings = () => agentsHost().settings()
 
@@ -39,6 +55,32 @@ function connectionFacts(provider: ProviderId, version: string | undefined): Pro
   ].filter((f): f is { label: string; value: string } => !!f)
 }
 
+type Outdated = Pick<ProviderStatus, 'outdated' | 'detail' | 'updateCommand'>
+
+/** The status of an agent too old for Renshi: what is installed, what is needed, and what updates that copy. */
+const tooOld = (id: ProviderId, path: string, version: string | undefined, needed: string | undefined): Outdated => ({
+  outdated: 'agent',
+  detail: needsUpdateText(version, needed),
+  updateCommand: updateCommand(id, path)
+})
+
+/** An install that cannot run for Renshi. `cli`: its sign-in is asked next, which tells it for Copilot (`copilotStatus`). */
+async function outdatedInstall(id: ProviderId, path: string, version: string | undefined, cli: boolean): Promise<Outdated | undefined> {
+  switch (id) {
+    case 'copilot':
+      if (cli) return undefined
+      return cachedCopilotAuth(path, version, false).then(
+        () => undefined,
+        (err) => copilotOutdated(err, path, version)
+      )
+    case 'claude':
+    case 'codex':
+      return MIN_VERSION[id] && olderThan(version ?? '', MIN_VERSION[id]) ? tooOld(id, path, version, MIN_VERSION[id]) : undefined
+    case 'deepseek':
+      return acpStatusOutdated(DEEPSEEK, path, version)
+  }
+}
+
 /** The installed CLI's state, then its connection's: the CLI's login, or what the app set up. */
 async function agentStatus(
   id: ProviderId,
@@ -56,6 +98,8 @@ async function agentStatus(
     }
   }
   const version = (await run(path, ['--version'])).out.split(/\r?\n/)[0] || undefined
+  const outdated = await outdatedInstall(id, path, version, connection.kind === 'cli')
+  if (outdated) return { ...base, installed: true, path, version, ...outdated }
   if (connection.kind === 'cli') return { ...base, installed: true, path, version, ...(await cliLogin(path, version)) }
   const problem = connectionProblem(id)
   return {
@@ -115,7 +159,7 @@ function claudeStatus(): Promise<ProviderStatus> {
 }
 
 /** The account `codex login` saved: auth.json in CODEX_HOME, its ChatGPT id token carrying email and plan. */
-function codexAccount(): { auth?: string; email?: string; plan?: string } {
+export function codexAccount(): { auth?: string; email?: string; plan?: string } {
   try {
     const home = process.env.CODEX_HOME || join(homedir(), '.codex')
     const file = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8')) as {
@@ -218,6 +262,13 @@ function cachedCopilotAuth(path: string, version: string | undefined, refresh: b
   return entry.result
 }
 
+/** The SDK speaks one version of the CLI's protocol: which side is behind is in the error it starts with. */
+function copilotOutdated(err: unknown, path: string, version: string | undefined): Outdated | undefined {
+  const mismatch = copilotMismatch(errorMessage(err))
+  if (mismatch === 'agent') return tooOld('copilot', path, version, TESTED_VERSION.copilot)
+  return mismatch && { outdated: mismatch, detail: `${['Copilot', versionNumber(version ?? '')].filter(Boolean).join(' ')} needs a newer version of Renshi.` }
+}
+
 function copilotStatus(refresh: boolean): Promise<ProviderStatus> {
   return agentStatus('copilot', 'Install the GitHub Copilot CLI, or point to an existing install below.', async (path, version) => {
     try {
@@ -233,7 +284,9 @@ function copilotStatus(refresh: boolean): Promise<ProviderStatus> {
       ].filter((f): f is { label: string; value: string } => !!f)
       return { loggedIn: true, detail: 'Connected', facts }
     } catch (err) {
-      // An older CLI (or one the SDK cannot talk to): the first message will surface auth errors.
+      const outdated = copilotOutdated(err, path, version)
+      if (outdated) return outdated
+      // Another failure (an older CLI, a slow start): the first message will surface auth errors.
       console.warn('Copilot sign-in check failed:', err)
       return { detail: 'Installed', facts: version ? [{ label: 'Version', value: version }] : undefined }
     }
@@ -241,15 +294,13 @@ function copilotStatus(refresh: boolean): Promise<ProviderStatus> {
 }
 
 /** An ACP agent's install that cannot run for Renshi (`acpOutdated`): installed but not usable until updated. */
-async function acpStatusOutdated(agent: AcpAgent, version: string | undefined): Promise<Pick<ProviderStatus, 'outdated' | 'detail'> | undefined> {
-  let nodeVersion: string | undefined
-  if (!version && agent.runtime === 'node') {
-    const node = await findOnPath('node')
-    nodeVersion = node ? (await run(node, ['--version'])).out : ''
-  }
-  const outdated = acpOutdated(agent, version ?? '', nodeVersion)
+async function acpStatusOutdated(agent: AcpAgent, path: string, version: string | undefined): Promise<Outdated | undefined> {
+  const range = packageNodeRange(path, AGENT_PACKAGES[agent.id])
+  const node = agent.runtime === 'node' ? await findOnPath('node') : undefined
+  const outdated = acpOutdated(agent, version ?? '', { version: node ? (await run(node, ['--version'])).out : '', range })
   if (!outdated) return undefined
-  return { outdated, detail: outdated === 'node' ? `Needs ${nodeNeeded(agent)}` : 'Needs an update' }
+  if (outdated === 'agent') return tooOld(agent.id, path, version, agent.minVersion)
+  return { outdated, detail: `Needs ${nodeNeeded(range ?? agent.nodeRange)}` }
 }
 
 /**
@@ -264,17 +315,13 @@ async function deepseekStatus(): Promise<ProviderStatus> {
     )
   const credential = () => readDeepseekCredential(agentsHost().agentEnv('', undefined, undefined))
   const status = await agentStatus('deepseek', 'Install DeepSeek, or point to an existing install below.', async (_path, version) => {
-    const outdated = await acpStatusOutdated(DEEPSEEK, version)
-    if (outdated) return { loggedIn: false, ...outdated, facts: version ? facts(version) : undefined }
     const held = credential()
     if (held.source) return { loggedIn: true, detail: 'Connected', facts: facts(version, DEEPSEEK_AUTH[held.source]) }
     // The file is there but could not be read: as Copilot when its check fails, the first message tells.
     if (held.unreadable) return { detail: 'Installed', facts: facts(version) }
     return { loggedIn: false, detail: 'Not signed in to DeepSeek', facts: facts(version) }
   })
-  if (status.connection === 'account' || !status.installed) return status
-  const outdated = await acpStatusOutdated(DEEPSEEK, status.version)
-  if (outdated) return { ...status, loggedIn: false, ...outdated, facts: status.version ? facts(status.version) : undefined }
+  if (status.connection === 'account' || !status.installed || status.outdated) return status
   if (!status.loggedIn || !credential().savedKey) return status
   return {
     ...status,
@@ -283,28 +330,81 @@ async function deepseekStatus(): Promise<ProviderStatus> {
   }
 }
 
-let cache: Promise<ProviderStatus[]> | null = null
+let cache: Promise<ProviderStatus[]> | undefined
+/** The statuses of the last look, once it answered (kept while a new one runs). */
+let last: ProviderStatus[] | undefined
 let watched = ''
 // A changed executable path or connection invalidates the detected status.
 whenConfigured((host) =>
   host.onSettingsChange((settings) => {
     const next = JSON.stringify([settings.executables, settings.connections])
-    if (next !== watched) cache = null
+    if (next !== watched) cache = last = undefined
     watched = next
   })
 )
 
 /** Forgets the detected status, so the next check runs again (a secret was saved). */
 export function invalidateProviderStatus() {
-  cache = null
+  cache = undefined
+}
+
+const statusListeners = new Set<(statuses: ProviderStatus[]) => void>()
+
+/** Calls `listener` with the agents' statuses each time they were looked at (the model lists follow them). */
+export function onProviderStatuses(listener: (statuses: ProviderStatus[]) => void) {
+  statusListeners.add(listener)
 }
 
 export function providerStatuses(refresh = false): Promise<ProviderStatus[]> {
   if (!cache || refresh) {
-    cache = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
-    void cache.then(noteConnections, () => {})
+    const look = adoptUserPath().then(() => Promise.all([claudeStatus(), codexStatus(), copilotStatus(refresh), deepseekStatus()]))
+    cache = look
+    void look.then(
+      (statuses) => {
+        noteConnections(statuses)
+        // A look begun before a changed path or connection, or overtaken by a newer one, no longer tells.
+        if (cache !== look) return
+        last = statuses
+        for (const listener of statusListeners) listener(statuses)
+      },
+      () => {}
+    )
   }
   return cache
+}
+
+/** The installed version of an agent ("2.1.346") as the last look at it found it: no process is started. Undefined when it is not installed or not looked at yet. */
+export function agentVersion(id: ProviderId): string | undefined {
+  return versionNumber(last?.find((s) => s.id === id)?.version ?? '')
+}
+
+/** Looks again because an agent could not start, and shows it in the window too. Why it cannot run until an update, if so. */
+async function lookAgain(id: ProviderId): Promise<string | undefined> {
+  const statuses = await providerStatuses(true)
+  agentsHost().statusesChanged(statuses)
+  const status = statuses.find((s) => s.id === id)
+  return status?.outdated && `${outdatedTitle(id, status.outdated)}. ${status.detail}`
+}
+
+/**
+ * The agent's executable for a chat about to start (`providerPath`). One the last look found `outdated` is looked at
+ * again (the user may have updated it since) and refused while it still is, rather than failing in its own words.
+ */
+export async function runnablePath(id: ProviderId): Promise<string | undefined> {
+  if (last?.find((s) => s.id === id)?.outdated) {
+    const problem = await lookAgain(id)
+    if (problem) throw new Error(problem)
+  }
+  return providerPath(id)
+}
+
+/** An agent's SDK refusing the version that started: the CLI changed since the last look, or none had answered yet. */
+const REFUSED_VERSION = /is too old to|protocol version mismatch/i
+
+/** What to say of an agent that failed to start: that it needs an update when that is why (its status then says so too), else its own words. */
+export async function startFailure(id: ProviderId, error: string): Promise<string> {
+  if (!REFUSED_VERSION.test(error)) return error
+  return (await lookAgain(id).catch(() => undefined)) ?? error
 }
 
 /** Which agents were usable at the last look (installed and signed in or set up), from the first look of a launch. */
@@ -340,7 +440,11 @@ export async function signIn(id: ProviderId): Promise<void> {
   await runInTerminal(shellInvocation(bin, SIGN_IN_ARGS[id]))
 }
 
-/** Opens a terminal installing the agent CLI (the vendor's recommended command for this OS). */
-export function installAgent(id: ProviderId): Promise<void> {
-  return runInTerminal(installCommand(id))
+/**
+ * Opens a terminal installing the agent CLI (the vendor's recommended command for this OS), or updating the copy Renshi
+ * uses when one is installed: another copy beside it would leave an executable path set in Settings on the old one.
+ */
+export async function installAgent(id: ProviderId): Promise<void> {
+  const path = await providerPath(id)
+  await runInTerminal(path ? updateCommand(id, path) : installCommand(id))
 }

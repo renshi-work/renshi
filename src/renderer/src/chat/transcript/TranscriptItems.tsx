@@ -11,6 +11,7 @@ import { AttachmentPill } from '@/chat/composer/AttachmentPill'
 import { bubbleParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
 import { ChatLink, linkify } from '../../../../features/links/renderer'
+import { AnswerItemContext } from '@/settings/ask-variables-context'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 
 /**
@@ -164,19 +165,22 @@ export const AssistantMessage = memo(function AssistantMessage({ itemId, text, o
   return (
     <Message {...quoteMark(itemId, 'agent')}>
       <MessageContent>
-        <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+        <AnswerItemContext.Provider value={itemId}>
+          <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+        </AnswerItemContext.Provider>
       </MessageContent>
     </Message>
   )
 })
 
-export const Notice = memo(function Notice({ level, text }: { level: 'info' | 'error'; text: string }) {
+export const Notice = memo(function Notice({ level, text, note }: { level: 'info' | 'error'; text: string; note?: string }) {
   if (level === 'error') {
     return (
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertTitle>Something went wrong</AlertTitle>
         <AlertDescription className="whitespace-pre-wrap">{text}</AlertDescription>
+        {note && <p className="col-start-2 mt-1 text-sm text-muted-foreground">{note}</p>}
       </Alert>
     )
   }
