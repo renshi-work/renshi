@@ -10,7 +10,7 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
 the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Module reads on purpose:
-settings, telemetry and tracing, the briefing and context builders (driven for real by its tests) and `getProject`.
+settings, telemetry, the briefing and context builders (driven for real by its tests) and `getProject`.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
 Restarts: `needsNewProcess()` then one `restartAgent()`. A call ends through `toolEnded` (Stop's mark there).
 

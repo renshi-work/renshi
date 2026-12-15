@@ -13,7 +13,7 @@ Playwright connections are stateful (one per agent process, `BrowserConnections`
 connection of a chat closes its older ones that run no call and were quiet for 2 minutes (Codex makes one per turn);
 a client still using one gets a 404 and connects again. Closing a chat or session closes its own.
 
-A tool that asks the user (a settings change, `call_app_api` off the app's host, an identity set to Ask, a connector's
+A tool that asks the user (a settings change, `call_app_api` off the app's host, a switch to the user's browser, a connector's
 Ask tool, a run of the project's code after the agent's changes) holds its HTTP response until the answer; an agent that gives up first closes the request, which cancels the
 question. How long each agent waits is one table, `APP_SERVER_TIMEOUT_S` / `CONNECTOR_TIMEOUT_S` in
 `src/shared/core/app-servers.ts`, given to all three agents (`claudeMcpServers`, `codexMcpServers`, `copilotMcpServers`).
@@ -51,8 +51,9 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
   `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass
-  chats: `Change.alwaysAsk`); `set_browser_identity` (creates the identity by name when none exists, as an app-wide
-  change; never its agent access), `set_browser_identity_pages`, `rename_browser_identity` (so not in No project).
+  chats: `Change.alwaysAsk`); `set_browser_identity` (gives the identity to the project, creating it by name
+  when none exists, and sets its app-wide description; asked even in bypass chats, nothing asked when nothing changes),
+  `set_browser_identity_pages`, `rename_browser_identity` (so not in No project).
 - `bookmarks.ts`: `set_bookmark`, `remove_bookmark`, in every session (No project: the Private browsers' only).
 - Not settings, but for the same chats: `open_app_page`, `current_app_page` (`src/features/apps/main/CLAUDE.md`), a row
   of `TOOL_GROUPS` of their own, not in `SETTINGS_TOOLS`. They ask nothing.

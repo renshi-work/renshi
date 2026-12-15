@@ -67,6 +67,9 @@ export const ASK_TOOL: Record<ProviderId, boolean> = { claude: false, codex: tru
  */
 export const SKILLS_IN_BRIEFING: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
 
+/** Agents whose sign-in can belong to several workspaces the user switches between, each with its own models: Codex (ChatGPT's). */
+export const ACCOUNT_WORKSPACES: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
+
 /** What goes before a command's name in a message: Claude's, Copilot's and DeepSeek's "/", Codex's "$" (a mention). */
 export const COMMAND_PREFIX: Record<ProviderId, '/' | '$'> = { claude: '/', codex: '$', copilot: '/', deepseek: '/' }
 

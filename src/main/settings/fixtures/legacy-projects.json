@@ -1,12 +1,20 @@
 {
   "env": [{ "key": "HTTP_USERNAME", "value": "global-user" }],
+  "browserIdentities": [
+    { "id": "admin", "name": "Admin", "createdAt": 1 },
+    { "id": "root", "name": "Root", "createdAt": 1 }
+  ],
   "projects": {
     "/work/shop": {
       "startUrl": " https://shop.test ",
       "baseBranch": "develop",
       "setupScript": "cd $OC_ROOT_PATH && pnpm install",
       "runScript": "pnpm dev --cwd $OC_WORKSPACE_PATH",
-      "instructions": "The app runs at $OC_APP_URL."
+      "instructions": "The app runs at $OC_APP_URL.",
+      "browserIdentities": [
+        { "identity": "admin", "description": "Shop admin", "agentAccess": "ask" },
+        { "identity": "root", "agentAccess": "never" }
+      ]
     },
     "/work/admin": {
       "environments": [

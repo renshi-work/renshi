@@ -70,7 +70,7 @@ export const SETTINGS_ACCESS = {
   keepAwake: 'change_setting',
   expandToolCalls: 'change_setting',
   feedbackEmail: { userOnly: 'The user’s email identifies them to the Renshi team in the feedback they send; only they give it.' },
-  userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports, usage data and agent traces.' },
+  userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports and usage data.' },
   // Appearance
   theme: 'change_setting',
   // Default models
@@ -158,13 +158,13 @@ export const IDENTITY_ACCESS = {
   timeZone: tools('set_browser_identity_pages'),
   colorScheme: tools('set_browser_identity_pages'),
   /** Field by field: BOOKMARK_ACCESS. */
-  bookmarks: tools('set_bookmark', 'remove_bookmark')
+  bookmarks: tools('set_bookmark', 'remove_bookmark'),
+  description: tools('set_browser_identity')
 } as const satisfies Record<keyof BrowserIdentity, AgentAccess>
 
+/** Giving an identity to a project is always asked (`set_browser_identity`): it lets the agent open it without asking. */
 export const PROJECT_IDENTITY_ACCESS = {
-  identity: tools('set_browser_identity'),
-  description: tools('set_browser_identity'),
-  agentAccess: { userOnly: 'Whether the agent may use a signed-in account without asking: an agent never widens its own access.' }
+  identity: tools('set_browser_identity')
 } as const satisfies Record<keyof ProjectBrowserIdentity, AgentAccess>
 
 export const ENVIRONMENT_ACCESS = {

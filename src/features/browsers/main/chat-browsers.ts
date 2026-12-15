@@ -1,8 +1,10 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { PermissionMode } from '../../../shared/core/agents'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import { browserBaseName } from '../shared'
 import { AgentBrowsers } from './agent-browsers'
 import type { BrowserController } from './browser'
+import { identityGiven } from './identities/settings'
 import type { BrowserSettings } from './identities/types'
 import type { BrowserTarget } from './playwright'
 import type { SessionBrowsers } from './session-browsers'
@@ -49,7 +51,7 @@ export class ChatBrowsers {
   private currentId: BrowserId | null = null
   /** Browsers handed to or taken from the chat since its last message, told to the agent with the next one. */
   private notes: string[] = []
-  /** A browser the user took back: the agent's next browser call is told so instead of running. */
+  /** Why its current browser went (the user took it back, or its identity left the project): the agent's next browser call is told so instead of running. */
   private lost: string | null = null
   /** Browser tool calls in flight, the timer that ends the agent's browser use after a quiet spell, and the browser it acts in. */
   private calls = 0
@@ -87,13 +89,39 @@ export class ChatBrowsers {
     return this.host.session().drivenBy(this.chatId)
   }
 
-  /** The browser its agent's tools act on: the current one while the chat still drives it, else the first it drives. */
+  /**
+   * The browser its agent's tools act on: the current one while the chat still drives it, else the first it drives.
+   * A browser its agent opened on an identity the project no longer has goes back to the user first.
+   */
   current(): WorkspaceBrowser | undefined {
+    this.dropUngiven()
     const current = this.currentId ? this.host.session().get(this.currentId) : undefined
     if (current?.driver === this.chatId) return current
     const first = this.driven()[0]
     this.currentId = first?.id ?? null
     return first
+  }
+
+  /**
+   * The browsers its agent opened on an identity taken from the project since: handed back to the user (still open,
+   * signed in), so the agent no longer acts as that identity. One the user gave the chat stays (Give to chat).
+   */
+  private dropUngiven() {
+    const settings = this.host.settings()
+    const project = this.host.project()
+    for (const browser of this.driven()) {
+      const { kind, identity, openedBy } = browser.meta
+      if (kind !== 'identity' || openedBy !== this.chatId || identityGiven(settings, project, identity)) continue
+      const wasCurrent = this.currentId === browser.id
+      if (this.agentBrowser === browser) {
+        browser.setAgent(false)
+        this.agentBrowser = null
+      }
+      this.host.session().setDriver(browser.id, null, { quiet: true })
+      const why = `The user took ${browserBaseName(browser.meta, settings)} away from this project: the browser "${browser.name}" went back to them.`
+      if (wasCurrent) this.lost = `${why} That call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
+      else this.notes.push(`${why} You no longer drive it.`)
+    }
   }
 
   /** Makes a browser this chat drives the current one. */
@@ -111,14 +139,13 @@ export class ChatBrowsers {
    * page" just works). Once after the user took the current one back, the call is refused instead.
    */
   forAgent(): WorkspaceBrowser {
+    const current = this.current()
     if (this.lost) {
-      const name = this.lost
+      const why = this.lost
       this.lost = null
-      throw new Error(
-        `The user took back the browser "${name}": that call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
-      )
+      throw new Error(why)
     }
-    const browser = this.current() ?? this.host.session().open({ kind: 'private', driver: this })
+    const browser = current ?? this.host.session().open({ kind: 'private', driver: this })
     this.currentId = browser.id
     if (this.calls > 0 && this.agentBrowser !== browser) {
       this.agentBrowser?.setAgent(false)
@@ -141,6 +168,8 @@ export class ChatBrowsers {
   /** A browser was handed to this chat (or by an agent request the user allowed): it becomes current; the agent hears it. */
   given(browser: WorkspaceBrowser) {
     this.currentId = browser.id
+    // A browser taken back earlier no longer needs saying: this one is current now.
+    this.lost = null
     this.notes.push(`The user gave you the browser "${browser.name}": your browser tools now act on it.`)
   }
 
@@ -153,7 +182,7 @@ export class ChatBrowsers {
     this.notes.push(`The user took back the browser "${browser.name}": you no longer drive it.`)
     if (this.currentId === browser.id) {
       this.currentId = null
-      this.lost = browser.name
+      this.lost = `The user took back the browser "${browser.name}": that call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
     }
   }
 

@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, Extension, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
-import { Markdown } from '@tiptap/markdown'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { StarterKit } from '@tiptap/starter-kit'
 import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
-import { MarkdownImage, MarkdownParagraph } from './markdown-image'
-import { MarkdownLink } from './markdown-link'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
+import { noteBlocks } from './note-schema'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
@@ -45,7 +40,8 @@ const placeholder = ({ node, editor }: { node: PmNode; editor: { isEmpty: boolea
  * A Notion-like block editor: markdown shortcuts as you type (#, -, [], >, ```, **bold**…),
  * "/" to pick a block, a toolbar over selected text, and a handle beside each block to drag it
  * or add one under it. The Notes tab feeds it JSON; artifact documents feed it markdown
- * (`contentType: 'markdown'`, read back with `editor.getMarkdown()`) and add their own plugins.
+ * (`contentType: 'markdown'`, read back with `openedMarkdown`, never `editor.getMarkdown()`, which rewrites the whole
+ * file) and add their own plugins.
  * Calls `onChange` after every edit the user makes; never for content set from outside.
  */
 export function NoteEditor({
@@ -104,27 +100,12 @@ export function NoteEditor({
   const editor = useEditor(
     {
       extensions: [
-        StarterKit.configure({
-          paragraph: false,
-          heading: { levels: [1, 2, 3] },
-          link: false,
-          dropcursor: { width: 2, class: 'note-dropcursor' }
-        }),
-        MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
-        MarkdownParagraph,
-        TaskList,
-        TaskItem.configure({ nested: true }),
-        // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column takes
-        // what is left, so a table never grows past the page.
-        Table.configure({ resizable: contentType === 'json', lastColumnResizable: false }),
-        TableRow,
-        TableHeader,
-        TableCell,
+        ...noteBlocks(contentType, imageSrc),
         Placeholder.configure({ placeholder, includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
         FindHighlights,
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
-        ...(contentType === 'markdown' ? [Markdown.configure({ markedOptions: { gfm: true } }), MarkdownTableKeys, MarkdownImage.configure({ resolveSrc: imageSrc })] : []),
+        ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(onComment
           ? [
               Extension.create({

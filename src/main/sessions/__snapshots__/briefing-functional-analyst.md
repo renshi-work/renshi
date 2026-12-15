@@ -17,7 +17,7 @@ You work in browsers the user sees in the workspace, next to this chat. Your bro
 Kinds (open_browser):
 - private: blank, nothing saved, discarded on close.
 - Admin: kept sign-ins. Signed in as the shop admin.
-- Customer: kept sign-ins, the user is asked first.
+- Customer: kept sign-ins.
 Choosing:
 - Tests, sign-up and sign-in flows, anything that must start clean: private.
 - Exploring or verifying as a signed-in user: the identity for that role. If it turns out signed out, sign in with the project's variables or ask the user.
