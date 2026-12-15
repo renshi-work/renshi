@@ -259,9 +259,12 @@ export class Session {
     })
     this.notes = new NotesSlice({ written: () => notesFiles.written(this.meta.id) })
     this.projectFiles = new SessionProjectFiles({
+      sessionId: data.meta.id,
       attachables: this.attachables.view('file-ref'),
       cwd: () => this.meta.cwd,
-      appRepository: () => appRepository(this.meta)
+      appRepository: () => appRepository(this.meta),
+      agentWorking: (except) => openChats(this.meta).some((c) => c.id !== except && c.status === 'running'),
+      events: manager.events.projectFiles
     })
     this.quotes = new SessionQuotes({ attachables: this.attachables.view('quote') })
     // Watches its artifacts folder from the start, so artifacts written while the app was closed show up.
@@ -282,7 +285,7 @@ export class Session {
       session: () => ({ id: this.meta.id, title: this.meta.title, project: this.meta.project })
     })
     // The artifacts first: a message's chips are filled and the folder scanned before the other slices' hooks.
-    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps]
+    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps, this.projectFiles]
     // Chats (closed ones too) that started before profile snapshots keep the profile they run with now, saved so
     // deleting that profile later does not change them.
     let frozen = false

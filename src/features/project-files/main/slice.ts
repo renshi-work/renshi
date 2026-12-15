@@ -2,32 +2,64 @@ import { randomUUID } from 'node:crypto'
 import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
+import type { Emitter } from '../../../shared/ipc-contract'
 import type { FileContent } from '../../files/shared'
 import { insideFolder, readFileContent } from '../../files/main'
-import { isFileRef, type DirEntry, type FileMatch, type FileRef } from '../shared'
+import { isFileRef, type DirEntry, type FileMatch, type FileRef, type ProjectFile, type ProjectFilesEvents, type ProjectFileWriteResult, type WatchedFile } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
+import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
 import { projectFileLabel, searchProjectFiles } from './search'
+import { ProjectFileWatch } from './watch'
 
 /** What a session's project files need from the session. */
 export interface ProjectFilesHost {
+  /** The session's id (the events carry it). */
+  readonly sessionId: string
   /** The session's file refs among its other Attachables (the core ledger's view, seen through `file-ref`). */
   attachables: ProjectFilesLedger
   /** The folder the session works in (its worktree, or the project folder). */
   cwd(): string
   /** The project's app repository, when it has one: searched and attachable under its name. */
   appRepository(): string | undefined
+  /** An agent of the session is working (`except`: in another chat than this one): what changes meanwhile is its doing. */
+  agentWorking(except?: ChatId): boolean
+  /** The `projectFiles` contract's events. */
+  readonly events: Emitter<ProjectFilesEvents>
 }
 
 /** The session's Attachables of kind `file-ref` (the core ledger's view); `folder` = <session files folder>/file-refs/<time>-<id>. */
 export type ProjectFilesLedger = Pick<AttachablesView<FileRef>, 'list' | 'add' | 'changed' | 'attachedTo' | 'folder'>
 
 /**
- * The project's files as a session sees them (`session.projectFiles`): the Files tab's listing and viewer, the
- * composer's @ search, and a file or folder attached as a reference (`file-ref`: its path, never a copy).
+ * The project's files as a session sees them (`session.projectFiles`): the Files tab's listing and viewer, the user's
+ * edits and what changes under them, the composer's @ search, and a file or folder attached as a reference
+ * (`file-ref`: its path, never a copy). A session slice: a turn's end settles what the agent was writing.
  */
 export class SessionProjectFiles {
-  constructor(private host: ProjectFilesHost) {}
+  private edits: ProjectFileEdits
+  private watcher: ProjectFileWatch
+  private disposed = false
+
+  constructor(
+    private host: ProjectFilesHost,
+    watching?: ConstructorParameters<typeof ProjectFileWatch>[1]
+  ) {
+    this.edits = new ProjectFileEdits(
+      () => host.cwd(),
+      (real, version) => this.watcher.saved(real, version)
+    )
+    this.watcher = new ProjectFileWatch(
+      {
+        path: (rel) => this.path(rel),
+        agentWorking: (except) => host.agentWorking(except),
+        saw: (real, version) => this.edits.saw(real, version),
+        follows: (real, told, version) => this.edits.follows(real, told, version),
+        changed: (change) => host.events.fileChanged({ sessionId: host.sessionId, ...change })
+      },
+      watching
+    )
+  }
 
   /** Files and folders matching `query`, best first: the session's folder, then the app repository's under its name. */
   search(query: string): Promise<FileMatch[]> {
@@ -41,6 +73,21 @@ export class SessionProjectFiles {
 
   read(rel: string): Promise<FileContent> {
     return readFileContent(this.host.cwd(), rel)
+  }
+
+  /** A file for the editor: its text and the version `write` compares, or why it has none. */
+  readText(rel: string): Promise<ProjectFile> {
+    return this.edits.readText(rel)
+  }
+
+  /** The user's edit of a file read at `base` (null: it was deleted); nothing is written over someone else's change. */
+  write(rel: string, text: string, base: string | null): Promise<ProjectFileWriteResult> {
+    return this.edits.write(rel, text, base)
+  }
+
+  /** The files open in the window: `fileChanged` is told for these until the next call, or the session goes. */
+  async watch(files: WatchedFile[]): Promise<void> {
+    if (!this.disposed) await this.watcher.set(files)
   }
 
   /** The absolute path of `rel`, refusing one that leaves the session's folder. */
@@ -76,5 +123,17 @@ export class SessionProjectFiles {
     ledger.add(ref, chatId)
     ledger.changed()
     return id
+  }
+
+  // ---- session slice hooks ---------------------------------------------------
+
+  turnEnded(chatId: ChatId) {
+    this.watcher.turnEnded(chatId)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.watcher.stop()
+    this.edits.dispose()
   }
 }

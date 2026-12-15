@@ -3,7 +3,7 @@ import { containedPath } from '../../../main/platform'
 import { isFilesFolderName } from '../../../shared/core/legacy-names'
 
 export { MAX_ENTRIES, folderEntries } from './folder-entries'
-export { insideFolder, readFileContent } from './read'
+export { MAX_FILE, insideFolder, isBinary, readFileContent } from './read'
 
 /** A server-suggested or user-given file name made safe to save: no folders, no hidden files, a sane length. */
 export function sanitizeFilename(name: string): string {

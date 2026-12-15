@@ -44,3 +44,50 @@ export interface DirEntry {
   /** Matched by .gitignore. */
   ignored?: boolean
 }
+
+/**
+ * A file of the session's folder for the editor (`readText`). `version` identifies what is on disk: a hash of its
+ * bytes (of its size and time for a file too large to read). It is what `write` and `watch` compare.
+ */
+export type ProjectFile =
+  | {
+      kind: 'text'
+      /** Every line ends with "\n" and a byte order mark is left out: `write` puts the file's own back. */
+      text: string
+      version: string
+      size: number
+      /** Why `write` would refuse it; unset when it can be edited. */
+      readOnly?: ReadOnlyReason
+    }
+  /** Not text, or over the viewer's limit (1 MB): never editable. */
+  | { kind: 'binary' | 'too-large'; version: string; size: number }
+  | { kind: 'missing' }
+
+/**
+ * `encoding`: not valid UTF-8, so `text` shows replacement characters and saving it would damage the file;
+ * `protected`: git's own data or Renshi's files folder; `permission`: the file itself may not be written.
+ */
+export type ReadOnlyReason = 'encoding' | 'protected' | 'permission'
+
+/** `write`'s answer: the version now on disk, or, when nothing was written, what is there instead of `base`. */
+export type ProjectFileWriteResult = { ok: true; version: string } | { ok: false; disk: ProjectFile }
+
+/** A file open in the window (`watch`). */
+export interface WatchedFile {
+  path: string
+  /** The version the window shows (null: it knows the file is deleted): any other one on disk is told. Unset: from now on. */
+  version?: string | null
+}
+
+/** Payload of the `fileChanged` event: a watched file is no longer what the window was last told. */
+export interface ProjectFileChange {
+  sessionId: string
+  /** As given to `watch`. */
+  path: string
+  /** What is on disk now; null once deleted. */
+  version: string | null
+  /** `agent` when a chat of this session was working as it changed. */
+  by: 'agent' | 'other'
+  /** More writes may follow: true until about 2 s without one (or the agent's turn ends), told by a last event with false. */
+  writing: boolean
+}

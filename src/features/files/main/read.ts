@@ -2,8 +2,11 @@ import { open, stat } from 'node:fs/promises'
 import { containedPath } from '../../../main/platform'
 import type { FileContent } from '../shared'
 
-/** Larger files are not read for a preview. */
-const MAX_FILE = 1024 * 1024
+/** Larger files are not read for a preview, nor edited. */
+export const MAX_FILE = 1024 * 1024
+
+/** Not text: a NUL byte near the start. */
+export const isBinary = (bytes: Buffer) => bytes.subarray(0, 8000).includes(0)
 
 /**
  * `rel` inside `folder`, or an error for a path that tries to leave it ("..", an absolute path elsewhere). Links are
@@ -23,7 +26,7 @@ export async function readFileContent(folder: string, rel: string): Promise<File
   const handle = await open(path, 'r')
   try {
     const buffer = await handle.readFile()
-    if (buffer.subarray(0, 8000).includes(0)) return { kind: 'binary', size: info.size }
+    if (isBinary(buffer)) return { kind: 'binary', size: info.size }
     return { kind: 'text', text: buffer.toString('utf8'), size: info.size }
   } finally {
     await handle.close()
