@@ -10,7 +10,7 @@ import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjects } from '@/hooks/use-projects'
 import { useTimerNow } from '@/hooks/use-now'
 import { cardStatus, workingSince, type CardStatus } from '@/lib/session-card'
-import { projectName } from '@/lib/sessions'
+import { placeName } from '@/lib/sessions'
 import { ariaShortcut } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { SessionMenuItems, type SessionAction } from '@/sidebar/SessionMenuItems'
@@ -54,7 +54,7 @@ export function SessionCard({
   onOpen: (id: string) => void
   onAction: (action: SessionAction, session: SessionMeta) => void
 }) {
-  const project = useProjects().find((p) => p.path === session.project)
+  const place = placeName(session.project, useProjects())
   const now = useTimerNow(workingSince(session))
   const [menuOpen, setMenuOpen] = useState(false)
   const status = cardStatus(session, now)
@@ -70,7 +70,7 @@ export function SessionCard({
     <>
       <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <ProjectAvatar path={session.project} />
-        <span className="min-w-0 flex-1 truncate">{project?.name ?? projectName(session.project)}</span>
+        <span className="min-w-0 flex-1 truncate">{place}</span>
         {deleting ? (
           <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
             <span aria-hidden className="size-2 shrink-0 rounded-full bg-muted-foreground" />

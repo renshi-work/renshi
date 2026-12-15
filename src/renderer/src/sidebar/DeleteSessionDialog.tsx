@@ -1,4 +1,5 @@
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
+import { isNoProject } from '../../../shared/core/no-project'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,6 +41,8 @@ export function DeleteSessionDialog({
                   </>
                 )}
               </>
+            ) : session && isNoProject(session.project) ? (
+              'Removes the session and everything it saved, including an app you did not install.'
             ) : (
               'Removes the session and everything it saved. Your project folder is not touched.'
             )}
