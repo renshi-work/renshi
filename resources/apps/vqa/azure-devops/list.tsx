@@ -7,7 +7,7 @@ import { ancestorsOf, groupItems, indent, narrowed, shortcutKey, treeLines, type
 import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './parts'
 import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
 import { useApp, useOpenItem } from './shared'
-import type { Column, Grouping, Page, Query, WorkItem } from './types'
+import type { Grouping, Page, Query, View, WorkItem } from './types'
 import { Button } from './ui'
 
 /** A part of a list: a state, a sprint, what was opened lately. */
@@ -40,7 +40,7 @@ export interface TreeLine {
  * Rows under their headings. ↑ ↓ (j k) move, Enter opens, Shift+F10 or the menu key opens the row's menu. In a
  * hierarchy, → expands the row, ← collapses it, or goes up to its parent.
  */
-export function ItemList({ name, sections, state, end = 'date', hidden = [], narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; hidden?: Column[]; narrow: boolean }) {
+export function ItemList({ name, sections, state, end = 'date', hidden = [], narrow }: { name: string; sections: Section[]; state?: boolean; end?: RowEnd; hidden?: View['hidden']; narrow: boolean }) {
   const { focus, setFocus } = useApp()
   const embedded = useEmbedded()
   // A parent the list lacks is a row like the others: the arrows reach it, Enter opens it.
@@ -122,7 +122,7 @@ export const HeadFact = ({ children }: { children: ReactNode }) => <span classNa
  * under their parents, the ancestors it lacks as headings. Each group, and each row of a tree with rows under it, folds
  * (kept per view and grouping).
  */
-export function GroupedList({ view, name, items, group, hierarchy, foot, hidden, narrow }: { view: string; name: string; items: WorkItem[]; group: Exclude<Grouping, 'parent'>; hierarchy: boolean; foot?: ReactNode; hidden: Column[]; narrow: boolean }) {
+export function GroupedList({ view, name, items, group, hierarchy, foot, hidden, narrow }: { view: string; name: string; items: WorkItem[]; group: Exclude<Grouping, 'parent'>; hierarchy: boolean; foot?: ReactNode; hidden: View['hidden']; narrow: boolean }) {
   const parentOf = useParents(hierarchy ? items : [])
   const open = useOpenItem(name, [])
   // Only what is folded is kept: unfolded is the default.
@@ -297,7 +297,7 @@ export function useParents(items: WorkItem[]): (id: number) => WorkItem | undefi
 }
 
 /** All work items: what was opened lately, then everything; or what a search finds. */
-export function AllItems({ name, query, page, total, foot, hidden, narrow }: { name: string; query: Query; page: Page; total?: number; foot?: ReactNode; hidden: Column[]; narrow: boolean }) {
+export function AllItems({ name, query, page, total, foot, hidden, narrow }: { name: string; query: Query; page: Page; total?: number; foot?: ReactNode; hidden: View['hidden']; narrow: boolean }) {
   const { patched } = useApp()
   const plain = !narrowed(query) && !query.filters.project?.length
   const lately = useLately(plain).map(patched)

@@ -1,7 +1,7 @@
 import { fetch, fetchDataUrl } from '@renshi/app'
 import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { fits, toolbarSearch } from './toolbar-search-queries'
-import { activeFacets, inSprintOrder, sprintHint } from './listing'
+import { activeFacets, inSprintOrder, sprintHint, statesInOrder } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
 import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type PathKind, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
@@ -273,6 +273,11 @@ export const ado: AdoData = {
     const type = (await read.types(item.project)).find((t) => t.name === item.type.name)
     // Removed too, as Azure DevOps offers it: the work item then leaves the lists, which leave removed ones out.
     return type?.states ?? []
+  },
+  async boardStates(query, scope) {
+    const named = query.filters.type ?? []
+    const types = (await read.each(read.projectsOf(query, scope), read.types)).flat()
+    return statesInOrder(types.filter((t) => (named.length ? named.includes(t.name) : !t.disabled && !t.hidden)).flatMap((t) => t.states))
   },
   setState: (item, state) => read.setState(item, state),
   assign: (item, person) => read.assign(item, person),

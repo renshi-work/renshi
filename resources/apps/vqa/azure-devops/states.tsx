@@ -26,21 +26,45 @@ export function useLoaded<T>(load: () => Promise<T>, key: string, wanted = true)
 /** The states a work item's type may take. */
 export const useStates = (item: WorkItem, wanted = true) => useLoaded(() => ado.states(item), `${item.project}:${item.type.name}`, wanted)
 
+/** The states a work item may move to from its own, in words: "Active or New". */
+const either = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`)
+
+/** Why a move is not allowed, in a toast: the states the process does allow from here, when known. */
+function sayNoMove(item: WorkItem, to: string, allowed: string[] | undefined) {
+  const others = allowed?.filter((s) => s !== item.state.name)
+  toast.error(`#${item.id} can't move from ${item.state.name} to ${to}`, {
+    description:
+      others === undefined
+        ? `The project's process doesn't allow a ${item.type.name} to go from ${item.state.name} to ${to}.`
+        : others.length
+          ? `In this project's process, a ${item.type.name} in ${item.state.name} can only move to ${either(others)}.`
+          : `In this project's process, a ${item.type.name} can't leave ${item.state.name}.`,
+    duration: 12_000
+  })
+}
+
+/** Azure DevOps' words for a state the process does not allow from the work item's. */
+const NOT_ALLOWED = /field 'State' contains the value '.*' that is not in the list of supported values/i
+
 /**
  * Changes a work item's state: at once on every page, then in Azure DevOps, quietly (the new state shows where it was
- * picked). A refusal (a rule of the process: a field it needs, a state it does not allow from here) puts it back and
- * is said in Azure DevOps' words.
+ * picked). Every state of its type is offered; a move the process does not allow from its state (its transitions) is
+ * said in a toast, the states it does allow named, and never sent. Any other refusal (a field it needs) puts it back
+ * and is said in Azure DevOps' words.
  */
 export function useSetState() {
   const { patch } = useApp()
   return async (item: WorkItem, state: State) => {
     if (state.name === item.state.name) return
+    const allowed = await ado.movesFrom(item).catch(() => undefined)
+    if (allowed && !allowed.includes(state.name)) return sayNoMove(item, state.name, allowed)
     patch(item.id, { state })
     try {
       await ado.setState(item, state.name)
     } catch (error) {
       patch(item.id, { state: item.state })
       const said = sayRefused(error)
+      if (said.description && NOT_ALLOWED.test(said.description)) return sayNoMove(item, state.name, allowed)
       toast.error(said.message === 'Azure DevOps refused' ? `Azure DevOps refused ${state.name} for #${item.id}` : said.message, { description: said.description, duration: 12_000 })
     }
   }

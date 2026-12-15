@@ -41,6 +41,8 @@ export interface ItemType {
 export interface TypeInfo extends ItemType {
   states: State[]
   disabled: boolean
+  /** In Azure DevOps' hidden category (code reviews, feedback, test plans and suites): no board column of its own. */
+  hidden: boolean
 }
 export interface Sprint {
   id: string
@@ -128,6 +130,8 @@ export interface Query {
 export type Grouping = 'state' | 'parent' | 'type' | 'assignee' | 'none'
 /** What a list's rows show after the title: the sessions on it, its tags, state, assignee, last change or effort. */
 export type Column = 'sessions' | 'tags' | 'state' | 'assignee' | 'changed' | 'effort'
+/** A board's column: a state, by name. */
+export type StateColumn = `state:${string}`
 
 /** A tab of the app: the user's, every one (the first launch makes one, Assigned to me). Its name is its path: no two share one. */
 export interface View extends Query {
@@ -137,8 +141,8 @@ export interface View extends Query {
   group: Grouping
   /** A list's rows under their parents, at any depth, in whatever group (a board's lanes and the backlog: never). */
   hierarchy: boolean
-  /** The columns its list leaves out (so one Renshi adds later shows). */
-  hidden: Column[]
+  /** The columns it leaves out: its list's (so one Renshi adds later shows) and its board's states (so a state added later shows). */
+  hidden: (Column | StateColumn)[]
   /** Tells of work items that enter it. */
   notify: boolean
   position: number
@@ -361,6 +365,8 @@ export interface AdoData {
   item(id: number): Promise<ItemDetail>
   /** The states its type may take, in the process' order. */
   states(item: WorkItem): Promise<State[]>
+  /** A board's columns: the states of the types it may show (the Type filter's, else every type but the hidden ones), each name once, by category. */
+  boardStates(query: Query, scope: Scope[]): Promise<State[]>
   setState(item: WorkItem, state: string): Promise<void>
   assign(item: WorkItem, person: Person | null): Promise<void>
   setTags(item: WorkItem, tags: string[]): Promise<void>

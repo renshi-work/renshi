@@ -171,7 +171,8 @@ async function failure(res: Response): Promise<AdoError> {
     .then(JSON.parse)
     .catch(() => null)
   const rules: any[] = body?.customProperties?.RuleValidationErrors ?? []
-  const said = [body?.message, ...rules.map((r) => r?.errorMessage)].filter((s): s is string => typeof s === 'string' && !!s.trim())
+  // A rule's message is often the body's own again: said once.
+  const said = [...new Set([body?.message, ...rules.map((r) => r?.errorMessage)].filter((s): s is string => typeof s === 'string' && !!s.trim()).map((s) => s.trim()))]
   if (res.status === 401) return new AdoError('auth', REFUSED, said)
   if (res.status === 403) return new AdoError('refused', 'This token does not allow that', said)
   if (res.status === 404) return new AdoError('missing', 'Azure DevOps did not find it', said)

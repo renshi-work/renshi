@@ -7,7 +7,7 @@ import { ItemList, LoadMore, type Section } from './list'
 import { narrowed, shortcutKey, sprintDates, sprintLeft } from './listing'
 import { attempt, sayRefused } from './parts'
 import { useApp } from './shared'
-import type { BacklogGroup, Column, Planning, Query, Rank, Scope, WorkItem } from './types'
+import type { BacklogGroup, Planning, Query, Rank, Scope, View, WorkItem } from './types'
 import { Badge } from './ui'
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
@@ -25,7 +25,7 @@ const sameOver = (a: Over | null, b: Over | null) => a?.group === b?.group && a?
  * The team's order, as in Azure DevOps: the current sprint, the coming ones, then the rest, a team after the other. Rows
  * are dragged to rank them and to move them between sprints; ⌥↑ ⌥↓ move the highlighted one.
  */
-export function Backlog({ name, query, groups, onChange, hidden, narrow }: { name: string; query: Query; groups: BacklogGroup[]; onChange: (groups: BacklogGroup[]) => void; hidden: Column[]; narrow: boolean }) {
+export function Backlog({ name, query, groups, onChange, hidden, narrow }: { name: string; query: Query; groups: BacklogGroup[]; onChange: (groups: BacklogGroup[]) => void; hidden: View['hidden']; narrow: boolean }) {
   const { patch, focus } = useApp()
   const embedded = useEmbedded()
   const [folds, setFolds] = useStored<Record<string, boolean>>('backlog-folds', {})

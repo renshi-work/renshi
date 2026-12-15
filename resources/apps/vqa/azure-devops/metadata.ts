@@ -101,8 +101,12 @@ export function metadata(client: Client) {
 
   const types = (project: string) =>
     memo(`types:${project}`, 10, async (): Promise<TypeInfo[]> => {
-      const all: any[] = (await get(`/${enc(project)}/_apis/wit/workitemtypes`)).value ?? []
-      return all.map((t) => ({ ...toType(t.name), disabled: !!t.isDisabled, states: (t.states ?? []).map((s: any) => ({ name: s.name, category: toCategory(s.category) })) }))
+      const [all, categories]: any[][] = await Promise.all([
+        get(`/${enc(project)}/_apis/wit/workitemtypes`).then((r) => r.value ?? []),
+        get(`/${enc(project)}/_apis/wit/workitemtypecategories`).then((r) => r.value ?? [], () => [])
+      ])
+      const hidden = new Set<string>((categories.find((c) => c.referenceName === 'Microsoft.HiddenCategory')?.workItemTypes ?? []).map((t: any) => t.name))
+      return all.map((t) => ({ ...toType(t.name), disabled: !!t.isDisabled, hidden: hidden.has(t.name), states: (t.states ?? []).map((s: any) => ({ name: s.name, category: toCategory(s.category) })) }))
     })
 
   /** The process' order and effort fields. */

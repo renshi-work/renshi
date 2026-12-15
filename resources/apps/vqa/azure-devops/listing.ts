@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, format, isSameMonth, isThisYear, parseISO, startOfDay } from 'date-fns'
-import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sprint, type State, type Tone, type View, type WorkItem } from './types'
+import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sprint, type State, type StateColumn, type Tone, type View, type WorkItem } from './types'
 
 /**
  * A view is a tab: what it keeps is in the app's database (server.ts), what the user changed on it since is in its
@@ -261,13 +261,22 @@ export function groupItems(items: WorkItem[], by: Exclude<Grouping, 'none'>): It
   return all.sort((a, b) => Number(!a.person) - Number(!b.person) || (a.person?.name ?? '').localeCompare(b.person?.name ?? ''))
 }
 
-/** The board's columns: Azure DevOps' state categories, Resolved only when some state has it. */
-export const COLUMNS: { category: State['category']; name: string }[] = [
-  { category: 'Proposed', name: 'Proposed' },
-  { category: 'InProgress', name: 'In progress' },
-  { category: 'Resolved', name: 'Resolved' },
-  { category: 'Completed', name: 'Completed' }
-]
+/** A board's column as `View.hidden` names it. */
+export const stateColumn = (name: string): StateColumn => `state:${name}`
+
+/**
+ * States each name once (the first met), by category (Proposed to Removed), each category in the order they are met:
+ * types given in the process' order keep it ("New", "In Refinement", "Ready", then "Active").
+ */
+export const statesInOrder = (states: State[]): State[] =>
+  [...new Map(states.map((s) => [s.name, s] as const)).values()].map((s, at) => ({ s, at })).sort((a, b) => CATS.indexOf(a.s.category) - CATS.indexOf(b.s.category) || a.at - b.at).map(({ s }) => s)
+
+/**
+ * A board's columns, a state each: the states its types may take (`ado.boardStates`), and any other its work items are
+ * in (a saved query's test case), those the view hides left out.
+ */
+export const boardColumns = (states: State[], items: WorkItem[], hidden: View['hidden']): State[] =>
+  statesInOrder([...states, ...items.map((i) => i.state)]).filter((s) => !hidden.includes(stateColumn(s.name)))
 
 /** A key press the page's shortcuts may take: not typed in a field, no menu or dialog open, no modifier (⌥ when `alt`). */
 export function shortcutKey(e: KeyboardEvent, { alt = false } = {}): boolean {

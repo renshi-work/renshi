@@ -26,6 +26,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Skeleton,
   Switch,
   Tabs,
   TabsList,
@@ -56,8 +57,9 @@ import {
 } from 'lucide-react'
 import { ado } from './data'
 import { ToolbarSearch } from './toolbar-search'
-import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, sectionsOf, viewPath } from './listing'
-import { MoreRow, SearchEmpty } from './parts'
+import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, queryKey, sectionsOf, stateColumn, viewPath } from './listing'
+import { MoreRow, SearchEmpty, StateMark } from './parts'
+import { useLoaded } from './states'
 import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import type { Column, Grouping, SavedQuery, View } from './types'
@@ -203,10 +205,12 @@ const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', st
  *   and picking None keeps the list's grouping by state. A list shows, or not, its rows under their parents, in whatever
  *   group (Show hierarchy), so Parent is the board's only (its cards cannot nest), and picking None in the list keeps
  *   the lanes by parent.
- * - Columns: what a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last change.
+ * - Columns: what a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last
+ *   change. A board's: its states, each shown or not (asked when the popover opens).
  */
 function DisplayMenu({ view }: { view: View }) {
-  const { saveView } = useApp()
+  const { saveView, scope } = useApp()
+  const [open, setOpen] = useState(false)
   const board = hasColumns(view) && view.layout === 'columns'
   const group: Grouping = board ? lanesOf(view.group) : sectionsOf(view.group)
   const groups = (Object.keys(GROUPS) as Grouping[]).filter((g) => g !== (board ? 'state' : 'parent'))
@@ -214,9 +218,15 @@ function DisplayMenu({ view }: { view: View }) {
   const kept = board ? (view.group === 'none' ? 'none' : 'state') : view.group === 'parent' && hasColumns(view) ? 'parent' : 'none'
   const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
   // The columns not offered here (the other base's last one) keep whatever they were.
-  const showColumns = (shown: string[]) => saveView({ ...view, hidden: [...view.hidden.filter((h) => !offered.includes(h)), ...offered.filter((c) => !shown.includes(c))] })
+  const showColumns = (shown: string[]) => saveView({ ...view, hidden: [...view.hidden.filter((h) => !(offered as string[]).includes(h)), ...offered.filter((c) => !shown.includes(c))] })
+  const states = useLoaded(() => ado.boardStates(view, scope!), `${queryKey(view)}:${JSON.stringify(scope)}`, open && board && !!scope)
+  // The states of types the view no longer shows keep whatever they were.
+  const showStates = (shown: string[]) => {
+    const all = (states?.value ?? []).map((s) => stateColumn(s.name))
+    saveView({ ...view, hidden: [...view.hidden.filter((h) => !(all as string[]).includes(h)), ...all.filter((c) => !shown.includes(c))] })
+  }
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <Tip label="Display">
         <PopoverTrigger asChild>
           <Button size="icon-sm" variant="ghost" aria-label="Display">
@@ -268,6 +278,34 @@ function DisplayMenu({ view }: { view: View }) {
             <Field orientation="horizontal" className="justify-between">
               <FieldLabel htmlFor="ado-display-hierarchy">Show hierarchy</FieldLabel>
               <Switch id="ado-display-hierarchy" checked={view.hierarchy} onCheckedChange={(hierarchy) => saveView({ ...view, hierarchy })} />
+            </Field>
+          )}
+          {board && (
+            <Field>
+              <FieldLabel>Columns</FieldLabel>
+              {!states ? (
+                <Skeleton className="h-7 w-full" />
+              ) : states.error ? (
+                <p className="text-sm text-destructive">{states.error.message}</p>
+              ) : (
+                <ToggleGroup
+                  type="multiple"
+                  size="sm"
+                  variant="outline"
+                  spacing={1}
+                  className="flex-wrap"
+                  aria-label="Columns"
+                  value={states.value.map((s) => stateColumn(s.name)).filter((c) => !view.hidden.includes(c))}
+                  onValueChange={showStates}
+                >
+                  {states.value.map((s) => (
+                    <ToggleGroupItem key={s.name} value={stateColumn(s.name)}>
+                      <StateMark state={s} />
+                      {s.name}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
             </Field>
           )}
           {!board && (

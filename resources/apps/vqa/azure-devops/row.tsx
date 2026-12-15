@@ -9,7 +9,7 @@ import { PersonMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { indent } from './listing'
 import { useApp } from './shared'
-import type { Column, WorkItem } from './types'
+import type { Column, View, WorkItem } from './types'
 import { Badge, Button } from './ui'
 
 /** What ends the rows of a list: each work item's last change, or its effort. */
@@ -64,7 +64,7 @@ export function ItemRow({
   item: WorkItem
   state?: boolean
   end: RowEnd
-  hidden?: Column[]
+  hidden?: View['hidden']
   narrow: boolean
   onOpen: () => void
   place?: RowPlace

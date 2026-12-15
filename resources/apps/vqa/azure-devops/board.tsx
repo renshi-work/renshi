@@ -4,14 +4,14 @@ import { draggable, useStored } from '@renshi/app'
 import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
-import { COLUMNS, groupItems, inTreeOrder, lanesOf, type ItemGroup } from './listing'
+import { boardColumns, groupItems, inTreeOrder, lanesOf, queryKey, type ItemGroup } from './listing'
 import { Ancestors, GroupLabel, useParents, useScrollToFocus } from './list'
 import { ItemContextMenu } from './menu'
-import { attempt, PersonMark, TypeMark } from './parts'
+import { attempt, PersonMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { useApp, useOpenItem } from './shared'
-import { StateButton, useSetState } from './states'
-import type { Category, Grouping, State, WorkItem } from './types'
+import { StateButton, useLoaded, useSetState } from './states'
+import type { Grouping, Query, State, View, WorkItem } from './types'
 import { Button, ToggleGroupItem } from './ui'
 
 /** A card being dragged, and the states its type may take once Azure DevOps has said so. */
@@ -21,12 +21,14 @@ interface Lifted {
 }
 
 /**
- * The same work items as the list, in a column per state category: Proposed, In progress, Resolved (when some state has
- * it), Completed. A card dropped on a column takes its type's first state there. One column at a time when narrow.
- * Grouped by parent, type or person, each group is a lane across the columns; a card moves within its own lane.
+ * The same work items as the list, in a column per state: every state of the types the view may show, by category
+ * (Proposed to Removed), those the view hides (Display) left out. A card dropped on a column takes that state, when its
+ * type has it. One column at a time when narrow. Grouped by parent, type or person, each group is a lane across the
+ * columns; a card moves within its own lane. Removed work items are left out of the lists: a card dropped on Removed
+ * stays there until the list is read again.
  */
-export function Board({ view, name, items, group, narrow }: { view: string; name: string; items: WorkItem[]; group: Grouping; narrow: boolean }) {
-  const { focus } = useApp()
+export function Board({ view, name, query, items, group, hidden, narrow }: { view: string; name: string; query: Query; items: WorkItem[]; group: Grouping; hidden: View['hidden']; narrow: boolean }) {
+  const { focus, scope } = useApp()
   const setState = useSetState()
   // Folded or opened by hand; untouched, an empty column is folded and a lane open.
   const [folds, setFolds] = useStored<Record<string, boolean>>('folds', {})
@@ -39,12 +41,11 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
   const lanesBy = lanesOf(group)
   const parentOf = useParents(lanesBy === 'parent' ? items : [])
   const lanes: ItemGroup[] = lanesBy === 'none' ? [{ key: 'all', items }] : lanesBy === 'parent' ? inTreeOrder(groupItems(items, 'parent'), items, parentOf) : groupItems(items, lanesBy)
-  const all = COLUMNS.filter((c) => c.category !== 'Resolved' || items.some((i) => i.state.category === 'Resolved')).map((c) => ({
-    ...c,
-    items: items.filter((i) => i.state.category === c.category)
-  }))
+  // Until Azure DevOps says the types' states, the work items' own.
+  const known = useLoaded(() => ado.boardStates(query, scope!), `${queryKey(query)}:${JSON.stringify(scope)}`, !!scope)
+  const all = boardColumns(known?.value ?? [], items, hidden).map((s) => ({ ...s, items: items.filter((i) => i.state.name === s.name) }))
   type Column = (typeof all)[number]
-  const cell = (lane: ItemGroup, c: Column) => lane.items.filter((i) => i.state.category === c.category)
+  const cell = (lane: ItemGroup, c: Column) => lane.items.filter((i) => i.state.name === c.name)
   const open = useOpenItem(
     name,
     lanes.flatMap((lane) => all.flatMap((c) => cell(lane, c).map((i) => i.id)))
@@ -57,13 +58,13 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
     setTimeout(() => setLifted({ item }))
     void states.current.then((allowed) => setLifted((l) => l && (l.item.id === item.id ? { item, states: allowed } : l)))
   }
-  const drop = (category: Category, column: string) => {
+  const drop = (column: string) => {
     const item = lifted!.item
     setLifted(null)
     void states.current.then((allowed) => {
-      const to = allowed.find((s) => s.category === category)
+      const to = allowed.find((s) => s.name === column)
       if (to) void setState(item, to)
-      else toast.error(`A ${item.type.name} has no state in ${column}`)
+      else toast.error(`A ${item.type.name} has no state ${column}`)
     })
   }
   const card = (item: WorkItem) => (
@@ -82,9 +83,9 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
   /** A column of a lane as a drop target: its looks and its handlers. */
   const target = (lane: ItemGroup, column: Column) => {
     const at = `${lane.key}:${column.name}`
-    const own = !!lifted && lifted.item.state.category === column.category
+    const own = !!lifted && lifted.item.state.name === column.name
     const elsewhere = !!lifted && lanes.length > 1 && laneOf(lifted.item) !== lane.key
-    const closed = !!lifted && !own && (elsewhere || (!!lifted.states && !lifted.states.some((s) => s.category === column.category)))
+    const closed = !!lifted && !own && (elsewhere || (!!lifted.states && !lifted.states.some((s) => s.name === column.name)))
     const open = lifted && !own && !closed
     return {
       look: cn('rounded-lg bg-muted/50 transition-opacity', closed && 'opacity-40', open && over === at && 'ring-2 ring-ring ring-inset'),
@@ -100,7 +101,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
           if (!open) return
           e.preventDefault()
           setOver(undefined)
-          drop(column.category, column.name)
+          drop(column.name)
         }
       }
     }
@@ -125,6 +126,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
         <ToggleGroup type="single" size="sm" variant="outline" value={shown?.name} onValueChange={(v) => v && setPicked(v)} className="scrollbar-none w-full shrink-0 overflow-x-auto border-b px-3 py-2">
           {all.map((c) => (
             <ToggleGroupItem key={c.name} value={c.name} className="font-normal">
+              <StateMark state={c} />
               {c.name}
               <span className="text-muted-foreground tabular-nums">{c.items.length}</span>
             </ToggleGroupItem>
@@ -149,7 +151,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
   }
 
   const foldOf = (column: Column) => {
-    const id = `${view}:${column.category}`
+    const id = `${view}:state:${column.name}`
     const folded = folds[id] ?? !column.items.length
     return { folded, fold: () => setFolds({ ...folds, [id]: !folded }) }
   }
@@ -172,6 +174,7 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
                   {...props}
                 >
                   <span className="tabular-nums">{column.items.length}</span>
+                  <StateMark state={column} />
                   <span className="whitespace-nowrap [writing-mode:vertical-rl]">{column.name}</span>
                 </button>
               )
@@ -240,9 +243,10 @@ export function Board({ view, name, items, group, narrow }: { view: string; name
   )
 }
 
-/** A column's name and count, which fold it. */
-const ColumnName = ({ column, onFold }: { column: { name: string; items: WorkItem[] }; onFold: () => void }) => (
+/** A column's state and count, which fold it. */
+const ColumnName = ({ column, onFold }: { column: State & { items: WorkItem[] }; onFold: () => void }) => (
   <Button size="sm" variant="ghost" aria-label={`Fold ${column.name}`} className="h-8 w-full justify-start gap-2" onClick={onFold}>
+    <StateMark state={column} />
     <span className="truncate">{column.name}</span>
     <span className="font-normal text-muted-foreground tabular-nums">{column.items.length}</span>
   </Button>

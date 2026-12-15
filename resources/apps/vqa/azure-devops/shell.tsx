@@ -329,7 +329,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
       )
     if (!items) return <Loading />
     if (!items.length) return <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
-    if (columns) return <Board view={view.id} name={view.name} items={items} group={view.group} narrow={narrow} />
+    if (columns) return <Board view={view.id} name={view.name} query={shown} items={items} group={view.group} hidden={view.hidden} narrow={narrow} />
     if (view.base === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts[view.id]} foot={foot} hidden={view.hidden} narrow={narrow} />
     return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} hidden={view.hidden} narrow={narrow} />
   }
