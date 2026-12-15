@@ -8,11 +8,34 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   Settings → General word it with `telemetryNotice` (`src/shared/core/telemetry.ts`). A new sender joins it.
 - Sentry (`@sentry/electron`): main init before ready, renderer init in `main.tsx`, the preload import bundled in
   (`electron.vite.config.ts`). PostHog (`posthog-node`) from main only: `track()`.
+- What the SDK adds by itself is cut in `scrub.ts` (`beforeBreadcrumb` and an event processor, so the feedback and
+  the renderers' events too): breadcrumbs only Electron's app/window events and child processes, without their data
+  (a browser's page URL, a program's path); no timezone or boot time. `dataCollection` infers no IP and keeps no URL
+  query or local variables (and the Sentry project has "Prevent Storing of IP Addresses" on, since 2026-12-12).
+  Checked by sending to a local stand-in for Sentry and reading the envelope.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
-- Renshi sends the Renshi team no conversations. The LangSmith traces of the agent's work were removed on 2026-12-10:
-  a key built into the app is readable by anyone, and strangers' conversations need an opt-in first. Bringing them
-  back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and redact.ts, is in git history).
+- Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback. The LangSmith traces
+  of the agent's work were removed on 2026-12-10: a key built into the app is readable by anyone, and strangers'
+  conversations need an opt-in first. Bringing them back: Linear DUC-1495 (the removed code, telemetry/tracing.ts and
+  redact.ts, is in git history).
+
+## The app log and Send feedback
+
+- `app-log.ts`: a ring of main's last ~300 lines and ~50 errors, in memory, never attached to crash reports. Fed by
+  `installAppLog` (main's console.warn / console.error, uncaught exceptions and unhandled rejections observed, gone
+  window or child processes), `reportError` (with its Sentry event id), a chat's runner errors (`chat.ts`) and the
+  window's errors (`system.logError`: `main.tsx`'s listeners and `onCaughtError`). `redactPaths` runs on every line:
+  home `~`, the projects `<project>`, the app `<app>`, the data folder `<data>` (roots: `setLogRoots`, from index.ts);
+  `redactUrls` cuts web addresses to scheme and host. Prompt text an error quotes stays: the user sees it before sending.
+- Send feedback (`src/features/feedback/CLAUDE.md`) is a separate channel: the user writes it, sees every item (the
+  screenshots, a recording of the window, the log and errors, a chat's turns only when added; the system, agents and
+  name always, listed in Preview) and sends it; `sendFeedback` is Sentry's `captureFeedback`, with
+  `Settings.feedbackEmail` as its email only, never Sentry's user. It waits for Sentry's answer 5 s plus 1 s a MB
+  attached (a minute at most) before calling the report queued.
+- Tracing is on for that alone: `tracesSampler` keeps only a root span marked `renshi.feedback`, so every span the SDK
+  starts by itself is dropped. `sendFeedback` with a conversation (`FeedbackSend.trace`, features/feedback's type) starts a new trace, its
+  spans at their own past times, and captures the feedback inside it. Spans skip event processors (`scrub.ts`).
 
 ## Events
 

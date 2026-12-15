@@ -481,7 +481,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure }: SessionViewProps &
         className={cn('flex flex-col', panelClass, fullScreen && 'hidden')}
         data-full-screen-aside={fullScreen || undefined}
       >
-        <div ref={paneRef} className="relative flex min-h-0 flex-1 flex-col">
+        {/* data-chat-pane: where Send feedback's capture bar sits, clear of the browser's native view. */}
+        <div ref={paneRef} data-chat-pane="" className="relative flex min-h-0 flex-1 flex-col">
           {/* Every open chat's conversation, the active one shown. */}
           {chats.map((c) => {
             const active = c.id === chat.id

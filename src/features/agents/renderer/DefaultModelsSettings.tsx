@@ -34,7 +34,7 @@ export function DefaultModelsSettings({ onNavigate }: { onNavigate: (page: Setti
         label="Default permissions"
         description="How much the agent may do in the project folder without asking. Browser actions never need approval. Auto is Claude Code only; other agents run it as Auto-accept edits."
       >
-        <Select value={settings.defaultPermissionMode} onValueChange={(v) => saveSettings({ type: 'default-permissions', mode: (v || 'ask') as PermissionMode })}>
+        <Select value={settings.defaultPermissionMode} onValueChange={(v) => saveSettings({ type: 'default-permissions', mode: (v || 'auto') as PermissionMode })}>
           <SelectTrigger className="w-44">
             <SelectValue />
           </SelectTrigger>
