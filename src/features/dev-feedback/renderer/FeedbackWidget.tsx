@@ -95,8 +95,8 @@ async function screenshot(widget: (HTMLElement | null)[], element: Element | nul
 
 /**
  * Development-only review tool: point at any element of the app, write what to
- * change, and hand the notes to Claude Code as one prompt per batch (copied,
- * or saved to `.dev-feedback/batch-<n>.md`). A handed-over batch stays in the
+ * change, and hand the notes over: to Claude Code as one prompt per batch
+ * (copied, or saved to `.dev-feedback/batch-<n>.md`), or to Linear as a ticket. A handed-over batch stays in the
  * list until its notes are checked off, and the open notes of the current
  * screen show as pins next to their elements. Mounted from main.tsx only when
  * `import.meta.env.DEV`; the notes live in localStorage.
@@ -110,6 +110,9 @@ export function FeedbackWidget() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
+  const [pushingId, setPushing] = useState<string | null>(null)
+  // Nothing once its batch is deleted.
+  const pushing = state.batches.some((batch) => batch.id === pushingId) ? pushingId : null
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -370,7 +373,7 @@ export function FeedbackWidget() {
                   <Kbd>⌘↵</Kbd> save · <Kbd>Esc</Kbd> cancel
                 </p>
               </div>
-            ) : (
+            ) : pushing ? null : (
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -394,7 +397,7 @@ export function FeedbackWidget() {
             )}
 
             {state.batches.length > 0 && (
-              <BatchList state={state} screenKey={screen.key} statuses={statuses} onChange={saveState} onPreview={showTarget} />
+              <BatchList state={state} screenKey={screen.key} statuses={statuses} onChange={saveState} onPreview={showTarget} pushing={pushing} onPushing={setPushing} />
             )}
           </div>,
           document.body
