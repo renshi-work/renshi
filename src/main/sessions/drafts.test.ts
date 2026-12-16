@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
+import type { RoutineCenter } from '../../features/routines/main'
 import type { Settings } from '../../shared/app-settings'
 import type { AppObject } from '../../features/apps/shared'
 import type { RunnerHost } from '../../features/agents/main'
@@ -86,8 +87,8 @@ let events: Event[] = []
 const managers: InstanceType<typeof SessionManager>[] = []
 /** A launch of the app over the same data folder. */
 function launch() {
-  const win = { isDestroyed: () => false, isFocused: () => true, webContents: { send: (_: string, e: Event) => events.push(structuredClone(e)), getZoomFactor: () => 1 } } as unknown as BrowserWindow
-  const manager = new SessionManager(win, { closeTerminals: async () => {} })
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, webContents: { send: (_: string, e: Event) => events.push(structuredClone(e)), getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const manager = new SessionManager(win, { closeTerminals: async () => {}, routines: {} as RoutineCenter })
   managers.push(manager)
   return manager
 }

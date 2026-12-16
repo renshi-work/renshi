@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AppViewBarButton, APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, type ViewRowDrag } from '../../../features/apps/renderer'
 import { NotificationsBarButton } from '../../../features/notifications/renderer'
+import { RoutinesBarButton } from '../../../features/routines/renderer'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useReorderDrag, type DropSide } from '@/hooks/use-reorder-drag'
 
@@ -11,21 +12,26 @@ import { useReorderDrag, type DropSide } from '@/hooks/use-reorder-drag'
 export const ICON_BUTTON = 'text-muted-foreground'
 
 /**
- * The views row, under the title-bar row and above the search: the Notifications bell, then every view placed in the
- * sidebar as its app's logo, in the user's order, each a 32 px button (its name in a tooltip) with a dot on its icon when there is something
- * to see (`IconDot`; the number is in the button's name). It wraps onto further lines when they do not fit; nothing hides
- * behind a menu. A view reorders by dragging its logo in the row (across lines too: before or after the hovered logo by
+ * The views row, under the title-bar row and above the search: the Notifications bell, the Routines alarm clock, then
+ * every view placed in the sidebar as its app's logo, in the user's order, each a 32 px button (its name in a tooltip)
+ * with a dot on its icon when there is something to see (`IconDot`; the number is in the button's name). It wraps onto
+ * further lines when they do not fit; nothing hides behind a menu. A view reorders by dragging its logo in the row (across lines too: before or after the hovered logo by
  * its middle), or with ⌥← / ⌥→ on a focused one, said aloud.
  */
 export function SidebarViewsRow({
   notificationsActive,
   onNotifications,
+  routinesActive,
+  onRoutines,
   appView,
   onAppView
 }: {
   /** The Notifications screen is showing. */
   notificationsActive: boolean
   onNotifications: () => void
+  /** The Routines screen is showing. */
+  routinesActive: boolean
+  onRoutines: () => void
   /** The id of the sidebar view shown full screen. */
   appView?: string
   onAppView: (installation: string, view: string) => void
@@ -49,6 +55,7 @@ export function SidebarViewsRow({
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 pb-2">
       <NotificationsBarButton active={notificationsActive} onOpen={onNotifications} className={ICON_BUTTON} />
+      <RoutinesBarButton active={routinesActive} onOpen={onRoutines} className={ICON_BUTTON} />
       {views.map(({ installation, view }) => (
         <AppViewBarButton
           key={view.id}

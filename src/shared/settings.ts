@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS: Settings = {
   soundOnFinish: false,
   soundOnApproval: false,
   notificationSound: 'Glass',
+  openAtLogin: false,
+  keepRunning: true,
   keepAwake: true,
   expandToolCalls: false,
   theme: 'dark',

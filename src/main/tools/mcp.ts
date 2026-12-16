@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import { hasAppTools } from '../../shared/profiles'
-import { ASK_TOOL } from '../../features/agents/shared'
+import { ASK_TOOL, chatModel, modelLabel } from '../../features/agents/shared'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta } from '../../shared/core/sessions'
@@ -16,9 +16,13 @@ import { registerFindingTools, type FindingToolsContext } from '../../features/f
 import { registerAgentArtifactTools, registerCreateArtifactTool } from '../../features/agent-artifacts/main'
 import type { AppServer, McpUrls } from '../../shared/core/app-servers'
 import { connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
+import { registerRoutineTools, type RoutineToolsContext } from '../../features/routines/main'
+import { agentCatalogs } from '../../features/agents/main'
 import { registerAskTool, registerSettingsTools, type SettingsToolsContext } from './settings-server'
 import type { Chat } from '../chats/chat'
 import type { Session } from '../sessions/session'
+import { listProjects } from '../projects/projects'
+import { getSettings } from '../settings'
 import { chatToolContext, type ChatToolContext } from './context'
 import { BrowserConnections } from './browser-connections'
 
@@ -71,11 +75,22 @@ const settingsContext = ({ session, chat, signal, approve, approveProjectCode }:
   approveProjectCode
 })
 
+/** The routine tools' part: the app's routines, and what naming a routine's place and model takes. */
+const routinesContext = ({ routines, session, chat, approve }: ChatToolContext): RoutineToolsContext => ({
+  routines,
+  session: session.meta,
+  chat: chat.meta,
+  approve,
+  projects: listProjects,
+  projectSettings: (path) => getSettings().projects[path],
+  modelName: (setup) => modelLabel(agentCatalogs(), setup.provider, chatModel(getSettings(), setup))
+})
+
 /**
  * Every tool group of the app's stateless servers, in the order the agent lists them. `qa`: the reporting tools that
  * feed the Findings tab and the Playwright suite's test batches (results), the session's browsers and their downloads
  * (browser control itself is Playwright MCP's job), the agent's artifacts. `settings`: Renshi's settings, the project and
- * the skills (tools/settings-server/), the installed apps' pages (features/apps), and `ask_user` for Codex, which has no
+ * the skills (tools/settings-server/), the installed apps' pages (features/apps), the routines (features/routines), and `ask_user` for Codex, which has no
  * question tool of its own (Claude Code and Copilot do). A chat with "No profile" reaches none of them (a 403, `serverRefusal`).
  */
 export const TOOL_GROUPS: readonly ToolGroup[] = [
@@ -97,6 +112,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'settings', register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
   // The installed apps' pages in the session's workspace: no setting, but for every chat with a profile, as the apps' connectors are.
   { server: 'settings', register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
+  { server: 'settings', register: (server, ctx) => registerRoutineTools(server, routinesContext(ctx)) },
   // Claude Code and Copilot ask with their own tool; Codex and DeepSeek have none Renshi can answer.
   { server: 'settings', when: (chat) => ASK_TOOL[chat.provider], register: (server, { askQuestions }) => registerAskTool(server, { askQuestions }) }
 ]

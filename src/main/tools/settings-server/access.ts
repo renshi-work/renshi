@@ -67,6 +67,8 @@ export const SETTINGS_ACCESS = {
   soundOnFinish: 'change_setting',
   soundOnApproval: 'change_setting',
   notificationSound: 'change_setting',
+  openAtLogin: 'change_setting',
+  keepRunning: 'change_setting',
   keepAwake: 'change_setting',
   expandToolCalls: 'change_setting',
   feedbackEmail: { userOnly: 'The user’s email identifies them to the Renshi team in the feedback they send; only they give it.' },

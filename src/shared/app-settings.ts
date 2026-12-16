@@ -30,6 +30,10 @@ export interface Settings {
   soundOnApproval: boolean
   /** The one sound of every notification, sessions' and apps'. */
   notificationSound: NotificationSound
+  /** Renshi starts, without its window, when the user logs in (main's shell/login-item.ts). */
+  openAtLogin: boolean
+  /** Windows and Linux: while a routine has a run to come, closing the window leaves Renshi in the system tray. macOS always stays. */
+  keepRunning: boolean
   /** Keep the computer from sleeping while an agent is running. */
   keepAwake: boolean
   /** Show tool calls expanded in the chat instead of collapsed. */

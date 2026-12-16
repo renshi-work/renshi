@@ -2,21 +2,20 @@
 
 `Session` (`session.ts`), `SessionManager` (`manager.ts`), the store (`store.ts`), the context folder (`context.ts`),
 the briefing (`briefing.ts`), the files folder and media protocol (`files.ts`) and each chat's real `ChatHost`
-(`chat-host.ts`); the ledger and slices: below.
+(`chat-host.ts`).
 
 Seams: `Session` imports `SessionManager` as a type only. The chat is `src/main/chats/`, which never imports `session`,
 `manager` or `store`; IPC finds a chat's session with `SessionManager.chatSession(id)`. Session names its slices
-(docs/adr/0006); `session.test.ts` builds a real one over temporary folders and tests the rules below. The renderer's ways of starting
-a session: `src/renderer/src/sessions/CLAUDE.md`.
+(docs/adr/0006). The renderer's ways of starting a session: `src/renderer/src/sessions/CLAUDE.md`.
 
 ## Sessions and chats
 
 - A session (`SessionMeta`) holds chats (`SessionMeta.chats`, `activeChat`; `ChatId` is branded and unique across
   sessions). The chats share the folder, branch, environment, artifacts, browsers, downloads, tests, files, changes,
   notes and terminal; each has its own agent, model, permissions, transcript and profile (`src/main/chats/CLAUDE.md`).
-  Helpers and aggregates (`sessionStatus`, `sessionRunning`, `chatEmpty`…): `src/shared/chats.ts`.
+  Helpers: `src/shared/chats.ts`.
 - At most `MAX_OPEN_CHATS` = 6 open per session. Closed chats are kept, reopenable and do not count. `slot` is the
-  badge number and colour (past 6 the colours cycle). A chat's name comes from its app items' keys, else its first
+  badge number and colour. A chat's name comes from its app items' keys, else its first
   message, else "Chat n"; renaming it pins it.
 - `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one (only then tracked as
   `chat_created`). `closeChat` is refused while the agent runs and for the last open chat; an empty chat, or a branch
@@ -24,8 +23,10 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
   again. Closing releases its browsers, disposes its runner and MCP transports and denies pending requests. Deleting
   one keeps the session's findings and artifacts. `branchChat`: `src/main/chats/CLAUDE.md`.
 - `turnEnded` marks a chat unread when it is not on screen. Notifications read `Session › Chat` when the session has
-  several open chats; their click opens that chat. Chat-scoped IPC takes the chat id only, browser-scoped IPC the
-  browser id.
+  several open chats; their click opens that chat. Chat-scoped IPC takes the chat id only, browser-scoped the browser's.
+- A routine's run (`SessionMeta.routine`, set by `SessionManager.create`'s second parameter, never the window's) is its
+  session's first chat: `SessionManager.notify` asks the routines first, `Session.sliceNotes` starts with its note.
+- A hidden window has no chat on screen: `SessionManager.windowShown`.
 
 ## Store
 
@@ -43,7 +44,7 @@ stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; 
 - `SessionDrafts.place` (the first `Chat.send`): the branch and copy (the turn's "New branch" row), the files moved in
   and their paths rewritten, saved, listed, the setup script started; same session and chat ids. Any failure undoes
   all of it and gives the message back; so does the next launch when the app stopped meanwhile
-  (`SessionDrafts.recover`).
+  (`recover`).
 - `SessionDrafts.move` (another project) and `SessionDrafts.reconfigure` (environment, branch) only change choices.
 
 ## Blank sessions
@@ -80,8 +81,7 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
   environment, the other chats, variables, skills (Codex only), app repository and project instructions.
   `briefing.test.ts` snapshots it per profile: change it only on purpose; new wording reaches new conversations only.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
-  resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
-  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. The branch
+  resets or switches branch; the project folder is the user's own working copy, where the agent does none of these nor rebases, reverts nothing it did not make, pushes only when asked. The branch
   checked out: `Session.syncCheckedOut` (`Worktree.checkedOut`).
 - What changed since (docs/adr/0010): `briefingOf` gives the sections with the facts each states,
   `briefing-changes.ts` the notes between two. A new fact in a section needs its rule there. `Session.briefingsChanged`
