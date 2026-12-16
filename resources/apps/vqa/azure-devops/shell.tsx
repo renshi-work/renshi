@@ -329,7 +329,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
       )
     if (!items) return <Loading />
     if (!items.length) return <Nothing view={view} query={shown} editing={isEditing} onClear={clear} />
-    if (columns) return <Board view={view.id} name={view.name} query={shown} items={items} group={view.group} hidden={view.hidden} narrow={narrow} />
+    if (columns) return <Board view={view.id} name={view.name} query={shown} items={items} group={view.group} hidden={view.hidden} sort={view.sort} narrow={narrow} />
     if (view.base === 'all' && sectionsOf(view.group) === 'none' && !view.hierarchy) return <AllItems name={view.name} query={shown} page={{ ...page, items }} total={changed ? undefined : counts[view.id]} foot={foot} hidden={view.hidden} narrow={narrow} />
     return <GroupedList view={view.id} name={view.name} items={items} group={sectionsOf(view.group)} hierarchy={view.hierarchy} foot={foot} hidden={view.hidden} narrow={narrow} />
   }
@@ -378,7 +378,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           saveView(saved)
           void navigate({ search: querySearch(saved, query) }, { replace: true })
         }}
-        onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden }, false)}
+        onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden, sort: view.sort }, false)}
         onDone={doneEditing}
       />
       {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}

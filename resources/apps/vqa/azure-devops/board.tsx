@@ -1,18 +1,19 @@
 import { Fragment, useRef, useState, type DragEvent } from 'react'
+import { format } from 'date-fns'
 import { cn, toast, ToggleGroup } from '@renshi/ui'
 import { draggable, useStored } from '@renshi/app'
 import { ChevronRightIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
-import { boardColumns, groupItems, inTreeOrder, lanesOf, queryKey, type ItemGroup } from './listing'
+import { boardColumns, groupItems, inTreeOrder, lanesOf, queryKey, sortItems, type ItemGroup } from './listing'
 import { Ancestors, GroupLabel, useParents, useScrollToFocus } from './list'
 import { ItemContextMenu } from './menu'
-import { attempt, PersonMark, StateMark, TypeMark } from './parts'
+import { attempt, PersonMark, PRIORITIES, PriorityMark, SEVERITIES, SeverityMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { useApp, useOpenItem } from './shared'
 import { StateButton, useLoaded, useSetState } from './states'
-import type { Grouping, Query, State, View, WorkItem } from './types'
-import { Button, ToggleGroupItem } from './ui'
+import type { CardField, Grouping, Query, Sort, State, View, WorkItem } from './types'
+import { Badge, Button, ToggleGroupItem } from './ui'
 
 /** A card being dragged, and the states its type may take once Azure DevOps has said so. */
 interface Lifted {
@@ -25,9 +26,28 @@ interface Lifted {
  * (Proposed to Removed), those the view hides (Display) left out. A card dropped on a column takes that state, when its
  * type has it. One column at a time when narrow. Grouped by parent, type or person, each group is a lane across the
  * columns; a card moves within its own lane. Removed work items are left out of the lists: a card dropped on Removed
- * stays there until the list is read again.
+ * stays there until the list is read again. Each column's cards in the view's order (`sort`), each showing the fields
+ * the view does not hide.
  */
-export function Board({ view, name, query, items, group, hidden, narrow }: { view: string; name: string; query: Query; items: WorkItem[]; group: Grouping; hidden: View['hidden']; narrow: boolean }) {
+export function Board({
+  view,
+  name,
+  query,
+  items: listed,
+  group,
+  hidden,
+  sort,
+  narrow
+}: {
+  view: string
+  name: string
+  query: Query
+  items: WorkItem[]
+  group: Grouping
+  hidden: View['hidden']
+  sort: Sort
+  narrow: boolean
+}) {
   const { focus, scope } = useApp()
   const setState = useSetState()
   // Folded or opened by hand; untouched, an empty column is folded and a lane open.
@@ -38,6 +58,8 @@ export function Board({ view, name, query, items, group, hidden, narrow }: { vie
   const states = useRef<Promise<State[]>>(Promise.resolve([]))
   useScrollToFocus(focus)
 
+  // Sorted once: lanes and columns keep the order they are given.
+  const items = sortItems(listed, sort)
   const lanesBy = lanesOf(group)
   const parentOf = useParents(lanesBy === 'parent' ? items : [])
   const lanes: ItemGroup[] = lanesBy === 'none' ? [{ key: 'all', items }] : lanesBy === 'parent' ? inTreeOrder(groupItems(items, 'parent'), items, parentOf) : groupItems(items, lanesBy)
@@ -71,6 +93,7 @@ export function Board({ view, name, query, items, group, hidden, narrow }: { vie
     <ItemCard
       key={item.id}
       item={item}
+      hidden={hidden}
       lifted={lifted?.item.id === item.id}
       onOpen={() => open(item.id)}
       onLift={() => lift(item)}
@@ -252,8 +275,14 @@ const ColumnName = ({ column, onFold }: { column: State & { items: WorkItem[] };
   </Button>
 )
 
-function ItemCard({ item, lifted, onOpen, onLift, onDrop }: { item: WorkItem; lifted: boolean; onOpen: () => void; onLift: () => void; onDrop: () => void }) {
+/** A work item on the board: its type, id and title, and the fields the view shows (Display). */
+function ItemCard({ item, hidden, lifted, onOpen, onLift, onDrop }: { item: WorkItem; hidden: View['hidden']; lifted: boolean; onOpen: () => void; onLift: () => void; onDrop: () => void }) {
   const { sessions, focus } = useApp()
+  const shows = (f: CardField) => !hidden.includes(`card:${f}`)
+  const linked = sessions.get(String(item.id))
+  const tags = shows('tags') ? item.tags : []
+  const severity = shows('severity') && item.severity
+  const foot = shows('state') || !!severity || (shows('sessions') && !!linked?.length) || shows('changed')
   // A card goes to a column, or to a chat as any work item does.
   const toChat = draggable(workItemItem(item))
   return (
@@ -283,14 +312,47 @@ function ItemCard({ item, lifted, onOpen, onLift, onDrop }: { item: WorkItem; li
         <div className="flex items-center gap-1.5">
           <TypeMark type={item.type} />
           <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground tabular-nums">{item.id}</span>
-          {item.effort !== undefined && <span className="text-muted-foreground tabular-nums">{item.effort}</span>}
-          <PersonMark person={item.assignee} />
+          {shows('priority') && item.priority !== undefined && (
+            <span className="flex" title={`Priority ${item.priority}`}>
+              <PriorityMark value={String(item.priority)} values={PRIORITIES} />
+            </span>
+          )}
+          {shows('effort') && item.effort !== undefined && (
+            <span className="text-muted-foreground tabular-nums" title={`Effort ${item.effort}`}>
+              {item.effort}
+            </span>
+          )}
+          {shows('assignee') && <PersonMark person={item.assignee} />}
         </div>
         <span className="line-clamp-3 leading-snug">{item.title}</span>
-        <div className="flex items-center justify-between gap-1">
-          <StateButton item={item} small />
-          <SessionsMark linked={sessions.get(String(item.id))} small />
-        </div>
+        {tags.length > 0 && (
+          <div className="flex min-w-0 flex-wrap gap-1">
+            {tags.slice(0, 3).map((t) => (
+              <Badge key={t} variant="outline" className="max-w-full font-normal text-muted-foreground">
+                <span className="truncate">{t}</span>
+              </Badge>
+            ))}
+            {tags.length > 3 && <span className="text-muted-foreground tabular-nums">+{tags.length - 3}</span>}
+          </div>
+        )}
+        {foot && (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {shows('state') && <StateButton item={item} small />}
+            {severity && (
+              <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title={`Severity ${severity}`} aria-label={`Severity ${severity}`}>
+                <SeverityMark value={severity} values={SEVERITIES} />
+                <span className="truncate">{severity.replace(/^\d+\s*-\s*/, '')}</span>
+              </span>
+            )}
+            <span className="flex-1" />
+            {shows('sessions') && <SessionsMark linked={linked} small />}
+            {shows('changed') && (
+              <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums" title="Last change">
+                {format(new Date(item.changed), 'MMM d')}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </ItemContextMenu>
   )

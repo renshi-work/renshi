@@ -1,5 +1,5 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { Base, Filters, Grouping, View } from './types'
+import type { Base, Filters, Grouping, Sort, View } from './types'
 
 /** The app's tabs. */
 export const views = sqliteTable('views', {
@@ -18,6 +18,8 @@ export const views = sqliteTable('views', {
   hierarchy: integer('hierarchy', { mode: 'boolean' }).notNull().default(false),
   /** The columns its list leaves out, and its board's. */
   hidden: text('hidden', { mode: 'json' }).$type<View['hidden']>().notNull().default([]),
+  /** Its board's order within each column. */
+  sort: text('sort', { mode: 'json' }).$type<Sort>().notNull().default({ by: 'changed', desc: true }),
   notify: integer('notify', { mode: 'boolean' }).notNull(),
   position: integer('position').notNull()
 })

@@ -5,7 +5,7 @@ import { attempt, type ItemLinkState } from './parts'
 import { itemPath } from './items'
 import { freeName, viewPath } from './listing'
 import type { useItemSessions } from './sessions'
-import type { AdoError, Person, Scope, View, WorkItem } from './types'
+import { DEFAULT_SORT, type AdoError, type Person, type Scope, type View, type WorkItem } from './types'
 
 /** What every page under the shell shares (shell.tsx makes it). */
 export interface AppShared {
@@ -49,7 +49,7 @@ export function useNewView() {
   const { views = [], saveView } = useApp()
   const navigate = useNavigate()
   return (made: Partial<View>, edit = true) => {
-    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], notify: false, ...made, name: freeName(views, made.name ?? 'New view'), id: crypto.randomUUID().slice(0, 8), position: views.length }
+    const next: View = { base: 'all', text: '', filters: {}, layout: 'list', group: 'state', hierarchy: false, hidden: [], sort: DEFAULT_SORT, notify: false, ...made, name: freeName(views, made.name ?? 'New view'), id: crypto.randomUUID().slice(0, 8), position: views.length }
     saveView(next)
     const empty = next.base === 'all' && !Object.values(next.filters).some((v) => v?.length)
     void navigate(viewPath(next), { replace: true, state: { created: { edit, empty } } satisfies Created })

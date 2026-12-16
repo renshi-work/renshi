@@ -6,7 +6,7 @@ import { PencilIcon } from 'lucide-react'
 import { ado, fits } from './data'
 import { InlineText } from './edit'
 import { itemPath } from './items'
-import { Picker, PersonMark, sayRefused, TypeMark, usePersonName, when } from './parts'
+import { Picker, PersonMark, PRIORITIES, PriorityMark, sayRefused, SEVERITIES, SeverityMark, TypeMark, usePersonName, when } from './parts'
 import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import { StateButton, useLoaded } from './states'
@@ -20,8 +20,6 @@ import { Button } from './ui'
 
 const PRIORITY = 'Microsoft.VSTS.Common.Priority'
 const SEVERITY = 'Microsoft.VSTS.Common.Severity'
-/** Azure DevOps' priorities, when the type does not list its own. */
-const PRIORITIES = ['1', '2', '3', '4']
 /** The row of a menu that empties the field. */
 const NONE = '\u0000none'
 
@@ -90,11 +88,20 @@ export function Details({ write }: { write: Write }) {
     .filter((f) => f.ref !== item.effortField?.ref)
     .map((f) => item.fields.find((x) => x.ref === f.ref) ?? { ...f, value: '', raw: '', person: undefined })
 
-  const choice = (ref: string, name: string, value: string | undefined, options: string[], toValue: (v: string) => FieldInput, shown: (v: FieldInput) => Partial<ItemDetail>) => (
+  const choice = (
+    ref: string,
+    name: string,
+    value: string | undefined,
+    options: string[],
+    toValue: (v: string) => FieldInput,
+    shown: (v: FieldInput) => Partial<ItemDetail>,
+    icon?: (v: string) => ReactNode
+  ) => (
     <ChoiceValue
       name={name}
       value={value}
       options={options}
+      icon={icon}
       onPick={(v) => {
         const to = v === null ? null : toValue(v)
         write.pick(write.fields({ [ref]: to }, shown(to)))
@@ -102,16 +109,18 @@ export function Details({ write }: { write: Write }) {
     />
   )
 
+  const priorities = item.allowed[PRIORITY] ?? PRIORITIES
+  const severities = item.allowed[SEVERITY] ?? SEVERITIES
   const rows = ([
     { name: 'State', value: <StateButton item={item} flat /> },
     { name: 'Assigned to', value: <Assignee write={write} /> },
     (item.priority !== undefined || item.allowed[PRIORITY]) && {
       name: 'Priority',
-      value: choice(PRIORITY, 'Priority', item.priority?.toString(), item.allowed[PRIORITY] ?? PRIORITIES, Number, (v) => ({ priority: typeof v === 'number' ? v : undefined }))
+      value: choice(PRIORITY, 'Priority', item.priority?.toString(), priorities, Number, (v) => ({ priority: typeof v === 'number' ? v : undefined }), (v) => <PriorityMark value={v} values={priorities} />)
     },
     (item.severity !== undefined || item.allowed[SEVERITY]) && {
       name: 'Severity',
-      value: choice(SEVERITY, 'Severity', item.severity, item.allowed[SEVERITY] ?? [], String, (v) => ({ severity: v === null ? undefined : String(v) }))
+      value: choice(SEVERITY, 'Severity', item.severity, severities, String, (v) => ({ severity: v === null ? undefined : String(v) }), (v) => <SeverityMark value={v} values={severities} />)
     },
     item.effortField && {
       name: item.effortField.name,
@@ -199,16 +208,29 @@ function FieldEditor({ write, field: f }: { write: Write; field: FieldValue }) {
   )
 }
 
-/** One of a list of values, or none. */
-function ChoiceValue({ name, value, options, onPick }: { name: string; value: string | undefined; options: string[]; onPick: (value: string | null) => void }) {
+/** One of a list of values, or none; `icon`, a value's mark, in the menu and before the value. */
+function ChoiceValue({
+  name,
+  value,
+  options,
+  icon,
+  onPick
+}: {
+  name: string
+  value: string | undefined
+  options: string[]
+  icon?: (value: string) => ReactNode
+  onPick: (value: string | null) => void
+}) {
   return (
     <Picker
-      options={[...options.map((o) => ({ value: o, label: o })), ...(value !== undefined ? [{ value: NONE, label: 'None' }] : [])]}
+      options={[...options.map((o) => ({ value: o, label: o, icon: icon?.(o) })), ...(value !== undefined ? [{ value: NONE, label: 'None' }] : [])]}
       value={value === undefined ? [] : [value]}
       onChange={([v]) => v !== undefined && v !== value && onPick(v === NONE ? null : v)}
       placeholder={`${name}…`}
     >
       <Button size="sm" variant="ghost" className={VALUE}>
+        {value !== undefined && icon?.(value)}
         <span className={value === undefined ? 'truncate text-muted-foreground' : 'truncate'}>{value ?? 'None'}</span>
       </Button>
     </Picker>

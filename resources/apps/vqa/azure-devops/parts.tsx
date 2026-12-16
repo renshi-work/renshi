@@ -23,7 +23,27 @@ import {
 } from '@renshi/ui'
 import { currentProject, openAppSettings, server, useStored } from '@renshi/app'
 import { format, isThisYear, isToday } from 'date-fns'
-import { BookmarkIcon, BugIcon, CircleUserIcon, ClipboardCheckIcon, CrownIcon, DiamondIcon, ListIcon, SearchIcon, SquareCheckIcon, TriangleAlertIcon, TrophyIcon, ZapIcon } from 'lucide-react'
+import {
+  BookmarkIcon,
+  BugIcon,
+  CircleAlertIcon,
+  CircleMinusIcon,
+  CircleUserIcon,
+  ClipboardCheckIcon,
+  CrownIcon,
+  DiamondIcon,
+  ListIcon,
+  OctagonAlertIcon,
+  SearchIcon,
+  SignalHighIcon,
+  SignalIcon,
+  SignalLowIcon,
+  SignalMediumIcon,
+  SquareCheckIcon,
+  TriangleAlertIcon,
+  TrophyIcon,
+  ZapIcon
+} from 'lucide-react'
 import { NOT_CONNECTED } from './client'
 import { initials, type NameStyle } from './names'
 import type { ListSearch } from './list-search'
@@ -57,6 +77,39 @@ const TYPES = { bug: BugIcon, story: BookmarkIcon, task: SquareCheckIcon, featur
 export function TypeMark({ type, className }: { type: ItemType; className?: string }) {
   const Icon = TYPES[type.kind]
   return <Icon aria-label={type.name} className={cn('size-4 shrink-0 text-muted-foreground', className)} />
+}
+
+/** Azure DevOps' priorities and severities, when the type does not list its own (a list's rows never know it). */
+export const PRIORITIES = ['1', '2', '3', '4']
+export const SEVERITIES = ['1 - Critical', '2 - High', '3 - Medium', '4 - Low']
+/**
+ * How high a value stands among those its type allows, 0 to 3: 3 for the first (1, or 1 - Critical, by Azure DevOps'
+ * default), 0 for the last, however many a process lists. -1 for a value the list does not hold.
+ */
+function levelOf(value: string, values: string[]) {
+  const ranked = [...values].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  const at = ranked.indexOf(value)
+  if (at < 0) return -1
+  return ranked.length < 2 ? 3 : 3 - Math.round((at * 3) / (ranked.length - 1))
+}
+
+/** A priority's bars, fewest to most. */
+const SIGNALS = [SignalLowIcon, SignalMediumIcon, SignalHighIcon, SignalIcon]
+export function PriorityMark({ value, values, className }: { value: string; values: string[]; className?: string }) {
+  const Icon = SIGNALS[levelOf(value, values)]
+  return Icon ? <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', className)} /> : null
+}
+
+/** A severity's alert, least to worst: its shape and its color both rise, so it never reads as a priority's bars. */
+const ALERTS = [
+  { Icon: CircleMinusIcon, tone: 'text-muted-foreground' },
+  { Icon: CircleAlertIcon, tone: 'text-muted-foreground' },
+  { Icon: TriangleAlertIcon, tone: 'text-warning' },
+  { Icon: OctagonAlertIcon, tone: 'text-destructive' }
+]
+export function SeverityMark({ value, values, className }: { value: string; values: string[]; className?: string }) {
+  const alert = ALERTS[levelOf(value, values)]
+  return alert ? <alert.Icon aria-hidden className={cn('size-4 shrink-0', alert.tone, className)} /> : null
 }
 
 const TONES = {

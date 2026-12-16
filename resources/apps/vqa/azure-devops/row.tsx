@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import { ChevronRightIcon } from 'lucide-react'
 import { workItemItem } from './items'
 import { ItemContextMenu, type Ranked } from './menu'
-import { PersonMark, StateMark, TypeMark } from './parts'
+import { PersonMark, PRIORITIES, PriorityMark, SEVERITIES, SeverityMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { indent } from './listing'
 import { useApp } from './shared'
@@ -99,12 +99,25 @@ export function ItemRow({
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
         {fold !== undefined && (fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={item.title} /> : <FoldSpace />)}
+        {shows('priority') && (
+          // Its place kept when it has none, so the rows line up.
+          <span className="flex size-4 shrink-0" title={item.priority !== undefined ? `Priority ${item.priority}` : undefined}>
+            {item.priority !== undefined && <PriorityMark value={String(item.priority)} values={PRIORITIES} />}
+          </span>
+        )}
         <TypeMark type={item.type} />
         <span className="w-14 shrink-0 truncate font-mono text-muted-foreground tabular-nums">{item.id}</span>
         <ItemContent className="min-w-0">
           <ItemTitle className="block w-full min-w-0 truncate font-normal">{item.title}</ItemTitle>
         </ItemContent>
         <ItemActions className="gap-2">
+          {/* First after the title: only bugs have one, and the rest keeps its place without it. */}
+          {shows('severity') && item.severity && (
+            <span className="flex items-center gap-1.5 text-muted-foreground" title={`Severity ${item.severity}`} aria-label={`Severity ${item.severity}`}>
+              <SeverityMark value={item.severity} values={SEVERITIES} />
+              {!narrow && <span className="max-w-24 truncate">{item.severity.replace(/^\d+\s*-\s*/, '')}</span>}
+            </span>
+          )}
           {shows('sessions') && <SessionsMark linked={sessions.get(String(item.id))} small={narrow} />}
           {!narrow &&
             shows('tags') &&
