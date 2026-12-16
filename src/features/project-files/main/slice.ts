@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Emitter } from '../../../shared/ipc-contract'
 import { isInside } from '../../../main/platform'
-import type { FileContent, UnsavedEdits } from '../../files/shared'
-import { UnsavedFiles, insideFolder, readFileContent, sentComment } from '../../files/main'
+import type { AddedMedia, FileContent, MediaToAdd, UnsavedEdits } from '../../files/shared'
+import { UnsavedFiles, addMedia, insideFolder, readFileContent, sentComment, type WebGet } from '../../files/main'
 import {
   isFileRef,
   pathInSession,
@@ -127,6 +127,24 @@ export class SessionProjectFiles {
     const result = await this.edits.write(rel, text, base)
     if (result.ok) this.host.edited()
     return result
+  }
+
+  /** Puts a picture, video or sound where the document at `rel` can show it: in `media/` beside it, unless the folder has it. */
+  async addMedia(rel: string, media: MediaToAdd, get: WebGet): Promise<AddedMedia> {
+    const cwd = this.host.cwd()
+    const home = {
+      root: cwd,
+      document: relative(cwd, this.path(rel)).split(sep).join('/'),
+      into: 'media' as const,
+      check: () => {
+        if (this.disposed) throw new Error('This session is closed.')
+        if (!existsSync(cwd)) throw new Error('The folder this session works in is no longer there.')
+      },
+      isProtected: (path: string, real: string) => isProtected(cwd, path, real)
+    }
+    const { src, made } = await addMedia(home, media, get)
+    if (made && !this.disposed) this.host.edited()
+    return { src }
   }
 
   keepUnsaved(rel: string, edits: Omit<UnsavedEdits, 'path'> | null) {

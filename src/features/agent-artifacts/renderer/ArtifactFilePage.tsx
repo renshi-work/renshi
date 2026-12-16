@@ -106,6 +106,7 @@ export function ArtifactFilePage({
         documentMedia={media}
         onOpenFile={onOpenFile}
         mediaVersion={artifact.updatedAt}
+        addMedia={isMarkdownFile(name) ? (added) => client.addMedia(sessionId, artifact.id, file, added) : undefined}
         comments={{
           list: comments.filter((c) => c.file === file),
           // The artifact's chip goes to the chat on screen, the one picked, or a new one; that chat then shows, the

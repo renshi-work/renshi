@@ -1,6 +1,6 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { FileContent, PageComment, PageCommentCalls, UnsavedEdits } from '../../files/shared'
+import type { AddedMedia, FileContent, MediaToAdd, PageComment, PageCommentCalls, UnsavedEdits } from '../../files/shared'
 import type { DirEntry, FileMatch, FileRef, FoundFiles, ProjectFile, ProjectFileChange, ProjectFileComment, ProjectFileWriteResult, WatchedFile } from './types'
 
 export type * from './types'
@@ -32,6 +32,12 @@ export interface ProjectFilesCalls extends PageCommentCalls {
    * deletion. Rejects for a file that cannot be edited (`ReadOnlyReason`, not text, over 1 MB).
    */
   write(sessionId: string, path: string, text: string, base: string | null): Promise<ProjectFileWriteResult>
+  /**
+   * Copies a picture, video or sound next to the document at `path` (in `media/`), for the document to show; one already
+   * in the session's folder is used where it is. Nothing is ever replaced, the document is not written. Rejects, in
+   * words for the user, for what a document cannot show.
+   */
+  addMedia(sessionId: string, path: string, media: MediaToAdd): Promise<AddedMedia>
   /** Keeps a copy of a file's unsaved edits until the next call for it; null once they are saved or dropped. Nothing in the project changes. */
   keepUnsaved(sessionId: string, path: string, edits: Omit<UnsavedEdits, 'path'> | null): Promise<void>
   /** The copies kept, for a window that starts over. */
@@ -72,6 +78,7 @@ export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFil
     read: 'invoke',
     readText: 'invoke',
     write: 'invoke',
+    addMedia: 'invoke',
     keepUnsaved: 'invoke',
     unsaved: 'invoke',
     watch: 'invoke',

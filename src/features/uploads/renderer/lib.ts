@@ -1,9 +1,8 @@
-import { fileExtension, formatSize } from '../../files/shared'
-import { imageExtension, isLongPaste, lineCount, pastedTextTitle, screenshotName, type Upload, type UploadItem } from '../shared'
+import { copiedFiles, givenFiles, pastedFiles } from '../../files/renderer'
+import { formatSize } from '../../files/shared'
+import { isLongPaste, lineCount, pastedTextTitle, type Upload, type UploadItem } from '../shared'
 import { baseName } from '@/workspace/list-tab'
 import { fileType } from '@/lib/file-formats'
-import { uploadsClient } from './client'
-import { filePath } from '@/lib/clients'
 import { report } from '@/lib/report'
 
 export { fileType }
@@ -39,21 +38,8 @@ export function uploadFacts(u: Upload): string[] {
   return facts
 }
 
-/** Chromium calls every pasted picture "image.png": those get an OS-style screenshot name instead. */
-const unnamed = (file: File) => !file.name || /^image\.\w+$/i.test(file.name)
-
 /** Files from a drop or a paste: their paths when they have one (from disk), else their bytes. */
-export async function filesToItems(files: File[]): Promise<UploadItem[]> {
-  const now = new Date()
-  return Promise.all(
-    files.map(async (file): Promise<UploadItem> => {
-      const path = filePath(file)
-      if (path) return { path }
-      const name = unnamed(file) ? screenshotName(now, imageExtension(file.type) || fileExtension(file.name) || 'png') : file.name
-      return { name, mimeType: file.type, data: new Uint8Array(await file.arrayBuffer()) }
-    })
-  )
-}
+export const filesToItems = (files: File[]): Promise<UploadItem[]> => givenFiles(files)
 
 /** How an item reads while it is being uploaded (its pending pill). */
 export function itemTitle(item: UploadItem): string {
@@ -68,26 +54,18 @@ export function itemTitle(item: UploadItem): string {
  * nothing). True when it took the paste; a short text is left to the field.
  */
 export function pasteUploads(data: DataTransfer, onItems: (items: UploadItem[]) => void): boolean {
-  const files = [...data.files]
-  const text = data.getData('text/plain')
-  // Office apps (Excel, Word, Numbers, Keynote…) put a picture of the selection next to its text and
-  // markup: what was copied is the text. A file manager's copy carries no markup.
-  const richText = !!text.trim() && (data.types.includes('text/html') || data.types.includes('text/rtf'))
-  if (files.length && !richText) {
-    // A file copied in the file manager may reach the page as its icon: its real paths come first,
-    // unless main found fewer than the page got (Windows only gives main the first file).
-    const pasted = uploadsClient
-      .clipboardPaths()
-      .then(async (paths) => onItems(paths.length && paths.length >= files.length ? paths.map((path) => ({ path })) : await filesToItems(files)))
-    report(pasted, 'Could not paste')
+  const files = pastedFiles(data)
+  if (files) {
+    report(files.then(onItems), 'Could not paste')
     return true
   }
+  const text = data.getData('text/plain')
   if (text && isLongPaste(text)) {
     onItems([{ text }])
     return true
   }
   if (text) return false
   // Nothing the field takes (no text): maybe files copied in the file manager.
-  report(uploadsClient.clipboardPaths().then((paths) => paths.length && onItems(paths.map((path) => ({ path })))), 'Could not paste')
+  report(copiedFiles().then((copied) => copied.length && onItems(copied)), 'Could not paste')
   return true
 }

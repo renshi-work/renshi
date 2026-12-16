@@ -1,6 +1,6 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { PageCommentCalls, UnsavedEdits } from '../../files/shared'
+import type { AddedMedia, MediaToAdd, PageCommentCalls, UnsavedEdits } from '../../files/shared'
 import type {
   AgentArtifact,
   ArtifactComment,
@@ -33,6 +33,12 @@ export interface AgentArtifactsCalls extends PageCommentCalls {
    * as a version.
    */
   writeText(sessionId: string, artifactId: string, file: string, text: string, baseMtime: number): Promise<ArtifactWriteResult>
+  /**
+   * Copies a picture, video or sound next to a document, for it to show: in `media/` beside a folder's document, right
+   * beside a document at the top. One already in the artifact is used where it is. Nothing is ever replaced, the
+   * document is not written. Rejects, in words for the user, for what a document cannot show.
+   */
+  addMedia(sessionId: string, artifactId: string, file: string, media: MediaToAdd): Promise<AddedMedia>
   /** Keeps a copy of edits that are not saved, for a window that goes without asking; null once they are saved or dropped. */
   keepUnsaved(sessionId: string, artifactId: string, file: string, edits: Omit<UnsavedEdits, 'path'> | null): Promise<void>
   /** What `keepUnsaved` kept, with the artifact and its path in the artifacts folder. */
@@ -84,6 +90,7 @@ export const agentArtifactsContract = defineContract<AgentArtifactsCalls, AgentA
     read: 'invoke',
     open: 'invoke',
     writeText: 'invoke',
+    addMedia: 'invoke',
     keepUnsaved: 'invoke',
     unsaved: 'invoke',
     rename: 'invoke',

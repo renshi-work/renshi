@@ -43,6 +43,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
   saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
 - `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch (no unchanged line between them).
+- `addMedia`: a copy in `media/` beside the document (`src/features/files/CLAUDE.md`), never in `.git` or `.renshi`; one
+  made marks the session (`edited`).
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
   `SessionProjectFiles.servedFile`: the real path stays in the folder (unlike `insideFolder`), never `.git` or `.renshi`.
 
@@ -67,7 +69,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
   `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `find(sessionId, query)`, and by `(sessionId, path)` `list`, `read`, `open`, `reveal`,
-  `readText`, `write`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
+  `readText`, `write`, `addMedia`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
   refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the

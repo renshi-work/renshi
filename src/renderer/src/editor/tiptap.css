@@ -494,6 +494,31 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Media on its way: its place while its file is copied (editor/media-paste.ts). */
+  & .note-adding {
+    display: inline-block;
+    max-width: 100%;
+    padding-inline: 0.5rem;
+    overflow: hidden;
+    vertical-align: bottom;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 1.625rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+  }
+  & .note-adding[data-block] {
+    display: block;
+    width: fit-content;
+    margin-block: 0.5rem;
+  }
+  & .is-empty:has(> .note-adding)::before {
+    content: none;
+  }
   /* Alone on its line: a box where the picture would be. */
   & .note-media[data-alone] {
     display: block;

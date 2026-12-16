@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
@@ -6,7 +7,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import { flash } from '@/lib/flash'
 import { resumeFocus } from '@/lib/resume-focus'
 import { NoteEditor, REPLACE_META, docText, editorFindTarget, joinFrontMatter, keepDocument, openedMarkdown, resumeDocument, retryMedia, splitFrontMatter, type KeptDocument, type MarkdownSource } from '@/editor'
-import type { CommentAnchor } from '../../shared'
+import type { AddedMedia, CommentAnchor, MediaToAdd } from '../../shared'
 import { useFind } from '../../../find/renderer'
 import { findLoosely, sameAnchor } from './anchors'
 import {
@@ -20,6 +21,8 @@ import {
   type CommentHighlight,
   type TextAnchor
 } from './document-comments'
+import { MediaBar } from './MediaBar'
+import { useDocumentMedia } from './use-document-media'
 import type { TextViewProps } from './view-props'
 
 /** States around replacements whose comment anchors are kept, for undo and redo. */
@@ -63,6 +66,8 @@ export function DocumentView({
   onFindBottom,
   imageSrc,
   mediaVersion,
+  addMedia,
+  mediaSlot,
   linkAuthor,
   onOpenInApp,
   onOpenFile
@@ -71,6 +76,10 @@ export function DocumentView({
   imageSrc: (src: string) => string
   /** Changes when files beside the document may have: the missing ones are tried again. */
   mediaVersion: string
+  /** Copies a picture, video or sound beside the document; left out while nothing can be added. */
+  addMedia?: (media: MediaToAdd) => Promise<AddedMedia>
+  /** Where the bar about the media goes, above the text. */
+  mediaSlot: HTMLElement | null
   linkAuthor: 'agent' | 'user'
   onOpenInApp?: (href: string) => void
   /** A link to a file was clicked; left out, such links lead nowhere. */
@@ -159,6 +168,8 @@ export function DocumentView({
   useEffect(() => {
     if (editor) retryMedia(editor)
   }, [editor, mediaVersion])
+
+  const media = useDocumentMedia({ editor, doc, imageSrc, add: addMedia })
 
   useEffect(() => {
     if (!editor || !scroller) return
@@ -298,6 +309,7 @@ export function DocumentView({
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
       {findSlot(find.bar)}
+      {mediaSlot && media.message && createPortal(<MediaBar message={media.message} onSave={() => void media.save(media.message?.save?.web ?? [])} onDismiss={media.dismiss} />, mediaSlot)}
       <div ref={setPane} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         {/* Room on the left for the block handle ("+" and grip), which the scroller would clip. */}
         <div className="mx-auto w-full max-w-3xl py-3 pr-5 pl-14 @lg:px-14 @lg:pt-8">
@@ -315,6 +327,7 @@ export function DocumentView({
             claimsClick={claimsClick}
             onOpenInApp={onOpenInApp}
             onOpenFile={onOpenFile}
+            media={media.media}
             onReady={onReady}
             className="artifact-prose"
           />
