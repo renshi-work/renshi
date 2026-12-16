@@ -15,7 +15,7 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
   or window, and `index.ts` stops at `ready` (`primaryInstance`); the running one comes forward.
 - The window's CSP is the `<meta>` in `src/renderer/index.html`: `script-src 'self'` in production (no `blob:`, no
   `'unsafe-inline'`: only Renshi's own scripts run in the window, app pages run in their frames), `frame-src
-  renshi-artifact: renshi-app:`; images and media also from the legacy `vqa-artifact:`, still served. `pnpm dev` adds `'unsafe-inline'` for React Refresh (`window-csp.ts` `devWindowHtml`, a
+  renshi-artifact: renshi-app: renshi-result:`; images and media also from the legacy `vqa-artifact:`, still served. `pnpm dev` adds `'unsafe-inline'` for React Refresh (`window-csp.ts` `devWindowHtml`, a
   Vite html transform in `electron.vite.config.ts`).
 - The window's sandboxed frames: Electron has one slot each for the privileged schemes, the permission handlers and the
   frame navigation guard, all filled by `frame-slots.ts`. A feature hands `index.ts` a `FrameKind` (its scheme, which
@@ -23,8 +23,11 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
   `frame-src` are all a new kind needs.
 - The rules between kinds (`frame-kinds.ts`, plain Node): only Renshi's document loads a kind's page, which then reaches
   no other origin and no other frame; an address on a kind's scheme that the kind does not know loads nowhere and is
-  granted nothing. Frames of no kind (artifacts) keep Electron's own answers, and so does an `about:blank` frame a page
-  makes: its requests name no kind, only its checks do.
+  granted nothing. Frames of no kind (artifacts) keep Electron's own answers, unless they are inside a kind's page.
+- A frame a kind's page makes is granted nothing, whatever its kind is granted. Electron names only its address
+  (`about:blank`), so `permissionAllowed` looks for that address in the window's frames: one of them inside a kind's page
+  refuses it, an artifact's own with the same address included; a frame already gone is refused while a kind's page is
+  open. Such a frame loads a web page only if its kind says so (`framesSites`, https only).
 - Launch switches (`launch-switches.ts`): a packaged build removes `--remote-debugging-*` and switches that weaken
   its pages and requests (`--disable-web-security`, proxies, `--ignore-certificate-errors`; `--no-sandbox` but on
   Linux, where the AppImage's launcher passes it) before `ready`, and its inspect fuse is off (`electronFuses` in
