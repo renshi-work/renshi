@@ -212,7 +212,8 @@ With this, no app decides when its tab shows, so the earlier idea of `viewsFor(s
 **Settings of an app.** The manifest may declare simple fields (a choice, a switch, a text), each for the
 whole app or per project; Renshi draws them, finds them in Settings' search, and the agent can change them. A gear in the view's bar
 opens them over the view for the project on screen; the app's page shows them for every project. An app's own `/settings` page
-stays possible (Linear) and opens from the same gear. The choices of a field can come from `server.ts` (Testing: the configs found). Testing's config is
+stays possible (Linear) and opens from the same gear: `"settings": true` is that page, a list is the fields. The choices of a field can come
+from `server.ts` (`"choices": "server"`, its `settingChoices(id, project)`; Testing: the configs found). Testing's config is
 chosen there only, not in the bar as well. Without a choice it is the one nearest the project's root (`pickConfig`), as today.
 
 **Skills**: `skills/<name>/SKILL.md` in the app's folder, with text files beside it.

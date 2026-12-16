@@ -1,6 +1,6 @@
 import { sdkRangeAccepts } from '@renshi/app-sdk'
 import { z } from 'zod'
-import type { AppConnectorDef, AppKeyDef, AppManifest } from '../../shared'
+import { type AppConnectorDef, type AppKeyDef, type AppManifest, type AppPlace, type AppSettingDef, type AppViewDef, INCLUDED_PUBLISHER } from '../../shared'
 import { isSecretKey, keyHostPatterns, parseHostPattern } from '../../shared/keys'
 import { pagePathProblem, pageUrlProblem, type AppPageDef } from '../../shared/pages'
 
@@ -77,6 +77,28 @@ const pageSchema = (keys: AppKeyDef[]) =>
       }
     })
 
+/** A view the app brings: its first one is made by the install. */
+const viewSchema = z.object({
+  name: z.string().trim().min(1, 'the view\'s name, such as "Testing"'),
+  path: z.string().startsWith('/', 'a path of the app, starting with /'),
+  icon: z.string().regex(/^[a-z][a-z0-9-]*$/, 'a lucide icon, such as "flask-conical"').optional()
+})
+
+/** A setting Renshi draws: a choice needs its choices, the others take none. */
+const settingSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][A-Za-z0-9_-]*$/, 'letters, digits, - and _, starting with a lower-case letter'),
+    label: z.string().trim().min(1, 'what it sets, such as "Release branch"'),
+    description: z.string().optional(),
+    type: z.enum(['choice', 'switch', 'text']),
+    per: z.literal('project').optional(),
+    empty: z.string().optional(),
+    choices: z
+      .union([z.literal('server'), z.array(z.object({ value: z.string(), label: z.string().optional(), hint: z.string().optional() })).min(1)], 'a list of { value, label }, or "server"')
+      .optional()
+  })
+  .refine((s) => (s.type === 'choice') === (s.choices !== undefined), { message: 'a choice needs its choices, and only a choice has some', path: ['choices'] })
+
 const where = (path: PropertyKey[]) => path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')
 
 /** The manifest of a package.json (or an older manifest file) parsed as JSON. */
@@ -148,6 +170,37 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
     else pages = json.pages.flatMap((raw, i) => take(`pages[${i}]`, pageSchema(keys ?? []), raw) ?? [])
   }
 
+  /** A list read item by item, so one bad item leaves the others; `id` names what must be there once. */
+  const list = <T>(name: string, schema: z.ZodType<T>, value: unknown, id: (item: T) => string): T[] | undefined => {
+    if (value === undefined) return undefined
+    if (!Array.isArray(value)) {
+      problems.push(`${field}.${name}: a list`)
+      return undefined
+    }
+    const seen = new Set<string>()
+    return value.flatMap((raw, i) => {
+      const item = take(`${name}[${i}]`, schema, raw)
+      if (!item) return []
+      if (seen.has(id(item))) {
+        problems.push(`${field}.${name}[${i}]: "${id(item)}" is already there`)
+        return []
+      }
+      seen.add(id(item))
+      return [item]
+    })
+  }
+  const flag = (name: string) => take(name, z.boolean('true or false'), json[name]) === true
+
+  const views = list<AppViewDef>('views', viewSchema, json.views, (v) => v.path)
+  const places = take('places', z.array(z.enum(['sidebar', 'sessions'])).min(1), json.places) as AppPlace[] | undefined
+  // `true` is the app's own page at /settings; a list is what Renshi draws.
+  const fields = Array.isArray(json.settings) ? list<AppSettingDef>('settings', settingSchema, json.settings, (s) => s.id) : undefined
+  let preinstalled = flag('preinstalled')
+  if (preinstalled && !id?.startsWith(`${INCLUDED_PUBLISHER}/`)) {
+    problems.push(`${field}.preinstalled: only an app shipped with Renshi may say it`)
+    preinstalled = false
+  }
+
   // Every secret key says where it goes, its default resolved: what the key fields show and what main freezes.
   if (keys) keys = keys.map((key) => (isSecretKey(key) ? { ...key, hosts: keyHostPatterns(key, { keys, mcp }) } : key))
 
@@ -164,6 +217,13 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
     ...(sdk && { sdk }),
     ...(json.settings === true && { settings: true }),
     ...(json.setup === true && { setup: true }),
+    ...(fields?.length && { fields }),
+    ...(flag('session') && { session: true }),
+    ...(flag('repository') && { repository: true }),
+    ...(places && { places: [...new Set(places)] }),
+    ...(views?.length && { views }),
+    ...(flag('single') && { single: true }),
+    ...(preinstalled && { preinstalled: true }),
     ...(typeof json.system === 'boolean' && { system: json.system }),
     ...(keys && { keys }),
     ...(pages && { pages }),

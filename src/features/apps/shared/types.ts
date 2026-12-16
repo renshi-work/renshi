@@ -41,6 +41,11 @@ export interface AppInstallation {
   app: string
   /** "Linear", "Linear · Acme": shown only where there are several installations of the app. */
   name: string
+  /**
+   * Its short name, fixed at install (`appSlug` of the name): its servers and skills are called after it
+   * (`release_desk_testrail`, `testing:set-up`), whatever it is renamed to. Read with `installationSlug`.
+   */
+  slug?: string
   createdAt: number
   /** The folder artifact the app was installed from: "Edit with the agent" goes back there. */
   builtIn?: { sessionId: string; artifactId: string }
@@ -72,8 +77,10 @@ export interface AppView {
   id: string
   name: string
   place: AppPlace
-  /** `sessions` only: the project whose sessions show it (Project.path); unset = every session. */
+  /** `sessions` only: the project whose sessions show it (Project.path); unset = every session. Before `projects`: read with `viewProjects`. */
   project?: string
+  /** `sessions` only: the projects whose sessions show it; unset = every project. */
+  projects?: string[]
   /** The app's router path with its query: `/issues?tab=assigned`. */
   path: string
 }

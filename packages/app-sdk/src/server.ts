@@ -28,3 +28,5 @@ export interface ServerModule {
   /** A folder for the files the installation keeps (created on first use). */
   readonly dataDir: string
 }
+
+export type { AgentAnswer, AppSession, ChangedFile, JobEnd, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef } from './session'

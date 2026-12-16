@@ -115,6 +115,26 @@ export interface ServerSession {
   project: string
 }
 
+/** An environment of the session's project: a name whose variables a command may run with. */
+export interface SessionEnvironment {
+  id: string
+  name: string
+  /** The one the session runs against. */
+  session?: boolean
+}
+
+/** SDK 1.3: the session a page shows in (`useSession`), or a call comes from. */
+export interface SessionInfo {
+  id: string
+  title: string
+  /** Absolute path of the project. */
+  project: string
+  /** Its git branch, when it is in a repository. */
+  branch?: string
+  /** The project's environments; empty when it has none. */
+  environments: SessionEnvironment[]
+}
+
 /** A notification as server.ts hands it over, and gets it back in `onNotification` and the actions. */
 export interface SentNotification {
   /** The app's own id, the same for later news about the same thing (an issue's): one row, the latest shown. */

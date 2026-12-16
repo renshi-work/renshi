@@ -27,6 +27,34 @@ describe('checkManifest', () => {
     expect(check({}).manifest).not.toHaveProperty('system')
   })
 
+  it('takes the views an app brings, where they may go, and what it needs', () => {
+    const { manifest, problems } = check({ session: true, repository: true, single: true, places: ['sessions'], views: [{ name: 'Testing', path: '/', icon: 'flask-conical' }] })
+    expect(problems).toEqual([])
+    expect(manifest).toMatchObject({ session: true, repository: true, single: true, places: ['sessions'], views: [{ name: 'Testing', path: '/', icon: 'flask-conical' }] })
+    expect(problemsOf({ views: [{ name: 'A', path: 'x' }] })).toEqual([expect.stringMatching(/^renshi\.views\[0\]\.path: /)])
+    expect(problemsOf({ views: [{ name: 'A', path: '/' }, { name: 'B', path: '/' }] })).toEqual(['renshi.views[1]: "/" is already there'])
+    expect(problemsOf({ places: ['dock'] })).toEqual([expect.stringMatching(/^renshi\.places\[0\]: /)])
+    expect(problemsOf({ places: [] })).toHaveLength(1)
+    expect(problemsOf({ session: 'yes' })).toEqual(['renshi.session: true or false'])
+  })
+
+  it('takes settings as a page of the app (true) or as a list Renshi draws', () => {
+    expect(check({ settings: true }).manifest).toMatchObject({ settings: true })
+    const config = { id: 'config', label: 'Playwright config', type: 'choice', per: 'project', empty: 'Found automatically', choices: 'server' }
+    const { manifest, problems } = check({ settings: [config, { id: 'remind', label: 'Remind me', type: 'switch' }] })
+    expect(problems).toEqual([])
+    expect(manifest.settings).toBeUndefined()
+    expect(manifest.fields).toEqual([config, { id: 'remind', label: 'Remind me', type: 'switch' }])
+    expect(problemsOf({ settings: [{ id: 'a', label: 'A', type: 'choice' }] })).toEqual([expect.stringMatching(/^renshi\.settings\[0\]\.choices: /)])
+    expect(problemsOf({ settings: [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }] })).toEqual(['renshi.settings[1]: "a" is already there'])
+  })
+
+  it('lets only an included app come already installed', () => {
+    expect(check({ id: 'vqa/testing', preinstalled: true }).manifest.preinstalled).toBe(true)
+    expect(check({ id: 'acme/testing', preinstalled: true }).manifest.preinstalled).toBeUndefined()
+    expect(problemsOf({ preinstalled: true })).toEqual(['renshi.preinstalled: only an app shipped with Renshi may say it'])
+  })
+
   it("reads package.json's license as written, and ignores one that is not a string", () => {
     expect(check({ license: ' MIT ' }).manifest.license).toBe('MIT')
     expect(check({ license: 'SEE LICENSE IN LICENSE.md' }).manifest.license).toBe('SEE LICENSE IN LICENSE.md')

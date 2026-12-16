@@ -3,7 +3,7 @@ import type { ProviderId } from '../../../shared/core/agents'
 import type { Rect } from '../../../shared/core/workspace'
 import type { AppAlertSettings } from '../../notifications/shared'
 import type { AppPageDef } from './pages'
-import type { AppInstallation, AppsSettingsPart } from './types'
+import type { AppInstallation, AppPlace, AppsSettingsPart, AppView } from './types'
 
 /**
  * Apps: folders of React code the agent writes, run inside Renshi with its own components (`@renshi/ui`),
@@ -86,8 +86,22 @@ export interface AppManifest {
   keys?: AppKeyDef[]
   /** Its pages that show one item, and the item's address on the web: its links open in the app (./pages.ts). */
   pages?: AppPageDef[]
-  /** It has a settings page at the route `/settings`: shown on its page in Settings → Apps. */
+  /** It has a settings page at the route `/settings`: shown on its page in Settings → Apps (`renshi.settings: true`). */
   settings?: boolean
+  /** The settings Renshi draws and keeps for it (`renshi.settings` as a list). */
+  fields?: AppSettingDef[]
+  /** Its tools and server.ts get the session they are called from, its folder and commands run there (SDK 1.3). */
+  session?: boolean
+  /** Its views work only in sessions of a project in a Git repository. */
+  repository?: boolean
+  /** Where its views may be placed; unset = everywhere. */
+  places?: AppPlace[]
+  /** The views it brings: its install makes the first one, where the user says. */
+  views?: AppViewDef[]
+  /** It is installed once at most: no "Add another". */
+  single?: boolean
+  /** Installed already for a new user. An included app's only: ignored, as a problem, on any other. */
+  preinstalled?: boolean
   /** That page must be filled before the app can work: an installation first opens there. */
   setup?: boolean
   /**
@@ -102,6 +116,36 @@ export interface AppManifest {
    * they did not, so it runs as the preview did (confined), whatever its code names. Never published.
    */
   system?: boolean
+}
+
+/** A view an app brings (`renshi.views`). */
+export interface AppViewDef {
+  name: string
+  /** The app's router path with its query. */
+  path: string
+  /** A lucide icon's name (`flask-conical`), for its tab; without it, the app's logo. */
+  icon?: string
+}
+
+/** One setting Renshi draws for an app: behind the gear of its views, and on its page in Settings. */
+export interface AppSettingDef {
+  id: string
+  label: string
+  description?: string
+  type: 'choice' | 'switch' | 'text'
+  /** Kept once per project; unset = once for the app. */
+  per?: 'project'
+  /** What it shows while nothing is set: "Found automatically". */
+  empty?: string
+  /** `choice` only: what can be picked; `server` = server.ts's `settingChoices(id)` says. */
+  choices?: AppSettingChoice[] | 'server'
+}
+
+export interface AppSettingChoice {
+  value: string
+  label?: string
+  /** A quiet word after it: "14 tests". */
+  hint?: string
 }
 
 /** An app's connector: a Streamable HTTP MCP server (see `AppManifest.mcp`). */
@@ -563,6 +607,12 @@ export function appSlug(name: string): string {
       .slice(0, 48) || 'app'
   )
 }
+
+/** An installation's short name: fixed at install, or (installed before that) made from its name. */
+export const installationSlug = (installation: Pick<AppInstallation, 'name' | 'slug'>): string => installation.slug ?? appSlug(installation.name)
+
+/** The projects a view shows in; undefined = every one. */
+export const viewProjects = (view: Pick<AppView, 'project' | 'projects'>): string[] | undefined => view.projects ?? (view.project ? [view.project] : undefined)
 
 /** The drag type of an app's object (`draggable(object)` in `@renshi/app`), dropped on a chat's composer. */
 export const APP_OBJECT_DRAG_TYPE = 'application/x-renshi-app-object'
