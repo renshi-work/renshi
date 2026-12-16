@@ -79,7 +79,7 @@ export function SidebarResizeHandle({ width, onSave, onReset }: { width: number;
       aria-valuemin={SIDEBAR_WIDTH.min}
       aria-valuemax={SIDEBAR_WIDTH.max}
       tabIndex={0}
-      className="fixed inset-y-0 left-(--sidebar-width) z-20 w-2 -translate-x-1/2 cursor-col-resize outline-hidden app-no-drag after:absolute after:inset-y-0 after:right-1/2 after:w-px focus-visible:after:bg-ring"
+      className="fixed inset-y-0 left-(--sidebar-width) z-20 -ml-1 w-2 cursor-col-resize outline-hidden app-no-drag after:absolute after:inset-y-0 after:right-1/2 after:w-px focus-visible:after:bg-ring"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
