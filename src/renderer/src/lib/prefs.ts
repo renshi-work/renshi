@@ -21,7 +21,11 @@ export const PREFS = {
   paletteRecent: 'renshi:palette-recent',
   /** A list tab's rail as dragged, in px; lists with their own toolbar keep theirs apart (ListDetail). */
   listRail: 'renshi:list-rail',
-  listRailWide: 'renshi:list-rail-wide'
+  listRailWide: 'renshi:list-rail-wide',
+  /** The Comments panel beside a file's text as dragged, in px (files' use-comments-size). */
+  commentsWidth: 'renshi:comments-width',
+  /** The Comments panel under a file's text as dragged, in % of the pane (files' use-comments-size). */
+  commentsHeight: 'renshi:comments-height'
 } as const
 
 export type PrefKey = (typeof PREFS)[keyof typeof PREFS]
