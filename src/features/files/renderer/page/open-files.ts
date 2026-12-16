@@ -136,6 +136,13 @@ export interface OpenFiles {
   saveByItself(): Promise<string[]>
   /** The window goes without asking: every unsaved edit is backed up, and what saves by itself is saved, or its text kept. */
   leaving(): void
+  /**
+   * The file was renamed on disk (`from` and `to` are ids): what is open of it, its unsaved edits too, goes by the new id.
+   * False, with nothing changed, when `to` is open already or the file is being read or saved.
+   */
+  rename(from: string, to: string): boolean
+  /** The same for every file whose id is `from` or starts with `from/` (a folder renamed). */
+  renamePrefix(from: string, to: string): boolean
   /** Nothing is timed or written any more. */
   close(): void
 }
@@ -432,6 +439,41 @@ export function createOpenFiles(adapter: FilesAdapter): OpenFiles {
     return ids.filter((id) => get(id)?.dirty)
   })
 
+  /** Moves each file to its new id; none when one cannot (`OpenFiles.rename`). */
+  function moveAll(moves: [string, string][]): boolean {
+    const leaving = new Set(moves.map(([from]) => from))
+    for (const [from, to] of moves) {
+      if (works.get(from)?.busy || get(from)?.saving) return false
+      if (from !== to && works.has(to) && !leaving.has(to)) return false
+    }
+    const moved: [string, Work, OpenFile | undefined][] = []
+    for (const [from, to] of moves) {
+      settle(from)
+      const work = works.get(from)
+      if (!work) continue
+      clearTimeout(work.timer)
+      clearTimeout(work.backUpTimer)
+      work.timer = work.backUpTimer = undefined
+      moved.push([to, work, get(from)])
+      works.delete(from)
+    }
+    store.set((all) => {
+      const next = new Map(all)
+      for (const [from] of moves) next.delete(from)
+      for (const [to, , file] of moved) if (file) next.set(to, { ...file, id: to })
+      return next
+    })
+    for (const [to, work, file] of moved) {
+      works.set(to, work)
+      // A page leaving the old id lets go of it under the new one; edits still to save are saved there.
+      if (file?.dirty) {
+        later(to)
+        planBackUp(to)
+      }
+    }
+    return true
+  }
+
   const files: OpenFiles = {
     saving,
     store,
@@ -560,6 +602,11 @@ export function createOpenFiles(adapter: FilesAdapter): OpenFiles {
         if (works.get(id)!.busy || file.theirs || file.deleted || file.error) void copy(id)
         else write(id, false).then((saved) => saved || copy(id), ignore)
       }
+    },
+    rename: (from, to) => moveAll([[from, to]]),
+    renamePrefix(from, to) {
+      const moves = [...works.keys()].filter((id) => id === from || id.startsWith(`${from}/`)).map((id): [string, string] => [id, to + id.slice(from.length)])
+      return moveAll(moves)
     },
     close() {
       closed = true

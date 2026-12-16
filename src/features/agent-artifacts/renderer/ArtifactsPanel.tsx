@@ -4,19 +4,19 @@ import { FileHeader, PageContextItems, type OpenFiles, type PageHeaderProps, typ
 import { Spinner } from '@renshi/design/components/spinner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
-import type { AgentArtifact, ArtifactComment, ArtifactEntry, ArtifactRef } from '../shared'
+import { entryNameError, entrySiblings, type AgentArtifact, type ArtifactComment, type ArtifactEntry, type ArtifactRef } from '../shared'
 import type { ChatId } from '../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { AppDataLine, AppKeyLine, AppPreview, InstallAppButton, ShareAppDialog, ChangeAppKeyDialog, useAppInstallStatus, useApp, usePreviewApp, appKeyState, isAppFolder } from '../../apps/renderer'
-import { artifactFileId, artifactFiles } from './artifact-files'
+import { artifactFileId, artifactFiles, renameArtifactFiles } from './artifact-files'
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
 import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
-import { RenameArtifactDialog } from './RenameArtifactDialog'
-import { commentsOf, isUnread, isUnresolved, refFor, sortAgentArtifacts } from './lib'
+import { RenameArtifactDialog, type RenameRequest } from './RenameArtifactDialog'
+import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { agentArtifactsClient as client } from './client'
@@ -94,7 +94,7 @@ export function ArtifactsPanel({
   /** From `listLayout` (WorkspacePanel knows the width). */
   shape: ListShape
 }) {
-  const [renaming, setRenaming] = useState<AgentArtifact | null>(null)
+  const [renaming, setRenaming] = useState<RenameRequest | null>(null)
   const [deleting, setDeleting] = useState<AgentArtifact | null>(null)
   const [error, setError] = useState('')
   const run = (action: Promise<unknown>) => {
@@ -114,6 +114,10 @@ export function ArtifactsPanel({
   const [query, setQuery] = useState('')
   const found = useItemSearch(query, items, listingOf, 'No artifacts found')
   const rail = useRef<HTMLDivElement>(null)
+  /** The row a rename just named, which has the keyboard once the dialog closes. */
+  const renamedRow = useRef<string | null>(null)
+  /** What a rename just opened in a folder, by artifact, until the folder is listed again under the new names. */
+  const [renamedOpen, setRenamedOpen] = useState<Record<string, string>>({})
   // Unresolved comments per artifact, and per `artifactId/file`.
   const unresolvedCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -149,6 +153,8 @@ export function ArtifactsPanel({
     if (sorted.find((a) => a.id === id)?.type !== 'folder') return null
     const picked = openPaths[id]
     if (picked && files.get(artifactFileId(id, picked))?.dirty) return picked
+    // Renamed a moment ago: the listing does not have the new name yet.
+    if (picked && renamedOpen[id] === picked && !entryAt(listingOf(id).entries, picked)) return picked
     // Nothing picked: the file it opened on, also once it is deleted.
     if (picked === undefined) {
       const unsaved = unsavedIn(files, id)
@@ -258,7 +264,69 @@ export function ArtifactsPanel({
     ) : (
       keyLine || dataLine || undefined
     )
-  const rename = (id: string) => setRenaming(byId(id) ?? null)
+  /** The artifact's display title; the file keeps its name. */
+  const renameArtifact = (a: AgentArtifact) =>
+    setRenaming({
+      key: a.id,
+      title: 'Rename artifact',
+      description: (
+        <>
+          Only the title shown in the app changes. The file stays <span className="font-mono">{a.path}</span>, so the agent&apos;s references keep
+          working. Clear the title to go back to the document&apos;s own.
+        </>
+      ),
+      label: 'Title',
+      initial: a.title,
+      submit: (title) => client.rename(sessionId, a.id, title)
+    })
+  /** A file or folder inside a folder artifact, renamed on disk in its own folder. */
+  const renameEntry = (a: AgentArtifact, path: string) => {
+    const entry = entryAt(listingOf(a.id).entries, path)
+    if (!entry) return
+    const name = baseName(path)
+    const dot = name.lastIndexOf('.')
+    setRenaming({
+      key: `${a.id}/${path}`,
+      title: entry.type === 'dir' ? 'Rename folder' : 'Rename file',
+      label: 'Name',
+      initial: name,
+      select: entry.type === 'file' && dot > 0 ? [0, dot] : undefined,
+      validate: (value) => entryNameError(value, name, entrySiblings(listingOf(a.id).entries ?? [], path)),
+      submit: async (value) => {
+        const key = artifactFileId(a.id, path)
+        // What waits to be saved goes to the file it was typed in first.
+        const waiting = files.unsaved().filter((id) => id === key || id.startsWith(`${key}/`))
+        if (waiting.length) await files.saveAll(waiting).catch(ignore)
+        const { file: to } = await client.renameEntry(sessionId, a.id, path, value)
+        renameArtifactFiles(sessionId, a.id, path, to)
+        // What the folder shows, picked or not, stays open under its new name.
+        const was = openPaths[a.id] ?? (a.id === current.id ? (target ?? undefined) : undefined)
+        const open = was === undefined ? undefined : renamedPath(was, path, to)
+        if (open !== undefined) {
+          setOpenPaths((paths) => ({ ...paths, [a.id]: open }))
+          setRenamedOpen((renamed) => ({ ...renamed, [a.id]: open }))
+        }
+        setHistoryFor((shown) => {
+          const moved = shown?.startsWith(`${a.id}/`) && renamedPath(shown.slice(a.id.length + 1), path, to)
+          return moved ? artifactFileId(a.id, moved) : shown
+        })
+        renamedRow.current = `f:${a.id}/${to}`
+      }
+    })
+  }
+  /** Whether a file or folder inside a folder can be renamed now: not while the agent writes there, nor while it saves, nor once gone. */
+  const canRenameEntry = (a: AgentArtifact, path: string) => {
+    const entry = entryAt(listingOf(a.id).entries, path) as ArtifactEntry | undefined
+    if (a.writing || !entry || entry.gone) return false
+    const key = artifactFileId(a.id, path)
+    return ![...files.store.get().values()].some((f) => f.saving && (f.id === key || f.id.startsWith(`${key}/`)))
+  }
+  const rename = (id: string, path?: string) => {
+    const a = byId(id)
+    if (!a) return
+    if (!path) return renameArtifact(a)
+    if (canRenameEntry(a, path)) renameEntry(a, path)
+  }
   const listing = listingOf(current.id)
   // Where it is in the artifact.
   const above = target ? target.split('/').slice(0, -1) : []
@@ -266,7 +334,7 @@ export function ArtifactsPanel({
     (listing.entries ?? [])
       .filter((e) => e.path === (folder ? `${folder}/` : '') + baseName(e.path))
       .map((e) => ({ label: baseName(e.path), folder: e.type === 'dir', current: e.path === target, onSelect: () => open(current.id, e.path) }))
-  const whole: PathSegment = { label: current.title, onSelect: () => setRenaming(current), actionLabel: `Rename ${current.title}` }
+  const whole: PathSegment = { label: current.title, onSelect: () => renameArtifact(current), actionLabel: `Rename ${current.title}` }
   const path: PathSegment[] = !target
     ? [whole]
     : [
@@ -281,8 +349,8 @@ export function ArtifactsPanel({
   /** The file at `inside` of an artifact ("" for a document or file at the top); null for a folder. */
   const fileAt = (a: AgentArtifact, inside: string): string | null =>
     a.type !== 'folder' ? '' : inside && entryAt(listingOf(a.id).entries, inside)?.type !== 'dir' ? inside : null
-  // The entries of ⋯ and of a row's right-click menu. With a file or folder inside a folder, Copy path and Show in Finder
-  // act on it; Rename and Delete can only act on the folder (the agent's references name the files), so they say so.
+  // The entries of ⋯ and of a row's right-click menu. With a file or folder inside a folder, Copy path, Show in Finder and
+  // Rename act on it (renamed on disk); Delete only on the folder, so it says so.
   const menuOf = (a: AgentArtifact, inside: string): PageMenuItem[][] => {
     const at = fileAt(a, inside)
     const isOpen = a.id === current.id && inside === (target ?? '')
@@ -295,7 +363,13 @@ export function ArtifactsPanel({
           ? [{ icon: Share2Icon, label: 'Share…', onSelect: () => setSharing({ app, open: true }) }]
           : []),
         // F2 renames from the list, where there is one.
-        { icon: PencilIcon, label: inside ? 'Rename folder' : 'Rename', keys: shape === 'single' || shape === 'hidden' ? undefined : 'f2', onSelect: () => setRenaming(a) },
+        {
+          icon: PencilIcon,
+          label: 'Rename',
+          keys: shape === 'single' || shape === 'hidden' ? undefined : 'f2',
+          disabled: !!inside && !canRenameEntry(a, inside),
+          onSelect: () => (inside ? renameEntry(a, inside) : renameArtifact(a))
+        },
         ...(at !== null && hasVersions(at || a.path)
           ? [
               {
@@ -324,7 +398,7 @@ export function ArtifactsPanel({
     const a = byId(id)
     if (!a) return null
     const at = fileAt(a, inside)
-    const [paths, ...rest] = menuOf(a, inside).map((group) => group.map((item) => (inside && item.keys ? { ...item, keys: undefined } : item)))
+    const [paths, ...rest] = menuOf(a, inside)
     const copyContents = async (file: string) => {
       const key = artifactFileId(a.id, file)
       files.settle(key)
@@ -462,7 +536,16 @@ export function ArtifactsPanel({
         <ChangeAppKeyDialog of={preview.source} holderId={preview.holder.id} defs={appKeys} open onOpenChange={setChangingKey} />
       )}
       {sharing && <ShareAppDialog app={sharing.app} open={sharing.open} onOpenChange={(open) => setSharing({ ...sharing, open })} />}
-      <RenameArtifactDialog artifact={renaming} onClose={() => setRenaming(null)} onRename={(a, title) => run(client.rename(sessionId, a.id, title))} />
+      <RenameArtifactDialog
+        request={renaming}
+        onClose={() => {
+          setRenaming(null)
+          // The keyboard goes back to the renamed row, under its new name.
+          const row = renamedRow.current
+          renamedRow.current = null
+          if (row) requestAnimationFrame(() => rail.current?.querySelector<HTMLElement>(`[role="treeitem"][data-key="${CSS.escape(row)}"]`)?.focus())
+        }}
+      />
       <DeleteAgentArtifactDialog
         artifact={deleting}
         comments={deleting ? commentsOf(comments, deleting.id).length : 0}
