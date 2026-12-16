@@ -12,9 +12,8 @@ import { shortcutLabel } from '@/lib/shortcuts'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 
 /**
- * The Terminal pill's content: the session's shells (`useSessionTerminals`), a row of one tab per shell (a dot while
- * something runs in it), + and Run (the project's run command in a new shell; Stop while it runs), the shell picked
- * under it.
+ * The Terminal pill's content: the session's shells (`useSessionTerminals`), a row of one tab per shell, + and Run (the
+ * project's run command in a new shell; Stop while it runs), the shell picked under it.
  */
 export function TerminalPanel({
   terminals,

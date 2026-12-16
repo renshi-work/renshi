@@ -250,6 +250,7 @@ export function WorkspacePills({
               // The one already shown may be scrolled out of view.
               bringIntoView(pillElement(key))
             }}
+            onFocusLost={() => stop && pillElement(stop)?.focus({ preventScroll: true })}
           />
         )}
         <NewIdentityPopover project={browsers.project} open={naming} onOpenChange={setNaming} onOpen={browsers.openNew}>
@@ -370,11 +371,19 @@ function Pill({
   children?: ReactNode
 }) {
   const pill = useRef<HTMLDivElement>(null)
-  // The shown pill stays in view when the row scrolls sideways, also as the row gets narrower or the pill wider.
+  // Shown, the pill comes into view, and again as the row changes width. As it gets wider itself (a page's title) it stays
+  // in view only if it was: the user may have scrolled away from it.
   useEffect(() => {
     const el = pill.current
     if (!active || !el || !row) return
-    const observer = new ResizeObserver(() => bringIntoView(el))
+    let width = el.offsetWidth
+    const observer = new ResizeObserver((entries) => {
+      const { left } = el.getBoundingClientRect()
+      const view = row.getBoundingClientRect()
+      const wasInView = left >= view.left && left + width <= view.right
+      width = el.offsetWidth
+      if (wasInView || entries.some((e) => e.target === row)) bringIntoView(el)
+    })
     observer.observe(row)
     observer.observe(el)
     return () => observer.disconnect()

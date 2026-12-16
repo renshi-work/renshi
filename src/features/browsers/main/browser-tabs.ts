@@ -141,8 +141,11 @@ export class BrowserTabs {
     if (!tab) return
     // One change: in between, the panel would show its row of pages for a moment.
     this.swapping = this.tabs.length === 1
-    if (this.swapping) this.open()
-    this.swapping = false
+    try {
+      if (this.swapping) this.open()
+    } finally {
+      this.swapping = false
+    }
     this.remove(tab)
     tab.dispose()
   }

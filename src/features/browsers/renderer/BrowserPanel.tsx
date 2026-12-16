@@ -656,7 +656,7 @@ export function BrowserPanel({
             </ToolbarButton>
           )}
           {places.viewport && <BrowserViewportMenu {...viewport} />}
-          <Separator orientation="vertical" className="mx-1 h-4 self-center" />
+          <Separator orientation="vertical" className="mx-1 h-4 data-vertical:self-center" />
           <div className="flex items-center gap-0.5">
             {places.comment && (
               <ToolbarButton

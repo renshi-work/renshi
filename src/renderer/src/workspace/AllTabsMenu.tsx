@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import {
@@ -21,12 +21,36 @@ export interface TabFace {
   count?: number
 }
 
-/** The list of every open tab, in the bar's order, the one on screen checked: on the bar only while its tabs overflow. */
-export function AllTabsMenu({ tabs, shown, onPick }: { tabs: TabFace[]; shown: PillKey | null; onPick: (key: PillKey) => void }) {
+/**
+ * The list of every open tab, in the bar's order, the one on screen checked: on the bar only while its tabs overflow.
+ * `onFocusLost`: it goes away with the keyboard focus on its button.
+ */
+export function AllTabsMenu({
+  tabs,
+  shown,
+  onPick,
+  onFocusLost
+}: {
+  tabs: TabFace[]
+  shown: PillKey | null
+  onPick: (key: PillKey) => void
+  onFocusLost: () => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const focusLost = useRef(onFocusLost)
+  useLayoutEffect(() => {
+    focusLost.current = onFocusLost
+  })
+  useLayoutEffect(() => {
+    const el = button.current
+    return () => {
+      if (el && document.activeElement === el) focusLost.current()
+    }
+  }, [])
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground app-no-drag" aria-label="All tabs">
+        <Button ref={button} variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground app-no-drag" aria-label="All tabs">
           <ChevronDownIcon className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
