@@ -36,7 +36,6 @@ export interface TextViewProps {
   onAddToChat?: (passage: Passage) => void
   /** Whether the passages missing now are to be told (not while an old version shows). */
   judges: boolean
-  /** Places the find widget over the view, clear of the Comments panel; its end goes to `onFindBottom`. */
+  /** Places the find widget over the view. */
   findSlot: (bar: ReactNode) => ReactNode
-  onFindBottom: (bottom: number) => void
 }

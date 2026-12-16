@@ -63,6 +63,8 @@ the text they are in is saved.
 - A passage of a document is a `text` anchor (`document-comments.ts`), selected text of any source a `line` one
   (`anchors.ts` `findLines`: in place, else the nearest lines that say the same). Each view judges only its own kind as
   outdated; the other kind is found by its words (`findLoosely`), so a comment shows in the page and in its source.
+- The Comments panel is beside the text from 672 px, else under it, never over it (`commentsLayout`); a drag sizes it
+  (`useCommentsSize`).
 
 ## Containment
 

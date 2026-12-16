@@ -297,7 +297,8 @@ export class Session {
       attachables: this.attachables.view('artifact-ref'),
       events: manager.events.agentArtifacts,
       save: () => this.save(),
-      created: (kind) => track('artifact_created', { kind })
+      created: (kind) => track('artifact_created', { kind }),
+      chatIds: () => this.meta.chats.map((c) => c.id)
     })
     this.apps = new SessionAppItems({
       attachables: this.attachables.view('app-item'),
@@ -502,6 +503,16 @@ export class Session {
   beforeSend(chatId: ChatId, artifacts: Attachable[]) {
     this.syncCheckedOut()
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
+  }
+
+  /** The slices' Catch-up notes for a chat's message going out (the renames inside artifact folders), one paragraph. */
+  sliceNotes(chatId: ChatId): string {
+    const notes: string[] = []
+    this.eachSlice('note', (slice) => {
+      const note = slice.note?.(chatId)
+      if (note) notes.push(note)
+    })
+    return notes.join('\n\n')
   }
 
   /** A chat's turn ended: each slice's `turnEnded` (the agent artifacts' folder is scanned again first), and the pull request is read again. */

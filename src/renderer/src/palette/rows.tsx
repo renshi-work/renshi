@@ -9,7 +9,7 @@ import {
   MailIcon,
   MailOpenIcon,
   MessageSquareIcon,
-  PanelTopIcon,
+  PanelLeftCloseIcon,
   PencilIcon,
   RefreshCwIcon,
   RotateCwIcon,
@@ -360,10 +360,10 @@ export function paletteRows(src: RowSources): PaletteRow[] {
     },
     {
       openIn: `Open in ${preferred?.name ?? FILE_MANAGER}`,
-      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'top'],
+      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'hide'],
       toggleBookmarksBar: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'
     }
-  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'top' ? { ...row, icon: <PanelTopIcon /> } : row))
+  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'hide' ? { ...row, icon: <PanelLeftCloseIcon /> } : row))
   return [
     ...openRows(src),
     // Held back by the + menu until they hold something, yet found by name.

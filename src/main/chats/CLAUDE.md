@@ -26,9 +26,9 @@ ones until the app quits. Auto and Full access never ask.
 
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
 `resumeNote`, `folderNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
-keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep) and the notes' memory. A throw
-before that item gives the message back: a queued one goes first again (the error pauses the queue), a direct
-one rejects with its attachments, so the composer keeps the draft.
+keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep) and the notes' memory,
+the session slices' notes last (`SessionSlice.note`). A throw before that item gives the message back: a queued one
+goes first again (the error pauses the queue), a direct one rejects with its attachments, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
 a page's title, element, steps and errors, a download's name and addresses, and those titles in "[Attachment n: …]"

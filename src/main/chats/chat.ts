@@ -938,7 +938,7 @@ export class Chat implements RunnerHost {
       const fresh = !this.runner
       if (!this.runner) this.runner = this.createRunner()
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
+      const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh), this.host.session.sliceNotes()]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes })
       reachedAgent = true
       await this.runner.send(prompt, images)

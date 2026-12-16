@@ -600,6 +600,153 @@ describe('AgentArtifactStore', () => {
     next.dispose()
   })
 
+  describe('renaming a file or folder inside a folder artifact', () => {
+    /** A folder artifact the agent wrote, settled: two files at its top, one in a sub-folder. */
+    function suiteFolder() {
+      store.start()
+      write('suite/plan.md', '# Plan\n')
+      write('suite/cases/login.md', '# Login\n')
+      write('suite/cases/data.csv', 'a,b\n')
+      store.turnEnded()
+      return data.agentArtifacts.find((a) => a.path === 'suite')!
+    }
+    const at = (rel: string) => join(artifactsDir(), 'suite', rel)
+
+    it('moves the file on disk, with its comments, versions and unsaved copy, as the user’s doing', () => {
+      const suite = suiteFolder()
+      store.addComment(suite.id, { file: 'plan.md', anchor: { type: 'file' }, body: 'x' })
+      store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })
+      store.keepUnsaved(suite.id, 'plan.md', { text: 'typing', base: { text: '# Plan\n', version: '1' } })
+      const before = suite.updatedAt
+      expect(store.renameEntry(suite.id, 'plan.md', 'checkout.md')).toEqual({ file: 'checkout.md', folder: false })
+      expect(existsSync(at('plan.md'))).toBe(false)
+      expect(readFileSync(at('checkout.md'), 'utf8')).toBe('# Plan\n')
+      expect(data.comments.map((c) => c.file)).toEqual(['checkout.md', 'cases/login.md'])
+      expect(store.versions(suite.id, 'checkout.md').map((v) => v.author)).toEqual(['agent'])
+      expect(store.versions(suite.id, 'plan.md')).toEqual([])
+      expect(store.unsaved().map((u) => u.file)).toEqual(['checkout.md'])
+      expect(suite.updatedAt).toBeGreaterThan(before)
+      expect(suite).toMatchObject({ updatedBy: 'user' })
+      expect(suite.seenAt).toBeGreaterThanOrEqual(suite.updatedAt)
+      // The watcher's scan finds nothing of the agent's.
+      store.rescan(['suite'])
+      expect(suite.writing).toBeFalsy()
+      expect(suite.updatedBy).toBe('user')
+      vi.advanceTimersByTime(SETTLE_MS)
+      expect(store.versions(suite.id, 'checkout.md')).toHaveLength(1)
+    })
+
+    it('moves everything under a renamed sub-folder', () => {
+      const suite = suiteFolder()
+      store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })
+      expect(store.renameEntry(suite.id, 'cases', 'scenarios')).toEqual({ file: 'scenarios', folder: true })
+      expect(readFileSync(at('scenarios/login.md'), 'utf8')).toBe('# Login\n')
+      expect(existsSync(at('cases'))).toBe(false)
+      expect(data.comments.map((c) => c.file)).toEqual(['scenarios/login.md'])
+      expect(store.versions(suite.id, 'scenarios/login.md')).toHaveLength(1)
+      expect(store.versions(suite.id, 'cases/login.md')).toEqual([])
+      expect(store.entries(suite.id).map((e) => e.path)).toEqual(['scenarios', 'scenarios/data.csv', 'scenarios/login.md', 'plan.md'])
+      store.rescan(['suite'])
+      expect(suite).toMatchObject({ updatedBy: 'user', files: 3 })
+      expect(suite.writing).toBeFalsy()
+    })
+
+    it('renames a change of case alone', () => {
+      const suite = suiteFolder()
+      expect(store.renameEntry(suite.id, 'plan.md', 'Plan.md').file).toBe('Plan.md')
+      expect(readdirSync(join(artifactsDir(), 'suite')).sort()).toEqual(['Plan.md', 'cases'])
+      expect(store.versions(suite.id, 'Plan.md')).toHaveLength(1)
+    })
+
+    it('refuses while the agent writes, a gone file, a taken name and one that leaves the folder, changing nothing', () => {
+      const suite = suiteFolder()
+      write('suite/plan.md', '# Plan 2\n')
+      store.rescan(['suite'])
+      expect(suite.writing).toBe(true)
+      expect(() => store.renameEntry(suite.id, 'plan.md', 'other.md')).toThrow('The agent is writing in this folder.')
+      vi.advanceTimersByTime(SETTLE_MS)
+      expect(() => store.renameEntry(suite.id, 'missing.md', 'other.md')).toThrow('That file is no longer in the folder.')
+      expect(() => store.renameEntry(suite.id, 'plan.md', 'cases')).toThrow('A folder named cases already exists.')
+      expect(() => store.renameEntry(suite.id, 'plan.md', '../out.md')).toThrow('A name cannot contain / or \\.')
+      expect(() => store.renameEntry(suite.id, '../plan.md', 'out.md')).toThrow('That file is not part of the artifact.')
+      expect(() => store.renameEntry(suite.id, 'plan.md', 'plan.md')).toThrow()
+      expect(readdirSync(join(artifactsDir(), 'suite')).sort()).toEqual(['cases', 'plan.md'])
+    })
+
+    it('refuses the name of a deleted file whose unsaved text is kept, and renaming that file', async () => {
+      const suite = suiteFolder()
+      const { mtime } = await textOf(suite.id, 'cases/data.csv')
+      rmSync(at('cases/data.csv'))
+      store.rescan(['suite'])
+      expect(store.writeText(suite.id, 'cases/data.csv', 'mine', mtime)).toMatchObject({ conflict: true })
+      expect(() => store.renameEntry(suite.id, 'cases/login.md', 'data.csv')).toThrow('A file named data.csv already exists.')
+      expect(() => store.renameEntry(suite.id, 'cases/data.csv', 'kept.csv')).toThrow('That file is no longer in the folder.')
+    })
+
+    describe('refuses the name of a file deleted earlier, whose data is kept until the next start', () => {
+      /** `name` in `cases/`, then deleted on disk once `prepare` gave it something to keep; a rename of login.md onto it. */
+      function deleted(name: string, content: string | Buffer, prepare: (id: string) => void) {
+        const suite = suiteFolder()
+        write(`suite/cases/${name}`, content)
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        prepare(suite.id)
+        rmSync(at(`cases/${name}`))
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        expect(() => store.renameEntry(suite.id, 'cases/login.md', name)).toThrow(`A file named ${name} already exists.`)
+        expect(existsSync(at('cases/login.md'))).toBe(true)
+        return suite
+      }
+      // A picture has no versions: only what `prepare` adds holds its name.
+      const picture = Buffer.from([0x89, 0x50, 0, 1])
+
+      it('its versions', () => {
+        const suite = deleted('notes.md', '# Notes\n', () => {})
+        expect(store.versions(suite.id, 'cases/notes.md')).toHaveLength(1)
+        expect(store.versions(suite.id, 'cases/login.md')).toHaveLength(1)
+      })
+
+      it('its comments', () => {
+        const suite = deleted('shot.png', picture, (id) => {
+          expect(store.versions(id, 'cases/shot.png')).toEqual([])
+          store.addComment(id, { file: 'cases/shot.png', anchor: { type: 'file' }, body: 'old' })
+        })
+        expect(data.comments.filter((c) => c.artifactId === suite.id).map((c) => c.file)).toEqual(['cases/shot.png'])
+      })
+
+      it('its unsaved copy', () => {
+        deleted('shot.png', picture, (id) => store.keepUnsaved(id, 'cases/shot.png', { text: 'typing', base: { text: '', version: '1' } }))
+        expect(store.unsaved().map((u) => u.file)).toEqual(['cases/shot.png'])
+      })
+
+      it('a deleted folder’s', () => {
+        const suite = suiteFolder()
+        write('suite/shots/one.png', picture)
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        store.addComment(suite.id, { file: 'shots/one.png', anchor: { type: 'file' }, body: 'y' })
+        rmSync(at('shots'), { recursive: true })
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        expect(() => store.renameEntry(suite.id, 'plan.md', 'shots')).toThrow('A folder named shots already exists.')
+        expect(existsSync(at('plan.md'))).toBe(true)
+      })
+    })
+
+    it('changes nothing when the disk refuses', () => {
+      const suite = suiteFolder()
+      store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })
+      lock(join(artifactsDir(), 'suite', 'cases'), 0o555)
+      const before = suite.updatedAt
+      expect(() => store.renameEntry(suite.id, 'cases/login.md', 'signin.md')).toThrow('This file is read-only on disk.')
+      expect(existsSync(at('cases/login.md'))).toBe(true)
+      expect(data.comments.map((c) => c.file)).toEqual(['cases/login.md'])
+      expect(store.versions(suite.id, 'cases/login.md')).toHaveLength(1)
+      expect(suite.updatedAt).toBe(before)
+    })
+  })
+
   describe('a folder it cannot read or write', () => {
     // Root reads anything: the rights below mean nothing to it.
     const asRoot = process.getuid?.() === 0

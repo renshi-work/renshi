@@ -3,16 +3,19 @@ import { CopyIcon, EyeIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react'
 import type { AddedMedia, MediaToAdd, PageComment } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { useOpenInBrowser } from '@/workspace/open-in-browser'
+import { useElementWidth } from '@/hooks/use-element-width'
 import { errorMessage } from '@/lib/errors'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { anchorLabel, fileExtension, formatSize } from '../../shared'
 import { CodeView } from './CodeView'
-import { CommentsPanel } from './CommentsPanel'
+import { commentsLayout } from './comments-layout'
+import { CommentsPanel, shownComments } from './CommentsPanel'
 import { CommentThread } from './CommentThread'
 import { CompareView } from './CompareView'
 import { DocumentView } from './DocumentView'
@@ -31,6 +34,7 @@ import { askToSave } from './unsaved-question'
 import type { OpenElsewhere, PageComments, PageHeaderProps, Passage, ShownVersion } from './types'
 import { useSteadyText } from './use-steady-text'
 import { useCommentsPanel } from './use-comments-panel'
+import { TEXT_MIN, useCommentsSize } from './use-comments-size'
 import { useThreads } from './use-threads'
 import type { ViewHandle } from './view-props'
 import { fileView, isTextView, nameOf } from './views'
@@ -285,6 +289,15 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     () => places && { current: { contextElement: places.context, getBoundingClientRect: () => (openId && places.rect(openId)) || new DOMRect() } },
     [places, openId]
   )
+  // Beside the text or under it, never over it; under it, an empty list is a short block with no edge to drag.
+  const [resolvedOnly, setResolvedOnly] = useState(false)
+  const paneWidth = useElementWidth(pane)
+  const layout = commentsLayout(paneWidth, shownComments(threads.ordered, resolvedOnly).length > 0)
+  const beside = layout === 'beside'
+  const commentsSize = useCommentsSize(beside)
+  const commentsPanel = (
+    <CommentsPanel comments={threads.ordered} active={threads.open ?? threads.flash} renderThread={thread} onPick={pick} resolvedOnly={resolvedOnly} onResolvedOnly={setResolvedOnly} topLine={layout !== 'under'} short={layout === 'under-empty'} />
+  )
   const add = (body: string, chat?: ChatId | null) => {
     const { draft } = threads
     if (!draft || !comments) return
@@ -295,9 +308,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   // ---- the text -----------------------------------------------------------------------------
 
   const openInBrowser = useOpenInBrowser()
-  const [findBottom, setFindBottom] = useState(0)
-  // Never over the Comments panel: beside it while that one lies over the page, above it in a pane too narrow for both.
-  const findSlot = (bar: ReactNode) => <div className={cn('pointer-events-none absolute inset-0 z-20', showComments && '@min-[36rem]:@max-2xl:right-82')}>{bar}</div>
+  const findSlot = (bar: ReactNode) => <div className="pointer-events-none absolute inset-0 z-20">{bar}</div>
   const pretty = saving === 'never' && fileExtension(name) === 'json'
   const shownText = useMemo(() => (version ? version.text : pretty ? prettyJson(file.text) : file.text), [version, pretty, file.text])
   const readOnly = !!version || !isEditable(file, saving)
@@ -315,8 +326,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     onComment: takesComments ? threads.start : undefined,
     onAddToChat: version ? undefined : onAddToChat,
     judges: !!takesComments,
-    findSlot,
-    onFindBottom: setFindBottom
+    findSlot
   }
   const body = compared ? (
     <CompareView name={name} base={compared.base} theirs={compared.theirs} mine={file.text} by={compared.by} at={compared.at} slot={compareSlot} onUseTheirs={() => act('use-theirs')} onKeepMine={() => act('keep-mine')} />
@@ -327,7 +337,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   ) : other === 'markdown' && !source ? (
     <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={readOnly ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
   ) : other === 'csv' && !source ? (
-    <TableView name={name} text={shownText} findSlot={findSlot} onFindBottom={setFindBottom} />
+    <TableView name={name} text={shownText} findSlot={findSlot} />
   ) : (
     <CodeView {...viewProps} key={version ? 'version' : 'file'} />
   )
@@ -378,10 +388,23 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       )}
       {addMedia && other === 'markdown' && <div ref={setMediaSlot} className={cn('shrink-0', shownStrip && 'not-empty:-mt-px')} />}
       {(failed || tabError || file.error?.doing === 'read') && <ErrorLine>{failed || tabError || file.error!.message}</ErrorLine>}
-      {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
-      <div ref={pane} className="@container relative flex min-h-0 min-w-0 flex-1">
-        {body}
-        {showComments && <CommentsPanel findBottom={findBottom} comments={threads.ordered} active={threads.open ?? threads.flash} renderThread={thread} onPick={pick} />}
+      <div ref={pane} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* One group whether the panel shows or not, so opening it or crossing the width never mounts the text again. */}
+        <ResizablePanelGroup orientation={beside ? 'horizontal' : 'vertical'} className="min-h-0 min-w-0 flex-1" onLayoutChanged={commentsSize.onLayoutChanged}>
+          {/* A container, so the page's margins follow the text's width, not the window's. */}
+          <ResizablePanel id="text" minSize={showComments && beside ? TEXT_MIN : undefined} className="@container relative flex min-h-0 min-w-0">
+            {body}
+          </ResizablePanel>
+          {showComments && layout !== 'under-empty' && (
+            <>
+              <ResizableHandle aria-label="Resize the comments" onDoubleClick={commentsSize.reset} />
+              <ResizablePanel key={layout} id={`comments-${layout}`} {...commentsSize.panel} className="flex min-h-0 min-w-0">
+                {commentsPanel}
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
+        {showComments && layout === 'under-empty' && <div className="flex h-32 shrink-0">{commentsPanel}</div>}
       </div>
       {anchor && (
         <Popover open={!!openId && (openId === 'draft' ? !!threads.draft : !!openThread)} onOpenChange={(next) => !next && threads.close()}>

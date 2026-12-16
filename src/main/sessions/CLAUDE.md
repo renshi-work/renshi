@@ -1,8 +1,8 @@
 # Sessions
 
 `Session` (`session.ts`), `SessionManager` (`manager.ts`), the store (`store.ts`), the context folder (`context.ts`),
-the briefing (`briefing.ts`), the files folder and media protocol (`files.ts`), the Attachables ledger
-(`attachables.ts`), the slice hooks (`slice.ts`) and each chat's real `ChatHost` (`chat-host.ts`).
+the briefing (`briefing.ts`), the files folder and media protocol (`files.ts`) and each chat's real `ChatHost`
+(`chat-host.ts`); the ledger and slices: below.
 
 Seams: `Session` imports `SessionManager` as a type only. The chat is `src/main/chats/`, which never imports `session`,
 `manager` or `store`; IPC finds a chat's session with `SessionManager.chatSession(id)`. Session names its slices
@@ -58,7 +58,7 @@ else made again with its chat's choices, notes and apps' items, the old one dele
 
 Session core keeps the Attachables ledger (`attachables.ts`, `session.attachables`: add, attach per chat, markSent,
 sweepDetached, the clipboard hold…) and runs its slices' hooks (`SessionSlice` in `slice.ts`; agent artifacts run
-first, so a message's chips are filled before the others). A slice sees the ledger through `view(...kinds)`, an
+first, so a message's chips are filled before the others; `note`: Catch-up notes, `Session.sliceNotes`). A slice sees the ledger through `view(...kinds)`, an
 `AttachablesView` (`src/main/attachables/kind.ts`) of which each feature's host takes a `Pick`; the `attachables` IPC
 handlers (`src/main/ipc/attachables.ts`) reach it through resolvers.
 
