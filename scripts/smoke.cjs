@@ -2,7 +2,7 @@
 // the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, a
 // project file edited, saved and closed with unsaved edits, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
-// sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
+// sidebar's views row, search, project chip, card actions and footer, the Notifications and Routines screens) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
 // page's CSP forbids eval), with arguments as JSON: pnpm smoke '["updates.get", ["system.checks", false]]'. No network.
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
@@ -106,6 +106,7 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
       'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
       'browsers.historyCount': () => window.api.browsers.historyCount('no-such-identity'),
       'notifications.state': () => window.api.notifications.state(),
+      'routines.state': () => window.api.routines.state(),
       // The Marketplace: the included apps (Linear, Jira), read from the app's resources.
       'apps.list': () => window.api.apps.list().then((apps) => apps.map((a) => a.id)),
       ...Object.fromEntries(
@@ -465,6 +466,12 @@ async function walk(app, win, errors, page) {
     await (await find(sidebar.locator('button[aria-label^="Notifications"]'), 'the bell')).click()
     await find(win.getByRole('heading', { name: 'Notifications' }), 'the Notifications screen')
     await find(win.getByText('No notifications'), 'the empty list')
+  })
+
+  await step('routines', async () => {
+    await (await find(sidebar.locator('button[aria-label^="Routines"]'), 'the alarm clock')).click()
+    await find(win.getByRole('heading', { name: 'Routines', exact: true }), 'the Routines screen')
+    await find(win.getByText('No routine yet'), 'the first use')
   })
   return ui
 }

@@ -5,6 +5,7 @@ import { ToolCallRow } from '@/chat/transcript/ToolCallRow'
 import { ToolPayloadBlock } from '@/chat/transcript/ToolPayloadBlock'
 import { useSettings } from '@/hooks/use-settings'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { RoutineLinkCard } from '../../../../features/routines/renderer'
 import { formatDuration, subagentLabel, subagentReport, type ToolItem } from '@/chat/transcript/transcript'
 import { useRevealItem } from '@/chat/transcript/use-reveal-item'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
@@ -69,7 +70,7 @@ export function SubagentRow({ tool, calls, cwd }: { tool: ToolItem; calls: ToolI
           (tool.status === 'error' ? (
             <ToolPayloadBlock title="Report" value={tool.output} error />
           ) : (
-            <MarkdownContent text={subagentReport(tool.output)} className="pl-6 text-foreground" />
+            <MarkdownContent text={subagentReport(tool.output)} RoutineLink={RoutineLinkCard} className="pl-6 text-foreground" />
           ))}
       </TraceCollapsibleContent>
     </TraceCollapsible>

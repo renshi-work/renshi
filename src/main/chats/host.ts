@@ -102,6 +102,15 @@ export interface ChatAppHost {
   onScreen(): boolean
   /** An agent started or stopped working: the keep-awake follows, and the other sessions in its folder are told of it. */
   activityChanged(): void
+  /** A turn ended and a queued message goes out at once: the user is told nothing, a routine's run is over all the same. */
+  wentOn(text: string): void
+  /**
+   * What the session's routine makes of a request: allowed already (`given`), the user can allow it for every run
+   * (`possible`), only once (`never`). Undefined in any other session.
+   */
+  allowance(toolName: string, input: unknown): 'given' | 'possible' | 'never' | undefined
+  /** "Allow for this routine": later runs are not asked either. Nothing in any other session. */
+  allow(toolName: string, input: unknown): void
 }
 
 /** How a chat's agent runs and reaches the app's tools. */

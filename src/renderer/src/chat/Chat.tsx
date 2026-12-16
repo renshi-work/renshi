@@ -67,6 +67,7 @@ import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
 import { McpServersButton } from '../../../features/mcp-servers/renderer'
+import { useRoutine } from '../../../features/routines/renderer'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -256,6 +257,8 @@ function ChatView({
   const [pillOrder, setPillOrder] = useState(() => jsonPillIds(draft))
   const [error, setError] = useState('')
   const [placePending, setPlacePending] = useState<SessionPlacePending>(null)
+  // The one this session is a run of; none once it is deleted: nothing can be allowed for it any more.
+  const routine = useRoutine(session.routine?.id ?? '')
   const settings = useSettings()
   const { sendWith } = settings
   const projects = useProjects()
@@ -809,6 +812,7 @@ function ChatView({
                 onAction={onTranscriptAction}
                 branch={chat.branch}
                 onShowChat={showChat}
+                routine={session.chats[0]?.id === chat.id ? session.routine : undefined}
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
@@ -872,6 +876,7 @@ function ChatView({
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
             focusKey={askFocusKey}
+            ofRoutine={!!routine}
           />
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}

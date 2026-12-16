@@ -32,7 +32,7 @@ vi.mock('@microsoft/copilot-sdk', () => ({
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/copilot', onProviderStatuses: () => {}, startFailure: async (_: string, message: string) => message }))
 
 const { copilotExecutable } = await import('./copilot-cli')
-const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotEffort, copilotReported, copilotTurnFailure, writtenPaths } = await import('./copilot')
+const { CopilotRunner, approvedWithoutAsking, copilotBackground, copilotBrowserServers, copilotEffort, copilotReported, copilotTurnFailure, permissionPrompt, writtenPaths } = await import('./copilot')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-copilot-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -140,6 +140,11 @@ describe('Copilot’s requests that run without asking', () => {
       '/r/new.ts'
     ])
     expect(writtenPaths(read('src/a.ts'))).toEqual([])
+  })
+
+  it('a request names every other file it writes, for what judges it by its files', () => {
+    expect(permissionPrompt(write('src/a.ts')).input).not.toHaveProperty('changes')
+    expect(permissionPrompt(write('src/a.ts', { fileEdits: [{ before: { path: 'src/a.ts' } }, { after: { path: '/etc/hosts' } }] })).input).toMatchObject({ file_path: 'src/a.ts', changes: [{ path: '/etc/hosts' }] })
   })
 
   it.skipIf(process.platform === 'win32')('a link into another agent’s config is judged by where it goes', () => {

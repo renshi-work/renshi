@@ -135,4 +135,20 @@ describe('the window’s close', () => {
     expect(win.close).not.toHaveBeenCalled()
     expect(app.quit).not.toHaveBeenCalled()
   })
+
+  it('only hides while a routine waits, nothing asked, but for a quit', () => {
+    for (const quitting of [false, true]) {
+      const { leaving } = setup()
+      leaving.setUnsaved(true)
+      let close!: (event: { preventDefault(): void }) => void
+      const win = { on: (_: 'close', listener: typeof close) => void (close = listener), isDestroyed: () => false, close: vi.fn() }
+      const app = { quitting: () => quitting, quit: vi.fn(), stayed: vi.fn(), hides: () => true, hide: vi.fn() }
+      guardClose(win, leaving, app)
+      const asked = vi.spyOn(leaving, 'mayLeave')
+      const event = { preventDefault: vi.fn() }
+      close(event)
+      expect(event.preventDefault).toHaveBeenCalledOnce()
+      expect([app.hide.mock.calls.length, asked.mock.calls.length]).toEqual(quitting ? [0, 1] : [1, 0])
+    }
+  })
 })

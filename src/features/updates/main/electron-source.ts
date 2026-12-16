@@ -1,6 +1,7 @@
 import { app } from 'electron'
 // CommonJS: its named exports are getters Node's ESM loader cannot see.
 import electronUpdater from 'electron-updater'
+import { AT_LOGIN } from '../../../main/shell/login-item'
 import { installDeb } from './deb'
 import type { UpdateSource } from './updater'
 
@@ -35,7 +36,8 @@ export function electronUpdateSource({ deb }: { deb: boolean }): UpdateSource {
     }),
     quitAndInstall() {
       if (!deb) return autoUpdater.quitAndInstall()
-      app.relaunch()
+      // Opened at login or not: the window comes back.
+      app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== AT_LOGIN) })
       app.quit()
     }
   }

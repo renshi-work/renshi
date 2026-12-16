@@ -685,7 +685,8 @@ export class Chat implements RunnerHost {
     const writes = this.host.session.writes()
     const upTo = writes.unallowed(this.projectCodeAllowed ? this.id : undefined)
     if (!upTo) return true
-    const decision = await this.requestPermission(toolName, details, true, signal)
+    // What a routine's runs may do covers their own agent's changes: another chat's are asked about.
+    const decision = await this.requestPermission(toolName, details, true, signal, { again: writes.unallowed(this.id) > 0 })
     if (decision === 'deny') return false
     writes.allowed(upTo)
     if (decision === 'always') this.projectCodeAllowed = true
@@ -960,18 +961,41 @@ export class Chat implements RunnerHost {
     this.host.session.activity('stopped')
     this.setStatus(error ? 'error' : 'idle')
     this.contextChanged()
-    if (next) return this.sendQueued()
-    this.host.app.notify('finish', error ? `Stopped with an error: ${error}` : summarize(this.meta.counts))
+    const said = error ? `Stopped with an error: ${error}` : summarize(this.meta.counts)
+    if (next) {
+      this.host.app.wentOn(said)
+      return this.sendQueued()
+    }
+    this.host.app.notify('finish', said)
   }
 
-  requestPermission(
+  /**
+   * In a routine's run, what the user allowed for the routine is not asked again. The agent hears "once" each time: its
+   * own "always" is wider than what the routine keeps (Copilot's for an edit is every later one, anywhere).
+   * `again`: asked even so.
+   */
+  async requestPermission(
     toolName: string,
     input: unknown,
     canAlwaysAllow: boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    { again = false } = {}
   ): Promise<'allow' | 'always' | 'deny'> {
-    const request: PermissionRequest = { id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input, canAlwaysAllow }
-    return this.ask(request, signal, `Needs your approval to use ${toolName}.`).then((r) => (typeof r === 'string' ? r : 'deny'))
+    const ofRoutine = canAlwaysAllow ? this.host.app.allowance(toolName, input) : undefined
+    if (ofRoutine === 'given' && !again) return 'allow'
+    const request: PermissionRequest = {
+      id: randomUUID(),
+      sessionId: this.session.id,
+      chatId: this.id,
+      toolName,
+      input,
+      canAlwaysAllow: canAlwaysAllow && ofRoutine !== 'never'
+    }
+    const answer = await this.ask(request, signal, `Needs your approval to use ${toolName}.`)
+    if (typeof answer !== 'string') return 'deny'
+    if (answer !== 'always' || !ofRoutine) return answer
+    this.host.app.allow(toolName, input)
+    return 'allow'
   }
 
   async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null> {

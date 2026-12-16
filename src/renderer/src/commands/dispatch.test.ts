@@ -64,6 +64,8 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     goToSession: record('goToSession'),
     showSettings: record('showSettings'),
     showNotifications: record('showNotifications'),
+    showRoutines: record('showRoutines'),
+    newRoutine: record('newRoutine'),
     showApp: record('showApp'),
     togglePalette: record('togglePalette'),
     setSidebar: record('setSidebar'),
@@ -279,6 +281,8 @@ const ROWS: Row[] = [
 
   // The palette only.
   { name: 'notifications', command: { type: 'notifications' }, palette: [['showNotifications']] },
+  { name: 'routines', command: { type: 'routines' }, palette: [['showRoutines']] },
+  { name: 'new-routine', command: { type: 'new-routine' }, palette: [['newRoutine']] },
   { name: 'open-app', command: { type: 'open-app', installation: 'i1' }, palette: [['showApp', 'i1']] },
   { name: 'toggle-theme (dark)', command: { type: 'toggle-theme' }, palette: [['setTheme', 'light']] },
   { name: 'toggle-theme (light)', command: { type: 'toggle-theme' }, state: { dark: false }, palette: [['setTheme', 'dark']] },

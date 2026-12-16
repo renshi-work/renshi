@@ -76,6 +76,7 @@ describe('the library', () => {
     const text = [builtin('build-app').body, ...Object.entries(builtin('build-app').files ?? {}).filter(([name]) => !name.includes('shadcn')).map(([, file]) => file)].join('\n')
     for (const [, name] of text.matchAll(/`(?:references\/)?((?:page-)?[a-z]+\.md)`/g)) expect(files).toContain(`references/${name}`)
     expect(builtin('build-app').body.length).toBeGreaterThan(100)
+    expect(isBuiltinSkill('builtin:create-routine')).toBe(true)
   })
 })
 
