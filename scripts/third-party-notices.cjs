@@ -2,7 +2,7 @@
 // and notice files of every package inside app.asar, plus the third-party material compiled into Renshi's own code.
 // MIT and the other licenses ask for their notice in every copy, and an installer user cannot read inside app.asar.
 const { readFileSync, writeFileSync } = require('node:fs')
-const { join } = require('node:path')
+const { join, normalize } = require('node:path')
 const asar = require('@electron/asar')
 
 /** A package root inside the archive: `node_modules/<name>/package.json`, scoped or nested. */
@@ -24,6 +24,21 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`
 
 const RULE = '='.repeat(80)
+
+/** What a package's own files leave out, added to its entry. By package name. */
+const MISSING_NOTICES = {
+  // The NOTICE of https://github.com/openai/codex, which its npm package does not carry.
+  '@openai/codex': `OpenAI Codex
+Copyright 2025 OpenAI
+
+This project includes code derived from Ratatui (https://github.com/ratatui/ratatui), licensed under the MIT license.
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers`,
+  // The icon font of Playwright's trace viewer, recorder and dashboard (codicon*.ttf under lib/vite).
+  'playwright-core': `This package includes the Codicons font (https://github.com/microsoft/vscode-codicons), Copyright (c) Microsoft
+Corporation, licensed under the Creative Commons Attribution 4.0 International License
+(https://creativecommons.org/licenses/by/4.0/legalcode). Renshi ships it as Playwright packages it, without changes.`
+}
 
 function licenseOf(pkg) {
   if (typeof pkg.license === 'string') return pkg.license
@@ -48,7 +63,10 @@ function fallbackText(pkg) {
   return lines.join('\n')
 }
 
-/** One entry per package name and version inside `archive` (an app.asar path). */
+/**
+ * One entry per package name and version inside `archive` (an app.asar path). A file that cannot be read stops the
+ * build: skipping it would ship an app without that package's notice.
+ */
 function packagesIn(archive) {
   const files = asar.listPackage(archive, { isPack: false }).map((f) => f.replace(/\\/g, '/').replace(/^\//, ''))
   const byDir = new Map()
@@ -58,14 +76,16 @@ function packagesIn(archive) {
     if (!byDir.has(dir)) byDir.set(dir, [])
     byDir.get(dir).push(file.slice(slash + 1))
   }
-  const read = (path) => asar.extractFile(archive, path).toString('utf8')
+  // asar splits a path on the OS's separator: on Windows it finds nothing under a path written with "/".
+  const read = (path) => asar.extractFile(archive, normalize(path)).toString('utf8')
   const seen = new Map()
   for (const file of files) {
     if (!PACKAGE_JSON.test(file)) continue
     const dir = file.slice(0, -'/package.json'.length)
+    const json = read(file)
     let pkg
     try {
-      pkg = JSON.parse(read(file))
+      pkg = JSON.parse(json)
     } catch {
       continue
     }
@@ -74,8 +94,11 @@ function packagesIn(archive) {
     if (seen.has(key)) continue
     const legal = (byDir.get(dir) || []).filter((name) => LEGAL_FILE.test(name)).sort()
     const texts = legal.map((name) => ({ name, text: read(`${dir}/${name}`).trim() }))
-    seen.set(key, { key, license: licenseOf(pkg), texts: texts.length ? texts : [{ name: null, text: fallbackText(pkg) }] })
+    if (!texts.length) texts.push({ name: null, text: fallbackText(pkg) })
+    if (Object.hasOwn(MISSING_NOTICES, pkg.name)) texts.push({ name: null, text: MISSING_NOTICES[pkg.name] })
+    seen.set(key, { key, license: licenseOf(pkg), texts })
   }
+  if (!seen.size) throw new Error(`third-party-notices: no package found in ${archive}`)
   return [...seen.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
@@ -85,6 +108,7 @@ function copiedMaterial(projectDir) {
   return [
     { what: 'Agent marks (Lobe Icons): the agent logos in the agent menus', text: file('src/features/agents/renderer/marks-LICENSE.md') },
     { what: 'File-type icons (vscode-icons)', text: file('src/renderer/src/assets/file-types/LICENSE') },
+    { what: "Grammars and themes of the code highlighter (compiled into Renshi's pages)", text: file('src/renderer/src/lib/highlighter-LICENSE.md') },
     {
       what: 'shadcn/ui: the components of @renshi/design and the shadcn skill shipped inside the build-app skill',
       text: file('.claude/skills/LICENSE')

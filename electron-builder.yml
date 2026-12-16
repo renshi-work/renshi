@@ -23,6 +23,9 @@ files:
   # The Sentry CLI (FSL-1.1): only @sentry/node's build-time bundler plugins require it; the
   # crash reporter never loads it.
   - '!node_modules/sentry/**'
+  # Every grammar and theme Shiki has, each under its own license: the ones Renshi uses are compiled into out/
+  # (src/renderer/src/lib/highlighter.tsx, their notices in highlighter-LICENSE.md). The packages' licenses stay.
+  - '!node_modules/@shikijs/{langs,themes}/dist/**'
   # node-pty's sources and build inputs; only lib/ and the compiled addon are loaded.
   - '!node_modules/node-pty/{src,deps,scripts,typings}/**'
   - '!node_modules/node-pty/binding.gyp'

@@ -9,7 +9,8 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 // A token's colors are variables on its own style, so the theme switches live.
 export const TOKEN_CLASS = 'text-(--shiki-light) dark:text-(--shiki-dark)'
 
-// Add the languages you need. Each one loads the first time it is used.
+// Add the languages you need, and where each comes from to highlighter-LICENSE.md. Each one loads the first time it is
+// used.
 const languages = {
   bash: () => import('shiki/langs/shellscript.mjs'),
   css: () => import('shiki/langs/css.mjs'),
