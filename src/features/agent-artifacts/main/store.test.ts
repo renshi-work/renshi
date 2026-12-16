@@ -683,6 +683,45 @@ describe('AgentArtifactStore', () => {
       expect(() => store.renameEntry(suite.id, 'cases/data.csv', 'kept.csv')).toThrow('That file is no longer in the folder.')
     })
 
+    describe('refuses the name of a file deleted earlier, whose data is kept until the next start', () => {
+      /** `cases/data.csv` deleted on disk after `prepare` gave it something to keep. */
+      function deleted(prepare: (id: string) => void) {
+        const suite = suiteFolder()
+        prepare(suite.id)
+        rmSync(at('cases/data.csv'))
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        expect(() => store.renameEntry(suite.id, 'cases/login.md', 'data.csv')).toThrow('A file named data.csv already exists.')
+        expect(existsSync(at('cases/login.md'))).toBe(true)
+        return suite
+      }
+
+      it('its versions', () => {
+        const suite = deleted(() => {})
+        expect(store.versions(suite.id, 'cases/data.csv')).toHaveLength(1)
+        expect(store.versions(suite.id, 'cases/login.md')).toHaveLength(1)
+      })
+
+      it('its comments', () => {
+        const suite = deleted((id) => store.addComment(id, { file: 'cases/data.csv', anchor: { type: 'file' }, body: 'old' }))
+        expect(data.comments.filter((c) => c.artifactId === suite.id).map((c) => c.file)).toEqual(['cases/data.csv'])
+      })
+
+      it('its unsaved copy', () => {
+        deleted((id) => store.keepUnsaved(id, 'cases/data.csv', { text: 'typing', base: { text: 'a,b\n', version: '1' } }))
+        expect(store.unsaved().map((u) => u.file)).toEqual(['cases/data.csv'])
+      })
+
+      it('a deleted folder’s', () => {
+        const suite = suiteFolder()
+        store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })
+        rmSync(at('cases'), { recursive: true })
+        store.rescan(['suite'])
+        expect(() => store.renameEntry(suite.id, 'plan.md', 'cases')).toThrow('A folder named cases already exists.')
+        expect(existsSync(at('plan.md'))).toBe(true)
+      })
+    })
+
     it('changes nothing when the disk refuses', () => {
       const suite = suiteFolder()
       store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })

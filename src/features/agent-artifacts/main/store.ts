@@ -575,6 +575,9 @@ export class AgentArtifactStore {
     const there = statOf(to)
     // Taken on disk (one the list does not show); on macOS and Windows a case-only change is the same file.
     if (there && !(there.ino === info.ino && there.dev === info.dev)) throw new Error(`A ${there.isDirectory() ? 'folder' : 'file'} named ${name} already exists.`)
+    // A file deleted earlier keeps its comments, versions and unsaved copy until the next start: never mixed or dropped.
+    const held = this.heldBy(artifactId, renamed)
+    if (held) throw new Error(`A ${held} named ${name} already exists.`)
     try {
       if (current.toLowerCase() === name.toLowerCase()) {
         // Through a hidden name, which the scans skip: a case-insensitive disk would take the new name for the old one.
@@ -605,8 +608,8 @@ export class AgentArtifactStore {
         const next = moved(file)
         if (next === undefined) continue
         const dest = this.versionDir(artifactId, next)
-        // A deleted file's versions with no unsaved text of the user's (a gone row would have refused the name).
-        if (existsSync(dest)) rmSync(dest, { recursive: true, force: true })
+        // `heldBy` refused a name with versions: never written over.
+        if (existsSync(dest)) throw new Error(`versions already at ${next}`)
         renameSync(dir, dest)
         writeJsonAtomic(join(dest, 'versions.json'), { file: next, versions } satisfies VersionIndex)
       }
@@ -626,6 +629,21 @@ export class AgentArtifactStore {
     if (!artifact.customTitle) artifact.title = derivedTitle(this.pathOf(artifact), 'folder')
     this.host.changed()
     return { file: renamed, folder: info.isDirectory() }
+  }
+
+  /**
+   * Whether comments, versions or an unsaved copy are kept under `path` (a file deleted this run, or files of a deleted
+   * folder): 'file' or 'folder', so a rename there is refused like a name taken on disk.
+   */
+  private heldBy(artifactId: string, path: string): 'file' | 'folder' | undefined {
+    const files = [
+      ...this.host.data.comments.filter((c) => c.artifactId === artifactId).map((c) => c.file),
+      ...this.histories(artifactId).map((h) => h.file),
+      ...this.copies.list().flatMap((c) => (c.path.startsWith(`${artifactId}/`) ? [c.path.slice(artifactId.length + 1)] : []))
+    ]
+    if (files.some((f) => f.startsWith(`${path}/`))) return 'folder'
+    if (files.includes(path) || existsSync(this.versionDir(artifactId, path))) return 'file'
+    return undefined
   }
 
   /** What the scans know of the files under `from` now goes by `to`, as the user's: the watcher finds nothing new there. */

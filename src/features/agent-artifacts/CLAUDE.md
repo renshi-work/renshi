@@ -20,7 +20,7 @@ it does.
   files are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
   was missing at the start (kept until it is back) or it holds unsaved text.
 - Renaming the artifact only sets its title (`customTitle`). A file or sub-folder inside a folder is renamed on disk
-  (`renameEntry`; `entryNameError`, refused while `writing`): its comments, versions, unsaved copy and unsent chips
+  (`renameEntry`; `entryNameError`, refused while `writing` and onto a name whose comments, versions or unsaved copy are still kept): its comments, versions, unsaved copy and unsent chips
   follow, and the session's chats then are told with their next message (the slice's `note`).
 - Text files (UTF-8, up to 1 MB) are versioned in `artifact-history/<id>/` of the files folder: each settled agent
   write and user save; the user's saves within 5 min merge; 50 kept. A start reads documents only: what a save
