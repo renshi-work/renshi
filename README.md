@@ -92,7 +92,8 @@ the provider you connected) as it does in your terminal. API keys and tokens are
 **Renshi sends no conversations.** Release builds send the Renshi team two things, always on, with no setting to turn
 them off:
 
-- **Crash reports** ([Sentry](https://sentry.io)): errors and stack traces from Renshi itself.
+- **Crash reports** ([Sentry](https://sentry.io)): errors and stack traces from Renshi itself. Full file paths and web
+  addresses are cut out before sending, and no memory dump or IP address is included.
 - **Usage events** ([PostHog](https://posthog.com)): which features are used, agent and model ids, counts and flags,
   the app version and the OS. Never prompts, page content, URLs, paths or credentials.
 
