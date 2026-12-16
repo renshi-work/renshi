@@ -16,10 +16,11 @@ component chain with source files (from the dev-only `_debugOwner`/`_debugStack`
 classes, selector, and a PNG of the element in `.dev-feedback/` (gitignored). Notes live in localStorage
 (`renshi:dev-feedback`). ⌥F is a renderer keydown listener on purpose (dev tool, not a product shortcut).
 
-"Push to Linear" turns a batch into one ticket: assignee, priority and existing labels are chosen in the panel, then the
-batch is sent and keeps its ticket ("Open DUC-…"). An agent gets the ticket as its delegate, with the pusher as assignee,
-and starts right away. The form starts on the newest agent and the `Desktop app` label. A failed push keeps the notes and
-the choices.
+"Push to Linear" turns a batch into one ticket: title (its first note unless changed), assignee, priority and existing
+labels are chosen in the panel, then the batch is sent and keeps its ticket ("Open DUC-…"). In the ticket each note has
+its details for the agent folded under it. An agent gets the ticket as its delegate, with the pusher as assignee, and
+starts right away. The form starts on the newest agent and the `Desktop app` label. A failed push keeps the notes and the
+choices.
 
 The first push asks for a personal Linear API key, so the ticket is in the name of who pushes it: agents only take work
 from some people. The key stays in main, encrypted (`dev-feedback-secrets.json`).

@@ -5,6 +5,7 @@ import { Button } from '@renshi/design/components/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@renshi/design/components/command'
 import { Input } from '@renshi/design/components/input'
 import { Spinner } from '@renshi/design/components/spinner'
+import { Textarea } from '@renshi/design/components/textarea'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/lib/errors'
 import { KEY_REFUSED, LINEAR_PRIORITIES, type LinearAssignee, type LinearLabel, type LinearOptions, type LinearOptionsResult } from '../shared'
@@ -18,7 +19,7 @@ type Props = {
   onClose: () => void
 }
 
-/** A batch on its way to Linear: the API key the first time, then who gets the ticket, its priority and its labels. */
+/** A batch on its way to Linear: the API key the first time, then the ticket's title, who gets it, its priority and its labels. */
 export function PushForm({ batch, notes, onClose }: Props) {
   const [result, setResult] = useState<LinearOptionsResult | null>(null)
   const [error, setError] = useState('')
@@ -114,9 +115,16 @@ function KeyForm({ refused, onResult, onClose }: { refused: boolean; onResult: (
 /** Searches the names only: a label's value is its id, whose letters would match too. */
 const byName = (_id: string, search: string, names?: string[]) => (names?.some((name) => name.toLowerCase().includes(search.trim().toLowerCase())) ? 1 : 0)
 
+/** Not `autoFocus` with `onFocus`: React sends no focus event for it. */
+const focusTitle = (field: HTMLTextAreaElement | null) => {
+  field?.focus()
+  field?.select()
+}
+
 type FieldMenu = 'assignee' | 'priority' | 'labels'
 
 function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { options: LinearOptions; onKeyRefused: () => void }) {
+  const [title, setTitle] = useState<string | null>(null)
   const [assigneeId, setAssigneeId] = useState<string | null>(options.assigneeId)
   const [priority, setPriority] = useState(0)
   const [labelIds, setLabelIds] = useState(options.labelIds)
@@ -125,6 +133,7 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
   const [error, setError] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
   const assignee = options.assignees.find(({ id }) => id === assigneeId) ?? null
+  const ticket = buildTicket(batch, notes)
   const labels = options.labelGroups.flatMap((group) => group.labels)
 
   const toggle = (next: FieldMenu) => setMenu(menu === next ? null : next)
@@ -140,7 +149,7 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
     setError('')
     setBusy(true)
     try {
-      const issue = await window.devFeedback.linearPush({ ...buildTicket(batch, notes), assignee, priority, labelIds })
+      const issue = await window.devFeedback.linearPush({ ...ticket, title: title?.trim() || ticket.title, assignee, priority, labelIds })
       // The state of now: notes may have changed meanwhile, and the panel may be closed.
       saveState(setTicket(getState(), batch.id, issue, new Date().toISOString()))
       onClose()
@@ -160,6 +169,26 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
 
   return (
     <form ref={formRef} className="flex flex-col gap-2" onSubmit={(event) => void push(event)} onKeyDown={onKeyDown}>
+      <div className="flex items-start gap-2">
+        <span className="w-16 shrink-0 pt-1.5 text-xs text-muted-foreground">Title</span>
+        {/* A text area, to show a long title whole, but still one line of text: Enter pushes. The suggestion is selected, so
+            typing replaces it; left empty, the suggestion is the title. */}
+        <Textarea
+          ref={focusTitle}
+          rows={1}
+          aria-label="Title"
+          className="min-h-7 min-w-0 flex-1 resize-none py-1"
+          value={title ?? ticket.title}
+          placeholder={ticket.title}
+          disabled={busy}
+          onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, ' '))}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }}
+        />
+      </div>
       <Row label="Assign to" chosen={assignee?.name ?? 'Nobody'} open={menu === 'assignee'} disabled={busy} onToggle={() => toggle('assignee')} value={<AssigneeName assignee={assignee} />}>
         <Choices label="Assign to" value={assigneeId ?? 'nobody'}>
           {[true, false].map((agent) => (
@@ -277,7 +306,7 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" autoFocus disabled={busy}>
+        <Button type="submit" size="sm" disabled={busy}>
           {busy && <Spinner data-icon="inline-start" />}
           {busy ? 'Pushing…' : error ? 'Try again' : 'Push'}
         </Button>
