@@ -1,9 +1,8 @@
-import { once } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Writable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JobEnd } from '@renshi/app-sdk/server'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TestBatch, TestCase, TestCaseSelection, TestCatalog } from '../shared'
 import { testCaseId } from './catalog'
@@ -32,16 +31,9 @@ const LATER = testCase('e2e/cart.spec.ts', 20, 'removes an item')
 class FakeProcess implements TestProcess {
   stopped = 0
   exited = false
-  log: Writable | null = null
-  private close: (code: number | null) => void = () => {}
-  constructor(readonly args: string[], readonly env: Record<string, string>) {}
-  pipe(log: Writable) {
-    this.log = log
-  }
-  onError() {}
-  onClose(listener: (code: number | null) => void) {
-    this.close = listener
-  }
+  private end!: (end: JobEnd) => void
+  readonly done = new Promise<JobEnd>((end) => (this.end = end))
+  constructor(readonly args: string[], readonly env: Record<string, string>, readonly log: string) {}
   stop() {
     this.stopped++
   }
@@ -51,7 +43,7 @@ class FakeProcess implements TestProcess {
   }
   exit(code: number | null) {
     this.exited = true
-    this.close(code)
+    this.end({ code, ...(this.stopped && { stopped: true }) })
   }
 }
 
@@ -67,8 +59,8 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
   const catalog = (): TestCatalog => ({ config: 'playwright.config.ts', tests: opts.tests ?? [LOGIN, CART], projects: [], listedAt: 0, errors: [] })
   const runner: PlaywrightRunner = {
     list: vi.fn(async () => catalog()),
-    start: vi.fn(async (_cwd: string, _config: string, args: string[], env: Record<string, string>) => {
-      const process = new FakeProcess(args, env)
+    start: vi.fn(async (_cwd: string, _config: string, args: string[], { env, log }: { env: Record<string, string>; log: string }) => {
+      const process = new FakeProcess(args, env, log)
       processes.push(process)
       return process
     }),
@@ -90,7 +82,6 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
     },
     cwd: () => root,
     config: () => ('config' in opts ? opts.config : 'playwright.config.ts'),
-    env: () => ({ BASE_URL: 'https://staging.shop.test' }),
     environment: () => 'Staging',
     reporterDir: join(root, 'reporter'),
     runner
@@ -99,7 +90,6 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
   cleanups.push(async () => {
     for (const p of processes) if (!p.exited) p.exit(null)
     await vi.waitFor(() => expect(attachables.filter((a) => a.kind === 'test-batch' && a.status === 'running')).toEqual([]))
-    for (const p of processes) if (p.log && !p.log.closed) await once(p.log, 'close')
   })
   /** The process of the batch just started, once Playwright was found. */
   const started = async () => {
@@ -124,7 +114,7 @@ describe('SessionTests', () => {
     expect(tests.listed()).toMatchObject({ config: 'playwright.config.ts' })
     await tests.list()
     expect(runner.list).toHaveBeenCalledTimes(1)
-    expect(runner.list).toHaveBeenCalledWith(root, 'playwright.config.ts', { BASE_URL: 'https://staging.shop.test' })
+    expect(runner.list).toHaveBeenCalledWith(root, 'playwright.config.ts')
     await tests.list(true)
     expect(runner.list).toHaveBeenCalledTimes(2)
   })
@@ -136,7 +126,7 @@ describe('SessionTests', () => {
     await expect(tests.run([])).rejects.toThrow('No Playwright config was found in this project.')
   })
 
-  it('runs a selection as exactly its files and lines, with our reporter and the session variables', async () => {
+  it('runs a selection as exactly its files and lines, with our reporter', async () => {
     const { tests, started, attachables } = fakeSession(root)
     const batch = await tests.run([CART.id])
     const process = await started()
@@ -149,7 +139,8 @@ describe('SessionTests', () => {
       '--trace=retain-on-failure',
       `^${file}$:9`
     ])
-    expect(process.env).toMatchObject({ BASE_URL: 'https://staging.shop.test', RENSHI_TEST_EVENTS: join(batch.dir, 'events.ndjson') })
+    expect(process.env).toEqual({ RENSHI_TEST_EVENTS: join(batch.dir, 'events.ndjson') })
+    expect(process.log).toBe(join(batch.dir, 'output.log'))
     expect(existsSync(join(root, 'reporter', 'renshi-reporter.cjs'))).toBe(true)
     expect(batch).toMatchObject({
       kind: 'test-batch',
@@ -265,6 +256,17 @@ describe('SessionTests', () => {
     process.exit(null)
     await tests.waitForBatch(1, 5000, new AbortController().signal)
     expect(batch.status).toBe('stopped')
+  })
+
+  it('does not make the folder of a batch deleted while it stopped again', async () => {
+    const { tests, started } = fakeSession(root)
+    const batch = await tests.run([LOGIN.id])
+    const process = await started()
+    tests.deleted(batch)
+    rmSync(batch.dir, { recursive: true })
+    process.exit(null)
+    await tests.waitForBatch(1, 5000, new AbortController().signal)
+    expect(existsSync(batch.dir)).toBe(false)
   })
 
   it('gives no verdict to the test a stop cut off, nor to those after it', async () => {

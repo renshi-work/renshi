@@ -45,6 +45,14 @@ _Avoid_: archived, done (Done is a **Chat** whose **Turn** ended while the user 
 To make a **Session** **Settled**; never while one of its agents works, it needs the user (an approval, an answer, an error) or a queue holds messages. Its opposite is Unsettle.
 _Avoid_: archive, delete (Delete removes the folder and the files)
 
+**Job**:
+A command Renshi runs for a **Session**, in its folder and with its variables (a **Test batch**'s Playwright, say); it stops when the **Session** is deleted or Renshi quits. On another environment than the **Session**'s, an agent's job always asks first.
+_Avoid_: run (a **Test run** is a verdict), task, process
+
+**Mark**:
+A **Session**'s folder as it was at one moment, kept to tell later which files changed since.
+_Avoid_: snapshot, checkpoint
+
 **Session request**:
 Something the app asks one **Session**'s screen to do (show a tab or a browser, put words in the message box); it waits for that screen and is dropped when the user leaves the **Session**.
 _Avoid_: command (a command comes from the menu, a shortcut or the palette; it may become a **Session request**)

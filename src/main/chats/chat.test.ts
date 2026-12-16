@@ -6,7 +6,7 @@ import type { VariableScope } from '../../shared/variables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { AppsHost } from '../../features/apps/main'
 import type { BackgroundTask } from '../../shared/core/agents'
-import type { TranscriptItem } from '../../shared/core/transcript'
+import type { PermissionRequest, TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
@@ -535,6 +535,88 @@ describe('approvals', () => {
     t.runner().finish()
     expect(await Promise.all(answers)).toEqual(['deny', 'deny'])
     expect(t.meta.waiting).toBe(false)
+  })
+})
+
+describe('a command an agent has Renshi run (approveJob)', () => {
+  const TOOL = 'mcp__testing__run_tests'
+  const PRODUCTION = { id: 'e2', name: 'Production' }
+  const PREVIEW = { id: 'e3', name: 'Preview' }
+  type Opened = ReturnType<typeof open>
+  const ask = (t: Opened, environment?: { id: string; name: string }, signal = new AbortController().signal) =>
+    t.chat.approveJob(TOOL, { title: 'Run 3 tests', environment }, signal)
+  const asked = (t: Opened) => t.callsOf('emit.permission') as Array<{ request: PermissionRequest }>
+  /** Asks, and answers the card it must show. */
+  const answered = async (t: Opened, response: 'allow' | 'always' | 'deny', environment?: { id: string; name: string }) => {
+    const before = asked(t).length
+    const run = ask(t, environment)
+    await flush()
+    expect(asked(t)).toHaveLength(before + 1)
+    t.chat.permissions.get(asked(t).at(-1)!.request.id)!.resolve(response)
+    return run
+  }
+  const edits = (t: Opened) => {
+    const id = `Edit-${t.chat.items.length}`
+    t.chat.upsert({ id, kind: 'tool', name: 'Edit', input: {}, status: 'running', ts: 1 })
+    t.chat.toolEnded(id, { status: 'done' })
+  }
+
+  it("on the session's environment, asks as the project's code does: once after the agent changed files", async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+    edits(t)
+    expect(await answered(t, 'deny')).toBe(false)
+    expect(await answered(t, 'allow')).toBe(true)
+    expect(asked(t).at(-1)!.request).toMatchObject({ toolName: TOOL, canAlwaysAllow: true, job: { title: 'Run 3 tests' } })
+    expect(asked(t).at(-1)!.request.job).not.toHaveProperty('environment')
+    expect(await ask(t)).toBe(true)
+    // The same Allow as the project's code's own.
+    expect(await t.chat.approveProjectCode('mcp__qa__run_tests', {}, new AbortController().signal)).toBe(true)
+  })
+
+  it.each(['ask', 'acceptEdits', 'auto'] as const)('on another environment, asks each time in %s, naming it', async (permissionMode) => {
+    const t = open({ chat: { permissionMode } })
+    expect(await answered(t, 'allow', PRODUCTION)).toBe(true)
+    expect(asked(t)[0].request.job).toEqual({ title: 'Run 3 tests', environment: 'Production' })
+    expect(await answered(t, 'deny', PRODUCTION)).toBe(false)
+  })
+
+  it('never asks in Full access', async () => {
+    const t = open({ chat: { permissionMode: 'bypass' } })
+    edits(t)
+    expect(await ask(t)).toBe(true)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+  })
+
+  it('Allow for this chat holds for that environment only, its own agent’s changes included', async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    expect(await answered(t, 'always', PRODUCTION)).toBe(true)
+    edits(t)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+    expect(await answered(t, 'deny', PREVIEW)).toBe(false)
+    // It says nothing of the session's own.
+    expect(await answered(t, 'deny')).toBe(false)
+  })
+
+  it('asks again on an allowed environment once another chat changed files', async () => {
+    const writes = new FolderWrites()
+    const t = open({ writes, chat: { permissionMode: 'acceptEdits' } })
+    await answered(t, 'always', PRODUCTION)
+    writes.wrote('another-chat')
+    expect(await answered(t, 'allow', PRODUCTION)).toBe(true)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+  })
+
+  it('is a no once the agent’s turn was stopped, with or without a card', async () => {
+    const t = open({ chat: { permissionMode: 'ask' } })
+    const stop = new AbortController()
+    const run = ask(t, PRODUCTION, stop.signal)
+    await flush()
+    stop.abort()
+    expect(await run).toBe(false)
+    expect(await ask(t, undefined, stop.signal)).toBe(false)
   })
 })
 

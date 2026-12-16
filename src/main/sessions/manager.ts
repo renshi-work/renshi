@@ -505,8 +505,8 @@ export class SessionManager {
       ...s.browsers.list().filter((b) => b.meta.kind === 'private').map((b) => b.partition)
     ]
     for (const partition of new Set(partitions)) await clearPartition(partition).catch(() => {})
-    // A shell still in the folder would keep Windows from removing it.
-    await terminalsClosed
+    // A shell or a command still in the folder would write in it again, and keep Windows from removing it.
+    await Promise.all([terminalsClosed, s.jobs.ended()])
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
     // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
     else if (isNoProject(s.meta.project)) {

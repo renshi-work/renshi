@@ -45,7 +45,9 @@ import {
   type WorkspaceBrowserHost
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
+import { SessionJobs } from '../jobs/session-jobs'
 import { isMac } from '../platform'
+import { FolderMarks } from '../platform/folder-marks'
 import { checkedOut } from '../platform/git'
 import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
@@ -55,7 +57,8 @@ import { nodePlaywright, pickConfig, SessionTests } from '../../features/tests/m
 import { SessionFindings } from '../../features/findings/main'
 import { NotesSlice, notesFiles } from '../../features/notes/main'
 import { getProject } from '../projects/projects'
-import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
+import { applySettingsAction, getSettings, agentEnv, sessionSignIns, sessionVariableList } from '../settings'
+import { findEnvironment } from '../../shared/core/environments'
 import { reportError, track } from '../telemetry'
 import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
@@ -139,6 +142,10 @@ export class Session {
   readonly captures: SessionCaptures
   /** The files, folders and texts the user gave its agents (features/uploads). */
   readonly uploads: SessionUploads
+  /** The commands run in its folder with its variables; they stop with it (`../jobs`). */
+  readonly jobs: SessionJobs
+  /** What changed in its folder since a moment: a run, say. Kept in its data folder. */
+  readonly marks: FolderMarks
   /** The project's Playwright tests in its folder: listing, batches, cases attached (features/tests). */
   readonly tests: SessionTests
   /** The checks and bugs its chats' agents recorded, and the exported report (features/findings). */
@@ -259,14 +266,21 @@ export class Session {
       images: electronImages,
       settled: () => this.placing?.catch(() => {})
     })
+    this.jobs = new SessionJobs({
+      cwd: () => this.meta.cwd,
+      environment: () => this.meta.environment?.id,
+      environmentName: (id) => findEnvironment(getSettings().projects[this.meta.project], id)?.name,
+      env: (environment) => agentEnv(this.meta.project, environment, this.meta.cwd),
+      variables: (environment) => sessionVariableList(this.meta.project, environment, this.meta.cwd).map((v) => ({ name: v.key, set: !!v.value }))
+    })
+    this.marks = new FolderMarks({ cwd: () => this.meta.cwd, dir: join(sessionDataDir(data.meta.id), 'marks') })
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
       cwd: () => this.meta.cwd,
       config: () => pickConfig(getProject(this.meta.project)?.tests, getSettings().projects[this.meta.project]?.testConfig),
-      env: () => agentEnv(this.meta.project, this.meta.environment?.id, this.meta.cwd),
       environment: () => this.meta.environment?.name,
       reporterDir: join(app.getPath('userData'), 'playwright'),
-      runner: nodePlaywright
+      runner: nodePlaywright(this.jobs)
     })
     this.notes = new NotesSlice({ written: () => notesFiles.written(this.meta.id) })
     this.projectFiles = new SessionProjectFiles({
@@ -306,7 +320,7 @@ export class Session {
       session: () => ({ id: this.meta.id, title: this.meta.title, project: this.meta.project })
     })
     // The artifacts first: a message's chips are filled and the folder scanned before the other slices' hooks.
-    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps, this.projectFiles]
+    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.jobs, this.notes, this.apps, this.projectFiles]
     // Chats (closed ones too) that started before profile snapshots keep the profile they run with now, saved so
     // deleting that profile later does not change them.
     let frozen = false

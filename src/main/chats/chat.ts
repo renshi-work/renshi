@@ -26,6 +26,7 @@ import type { ChatConnectors, ChatHost, ChatKnowledge, StoredChat } from './host
 import { skillTelemetry } from '../../shared/telemetry'
 import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
+import type { JobAsk } from '../jobs/session-jobs'
 import { errorMessage } from '../../shared/core/errors'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -113,8 +114,10 @@ export function freezeChatProfile(meta: ChatMeta): boolean {
   return true
 }
 
+type Decision = 'allow' | 'always' | 'deny'
+
 /** How the user answered what the agent waits on: a permission decision, or a question's answers. */
-type AskResponse = 'allow' | 'always' | 'deny' | { answers: string[][] }
+type AskResponse = Decision | { answers: string[][] }
 
 interface PendingPermission {
   request: PermissionRequest
@@ -679,16 +682,49 @@ export class Chat implements RunnerHost {
    * "Allow for this chat" also skips this chat's own agent's later changes, never another chat's. Auto and Full access
    * never ask. False when the user denies.
    */
-  async approveProjectCode(toolName: string, details: unknown, signal: AbortSignal): Promise<boolean> {
+  approveProjectCode(toolName: string, details: unknown, signal: AbortSignal): Promise<boolean> {
+    return this.askAfterChanges(() => this.requestPermission(toolName, details, true, signal))
+  }
+
+  private async askAfterChanges(ask: () => Promise<Decision>): Promise<boolean> {
     const mode = this.meta.permissionMode
     if (mode === 'auto' || mode === 'bypass') return true
     const writes = this.host.session.writes()
     const upTo = writes.unallowed(this.projectCodeAllowed ? this.id : undefined)
     if (!upTo) return true
-    const decision = await this.requestPermission(toolName, details, true, signal)
+    const decision = await ask()
     if (decision === 'deny') return false
     writes.allowed(upTo)
     if (decision === 'always') this.projectCodeAllowed = true
+    return true
+  }
+
+  /** "Allow for this chat" on a run on another environment, by its id: the folder's changes it covers (`FolderWrites`). Until Renshi quits. */
+  private environmentsAllowed = new Map<string, number>()
+
+  /**
+   * Before a command an agent's call runs for the session (`SessionJobs.start`): on the session's own environment, the
+   * rule of `approveProjectCode`. On another, the command gets values this session does not have and acts on another site:
+   * a card that names it, in every mode but Full access, whatever an agent changed. "Allow for this chat" then holds for
+   * that environment only, and (in Ask first and Auto-accept edits) until another chat's agent changes files. Such an
+   * Allow says nothing of the session's own environment. False when the user denies.
+   */
+  async approveJob(toolName: string, { title, environment }: JobAsk, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return false
+    const ask = () => {
+      const job = { title, ...(environment && { environment: environment.name }) }
+      const request: PermissionRequest = { id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input: undefined, canAlwaysAllow: true, job }
+      return this.askPermission(request, signal)
+    }
+    if (!environment) return this.askAfterChanges(ask)
+    const mode = this.meta.permissionMode
+    if (mode === 'bypass') return true
+    const upTo = this.host.session.writes().unallowed(this.id)
+    const covered = this.environmentsAllowed.get(environment.id)
+    if (covered !== undefined && (mode === 'auto' || upTo <= covered)) return true
+    const decision = await ask()
+    if (decision === 'deny') return false
+    if (decision === 'always' || covered !== undefined) this.environmentsAllowed.set(environment.id, upTo)
     return true
   }
 
@@ -969,9 +1005,12 @@ export class Chat implements RunnerHost {
     input: unknown,
     canAlwaysAllow: boolean,
     signal: AbortSignal
-  ): Promise<'allow' | 'always' | 'deny'> {
-    const request: PermissionRequest = { id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input, canAlwaysAllow }
-    return this.ask(request, signal, `Needs your approval to use ${toolName}.`).then((r) => (typeof r === 'string' ? r : 'deny'))
+  ): Promise<Decision> {
+    return this.askPermission({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input, canAlwaysAllow }, signal)
+  }
+
+  private askPermission(request: PermissionRequest, signal: AbortSignal): Promise<Decision> {
+    return this.ask(request, signal, `Needs your approval to use ${request.toolName}.`).then((r) => (typeof r === 'string' ? r : 'deny'))
   }
 
   async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null> {

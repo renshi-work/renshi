@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -390,6 +390,22 @@ describe('a blank session', () => {
     expect(session.blank()).toBe(true)
     notesFiles.save(meta.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Try the coupon' }] }] })
     expect(session.blank()).toBe(false)
+  })
+})
+
+describe('the commands run for a session', () => {
+  it('work in its folder with its variables, and stop when it goes', async () => {
+    const { session, meta } = open()
+    expect(session.jobs.variables()).toContainEqual({ name: 'RENSHI_ENVIRONMENT', set: true })
+    const log = join(meta.cwd, 'job.log')
+    const job = await session.jobs.start(
+      { command: 'node', args: ['-e', 'console.log(process.env.RENSHI_ENVIRONMENT, process.cwd()); setInterval(() => {}, 1000)'], log },
+      'allowed'
+    )
+    await vi.waitFor(() => expect(readFileSync(log, 'utf8')).toBe(`Default ${realpathSync(meta.cwd)}\n`), { timeout: 5000 })
+    session.dispose()
+    expect(await job.done).toMatchObject({ stopped: true })
+    expect(() => session.jobs.variables('another')).toThrow('That environment no longer exists.')
   })
 })
 

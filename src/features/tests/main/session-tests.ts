@@ -16,13 +16,11 @@ export interface TestsHost {
   cwd(): string
   /** The project's Playwright config, relative to `cwd` (the one chosen in Project settings, else the shallowest); unset without one. */
   config(): string | undefined
-  /** The session's variables (global < project < environment, and Renshi's own), as Playwright's environment. */
-  env(): Record<string, string>
   /** The name of the environment the session runs against. */
   environment(): string | undefined
   /** Where our Playwright reporter is written (once per launch, shared by the sessions). */
   reporterDir: string
-  /** Starts Playwright (`nodePlaywright` in the app, a fake in the tests). */
+  /** Runs Playwright with the session's variables (`nodePlaywright` in the app, a fake in the tests). */
   runner: PlaywrightRunner
 }
 
@@ -83,7 +81,7 @@ export class SessionTests {
     if (!refresh && this.catalog?.config === config) return this.catalog
     if (!this.listing) {
       this.listing = this.host.runner
-        .list(this.host.cwd(), config, this.host.env())
+        .list(this.host.cwd(), config)
         .then((catalog) => (this.catalog = catalog))
         .finally(() => (this.listing = null))
     }
@@ -112,7 +110,6 @@ export class SessionTests {
       selected: caseIds.length > 0,
       number: Math.max(0, ...this.batches.map((b) => b.number)) + 1,
       environment: this.host.environment(),
-      env: this.host.env(),
       reporterDir: this.host.reporterDir,
       runner: this.host.runner,
       // Results arrive in bursts: send them at most a few times a second.
