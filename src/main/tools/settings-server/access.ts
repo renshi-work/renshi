@@ -110,6 +110,7 @@ export const SETTINGS_ACCESS = {
   /** Field by field: BOOKMARK_ACCESS. */
   privateBookmarks: tools('set_bookmark', 'remove_bookmark'),
   bookmarksBar: 'change_setting',
+  linksOpenIn: { userOnly: 'It decides which sign-ins the pages behind the chats’ links meet.' },
   // Profiles
   profiles: { userOnly: 'A profile’s instructions decide what chats’ agents do: an agent never rewrites its own. An edit reaches new chats only: a chat keeps the profile it started with.' },
   defaultProfile: { userOnly: 'Which profile new chats start with ("No profile" has none of the app’s tools): an agent never widens its own powers.' },

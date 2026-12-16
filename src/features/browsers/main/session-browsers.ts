@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import { cleanBrowserName, nextOrdinal, type BrowserKind, type SessionBrowser } from '../shared'
+import { isWebUrl } from '../../../shared/core/links'
+import { cleanBrowserName, nextOrdinal, sameKind, type BrowserKind, type LinkBrowser, type SessionBrowser } from '../shared'
 import type { ChatBrowsers } from './chat-browsers'
 import type { BrowserSettings } from './identities/types'
 import type { WorkspaceBrowser } from './workspace-browser'
@@ -120,6 +121,21 @@ export class SessionBrowsers {
     if (opts.driver) opts.driver.setCurrent(browser)
     browser.tabs.open(opts.url?.trim() || this.host.meta.startUrl || 'about:blank')
     this.host.changed()
+    return browser
+  }
+
+  /**
+   * Opens a link the user clicked, on Private or an identity (the project's or not: the user's own choice): a new tab in
+   * their browser on it, `prefer` first, else a new browser. Either way nobody drives it, so no agent gets the page or
+   * the identity. One a chat drives is passed over, even idle: the tab would come up under its agent, and the agent
+   * would see it. A second browser on the identity shares its sign-ins. A legacy browser keeps a chat's old sign-ins: not Private.
+   */
+  openLink(url: string, on: LinkBrowser, prefer?: BrowserId): WorkspaceBrowser {
+    if (!isWebUrl(url)) throw new Error('Only web links can be opened.')
+    const own = this.list().filter((b) => !b.driver && !b.meta.legacyPartition && sameKind(b.meta, on))
+    const browser = own.find((b) => b.id === prefer) ?? own[0]
+    if (!browser) return this.open({ ...on, url })
+    browser.tabs.open(url)
     return browser
   }
 
