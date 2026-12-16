@@ -306,9 +306,9 @@ export class ClaudeRunner implements Runner {
     this.connectorNames = new Set(connectors.servers.map((c) => c.name))
     const mcpServers = claudeMcpServers(servers, connectors)
 
-    // Read once per process: it is what this one runs with.
+    // Claude Code records a conversation's system prompt at its first request: a resumed one ignores this one until it is
+    // compacted, and takes it then (clouds and accounts without that recording: at once).
     const briefing = this.host.briefing()
-    this.host.briefingDelivered()
     // The connection picked in Settings → Agents: the CLI's login, an API key, a cloud or a gateway. A key goes
     // through a helper reading a file outside the working folders, so the agent's Bash never inherits it.
     const connection = claudeConnection(this.host.env())
@@ -428,7 +428,11 @@ export class ClaudeRunner implements Runner {
     switch (message.type) {
       case 'system': {
         if (message.subtype === 'init') {
+          // Another id than the one resumed, or none to resume: a conversation that starts, with this process's briefing
+          // (also after Claude Code's own /clear).
+          const starts = this.host.chat.providerSessionId !== message.session_id
           this.host.setProviderSessionId(message.session_id)
+          if (starts) this.host.briefingDelivered()
           this.terminalCommands = new Set(message.terminal_slash_commands ?? [])
           this.checkAutoMode(message.permissionMode)
           if (!this.listedCommands && this.q) {
@@ -488,6 +492,7 @@ export class ClaudeRunner implements Runner {
         } else if (message.subtype === 'compact_boundary') {
           const { post_tokens: after } = message.compact_metadata
           if (after !== undefined && this.contextWindow) this.host.setContextUsage({ used: after, window: this.contextWindow })
+          this.host.compacted()
           this.host.notice('info', 'The conversation was compacted to free up context.')
         }
         break

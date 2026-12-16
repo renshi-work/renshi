@@ -93,4 +93,6 @@ export type AgentItem =
       note?: string
       /** "Set: NAME, …": the user entered variables the agent asked for and it carries on, without a message. Opens a turn. */
       resumed?: true
+      /** "Updated for the agent: …": what the user's settings changed, told with this turn's message (docs/adr/0010). Never in the fold. */
+      told?: true
     }

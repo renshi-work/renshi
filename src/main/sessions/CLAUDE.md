@@ -30,7 +30,7 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
 ## Store
 
 `store.ts`, format 2: `userData/sessions/<id>.json` (`{ version: 2, meta, findings, artifacts }`) plus
-`sessions/<id>/chats/<chatId>.json` (`{ items, attached }`), through `platform/json-file.ts`, debounced per file (a
+`sessions/<id>/chats/<chatId>.json` (`{ items, attached, knowledge }`), through `platform/json-file.ts`, debounced per file (a
 refused write retried every 5 s, logged once; a broken file kept aside). New fields are optional: version 2
 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
 `persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
@@ -78,19 +78,19 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
   message). It starts with the profile's `instructions`, then the sections of the app's tools (every profile has them all;
   "No profile" gets only the project's settings), then the settings rules, Workspace, This computer, the
   environment, the other chats, variables, skills (Codex only), app repository and project instructions.
-  `briefing.test.ts` snapshots it per profile: a change restarts every agent process, so only on purpose.
+  `briefing.test.ts` snapshots it per profile: change it only on purpose; new wording reaches new conversations only.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
-  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. Its live
-  facts (branch, other sessions working there: `ChatHost.session.folder`) reach the agent in a "Since your last
-  message" note when they change (no restart); a separate copy's branch too (`Worktree.checkedOut`,
-  `Session.syncCheckedOut`).
-- Stale briefings: `Session.briefingsChanged` (a chat opened, closed, reopened or deleted; the project's settings
-  changed) sets `ChatMeta.briefingStale` on the open chats. The next message compares the briefing (without the live
-  folder facts) with the hash the agent last got (`ChatMeta.briefingHash`, `Chat.briefingChanged`): only when it
-  differs is Claude's or Copilot's process restarted (resume), and Codex given it as an "# Update from the app" prefix.
+  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. The branch
+  checked out: `Session.syncCheckedOut` (`Worktree.checkedOut`).
+- What changed since (docs/adr/0010): `briefingOf` gives the sections with the facts each states,
+  `briefing-changes.ts` the notes between two. A new fact in a section needs its rule there. `Session.briefingsChanged`
+  (a chat opened, closed, renamed; any setting; a checkout; an agent working in the same folder) only has the Context
+  tabs read again: each chat compares at its next message (`src/main/chats/CLAUDE.md`).
+- An environment's URL edited reaches the sessions still on the old one (`Session.followUrl`), never one started on
+  another.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
-  start (`writeSessionContext`): `chat-<slot>.md` (that chat's briefing), `env.md`, `downloads.md`, `playwright/`.
+  start (`writeSharedContext`): `env.md`, `downloads.md`, `playwright/`; `chat-<slot>.md` is what that chat's agent knows.
   The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
   only when changed (no agent start pulls one from under another); others are the user's.

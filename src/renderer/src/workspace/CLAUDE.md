@@ -71,3 +71,9 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
   open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. Where a list sits is
   its own header's menu, never the bar's (`list-tab/CLAUDE.md`).
+
+## The Context tab
+
+`ContextPanel` shows what the chat's agent knows now (`chatsClient.context`, `docs/adr/0010-agents-are-told-what-changed.md`):
+`pending` on top ("1 change goes with your next message", `context-text.ts`, tested), then the briefing, variables, skills
+and files. It reads again on the chat's `context` event and on settings changes, keeping what it shows until the answer.

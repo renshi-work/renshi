@@ -80,7 +80,8 @@ const AGENT_BINARIES = { claude: 'claude', codex: 'codex', copilot: 'copilot', d
 /**
  * Fake agent CLIs in the data folder's `bin` (scripts/fake-agent.cjs behind each name), so a message never reaches a real
  * agent: written into its settings.json (Settings → executables wins over the login shell's PATH and the usual install
- * folders). Returns the environment to launch the app with, `bin` first on its PATH.
+ * folders). Returns the environment to launch the app with: `bin` first on its PATH, what the agents are sent written to
+ * `dir` (`readPrompts`).
  */
 function fakeAgents(dir) {
   const bin = path.join(dir, 'bin')
@@ -98,7 +99,15 @@ function fakeAgents(dir) {
   }
   const settingsFile = path.join(dir, 'settings.json')
   fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), executables }))
-  return { ...process.env, PATH: bin + path.delimiter + process.env.PATH }
+  return { ...process.env, PATH: bin + path.delimiter + process.env.PATH, RENSHI_TRY_PROMPTS: promptsFile(dir) }
+}
+
+const promptsFile = (dir) => path.join(dir, 'prompts.jsonl')
+
+/** The messages the fake agents of that data folder were sent, oldest first: `{ agent, text, systemAppend? }` (scripts/fake-agent.cjs). */
+function readPrompts(dir) {
+  if (!fs.existsSync(promptsFile(dir))) return []
+  return fs.readFileSync(promptsFile(dir), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
 }
 
 /**
@@ -149,4 +158,4 @@ async function ensureDisplay(width = 1440, height = 900) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref())
 
-module.exports = { ROOT, IS_LINUX, throwawayData, launchApp, closeApp, killGroup, menu, fakeAgents, spawnDetached, ensureDisplay, wait }
+module.exports = { ROOT, IS_LINUX, throwawayData, launchApp, closeApp, killGroup, menu, fakeAgents, readPrompts, spawnDetached, ensureDisplay, wait }

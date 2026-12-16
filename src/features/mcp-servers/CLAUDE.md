@@ -44,8 +44,8 @@ own Linear: the app's reads "Not used" at once), claude.ai was opened from the l
 since the start (Claude Code and Copilot read them once). Only a check that reconnects compares connectors, in its chat:
 what Claude Code reports is kept in one file for the whole computer.
 
-None of these ends the chat's background work (a dev server): `needsRestart` waits for it, and so does a briefing that
-changed only in the connectors a check chose (`beforeCheck`, `Chat.checkWaits`). Nothing else
+None of these ends the chat's background work (a dev server): `needsRestart` waits for it, and the agent is told
+of a connector a check chose once a process has it (`Chat.news`). Nothing else
 waits: an app installed, changed or removed starts the agent again at the next message.
 
 ## Signing in

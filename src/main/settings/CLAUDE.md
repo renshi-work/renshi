@@ -2,7 +2,7 @@
 
 One write path: settings change only through `applySettingsAction(action)` (`actions.ts`; `SettingsAction` in
 `shared/app-settings.ts`), which validates, keeps related settings consistent, saves and notifies (`onSettingsChange`
-→ the renderer's `settings` event, stale briefings, keep-awake…). ESLint keeps the rest of main out of these files;
+→ the renderer's `settings` event, the Context tabs, keep-awake…). ESLint keeps the rest of main out of these files;
 everything goes through `index.ts`.
 
 - The rules live in `preferences.ts` (simple values the agent may change too), `general.ts` (the user's alone: name,

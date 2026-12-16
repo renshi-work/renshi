@@ -54,7 +54,7 @@ const rowStatus = (status: ToolCallStatus | null | undefined): 'running' | 'done
  * conversation. What the agent can do (resume, MCP servers, images, closing a session) is read from `initialize` and
  * from what it sends, never assumed.
  *
- * The briefing rides on the first message (and an update on a later one), as for Codex. Permission requests are decided
+ * The briefing rides on a conversation's first message, as for Codex. Permission requests are decided
  * like Copilot's: the chat's mode, then the user (`decide`), "Allow for this chat" kept here for the process's life.
  */
 export class AcpRunner implements Runner {
@@ -199,7 +199,6 @@ export class AcpRunner implements Runner {
       this.sessionId = created.sessionId
       this.needsBriefing = true
       this.options = created.configOptions ?? []
-      this.host.setProviderSessionId(created.sessionId)
     }
     if (this.disposed) throw new Disposed()
     await this.applyModel()
@@ -317,7 +316,12 @@ export class AcpRunner implements Runner {
     const { conn, sessionId } = this
     if (!conn || !sessionId) throw new Error(`${this.name} did not start.`)
     const prompt: ContentBlock[] = [{ type: 'text', text: briefedMessage(this.host, text, this.needsBriefing) }, ...this.imageBlocks(images)]
-    this.needsBriefing = false
+    if (this.needsBriefing) {
+      // Saved only now: a process that ends before its first message leaves nothing to resume without the briefing.
+      this.needsBriefing = false
+      this.host.setProviderSessionId(sessionId)
+      this.host.briefingDelivered()
+    }
     const turn = new AbortController()
     this.turn = turn
     this.turnTag = randomUUID().slice(0, 8)

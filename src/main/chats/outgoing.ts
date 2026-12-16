@@ -9,7 +9,6 @@ import type { MessagePart } from '../../shared/core/transcript'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
 import { hasUntrusted, untrusted, UNTRUSTED_RULE } from '../../shared/core/untrusted'
 import { attachableImages, attachablePrompt, attachableTitleBy } from '../attachables'
-import type { FolderFacts } from '../sessions/briefing'
 
 export interface OutgoingInput {
   /** What the user wrote, with each Attachment where they put it. */
@@ -20,6 +19,8 @@ export interface OutgoingInput {
   appTools: boolean
   /** Catch-up notes in the order they go before the words; empty ones are left out. */
   notes: string[]
+  /** The words start with a command ("/renshi:login"), which the agent only sees at the very start: the notes go last. */
+  command?: boolean
 }
 
 export interface OutgoingMessage {
@@ -46,7 +47,7 @@ function messageImages(artifacts: Attachable[]): string[] {
  * Builds the Outgoing message for one user message. Reads the image files' presence on disk, nothing else. What others
  * wrote (a ticket, a page) goes to the agent fenced (`untrusted`), the rule line before the first fence.
  */
-export function outgoingMessage({ parts, attachables, appTools, notes }: OutgoingInput): OutgoingMessage {
+export function outgoingMessage({ parts, attachables, appTools, notes, command }: OutgoingInput): OutgoingMessage {
   const sent = attachables.filter((a) => !attachableWithheld(a))
   const label = (a: Attachable) => `Attachment ${attachables.indexOf(a) + 1}`
   const words = () =>
@@ -64,24 +65,22 @@ export function outgoingMessage({ parts, attachables, appTools, notes }: Outgoin
       .trim()
   const images = messageImages(sent)
   const sections = sent.map((a) => attachablePrompt(a, appTools, label(a), images.length > 0))
-  const paragraphs = [...notes, words(), ...sections].filter(Boolean)
+  const message = [words(), ...sections]
+  const paragraphs = (command ? [...message, ...notes] : [...notes, ...message]).filter(Boolean)
   const first = paragraphs.findIndex(hasUntrusted)
   if (first >= 0) paragraphs.splice(first, 0, UNTRUSTED_RULE)
   return { prompt: paragraphs.join('\n\n'), images, sent }
 }
 
 /**
- * Catch-up note "Set since your last message: API_KEY" (names only, never values): the user entered values in
- * Settings or from a chip, so "done" is enough for the agent to carry on. `before` undefined (the first message after
- * a launch) only takes a baseline: no note.
+ * Catch-up note "Set since your last message: API_KEY" (names only, never values): a secret got another value, which
+ * the briefing's facts cannot show. `names`: `changedVariables`, less those the briefing's own note tells.
  */
-export function variablesSetNote(before: Record<string, string> | undefined, now: Record<string, string>): string {
-  if (!before) return ''
-  const set = changedVariables(before, now)
-  return set.length ? `Set since your last message: ${set.join(', ')}` : ''
-}
+export const variablesSetNote = (names: string[]): string => (names.length ? `Set since your last message: ${names.join(', ')}` : '')
 
-const changedVariables = (before: Record<string, string>, now: Record<string, string>) => Object.keys(now).filter((key) => now[key] && now[key] !== before[key])
+/** The variables with another value than `before`, one taken away left out. `before` undefined: nothing to compare with. */
+export const changedVariables = (before: Record<string, string> | undefined, now: Record<string, string>): string[] =>
+  before ? Object.keys(now).filter((key) => now[key] && now[key] !== before[key]) : []
 
 /** A variable the user entered for the agent: where its value was saved, and whether that is the value the session gets. */
 export interface EnteredVariable {
@@ -92,14 +91,14 @@ export interface EnteredVariable {
 
 /**
  * What the agent reads when the user entered the variables it asked for and it carries on without a message: in place
- * of `variablesSetNote`, with whatever else was set meanwhile. They are given, not found: after a launch there is no
- * `before`. Each says where it was saved, as one saved elsewhere (another environment, or a wider scope the session's
- * environment overrides) leaves the session's own value of that name as it was. `here`: the session's environment.
+ * of `variablesSetNote`, with whatever else was set meanwhile. They are given, not found: there may be no `before`.
+ * Each says where it was saved, as one saved elsewhere (another environment, or a wider scope the session's environment
+ * overrides) leaves the session's own value of that name as it was. `here`: the session's environment.
  */
 export function resumeNote(entered: EnteredVariable[], here: string | undefined, before: Record<string, string> | undefined, now: Record<string, string>): string {
   const named = (variables: EnteredVariable[]) => variables.map((v) => `${v.key} (${v.place})`)
   const used = entered.filter((v) => v.used)
-  const others = before ? changedVariables(before, now).filter((key) => !used.some((v) => v.key === key)) : []
+  const others = changedVariables(before, now).filter((key) => !used.some((v) => v.key === key))
   const elsewhere = entered.filter((v) => !v.used)
   return [
     used.length || others.length ? `Set since your last message: ${[...named(used), ...others].join(', ')}.` : '',
@@ -113,20 +112,21 @@ export function resumeNote(entered: EnteredVariable[], here: string | undefined,
 }
 
 /**
- * Catch-up note: "Since your last message: the folder is now on develop; “Search facets” (Codex) started working in
- * this folder", when its branch or the other sessions working there changed; in a separate copy ('worktree'), "the
- * worktree is now on…". `before` undefined (a new process, briefed just now, or the first message) gives no note.
+ * Catch-up note of a chat from before Renshi kept what its agent knows, when its instructions are no longer the ones it
+ * got: which parts changed is unknown, so it gets them whole, once. "": the app has none for it now.
  */
-export function folderNote(before: FolderFacts | undefined, now: FolderFacts, place: 'folder' | 'worktree' = 'folder'): string {
-  if (!before) return ''
-  const changes: string[] = []
-  if (now.branch !== before.branch && now.branch) changes.push(`the ${place} is now on "${now.branch}"`)
-  const was = new Set(before.peers.map((p) => p.title))
-  const is = new Set(now.peers.map((p) => p.title))
-  for (const p of now.peers) if (!was.has(p.title)) changes.push(`"${p.title}" (${p.agent}) started working in this folder`)
-  for (const p of before.peers) if (!is.has(p.title)) changes.push(`"${p.title}" stopped working in this folder`)
-  return changes.length ? `Since your last message: ${changes.join('; ')}.` : ''
+export function newBriefingNote(briefing: string): string {
+  const opening = "# Update from the app\nThe session changed since you started (chats were opened or closed, or the project's settings changed)."
+  return briefing
+    ? `${opening} Your instructions are now the following; where they differ from the ones you were given, these win.\n<instructions>\n${briefing.trim()}\n</instructions>`
+    : `${opening} The app has no instructions for you any more: disregard the ones it gave you earlier in this conversation.`
 }
+
+/** Catch-up note after a compaction that may have dropped the instructions themselves: whole again, as they are now. */
+export const briefingAgainNote = (briefing: string): string =>
+  briefing
+    ? `# Reminder from the app\nThis conversation was compacted, so here are your instructions again, as they are now.\n<instructions>\n${briefing.trim()}\n</instructions>`
+    : ''
 
 /**
  * Catch-up note of a branched chat's first message: where the conversation comes from, and that the files may have
