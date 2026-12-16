@@ -1,6 +1,6 @@
 # Mail: an included app for any mailbox
 
-Status: agreed on 2026-12-16, design in progress. Ticket: DUC-1467.
+Status: agreed on 2026-12-16, designed (68 screens, "Renshi Mail" on claude.ai), waiting for the design's review. Ticket: DUC-1467.
 
 ## What it is
 
@@ -56,6 +56,19 @@ quote and a backslash, then ImapFlow and Nodemailer on the given stream: list, a
 
 What is on screen comes from a local copy (the installation's database) first, then from the server: the list opens at
 once and stays readable offline. Archive and the rest show at once and go back if the server refuses.
+
+## Decided in the design
+
+- The open conversation's actions (Archive, Delete, Move to, Mark as unread, Star, Start, ⋯) are in the row over it; a
+  message's own are in its ⋯. Reply, the only filled button, is under the last message and opens in that place. Reply
+  all shows only with someone else to answer.
+- New message takes the reading pane (`/new`), the whole pane under 768 px.
+- Archive, delete, move and discard act at once with Undo. Only "Delete for good", in Trash, asks.
+- A notification, a chip in a chat and a linked session are about the conversation, not one message.
+- No "Found:" line at sign-in: "Goes only to imap…, smtp…" already says it.
+- When only sending is refused, the dialog shows the Outgoing server with the refusal: a refused key that was hidden must
+  then show (to add to the dialog if it does not).
+- Shortcuts are in the tooltips, no list of them.
 
 ## Not in the first version
 
