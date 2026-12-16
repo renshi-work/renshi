@@ -7,6 +7,7 @@ export { anchorBrief, commentsSection } from './comments-text'
 export { MAX_ENTRIES, folderEntries } from './folder-entries'
 export { MEDIA_MAX_BYTES, addMedia, type MediaHome, type WebGet } from './media'
 export { MAX_FILE, firstPart, insideFolder, isBinary, isUtf8, readFileContent } from './read'
+export { serveFile } from './serve'
 export { UnsavedFiles } from './unsaved'
 
 /** A server-suggested or user-given file name made safe to save: no folders, no hidden files, a sane length. */

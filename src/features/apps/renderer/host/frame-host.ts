@@ -144,15 +144,18 @@ export class AppFrameHost {
   /** `api.onEvent`'s subscription, while the page listens. */
   private legacyEvents: (() => void) | undefined
   private closed = false
+  /** What this frame's file addresses carry (`fileUrl`), known to main while it runs. */
+  private files = crypto.randomUUID()
 
   constructor(
     private source: AppSource,
     private port: ParentPort,
     private ui: AppFrameHostUi = {},
-    builtIn?: string
+    /** The session whose workspace shows the page (a preview's: the one it is built in). */
+    private sessionId?: string
   ) {
     this.key = appKey(source)
-    this.calls = appActions(source, builtIn)
+    this.calls = appActions(source, sessionId)
     port.onmessage = (event) => void this.receive(event.data)
   }
 
@@ -172,6 +175,8 @@ export class AppFrameHost {
         })
       )
     }
+    // Main knows the frame before the page asks for its first file.
+    appsClient.frameFiles(this.files, { source, ...(this.sessionId && { sessionId: this.sessionId }) })
     this.post({
       type: 'start',
       ...init.build,
@@ -182,6 +187,7 @@ export class AppFrameHost {
       queries: this.share.snapshot(),
       geometry: init.geometry,
       pointer: init.pointer,
+      files: this.files,
       homeDir: homeDir()
     })
   }
@@ -211,6 +217,7 @@ export class AppFrameHost {
 
   dispose() {
     this.closed = true
+    appsClient.frameFiles(this.files, null)
     this.legacyEvents?.()
     for (const off of this.offs.splice(0)) off()
     this.share?.drop(this)
@@ -315,6 +322,14 @@ export class AppFrameHost {
         return calls.openAppSettings()
       case 'openUrl':
         return calls.openUrl(op.url)
+      case 'readFile':
+        return calls.readFile(op.path)
+      case 'openFile':
+        this.needPress('openFile')
+        return calls.openFile(op.path, op.line)
+      case 'showInFolder':
+        this.needPress('showInFolder')
+        return calls.showInFolder(op.path)
       case 'setCount':
         return ui.onCount?.(op.count)
       case 'setTitle':
@@ -370,7 +385,7 @@ export class AppFrameHost {
       case 'openLink':
         return ui.onOpenLink?.(op.href, op.rect)
       case 'dragStart':
-        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source) }), data: op.data, allowed: op.allowed })
+        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source, this.sessionId) }), data: op.data, allowed: op.allowed })
       case 'dragOver':
       case 'drop':
         return ui.onDrag?.({ op: op.op, x: op.x, y: op.y })
@@ -382,6 +397,11 @@ export class AppFrameHost {
       default:
         return op satisfies never
     }
+  }
+
+  /** What moves the user elsewhere happens on their press in this page, never on the page's own. */
+  private needPress(name: string) {
+    if (!this.ui.userActed?.()) throw new Error(`${name}() works only when the user presses something in the page.`)
   }
 
   /** `api` as legacy-api.ts makes it here: its reads, the settings' secret values blanked before they cross. */

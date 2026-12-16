@@ -59,6 +59,11 @@ export interface PageLink {
   removeView(id: string): Promise<void>
   openAppSettings(): void
   openUrl(url: string): void
+  /** Where the page finds one of the app's files, in its own origin. */
+  fileUrl(path: string): string
+  readFile(path: string): Promise<string>
+  openFile(path: string, line?: number): Promise<void>
+  showInFolder(path: string): Promise<void>
   setCount(count: number | undefined): void
   setTitle(title: string | undefined): void
   /** An item's drag starts: what the message box reads at the drop. */

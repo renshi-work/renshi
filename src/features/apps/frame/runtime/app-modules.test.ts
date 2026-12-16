@@ -32,6 +32,7 @@ const start: FrameStart = {
   pointer: true,
   viewState: {},
   queries: [],
+  files: 'tok',
   homeDir: '/Users/me'
 }
 const port = { on: () => () => {}, ask: () => Promise.resolve(), tell: () => {} } as unknown as FramePort

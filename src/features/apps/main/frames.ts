@@ -4,6 +4,7 @@ import { errorMessage } from '../../../shared/core/errors'
 import { appKey, appOfKey, type AppBuild, type AppSource } from '../shared'
 import { buildApp } from './apps'
 import { confinedPreview } from './server/server'
+import { servePageFile } from './files/page-files'
 import { frameDevServer, handleAppFrames, rendererDir } from './electron'
 import { APP_FRAME_SCHEME, FRAME_DIR, FRAME_ENTRY, frameAssets, frameHost, serveAppFrame, type FrameAssets, type FrameServerHost, type ManifestChunk } from './frame-protocol'
 
@@ -83,6 +84,7 @@ export function serveAppFrames() {
     assets,
     holder: (name: string) => holders.get(name),
     build: frameBuild,
+    file: servePageFile,
     get dev() {
       return !!frameDevServer()
     },

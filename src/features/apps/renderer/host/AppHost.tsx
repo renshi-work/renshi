@@ -50,6 +50,8 @@ export interface AppHostProps {
   onMissing?: (missing: boolean) => void
   /** Inside a Renshi scroller (an app's settings page in Settings): the page is as tall as its content. */
   inScroller?: boolean
+  /** The session whose workspace shows the page: its files are within the app's reach (a preview's own session is). */
+  sessionId?: string
 }
 
 /**

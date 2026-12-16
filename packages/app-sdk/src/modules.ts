@@ -114,6 +114,21 @@ export interface AppModule {
   openAppSettings(): void
   /** In the computer's browser. */
   openUrl(url: string): void
+  /**
+   * The address of one of the app's pictures, videos or sounds (SDK 1.3), for an `<img>` or a `<video>`. `path`: the
+   * absolute one server.ts has (`dataDir`, a session's `filesDir`), or one relative to `dataDir`, the kind to store. Ask
+   * for it while rendering and never keep it: it ends with the page. Other kinds of file are not served.
+   */
+  fileUrl(path: string): string
+  /** One of the app's text files (SDK 1.3), up to 1 MB: a log. `path` as for `fileUrl`. */
+  readFile(path: string): Promise<string>
+  /**
+   * Opens a file or folder of the session the page shows in, in its Files tab (SDK 1.3). `path`: absolute, or relative to
+   * the session's folder. On the user's press only; rejects outside a session and for a path that is not in it.
+   */
+  openFile(path: string, options?: { line?: number }): Promise<void>
+  /** Shows one of the app's files, or one of its session's, in the file manager (SDK 1.3). On the user's press only. */
+  showInFolder(path: string): Promise<void>
   /** Whether the page shows inside Renshi's Notifications screen. */
   useEmbedded(): boolean
   /** The count on a sidebar view's logo (the sidebar's footer bar and its ⋯ menu); undefined hides it. */

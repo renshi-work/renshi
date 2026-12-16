@@ -1,6 +1,7 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { Project } from '../../../shared/core/projects'
 import { appKey, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
+import type { SessionFolders } from './files/app-files'
 import { setOwnPorts } from './server/fetch'
 import { setServerAllowed, setServerLists } from './server/server'
 
@@ -29,6 +30,13 @@ export interface AppsHost {
   importArtifact(sessionId: string, from: string, name: string, title: string): string
   /** A session's context folder, which its agents read. */
   contextFolder(sessionId: string): string
+  /**
+   * A session's own folder and its files folder (`make`: created when it is not there yet); undefined for a session that
+   * is gone, or not made yet.
+   */
+  sessionFolders(sessionId: string, make?: boolean): SessionFolders | undefined
+  /** Shows a file or folder in the file manager. */
+  showInFolder(path: string): void
   /** An app's database changed: its pages on screen read it again (the contract's `data` event). */
   dataChanged(key: string): void
   /** The Marketplace changed (the contract's `changed` event). */

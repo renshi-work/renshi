@@ -56,11 +56,25 @@ export interface ShownAppPage {
   url?: string
 }
 
+/** Where a page shows: its app and, in a session's workspace, that session. Renshi's window says it, never the page. */
+export interface PagePlace {
+  source: AppSource
+  sessionId?: string
+}
+
 export interface AppsCalls {
   /** Compiles an app (its preview, or an installation's version) and loads its server.ts. */
   build(source: AppSource): Promise<AppBuild>
   /** Where the app's page runs in a frame of its own (`renshi-app://`, docs/adr/0007): its origin serves that build. */
   frameUrl(source: AppSource, theme: 'dark' | 'light'): Promise<string>
+  /** A frame's page starts at a place, named by the token its `fileUrl`s carry; null when it is gone. */
+  frameFiles(token: string, place: PagePlace | null): void
+  /** One of the app's text files (its `dataDir`, or its folder in the session), up to 1 MB. */
+  readFile(place: PagePlace, path: string): Promise<string>
+  /** A file or folder of the place's session, for its Files tab: relative to the session's folder. Refused outside it. */
+  locateFile(place: PagePlace, path: string): Promise<{ path: string; folder: boolean }>
+  /** Shows one of the app's files, or of its session's, in the file manager. */
+  showInFolder(place: PagePlace, path: string): Promise<void>
   /** The app's `fetch`, made from main with its keys filled in (`AppNoKey` when one is not entered yet). */
   fetch(source: AppSource, request: AppFetchRequest): Promise<AppFetchResponse | AppNoKey>
   /** A picture behind the app's keys, as a `data:` URL. */
@@ -163,6 +177,10 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
   calls: {
     build: 'invoke',
     frameUrl: 'invoke',
+    frameFiles: 'send',
+    readFile: 'invoke',
+    locateFile: 'invoke',
+    showInFolder: 'invoke',
     fetch: 'invoke',
     fetchDataUrl: 'invoke',
     sql: 'invoke',

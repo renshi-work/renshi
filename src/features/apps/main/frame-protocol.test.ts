@@ -136,6 +136,7 @@ describe('serveAppFrame', () => {
     assets: () => ({ scripts: ['/assets/frame.js'], styles: [] }),
     holder: (name) => ({ [linear]: 'installation:linear-1', [jira]: 'installation:jira-1' })[name],
     build: async (key) => ({ bundle: `export default () => ${JSON.stringify(key)}`, css: '.x{}' }),
+    file: async (key, token, path) => new Response(JSON.stringify([key, token, path])),
     ...over
   })
   const get = (url: string, headers: Record<string, string> = {}, h = host()) => serveAppFrame(new Request(url, { headers }), h)
@@ -151,6 +152,15 @@ describe('serveAppFrame', () => {
     const preview = host({ confined: (key) => key === 'installation:jira-1', devServer: 'http://localhost:5174/' })
     expect((await get(`${JIRA}/frame.html`, {}, preview)).headers.get('content-security-policy')).toBe(frameCsp(true, 'http://localhost:5174/'))
     expect((await get(`${LINEAR}/frame.html`, {}, preview)).headers.get('content-security-policy')).toBe(FRAME_CSP)
+  })
+
+  it("hands a file's address to the app's files, its path whole", async () => {
+    const asked = async (path: string) => (await get(`${LINEAR}/files/tok-1/${path}`)).json()
+    for (const path of ['runs/1/a b.png', '/Users/me/data/../../x.png', 'C:\\runs\\1.webm', 'ünï#?%.png'])
+      expect(await asked(encodeURIComponent(path))).toEqual(['installation:linear-1', 'tok-1', path])
+    for (const path of ['/files/tok-1', '/files/tok-1/', '/files/tok-1/a/b.png', '/files/tok-1/%zz'])
+      expect((await get(`${LINEAR}${path}`)).status).toBe(404)
+    expect((await get(`renshi-app://${'0'.repeat(32)}.apps.renshi/files/tok-1/a.png`)).status).toBe(404)
   })
 
   it('serves nothing for a host made for no app, another name, or a path it does not know', async () => {

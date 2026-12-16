@@ -211,10 +211,16 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `useSessions()` → every session: `{ id, title, status, unread, project, createdAt }`.
 - `openSession(id)`: shows that session.
 - `openUrl(url)`: opens a page in the user's browser.
+- The app's files (SDK 1.3). A path is the absolute one server.ts has (`dataDir`, a session's `filesDir`) or one relative to `dataDir`: store the relative one, it stays right in every copy of the app.
+  - `fileUrl(path)` → an address for `<img>`, `<video>` or `<audio>` (png, jpeg, gif, webp, mp4, webm, mp3, m4a, wav, ogg; a video seeks). Call it while rendering and never store it: it ends with the page. HTML, SVG and PDF are not served.
+  - `readFile(path)` → the text of a file, 1 MB at most (a log); for a bigger one, return the part you need from server.ts.
+  - `openFile(path, { line }?)` → a file or folder of the session in its Files tab, `path` absolute or relative to the session's folder. Only from a press, in a page shown in a session: it rejects with the reason otherwise, so show that (`toast.error`).
+  - `showInFolder(path)` → one of these files in the file manager, from a press.
 - Into a chat:
   - `draggable(item)`: props for an element the user drags onto a chat's message box: `<div {...draggable(issueItem(issue))}>`. The pill lands where it is dropped. Not on a `Link` or `<a>`: a link drags its own address too. A draggable row opens with `onClick={() => navigate(…)}`.
   - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
   - `attachToChat(item)`: the same from code.
+  - An item may bring `files` (up to 10 of 50 MB, 100 MB in all) and `image` (its picture on the pill, 8 MB): paths of the app's files as above, copied when it is attached; the agent is told where the copies are. A file that cannot come is left out, and the user and the agent are told.
   - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
 
 ## Renshi

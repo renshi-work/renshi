@@ -400,7 +400,7 @@ function OpenWorkspacePanel({
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
       case 'open-file':
-        return reveal('files', { id: request.path })
+        return reveal('files', { id: request.path, line: request.line, folder: request.folder })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()

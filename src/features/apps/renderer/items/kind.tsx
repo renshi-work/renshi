@@ -15,6 +15,7 @@ export const appItemRendererKind: RendererKind<AppItem> = {
   icon: AppWindowIcon,
   tabLabel: (a) => a.installation?.name ?? a.app.name,
   summary: (a) => [a.item.kind, a.item.meta].filter(Boolean).join(' · '),
+  thumbnail: (a) => a.item.image,
   // Its pill opens the item in its app (`open`); this is only where a stray reveal lands.
   reveal: (a) => ({ tab: 'captures', item: { id: a.id } }),
   // In its app, in a tab of this session's workspace; the app itself when the item has no page there. Without the app
@@ -42,8 +43,8 @@ export const appItemRendererKind: RendererKind<AppItem> = {
         </>
       )
     },
-    Details: function AppItemDetails({ attachable }: PillDetailsProps<AppItem>) {
-      return <AppItemAttachmentDetails artifact={attachable} />
+    Details: function AppItemDetails({ attachable, thumbnail }: PillDetailsProps<AppItem>) {
+      return <AppItemAttachmentDetails artifact={attachable} thumbnail={thumbnail} />
     }
   }
 }

@@ -15,6 +15,7 @@ export function AppViewHost({
   installation,
   view,
   project,
+  sessionId,
   leading,
   trailing,
   chrome,
@@ -24,6 +25,7 @@ export function AppViewHost({
   view: AppView
   /** The session's project, when it shows in a session. */
   project?: string
+  sessionId?: string
   /** Full screen: the row is the window's title bar (sidebar toggle before, window controls' room after). */
   leading?: ReactNode
   trailing?: ReactNode
@@ -39,6 +41,7 @@ export function AppViewHost({
       version={installation.updatedAt ?? 0}
       path={view.path}
       slot={view.id}
+      sessionId={sessionId}
       onMissing={(missing) => setPageMissing(view.id, missing)}
       bar={{
         title: view.name,

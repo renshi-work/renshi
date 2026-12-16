@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { RevealItem } from './tab-entry'
 import type * as Registry from './tabs'
 import type { Project } from '../../../shared/core/projects'
 import type { SessionData } from '../../../shared/core/sessions'
@@ -49,9 +50,11 @@ describe('workspace tab registry', () => {
   })
 
   it('selects a revealed item in the tabs that list items, and what to open inside a folder in Artifacts and Uploads', () => {
-    const select = (tab: (typeof WORKSPACE_TABS)[number], item: { id: string; file?: string }) => registry.workspaceTabEntry(tab).select?.(item)
+    const select = (tab: (typeof WORKSPACE_TABS)[number], item: RevealItem) => registry.workspaceTabEntry(tab).select?.(item)
     expect(select('downloads', { id: 'd' })).toEqual({ selected: 'd' })
     expect(select('files', { id: 'src/a.ts' })).toEqual({ selected: 'src/a.ts' })
+    expect(select('files', { id: 'src/a.ts', line: 12 })).toEqual({ selected: 'src/a.ts', goTo: { path: 'src/a.ts', line: 12 } })
+    expect(select('files', { id: 'src', folder: true })).toEqual({ goTo: { folder: 'src' } })
     expect(select('artifacts', { id: 'a' })).toEqual({ selected: 'a' })
     expect(select('artifacts', { id: 'a', file: '' })).toEqual({ selected: 'a', open: { id: 'a', file: '' } })
     expect(select('uploads', { id: 'u', file: 'x/y.txt' })).toEqual({ selected: 'u', open: { id: 'u', file: 'x/y.txt' } })

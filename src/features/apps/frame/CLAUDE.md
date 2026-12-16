@@ -39,8 +39,8 @@ notifications).
 - The parent is `renderer/host/frame-host.ts` (`AppFrameHost`): each op runs with the source it was made with.
 - Main serves it (`main/frame-protocol.ts`, `main/frames.ts`): the kit (the built renderer) on `kit.apps.renshi` with
   CORS for app origins; per app (`frameHost`, a hash of its `appKey`, made known by `apps.frameUrl`) the page with its
-  CSP (no inline script, no `connect-src 'self'`; no WebSocket for a preview the user did not allow: `frameCsp`), `app.js` (the build the window last got) and `app.css`. The page
-  links the window's own stylesheet in CORS mode, so its rules stay readable. The window's CSP frames `renshi-app:`.
+  CSP (no inline script, no `connect-src 'self'`; no WebSocket for a preview the user did not allow: `frameCsp`), `app.js` (the
+  build the window last got), `app.css` and the app's own files (`files/`, `fileUrl`: `../main/files/CLAUDE.md`). The page links the window's own stylesheet in CORS mode, so its rules stay readable. The window's CSP frames `renshi-app:`.
 - Main's rules on the window: `will-frame-navigate` / `will-redirect` keep an app's page where Renshi put it and inside its
   origin (`frameNavigationAllowed`); app frames get only the clipboard and fullscreen (`framePermissionAllowed`), every
   other page Electron's own answers. No `Origin-Agent-Cluster` header: it crashes Electron 45.

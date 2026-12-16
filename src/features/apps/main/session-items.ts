@@ -6,6 +6,8 @@ import type { AttachablesView } from '../../../main/attachables/kind'
 import { appKey, appOfKey, type AppItem, type AppObject, type SessionAppItem } from '../shared'
 import { retryLocked } from '../../../main/platform'
 import { appItemOrigin, tellAppOfSession } from './apps'
+import { copyItemFiles, moveItemFiles, planItemFiles } from './files/item-files'
+import { appFileRoots } from './files/page-files'
 
 /** What a session gives its apps' items: its ledger's app items, and itself as an app's server.ts sees it. */
 export interface SessionAppItemsHost {
@@ -31,16 +33,20 @@ export class SessionAppItems {
   attach(chatId: ChatId, object: AppObject, started?: boolean): string {
     const id = randomUUID()
     const createdAt = Date.now()
-    const { title, id: ownId, key, kind, meta, text, url, path } = object
+    const { title, id: ownId, key, kind, meta, text, url, path, source, sessionId } = object
+    const files = planItemFiles(object, object.files || object.image ? [sessionId, this.host.session().id].map((session) => appFileRoots({ source, sessionId: session })) : [])
+    const dir = this.host.attachables.folder('app-item', id, createdAt)
+    const { kept, leftOut } = copyItemFiles(dir, files)
     const item: AppItem = {
       kind: 'app-item',
       id,
-      dir: this.host.attachables.folder('app-item', id, createdAt),
+      dir,
       createdAt,
-      ...appItemOrigin(object.source),
-      source: appKey(object.source),
+      ...appItemOrigin(source),
+      source: appKey(source),
       ...(started && { started }),
-      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
+      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), ...kept },
+      ...(leftOut && { leftOut })
     }
     this.add(chatId, item)
     return id
@@ -48,7 +54,11 @@ export class SessionAppItems {
 
   /** The items of a message being written in another session, which this one replaces: same ids, so the draft's pills keep them. */
   take(chatId: ChatId, items: AppItem[]) {
-    for (const item of items) this.add(chatId, { ...item, dir: this.host.attachables.folder('app-item', item.id, item.createdAt), capturedIn: undefined })
+    for (const item of items) {
+      const dir = this.host.attachables.folder('app-item', item.id, item.createdAt)
+      moveItemFiles(item.dir, dir)
+      this.add(chatId, { ...item, dir, capturedIn: undefined })
+    }
   }
 
   /** The items `chatId`'s next message carries, in its order (a session made again elsewhere takes them: `take`). */
@@ -84,6 +94,9 @@ export class SessionAppItems {
 
   /** This session is on an app's item now. */
   private tell({ source, item }: AppItem) {
-    if (source) void tellAppOfSession(appOfKey(source), item, this.host.session())
+    if (!source) return
+    // The app knows its files by its own paths, not by the session's copies.
+    const { files: _files, image: _image, ...told } = item
+    void tellAppOfSession(appOfKey(source), told, this.host.session())
   }
 }

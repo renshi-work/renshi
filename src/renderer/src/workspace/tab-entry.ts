@@ -79,6 +79,10 @@ export interface WorkspaceTabPanelProps<C extends WorkspaceTabContext = Workspac
 export interface RevealItem {
   id: string
   file?: string
+  /** Files: the line to show in it. */
+  line?: number
+  /** Files: it is a folder, opened in the tree. */
+  folder?: boolean
 }
 
 export interface TabSelection {
@@ -86,6 +90,8 @@ export interface TabSelection {
   selected: string | null
   /** A file or folder to open inside a folder item: a new object per request. */
   open: { id: string; file: string } | null
+  /** Files: a line of the selected file, or a folder of the tree, to show once: a new object per request. */
+  goTo?: { path: string; line: number } | { folder: string }
 }
 
 export const NO_SELECTION: TabSelection = { selected: null, open: null }

@@ -34,6 +34,8 @@ export interface CodeEditorHandle {
   showMark(id: string): void
   /** Scrolls as little as it takes to have the caret in view. */
   showCaret(): void
+  /** Puts the caret on a line (from 1; the last one when it is past the end), in the middle of the pane, with the focus. */
+  showLine(line: number): void
   /** Makes the text `text` as a change of the user's, which undo takes back. Always true: see the document's. */
   replaceText(text: string): boolean
 }
@@ -191,6 +193,11 @@ export function createEditor(parent: HTMLElement, { text: given, path, readOnly,
         if (range) revealRange(view, range.from, range.to)
       },
       showCaret: () => view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: CARET_MARGIN }) }),
+      showLine(line) {
+        const { from } = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines))
+        view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+        view.focus()
+      },
       replaceText(next) {
         if (next === known) return true
         view.dispatch({ changes: changesTo(view.state, next), effects: setLineEndings.of(readLineEndings(next)), userEvent: 'input.replace', scrollIntoView: true })

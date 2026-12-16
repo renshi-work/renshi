@@ -34,6 +34,7 @@ export function AppPageHost({ sessionId, project, page, installation, name, url,
       version={installation.updatedAt ?? 0}
       path={page.path}
       slot={page.id}
+      sessionId={sessionId}
       webUrl={url}
       onMissing={(gone) => setPageMissing(page.id, gone)}
       bar={{

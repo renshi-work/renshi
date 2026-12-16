@@ -24,6 +24,13 @@ export interface AppItemData {
   url?: string
   /** Its page in the app (a route of its router): a click on the pill opens it there. */
   path?: string
+  /**
+   * Files that go with it (SDK 1.3), as paths in `dataDir` or the app's folder of the session (`filesDir`), up to 10 of
+   * 50 MB, 100 MB in all: copied as they are then, and the agent gets where the copies are.
+   */
+  files?: string[]
+  /** Its picture (SDK 1.3: png, jpeg, gif, webp, up to 8 MB), shown on the pill: a path as in `files`. */
+  image?: string
 }
 
 /** A Renshi session on an item (`useLinkedSessions`). */

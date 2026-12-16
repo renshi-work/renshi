@@ -18,6 +18,10 @@ const apps = vi.hoisted(() => ({
   sql: vi.fn(async () => [{ one: 1 }]),
   call: vi.fn(async () => 'called'),
   report: vi.fn(),
+  frameFiles: vi.fn(),
+  readFile: vi.fn(async () => 'log'),
+  locateFile: vi.fn(async (_place: unknown, path: string) => ({ path, folder: path === 'src' })),
+  showInFolder: vi.fn(async () => {}),
   on: vi.fn(hear('apps'))
 }))
 const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
@@ -29,6 +33,8 @@ vi.mock('@/lib/clients', () => ({
   sessionsClient: { on: hear('sessions') },
   homeDir: () => '/Users/me'
 }))
+const posted = vi.hoisted(() => vi.fn())
+vi.mock('@/commands/session-channel', () => ({ sessionChannel: { post: posted } }))
 vi.mock('../../../links/renderer', () => ({
   knownFavicon: () => undefined,
   loadFavicon: async () => 'data:icon',
@@ -67,9 +73,9 @@ afterEach(() => {
 beforeEach(() => setViewActions(actions))
 
 /** A frame of `source`'s app: the parent's host on one end, the page's port on the other, started. */
-async function frame(source: typeof linear | typeof jira | typeof preview, ui = {}) {
+async function frame(source: typeof linear | typeof jira | typeof preview, ui = {}, sessionId?: string) {
   const channel = new MessageChannel()
-  const host = new AppFrameHost(source, channel.port1 as never, ui)
+  const host = new AppFrameHost(source, channel.port1 as never, ui, sessionId)
   const port = new FramePort(channel.port2)
   const started = new Promise<FrameStart>((resolve) => port.on('start', resolve))
   host.start({ build, state, embedded: false, geometry: { page: [0, 0, 0, 0], size: [800, 600], clip: null }, pointer: true })
@@ -93,6 +99,45 @@ function rawAsk(raw: MessagePort, message: Record<string, unknown>) {
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+describe("an app's files", () => {
+  it('names the frame to main by a token of its own, with the session its place gives, until it is gone', async () => {
+    vi.stubGlobal('window', { location: { href: 'renshi-app://abc.apps.renshi/frame.html' } })
+    const one = await frame(linear, {}, 's1')
+    const two = await frame(linear)
+    expect(one.start.files).not.toBe(two.start.files)
+    expect(apps.frameFiles).toHaveBeenCalledWith(one.start.files, { source: linear, sessionId: 's1' })
+    expect(apps.frameFiles).toHaveBeenCalledWith(two.start.files, { source: linear })
+    expect(one.link.fileUrl('runs/1/a b.png')).toBe(`renshi-app://abc.apps.renshi/files/${one.start.files}/runs%2F1%2Fa%20b.png`)
+    one.host.dispose()
+    expect(apps.frameFiles).toHaveBeenLastCalledWith(one.start.files, null)
+    vi.stubGlobal('window', undefined)
+  })
+
+  it("opens a session's file only on the user's press, whatever session the page names", async () => {
+    const acts = { userActed: () => false }
+    const { link, raw } = await frame(linear, acts, 's1')
+    await expect(link.openFile('src/pay.ts', 12)).rejects.toThrow('only when the user presses')
+    await expect(link.showInFolder('runs')).rejects.toThrow('only when the user presses')
+    expect(apps.locateFile).not.toHaveBeenCalled()
+    acts.userActed = () => true
+    await link.openFile('src/pay.ts', 12)
+    expect(apps.locateFile).toHaveBeenLastCalledWith({ source: linear, sessionId: 's1' }, 'src/pay.ts')
+    expect(posted).toHaveBeenLastCalledWith('s1', { kind: 'open-file', path: 'src/pay.ts', line: 12 })
+    await link.openFile('src', 3)
+    expect(posted).toHaveBeenLastCalledWith('s1', { kind: 'open-file', path: 'src', folder: true })
+    await rawAsk(raw, { op: 'showInFolder', id: 95, path: 'runs', sessionId: 's2', source: jira })
+    expect(apps.showInFolder).toHaveBeenLastCalledWith({ source: linear, sessionId: 's1' }, 'runs')
+    expect(await link.readFile('out.log')).toBe('log')
+  })
+
+  it('hands an item over with its files and the session its page showed in, never one the page names', async () => {
+    const { raw } = await frame(linear, {}, 's1')
+    raw.postMessage({ op: 'attach', item: { title: 't', text: 'x', files: ['a.log'], image: 'a.png', sessionId: 's2', source: jira } })
+    await tick()
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 't', text: 'x', files: ['a.log'], image: 'a.png', source: linear, sessionId: 's1' }, undefined)
+  })
+})
 
 describe('AppFrameHost: a page in its own frame acts only as its own app', () => {
   it("runs every call as the frame's app, whatever source the page names", async () => {

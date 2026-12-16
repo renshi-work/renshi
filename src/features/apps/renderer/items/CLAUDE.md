@@ -1,6 +1,7 @@
 # App items to chats
 
-An item (`AppItemData`: title, key, kind, meta, text = its content as the app has it, url, path = its page in the app)
+An item (`AppItemData`: title, key, kind, meta, text = its content as the app has it, url, path = its page in the app,
+files and image = what is copied with it, `main/files/CLAUDE.md`)
 is one shape for anything an app hands over. `toObject` adds the app's `source` and it becomes an app-item pill in the
 message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 

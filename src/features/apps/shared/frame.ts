@@ -28,7 +28,10 @@ const item = z.object({
   meta: text(2_000).optional(),
   text: text(1_000_000),
   url: text(8_000).optional(),
-  path: text(8_000).optional()
+  path: text(8_000).optional(),
+  /** Files of the app (main checks where they are, how many and how big: `main/files/item-files.ts`). */
+  files: z.array(text(8_000)).max(100).optional(),
+  image: text(8_000).optional()
 })
 
 const request = z.object({
@@ -107,6 +110,11 @@ export const FRAME_OPS = {
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
+  // ---- the app's files, and its session's (main checks every path: main/files/app-files.ts)
+  readFile: z.object({ path: text(8_000) }),
+  /** The session's Files tab; on the user's press only, as `showInFolder`. */
+  openFile: z.object({ path: text(8_000), line: z.number().int().positive().optional() }),
+  showInFolder: z.object({ path: text(8_000) }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
   // ---- state shared with the app's other pages
@@ -196,6 +204,9 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'call',
   'legacyApi',
   'startSession',
+  'readFile',
+  'openFile',
+  'showInFolder',
   'renameView',
   'removeView',
   'focus',
@@ -294,6 +305,8 @@ export interface FrameStart extends FrameBuild {
   geometry: FrameGeometry
   /** Renshi's input modality at the start. */
   pointer: boolean
+  /** The frame's own token in its files' addresses (`fileUrl`): main knows the app and the session by it. */
+  files: string
   /** `api.homeDir` (SDK 1). */
   homeDir: string
 }

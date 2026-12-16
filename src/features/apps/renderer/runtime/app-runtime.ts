@@ -1,5 +1,5 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppSource } from '../../shared'
+import { appKey, type AppItemData, type AppNoKey, type AppObject, type PagePlace, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
@@ -7,6 +7,7 @@ import type { RenshiSession } from '../../frame/runtime/page-link'
 import { applySettings } from '@/hooks/use-settings'
 import { appViewActions } from '../views/app-views'
 import { appsClient, changesClient } from '../client'
+import { sessionChannel } from '@/commands/session-channel'
 import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -71,10 +72,26 @@ const subscribeProjects = (listener: () => void) => {
 /** Renshi's projects as App gave them: subscribe and read. */
 export const renshiProjects = { subscribe: (listener: () => void) => subscribeProjects(listener), get: () => projects }
 
-/** The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app, never the page). */
-export function appObject(item: AppItemData, source: AppSource): AppObject {
-  const { title, id, key, kind, meta, text, url, path } = item
-  return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), source }
+/**
+ * The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app and the session its
+ * page shows in, `sessionId`, never the page).
+ */
+export function appObject(item: AppItemData, source: AppSource, sessionId?: string): AppObject {
+  const { title, id, key, kind, meta, text, url, path, files, image } = item
+  return {
+    title,
+    text,
+    ...(id && { id }),
+    ...(key && { key }),
+    ...(kind && { kind }),
+    ...(meta && { meta }),
+    ...(url && { url }),
+    ...(path && { path }),
+    ...(files?.length && { files }),
+    ...(image && { image }),
+    source,
+    ...(sessionId && { sessionId })
+  }
 }
 
 /** What `legacyApi`'s kept reads call: core's clients. */
@@ -112,9 +129,11 @@ function keyed<T>(answer: T | AppNoKey): T {
 
 /**
  * What a page asks of Renshi, as `source` (never a source the page names): main's calls, Renshi's actions, the installation's
- * views and settings page. A preview has no views and no settings page.
+ * views and settings page. A preview has no views and no settings page. `sessionId`: the session whose workspace shows the page.
  */
-export function appActions(source: AppSource, builtIn?: string) {
+export function appActions(source: AppSource, sessionId?: string) {
+  const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
+  const place: PagePlace = { source, ...(sessionId && { sessionId }) }
   const installationId = source.kind === 'installation' ? source.installationId : undefined
   return {
     fetch: async (request: Parameters<typeof appsClient.fetch>[1]) => keyed(await appsClient.fetch(source, request)),
@@ -123,9 +142,9 @@ export function appActions(source: AppSource, builtIn?: string) {
     call: (name: string, args: unknown[]) => appsClient.call(source, name, args),
     report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
-      actions?.start(item ? [appObject(item, source)] : [], options) ?? Promise.resolve(undefined),
+      actions?.start(item ? [appObject(item, source, sessionId)] : [], options) ?? Promise.resolve(undefined),
     openSession: (id: string) => actions?.open(id),
-    attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source), chat as ChatId | undefined),
+    attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source, sessionId), chat as ChatId | undefined),
     /** `path`: the page it shows moved (its app's link to it changed with its name). */
     renameView: async (id: string, name: string, path?: string) => {
       if (!installationId || !name.trim()) return
@@ -138,6 +157,13 @@ export function appActions(source: AppSource, builtIn?: string) {
     openAppSettings: () => {
       if (installationId) appViewActions()?.settings(installationId)
     },
+    readFile: (path: string) => appsClient.readFile(place, path),
+    /** In the Files tab of the session the page shows in. */
+    openFile: async (path: string, line?: number) => {
+      const found = await appsClient.locateFile(place, path)
+      if (sessionId) sessionChannel.post(sessionId, { kind: 'open-file', path: found.path, ...(found.folder ? { folder: true } : line && { line }) })
+    },
+    showInFolder: (path: string) => appsClient.showInFolder(place, path),
     openUrl: (url: string) => report(systemClient.openExternal(url), 'Could not open the link'),
     /** The project of the session a preview is built in. */
     currentProject: () => (builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined)

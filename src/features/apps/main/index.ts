@@ -2,6 +2,7 @@
 export { configureApps, type AppsHost, type AppSecrets } from './host'
 export { captureWindow, guardAppFrames } from './electron'
 export { APP_FRAME_PRIVILEGES, APP_FRAME_SCHEME } from './frame-protocol'
+export { appSessionFilesDir } from './files/page-files'
 export { serveAppFrames } from './frames'
 export { appsHandlers, type AppsHandlersHost } from './handlers'
 export { appSettingsPatch } from './settings'

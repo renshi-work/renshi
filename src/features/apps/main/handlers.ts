@@ -5,6 +5,7 @@ import { appSql, buildApp, callAppServer, createInstallation, setAppReport, unin
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
+import { locateSessionFile, readPageFile, setFrameFiles, showPageFile } from './files/page-files'
 import { applySettingsAction } from './host'
 import { appFolder, fetchScope } from './keys/holders'
 import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
@@ -56,6 +57,10 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
   return {
     build: async (source) => rememberBuild(source, await buildApp(source)),
     frameUrl: async (source, theme) => appFrameUrl(source, theme),
+    frameFiles: (token, place) => setFrameFiles(token, place),
+    readFile: (place, path) => readPageFile(place, path),
+    locateFile: async (place, path) => locateSessionFile(place, path),
+    showInFolder: async (place, path) => showPageFile(place, path),
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),

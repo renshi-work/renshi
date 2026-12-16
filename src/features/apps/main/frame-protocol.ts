@@ -5,16 +5,18 @@ import { createHash } from 'node:crypto'
  * (electron.ts registers them, frames.ts gives them the files and builds).
  * - `kit.apps.renshi` serves the frame's code (React, the UI kit, the runtime): the built renderer, or the dev server's
  *   modules in `pnpm dev`, with CORS for the app hosts (their module scripts and fonts come from here).
- * - `<holder>.apps.renshi` (one origin per running app, `frameHost`) serves the frame's page, `app.js` and `app.css`.
+ * - `<holder>.apps.renshi` (one origin per running app, `frameHost`) serves the frame's page, `app.js`, `app.css` and, under
+ *   `files/`, the app's own pictures, videos and sounds (`fileUrl`).
  * Every host is one site (`apps.renshi`), so all app frames share one renderer process, apart from the window's.
  */
 
 export const APP_FRAME_SCHEME = 'renshi-app'
 /**
  * Registered in the same `protocol.registerSchemesAsPrivileged` call as `renshi-artifact` (it may be called once).
+ * `stream`: a video plays and seeks (Chromium's media loader takes ranges of streaming schemes only).
  * `corsEnabled`: the holder's module script from the kit host is refused without it. `codeCache` needs `standard`.
  */
-export const APP_FRAME_PRIVILEGES = { standard: true, secure: true, supportFetchAPI: true, codeCache: true, corsEnabled: true } as const
+export const APP_FRAME_PRIVILEGES = { standard: true, secure: true, supportFetchAPI: true, codeCache: true, corsEnabled: true, stream: true } as const
 
 const DOMAIN = 'apps.renshi'
 export const KIT_HOST = `kit.${DOMAIN}`
@@ -47,15 +49,15 @@ const holderOrigin = (origin: string | null | undefined) => {
 
 /**
  * The page's Content-Security-Policy: its own scripts and the kit's, no inline script; images from the web as Renshi's
- * window takes them; requests go through Renshi (main), so `connect-src` is only the WebSocket a page may open today
+ * window takes them, and its own files' pictures, videos and sounds (`'self'`: `fileUrl`); requests go through Renshi (main), so `connect-src` is only the WebSocket a page may open today
  * (`frameCsp`: none for a preview the user did not allow).
  */
 export const FRAME_CSP = [
   "default-src 'none'",
   `script-src 'self' ${KIT_ORIGIN}`,
   `style-src 'self' ${KIT_ORIGIN} 'unsafe-inline'`,
-  'img-src data: blob: https:',
-  'media-src data: blob:',
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob:",
   `font-src ${KIT_ORIGIN}`,
   'connect-src ws:',
   'worker-src blob:',
@@ -206,6 +208,8 @@ export interface FrameServerHost {
   /** The `appKey` a holder host was made for (`appFrameUrl`), or undefined. */
   holder(host: string): string | undefined
   build(key: string): Promise<{ bundle?: string; css?: string }>
+  /** One of the app's own files (files/page-files.ts): `token` says which running frame asks, `path` is as the page named it. */
+  file(key: string, token: string, path: string, request: Request): Promise<Response>
   /** `pnpm dev`: the kit comes from the frame's dev server (`safeKitPath`). */
   dev?: boolean
   /** That dev server's URL, its socket the only one a confined page opens. */
@@ -213,6 +217,9 @@ export interface FrameServerHost {
   /** A holder's page runs confined (`frameCsp`): a preview the user did not allow. */
   confined?(key: string): boolean
 }
+
+/** Where an app's page finds one of its files (`fileUrl`): the path is one encoded part, so no address rule changes it. */
+const FILE_PATH = /^\/files\/([\w-]+)\/([^/]+)$/
 
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } })
 
@@ -250,6 +257,16 @@ export async function serveAppFrame(request: Request, host: FrameServerHost): Pr
   }
   const key = HOLDER_HOST.test(name) ? host.holder(name) : undefined
   if (!key) return NOT_FOUND()
+  const file = FILE_PATH.exec(url.pathname)
+  if (file) {
+    let path: string
+    try {
+      path = decodeURIComponent(file[2])
+    } catch {
+      return NOT_FOUND()
+    }
+    return host.file(key, file[1], path, request)
+  }
   const page = { ...base, 'cache-control': 'no-store' }
   switch (url.pathname) {
     case '/':

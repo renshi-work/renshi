@@ -31,7 +31,10 @@ export interface AppItem extends AppItemOrigin {
   source?: string
   /** The session was started on it: its app knows already (`tellAppOfSession`). */
   started?: true
+  /** `files` and `image` are the copies, relative to `dir` (main/files/item-files.ts). */
   item: AppItemData
+  /** The files that could not come, one line each: its name, then why. */
+  leftOut?: string[]
 }
 
 /** One named copy of an app (./apps.ts): its own keys, database and views. */

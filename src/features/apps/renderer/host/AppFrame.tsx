@@ -74,8 +74,8 @@ function whenRemoved(node: Node, gone: () => void): () => void {
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
-function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; builtIn?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
-  const host = new AppFrameHost(start.source, port, start.ui, start.builtIn)
+function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; sessionId?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
+  const host = new AppFrameHost(start.source, port, start.ui, start.sessionId)
   shown.place.host = host
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
@@ -95,10 +95,11 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
+  const inSession = builtIn ?? sessionId
   const embedded = !!onLeave
   const row = embedded ? { hidden: true } : bar
   const [own] = useState(() => new ViewHistory(path))
@@ -189,7 +190,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
    */
   const start = (shown: Mounted, port: MessagePort, build: Build) => {
     sent.current = build.built
-    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build, history, embedded, state: startState(shown.place.place) })
+    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, state: startState(shown.place.place) })
     setStarted(true)
     if (shown.unwatchLoads) return
     const { element } = shown.frame
@@ -320,7 +321,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     }
     // `connect` reads the latest build and start; these say when to connect again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [build, history, sourceKey, builtIn, embedded, ui])
+  }, [build, history, sourceKey, inSession, embedded, ui])
 
   // Renshi's state as it changes (each field only when it did).
   useEffect(() => {

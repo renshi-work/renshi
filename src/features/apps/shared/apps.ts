@@ -622,6 +622,8 @@ export type { AppItemData } from '../../../shared/core/app-items'
 /** An item crossing from an app to Renshi (the drag's data, "Attach to chat", `startSession`): main names the app and installation. */
 export interface AppObject extends AppItemData {
   source: AppSource
+  /** The session whose workspace showed the page: its `files` may be the app's of that session. */
+  sessionId?: string
 }
 
 /** Where an item came from: its app (id for its logo, none for a preview not installed yet) and the installation. */

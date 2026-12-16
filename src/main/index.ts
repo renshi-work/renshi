@@ -7,7 +7,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nati
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
-import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
+import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
@@ -406,6 +406,12 @@ configureApps({
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
+  sessionFolders(sessionId, make) {
+    const session = sessions().find(sessionId)
+    if (!session) return undefined
+    return { folder: session.meta.cwd, files: make ? ensureFilesDir(session.filesDir) : session.filesDir }
+  },
+  showInFolder: (path) => shell.showItemInFolder(path),
   dataChanged: (key) => events.apps.data({ key }),
   changed: () => events.apps.changed({}),
   openPages: (request) => events.apps.openPages(request),

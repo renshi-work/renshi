@@ -47,6 +47,8 @@ export interface FilePageProps {
   /** Its path or name: the type and the language come from it. */
   path: string
   mimeType?: string
+  /** A line to show, once per object: a table or a page then shows its source. */
+  goTo?: { line: number }
   /** Null: the page without a header (a dialog that has its own). */
   header: PageHeaderProps | null
   /** What the strip calls it. */
@@ -81,6 +83,9 @@ export interface FilePageProps {
 
 /** A markdown or CSV file showing its source, remembered by type until Renshi quits. */
 const sourceShown = { markdown: false, csv: false }
+
+/** The lines asked for and shown already (`goTo`): the file opened again stays where it was left. */
+const linesShown = new WeakSet<object>()
 
 /**
  * One open file, whatever tab it is in: its header, the strip of its state, its text or preview by type, the comments.
@@ -130,7 +135,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, goTo, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -189,6 +194,17 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
     },
     [files, id]
   )
+  useEffect(() => {
+    if (!goTo || linesShown.has(goTo)) return
+    if (!source) {
+      files.settle(id)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the request comes from outside; the source's editor then takes it
+      setInSource(true)
+    } else if (handle?.showLine) {
+      linesShown.add(goTo)
+      handle.showLine(goTo.line)
+    }
+  }, [goTo, source, handle, files, id])
   /** A choice was made outside the text: typing goes on in it. */
   const goOn = () => (handle ? handle.focus() : void (next.current.focus = true))
   /** "Discard changes", as an edit: undo brings them back. A table, or a page whose front matter was edited, does it in its source. */

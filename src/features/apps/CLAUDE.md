@@ -23,12 +23,12 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
 
 ## Where things are
 
-Each folder's CLAUDE.md holds its rules: read it before changing the code there.
+Read a folder's CLAUDE.md before changing its code.
 
 - `shared/`: types, the model's rules (`apps.ts`), the keys' rules (`keys.ts`), the `app-item` kind and the contract
   `appsContract` (`window.api.apps`).
 - `main/`: host, settings actions, where an app lives, running it, the agent's tools (`main/CLAUDE.md`); `main/keys/`,
-  `main/build/`, `main/data/`, `main/connector/`, `main/sharing/` (with `main/marketplace/`).
+  `main/build/`, `main/data/`, `main/files/`, `main/connector/`, `main/sharing/` (with `main/marketplace/`).
 - `renderer/`: runtime modules, hosts, views, Marketplace, install, items (`renderer/CLAUDE.md`).
 - `frame/`: an app's page in its own `renshi-app://` frame, a fourth side with no `window.api` (`frame/CLAUDE.md`).
 - `packages/app-sdk` (`@renshi/app-sdk`, docs/adr/0004): the frozen contract installed apps build against; its rules are

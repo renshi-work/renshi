@@ -421,8 +421,19 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path } = item
-    return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
+    const { title, id, key, kind, meta, text, url, path, files, image } = item
+    return {
+      title,
+      text,
+      ...(id && { id }),
+      ...(key && { key }),
+      ...(kind && { kind }),
+      ...(meta && { meta }),
+      ...(url && { url }),
+      ...(path && { path }),
+      ...(files?.length && { files: [...files] }),
+      ...(image && { image })
+    }
   }
   const attachToChat = (item: AppItemData, chat?: string) => link.attach(itemOf(item), chat)
 
@@ -471,6 +482,13 @@ function moduleOf(runtime: AppRuntime) {
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
     openUrl: (url: string) => link.openUrl(url),
+    /** The address of one of the app's pictures, videos or sounds. Asked while rendering, never kept: it ends with the page. */
+    fileUrl: (path: string) => link.fileUrl(path),
+    /** One of the app's text files, up to 1 MB. */
+    readFile: (path: string) => link.readFile(path),
+    /** A file of the session the page shows in, in its Files tab, at a line. */
+    openFile: (path: string, options?: { line?: number }) => link.openFile(path, options?.line),
+    showInFolder: (path: string) => link.showInFolder(path),
     /**
      * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
      * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).
