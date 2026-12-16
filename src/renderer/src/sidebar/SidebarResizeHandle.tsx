@@ -42,7 +42,11 @@ export function SidebarResizeHandle({ width, onSave, onReset }: { width: number;
       if (el.hasPointerCapture(d.pointer)) el.releasePointerCapture(d.pointer)
       if (d.wrapper) delete d.wrapper.dataset.resizing
       if (d.next !== d.startWidth) onSave(d.next)
-      else d.wrapper?.style.setProperty('--sidebar-width', `${d.startWidth}px`)
+      else {
+        // Back where it started: React's props did not change, so it rewrites neither.
+        d.wrapper?.style.setProperty('--sidebar-width', `${d.startWidth}px`)
+        el.setAttribute('aria-valuenow', String(d.startWidth))
+      }
     }
     drag.current = { pointer: e.pointerId, startX: e.clientX, startWidth: width, next: width, frame: 0, wrapper, end }
     window.addEventListener('blur', end)
