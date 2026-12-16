@@ -1,0 +1,28 @@
+# Included apps
+
+The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
+
+`resources/apps/vqa/<name>/`, shipped as `extraResources`; `src/features/apps/main/build/sdk.test.ts` builds them and
+`pnpm typecheck:apps` checks them against the SDK.
+
+- Linear: `/` sends on to `/issues` (with a replace: the reason `src/features/apps/renderer/host/CLAUDE.md` times replaces), under the
+  layout route `shell.tsx`, showing only the teams picked on `/settings` (none = every team). The list's query state
+  (`tab`, `closed`, `group`, `order`, `filter`, `q`) is written with a replace, defaults left out; previous / next
+  (j/k) follow the list named in the link's state. Key `LINEAR_API_KEY` goes as its `Authorization`; `checkKey` asks
+  `viewer`. Table `issue_sessions`: the sessions linked to an issue, by Renshi (`onSession`) or Link session.
+- Jira (Jira Cloud): keys `JIRA_SITE`, `JIRA_EMAIL`,
+  `JIRA_TOKEN`; a token with scopes goes through api.atlassian.com. `types.ts` is the contract between its parts.
+  Everything put in an address goes through `enc`: other people's text must never bring a `{{KEY}}` there.
+- Jira's API has no comment replies: a reply mentions and quotes its parent and stores it in the comment property
+  `vqa.parent`. Its menus never name the current value as an item. Drag to rank offers Undo on the toast.
+- Odoo Project (17 to 19): `client.ts` speaks JSON-RPC up to 18 and JSON-2 from 19, asking the version without a
+  key; `describeKeys` shows the fields that version needs (`ODOO_LOGIN` and `ODOO_DATABASE` up to 18, sent in the
+  body). `types.ts` is the contract, `tasks.ts` the data, `news.ts` the minute's notifications (read synced with
+  Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
+  change's kind for others (`activity.ts`).
+- Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
+  or a module adding `/mcp`; elsewhere its Tools tab says "No MCP server at this address". Odoo lists only the
+  tools its administrator exposes.
+- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
+  their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:
+  Azure DevOps' own searches match only a name's start.
