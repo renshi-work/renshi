@@ -22,7 +22,7 @@ export type PaletteOnly =
   | { type: 'session-action'; action: SessionAction; session: SessionMeta }
   /** Text for the active chat's composer ("Draft test cases"); `append`: after what is written there, never in its place. */
   | { type: 'compose'; text: string; append?: true }
-  /** A blank session with `text` written in its composer, not sent. */
+  /** The new session page with `text` written in its box, not sent. */
   | { type: 'new-session-with'; text: string }
   /** Another open chat of the session on screen. */
   | { type: 'show-chat'; chatId: ChatId }
@@ -64,11 +64,13 @@ export interface CommandPorts {
   /** The browser whose panel holds the focus. */
   focusedBrowser(): BrowserId | undefined
   focusedEditor(): HistoryEditor | undefined
+  /** Edit › Undo / Redo to the app's page holding the focus: false when none does. */
+  appHistory(action: 'undo' | 'redo'): boolean
   /** ⌘← / ⌘→ are not the chats' now: the focused field holds text, and its caret moved; or a dialog is open. */
   keepsArrow(offset: 1 | -1): boolean
 
-  /** A blank session in `project`, else the current session's project, else the latest one. */
-  newSessionIn(project?: string): void
+  /** The new session page of `project`; without one, the project is asked when there are several. */
+  newSession(project?: string): void
   /** The same, `text` written in its composer. */
   newSessionWith(text: string): void
   open(id: string, chatId?: ChatId): void
@@ -93,6 +95,8 @@ export interface CommandPorts {
   openFeedback(entry: FeedbackEntry, error?: string): void
   setTheme(theme: 'light' | 'dark'): void
   refreshAgents(): void
+  /** features/files: the open file on screen that is saved by hand. */
+  saveFile(): void
   /** features/find: the find host on screen, and the find row's claim on Undo / Redo (`forwardToFind`). */
   find: { command(command: FindCommand): void; forward(action: 'undo' | 'redo'): boolean }
   /** Something for the open session's screen to do: posted on the session channel to the active session (ADR 0005). */
@@ -125,10 +129,11 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     const id = p.focusedBrowser()
     return void (id ? p.clients.browsers.zoom(id, command.direction) : p.clients.system.zoomApp(command.direction))
   }
-  // Edit › Undo / Redo: a replacement's, right after it, from the find row's fields; else the focused editor's; else
-  // the focused field's own (main's webContents.undo, what the menu role did).
+  // Edit › Undo / Redo: a replacement's, right after it, from the find row's fields; else the app page's holding the
+  // focus (its ⌘Z handlers, else its field's own); else the focused editor's; else the focused field's own (main's
+  // webContents.undo, what the menu role did).
   if (command.type === 'edit-history') {
-    if (p.find.forward(command.action)) return
+    if (p.find.forward(command.action) || p.appHistory(command.action)) return
     const editor = p.focusedEditor()
     if (!editor || editor.isDestroyed) return void p.clients.system.editHistory(command.action)
     if (editor.isEditable) editor[command.action]()
@@ -147,8 +152,10 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'find-step':
     case 'find-use-selection':
       return p.find.command(command)
+    case 'save-file':
+      return p.saveFile()
     case 'new-session':
-      return p.newSessionIn(command.project)
+      return p.newSession(command.project)
     case 'palette':
       return p.togglePalette(command.page)
     case 'toggle-sidebar':

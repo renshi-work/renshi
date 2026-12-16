@@ -9,11 +9,12 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
   by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
 - `AttachToChatMenuItem` (for a DropdownMenu): one item when a chat is on screen, else a submenu of the open chats.
-- `startSession(item | null, { prompt, project, send })`: asks for the project, then quick-starts a blank session
-  there with the pill then the app's words in the draft, not sent; with `send` they go at once. Dismissed, it resolves
+- `startSession(item | null, { prompt, project, send })`: asks for the project, then opens its new session
+  page with the pill then the app's words in the box, not sent; with `send` they go at once. Dismissed, it resolves
   to undefined.
 - The picker ("Start session in", `StartSessionPicker`) opens at the button pressed or the menu's corner
-  (`last-press.ts`, so any app's own button works). The likely project comes first, highlighted (`likelyFirst`: where
+  (`last-press.ts`, so any app's own button works); from an app's page (its iframe has the focus: its presses and
+  keys never reach Renshi's window), across the page's top. The likely project comes first, highlighted (`likelyFirst`: where
   the items were worked on last, the session on screen's, the last pick for the same key prefix or app, the latest).
   From 8 projects a Find project field; one project = not asked; none = the ways to add one, the session then starting
   there; `options.project` = the user chose it in the app, not asked.

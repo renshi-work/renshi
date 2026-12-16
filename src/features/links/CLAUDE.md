@@ -10,7 +10,7 @@ read (the site's icon), where a click opens them, and the card on a link.
   other hrefs (mailto, relative) do nothing.
 - Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
   (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
-  a chat without the browser).
+  a chat with "No profile").
 - A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
   workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
   (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats
@@ -25,8 +25,9 @@ read (the site's icon), where a click opens them, and the card on a link.
   most), Open in ‹app› for each app that knows it (the installation's name after it where the app has several), Open in
   ‹default browser› (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in
   Renshi's browser (⌘-click), Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy
-  link, and Edit where the owner gives `onEdit`. The first row is the plain click: it alone says Click, and takes the
-  keyboard. Up and down arrows walk the rows.
+  link. The first row is the plain click: it alone says Click, and takes the keyboard. Up and down arrows walk the rows.
+- Where the owner gives them, Edit link (`field` is what it puts in the card's place) and Remove link follow. A link to a
+  file (`onOpenFile`) has Open alone before Copy link.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
   `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
   an action, an outside click or Esc and holds the overlay (`useOverlayHold`).

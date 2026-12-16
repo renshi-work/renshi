@@ -1,14 +1,14 @@
 import type { ChatMeta } from '../../shared/core/sessions'
+import type { MessagePart } from '../../shared/core/transcript'
 import { folderPeers, openChats } from '../../shared/chats'
 import { AGENT_NAMES } from '../../features/agents/shared'
 import { agentVersion, connectionFingerprint, createRunner, newerThanTestedNote } from '../../features/agents/main'
-import { chatConnectors } from '../../features/apps/main'
+import { chatApps, chatConnectors } from '../../features/apps/main'
 import { checkedOut } from '../platform/git'
 import type { ChatHost } from '../chats/host'
 import { playwrightOutputDir } from './briefing'
 import type { SessionManager } from './manager'
 import type { Session } from './session'
-import { saveChat } from './store'
 
 /** The real `ChatHost` of one chat of `session` (`chat`: its meta), built by the session when it opens the chat. */
 export function chatHost(session: Session, manager: SessionManager, chat: ChatMeta): ChatHost {
@@ -20,9 +20,12 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       save: () => session.save(),
       touch: () => session.touch(),
       metaChanged: () => manager.events.sessions.meta({ meta: session.meta }),
-      saveChat: (data) => saveChat(session.meta.id, chat.id, data),
+      saveChat: (data) => session.saveChat(chat.id, data),
       // The provider the chat runs on now (the meta is the chat's own, changed in place).
       adoptTitle: (words) => session.adoptTitle(words, chat.provider),
+      get place() {
+        return session.meta.draft ? (words: string, parts: MessagePart[]) => manager.drafts.place(session, words, parts) : undefined
+      },
       beforeFirstSend: () => session.beforeFirstSend(),
       beforeSend: (attachables) => session.beforeSend(chat.id, attachables),
       turnEnded: () => session.turnEnded(chat.id),
@@ -53,10 +56,12 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       version: agentVersion,
       mcpUrls: () => manager.tools.urlsFor(session.meta.id, chat.id),
       closeTools: () => manager.tools.closeChat(chat.id),
-      connectors: (provider, profile) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id),
+      connectors: (provider, profile, env) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta.id, env),
+      apps: chatApps,
       browsers: () => session.browsers,
       browserServer: (target, secrets) => manager.playwright.createServer(target, session.meta.cwd, playwrightOutputDir(session.meta), secrets)
     },
-    emit: manager.events.chats
+    emit: manager.events.chats,
+    mcpServersChanged: () => manager.events.mcpServers.changed({ chatId: chat.id })
   }
 }

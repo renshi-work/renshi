@@ -62,7 +62,7 @@ describe("an app's CSS", () => {
 })
 
 describe('the included apps', () => {
-  it.each(['linear', 'jira', 'odoo'])('%s builds, its pages needing only the modules Renshi gives', async (name) => {
+  it.each(['linear', 'jira', 'odoo', 'azure-devops'])('%s builds, its pages needing only the modules Renshi gives', async (name) => {
     const { build } = await buildApp(join(__dirname, '../../../../../resources/apps/vqa', name))
     expect(build.error).toBeUndefined()
     const required = new Set([...build.bundle!.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]))

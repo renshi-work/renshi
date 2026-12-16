@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentList } from './catalog/lists'
@@ -21,6 +24,7 @@ vi.mock('./catalog', async (original) => ({ ...(await original<object>()), compl
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
+const { connectionFingerprint } = await import('./connections')
 const { noteCodexWorkspace } = await import('./codex-workspaces/account')
 const { holdCodexTurns } = await import('./codex-workspaces/turns')
 const { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } = await import('../shared')
@@ -262,5 +266,78 @@ describe('a failed Codex turn', () => {
     }
     await (runner as unknown as { runTurn(t: unknown, i: string, s: AbortSignal): Promise<void> }).runTurn(thread, 'hi', new AbortController().signal)
     expect(fake.calls.find(([name]) => name === 'turnEnded')).toEqual(['turnEnded', refused])
+  })
+})
+
+describe("a Codex chat's MCP servers", () => {
+  it('read as used or failed after the last call, an error of the tool itself counting as used', () => {
+    const fake = fakeRunnerHost('codex')
+    const runner = new CodexRunner(fake.host) as unknown as { listed: unknown; handleItem(item: unknown, done: boolean): void }
+    const last = () => fake.calls.findLast(([name]) => name === 'setMcpServers')?.[1]
+    const call = (extra: object, done = true) => runner.handleItem({ id: 'i', type: 'mcp_tool_call', server: 'pg', tool: 'query', arguments: {}, ...extra }, done)
+    // The list could not be read: what one call says is not the whole list.
+    call({ status: 'completed' })
+    expect(last()).toBe('unknown')
+    const pg = { name: 'pg', status: 'unknown', from: 'user' }
+    runner.listed = [pg, { name: 'other', status: 'unknown', from: 'user' }]
+    call({ status: 'in_progress' }, false)
+    expect(last()).toBe('unknown')
+    call({ status: 'failed', error: { message: 'connection refused' } })
+    expect(last()).toEqual([{ ...pg, status: 'failed', error: 'connection refused' }, { name: 'other', status: 'unknown', from: 'user' }])
+    call({ status: 'failed', result: { content: [], isError: true } })
+    expect(last()).toMatchObject([{ status: 'used' }, { status: 'unknown' }])
+    // A call Codex refused: the server is as it was.
+    call({ status: 'failed', error: { message: 'MCP tool call requires approval, but approval policy is never' } })
+    expect(last()).toMatchObject([{ status: 'used' }, { status: 'unknown' }])
+    // Turned off since, or still not signed in: the list says more than an old call.
+    runner.listed = [{ ...pg, status: 'off' }]
+    call({ status: 'completed' })
+    expect(last()).toMatchObject([{ status: 'off' }])
+    runner.listed = [{ ...pg, status: 'needs-sign-in' }]
+    call({ status: 'failed', error: { message: '401' } })
+    expect(last()).toEqual([{ ...pg, status: 'needs-sign-in' }])
+  })
+})
+
+// A shebang script stands in for Codex.
+describe.skipIf(process.platform === 'win32')("Codex's list of its servers", () => {
+  beforeAll(() =>
+    configureAgents({
+      settings: () => ({ connections: DEFAULT_CONNECTIONS }),
+      agentEnv: () => ({ CODEX_HOME: '/nowhere' }),
+      secrets: { get: () => undefined, set: () => {}, ids: () => [], unreadable: () => [] }
+    } as unknown as Parameters<typeof configureAgents>[0])
+  )
+
+  it('is read again at each turn and once a sign-in is done', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'renshi-codex-'))
+    const signedIn = join(root, 'signed-in')
+    const executable = join(root, 'codex')
+    writeFileSync(
+      executable,
+      `#!${process.execPath}
+const fs = require('fs')
+const done = fs.existsSync(${JSON.stringify(signedIn)})
+if (process.argv[3] === 'list') console.log(JSON.stringify([{ name: 'gh', auth_status: done ? 'o_auth' : 'not_logged_in', transport: {} }]))
+else { console.log('https://sign.in/x\\n'); fs.writeFileSync(${JSON.stringify(signedIn)}, ''); setTimeout(() => process.exit(0), 100) }
+`,
+      { mode: 0o755 }
+    )
+    try {
+      const fake = fakeRunnerHost('codex')
+      const runner = new CodexRunner(fake.host)
+      const thread = { runStreamed: async () => ({ events: (async function* () {})() }) }
+      Object.assign(runner, { thread, threadOn: connectionFingerprint('codex'), cli: { executable, env: { PATH: process.env.PATH }, cwd: root, overrides: [] } })
+      const said = () => fake.calls.filter(([name]) => name === 'setMcpServers').map(([, servers]) => (servers === 'unknown' ? servers : (servers as { status: string }[])[0].status))
+      await runner.send('one')
+      await vi.waitFor(() => expect(said()).toEqual(['unknown', 'needs-sign-in']), 5_000)
+      await runner.send('two')
+      await vi.waitFor(() => expect(said()).toEqual(['unknown', 'needs-sign-in', 'needs-sign-in']), 5_000)
+      expect(await runner.signInMcpServer('gh')).toBe('https://sign.in/x')
+      await vi.waitFor(() => expect(said().at(-1)).toBe('unknown'), 5_000)
+      expect(said()).toHaveLength(4)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

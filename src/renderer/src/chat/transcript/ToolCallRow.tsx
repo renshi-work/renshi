@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FilePenIcon, FileTextIcon, GlobeIcon, MessageCircleQuestionIcon, SearchIcon, TerminalIcon, WrenchIcon, type LucideIcon } from 'lucide-react'
+import { FilePenIcon, FileTextIcon, GitBranchIcon, GlobeIcon, MessageCircleQuestionIcon, SearchIcon, TerminalIcon, WrenchIcon, type LucideIcon } from 'lucide-react'
 import { ToolPayloadBlock } from '@/chat/transcript/ToolPayloadBlock'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
 import { useSettings } from '@/hooks/use-settings'
@@ -26,9 +26,12 @@ const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
 /** Targets that are paths, commands or patterns: set in mono. */
 const MONO: Record<ToolKind, boolean> = { shell: true, read: true, edit: true, search: true, browser: false, web: true, other: false }
 
-/** The icon for a kind of tool, at the rows' size. */
-function ToolIcon({ kind }: { kind: ToolKind }) {
-  const Icon = TOOL_ICONS[kind]
+/** Renshi's own rows under a session's first message (main's sessions/drafts.ts, session.ts): a branch, a command. */
+const PREPARATION: Record<string, LucideIcon | undefined> = { 'New branch': GitBranchIcon, 'Setup script': TOOL_ICONS.other }
+
+/** The icon of a call's row: its kind's, at the rows' size. */
+function ToolIcon({ kind, name = '' }: { kind: ToolKind; name?: string }) {
+  const Icon = PREPARATION[name] ?? TOOL_ICONS[kind]
   return (
     <TraceIcon>
       <Icon />
@@ -53,9 +56,9 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
   const target = toolTarget(tool, cwd, homeDir())
   return (
     <TraceLine status={status} {...mark}>
-      <ToolIcon kind={kind} />
+      <ToolIcon kind={kind} name={tool.name} />
       <TraceTitle className="shrink-0 font-medium">{toolLabel(tool.name)}</TraceTitle>
-      {target && <TraceDescription className={cn('min-w-0 shrink truncate', MONO[kind] && 'font-mono')}>{target}</TraceDescription>}
+      {target && <TraceDescription className={cn('min-w-0 shrink truncate', (MONO[kind] || PREPARATION[tool.name]) && 'font-mono')}>{target}</TraceDescription>}
     </TraceLine>
   )
 }

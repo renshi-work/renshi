@@ -6,7 +6,7 @@ import { AttachmentPill, AttachmentPillContext } from '@/chat/composer/Attachmen
 import { isLongPaste } from '../../../../features/uploads/shared'
 import { pasteUploads } from '../../../../features/uploads/renderer'
 import { composerTakesDrop, isPlainPaste } from '@/chat/composer/use-file-attach'
-import { hasInlineText, refersTo } from '@/attachables'
+import { hasInlineText } from '@/attachables'
 import { useSettings } from '@/hooks/use-settings'
 import {
   AttachmentNode,
@@ -55,7 +55,6 @@ function AttachmentNodeView({ node, selected, deleteNode, editor }: ReactNodeVie
   const { id, pending, title } = node.attrs as PillAttrs
   const target = id ? ctx.find(id) : undefined
   const artifact = target && 'artifact' in target ? target.artifact : undefined
-  const whole = artifact && refersTo(artifact)
   return (
     <NodeViewWrapper as="span" className="mx-px" contentEditable={false} data-drag-handle>
       <AttachmentPill
@@ -64,7 +63,7 @@ function AttachmentNodeView({ node, selected, deleteNode, editor }: ReactNodeVie
         title={title}
         pending={!!pending}
         selected={selected}
-        pendingComments={whole ? ctx.pendingComments?.(whole) : undefined}
+        pendingComments={artifact && ctx.pendingComments?.(artifact)}
         onOpen={id && ctx.open ? (element) => ctx.open?.(id, element) : undefined}
         onRemove={editor.isEditable ? deleteNode : undefined}
         onInsertText={id && artifact && hasInlineText(artifact) && ctx.insertText ? () => ctx.insertText?.(id) : undefined}

@@ -1,7 +1,6 @@
 import {
   BellIcon,
   CopyIcon,
-  FileTextIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -21,6 +20,7 @@ import {
   SunMoonIcon,
   Trash2Icon
 } from 'lucide-react'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { ReactNode } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { providerName } from '../../../features/agents/shared'
@@ -32,7 +32,7 @@ import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS, WORKSPACE_TAB_LABELS } from '../../../shared/core/workspace-tabs'
-import { chatProfile, sessionHasReport } from '../../../shared/profiles'
+import { chatProfile, hasAppTools, sessionHasReport } from '../../../shared/profiles'
 import type { PaletteCommand } from '@/commands/dispatch'
 import { ActivityIcon } from '@/components/ActivityIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
@@ -41,7 +41,7 @@ import { placeName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib
 import { SETTINGS_PAGES, allSettingRows, pageLabel } from '@/settings/pages'
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
-import type { ListLayout } from '@/workspace/list-tab'
+import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
 import { launchItems } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
@@ -76,12 +76,13 @@ export interface RowSources {
   absent: readonly WorkspaceTab[]
   unoffered: readonly WorkspaceTab[]
   views: readonly DynamicWorkspaceTab[]
-  listLayout: ListLayout
+  /** What the list layout's shortcut would do (its row's name); null: no list to move or hide. */
+  listToggle: ListToggle | null
   /** "Draft test cases…": the message that asks for them, when the active chat can. */
   draft?: string
   browserShown: boolean
   find: boolean
-  layout: boolean
+  save: boolean
   feedback: boolean
 }
 
@@ -320,7 +321,7 @@ const artifactRows = (artifacts: AgentArtifact[]): PaletteRow[] =>
     kind: 'artifact',
     label: `Open artifact: ${a.title}`,
     keywords: [a.path, a.type],
-    icon: a.type === 'folder' ? <FolderIcon /> : <FileTextIcon />,
+    icon: a.type === 'folder' ? <FolderIcon /> : <FileTypeIcon file={a.path} />,
     detail: 'Artifact',
     command: { type: 'open-artifact', id: a.id }
   }))
@@ -341,7 +342,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   const { active, settings } = src
   const chat = active && activeChat(active)
   const open = active ? openChats(active).length : 0
-  const browserTools = !!chat && chatProfile(settings, chat).tools.browser
+  const browserTools = !!chat && hasAppTools(chatProfile(settings, chat))
   const preferred = preferredOpenInApp(src.openInApps, settings.openInApp)
   const commands = shortcutRows(
     {
@@ -352,16 +353,17 @@ export function paletteRows(src: RowSources): PaletteRow[] {
       browserTools,
       browserShown: src.browserShown,
       find: src.find,
+      save: src.save,
       report: !!active && sessionHasReport(settings, active),
-      layout: src.layout,
+      layout: !!src.listToggle,
       feedback: src.feedback
     },
     {
       openIn: `Open in ${preferred?.name ?? FILE_MANAGER}`,
-      toggleListLayout: src.listLayout === 'tree' ? 'List on top' : 'List on the side',
+      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'top'],
       toggleBookmarksBar: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'
     }
-  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listLayout === 'tree' ? { ...row, icon: <PanelTopIcon /> } : row))
+  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'top' ? { ...row, icon: <PanelTopIcon /> } : row))
   return [
     ...openRows(src),
     // Held back by the + menu until they hold something, yet found by name.
@@ -410,8 +412,9 @@ export function openingGroups(
   return groups.filter((g) => g.rows.length)
 }
 
-/** What can always be done with a text nothing matches: give it to the agent. */
-export function messageRows(text: string, active: SessionMeta | null, project: Project | undefined): PaletteRow[] {
+/** What can always be done with a text nothing matches: give it to the agent. Several projects: New session asks which, so none is named. */
+export function messageRows(text: string, active: SessionMeta | null, projects: Project[]): PaletteRow[] {
+  const project = projects.length === 1 ? projects[0] : undefined
   return [
     ...(active
       ? [commandRow({ id: 'text:write', area: 'chat', label: `Write in Chat ${activeChat(active).slot}`, icon: <MessageSquareIcon />, command: { type: 'compose', text, append: true } })]

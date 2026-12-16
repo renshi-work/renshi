@@ -49,7 +49,7 @@ chat. Also their connections, models, logos and pickers.
   a new process at the next message.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
-  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (blank sessions, new
+  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
   chats) is the first loadout model whose agent is ready.
 
 ## Permissions
@@ -99,6 +99,6 @@ each process and when model or agent change (`chatPermission`). An account witho
 
 `src/shared/core/app-servers.ts` (which of the app's MCP servers a profile gets: `chatMcpServers`, core because the
 ToolServer gates on it too), `ProviderId` / `PermissionMode` / `ContextUsage` / `TurnUsage` / `AgentItem` (core
-`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry and traces of turns), the apps'
+`shared/core/agents.ts`), core's `Chat` (the transcript, permissions queue, telemetry), the apps'
 connectors (`src/features/apps/main/connector/agent-connectors.ts`), `listCommands` (`src/main/chats/commands.ts`) and
 the keychain store (`src/main/shell/secrets.ts`).

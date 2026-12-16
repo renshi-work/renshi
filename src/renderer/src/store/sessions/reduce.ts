@@ -3,6 +3,7 @@ import type { ChatsEvents } from '../../../../shared/contracts/chats'
 import type { SessionsEvents } from '../../../../shared/contracts/sessions'
 import type { FindingsEvents } from '../../../../features/findings/shared'
 import type { AgentArtifactsEvents } from '../../../../features/agent-artifacts/shared'
+import type { ProjectFilesEvents } from '../../../../features/project-files/shared'
 import type { BrowsersEvents } from '../../../../features/browsers/shared'
 import type { WireEvent } from '../../../../shared/ipc-contract'
 import type { ChatId } from '../../../../shared/core/ids'
@@ -11,12 +12,13 @@ import type { AttachablesEvents } from '../../../../shared/contracts/attachables
 
 export type { ChatData, ChatId, SessionData, SessionMeta }
 
-/** The events the store reads off `app:event` (`appEvents`): the sessions', chats', Attachables', findings', agent artifacts' and browsers' contract events. */
+/** The events the store reads off `app:event` (`appEvents`): the sessions', chats', Attachables', findings', agent artifacts', project files' and browsers' contract events. */
 export type StoreEvent =
   | WireEvent<'sessions', SessionsEvents>
   | WireEvent<'chats', ChatsEvents>
   | WireEvent<'findings', FindingsEvents>
   | WireEvent<'agentArtifacts', AgentArtifactsEvents>
+  | WireEvent<'projectFiles', ProjectFilesEvents>
   | WireEvent<'browsers', BrowsersEvents>
   | WireEvent<'attachables', AttachablesEvents>
 
@@ -40,7 +42,8 @@ export const NO_SESSIONS: SessionsState = { list: [], open: null }
 export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
   if (e.type === 'sessions:meta') {
     const exists = state.list.some((s) => s.id === e.meta.id)
-    const list = exists ? state.list.map((s) => (s.id === e.meta.id ? e.meta : s)) : [e.meta, ...state.list]
+    // A draft (its first message not sent) is no session yet: shown while on screen, never listed.
+    const list = e.meta.draft ? state.list : exists ? state.list.map((s) => (s.id === e.meta.id ? e.meta : s)) : [e.meta, ...state.list]
     const d = state.open
     if (!d || d.meta.id !== e.meta.id) return { ...state, list }
     // A closed or deleted chat's state goes; a new chat's is fetched (`missingChats`, chats:get).
@@ -64,6 +67,8 @@ export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
           const items = index === -1 ? [...c.items, e.item] : c.items.map((i, n) => (n === index ? e.item : i))
           return { ...c, items }
         })
+      case 'chats:state':
+        return withChat(e.chatId, () => e.state)
       case 'findings:added':
         return { ...d, findings: [...d.findings, e.finding] }
       case 'chats:permission':
@@ -87,6 +92,8 @@ export function reduce(state: SessionsState, e: StoreEvent): SessionsState {
       }
       case 'agentArtifacts:changed':
         return { ...d, agentArtifacts: e.agentArtifacts, comments: e.comments }
+      case 'projectFiles:commentsChanged':
+        return { ...d, fileComments: e.comments }
       // Not state (`agentArtifacts:show`: SessionView shows the artifact), and other features' events on the raw
       // stream (`downloads:changed`…), which carry a session id too.
       default:

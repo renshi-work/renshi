@@ -1,117 +1,101 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ChevronRightIcon, FileIcon, FolderIcon, FolderOpenIcon } from 'lucide-react'
-import type { GitFileStatus } from '../../changes/shared'
-import type { DirEntry } from '../shared'
+import type { ReactNode } from 'react'
+import type { ChatId } from '../../../shared/core/ids'
 import { ScrollArea } from '@renshi/design/components/scroll-area'
-import { cn } from '@/lib/utils'
-import { STATUS_LETTER, STATUS_TONE } from '../../changes/renderer'
-import { projectFilesClient } from './client'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
+import { RowTooltip, TREE_ICON, TreeFolderIcon, TreeMenu, TreeRow, useTreeKeys } from '@/workspace/list-tab'
 import { PROJECT_FILE_DRAG_TYPE } from './drag'
-import { errorMessage } from '@/lib/errors'
+import { FileMarkView } from './FileMark'
+import { fileFacts, fileMark, folderMarks, type FileStates } from './file-marks'
+import { FileMenu } from './FileMenu'
+import type { FileRow } from './file-rows'
 
-/** Lazily loaded folder tree of the session's folder, with git status letters on changed files. */
+/**
+ * The rows of the Files list, its tree or what its search found: a file's one mark (`fileMark`), the rest in the row's
+ * tooltip, and the right-click menu. A folder folds when pressed (it has no page); a deleted file keeps its row and
+ * opens nothing. Every row drags to the composer, as a reference. The keys are every tree's (`useTreeKeys`).
+ */
 export function FileTree({
-  sessionId,
-  changes,
+  label,
+  rows,
+  states,
   selected,
-  onSelect
+  nameOf,
+  note,
+  onSelect,
+  onFold,
+  ...menu
 }: {
-  sessionId: string
-  /** Uncommitted files by path; also reloads open folders when it changes. */
-  changes: Map<string, GitFileStatus>
+  /** The tree's accessible name. */
+  label: string
+  rows: FileRow[]
+  states: FileStates
+  /** The file on screen. */
   selected: string | null
+  /** A row's name when it is more than the name (a search result with its folder). */
+  nameOf?: (row: FileRow) => ReactNode
+  /** A quiet line after the rows. */
+  note?: string
   onSelect: (path: string) => void
+  onFold: (path: string, open: boolean) => void
+  sessionId: string
+  chatId: ChatId
+  cwd: string
+  onShowDiff: (path: string) => void
 }) {
-  const [entries, setEntries] = useState<Map<string, DirEntry[]>>(() => new Map())
-  const [open, setOpen] = useState<Set<string>>(() => new Set(['']))
-  const [error, setError] = useState('')
-
-  const load = useCallback(
-    (dir: string) =>
-      projectFilesClient.list(sessionId, dir).then(
-        (list) => setEntries((prev) => new Map(prev).set(dir, list)),
-        (err) => dir === '' && setError(errorMessage(err))
-      ),
-    [sessionId]
-  )
-
-  // Open folders are listed again whenever the uncommitted files change.
-  useEffect(() => {
-    for (const dir of open) void load(dir)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only reload on file changes, not on expand
-  }, [changes, load])
-
-  const toggle = (dir: string) => {
-    setOpen((prev) => {
-      const next = new Set(prev)
-      if (next.has(dir)) next.delete(dir)
-      else {
-        next.add(dir)
-        void load(dir)
-      }
-      return next
-    })
+  const folders = folderMarks(states)
+  const activate = (key: string) => {
+    const row = rows.find((r) => r.key === key)
+    if (row?.entry.dir) onFold(key, !row.expanded)
+    else if (row && !row.deleted) onSelect(key)
   }
-
-  // Folders holding a changed file get a dot.
-  const dirty = new Set<string>()
-  for (const path of changes.keys()) {
-    const parts = path.split('/')
-    for (let i = 1; i < parts.length; i++) dirty.add(parts.slice(0, i).join('/'))
-  }
-
-  const rows: Array<{ entry: DirEntry; depth: number }> = []
-  const walk = (dir: string, depth: number) => {
-    for (const entry of entries.get(dir) ?? []) {
-      rows.push({ entry, depth })
-      if (entry.dir && open.has(entry.path)) walk(entry.path, depth + 1)
-    }
-  }
-  walk('', 0)
-
-  if (error) return <p className="p-4 text-xs text-destructive">{error}</p>
+  const keys = useTreeKeys({ rows, activeKey: selected, onFold, onActivate: activate })
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col py-1">
-        {rows.map(({ entry, depth }) => {
-          const status = changes.get(entry.path)
-          const expanded = open.has(entry.path)
-          return (
-            <button
-              key={entry.path}
-              type="button"
-              onClick={() => (entry.dir ? toggle(entry.path) : onSelect(entry.path))}
-              // Onto the composer: the file or folder goes with the message as a reference.
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path)
-                e.dataTransfer.effectAllowed = 'copy'
-              }}
-              className={cn(
-                'flex items-center gap-1.5 py-0.5 pr-3 text-left text-xs hover:bg-muted/50',
-                selected === entry.path && 'bg-muted',
-                entry.ignored && 'text-muted-foreground'
-              )}
-              // Indentation depends on depth, which classes cannot express.
-              style={{ paddingLeft: 8 + depth * 12 }}
-              title={entry.path}
-            >
-              {entry.dir ? (
-                <>
-                  <ChevronRightIcon className={cn('size-3 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
-                  {expanded ? <FolderOpenIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />}
-                </>
-              ) : (
-                <FileIcon className="ml-4.5 size-3.5 shrink-0 text-muted-foreground" />
-              )}
-              <span className={cn('min-w-0 flex-1 truncate', status && STATUS_TONE[status])}>{entry.name}</span>
-              {status && <span className={cn('font-mono font-semibold', STATUS_TONE[status])}>{STATUS_LETTER[status]}</span>}
-              {entry.dir && dirty.has(entry.path) && !expanded && <span className="size-1.5 rounded-full bg-warning" />}
-            </button>
-          )
-        })}
-      </div>
+      <TreeMenu
+        menuOf={(key) => {
+          const row = rows.find((r) => r.key === key)
+          return row && <FileMenu row={row} changed={!row.entry.dir && states.changes.has(row.entry.path)} {...menu} />
+        }}
+      >
+        {(openKey) => (
+          // ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate.
+          <div role="tree" aria-label={label} className="flex flex-col py-1 contain-inline-size" onKeyDown={keys.onKeyDown}>
+            {rows.map((row) => {
+              const { path, dir, ignored } = row.entry
+              return (
+                <RowTooltip key={row.key} path={path} facts={dir ? undefined : fileFacts(path, states)}>
+                  <TreeRow
+                    ref={(el) => keys.register(row.key, el)}
+                    rowKey={row.key}
+                    level={row.level}
+                    expanded={row.expanded}
+                    active={path === selected}
+                    tabStop={row.key === keys.tabStop}
+                    icon={dir ? <TreeFolderIcon open={row.expanded} className={TREE_ICON} /> : <FileTypeIcon file={path} className={TREE_ICON} />}
+                    name={nameOf?.(row) ?? row.name}
+                    marks={dir ? !row.expanded && <FileMarkView mark={folders.get(path)} /> : <FileMarkView mark={fileMark(path, states)} />}
+                    drag={row.deleted ? null : { type: PROJECT_FILE_DRAG_TYPE, data: path }}
+                    quiet={ignored}
+                    struck={row.deleted && !dir}
+                    outlined={openKey === row.key}
+                    onClick={() => {
+                      keys.setFocusKey(row.key)
+                      activate(row.key)
+                    }}
+                    onToggle={() => {
+                      keys.setFocusKey(row.key)
+                      onFold(path, !row.expanded)
+                    }}
+                    onFocus={() => keys.setFocusKey(row.key)}
+                  />
+                </RowTooltip>
+              )
+            })}
+          </div>
+        )}
+      </TreeMenu>
+      {note && <p className="px-4 py-2 text-xs text-muted-foreground">{note}</p>}
     </ScrollArea>
   )
 }

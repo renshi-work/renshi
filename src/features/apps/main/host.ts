@@ -13,6 +13,8 @@ export interface AppsHost {
   settings(): AppsSettingsPart
   /** Changes them through core's `applySettingsAction` (the rules are ./settings.ts). */
   apply(action: AppAction): void
+  /** The environment an agent runs with outside any project (Settings → Variables included). */
+  agentEnv(): Record<string, string>
   /** The user's secret variables (global, projects, environments): none of their values may leave inside an app's files. */
   secretVariables(): { key: string; value: string }[]
   /** The keychain store of the apps' keys (`app-secrets.json`), keyed `<holder id>:<name>`. */
@@ -71,5 +73,7 @@ export function appsHost(): AppsHost {
 
 /** The apps' settings now. */
 export const getSettings = () => appsHost().settings()
+/** An agent's environment outside any project. */
+export const agentEnv = () => appsHost().agentEnv()
 /** One `app.*` settings action, through core's rules. */
 export const applySettingsAction = (action: AppAction) => appsHost().apply(action)

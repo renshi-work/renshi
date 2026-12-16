@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ process.env.RENSHI_APPS_DIR = apps
 afterAll(() => rmSync(apps, { recursive: true, force: true }))
 vi.mock('../host', () => ({ getSettings: () => ({ apps: [] }) }))
 
-const { appDir, copyAppFiles, resolveUserAppsDir, discardDownload, downloadDir, keepVersion, promoteDownload, publishable, publishedFiles, recoverApps, sameFiles, stageDownload } = await import('./folders')
+const { appDir, copyAppFiles, resolveUserAppsDir, discardDownload, downloadDir, keepVersion, promoteDownload, publishable, publishedFiles, recoverApps, sameFiles, stageDownload, writeFiles } = await import('./folders')
 
 describe('resolveUserAppsDir', () => {
   const OLD = LEGACY_NAMES.slug
@@ -48,8 +48,10 @@ describe('publishable', () => {
     expect(goes('pages/issue.tsx')).toBe(true)
   })
 
-  it('always publishes its manifest and its migrations, whatever .gitignore says', () => {
-    const goes = publishable([gitignore('.gitignore', 'package.json\ndrizzle/\n')])
+  it('always publishes its manifest, its migrations and its license, whatever .gitignore says', () => {
+    const goes = publishable([gitignore('.gitignore', 'package.json\ndrizzle/\nLICENSE*\nNOTICE\n')])
+    for (const path of ['LICENSE', 'LICENSE.md', 'NOTICE']) expect(goes(path), path).toBe(true)
+    expect(goes('pages/LICENSE')).toBe(false)
     expect(goes('package.json')).toBe(true)
     expect(goes('drizzle/20261203174113_init/migration.sql')).toBe(true)
   })
@@ -84,14 +86,50 @@ describe('publishedFiles', () => {
     const installed = join(apps, 'you', 'git-app')
     const read = () => (JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')) as { renshi: Record<string, unknown> }).renshi
     // Installed from a preview the user did not allow: said so (it runs as its preview did), never published.
-    copyAppFiles(dir, installed, 'you/git-app', false)
+    copyAppFiles(dir, installed, 'you/git-app', { system: false })
     expect(read()).toEqual({ name: 'Git app', id: 'you/git-app', system: false })
     expect(renshi(publishedFiles(installed))).toEqual({ name: 'Git app' })
     copyAppFiles(installed, join(apps, 'you', 'git-copy'), 'you/git-copy')
     expect((JSON.parse(readFileSync(join(apps, 'you', 'git-copy', 'package.json'), 'utf8')) as { renshi: Record<string, unknown> }).renshi.system).toBe(false)
-    copyAppFiles(dir, installed, 'you/git-app', true)
+    copyAppFiles(dir, installed, 'you/git-app', { system: true })
     expect(read()).toEqual({ name: 'Git app', id: 'you/git-app', system: true })
     rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('a copy of an app', () => {
+  const pkg = (dir: string) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, unknown>
+  const published = (files: Map<string, Buffer>) => JSON.parse(String(files.get('package.json'))) as Record<string, unknown>
+  const included = join(__dirname, '../../../../../resources/apps/vqa')
+
+  it.each(readdirSync(included))('of %s keeps its license and notice, says where it comes from, and is shared as such', (name) => {
+    const from = join(included, name)
+    const own = join(apps, 'you', name)
+    copyAppFiles(from, own, `you/${name}`, { copyOf: `vqa/${name}` })
+    expect(pkg(own)).toMatchObject({ license: 'Apache-2.0', basedOn: { app: `vqa/${name}`, author: 'Neocap SRL' } })
+    expect(pkg(own)).not.toHaveProperty('author')
+
+    const files = publishedFiles(own, { version: '1.0.0', author: 'Ann' })
+    expect(String(files.get('LICENSE'))).toBe(readFileSync(join(__dirname, '../../../../../LICENSE'), 'utf8'))
+    expect(String(files.get('NOTICE'))).toContain('Copyright 2026 Neocap SRL')
+    expect(published(files)).toMatchObject({ author: 'Ann', basedOn: { app: `vqa/${name}`, author: 'Neocap SRL' } })
+    // The copy itself is no change to the app: a session that was editing it has nothing to bring back.
+    expect(sameFiles(publishedFiles(from), publishedFiles(own))).toBe(true)
+  })
+
+  it('of a copy keeps the whole line, and an update of it from its session too', () => {
+    const shared = mkdtempSync(join(tmpdir(), 'renshi-shared-'))
+    writeFileSync(join(shared, 'package.json'), JSON.stringify({ name: 'triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Neocap SRL' }, renshi: { id: 'ann.apps/triage', name: 'Triage' } }))
+    const own = join(apps, 'you', 'triage')
+    const line = { app: 'ann.apps/triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Neocap SRL' } }
+    copyAppFiles(shared, own, 'you/triage', { copyOf: 'ann.apps/triage' })
+    expect(pkg(own).basedOn).toEqual(line)
+
+    const session = mkdtempSync(join(tmpdir(), 'renshi-edit-'))
+    writeFiles(publishedFiles(own), session)
+    copyAppFiles(session, own, 'you/triage', { system: false })
+    expect(pkg(own).basedOn).toEqual(line)
+    for (const dir of [shared, session]) rmSync(dir, { recursive: true, force: true })
   })
 })
 

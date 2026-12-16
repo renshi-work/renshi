@@ -10,7 +10,7 @@ const meta = (title = 'Session'): SessionMeta =>
   ({ id: 's1', title, project: '/p', cwd: '/p', chats: [chatMeta(A, 1), chatMeta(B, 2)], activeChat: A }) as unknown as SessionMeta
 const chat = (): ChatData => ({ items: [], permissions: [], attached: [], queue: [], queuePaused: false, background: [] })
 function opened(title?: string): SessionsState {
-  const open: SessionData = { meta: meta(title), findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [A]: chat(), [B]: chat() }, browsers: {} }
+  const open: SessionData = { meta: meta(title), findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [A]: chat(), [B]: chat() }, browsers: {} }
   return { list: [open.meta], open }
 }
 const item = (id: string) => ({ type: 'chats:item', sessionId: 's1', chatId: B, item: { id, kind: 'assistant', text: id, ts: 1 } }) as unknown as StoreEvent

@@ -24,8 +24,8 @@ The first launch, the startup checks and adding a project. Spec: `onboarding.md`
   GitHub CLI Optional.
 - Add your project: a folder or core `CloneRepoDialog`. Then `SetUpProjectForm` ("Set up ‹project›
   with the agent", model, Skip / Start setup). Start setup creates the session "Set up ‹project›" whose first message
-  runs the `set-up-project` skill (`setupSessionRequest`); Skip (or dismissing the dialog) opens the new project's blank
-  session (`SessionStarter.enterProject`; home when no agent is ready).
+  runs the `set-up-project` skill (`setupSessionRequest`); Skip (or dismissing the dialog) opens the new project's
+  new session page (`SessionStarter.enterProject`; home when no agent is ready).
 - Adding a project later (sidebar, palette, menu) opens `SetUpProjectDialog` (same form); while git or an agent is
   missing the onboarding's Your computer step comes first.
 - The gate: `useSetupGate` and `SetupChecksDialog` ("Finish setting up Renshi", an undismissable `AlertDialog` with the

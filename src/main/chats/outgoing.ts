@@ -5,7 +5,6 @@
  */
 import type { Attachable } from '../../shared/attachables'
 import { attachableTitle, attachableWithheld } from '../../shared/attachables'
-import type { ProfileTools } from '../../shared/core/profiles'
 import type { MessagePart } from '../../shared/core/transcript'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
 import { hasUntrusted, untrusted, UNTRUSTED_RULE } from '../../shared/core/untrusted'
@@ -17,8 +16,8 @@ export interface OutgoingInput {
   parts: MessagePart[]
   /** The message's Attachments in their order: the one at index i is "Attachment i+1", withheld ones included. */
   attachables: Attachable[]
-  /** The chat's profile tools: some sections word themselves by them. */
-  tools: ProfileTools
+  /** The chat has the app's tools (not "No profile"): some sections word themselves by them. */
+  appTools: boolean
   /** Catch-up notes in the order they go before the words; empty ones are left out. */
   notes: string[]
 }
@@ -47,7 +46,7 @@ function messageImages(artifacts: Attachable[]): string[] {
  * Builds the Outgoing message for one user message. Reads the image files' presence on disk, nothing else. What others
  * wrote (a ticket, a page) goes to the agent fenced (`untrusted`), the rule line before the first fence.
  */
-export function outgoingMessage({ parts, attachables, tools, notes }: OutgoingInput): OutgoingMessage {
+export function outgoingMessage({ parts, attachables, appTools, notes }: OutgoingInput): OutgoingMessage {
   const sent = attachables.filter((a) => !attachableWithheld(a))
   const label = (a: Attachable) => `Attachment ${attachables.indexOf(a) + 1}`
   const words = () =>
@@ -64,7 +63,7 @@ export function outgoingMessage({ parts, attachables, tools, notes }: OutgoingIn
       .join('')
       .trim()
   const images = messageImages(sent)
-  const sections = sent.map((a) => attachablePrompt(a, tools, label(a), images.length > 0))
+  const sections = sent.map((a) => attachablePrompt(a, appTools, label(a), images.length > 0))
   const paragraphs = [...notes, words(), ...sections].filter(Boolean)
   const first = paragraphs.findIndex(hasUntrusted)
   if (first >= 0) paragraphs.splice(first, 0, UNTRUSTED_RULE)

@@ -17,33 +17,6 @@ export interface TreeItem {
   icon: (className: string) => ReactNode
 }
 
-/** How a list tab lays out its list: a tree on the side, or a strip of pills on top. Shared by Artifacts and Uploads. */
-export type ListLayout = 'tree' | 'strip'
-
-/** Below this workspace width the tree cannot sit next to the page: the strip is forced. */
-export const STRIP_BELOW = 500
-
-/** Whether there is a list to lay out: a lone item that is not a folder shows on its own. */
-export const hasItemList = (items: Pick<TreeItem, 'folder'>[]) => items.length > 1 || items.some((i) => i.folder)
-
-/**
- * What a list tab shows: a lone item that is not a folder on its own (no list), else the saved
- * layout, except that a narrow workspace (under `STRIP_BELOW`) always gets the strip. The toggle
- * only shows where both layouts are possible.
- */
-export function listLayout({
-  saved,
-  narrow,
-  items
-}: {
-  saved: ListLayout
-  narrow: boolean
-  items: Pick<TreeItem, 'folder'>[]
-}): { shape: 'single' | ListLayout; toggle: boolean } {
-  if (items.length === 1 && !items[0].folder) return { shape: 'single', toggle: false }
-  return { shape: narrow ? 'strip' : saved, toggle: hasItemList(items) && !narrow }
-}
-
 /** A markdown file (documents, and the markdown files of a folder). */
 export const isMarkdownFile = (path: string) => /\.(md|markdown)$/i.test(path)
 

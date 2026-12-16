@@ -2,6 +2,7 @@
  * Sessions and their chats: the stored meta, the live state, and the options they are made with.
  */
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { SessionAppItem } from '../../features/apps/shared'
 import type { BrowserState, SessionBrowser } from '../../features/browsers/shared'
 import type { Finding, FindingCounts } from '../../features/findings/shared'
@@ -77,7 +78,7 @@ export interface ChatMeta {
   /** Hash of the briefing its agent last got (`Chat.briefingDelivered`), without the project folder's live facts. */
   briefingHash?: string
   /**
-   * The AgentProfile it was started with (instructions and app tools); 'none' (NO_PROFILE_ID): the CLI with nothing of Renshi's profiles, plus what the user set up (project settings). Unset: the QA
+   * The AgentProfile it was started with (its instructions; a `tools` field saved by older versions is ignored); 'none' (NO_PROFILE_ID): the CLI with nothing of Renshi's profiles, plus what the user set up (project settings). Unset: the QA
    * agent (chats from before agents). Only changeable until the first message.
    */
   profile?: string
@@ -113,6 +114,13 @@ export interface SessionMeta {
   cwd: string
   /** Set when the session works in its own git worktree (a "separate copy"); unset = in the project folder. */
   worktree?: Worktree
+  /** Its first message is not sent: nothing exists on disk yet but its staged attachments. Never in the session list, never saved. */
+  draft?: {
+    /** Its session will work in a separate copy. */
+    separate: boolean
+    /** The branch choice is offered: a git project with a commit. */
+    git: boolean
+  }
   /**
    * 'session': its own files live in `.renshi/sessions/<id>/` and `.context/sessions/<id>/` of its folder, so
    * several sessions can share one (`src/shared/core/session-files.ts`). Unset: sessions from before, at the top of `.renshi/` / `.context/`.
@@ -139,6 +147,8 @@ export interface SessionMeta {
   pullRequest?: 'open' | 'merged' | 'closed'
   /** The branch the Changes tab compares its changes with, once the user chose one; unset: where its branch started. */
   targetBranch?: string
+  /** The user saved a file of its folder in Files: it is no blank session, and stays where it works. */
+  filesEdited?: true
   /** Findings of all its chats. */
   counts?: FindingCounts
   /** Every chat of the session, open and closed, by slot. */
@@ -181,6 +191,8 @@ export interface SessionData {
   agentArtifacts: AgentArtifact[]
   /** The user's comments on them, oldest first. */
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, oldest first, those on files that are not there now included. */
+  fileComments: ProjectFileComment[]
   /** The open chats, by id. */
   chats: Record<ChatId, ChatData>
   /** The live state of the session's browsers (`meta.browsers`), by id; null until a browser's first page. */

@@ -31,7 +31,7 @@ export function UpdateToast() {
         disabled={installing}
         onClick={() => {
           setInstalling(true)
-          void updatesClient.install().catch(() => setInstalling(false))
+          void updatesClient.install().then(setInstalling, () => setInstalling(false))
         }}
       >
         {installing && <Spinner data-icon="inline-start" />}

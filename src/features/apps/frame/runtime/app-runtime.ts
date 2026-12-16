@@ -464,8 +464,8 @@ function moduleOf(runtime: AppRuntime) {
     useAppViews: () => link.useViews(),
     /** Opens Renshi's Add view dialog, filled in: the user adds the view. */
     addAppView: (view: ViewDraft) => link.addView(view),
-    renameAppView: async (id: string, name: string) => {
-      if (name.trim()) await link.renameView(id, name)
+    renameAppView: async (id: string, name: string, path?: string) => {
+      if (name.trim()) await link.renameView(id, name, path)
     },
     removeAppView: (id: string) => link.removeView(id),
     /** The installation's page in Settings, where its key is changed. */
