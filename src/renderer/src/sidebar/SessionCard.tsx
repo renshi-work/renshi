@@ -107,8 +107,9 @@ export function SessionCard({
 
   const look = cn(
     'flex w-full min-w-0 flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-sidebar-foreground outline-hidden',
-    // Lit by the whole item's hover, so it stays lit while the pointer is on Settle (a sibling over the card).
-    active ? 'bg-foreground/12' : 'group-hover/menu-item:bg-foreground/8',
+    // The open one is a raised card (a surface, never tinted); the others are lit by the whole item's hover, so it stays
+    // lit while the pointer is on Settle (a sibling over the card).
+    active ? 'bg-card shadow-xs ring-1 ring-sidebar-border' : 'group-hover/menu-item:bg-foreground/8',
     deleting && 'opacity-50'
   )
 
@@ -143,15 +144,16 @@ export function SessionCard({
         </ContextMenuContent>
       </ContextMenu>
       {actions && (
-        // Opaque, the card's own colour (the sidebar under the card's tint), so the project name under it does not show
-        // through.
+        // Opaque, the card's own colour (the open card's surface, else the sidebar under the hover tint), so the project
+        // name under it does not show through.
         <span
           className={cn(
-            'absolute top-1 right-1.5 hidden rounded-md bg-sidebar group-hover/menu-item:flex group-has-focus-visible/menu-item:flex',
+            'absolute top-1 right-1.5 hidden rounded-md group-hover/menu-item:flex group-has-focus-visible/menu-item:flex',
+            active ? 'bg-card' : 'bg-sidebar',
             menuOpen && 'flex'
           )}
         >
-          <span className={cn('flex items-center rounded-md', active ? 'bg-foreground/12' : 'group-hover/menu-item:bg-foreground/8')}>
+          <span className={cn('flex items-center rounded-md', !active && 'group-hover/menu-item:bg-foreground/8')}>
             <Button variant="ghost" size="xs" onClick={() => onAction(settled ? 'unsettle' : 'settle', session)}>
               {settled ? <Undo2Icon /> : <CheckIcon />}
               {settled ? 'Unsettle' : 'Settle'}

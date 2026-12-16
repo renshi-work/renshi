@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
 import type { BrowserId } from '../../../shared/core/ids'
@@ -13,6 +13,8 @@ import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
+import { SidebarResizeHandle } from '@/sidebar/SidebarResizeHandle'
+import { useSidebarWidth } from '@/sidebar/use-sidebar-width'
 import { CommandPalette } from '@/palette/CommandPalette'
 import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
@@ -107,6 +109,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     readPref(PREFS.sidebarOpen, (raw) => raw !== 'false', true),
   )
+  const sidebarWidth = useSidebarWidth()
   const settings = useSettings()
   // The project the sidebar's chip shows (null: All projects); one removed since counts as All, and so does No
   // project once no session is there.
@@ -555,7 +558,9 @@ export function App() {
     <SidebarProvider
       open={sidebarOpen && !browserFullScreen}
       onOpenChange={toggleSidebarTo}
-      className="h-full min-h-0"
+      style={{ '--sidebar-width': `${sidebarWidth.width}px` } as CSSProperties}
+      // While the edge is dragged (`SidebarResizeHandle`): no slide, no text selection, the resize cursor everywhere.
+      className="h-full min-h-0 data-resizing:select-none data-resizing:**:cursor-col-resize data-resizing:**:data-[slot=sidebar-container]:transition-none data-resizing:**:data-[slot=sidebar-gap]:transition-none"
     >
       {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (
         <SettingsSidebar
@@ -602,6 +607,9 @@ export function App() {
           onAddProject={(kind) => void addProject(kind)}
           onProjectAction={runProjectAction}
         />
+      )}
+      {screen.kind !== 'onboarding' && (
+        <SidebarResizeHandle width={sidebarWidth.width} onSave={sidebarWidth.save} onReset={sidebarWidth.reset} />
       )}
       <SidebarInset
         className={cn(
