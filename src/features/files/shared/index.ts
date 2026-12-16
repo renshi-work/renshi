@@ -4,6 +4,7 @@
 
 export type * from './types'
 export type * from './comments'
+export type * from './media'
 export { lineEdits, lineEnding, mergeEdits, withEndingsOf, withLf, type LineEdit } from './merge'
 export { anchorLabel, isPending, isUnresolved } from './comments'
 
