@@ -219,7 +219,8 @@ async function walk(app, win, errors, page) {
     const file = path.join(path.dirname(page), 'playwright.config.ts')
     const pill = win.getByRole('tab', { name: /^Files/ })
     await (await find(pill, 'the Files pill')).click()
-    await (await find(win.getByRole('tree').getByText('playwright.config.ts', { exact: true }), 'the file in the tree')).click()
+    // The row's name is a MiddleText: its full text is a hidden copy, so the click goes to its parent.
+    await (await find(win.getByRole('tree').getByText('playwright.config.ts', { exact: true }).locator('..'), 'the file in the tree')).click()
     const text = await find(win.getByRole('textbox', { name: 'playwright.config.ts' }), 'the file open')
     const save = win.getByRole('button', { name: 'Save', exact: true })
     const type = async (words) => {
