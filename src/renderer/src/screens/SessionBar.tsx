@@ -11,9 +11,9 @@ import { cn } from '@/lib/utils'
  * ResizeObserver on the pane, so it follows a drag or the glide in the same frame): the sidebar's toggle while the
  * sidebar is hidden, then the chats (`chats`: pills or "New chat", the +, Closed chats). The right section, over the
  * workspace: its tabs and + (`children`), then Open in, the workspace's toggle (`toggle`) and `TitleBarSpacer`. While the
- * workspace is shown that section is its tab bar: the `tab-bar` ground and a line under it, which the selected tab covers
- * to join the content below, and a 1 px line at the split, continuing the handle. While it is hidden the chats take the
- * bar's width, the workspace's tabs (if any) at its right end, plain pills that scroll before they cover the chats. The
+ * workspace is shown a 1 px line at the split, continuing the handle, and one under the section part it from the chats and
+ * the content, on the same ground. While it is hidden the chats take the bar's width, the workspace's tabs (if any) at
+ * its right end, which scroll before they cover the chats. Everything is centred in the bar, shown or hidden. The
  * new session page (`SessionMeta.draft`) has no chats, tabs or Open in.
  */
 export function SessionBar({
@@ -53,12 +53,15 @@ export function SessionBar({
         <SidebarToggle />
         {chats}
       </div>
-      <div className={cn('flex h-full min-w-0 items-center gap-2 pr-2', workspaceShown && 'flex-1 items-end border-b border-l bg-tab-bar pl-2')}>
-        <div className={cn('flex min-w-0 flex-1 items-center', workspaceShown && 'items-end')}>{children}</div>
-        {/* On the tabs' line: they sit on the bar's bottom edge. */}
-        <div className={cn('flex shrink-0', workspaceShown && 'pb-1.5')}>
-          {!meta.draft && <OpenInButton sessionId={meta.id} cwd={meta.cwd} />}
-        </div>
+      <div
+        className={cn(
+          'flex h-full min-w-0 items-center gap-2 pr-2',
+          // The line is drawn over the box: a border would take its pixel from the height the tabs are centred in.
+          workspaceShown && 'relative flex-1 border-l pl-2 after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border'
+        )}
+      >
+        {children}
+        {!meta.draft && <OpenInButton sessionId={meta.id} cwd={meta.cwd} />}
         {toggle}
         <TitleBarSpacer />
       </div>

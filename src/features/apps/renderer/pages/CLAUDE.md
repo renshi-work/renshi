@@ -12,8 +12,8 @@ Nothing of it is saved: to keep one, the user adds it as a view. The design: doc
   by `views/app-views.ts`, and go with `dropAppPage`. Home is the path it opened on.
 - Its name (`appPageState`): the page's title; before that the words it was opened with, while it is on that item; the
   path's last parameter; the installation's name. A missing item's title is not its own, so it is left out.
-- By the agent, the workspace stays hidden when the user hid it: the pages wait with a dot (`appPageUnseen`, on a
-  view's pill too) until their pill shows. With the workspace on screen no dot: the tabs are seen arriving.
+- By the agent, the workspace stays hidden when the user hid it, and the browser's full screen stays: the pages join the
+  pills.
 - Add as view (`appPageAdded`): placed in this session, the view's pill takes the tab's place and opens on its saved
   page; placed elsewhere, the tab stays.
 - A tab closes by its × or with its app; a deleted session's are forgotten.

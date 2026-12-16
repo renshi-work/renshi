@@ -32,8 +32,6 @@ const viewPill = (id: string): PillKey => `app:${id}`
 
 const NONE: readonly AppPage[] = []
 const pages = new Map<string, readonly AppPage[]>()
-/** The pills the agent opened while the workspace was out of sight, until they show: their dot. */
-const unseen = new Map<string, Set<PillKey>>()
 
 const listeners = new Set<() => void>()
 let version = 0
@@ -51,7 +49,6 @@ function start() {
   sessionsClient.on('deleted', ({ sessionId }) => {
     for (const page of appPages(sessionId)) forgetView(page.id)
     pages.delete(sessionId)
-    unseen.delete(sessionId)
   })
   onPageSaid(changed)
   onAppsChange(changed)
@@ -191,22 +188,10 @@ function openNow(sessionId: string, requests: AppPageRequest[], by: 'user' | 'ag
     dispatchPills(sessionId, { type: 'open', key: first })
     return
   }
-  const hold = readFullScreen()?.sessionId === sessionId
-  dispatchPills(sessionId, { type: 'agentOpened', keys, shown: first, hold })
-  if (!hold && !readPills(sessionId).hidden) return
-  unseen.set(sessionId, new Set([...(unseen.get(sessionId) ?? []), ...keys]))
-  changed()
+  dispatchPills(sessionId, { type: 'agentOpened', keys, shown: first, hold: readFullScreen()?.sessionId === sessionId })
 }
 
 appsClient.on('openPages', ({ sessionId, pages: requests }) => openAppPages(sessionId, requests, 'agent'))
-
-/** Whether the agent opened this pill's page out of sight and the user has not seen it since. */
-export const appPageUnseen = (sessionId: string, key: string): boolean => !!unseen.get(sessionId)?.has(key as PillKey)
-
-/** The pill is on screen: its dot goes. */
-export function appPageSeen(sessionId: string, key: string) {
-  if (unseen.get(sessionId)?.delete(key as PillKey)) changed()
-}
 
 // ---- closing ----
 
@@ -215,7 +200,6 @@ export function dropAppPage(sessionId: string, id: string) {
   const left = appPages(sessionId).filter((p) => p.id !== id)
   if (left.length) pages.set(sessionId, left)
   else pages.delete(sessionId)
-  unseen.get(sessionId)?.delete(appPagePill(id))
   forgetView(id)
   changed()
 }

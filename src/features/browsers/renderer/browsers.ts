@@ -15,7 +15,7 @@ export interface WorkspaceBrowser<C extends BrowserChat = BrowserChat> {
   id: BrowserId
   /** The name it was given, else its kind and number: "Checkout", "Private 2", "Admin". */
   name: string
-  /** Its label in its group: the name it was given, else its page's title or site, else "New tab". */
+  /** Its tab's label: the name it was given, else its page's title or site, else "New tab"; with several pages, `name`. */
   label: string
   /** Its group's name: its identity's, or "Private". */
   groupName: string
@@ -37,7 +37,7 @@ export function sessionBrowsers<C extends BrowserChat>(
   return (data.meta.browsers ?? []).map((meta) => ({
     id: meta.id,
     name: browserName(meta, settings),
-    label: browserLabel(meta, data.browsers?.[meta.id]),
+    label: browserLabel(meta, data.browsers?.[meta.id], settings),
     groupName: browserBaseName(meta, settings),
     kind: meta.kind,
     meta,

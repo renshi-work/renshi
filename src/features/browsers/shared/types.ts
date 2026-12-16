@@ -29,7 +29,7 @@ export interface SessionBrowser {
   createdAt: number
 }
 
-/** One tab of a session's browser, as the tab strip shows it. */
+/** One tab of a session's browser, as the row of pages shows it. */
 export interface BrowserTab {
   id: string
   url: string

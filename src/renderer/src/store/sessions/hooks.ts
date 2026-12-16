@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { ContextUsage } from '../../../../shared/core/agents'
 import { useStore } from '@/lib/store'
 import type { ChatData, ChatId, SessionData, SessionMeta } from './reduce'
-import { attachedKey, contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
+import { attachedKey, contextUsageKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
 import { sessionStore } from './store'
 
 const NONE: never[] = []
@@ -108,13 +108,3 @@ export const useAttachedKey = (): string => useStore(sessionStore, attachedKey)
 
 /** The ids attached to a chat's next message in the session on screen (a streamed item keeps the same array). */
 export const useChatAttached = (id: ChatId): string[] => useStore(sessionStore, (s) => s.open?.chats[id]?.attached ?? NONE)
-
-/** Each loaded chat's pending requests in the session on screen, re-derived only when one is asked or answered. */
-export function useChatPermissions(): Record<ChatId, Pick<ChatData, 'permissions'> | undefined> {
-  const key = useStore(sessionStore, permissionsKey)
-  return useMemo(() => {
-    void key
-    const chats = sessionStore.get().open?.chats ?? {}
-    return Object.fromEntries(Object.entries(chats).map(([id, c]) => [id, { permissions: c.permissions }])) as Record<ChatId, Pick<ChatData, 'permissions'>>
-  }, [key])
-}

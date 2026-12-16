@@ -125,18 +125,6 @@ export function waitingKey(s: SessionsState): string {
 }
 
 /**
- * Every open chat's pending requests (`chatId:requestId,…` joined), for `useStore`: the browsers' waiting dots read
- * their drivers' permissions, which a streamed item leaves as they were.
- */
-export function permissionsKey(s: SessionsState): string {
-  if (!s.open) return ''
-  return Object.entries(s.open.chats)
-    .filter(([, chat]) => chat?.permissions.length)
-    .map(([id, chat]) => `${id}:${chat!.permissions.map((p) => p.id).join(',')}`)
-    .join('|')
-}
-
-/**
  * Every loaded chat's attached ids in the session on screen, as one key (a line per chat: its id, a tab, the ids in
  * order): a string, so a hook re-renders only when an attachment comes or goes. Empty with no session open.
  */

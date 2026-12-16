@@ -8,7 +8,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## A session's browsers (`session-browsers.ts`)
 
 - A browser opens on the given URL or the environment's; one an agent opens becomes its chat's current one.
-  Names are unique per session ('' = back to the page's title).
+  Names are unique per session ('' = none).
 - `setDriver` gives a browser to a chat or takes it back; refused while the driver's agent acts in it.
 - On load: Private browsers are dropped (their storage was in memory), an identity browser goes with its identity, a
   legacy browser lives only while its chat is open; each open chat with a `browserPartition` gets its legacy browser

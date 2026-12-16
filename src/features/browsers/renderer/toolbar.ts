@@ -1,0 +1,52 @@
+/**
+ * Where the browser panel's controls go, pure: they move between the row of pages, the toolbar and its ⋯ as pages open
+ * and close, the panel gets narrow and full screen begins or ends. `BrowserPanel` draws them.
+ */
+
+/** Below this panel width (px) the toolbar keeps only what needs a button of its own; the rest is in ⋯. */
+const COMPACT_WIDTH = 640
+
+/** Whether the panel is narrow; 0 is a width not measured yet. */
+export const isCompact = (width: number): boolean => width > 0 && width < COMPACT_WIDTH
+
+export interface ToolbarPlaces {
+  /** The row of pages shows, New tab after the last one; without it New tab is in the toolbar. */
+  row: boolean
+  /** Full screen is in the toolbar (in full screen, Exit is at the row's end). */
+  fullScreen: boolean
+  /** Comment is in the toolbar: also in a narrow panel while picking, so it is seen and can be stopped. */
+  comment: boolean
+  viewport: boolean
+  /** Screenshot is in the toolbar: in a narrow panel it makes room while a pick or a recording turns it off. */
+  screenshot: boolean
+  /** The address keeps its least width: in a narrow panel Stop, its time and its chat come first. */
+  addressFloor: boolean
+}
+
+export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }: { pages: number; compact: boolean; fullScreen: boolean; picking: boolean; recording: boolean }): ToolbarPlaces {
+  return {
+    row: fullScreen || pages > 1,
+    fullScreen: !fullScreen && !compact,
+    comment: !compact || picking,
+    viewport: !compact,
+    screenshot: !compact || !(picking || recording),
+    addressFloor: !compact || !recording
+  }
+}
+
+/** A control that can go away while it has the focus, as its element says it (`data-focus-part`). `tab`: a page's, or its ×. */
+export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'more'
+
+const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
+  tab: ['tab', 'new-tab'],
+  'new-tab': ['new-tab'],
+  'full-screen': ['full-screen', 'more'],
+  comment: ['comment', 'more'],
+  viewport: ['viewport', 'more'],
+  more: ['more']
+}
+
+/** Who takes the focus of a control that went away: the same one in its new place, else the one standing in for it. */
+export function focusHeir(lost: FocusPart, present: (part: FocusPart) => boolean): FocusPart | undefined {
+  return HEIRS[lost].find(present)
+}
