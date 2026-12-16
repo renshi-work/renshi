@@ -27,3 +27,7 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
   Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen), and so do the cards.
 - The project chosen in the chip is App's (`PREFS.sidebarProject`): New session preselects it. `SidebarToggle`, in a
   screen's title bar while the sidebar is hidden, shows a dot while a session needs the user (`needsYou`).
+- The edge (`SidebarResizeHandle`, rendered once by App for the sessions and Settings sidebars alike): drag it between
+  200 and 400 px (256 by default, `sidebar-width.ts`), double-click or Enter for 256, ← → by 16, Home / End. App keeps
+  the width (`useSidebarWidth`, `PREFS.sidebarWidth`); a drag sets `--sidebar-width` on the wrapper once a frame with
+  `data-resizing` (no slide) and saves on release. It is `app-no-drag` so it wins over the title bar's drag region.
