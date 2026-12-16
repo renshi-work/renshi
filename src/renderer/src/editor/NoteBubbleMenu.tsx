@@ -61,6 +61,8 @@ export function NoteBubbleMenu({ editor, files = false, hidden, onComment, onAdd
   // The pane it stays over, and whether its words fit there.
   const [pane, setPane] = useState<{ element: Element; compact: boolean } | null>(null)
   useEffect(() => {
+    // Shown again after an <Activity> hid it: TipTap destroyed the editor meanwhile, and makes another next render.
+    if (editor.isDestroyed) return
     const element = scrollParent(editor.view.dom)
     if (!element) return
     const observer = new ResizeObserver(() => setPane({ element, compact: element.getBoundingClientRect().width < WORDS_FROM }))
