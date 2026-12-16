@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
-import type { ListLayout } from '@/workspace/list-tab'
+import type { ListShape } from '@/workspace/list-tab'
 import { selectItemAndFile, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import { isUpload, isUploadRef } from '../shared'
 import { UploadsPanel } from './UploadsPanel'
 
 /** What the Uploads tab gets from the workspace besides every tab's context. */
 export interface UploadsTabContext extends WorkspaceTabContext {
-  /** Tree, strip or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
-  uploadsShape: 'single' | ListLayout
+  /** The list's place, or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
+  uploadsShape: ListShape
 }
 
 /** Only what went out with a message: an upload still in a composer (or taken off one, kept for undo) is not listed. */
@@ -32,6 +32,7 @@ function UploadsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Uploads
       onSelect={onSelect}
       openRequest={selection.open}
       shape={ctx.uploadsShape}
+      narrow={ctx.narrow}
     />
   )
 }

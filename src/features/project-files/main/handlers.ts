@@ -1,5 +1,9 @@
+import { statSync } from 'node:fs'
+import { extname } from 'node:path'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
+import { realTarget } from '../../../main/platform'
+import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
 import type { SessionProjectFiles } from './slice'
 
@@ -11,18 +15,61 @@ export interface ProjectFilesHandlersDeps {
   chatFiles(chatId: ChatId): SessionProjectFiles
   /** Opens a file or folder with the default app; resolves with an error message, empty when it worked (Electron's `shell.openPath`). */
   openPath(path: string): Promise<string>
+  /** "Finder", "File Explorer"…: where a file that is not opened from the app can be shown. */
+  fileManager: string
+  /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
+  showInFolder(path: string): void
+  /** For telemetry: where a comment's file went (the chat on screen, another, a new one). */
+  captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
+  track(event: 'file_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
 }
 
 /** Main's side of `window.api.projectFiles`. */
 export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<ProjectFilesCalls> {
   return {
     search: (chatId, query) => deps.chatFiles(chatId).search(query),
+    find: (sessionId, query) => deps.files(sessionId).find(query),
     attach: (chatId, path) => deps.chatFiles(chatId).attach(chatId, path),
     list: (sessionId, path) => deps.files(sessionId).list(path),
     read: (sessionId, path) => deps.files(sessionId).read(path),
+    readText: (sessionId, path) => deps.files(sessionId).readText(path),
+    write: (sessionId, path, text, base) => deps.files(sessionId).write(path, text, base),
+    async keepUnsaved(sessionId, path, edits) {
+      deps.files(sessionId).keepUnsaved(path, edits)
+    },
+    async unsaved(sessionId) {
+      return deps.files(sessionId).unsaved.list()
+    },
+    watch: (sessionId, files) => deps.files(sessionId).watch(files),
     async open(sessionId, path) {
-      const error = await deps.openPath(deps.files(sessionId).path(path))
+      const asked = deps.files(sessionId).path(path)
+      // What opens is what a link leads to. A folder opens in the file manager, unless it is a program (macOS's .app).
+      const real = realTarget(asked) ?? asked
+      const folder = statSync(real, { throwIfNoEntry: false })?.isDirectory()
+      if (folder ? extname(real) : !isOpenableFile(real)) throw new Error(`This type of file is not opened from the app. Show it in ${deps.fileManager} instead.`)
+      const error = await deps.openPath(real)
       if (error) throw new Error(error)
+    },
+    reveal: async (sessionId, path) => deps.showInFolder(deps.files(sessionId).path(path)),
+    async comments(sessionId) {
+      return deps.files(sessionId).comments.list
+    },
+    async addComment(sessionId, chatId, path, comment) {
+      const files = deps.files(sessionId)
+      // The file goes to a chat of the same session (null: a new chat, which adopts it).
+      if (chatId && deps.chatFiles(chatId) !== files) throw new Error('That chat is in another session.')
+      const added = files.addComment(chatId, path, comment)
+      deps.track('file_comment_added', { target: deps.captureTarget(chatId) })
+      return added
+    },
+    async updateComment(sessionId, commentId, patch) {
+      deps.files(sessionId).comments.threads.update(commentId, patch)
+    },
+    async reply(sessionId, commentId, body) {
+      deps.files(sessionId).comments.threads.reply(commentId, body, 'user')
+    },
+    async deleteComment(sessionId, commentId) {
+      deps.files(sessionId).comments.threads.delete(commentId)
     }
   }
 }

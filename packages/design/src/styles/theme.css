@@ -63,6 +63,11 @@
   --color-merged-foreground: var(--merged-foreground);
   --color-agent: var(--agent);
   --color-agent-foreground: var(--agent-foreground);
+  --color-success-text: var(--success-text);
+  --color-warning-text: var(--warning-text);
+  --color-agent-text: var(--agent-text);
+  --color-muted-foreground-strong: var(--muted-foreground-strong);
+  --color-tab-bar: var(--tab-bar);
   --color-find: var(--find);
   --color-find-foreground: var(--find-foreground);
   --color-scrim: var(--scrim);
@@ -116,6 +121,9 @@
   --text-3xs--line-height: 1;
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 1;
+  /* 13 px, between text-xs and text-sm: the rows of a file tree and a file's path. (A t-shirt size, so cn() merges it.) */
+  --text-2sm: 0.8125rem;
+  --text-2sm--line-height: 1.25rem;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -154,6 +162,14 @@
   /* The agent in the browser (frame, in-page glow and cursor). Same in both themes: agent-overlay.ts carries it as a hex. */
   --agent: oklch(0.7 0.19 44);
   --agent-foreground: oklch(0.21 0.006 285.885);
+  /* success, warning and agent as 12 px text or a small icon: dark enough to read on white (4.5:1); dark mode's own colours already are. */
+  --success-text: oklch(0.48 0.14 149);
+  --warning-text: oklch(0.5 0.12 70);
+  --agent-text: oklch(0.52 0.16 44);
+  /* Muted text on a muted fill (the workspace's unselected tabs). */
+  --muted-foreground-strong: oklch(0.5 0.016 285.938);
+  /* The workspace's tab bar, under its tabs; the selected one has the content's background. */
+  --tab-bar: var(--muted);
   /* Find matches (the find row, features/find): every match washed with it, the current one solid. Hue 235, free in a page. */
   --find: oklch(0.72 0.14 235);
   --find-foreground: oklch(0.21 0.006 285.885);
@@ -240,6 +256,11 @@
   --merged-foreground: oklch(0.21 0.006 285.885);
   --agent: oklch(0.7 0.19 44);
   --agent-foreground: oklch(0.21 0.006 285.885);
+  --success-text: var(--success);
+  --warning-text: var(--warning);
+  --agent-text: var(--agent);
+  --muted-foreground-strong: var(--muted-foreground);
+  --tab-bar: color-mix(in oklch, var(--muted) 45%, var(--background));
   --find: oklch(0.8 0.12 228);
   --find-foreground: oklch(0.21 0.006 285.885);
   /* Dims the page around the area a screenshot keeps. Same in both themes. */
@@ -338,7 +359,7 @@
   }
 }
 
-/* A row that scrolls sideways without a scrollbar eating its height (the Artifacts strip, the workspace's fixed tabs). */
+/* Scrolls without a visible scrollbar, so a scrollbar neither eats a row's height nor shifts a page's width when it appears. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

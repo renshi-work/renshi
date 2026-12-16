@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { GithubRepo } from '../../shared/core/projects'
 import { adoptUserPath, findOnPath, ghInstallHint, installCommand, spawnable, toolPath } from './index'
@@ -21,13 +21,13 @@ export const git = (cwd: string, args: string[], timeout?: number) => exec('git'
 /**
  * Runs git or gh in `cwd` (the app's own when unset) and resolves with its stdout: untouched unless `trim` (the
  * session's workspace reads diffs and files as they are), an exit code in `ok` still resolves (`git diff --no-index`
- * exits 1), `input` goes to stdin; rejects with the tool's own error text.
+ * exits 1), `input` goes to stdin, `env` is added to the app's; rejects with the tool's own error text.
  */
 export async function runTool(
   cmd: 'git' | 'gh',
   args: string[],
   cwd: string | undefined,
-  opts: { ok?: number[]; input?: string; timeout?: number; trim?: boolean } = {}
+  opts: { ok?: number[]; input?: string; timeout?: number; trim?: boolean; env?: Record<string, string> } = {}
 ): Promise<string> {
   await adoptUserPath()
   const s = spawnable(await toolBinary(cmd), args)
@@ -43,7 +43,7 @@ export async function runTool(
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,
         // Never wait on a credential prompt nobody can see.
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1' }
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1', ...opts.env }
       },
       (err, stdout, stderr) => {
         const out = opts.trim ? stdout.trim() : stdout
@@ -158,10 +158,16 @@ export async function worktreeBase(root: string, configured?: string): Promise<s
 /** False for a repository with no commit yet (`git init` only): no branch to make a worktree from. */
 export const hasCommits = (root: string) => verify(root, 'HEAD')
 
-/** Brings a remote base branch up to date. Offline or unauthenticated is fine: the last fetched commit is used. */
-export async function fetchBase(root: string, base: string): Promise<void> {
-  if (!base.startsWith('origin/')) return
-  await git(root, ['fetch', 'origin', base.slice('origin/'.length)], 20_000).catch(() => {})
+/**
+ * Brings a remote base branch up to date; whether the remote answered. Offline or unauthenticated is fine: the last
+ * fetched commit is used. A local base has nothing to fetch.
+ */
+export async function fetchBase(root: string, base: string): Promise<boolean> {
+  if (!base.startsWith('origin/')) return true
+  return git(root, ['fetch', 'origin', base.slice('origin/'.length)], 20_000).then(
+    () => true,
+    () => false
+  )
 }
 
 /** Local and origin branches, without the "origin/" prefix, sorted and deduplicated. */
@@ -180,10 +186,46 @@ export const branchExists = (root: string, branch: string) =>
     () => false
   )
 
-export async function addWorktree(root: string, path: string, branch: string, base: string): Promise<void> {
+/** Makes a branch; fails when one of that name exists. */
+export async function createBranch(root: string, branch: string, base: string): Promise<void> {
   // --no-track: a plain `git push` must never target the base branch.
-  await git(root, ['worktree', 'add', '--no-track', '-b', branch, path, base], 120_000)
+  await git(root, ['branch', '--no-track', branch, base])
 }
+
+/** Checks `branch` out in `path`, a new or empty folder. */
+export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
+  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads.
+  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', path, branch], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
+}
+
+/** The worktree of the repository at that folder, if it is one. `unfinished`: git stopped while making it. */
+export async function worktreeAt(root: string, path: string): Promise<{ branch?: string; unfinished: boolean } | undefined> {
+  // Git lists real paths, with forward slashes on Windows too.
+  const real = (p: string) => {
+    try {
+      return realpathSync.native(p)
+    } catch {
+      return undefined
+    }
+  }
+  const at = real(path)
+  if (!at) return undefined
+  for (const entry of (await git(root, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/)) {
+    const lines = entry.split(/\r?\n/)
+    const value = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1)
+    if (real(value('worktree') ?? '') === at) return { branch: value('branch')?.replace('refs/heads/', ''), unfinished: value('locked') === 'initializing' }
+  }
+  return undefined
+}
+
+/** The worktree holds changes, or git could not tell (kept, to be safe). A folder removed outside Renshi holds nothing. */
+export const worktreeDirty = (cwd: string): Promise<boolean> =>
+  existsSync(cwd)
+    ? git(cwd, ['status', '--porcelain']).then(
+        (out) => out !== '',
+        () => true
+      )
+    : Promise.resolve(false)
 
 export async function removeWorktree(root: string, path: string): Promise<void> {
   await git(root, ['worktree', 'remove', '--force', path], 60_000).catch(() => {})

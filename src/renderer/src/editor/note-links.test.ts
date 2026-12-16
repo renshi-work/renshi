@@ -38,6 +38,14 @@ describe('webLinks', () => {
   )
 })
 
+describe('links to files', () => {
+  it('are links only where they are opened', () => {
+    const doc = parse('[a](other.md) [b](../src/b.ts:14) [c](#here) [d](mailto:qa@example.com) [e](file:///etc/hosts) [f](https://a.example.com/)')
+    expect(webLinks(doc).map((l) => l.words)).toEqual(['f'])
+    expect(webLinks(doc, true).map((l) => [l.words, !!l.file])).toEqual([['a', true], ['b', true], ['f', false]])
+  })
+})
+
 describe('linkAt', () => {
   const doc = parse('go [site](https://a.example.com/) on')
   const at = (pos: number) => linkAt({ doc }, pos)?.words ?? null

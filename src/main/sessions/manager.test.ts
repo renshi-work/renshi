@@ -47,6 +47,7 @@ vi.mock('./store', async (importOriginal) => ({
       artifacts: [],
       agentArtifacts: [],
       comments: [],
+      fileComments: [],
       chats: { ['c1' as ChatId]: { items: [{ id: 'm1', kind: 'user', text: 'Hi', at: 0 }], attached: [] } }
     } as unknown as StoredSession
   ],

@@ -3,7 +3,7 @@ import type { ChatConnector } from './connector/agent-connectors'
 import { holderManifest, installationLabel } from './keys/holders'
 
 /** The briefing's lines on the apps' connectors a chat gets (`chatConnectors`, its "Other tools" section): one per connector. */
-export function connectorBriefing(connectors: ChatConnector[]): string {
+export function connectorBriefing(connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
   return connectors
     .map((c) =>
       c.building

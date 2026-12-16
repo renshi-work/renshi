@@ -13,8 +13,10 @@ export const PREFS = {
   settledOpen: 'renshi:sidebar-settled-open',
   /** The chat / workspace split as dragged, JSON `{ chat, workspace }` in percent (SessionView). */
   sessionSplit: 'renshi:session-split',
-  /** The Artifacts and Uploads lists' layout, 'tree' or 'strip' (use-list-layout). */
+  /** Where the Artifacts and Uploads lists sit, 'tree' or 'strip', with ':hidden' while hidden (list-tab/list-layout). */
   listLayout: 'renshi:list-layout',
+  /** The Files list is hidden ('true'). */
+  filesListHidden: 'renshi:files-list-hidden',
   /** The command palette's last picks, a JSON list of row ids, the latest first (palette/recent.ts). */
   paletteRecent: 'renshi:palette-recent',
   /** A list tab's rail as dragged, in px; lists with their own toolbar keep theirs apart (ListDetail). */

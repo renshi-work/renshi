@@ -7,7 +7,7 @@ const CHAT = 'chat-1' as ChatId
 const OTHER = 'chat-9' as ChatId
 
 function setup() {
-  const store = { entries: vi.fn(() => []), reply: vi.fn(), updateComment: vi.fn(), markSeen: vi.fn() }
+  const store = { entries: vi.fn(() => []), threads: { reply: vi.fn() }, markSeen: vi.fn() }
   const mine = {
     store,
     attach: vi.fn(() => ({ id: 'r1' })),
@@ -20,6 +20,8 @@ function setup() {
     artifacts: vi.fn(() => mine),
     chatArtifacts: vi.fn((chatId: ChatId) => (chatId === CHAT ? mine : theirs)),
     showInFolder: vi.fn(),
+    openPath: vi.fn(async () => ''),
+    fileManager: 'Finder',
     captureTarget: vi.fn(() => 'on_screen' as const),
     track: vi.fn()
   }
@@ -34,6 +36,15 @@ describe('agentArtifactsHandlers', () => {
     expect(store.entries).toHaveBeenCalledWith('a1')
     expect(await handlers.attach(CHAT, 'a1', 'suite/a.spec.ts')).toBe('r1')
     expect(mine.attach).toHaveBeenCalledWith(CHAT, 'a1', 'suite/a.spec.ts')
+  })
+
+  it('opens a document or data with the default app, never a program', async () => {
+    const { handlers, deps, mine } = setup()
+    await handlers.open('s1', 'a1', '')
+    expect(deps.openPath).toHaveBeenCalledWith('/p/.renshi/artifacts/plan.md')
+    vi.mocked(mine.revealPath).mockReturnValueOnce('/p/.renshi/artifacts/suite/run.sh')
+    await expect(handlers.open('s1', 'a1', 'run.sh')).rejects.toThrow('Show it in Finder')
+    expect(deps.openPath).toHaveBeenCalledTimes(1)
   })
 
   it('shows the artifact, or its file, in the file manager', async () => {
@@ -58,6 +69,6 @@ describe('agentArtifactsHandlers', () => {
   it("replies as the user (the agent's replies go through its tool)", async () => {
     const { handlers, store } = setup()
     await handlers.reply('s1', 'c1', 'Thanks')
-    expect(store.reply).toHaveBeenCalledWith('c1', 'Thanks', 'user')
+    expect(store.threads.reply).toHaveBeenCalledWith('c1', 'Thanks', 'user')
   })
 })

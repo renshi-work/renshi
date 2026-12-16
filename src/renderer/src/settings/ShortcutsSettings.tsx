@@ -71,6 +71,7 @@ export function ShortcutsSettings() {
         SHORTCUTS.toggleDevtools
       ].map((s) => ({ label: s.label, keys: [s.keys] }))
     },
+    { title: 'Files', rows: [{ label: SHORTCUTS.saveFile.label, keys: [SHORTCUTS.saveFile.keys] }] },
     {
       // In the browser on screen, an artifact's page or file, Notes; Settings' search.
       title: 'Find',

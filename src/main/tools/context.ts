@@ -13,7 +13,7 @@ export interface ChatToolContext {
   readonly session: Session
   /** The chat whose agent calls: the gating table narrows it to what each group of tools needs. */
   readonly chat: Chat
-  /** The chat's profile when the request came in: which of the app's tools it gets. */
+  /** The chat's profile when the request came in ("No profile" gets none of the app's tools). */
   readonly profile: AgentProfile
   /** Aborted when the request is (the agent's call was cancelled or its connection dropped). */
   readonly signal: AbortSignal

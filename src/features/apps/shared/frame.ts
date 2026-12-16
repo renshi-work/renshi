@@ -103,7 +103,7 @@ export const FRAME_OPS = {
   openSession: z.object({ session: text(200) }),
   attach: z.object({ item, chat: text(200).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
-  renameView: z.object({ view: text(200), name: text(200) }),
+  renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
@@ -153,6 +153,8 @@ export const FRAME_OPS = {
   focus: z.object({}),
   /** A key the page left unprevented, for Renshi's window handlers. */
   key: z.object(keyEvent),
+  /** Edit › Undo / Redo (`FrameDown` `history`) the page left unprevented: Renshi's own, on the frame's focused field. */
+  history: z.object({ action: z.enum(['undo', 'redo']) }),
   /** Pointer or keyboard, for Renshi's focus rings. */
   modality: z.object({ pointer: z.boolean() }),
   /** The page's first render (or why it does not run) is on screen: Renshi shows its row and drops its placeholder. */
@@ -360,6 +362,11 @@ export type FrameDown =
   /** A press on Renshi outside the page's open popover or menu: it dismisses as a press outside it did in Renshi's frame. */
   | { type: 'outsidePress' }
   | ({ type: 'key' } & FrameKey)
+  /**
+   * Edit › Undo / Redo with the focus in the frame (the menu takes ⌘Z before the page sees it): the frame dispatches it as
+   * the key on its focused element, and sends back `history` when nothing prevented it.
+   */
+  | { type: 'history'; action: 'undo' | 'redo' }
   /** Renshi's last input was a pointer (no focus rings) or the keyboard. */
   | { type: 'modality'; pointer: boolean }
   | { type: 'link'; href: string; state: FrameLinkState | null }

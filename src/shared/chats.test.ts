@@ -35,8 +35,23 @@ describe('sessionMovable', () => {
     expect(sessionMovable(session([item]))).toBe(true)
     expect(sessionBlank(session([item]))).toBe(false)
   })
+  it('a draft moves whatever is attached, but not while it is being created', () => {
+    const draft = { ...session(FIXTURES), meta: { ...meta, draft: { separate: true, git: true } } }
+    expect(sessionMovable(draft)).toBe(true)
+    expect(sessionMovable({ ...draft, meta: { ...draft.meta, chats: [{ ...chat, status: 'running' }] } })).toBe(false)
+  })
   it('a sent app item keeps it in place', () => {
     expect(sessionMovable(session([{ ...fixture('issue'), sent: true } as Attachable]))).toBe(false)
+  })
+  it('comments on its folder\'s files keep it in place', () => {
+    const commented = { ...session([]), fileComments: [{}] }
+    expect(sessionMovable(commented)).toBe(false)
+    expect(sessionBlank(commented)).toBe(false)
+  })
+  it('files the user edited in its folder keep it in place', () => {
+    const edited = { ...session([]), meta: { ...meta, filesEdited: true as const } }
+    expect(sessionMovable(edited)).toBe(false)
+    expect(sessionBlank(edited)).toBe(false)
   })
   it('any other kind keeps it in place', () => {
     for (const a of FIXTURES.filter((x) => x.kind !== 'app-item')) expect(sessionMovable(session([a])), a.id).toBe(false)

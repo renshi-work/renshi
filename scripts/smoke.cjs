@@ -1,5 +1,6 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
-// the UI (opens the calls' blank session, a private browser from the launcher, every workspace tab from the + menu, the
+// the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, a
+// project file edited, saved and closed with unsaved edits, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
@@ -7,19 +8,21 @@
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
 // The launch, the data folder, the menu and the close are pnpm try's too: scripts/app-launch.cjs.
 const fs = require('fs'), path = require('path')
-const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
+const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = require('./app-launch.cjs')
 ;(async () => {
   const { data, project, remove } = throwawayData('smoke', { userName: 'Smoke' })
   fs.writeFileSync(path.join(project, 'playwright.config.ts'), 'export default {}\n')
   // The page the walk's private browser loads (file://: no network).
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   const errors = []
-  const app = await launchApp(data)
+  const app = await launchApp(data, fakeAgents(data))
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
-  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed/
+  // The fake Copilot only prints and exits: its sign-in check and its models fail.
+  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)|Codex did not list its workspaces/
   app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
   const win = await app.firstWindow()
   win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
@@ -53,6 +56,28 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
         await window.api.projectFiles.list(meta.id, '')
         return window.api.projectFiles.search(meta.chats[0].id, 'playwright')
       },
+      // A file of the same session: read, saved (its own save is not told), refused against another version, its picture address served.
+      'projectFiles.write': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        const file = await window.api.projectFiles.readText(meta.id, 'playwright.config.ts')
+        await window.api.projectFiles.watch(meta.id, [{ path: 'playwright.config.ts', version: file.version }])
+        const heard = []
+        const off = window.api.projectFiles.on('fileChanged', (e) => heard.push(e))
+        const saved = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', `${file.text}// smoke\n`, file.version)
+        const stale = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', 'x', 'another version')
+        const image = await new Promise((done) => {
+          const img = new Image()
+          img.onload = () => done(img.naturalWidth)
+          img.onerror = () => done(0)
+          img.src = `renshi-artifact://project/${meta.id}/dot.png`
+        })
+        await new Promise((done) => setTimeout(done, 1200))
+        off()
+        await window.api.projectFiles.watch(meta.id, [])
+        if (!saved.ok || stale.ok || stale.disk.version !== saved.version || image !== 1 || heard.length) throw new Error(JSON.stringify({ saved, stale, image, heard }))
+        return saved
+      },
       // The same blank session (quickStart gives it again): its folder's git status, null outside git.
       'changes.status': async () => {
         const [p] = await window.api.projects.list()
@@ -72,6 +97,10 @@ const { closeApp, launchApp, menu: clickMenu, throwawayData } = require('./app-l
           if (/That artifact no longer exists/.test(e.message)) return 'refused'
           throw e
         })
+      },
+      // Gone, so that the walk starts with no session.
+      'sessions.delete': async () => {
+        for (const { id } of await window.api.sessions.list()) await window.api.sessions.delete(id)
       },
       // A browser that is not open: cancelling its pick does nothing.
       'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
@@ -142,7 +171,20 @@ async function walk(app, win, errors, page) {
 
   await step('open session', async () => {
     await (await find(sidebar.locator('button[title="New session"]'), 'the New session button', 10000)).click()
-    await find(composer, 'the composer', 10000)
+    const box = await find(composer, 'the composer', 10000)
+    // The new session page: no session yet, so no card and nothing to open in the workspace.
+    if (await sidebar.locator('[data-session]').count()) throw new Error('a session card before the first message')
+    if (await win.getByRole('toolbar', { name: 'Open in the workspace' }).count()) throw new Error('the launcher before the first message')
+    await box.fill('Smoke')
+    await box.press('Enter')
+    await find(sidebar.locator('[data-session]'), 'the card of the session the message created', 10000)
+    await find(win.getByText('A canned reply').first(), 'the fake agent’s reply', 20000)
+  })
+  await step('mcp servers', async () => {
+    await (await find(win.getByRole('button', { name: /^MCP servers/ }), 'the MCP icon of the composer')).click()
+    for (const name of ['Browser', 'Renshi tools', 'Settings']) await find(win.getByRole('dialog', { name: 'MCP servers' }).getByRole('button', { name: new RegExp('^' + name) }), `${name} in the list`)
+    await win.keyboard.press('Escape')
+    await gone(win.getByRole('dialog', { name: 'MCP servers' }), 'the list')
   })
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })
@@ -172,6 +214,30 @@ async function walk(app, win, errors, page) {
       if ((await (await find(tab, `the ${label} pill`)).getAttribute('aria-selected')) !== 'true') throw new Error(`not selected ${label}`)
     })
   }
+  // Files: edits saved with the menu's Save, then others dropped as the tab closes.
+  await step('files edit, save, close unsaved', async () => {
+    const file = path.join(path.dirname(page), 'playwright.config.ts')
+    const pill = win.getByRole('tab', { name: /^Files/ })
+    await (await find(pill, 'the Files pill')).click()
+    await (await find(win.getByRole('tree').getByText('playwright.config.ts', { exact: true }), 'the file in the tree')).click()
+    const text = await find(win.getByRole('textbox', { name: 'playwright.config.ts' }), 'the file open')
+    const save = win.getByRole('button', { name: 'Save', exact: true })
+    const type = async (words) => {
+      await text.click()
+      await win.keyboard.type(words)
+      await find(save, 'Save after an edit')
+    }
+    await type('/*saved*/')
+    await menu('Save', 'File')
+    await gone(save, 'Save, once saved')
+    if (!fs.readFileSync(file, 'utf8').includes('/*saved*/')) throw new Error('not on disk')
+    await type('/*dropped*/')
+    await win.locator('[aria-label="Close Files"]').click()
+    const dialog = win.getByRole('alertdialog')
+    await (await find(dialog.getByRole('button', { name: 'Don’t save' }), 'the question about unsaved edits')).click()
+    await gone(pill, 'the Files pill')
+    if (fs.readFileSync(file, 'utf8').includes('dropped')) throw new Error('dropped edits are on disk')
+  })
   // The toggle at the end of the bar hides the workspace (the pills stay) and shows it again.
   await step('workspace toggle', async () => {
     await (await find(win.getByRole('button', { name: 'Hide the workspace' }), 'the workspace toggle')).click()

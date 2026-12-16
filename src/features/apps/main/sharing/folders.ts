@@ -90,9 +90,10 @@ const packageText = (fields: Record<string, unknown>) => `${JSON.stringify(field
  * Copies an app's files into the folder of one of the user's own (everything but `.git`, so its history stays), with
  * its package.json carrying its id and version (a manifest file of its own, from before, moves into it). `system`:
  * whether the user allowed its preview's server.ts all of Node (`renshi.system` true or false, Renshi's to write: a
- * preview's own says nothing); left as it is when not given (a copy of an installed app).
+ * preview's own says nothing); left as it is when not given (a copy of an installed app). `copyOf`: the id of the app it
+ * is the user's own copy of, kept with its author in `basedOn`.
  */
-export function copyAppFiles(from: string, to: string, appId: string, system?: boolean) {
+export function copyAppFiles(from: string, to: string, appId: string, { system, copyOf }: { system?: boolean; copyOf?: string } = {}) {
   const manifest = readManifest(from)
   const installed = manifestFile(to) && readManifest(to).version
   const pkg = packageOf(from)
@@ -100,13 +101,15 @@ export function copyAppFiles(from: string, to: string, appId: string, system?: b
   for (const entry of readdirSync(to)) if (entry !== '.git') rmSync(join(to, entry), { recursive: true, force: true })
   copySources(from, to)
   for (const legacy of LEGACY_APP_MANIFESTS) rmSync(join(to, legacy), { force: true })
-  // Its author is whoever shares it.
-  const { name, version, author: _author, ...rest } = pkg
+  // Its author is whoever shares it; the one of the app it is a copy of stays in `basedOn`, with what that one came from.
+  const { name, version, author, basedOn, ...rest } = pkg
+  const origin = copyOf ? { app: copyOf, ...(!!author && { author }), ...(!!basedOn && { basedOn }) } : basedOn
   const next = {
     name: name ?? appSlug(manifest.name),
     version: nextVersion(String(version ?? '1.0.0'), installed),
     private: true,
     ...rest,
+    ...(!!origin && { basedOn: origin }),
     renshi: withSystem({ ...pkg.renshi, id: appId }, system, true)
   }
   writeFileSync(join(to, APP_MANIFEST), packageText(next))
@@ -149,14 +152,17 @@ const PRIVATE =
 
 const isPrivate = (path: string) => path.split('/').some((name) => PRIVATE.test(name) || (LEGACY_APP_MANIFESTS as readonly string[]).includes(name))
 
-/** Which files go to an app's repository, given its .gitignore files (path and text). Its migrations always do. */
+/** The license an app comes with, and whose it is: they go wherever its code goes (Apache-2.0, section 4). */
+const LEGAL = /^(licen[sc]e|notice|copying)(\.(md|txt))?$/i
+
+/** Which files go to an app's repository, given its .gitignore files (path and text). Its migrations and its license always do. */
 export function publishable(ignores: Iterable<[string, Buffer]>): (path: string) => boolean {
   const all = [...ignores]
     .filter(([path]) => /(^|\/)\.gitignore$/.test(path))
     .map(([path, text]) => ({ folder: path.slice(0, -'.gitignore'.length), rules: ignore().add(String(text)) }))
   return (path) =>
     !isPrivate(path) &&
-    (path === APP_MANIFEST || path.startsWith('drizzle/') || !all.some(({ folder, rules }) => path.startsWith(folder) && rules.ignores(path.slice(folder.length))))
+    (path === APP_MANIFEST || LEGAL.test(path) || path.startsWith('drizzle/') || !all.some(({ folder, rules }) => path.startsWith(folder) && rules.ignores(path.slice(folder.length))))
 }
 
 /** An app's files as they are published, by path ("drizzle/…/migration.sql"), without what its .gitignore leaves out; its package.json without what is this computer's (and named `name` when given). */
@@ -196,11 +202,11 @@ export function publishedFiles(
   return files
 }
 
-/** Whether two apps' files are the same, whatever their versions and what the user allowed their server.ts. */
+/** Whether two apps' files are the same, whatever their versions, whose they are and what the user allowed their server.ts. */
 export function sameFiles(a: Map<string, Buffer>, b: Map<string, Buffer>): boolean {
   const comparable = (files: Map<string, Buffer>) => {
     const parsed = JSON.parse(String(files.get(APP_MANIFEST) ?? '{}')) as Record<string, unknown>
-    const { version: _v, author: _a, private: _p, name: _n, renshi: _renshi, vqa: _vqa, ...pkg } = parsed
+    const { version: _v, author: _a, basedOn: _b, private: _p, name: _n, renshi: _renshi, vqa: _vqa, ...pkg } = parsed
     const { id: _id, system: _system, ...manifest } = manifestField(parsed) ?? {}
     // Dot files are not the app's: Renshi writes a .gitignore, a repository may hold others.
     return new Map([...files, [APP_MANIFEST, Buffer.from(JSON.stringify({ pkg, manifest }))]].filter(([path]) => !/(^|\/)\./.test(path as string)) as [string, Buffer][])

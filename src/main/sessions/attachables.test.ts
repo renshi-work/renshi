@@ -144,6 +144,14 @@ describe('Attachables', () => {
     expect(upload).toMatchObject({ sent: true })
   })
 
+  it('marks the one it keeps as sent when the message took a copy of it', () => {
+    const ref = make('file-ref', 'r1')
+    const { attachables } = ledger([ref])
+    const copy = { ...ref }
+    attachables.markSent([copy])
+    expect([copy, ref].map((a) => (a as { sent?: true }).sent)).toEqual([true, true])
+  })
+
   describe('sweepDetached', () => {
     it('deletes the one-message items attached to no chat and never sent, and keeps everything else', () => {
       const detached = make('upload', 'detached')

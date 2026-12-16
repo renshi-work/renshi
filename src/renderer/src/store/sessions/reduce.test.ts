@@ -33,6 +33,7 @@ function session(id = 's1'): SessionData {
     artifacts: [],
     agentArtifacts: [],
     comments: [],
+    fileComments: [],
     chats: { [A]: chat(['i1']), [B]: chat() },
     browsers: {}
   }
@@ -54,6 +55,23 @@ describe('reduce', () => {
     const renamed = reduce(both, { type: 'sessions:meta', meta: meta('s1', undefined, 'Renamed') })
     expect(renamed.list.map((s) => s.title)).toEqual(['Session', 'Renamed'])
     expect(renamed.list[0]).toBe(both.list[0])
+  })
+
+  it("a chat's whole state replaces the one shown (a first message that came back)", () => {
+    const state = opened()
+    const next = reduce(state, { type: 'chats:state', sessionId: 's1', chatId: A, state: { ...chat(), attached: ['up'] } })
+    expect(next.open?.chats[A]).toMatchObject({ items: [], attached: ['up'] })
+    expect(next.open?.chats[B]).toBe(state.open?.chats[B])
+  })
+
+  it('a draft updates the session on screen but is listed only once created', () => {
+    const state = { list: [meta('s0')], open: session() }
+    const draft = { ...meta('s1', undefined, 'New session'), draft: { separate: true, git: true } }
+    const during = reduce(state, { type: 'sessions:meta', meta: draft })
+    expect(during.list).toBe(state.list)
+    expect(during.open?.meta).toBe(draft)
+    const created = reduce(during, { type: 'sessions:meta', meta: meta('s1') })
+    expect(created.list.map((s) => s.id)).toEqual(['s1', 's0'])
   })
 
   it("updates the open session's meta and drops the state of chats no longer open, keeping the others' objects", () => {
@@ -168,6 +186,15 @@ describe('reduce', () => {
     const next = reduce(opened(), { type: 'agentArtifacts:changed', sessionId: 's1', agentArtifacts, comments })
     expect(next.open!.agentArtifacts).toBe(agentArtifacts)
     expect(next.open!.comments).toBe(comments)
+  })
+
+  it('replaces the comments on the project\'s files', () => {
+    const comments = [{ id: 'c1' }] as unknown as Payload<'projectFiles:commentsChanged', 'comments'>
+    const state = opened()
+    const next = reduce(state, { type: 'projectFiles:commentsChanged', sessionId: 's1', comments })
+    expect(next.open!.fileComments).toBe(comments)
+    expect(next.open!.comments).toBe(state.open!.comments)
+    expect(reduce(state, { type: 'projectFiles:commentsChanged', sessionId: 's2', comments })).toBe(state)
   })
 })
 

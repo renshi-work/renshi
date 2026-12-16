@@ -12,7 +12,7 @@ the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Module reads on purpose:
 settings, telemetry, the briefing and context builders (driven for real by its tests) and `getProject`.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
-Restarts: `needsNewProcess()` then one `restartAgent()`. A call ends through `toolEnded` (Stop's mark there).
+Restarts: `needsNewProcess()`, one `restartAgent()`. A call ends through `toolEnded`. `Chat.mcp`: MCP.
 
 ## Running the project's code
 
@@ -65,7 +65,7 @@ prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that
 ## Agent profiles
 
 A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`:
-`instructions`, `tools` = `browser` / `results` / `artifacts`, placeholder, quick prompts). Rules in
+`instructions`, placeholder, quick prompts). Rules in
 `src/shared/profiles.ts`, settings actions in `src/main/settings/profiles.ts`.
 
 - None is built in: every profile lives in `Settings.profiles`, editable and deletable. A new install starts with
@@ -83,12 +83,11 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
 - A chat keeps the profile it started with: `Chat.freezeProfile` copies it into `ChatMeta.profileSnapshot` at the first
   message, and `chatProfile` returns that copy, else `ChatMeta.profile` as Settings define it (unset = QA). Editing or deleting a profile reaches only unstarted chats; `chats.configure { profile }` is
   refused once started.
-- What the tools gate: `chatMcpServers` (`src/shared/core/app-servers.ts`) gives a runner only the app servers the
-  profile enables (`playwright` = browser, `qa` = any of browser / results / artifacts, `settings` = any profile but
-  "No profile"); which tools each server registers: `src/main/tools/CLAUDE.md`. Only a chat with the browser tools can
-  drive a browser; an unstarted chat switched to a profile without them lets go of its browsers (`Chat.syncProfile`).
-  "Draft test cases" needs results + artifacts (`draftsTestCases`), Export report findings or a `results` chat.
-- `profiles` and `defaultProfile` are user-only for the agent: they decide its own tools. Settings → Profiles saves
+- A profile never restricts the app's tools: every chat with one gets all of the app's servers (`chatMcpServers`,
+  `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
+  older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
+  before its first message lets go of its browsers (`Chat.syncProfile`).
+- `profiles` and `defaultProfile` are user-only for the agent: they decide its instructions, and whether it has the app's tools. Settings → Profiles saves
   explicitly, like Skills. Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
 
 Skills (the library, built-in ones, the `renshi` plugin, the skill tools): `src/features/skills/CLAUDE.md`.

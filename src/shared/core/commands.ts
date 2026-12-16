@@ -14,7 +14,7 @@ import type { WorkspaceTab } from './workspace'
  * (renderer/src/commands/dispatch.ts), with the optional fields only it fills.
  */
 export type AppCommand =
-  /** ⌘N: a blank session in `project` (the palette's "New session in ‹project›"), else the current or latest one. */
+  /** ⌘N: the new session page of `project` (the palette's "New session in ‹project›"), else of the one asked for. */
   | { type: 'new-session'; project?: string }
   /** `page`: the keyboard was in a browser's page (main says it: the renderer cannot see a page's focus). */
   | { type: 'palette'; page?: true }
@@ -64,6 +64,8 @@ export type AppCommand =
   /** Starts recording in the browser looked at last (showing it), or stops the recording (to the chat it started for). */
   | { type: 'toggle-recording' }
   | { type: 'new-browser-tab' }
+  /** File › Save: the open file on screen, where files are saved by hand (features/files `saveOpenFile`). */
+  | { type: 'save-file' }
   /**
    * Find, Find and Replace, Find Next / Previous, Use Selection for Find: the browser on screen's find, else the
    * document on screen's (an artifact's page or file, Notes; features/find), else the Settings search.

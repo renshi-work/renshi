@@ -6,7 +6,9 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
+import { createLatest, MentionCommand, MentionNode, type MentionMenuProps, type NoteMentions } from './mentions'
 import { NoteBubbleMenu } from './NoteBubbleMenu'
+import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
 import { NoteSlashMenu } from './NoteSlashMenu'
@@ -31,17 +33,21 @@ function handlePosition() {
   }
 }
 
-const placeholder = ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
-  if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
-  return editor.isEmpty ? 'Write anything, or press “/” for blocks…' : 'Press “/” for blocks'
-}
+/** What an empty block says: `empty`, when given, in an empty editor. */
+const placeholderOf =
+  (empty?: string) =>
+  ({ node, editor }: { node: PmNode; editor: { isEmpty: boolean } }) => {
+    if (node.type.name === 'heading') return `Heading ${node.attrs.level as number}`
+    return editor.isEmpty ? (empty ?? 'Write anything, or press “/” for blocks…') : 'Press “/” for blocks'
+  }
 
 /**
  * A Notion-like block editor: markdown shortcuts as you type (#, -, [], >, ```, **bold**…),
  * "/" to pick a block, a toolbar over selected text, and a handle beside each block to drag it
  * or add one under it. The Notes tab feeds it JSON; artifact documents feed it markdown
  * (`contentType: 'markdown'`, read back with `openedMarkdown`, never `editor.getMarkdown()`, which rewrites the whole
- * file) and add their own plugins.
+ * file) and add their own plugins; an app's `RichTextEditor` (features/apps) feeds it HTML or markdown, `compact` (as
+ * tall as its text).
  * Calls `onChange` after every edit the user makes; never for content set from outside.
  */
 export function NoteEditor({
@@ -51,16 +57,22 @@ export function NoteEditor({
   imageSrc,
   editable = true,
   autofocus = 'end',
+  placeholder,
+  compact,
   className,
   onChange,
+  mentions,
+  blockHandle = true,
   onComment,
+  onAddToChat,
   linkAuthor,
   claimsClick,
   onOpenInApp,
+  onOpenFile,
   onReady
 }: {
   content: JSONContent | string | undefined
-  contentType?: 'json' | 'markdown'
+  contentType?: 'json' | 'markdown' | 'html'
   /** Extra TipTap extensions (decoration plugins…), read once when the editor is created. */
   extensions?: Extensions
   /** Where a markdown image, video or sound loads from, by its `src` as written (relative paths need a base); "" refuses it. */
@@ -68,10 +80,20 @@ export function NoteEditor({
   /** False while someone else writes the file: the text can still be selected and commented. */
   editable?: boolean
   autofocus?: boolean | 'start' | 'end'
+  /** What an empty editor says. */
+  placeholder?: string
+  /** As tall as its text, for a field among others (the Notes tab's leaves room below the last line). */
+  compact?: boolean
   className?: string
+  /** "@" opens a menu of who `search` finds; outside markdown a mention is one piece (`selector`). Read once: given or not. */
+  mentions?: NoteMentions
+  /** The handle beside the hovered block (drag it, + adds one below); false for a box too small for it. */
+  blockHandle?: boolean
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /** Adds "Add to chat" to the selection toolbar. */
+  onAddToChat?: (editor: Editor) => void
   /**
    * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
    * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
@@ -81,11 +103,17 @@ export function NoteEditor({
   claimsClick?: (target: Element) => boolean
   /** With `linkAuthor`: opens a link in Renshi's browser. */
   onOpenInApp?: (href: string) => void
+  /** With `linkAuthor`: opens a link to a file, which then looks like one (read once when the editor is created). */
+  onOpenFile?: (href: string) => void
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
+  // An app's HTML keeps what a note's JSON does (a table's header row, its widths).
+  const tableMode = contentType === 'markdown' ? 'markdown' : 'json'
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
   const [slashKeys] = useState(createKeyRelay)
+  const [mention, setMention] = useState<MentionMenuProps | null>(null)
+  const [mentionKeys] = useState(createKeyRelay)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const hovered = useRef<{ node: PmNode | null; pos: number }>({ node: null, pos: -1 })
   const [handle] = useState(handlePosition)
@@ -93,19 +121,29 @@ export function NoteEditor({
   const tableBusy = useRef(false)
   // The callbacks the editor's extensions see; kept current without re-creating the editor.
   const callbacks = useRef({ onChange, onComment, onReady })
+  // The mentions' search and insert as last given, read by the "@" extension at each use.
+  const [latestMentions] = useState(() => createLatest(mentions))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
+    latestMentions.set(mentions)
   })
 
   const editor = useEditor(
     {
       extensions: [
         ...noteBlocks(contentType, imageSrc),
-        Placeholder.configure({ placeholder, includeChildren: true }),
-        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: contentType }),
+        Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
+        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode }),
         FindHighlights,
-        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
+        ...(mentions
+          ? [
+              MentionCommand.configure({ mentions: latestMentions.get, onChange: setMention, onKeyDown: mentionKeys.handle }),
+              // Markdown has no element to keep: there a mention is the HTML `insert` gives, read as the editor reads it.
+              ...(contentType !== 'markdown' && mentions.selector ? [MentionNode.configure({ selector: mentions.selector })] : [])
+            ]
+          : []),
         ...(onComment
           ? [
               Extension.create({
@@ -131,7 +169,7 @@ export function NoteEditor({
       editorProps: {
         // A gutter left of the text as wide as the block handle (pulled back so the text stays put): the handle lies
         // over the editor, which hides it once the pointer leaves the editor on its way to it.
-        attributes: { class: 'note-prose -ml-14 min-h-full pb-40 pl-14 outline-none', spellcheck: 'true' },
+        attributes: { class: cn('note-prose outline-none', blockHandle && '-ml-14 pl-14', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
           mousedown: (view, event) => collapseCellSelection(view, event),
@@ -149,7 +187,12 @@ export function NoteEditor({
           return true
         }
       },
-      onUpdate: ({ editor: e }) => callbacks.current.onChange(e)
+      // An edit is a transaction that changed the document. TipTap also says "update" when only a plugin's appended
+      // transaction did (a trailing paragraph after a list, a table made whole), on a transaction that changed nothing:
+      // the text as loaded, tidied, which an owner saving on change would write back unasked.
+      onUpdate: ({ editor: e, transaction }) => {
+        if (transaction.docChanged) callbacks.current.onChange(e)
+      }
     },
     // Created once: later prop changes reach it through the refs and the effects below.
     []
@@ -193,7 +236,7 @@ export function NoteEditor({
 
   return (
     <>
-      {editable && (
+      {editable && blockHandle && (
         <DragHandle
           editor={editor}
           computePositionConfig={handle.position}
@@ -230,13 +273,14 @@ export function NoteEditor({
         </DragHandle>
       )}
       {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
-      <div ref={setFrame} className={cn('relative min-h-full', className)}>
-        <EditorContent editor={editor} className="min-h-full" />
-        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={contentType} onBusy={onTableBusy} />}
+      <div ref={setFrame} className={cn('relative', !compact && 'min-h-full', className)}>
+        <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
+        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
-      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
-      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
+      <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
+      {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>
   )
 }

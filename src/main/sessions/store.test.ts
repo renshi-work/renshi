@@ -3,6 +3,7 @@ import type * as Fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { ChatId } from '../../shared/core/ids'
 import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../shared/core/legacy-names'
 
@@ -25,7 +26,7 @@ vi.mock('node:fs', async (original) => {
 })
 userData.dir = mkdtempSync(join(tmpdir(), 'renshi-sessions-'))
 
-const { flushSessions, loadSessions, migrateV1, saveChat } = await import('./store')
+const { flushSessions, loadSessions, migrateV1, saveChat, saveSession } = await import('./store')
 const { setCorruptListener } = await import('../platform')
 
 const CHAT = 's1-c1' as ChatId
@@ -95,6 +96,17 @@ describe('loading a session', () => {
     const [session] = loadSessions()
     expect(session!.artifacts).toEqual([{ kind: 'capture', id: 'c1', dir: shot(FILES_FOLDER) }])
     expect(session!.chats[CHAT]!.items[0]).toMatchObject({ artifacts: [{ dir: shot(FILES_FOLDER) }] })
+  })
+
+  it('keeps the comments on project files; a file from before them has none', () => {
+    writeSession()
+    const [session] = loadSessions()
+    expect(session!.fileComments).toEqual([])
+    const comment: ProjectFileComment = { id: 'c-1', path: 'src/pay.ts', anchor: { type: 'line', line: 4, end: 6, text: 'pay()' }, body: 'Why twice?', createdAt: 0, status: 'open', replies: [] }
+    session!.fileComments.push(comment)
+    saveSession(session!)
+    flushSessions()
+    expect(loadSessions()[0]!.fileComments).toEqual([comment])
   })
 
   it('moves no working folder’s files folder while the data folder is not the default one', () => {

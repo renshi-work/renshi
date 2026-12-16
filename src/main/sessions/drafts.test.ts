@@ -1,0 +1,542 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindow } from 'electron'
+import type { Settings } from '../../shared/app-settings'
+import type { AppObject } from '../../features/apps/shared'
+import type { RunnerHost } from '../../features/agents/main'
+import type { FakeRunner } from '../chats/test-host'
+import type { ChatId } from '../../shared/core/ids'
+import type { Project, ProjectSettings } from '../../shared/core/projects'
+import type { SessionMeta } from '../../shared/core/sessions'
+import type { TranscriptItem } from '../../shared/core/transcript'
+import { NO_PROJECT } from '../../shared/core/no-project'
+import { FILES_FOLDER } from '../../shared/core/legacy-names'
+import { DEFAULT_SETTINGS } from '../../shared/settings'
+
+/**
+ * A session before its first message (sessions/CLAUDE.md, Draft sessions), through the real manager, sessions and
+ * store, on real folders and git repositories. Electron, telemetry, settings and the agent's process are fakes.
+ */
+
+const root = mkdtempSync(join(tmpdir(), 'renshi-drafts-'))
+let userData = ''
+let workspaces = ''
+let noProject = ''
+vi.mock('electron', () => ({
+  app: { getPath: () => userData, getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
+  session: { fromPartition: () => ({ on: () => {}, off: () => {} }) },
+  Notification: { isSupported: () => false },
+  powerSaveBlocker: { start: () => 1, stop: () => {} }
+}))
+const { tracked } = vi.hoisted(() => ({ tracked: [] as Array<[string, unknown]> }))
+vi.mock('../telemetry', () => ({
+  track: (event: string, properties: unknown) => void tracked.push([event, properties]),
+  reportError: (err: unknown) => {
+    throw err
+  },
+  appLog: { error: () => {}, line: () => {} }
+}))
+const state = vi.hoisted(() => ({ settings: {} as Settings, projects: new Map<string, Project>() }))
+vi.mock('../settings/store', () => ({ getSettings: () => state.settings }))
+vi.mock('../settings', async (importOriginal) => ({ ...(await importOriginal<object>()), getSettings: () => state.settings, onSettingsChange: () => () => {}, applySettingsAction: () => {} }))
+vi.mock('../projects/projects', () => ({
+  getProject: (path: string) => state.projects.get(path),
+  listProjects: () => [...state.projects.values()],
+  forgetProject: (path: string) => state.projects.delete(path),
+  adoptLegacyFolders: async () => {},
+  workspacesDir: () => workspaces,
+  noProjectDir: () => noProject
+}))
+vi.mock('../../features/notifications/main', () => ({}))
+vi.mock('../shell/menu', () => ({ updateMenu: () => {} }))
+const { runners } = vi.hoisted(() => ({ runners: [] as FakeRunner[] }))
+vi.mock('../../features/agents/main', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  titleFromMessage: async () => null,
+  connectionFingerprint: () => '',
+  agentVersion: () => undefined,
+  createRunner: (_: unknown, host: RunnerHost) => {
+    const runner = fakeRunner(host)
+    runners.push(runner)
+    return runner
+  }
+}))
+
+// An app's own server is not run: only what it would be told.
+const { told } = vi.hoisted(() => ({ told: [] as Array<{ id: string; title: string }> }))
+vi.mock('../../features/apps/main/apps', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  appItemOrigin: () => ({ app: { name: 'Linear' } }),
+  tellAppOfSession: async (_app: unknown, _item: unknown, session: { id: string; title: string }) => void told.push(session)
+}))
+
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => state.settings, ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
+const { setHistoryRoot } = await import('../../features/browsers/main')
+setHistoryRoot(join(root, 'history'))
+const { fakeRunner } = await import('../chats/test-host')
+const { SessionManager } = await import('./manager')
+const { flushSessions } = await import('./store')
+
+type Event = { type: string; meta?: SessionMeta; sessionId?: string }
+let events: Event[] = []
+const managers: InstanceType<typeof SessionManager>[] = []
+/** A launch of the app over the same data folder. */
+function launch() {
+  const win = { isDestroyed: () => false, isFocused: () => true, webContents: { send: (_: string, e: Event) => events.push(structuredClone(e)), getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const manager = new SessionManager(win, { closeTerminals: async () => {} })
+  managers.push(manager)
+  return manager
+}
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+
+let count = 0
+/** A project's folder: a repository with a commit unless `git` is false. */
+function project(name: string, { git: isGit = true, settings = {} as ProjectSettings } = {}): string {
+  const path = join(root, `p${count}`, name)
+  mkdirSync(join(path, 'src'), { recursive: true })
+  writeFileSync(join(path, 'src', 'login.ts'), 'export {}\n')
+  if (isGit) {
+    git(path, 'init', '-b', 'main')
+    git(path, 'add', '.')
+    git(path, 'commit', '-m', 'First')
+  }
+  state.projects.set(path, { path, name, addedAt: 0, git: isGit })
+  state.settings.projects[path] = settings
+  return path
+}
+
+const branches = (path: string) => git(path, 'branch', '--format=%(refname:short)').split('\n')
+const staged = (id: string) => join(userData, 'session-drafts', FILES_FOLDER, 'sessions', id)
+const savedSessions = () => {
+  flushSessions()
+  return existsSync(join(userData, 'sessions')) ? readdirSync(join(userData, 'sessions')) : []
+}
+const item: AppObject = { title: 'Coupon applied twice', key: 'ACM-1', text: 'Steps', source: { kind: 'installation', installationId: 'i1' } } as unknown as AppObject
+
+beforeEach(() => {
+  count++
+  userData = join(root, `data${count}`)
+  workspaces = join(root, `w${count}`)
+  noProject = join(root, `n${count}`)
+  events = []
+  tracked.length = 0
+  told.length = 0
+  runners.length = 0
+  state.projects.clear()
+  state.settings = { ...structuredClone(DEFAULT_SETTINGS), branchPrefix: 'none', projects: {} }
+})
+afterEach(() => {
+  for (const manager of managers.splice(0)) manager.shutdown()
+})
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+describe('a draft', () => {
+  it('writes nothing in the project, makes no branch and no saved session, and is not listed', async () => {
+    const app = project('app')
+    const manager = launch()
+    const meta = await manager.drafts.create({ project: app, model: 'claude-opus-5-5' })
+    const chatId = meta.activeChat
+    expect(meta).toMatchObject({ project: app, cwd: app, title: 'New session', draft: { separate: true, git: true } })
+    expect(meta.worktree).toBeUndefined()
+    manager.activate(meta.id)
+    const session = manager.chatSession(chatId)
+    await session.uploads.add(chatId, [{ text: 'A long paste' }])
+    session.projectFiles.attach(chatId, join(app, 'src', 'login.ts'))
+    session.apps.attach(chatId, item)
+    manager.chat(chatId).configure({ permissionMode: 'ask' })
+
+    expect(git(app, 'status', '--porcelain', '--ignored')).toBe('')
+    expect(branches(app)).toEqual(['main'])
+    expect(savedSessions()).toEqual([])
+    expect(manager.list()).toEqual([])
+    expect(manager.has(meta.id)).toBe(false)
+    expect(manager.find(meta.id)).toBeUndefined()
+    expect(() => manager.session(meta.id)).toThrow('no longer exists')
+    expect(() => manager.sessionOfChat(chatId)).toThrow('no longer exists')
+    expect(tracked).toEqual([])
+    expect(told).toEqual([])
+  })
+
+  it('takes attachments, finds the project’s files and commands, and shows them when opened again', async () => {
+    const app = project('app')
+    mkdirSync(join(app, '.claude', 'commands'), { recursive: true })
+    writeFileSync(join(app, '.claude', 'commands', 'ship.md'), 'Ship it')
+    const manager = launch()
+    const { id, activeChat: chatId } = await manager.drafts.create({ project: app, provider: 'claude' })
+    const session = manager.chatSession(chatId)
+    const [upload] = await session.uploads.add(chatId, [{ text: 'A long paste' }])
+    expect(session.uploads.get(upload).path.startsWith(staged(id))).toBe(true)
+    expect(readFileSync(session.uploads.target(upload).path, 'utf8')).toBe('A long paste')
+    expect((await session.projectFiles.search('login')).map((f) => f.file)).toContain('src/login.ts')
+    expect((await manager.chat(chatId).commands()).map((c) => c.name)).toContain('ship')
+    expect(manager.get(id)).toMatchObject({ artifacts: [{ id: upload }], chats: { [chatId]: { attached: [upload] } } })
+  })
+
+  it('in another project keeps its agent, model, profile and uploads, not its environment, branch choice or files of the old one', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging', url: 'https://staging.example.com' }] } as ProjectSettings })
+    const notes = project('notes', { git: false })
+    const manager = launch()
+    const meta = await manager.drafts.create({ project: shop, provider: 'codex', model: 'gpt-5.5', profile: 'none', environment: 'staging', worktree: false })
+    expect(meta).toMatchObject({ environment: { id: 'staging' }, startUrl: 'https://staging.example.com', draft: { separate: false, git: true } })
+    const chatId = meta.activeChat
+    const session = manager.chatSession(chatId)
+    const [upload] = await session.uploads.add(chatId, [{ text: 'Kept' }])
+    session.projectFiles.attach(chatId, join(shop, 'src', 'login.ts'))
+    const before = structuredClone(meta.chats[0])
+
+    const moved = await manager.drafts.move(meta.id, notes)
+    expect(moved).toMatchObject({ id: meta.id, project: notes, cwd: notes, environment: { name: 'Default' }, draft: { separate: false, git: false } })
+    expect(moved.startUrl).toBeUndefined()
+    expect(moved.chats[0]).toMatchObject({ id: chatId, provider: 'codex', model: before.model, profile: 'none', permissionMode: before.permissionMode })
+    expect(session.attachables.list.map((a) => a.id)).toEqual([upload])
+    expect(manager.chat(chatId).attached).toEqual([upload])
+    expect(events.filter((e) => e.type === 'sessions:meta').at(-1)?.meta).toMatchObject({ project: notes, draft: {} })
+  })
+
+  it('its environment and branch choice change at once, in memory', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    const manager = launch()
+    const { id } = await manager.drafts.create({ project: shop })
+    expect(await manager.reconfigure(id, { worktree: false })).toMatchObject({ id, draft: { separate: false }, environment: { id: 'default' } })
+    expect(await manager.reconfigure(id, { environment: 'staging' })).toMatchObject({ id, draft: { separate: false }, environment: { id: 'staging' } })
+    await expect(manager.reconfigure(id, { environment: 'gone' })).rejects.toThrow('That environment no longer exists')
+    expect(branches(shop)).toEqual(['main'])
+  })
+
+  it('a repository with no commit offers no branch', async () => {
+    const empty = project('empty', { git: false })
+    git(empty, 'init')
+    state.projects.set(empty, { path: empty, name: 'empty', addedAt: 0, git: true })
+    expect((await launch().drafts.create({ project: empty })).draft).toEqual({ separate: false, git: false })
+  })
+
+  it('dropped, or its project removed, it leaves nothing; only the second tells the window', async () => {
+    const app = project('app')
+    const manager = launch()
+    const a = await manager.drafts.create({ project: app })
+    const b = await manager.drafts.create({ project: app })
+    for (const d of [a, b]) await manager.chatSession(d.activeChat).uploads.add(d.activeChat, [{ text: 'x' }])
+    manager.drafts.discard(a.id)
+    expect(existsSync(staged(a.id))).toBe(false)
+    expect(() => manager.chat(a.activeChat as ChatId)).toThrow()
+    await manager.removeProject(app)
+    expect(existsSync(staged(b.id))).toBe(false)
+    expect(events.filter((e) => e.type === 'sessions:deleted').map((e) => e.sessionId)).toEqual([b.id])
+  })
+
+  it('a launch empties what the last one staged', async () => {
+    const app = project('app')
+    const manager = launch()
+    const { id, activeChat } = await manager.drafts.create({ project: app })
+    await manager.chatSession(activeChat).uploads.add(activeChat, [{ text: 'x' }])
+    launch()
+    expect(existsSync(staged(id))).toBe(false)
+  })
+})
+
+describe("a draft's first message", () => {
+  type Manager = ReturnType<typeof launch>
+  /** A draft with an upload, a reference to a project file and an app's item, and its ways in. */
+  async function written(path: string, manager: Manager = launch(), opts: { worktree?: boolean } = {}) {
+    const meta = await manager.drafts.create({ project: path, provider: 'claude', ...opts })
+    const chatId = meta.activeChat
+    const session = manager.chatSession(chatId)
+    const [upload] = await session.uploads.add(chatId, [{ text: 'A long paste' }])
+    const ref = session.projectFiles.attach(chatId, join(path, 'src', 'login.ts'))
+    const parts = [{ text: 'Fix the coupon ' }, { artifactId: upload }, { artifactId: ref }]
+    return { manager, meta, id: meta.id, chatId, session, chat: manager.chat(chatId), upload, ref, parts }
+  }
+  const rows = (items: TranscriptItem[]) => items.flatMap((i) => (i.kind === 'user' ? ['user'] : i.kind === 'tool' ? [i.name] : []))
+  const folders = () => (existsSync(workspaces) ? readdirSync(workspaces, { recursive: true }).length : 0)
+  const worktrees = (path: string) => git(path, 'worktree', 'list').split('\n').length
+  /** The same place in the draft's chat as before Send, with nothing made. */
+  function nothingMade(d: Awaited<ReturnType<typeof written>>, path: string) {
+    expect(branches(path)).toEqual(['main'])
+    expect(worktrees(path)).toBe(1)
+    expect(d.manager.list()).toEqual([])
+    expect(savedSessions()).toEqual([])
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+    expect(d.chat.items).toEqual([])
+    expect(d.chat.attached).toEqual([d.upload, d.ref])
+    expect(d.session.uploads.get(d.upload).path.startsWith(staged(d.id))).toBe(true)
+    expect(readFileSync(d.session.uploads.get(d.upload).path, 'utf8')).toBe('A long paste')
+    expect(existsSync(join(staged(d.id), 'message.json'))).toBe(false)
+    expect(tracked.filter(([e]) => e === 'session_created')).toEqual([])
+  }
+
+  it('makes the session: its branch, its copy with the attachments, its setup script, then the agent', async () => {
+    const app = project('app', { settings: { setupScript: 'echo ready' } as ProjectSettings })
+    const d = await written(app)
+    d.session.apps.attach(d.chatId, item)
+    expect(told).toEqual([])
+    await d.chat.send(d.parts)
+
+    const [meta] = d.manager.list()
+    expect(meta).toMatchObject({ id: d.id, activeChat: d.chatId, title: 'Fix the coupon', worktree: { branch: 'fix-the-coupon', base: 'main' }, project: app })
+    expect(meta.draft).toBeUndefined()
+    expect(d.manager.drafts.has(d.id)).toBe(false)
+    expect(git(meta.cwd, 'branch', '--show-current')).toBe('fix-the-coupon')
+    expect(rows(d.chat.items)).toEqual(['user', 'New branch', 'Setup script'])
+    const branch = d.chat.items[1]
+    expect(branch).toMatchObject({ status: 'done', input: { name: 'fix-the-coupon' }, output: `Started from main at ${git(app, 'rev-parse', '--short', 'main')} First.` })
+    expect(d.chat.items[2]).toMatchObject({ status: 'done', output: expect.stringContaining('ready') })
+
+    // Every path is the copy's: the item, the ledger, the records on disk and the prompt.
+    const upload = d.session.uploads.get(d.upload)
+    expect(upload.path.startsWith(meta.cwd)).toBe(true)
+    expect(readFileSync(upload.path, 'utf8')).toBe('A long paste')
+    expect(readFileSync(join(upload.dir, 'upload.json'), 'utf8')).toContain(JSON.stringify(upload.path))
+    expect(d.session.attachables.find(d.ref)).toMatchObject({ path: join(meta.cwd, 'src', 'login.ts') })
+    const everything = JSON.stringify([d.chat.items, d.session.data, runners[0].sent])
+    expect(everything).not.toContain('session-drafts')
+    expect(runners[0].sent).toHaveLength(1)
+    expect(runners[0].sent[0].text).toContain(upload.path.slice(meta.cwd.length + 1))
+    expect(existsSync(staged(d.id))).toBe(false)
+    expect(savedSessions().some((f) => f.startsWith(d.id))).toBe(true)
+    expect(tracked.filter(([e]) => e === 'session_created')).toEqual([['session_created', expect.objectContaining({ agent: 'claude' })]])
+    expect(told).toEqual([expect.objectContaining({ id: d.id })])
+  })
+
+  it('a file never committed keeps its path in the project folder', async () => {
+    const app = project('app')
+    const d = await written(app)
+    writeFileSync(join(app, 'notes.txt'), 'local')
+    const ref = d.session.projectFiles.attach(d.chatId, join(app, 'notes.txt'))
+    await d.chat.send([{ text: 'Read ' }, { artifactId: ref }])
+    expect(d.session.attachables.find(ref)).toMatchObject({ path: join(app, 'notes.txt') })
+  })
+
+  it('on the current branch, or without git, it makes no branch and adds no row', async () => {
+    const app = project('app')
+    const plain = project('plain', { git: false })
+    const manager = launch()
+    for (const d of [await written(app, manager, { worktree: false }), await written(plain, manager)]) {
+      await d.chat.send(d.parts)
+      expect(rows(d.chat.items)).toEqual(['user'])
+      const { project: path, cwd, worktree } = d.meta
+      expect(cwd).toBe(path)
+      expect(worktree).toBeUndefined()
+      expect(d.session.uploads.get(d.upload).path.startsWith(path)).toBe(true)
+    }
+    expect(branches(app)).toEqual(['main'])
+  })
+
+  it('with the branch names left alone, the branch keeps its generated name', async () => {
+    const app = project('app')
+    state.settings.renameBranches = false
+    const d = await written(app)
+    await d.chat.send(d.parts)
+    expect(d.meta.worktree?.branch).not.toContain('coupon')
+    expect(branches(app)).toContain(d.meta.worktree?.branch)
+  })
+
+  it('a copy that cannot be made leaves nothing and gives everything back; the next Send works', async () => {
+    const app = project('app')
+    const d = await written(app)
+    const good = workspaces
+    writeFileSync(join(root, `file${count}`), '')
+    workspaces = join(root, `file${count}`, 'in')
+    const failed = await d.chat.send(d.parts).then(() => undefined, (e: Error) => e)
+    expect(failed?.message).toMatch(/\S/)
+    expect(failed?.message).not.toContain('Could not create the separate copy')
+    nothingMade(d, app)
+    expect(events.filter((e) => e.type === 'chats:state')).toHaveLength(1)
+    workspaces = good
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toHaveLength(1)
+    expect(rows(d.chat.items)).toEqual(['user', 'New branch'])
+  })
+
+  it('attachments that cannot be copied, or a session that cannot be saved, leave nothing either', async () => {
+    const app = project('app')
+    const d = await written(app)
+    // The session's chats cannot be written: a file has their folder's name.
+    mkdirSync(join(userData, 'sessions'), { recursive: true })
+    writeFileSync(join(userData, 'sessions', d.id), '')
+    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    nothingMade(d, app)
+    const spy = vi.spyOn(d.session.uploads, 'copied').mockRejectedValueOnce(new Error('ENOSPC'))
+    await expect(d.chat.send(d.parts)).rejects.toThrow('ENOSPC')
+    spy.mockRestore()
+    nothingMade(d, app)
+    expect(folders()).toBeLessThanOrEqual(1)
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toHaveLength(1)
+  })
+
+  it('what is attached while the session is made lands in its folder, for the next message', async () => {
+    const app = project('app')
+    const d = await written(app)
+    const sending = d.chat.send(d.parts)
+    const ref = d.session.projectFiles.attach(d.chatId, join(app, 'src'))
+    const [late] = await d.session.uploads.add(d.chatId, [{ text: 'Late' }])
+    await sending
+    expect(d.session.uploads.get(late).path.startsWith(d.meta.cwd)).toBe(true)
+    expect(readFileSync(d.session.uploads.get(late).path, 'utf8')).toBe('Late')
+    expect(d.chat.attached).toEqual(expect.arrayContaining([late, ref]))
+    expect(d.session.attachables.list.every((a) => existsSync(a.dir))).toBe(true)
+  })
+
+  it('two Sends make one session', async () => {
+    const app = project('app')
+    const d = await written(app)
+    const results = await Promise.allSettled([d.chat.send(d.parts), d.chat.send(d.parts)])
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect(d.manager.list()).toHaveLength(1)
+    expect(branches(app)).toHaveLength(2)
+  })
+
+  it('an app that stopped during the creation gives the message back at launch, its copy removed', async () => {
+    const app = project('app')
+    const d = await written(app)
+    // As the copy exists and nothing is saved yet: the window closes there.
+    const copied = vi.spyOn(d.session.uploads, 'copied').mockImplementation(async () => d.manager.shutdown())
+    managers.splice(0)
+    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    copied.mockRestore()
+    const message = readFileSync(join(staged(d.id), 'message.json'), 'utf8')
+    // A harder stop: not even the undo ran.
+    const { copy } = JSON.parse(message) as { copy: { branch: string; cwd: string } }
+    git(app, 'worktree', 'add', '-b', copy.branch, copy.cwd, 'main')
+
+    const next = launch()
+    const [back] = await next.drafts.returned()
+    expect(back).toMatchObject({ meta: { id: d.id, project: app, draft: { separate: true } }, parts: d.parts })
+    expect(branches(app)).toEqual(['main'])
+    expect(existsSync(copy.cwd)).toBe(false)
+    expect(next.get(d.id)).toMatchObject({ chats: { [d.chatId]: { items: [], attached: [d.upload, d.ref] } } })
+    await next.chat(d.chatId).send(back.parts)
+    expect(next.list()).toMatchObject([{ id: d.id }])
+    expect(await next.drafts.returned()).toEqual([])
+  })
+
+  it('at launch, nothing but that unfinished copy is removed from where it was to be', async () => {
+    const app = project('app')
+    const cases: { name: string; make: (cwd: string, branch: string) => void; kept: boolean; branch: boolean }[] = [
+      { name: 'a folder of files', make: (cwd, branch) => (mkdirSync(cwd), git(app, 'branch', branch)), kept: true, branch: true },
+      { name: 'a worktree on another branch', make: (cwd, branch) => (git(app, 'branch', branch), git(app, 'worktree', 'add', '-b', 'other', cwd, 'main')), kept: true, branch: true },
+      { name: 'the copy, changed since', make: (cwd, branch) => git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), kept: true, branch: true },
+      { name: 'the empty folder claimed for it', make: (cwd) => mkdirSync(cwd), kept: false, branch: false },
+      { name: 'git stopped while making it', make: (cwd, branch) => (git(app, 'worktree', 'add', '-b', branch, cwd, 'main'), rmSync(join(cwd, 'src'), { recursive: true }), git(app, 'worktree', 'lock', '--reason', 'initializing', cwd)), kept: false, branch: false }
+    ]
+    for (const [i, { name, make, kept, branch }] of cases.entries()) {
+      const id = `stopped-${i}`
+      const copy = { cwd: join(root, `left${count}-${i}`), branch: `left-${i}`, base: 'main' }
+      make(copy.cwd, copy.branch)
+      if (kept) writeFileSync(join(copy.cwd, 'work.txt'), 'Mine')
+      const d = await written(app)
+      mkdirSync(staged(id), { recursive: true })
+      writeFileSync(join(staged(id), 'message.json'), JSON.stringify({ version: 1, meta: { ...d.meta, id }, parts: d.parts, attachables: [], copy }))
+      await launch().drafts.returned()
+      expect.soft(existsSync(copy.cwd), name).toBe(kept)
+      expect.soft(existsSync(join(copy.cwd, 'work.txt')), `${name}: its files`).toBe(kept)
+      expect.soft(branches(app).includes(copy.branch), `${name}: its branch`).toBe(branch)
+    }
+  })
+
+  it('a session saved before the app stopped is kept, and its message does not come back', async () => {
+    const app = project('app')
+    const d = await written(app)
+    await d.chat.send(d.parts)
+    flushSessions()
+    const { cwd, worktree } = d.meta
+    mkdirSync(staged(d.id), { recursive: true })
+    writeFileSync(join(staged(d.id), 'message.json'), JSON.stringify({ version: 1, meta: { ...d.meta, draft: {} }, parts: d.parts, attachables: [], copy: { cwd, ...worktree } }))
+    const next = launch()
+    expect(await next.drafts.returned()).toEqual([])
+    expect(next.list().map((m) => m.id)).toEqual([d.id])
+    expect(existsSync(cwd)).toBe(true)
+    expect(existsSync(staged(d.id))).toBe(false)
+  })
+
+  it('a window reloaded after a failure gets the message back; other drafts go', async () => {
+    const app = project('app')
+    const d = await written(app)
+    const other = await d.manager.drafts.create({ project: app })
+    const good = workspaces
+    writeFileSync(join(root, `file${count}`), '')
+    workspaces = join(root, `file${count}`, 'in')
+    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    workspaces = good
+    d.manager.windowReloaded()
+    expect(d.manager.drafts.has(other.id)).toBe(false)
+    expect(await d.manager.drafts.returned()).toMatchObject([{ meta: { id: d.id }, parts: d.parts }])
+  })
+})
+
+describe('a draft in No project', () => {
+  async function written(manager = launch()) {
+    const meta = await manager.drafts.create({ project: NO_PROJECT, provider: 'claude' })
+    const chatId = meta.activeChat
+    const session = manager.chatSession(chatId)
+    const [upload] = await session.uploads.add(chatId, [{ text: 'A long paste' }])
+    return { manager, meta, id: meta.id, cwd: meta.cwd, chatId, session, chat: manager.chat(chatId), upload, parts: [{ text: 'A timer app ' }, { artifactId: upload }] }
+  }
+
+  it('makes no folder before its first message, which makes it, with the attachments in', async () => {
+    const d = await written()
+    expect(d.meta).toMatchObject({ project: NO_PROJECT, cwd: join(noProject, d.id), title: 'New session', draft: { separate: false, git: false } })
+    expect(d.meta.environment).toBeUndefined()
+    expect(await d.session.projectFiles.search('login')).toEqual([])
+    await expect(d.manager.reconfigure(d.id, { worktree: true })).rejects.toThrow('No project')
+    expect(existsSync(noProject)).toBe(false)
+
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toMatchObject([{ id: d.id, project: NO_PROJECT, cwd: d.cwd, title: 'A timer app' }])
+    expect(d.manager.list()[0]).not.toHaveProperty('draft')
+    const { path } = d.session.uploads.get(d.upload)
+    expect(path.startsWith(join(d.cwd, FILES_FOLDER))).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('A long paste')
+    expect(d.chat.items.filter((i) => i.kind === 'tool')).toEqual([])
+    expect(runners).toHaveLength(1)
+    await d.manager.delete(d.id)
+    expect(existsSync(d.cwd)).toBe(false)
+  })
+
+  it('a failure leaves no folder and gives the message back; the next Send works', async () => {
+    const d = await written()
+    const spy = vi.spyOn(d.session.uploads, 'copied').mockRejectedValueOnce(new Error('ENOSPC'))
+    await expect(d.chat.send(d.parts)).rejects.toThrow('ENOSPC')
+    spy.mockRestore()
+    expect(readdirSync(noProject)).toEqual([])
+    // Once its files are in: the session cannot be saved.
+    mkdirSync(join(userData, 'sessions'), { recursive: true })
+    writeFileSync(join(userData, 'sessions', d.id), '')
+    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    expect(readdirSync(noProject)).toEqual([])
+    expect(d.chat).toMatchObject({ items: [], attached: [d.upload] })
+    expect(d.session.uploads.get(d.upload).path.startsWith(staged(d.id))).toBe(true)
+    await d.chat.send(d.parts)
+    expect(d.manager.list()).toMatchObject([{ id: d.id }])
+  })
+
+  it('refuses a folder inside a git repository, leaving nothing there', async () => {
+    noProject = join(project('app'), 'no-project')
+    const d = await written()
+    await expect(d.chat.send(d.parts)).rejects.toThrow('is inside a git repository.')
+    expect(readdirSync(noProject)).toEqual([])
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+  })
+
+  it('an app that stopped during the creation gives the message back; its folder goes, unless it holds anything else', async () => {
+    for (const other of [false, true]) {
+      const d = await written()
+      mkdirSync(join(d.cwd, FILES_FOLDER, 'sessions', d.id), { recursive: true })
+      if (other) writeFileSync(join(d.cwd, 'work.txt'), 'Mine')
+      writeFileSync(join(staged(d.id), 'message.json'), JSON.stringify({ version: 1, meta: d.meta, parts: d.parts, attachables: d.session.attachables.list }))
+      const next = launch()
+      expect(await next.drafts.returned()).toMatchObject([{ meta: { id: d.id, project: NO_PROJECT }, parts: d.parts }])
+      expect(existsSync(d.cwd)).toBe(other)
+      await next.chat(d.chatId).send(d.parts)
+      expect(next.list()).toMatchObject([{ id: d.id, cwd: d.cwd }])
+      expect(existsSync(join(d.cwd, 'work.txt'))).toBe(other)
+      await next.delete(d.id)
+    }
+  })
+})

@@ -3,8 +3,9 @@ import { cpSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { Emitter } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import { isArtifactRef, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
+import { isArtifactRef, type AgentArtifactType, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
+import { sentComment } from '../../files/main'
 import { AgentArtifactStore, type AgentArtifactData } from './store'
 
 /** What a session's agent artifacts need from the session. */
@@ -19,6 +20,8 @@ export interface AgentArtifactsHost {
   filesDir(): string
   /** Creates the files folder, git-ignoring itself (main/sessions/files.ts `ensureFilesDir`). */
   ensureFilesDir(): void
+  /** Where the copies of unsaved edits go: in the app's own data, removed with the session. */
+  readonly unsavedDir: string
   /** The session's artifact chips among its other Attachables: the session's ledger, seen through the `artifact-ref` kind. */
   attachables: ArtifactRefLedger
   /** The `agentArtifacts` contract's events. */
@@ -26,7 +29,7 @@ export interface AgentArtifactsHost {
   /** Saves the session's file (without telling the renderer: `changed` does). */
   save(): void
   /** The agent wrote a new artifact (telemetry). */
-  created(kind: 'document' | 'folder'): void
+  created(kind: AgentArtifactType): void
 }
 
 /**
@@ -57,6 +60,7 @@ export class SessionAgentArtifacts {
       cwd: () => host.cwd(),
       filesDir: () => host.filesDir(),
       ensureFilesDir: () => host.ensureFilesDir(),
+      unsavedDir: host.unsavedDir,
       data: host.data,
       changed: () => this.changed(),
       created: (kind) => host.created(kind)
@@ -176,9 +180,7 @@ export class SessionAgentArtifacts {
         continue
       }
       ref.title = artifact.title
-      ref.comments = this.store
-        .takeOpenComments(ref.artifactId, chatId)
-        .map(({ id, file, anchor, body, replies }) => ({ id, file, anchor, body, replies: [...replies] }))
+      ref.comments = this.store.threads.takeOpen((c) => c.artifactId === ref.artifactId, chatId).map((c) => ({ ...sentComment(c), file: c.file }))
       writeRef(ref)
     }
   }

@@ -1,7 +1,8 @@
-import type { ListLayout } from '@/workspace/list-tab'
+import type { ListShape } from '@/workspace/list-tab'
 import { selectItemAndFile, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
+import { sessionArtifactsDir } from '../../../shared/core/session-files'
 import type { AgentArtifact, ArtifactRef } from '../shared'
-import { ArtifactsPanel } from './ArtifactsPanel'
+import { ArtifactsPanel, type FileLink } from './ArtifactsPanel'
 
 /** What the Artifacts tab gets from the workspace besides every tab's context. */
 export interface ArtifactsTabContext extends WorkspaceTabContext {
@@ -14,8 +15,10 @@ export interface ArtifactsTabContext extends WorkspaceTabContext {
   artifactsDir: string
   /** The agent artifacts (and their files) attached to the active chat's next message. */
   attachedRefs: ArtifactRef[]
-  /** Tree, strip or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
-  artifactsShape: 'single' | ListLayout
+  /** The list's place, or a lone item: one choice for Artifacts and Uploads (`listLayout`; the workspace knows its width). */
+  artifactsShape: ListShape
+  /** Opens the file a document links to: an artifact here (`own`), a project file in Files. */
+  openFileLink: (link: FileLink) => void
 }
 
 function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<ArtifactsTabContext>) {
@@ -25,6 +28,7 @@ function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Artif
       sessionId={meta.id}
       chatId={ctx.chat.id}
       artifactsDir={ctx.artifactsDir}
+      artifactsPath={sessionArtifactsDir(meta)}
       artifacts={ctx.agentArtifacts}
       comments={ctx.data.comments ?? []}
       attached={ctx.attachedRefs}
@@ -33,7 +37,9 @@ function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Artif
       onSelect={onSelect}
       onCompose={ctx.onCompose}
       openRequest={selection.open}
+      onFileLink={ctx.openFileLink}
       shape={ctx.artifactsShape}
+      narrow={ctx.narrow}
     />
   )
 }

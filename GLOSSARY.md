@@ -9,6 +9,10 @@ Renshi is a desktop app where a person works with a coding agent (Claude Code, C
 **Session**:
 One piece of work on a project: its folder, its **Chats**, its browsers and everything kept from them.
 
+**Draft session**:
+A new session whose first message is not sent yet: a page with its project, branch and environment still open to change, and nothing made on disk. Sending the message makes the **Session**; each project, and **No project**, keeps one unsent message.
+_Avoid_: blank session (a real **Session** with no message yet, only for "Edit with the agent")
+
 **No project**:
 Where a **Session** that belongs to no project works (Create app, Edit with the agent): a folder Renshi makes for it alone, never a git repository, with no environment, branch or project settings; deleting the **Session** removes that folder.
 _Avoid_: scratch, Apps
@@ -82,12 +86,16 @@ An **Attachable** that points at something kept elsewhere (an **Agent artifact**
 A file or folder of the **Session**'s folder, attached by its path, never copied.
 
 **Agent artifact**:
-A document or folder the agent writes for the user to read, edit and comment on.
+A document, file or folder the agent writes for the user to read, edit and comment on.
 _Avoid_: Artifact (on its own)
 
 **Artifact comment**:
 The user's remark on a passage, line or file of an **Agent artifact**, answered by the agent and resolved by the user.
 _Avoid_: comment (on its own), **Element comment** (that is a **Capture**)
+
+**File comment**:
+The same remark on a **Project file**, by its path: kept with the **Session**, never in the project, also while the file is not there.
+_Avoid_: comment (on its own), code comment
 
 **Finding**:
 A check or a bug the agent recorded, for the session's report.

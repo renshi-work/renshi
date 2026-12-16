@@ -6,5 +6,7 @@
 export { NoteEditor } from './NoteEditor'
 export { FindHighlights, REPLACE_META, editorFindTarget } from './find-editor'
 export { retryMedia } from './media-view'
+export { writtenHtml } from './markdown-image'
 export { joinFrontMatter, openedMarkdown, splitFrontMatter, type MarkdownSource } from './markdown-source'
 export { docText, type DocText } from './doc-text'
+export { keepDocument, resumeDocument, type KeptDocument } from './kept-document'

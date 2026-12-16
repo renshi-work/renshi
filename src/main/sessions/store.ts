@@ -1,9 +1,11 @@
 import { app } from 'electron'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { FILES_FOLDER } from '../../shared/core/legacy-names'
 import { autoChatName } from '../../shared/chats'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
@@ -16,7 +18,7 @@ import { filesFolders, renameChatPaths, renameSessionPaths } from './legacy-file
 
 /**
  * Sessions on disk (format 2):
- *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments }
+ *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments, fileComments }
  *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused? }
  * Files from before chats (format 1, one file per session) are converted on load; the original
  * is kept in sessions-v1-backup/<id>.json.
@@ -33,6 +35,8 @@ export interface StoredSession {
   /** The agent's artifacts (files in .renshi/artifacts) and the user's comments on them. */
   agentArtifacts: AgentArtifact[]
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, kept here only. */
+  fileComments: ProjectFileComment[]
   /** Every chat's transcript, by chat id. */
   chats: Record<ChatId, StoredChat>
 }
@@ -44,6 +48,7 @@ interface SessionFile {
   artifacts: Attachable[]
   agentArtifacts?: AgentArtifact[]
   comments?: ArtifactComment[]
+  fileComments?: ProjectFileComment[]
 }
 
 const userData = () => app.getPath('userData')
@@ -52,6 +57,8 @@ const backupDir = () => join(userData(), 'sessions-v1-backup')
 const sessionFile = (id: string) => join(dir(), `${id}.json`)
 /** The session's own folder in userData (its chats, its findings' screenshots), removed with it. */
 export const sessionDataDir = (id: string) => join(dir(), id)
+/** Where a draft's attachments wait for its folder (sessions/drafts.ts); this shape, as `files.ts` and `keptFile` refuse any other. */
+export const draftFilesDir = (id: string) => join(userData(), 'session-drafts', FILES_FOLDER, 'sessions', id)
 const chatsDir = (sessionId: string) => join(dir(), sessionId, 'chats')
 const chatFile = (sessionId: string, chatId: string) => join(chatsDir(sessionId), `${chatId}.json`)
 // Notes are saved on their own: they change while the transcript does not, and the reverse.
@@ -229,6 +236,7 @@ export function loadSessions(): StoredSession[] {
         artifacts: file.artifacts ?? [],
         agentArtifacts: file.agentArtifacts ?? [],
         comments: file.comments ?? [],
+        fileComments: file.fileComments ?? [],
         chats
       })
     } catch (err) {
@@ -302,7 +310,8 @@ export function saveSession(s: StoredSession) {
       artifacts: s.artifacts,
       // Whether the agent is writing is only true while the app runs.
       agentArtifacts: s.agentArtifacts.map((a) => ({ ...a, writing: undefined })),
-      comments: s.comments
+      comments: s.comments,
+      fileComments: s.fileComments
     } satisfies SessionFile)
   )
 }
@@ -310,6 +319,17 @@ export function saveSession(s: StoredSession) {
 /** Debounced save of a chat's transcript and attachments. */
 export function saveChat(sessionId: string, chatId: ChatId, chat: StoredChat) {
   schedule(chatFile(sessionId, chatId), () => JSON.stringify({ items: chat.items, attached: chat.attached, queue: chat.queue?.length ? chat.queue : undefined, queuePaused: chat.queuePaused } satisfies StoredChat))
+}
+
+/** Writes a session and its chats now; throws when the disk refuses one (a session just made must be on disk). */
+export function saveSessionNow(s: StoredSession) {
+  saveSession(s)
+  for (const [id, chat] of Object.entries(s.chats) as [ChatId, StoredChat][]) saveChat(s.meta.id, id, chat)
+  for (const file of [...Object.keys(s.chats).map((id) => chatFile(s.meta.id, id)), sessionFile(s.meta.id)]) {
+    const latest = pending.get(file)
+    if (latest) writeFileAtomic(file, latest())
+    cancel((f) => f === file)
+  }
 }
 
 export function flushSessions() {

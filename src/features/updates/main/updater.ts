@@ -48,6 +48,8 @@ export interface UpdaterHost {
   /** Every change of state, for the renderer (the `updates` contract's `changed`). */
   changed(update: UpdateState): void
   track(event: string, properties?: Record<string, string | undefined>): void
+  /** Whether the app may quit now, once the user was asked about unsaved files. Asked before anything starts to install: an installer already running would not wait. */
+  mayQuit(): Promise<boolean>
   /** Sends telemetry still queued, before the app quits to install. */
   flush(): Promise<unknown>
   /** Timers (the global ones in the app). */
@@ -61,8 +63,8 @@ export interface Updater {
   start(): void
   /** Checks now, unless an update is downloading or ready; resolves with the state after the check. */
   check(): Promise<UpdateState>
-  /** Quits, installs and relaunches once an update is `ready`; does nothing before. */
-  install(): Promise<void>
+  /** Quits, installs and relaunches once an update is `ready` and the user lets the app go; does nothing before. Whether it does. */
+  install(): Promise<boolean>
 }
 
 /**
@@ -111,11 +113,13 @@ export function createUpdater(host: UpdaterHost): Updater {
     },
     check,
     async install() {
-      if (state.status !== 'ready' || !source) return
+      if (state.status !== 'ready' || !source) return false
+      if (!(await host.mayQuit())) return false
       host.track('update_installed', { from: state.current, to: state.version })
       await host.flush()
       // Restarts into the new version; the windows close (and sessions save) on the way out.
       source.quitAndInstall()
+      return true
     }
   }
 }

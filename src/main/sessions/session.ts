@@ -57,7 +57,7 @@ import { NotesSlice, notesFiles } from '../../features/notes/main'
 import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
 import { reportError, track } from '../telemetry'
-import { removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
@@ -147,7 +147,7 @@ export class Session {
   readonly notes: NotesSlice
   /** The apps' items its chats were handed (features/apps): kept as the app gave them, the app told once the session is on one. */
   readonly apps: SessionAppItems
-  /** The files of its folder: the Files tab, the @ search, files attached as references (features/project-files). */
+  /** The files of its folder: the Files tab, the @ search, files attached as references, the user's comments on them (features/project-files). */
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
@@ -256,7 +256,8 @@ export class Session {
     })
     this.uploads = new SessionUploads({
       attachables: this.attachables.view('upload', 'upload-ref'),
-      images: electronImages
+      images: electronImages,
+      settled: () => this.placing?.catch(() => {})
     })
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
@@ -269,9 +270,20 @@ export class Session {
     })
     this.notes = new NotesSlice({ written: () => notesFiles.written(this.meta.id) })
     this.projectFiles = new SessionProjectFiles({
+      sessionId: data.meta.id,
       attachables: this.attachables.view('file-ref'),
       cwd: () => this.meta.cwd,
-      appRepository: () => appRepository(this.meta)
+      appRepository: () => appRepository(this.meta),
+      agentWorking: (except) => openChats(this.meta).some((c) => c.id !== except && c.status === 'running'),
+      data,
+      events: manager.events.projectFiles,
+      unsavedDir: join(sessionDataDir(data.meta.id), 'unsaved'),
+      edited: () => {
+        if (this.meta.filesEdited) return
+        this.meta.filesEdited = true
+        this.touch()
+      },
+      save: () => this.save()
     })
     this.quotes = new SessionQuotes({ attachables: this.attachables.view('quote') })
     // Watches its artifacts folder from the start, so artifacts written while the app was closed show up.
@@ -281,6 +293,7 @@ export class Session {
       cwd: () => this.meta.cwd,
       filesDir: () => this.filesDir,
       ensureFilesDir: () => ensureFilesDir(this.filesDir),
+      unsavedDir: join(sessionDataDir(data.meta.id), 'unsaved-artifacts'),
       attachables: this.attachables.view('artifact-ref'),
       events: manager.events.agentArtifacts,
       save: () => this.save(),
@@ -292,7 +305,7 @@ export class Session {
       session: () => ({ id: this.meta.id, title: this.meta.title, project: this.meta.project })
     })
     // The artifacts first: a message's chips are filled and the folder scanned before the other slices' hooks.
-    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps]
+    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps, this.projectFiles]
     // Chats (closed ones too) that started before profile snapshots keep the profile they run with now, saved so
     // deleting that profile later does not change them.
     let frozen = false
@@ -319,16 +332,19 @@ export class Session {
   private setupAbort = new AbortController()
   /** Stops the title Claude is still writing when the session goes away. */
   private titleAbort = new AbortController()
-  /** `SessionManager.reconfigure` is making it again elsewhere: no message may start it meanwhile. */
+  /** `SessionManager.reconfigure` is making it again elsewhere, or a draft is being created: no message may start it meanwhile. */
   placeChanging = false
+  /** A draft's session being made (`SessionDrafts.place`): what is attached meanwhile waits for its folder. */
+  placing?: Promise<void>
 
-  /** Nothing happened in it yet (`sessionBlank`), notes included: ⌘N reopens it, a launch deletes it. */
+  /** Nothing happened in it yet (`sessionBlank`), notes included: `quickStart` reopens it, a launch deletes it. */
   blank(): boolean {
     return sessionBlank(this.data) && !this.slices.some((s) => s.blocksBlank?.())
   }
 
-  /** Its own files inside the folder it works in: artifacts, captures, downloads, test batches. */
+  /** Its own files inside the folder it works in: artifacts, captures, downloads, test batches. A draft's are staged outside it. */
   get filesDir(): string {
+    if (this.meta.draft) return draftFilesDir(this.meta.id)
     this.settleFilesFolder()
     return filesDir(this.meta)
   }
@@ -353,9 +369,14 @@ export class Session {
     return chat
   }
 
-  /** Saves the session's file (meta, chats' meta, findings, artifacts) without telling the renderer. */
+  /** Saves the session's file (meta, chats' meta, findings, artifacts) without telling the renderer. A draft has none. */
   save() {
-    saveSession(this.data)
+    if (!this.meta.draft) saveSession(this.data)
+  }
+
+  /** Saves a chat's transcript and attachments. A draft's are in memory only. */
+  saveChat(chatId: ChatId, chat: StoredChat) {
+    if (!this.meta.draft) saveChat(this.meta.id, chatId, chat)
   }
 
   touch() {
@@ -452,6 +473,7 @@ export class Session {
       artifacts: this.attachables.list,
       agentArtifacts: this.data.agentArtifacts,
       comments: this.data.comments,
+      fileComments: this.data.fileComments,
       chats
     }
   }
@@ -476,7 +498,7 @@ export class Session {
     })
   }
 
-  /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips take their current title and open comments). */
+  /** A chat's message is about to go out with `artifacts`: each slice's `beforeSend` (the agent artifacts' chips and the project files take their open comments). */
   beforeSend(chatId: ChatId, artifacts: Attachable[]) {
     this.syncCheckedOut()
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
@@ -842,7 +864,7 @@ export class Session {
     this.meta.appItems = items
     this.save()
     if (itemsChanged) this.manager.events.sessions.meta({ meta: this.meta })
-    for (const [id, chat] of Object.entries(this.data.chats) as [ChatId, StoredChat][]) saveChat(this.meta.id, id, chat)
+    for (const [id, chat] of Object.entries(this.data.chats) as [ChatId, StoredChat][]) this.saveChat(id, chat)
     const attached: Record<ChatId, string[]> = {}
     for (const [id, chat] of this.chats) attached[id] = chat.attached
     this.manager.events.attachables.changed({ sessionId: this.meta.id, artifacts: this.attachables.list, attached })

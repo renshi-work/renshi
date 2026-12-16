@@ -13,7 +13,7 @@ the files under them. The dialogs are in `renderer/sharing/`.
   the branch, then the tag). It only deletes files an app could have published, so whatever else the repository holds
   stays.
 - `folders.ts`: an app's folder here. `publishedFiles` / `publishable` = what may go out: never dot files, databases,
-  private keys, `node_modules`, links, nor what its .gitignore leaves out. `sources.ts` (`app-sources.json`): which app
+  private keys, `node_modules`, links, nor what its .gitignore leaves out (a LICENSE or NOTICE always goes). `sources.ts` (`app-sources.json`): which app
   each folder artifact is and the commit it started from (`base`).
 - Install: `downloadApp` stages the latest version apart (`stageDownload`, `~/renshi/apps/.staging/`, same disk as the
   apps so taking it is a rename) and returns a token; the key check builds there and `createInstallation` makes it the
@@ -27,7 +27,8 @@ the files under them. The dialogs are in `renderer/sharing/`.
 - Editing: "Edit with the agent" (`editAppInSession`, tool `edit_app`) always opens a new session on the latest version,
   its preview on a copy of the installed data (`AppDataLine` says whether the changes work with it). Whoever can push
   edits and publishes; others "Make my own copy" (`copyApp`: installations, data and keys move to the user's own id, no
-  more updates), as for an included app.
+  more updates), as for an included app. The copy's package.json keeps where it comes from in `basedOn` (app, author,
+  and that one's own `basedOn`); `author` is whoever shares the copy.
 - A folder artifact that is no app's but holds an installed app the user may change (its package.json's id, else the
   only one of its name: the agent wrote it without edit_app) is taken as that app at its latest commit (`appOfFiles`).
 - Publish (`PublishAppDialog`; check_app's `whats_new` fills it): the files that go out are compiled, migrated and

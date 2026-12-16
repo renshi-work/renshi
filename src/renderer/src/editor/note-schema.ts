@@ -51,8 +51,8 @@ const SoftLineBreaks = Extension.create({
   }
 })
 
-/** The blocks and marks of NoteEditor: what a note's JSON and a markdown file can hold. */
-export function noteBlocks(contentType: 'json' | 'markdown', imageSrc?: ResolveSrc): Extensions {
+/** The blocks and marks of NoteEditor: what a note's JSON, a markdown file and an app's HTML can hold. */
+export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?: ResolveSrc): Extensions {
   const markdown = contentType === 'markdown'
   return [
     StarterKit.configure({
@@ -75,6 +75,7 @@ export function noteBlocks(contentType: 'json' | 'markdown', imageSrc?: ResolveS
     TableRow,
     TableHeader,
     TableCell,
-    ...(markdown ? [MarkdownCode, SoftLineBreaks, Markdown.configure({ markedOptions: { gfm: true } }), MarkdownImage.configure({ resolveSrc: imageSrc })] : [])
+    ...(markdown ? [MarkdownCode, SoftLineBreaks, Markdown.configure({ markedOptions: { gfm: true } })] : []),
+    ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })])
   ]
 }

@@ -4,7 +4,7 @@ import { fileExtension, OPENABLE_EXTENSIONS } from '../../../features/files/shar
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
-import { FilePreview } from '../../../features/files/renderer'
+import { UploadFilePage } from './UploadFilePage'
 import { NoPreview } from '@/components/NoPreview'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { errorMessage } from '@/lib/errors'
@@ -65,13 +65,10 @@ export function UploadPreviewDialog({
               ) : folder ? (
                 <NoPreview folder reason="Its files show in the Uploads tab once it is sent." />
               ) : file ? (
-                <FilePreview
-                  sessionId={sessionId}
-                  artifactId={upload.id}
-                  file={file}
-                  mimeType={upload.mimeType}
-                  loadText={() => uploadsClient.text(sessionId, upload.id)}
-                />
+                // The page without a header: the dialog has its own title and buttons.
+                <div className="flex h-160 max-h-full min-h-0 flex-col">
+                  <UploadFilePage sessionId={sessionId} upload={upload} header={null} elsewhere={{}} />
+                </div>
               ) : (
                 <NoPreview />
               )}

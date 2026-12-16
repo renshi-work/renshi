@@ -7,7 +7,7 @@ type RequestFor<T extends RequestTarget> = T extends 'workspace' ? WorkspaceRequ
 
 /** Which part of the screen runs a request. */
 export function requestTarget(request: SessionRequest): RequestTarget {
-  return request.kind === 'compose' || request.kind === 'chat' || request.kind === 'show-chat' ? 'chat-pane' : 'workspace'
+  return request.kind === 'compose' || request.kind === 'chat' || request.kind === 'show-chat' || request.kind === 'focus-chat' ? 'chat-pane' : 'workspace'
 }
 
 export interface SessionChannel {
