@@ -28,10 +28,11 @@ page: a page comes fully formatted by its server. Also agreed: several results i
 
 ## Design
 
-https://claude.ai/artifact/3bhvmXWgCABrN6g5DSyQi3 (private), proposed 2026-12-16, not reviewed yet. It adds to this plan:
+https://claude.ai/artifact/3bhvmXWgCABrN6g5DSyQi3 (private), 2026-12-16. It adds to this plan:
 
 - **Several results in one turn:** results of the same server share one frame, with a tab per call. A new result adds a
-  tab and moves nothing. The alternative drawn is a stack with only the latest open.
+  tab and moves nothing.
+- The header groups a site's addresses: Mobbin declares `mobbin.com` and `bytescale.mobbin.com`, and shows one.
 - The frame appears when the call starts, and is at most 560 px high; a taller page scrolls inside it.
 - A page that fails leaves its tool row in the frame's place, outside the fold.
 - A link in a page opens directly, with no question (agreed 2026-12-16), as every link in the chat does today. See Links.
@@ -196,6 +197,11 @@ The user chooses where links open. One choice for every link of the chat, not on
 - Opening a link on an identity does not give the agent that identity: the browser has no driver, and an identity not
   given to the project stays invisible to the agent.
 - The agent may not change this setting: it decides which sign-ins a link meets.
+- It is one row and one menu in Settings → Browser, "Open links in", for the whole app. The card on a link also lists
+  Private and the identities under "Open in", and ends with "Link settings…".
+- On an identity, a click opens a new tab in the session's browser on it, or opens one, beside the chat.
+- When the identity is deleted, links fall back to Private, and the setting says so until the user picks again.
+- A chat with "No profile" has no Renshi's browser: its links always open in the main browser.
 
 An installed app that knows a link still opens it first, as today.
 
