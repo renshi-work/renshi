@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { branchNote, folderNote, outgoingMessage, resumeNote, variablesSetNote, type OutgoingInput } from './outgoing'
+import { branchNote, changedVariables, newBriefingNote, outgoingMessage, resumeNote, variablesSetNote, type OutgoingInput } from './outgoing'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { Attachable } from '../../shared/attachables'
 import type { MessagePart } from '../../shared/core/transcript'
@@ -122,14 +122,23 @@ describe.skipIf(process.platform === 'win32')('outgoingMessage', () => {
     ]
     expect(message({ parts: [{ text: 'Carry on.' }], attachables: [], notes })).toMatchSnapshot()
   })
+
+  it('puts them last after a command, which counts only at the start of a message', () => {
+    const { prompt } = message({ parts: [{ text: '/renshi:login fr' }], attachables: [fixture('src')], notes: ['The branch is now "develop".'], command: true })
+    expect(prompt).toMatch(/^\/renshi:login fr\n\n# Attachment 1[\s\S]*\n\nThe branch is now "develop"\.$/)
+  })
 })
 
 describe('variablesSetNote', () => {
-  it('takes a baseline on the first message', () => expect(variablesSetNote(undefined, { A: '1' })).toBe(''))
-  it('names the variables set or changed, never their values', () => {
-    expect(variablesSetNote({ A: '1', B: '', C: '3' }, { A: '1', B: 'secret', C: '4', D: 'new', E: '' })).toBe('Set since your last message: B, C, D')
+  it('names the variables set or changed', () => {
+    expect(changedVariables({ A: '1', B: '', C: '3' }, { A: '1', B: 'secret', C: '4', D: 'new', E: '' })).toEqual(['B', 'C', 'D'])
+    expect(variablesSetNote(['B', 'C', 'D'])).toBe('Set since your last message: B, C, D')
   })
-  it('says nothing when nothing was set', () => expect(variablesSetNote({ A: '1' }, { A: '1', B: '' })).toBe(''))
+  it('says nothing when nothing was set, or nothing is known of the values before', () => {
+    expect(changedVariables({ A: '1' }, { A: '1', B: '' })).toEqual([])
+    expect(changedVariables(undefined, { A: '1' })).toEqual([])
+    expect(variablesSetNote([])).toBe('')
+  })
 })
 
 describe('resumeNote', () => {
@@ -153,21 +162,9 @@ describe('resumeNote', () => {
   })
 })
 
-describe('folderNote', () => {
-  const before = { branch: 'main', peers: [{ title: 'Search', agent: 'Codex' }] }
-  it('says nothing for a new process', () => expect(folderNote(undefined, { branch: 'develop', peers: [] })).toBe(''))
-  it('says nothing when nothing changed', () => expect(folderNote(before, structuredClone(before))).toBe(''))
-  it('names a new branch and the sessions that came and went', () => {
-    expect(folderNote(before, { branch: 'develop', peers: [{ title: 'Cart', agent: 'Claude Code' }] })).toBe(
-      'Since your last message: the folder is now on "develop"; "Cart" (Claude Code) started working in this folder; "Search" stopped working in this folder.'
-    )
-  })
-  it('does not report a folder that left git', () => expect(folderNote(before, { peers: before.peers })).toBe(''))
-  it('names a separate copy the worktree', () => {
-    expect(folderNote({ branch: 'renshi/pay', peers: [] }, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('Since your last message: the worktree is now on "fix-login".')
-    expect(folderNote(undefined, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('')
-    expect(folderNote({ branch: 'fix-login', peers: [] }, { branch: 'fix-login', peers: [] }, 'worktree')).toBe('')
-  })
+describe('newBriefingNote', () => {
+  it('gives the whole briefing, apart from the words that follow', () => expect(newBriefingNote('You test the app.\n')).toMatchSnapshot())
+  it('says the old one no longer holds when nothing is left of it', () => expect(newBriefingNote('')).toMatchSnapshot())
 })
 
 describe('branchNote', () => {

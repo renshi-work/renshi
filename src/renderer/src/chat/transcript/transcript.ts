@@ -109,6 +109,8 @@ export interface Turn {
   user?: UserItem
   /** In the user message's place: the variables they entered, without a message (`resumed`). Never in the fold. */
   opening?: NoticeItem
+  /** What the message also told the agent ("Updated for the agent: …"), under it. In sight, never in the fold nor counted. */
+  told?: NoticeItem
   /**
    * What Renshi did for a session's first message before the agent had it: its new branch, then the setup script. In
    * sight like the message, never in the fold nor counted as the agent's calls.
@@ -195,7 +197,8 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
   // A subagent's calls go under the row of the call that started it, not in the turn's timeline.
   const children = new Map<string, ToolItem[]>()
   for (const item of chunk) if (item.kind === 'tool' && item.parent) children.set(item.parent, [...(children.get(item.parent) ?? []), item])
-  const rows = chunk.filter((i) => !opensTurn(i) && i.kind !== 'turn-end' && !(i.kind === 'tool' && i.parent))
+  const told = chunk.find((i): i is NoticeItem => i.kind === 'notice' && !!i.told)
+  const rows = chunk.filter((i) => !opensTurn(i) && i !== told && i.kind !== 'turn-end' && !(i.kind === 'tool' && i.parent))
   const preparation: ToolItem[] = []
   // Main's sessions/drafts.ts writes them right after the message; a setup script without a branch is an ordinary row.
   for (const item of rows) {
@@ -257,7 +260,7 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
   const preparationError = preparation.at(-1)?.name === 'Setup script' && preparation.at(-1)?.status === 'error' ? errors[0] : undefined
   const start = user?.ts ?? chunk[0].ts
   const finish = end?.ts ?? chunk[chunk.length - 1].ts
-  return { id: chunk[0].id, user, opening, preparation, preparationError, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
+  return { id: chunk[0].id, user, opening, told, preparation, preparationError, lead, body, answer, errors, end, live, size, notes, start, finish, items: chunk }
 }
 
 /**

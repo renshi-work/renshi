@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachable } from '../../shared/attachables'
 import type { Settings } from '../../shared/app-settings'
@@ -9,7 +10,7 @@ import type { TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
-import { fakeChatHost, type FakeChatHostOptions } from './test-host'
+import { fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
 
 /**
  * The chat on its own: a fake host (session, ledger, app, events) and fake runners, so the queue, Stop, approvals and
@@ -23,6 +24,18 @@ const tracked: Array<[string, Record<string, unknown>]> = []
 vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
+// The context folder: what is written of each briefing is kept here, nothing on disk.
+const written: string[] = []
+let diskFull = false
+vi.mock('../sessions/context', async (original) => ({
+  ...(await original<object>()),
+  writeSharedContext: () => ({}),
+  writeVariables: () => {},
+  writeChatBriefing: (_session: unknown, _chat: unknown, text: string) => {
+    if (diskFull) throw new Error('ENOSPC')
+    written.push(text)
+  }
+}))
 // The apps' modules start workers and read Electron at load; the chat only calls them when an app is used. The
 // connectors come from the host; the briefing asks the projects for the project (a git one).
 vi.mock('../../features/notifications/main', () => ({}))
@@ -54,6 +67,8 @@ const unsentUpload = (id: string): Attachable => ({ ...FIXTURES.find((f) => f.id
 beforeEach(() => {
   vi.useFakeTimers()
   settings = structuredClone(DEFAULT_SETTINGS)
+  written.length = 0
+  diskFull = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -772,63 +787,40 @@ describe('a new agent process', () => {
     expect(t.sent()).toEqual([['First', 'Second']])
   })
 
-  it('a stale briefing that changed restarts Claude Code', async () => {
+  it('project instructions changed since: the agent is told, on the process it has', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])
-    t.chat.briefingDelivered()
     t.runner().finish()
     settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
-    t.chat.markBriefingStale()
+    await t.chat.send([{ text: 'Second' }])
+    expect(t.runners).toHaveLength(1)
+    expect(t.runner().sent[1].text).toContain('Use the staging API.')
+  })
+
+  it.each(['claude', 'copilot', 'codex', 'deepseek'] as const)('a skill added since: %s is told, by a new process that loads it', async (provider) => {
+    const t = open({ chat: { provider } })
+    await t.chat.send([{ text: 'First' }])
+    t.runner().finish()
+    settings.skills = [{ id: 'sk1', name: 'pay-flow', description: 'How to pay', body: 'Pay.' }]
     await t.chat.send([{ text: 'Second' }])
     expect(t.runners).toHaveLength(2)
-    expect(t.runners[0].disposed).toBe(true)
-    // The new process reports the briefing delivered when it starts (a real runner; the fake does not).
-    expect(t.meta.briefingStale).toBe(true)
+    expect(t.runner().sent.at(-1)?.text).toContain('pay-flow')
+    // It fails before the agent answers: told again, by the process that has it already.
+    t.runner().finish('Offline')
+    await t.chat.send([{ text: 'Third' }])
+    expect(t.runners).toHaveLength(2)
+    expect(t.runner().sent.at(-1)?.text).toContain('pay-flow')
   })
 
-  it('a stale mark that changed nothing is cleared, with no new process', async () => {
-    const t = open()
-    await t.chat.send([{ text: 'First' }])
-    t.chat.briefingDelivered()
-    t.runner().finish()
-    t.chat.markBriefingStale()
-    await t.chat.send([{ text: 'Second' }])
-    expect(t.runners).toHaveLength(1)
-    expect(t.meta.briefingStale).toBe(false)
-  })
-
-  it('Codex keeps its process for a stale briefing (its runner sends an update note)', async () => {
-    const t = open({ chat: { provider: 'codex', model: 'gpt-6.1-sol' } })
-    await t.chat.send([{ text: 'First' }])
-    t.chat.briefingDelivered()
-    t.runner().finish()
-    settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
-    t.chat.markBriefingStale()
-    await t.chat.send([{ text: 'Second' }])
-    expect(t.runners).toHaveLength(1)
-    // The chat leaves the stale mark for Codex's runner to read.
-    expect(t.meta.briefingStale).toBe(true)
-  })
-
-  it('Codex: the chat never compares the briefing itself, so a mark that changed nothing stays for its runner', async () => {
-    const t = open({ chat: { provider: 'codex', model: 'gpt-6.1-sol' } })
-    await t.chat.send([{ text: 'First' }])
-    t.chat.briefingDelivered()
-    t.runner().finish()
-    t.chat.markBriefingStale()
-    await t.chat.send([{ text: 'Second' }])
-    expect(t.runners).toHaveLength(1)
-    expect(t.meta.briefingStale).toBe(true)
-  })
-
-  it('variables set since the agent started: a new process, and the message says which', async () => {
+  it('variables set since the agent started: a new process, and the message says which, once', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])
     t.runner().finish()
     settings.env = [{ key: 'API_TOKEN', value: 'secret-value' }]
     await t.chat.send([{ text: 'Second' }])
     expect(t.runners).toHaveLength(2)
-    expect(t.runner().sent[0].text).toContain('Set since your last message: API_TOKEN')
+    expect(t.runner().sent[0].text).toContain('API_TOKEN (secret) was added.')
+    expect(t.runner().sent[0].text).not.toContain('Set since your last message')
     expect(t.runner().sent[0].text).not.toContain('secret-value')
   })
 
@@ -928,12 +920,9 @@ describe('what the host gives the chat', () => {
     let branch = 'renshi/pay'
     const t = open({ session: { worktree: { branch: 'renshi/pay', base: 'origin/main' } }, folder: () => ({ branch, peers: [] }) })
     await t.chat.send([{ text: 'First' }])
-    t.chat.briefingDelivered()
     t.runner().finish()
     const runner = t.runner()
     branch = 'fix-login'
-    t.chat.markBriefingStale()
-    expect(t.chat.briefingChanged()).toBe(false)
     await t.chat.send([{ text: 'Second' }])
     expect(t.runner()).toBe(runner)
     expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the worktree is now on "fix-login"\./)
@@ -1018,7 +1007,6 @@ describe("the chat's MCP servers", () => {
     const t = open(over)
     await t.chat.send([{ text: 'First' }])
     t.chat.setMcpServers('unknown')
-    t.chat.briefingDelivered()
     t.runner().finish()
     t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
     const processes = async () => {
@@ -1034,11 +1022,30 @@ describe("the chat's MCP servers", () => {
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     t.runner().checkMcpServers = async () => void (connectors = [])
     await t.chat.mcp.check(true)
-    t.chat.markBriefingStale()
-    expect(t.chat.briefingChanged()).toBe(true)
+    settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
+    expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
     expect(await processes()).toBe(1)
+    // The agent still has the connector: it is not told otherwise, and the other changes go.
+    expect(t.runner().sent.at(-1)?.text).toContain('Use the staging API.')
+    expect(t.runner().sent.at(-1)?.text).not.toContain('Other tools')
+    expect(t.chat.context()).toMatchObject({ pending: [], briefing: expect.stringContaining('The "linear" server') })
     t.chat.setBackground([])
+    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }])
     expect(await processes()).toBe(2)
+    expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
+    expect(t.chat.context().briefing).not.toContain('The "linear" server')
+  })
+
+  it('a connector another chat’s sign-in took away is neither told nor listed until a process goes without it', async () => {
+    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    const { t, processes } = await withDevServer({ connectors: () => connectors })
+    connectors = []
+    expect(t.chat.context().pending).toEqual([])
+    expect(await processes()).toBe(1)
+    settings.env = [{ key: 'API_TOKEN', value: 'x' }]
+    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }, { label: 'Variables', detail: 'API_TOKEN' }])
+    expect(await processes()).toBe(2)
+    expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
   })
 
   it('an app installed, changed or removed starts the agent again at the next message, background work or not, the list opened or checked', async () => {
@@ -1047,18 +1054,17 @@ describe("the chat's MCP servers", () => {
     const app = { id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }
     const changes: [string, typeof linear[], (typeof app)[]][] = [
       ['its items', [linear], [app]],
-      ['its name', [{ ...linear, label: 'Linear · Globex' }], []],
-      ['one more', [linear, other], []],
+      ['its name', [{ ...linear, label: 'Linear · Globex' }], [{ ...app, name: 'Linear · Globex' }]],
+      ['one more', [linear, other], [app, { ...app, id: 'i2' }]],
       ['removed', [], []]
     ]
     for (const [what, next, apps] of changes) {
       for (const opened of [undefined, false, true]) {
-        settings.apps = []
+        settings.apps = what === 'its items' ? [] : [app]
         let connectors = [linear]
         const { t, processes } = await withDevServer({ connectors: () => connectors })
         connectors = next
         settings.apps = apps
-        t.chat.markBriefingStale()
         if (opened !== undefined) await t.chat.mcp.check(opened)
         expect(await processes(), `${what}, ${opened}`).toBe(2)
       }
@@ -1152,7 +1158,7 @@ describe('carrying on with the variables the user entered', () => {
   const entered = (key: string, scope: VariableScope = 'global') => ({ key, scope })
   const ended = async (options: FakeChatHostOptions = {}) => {
     const t = open(options)
-    settings.env = [password('')]
+    settings.env = [password(''), { key: 'OTHER', value: 'x', secret: true }]
     await t.chat.send([{ text: 'Sign in' }])
     t.runner().finish()
     await flush()
@@ -1162,7 +1168,7 @@ describe('carrying on with the variables the user entered', () => {
   it.each(['claude', 'codex'] as const)('%s: a new process with the values, the names in its prompt, a notice and no message', async (provider) => {
     const t = await ended({ chat: { provider } })
     const users = t.items('user').length
-    settings.env = [password(SECRET)]
+    settings.env = [password(SECRET), { key: 'OTHER', value: 'x', secret: true }]
     await t.chat.continueWithVariables([entered('TEST_PASSWORD'), entered('TEST_PASSWORD'), entered('not a name')])
     expect(t.runners).toHaveLength(2)
     expect(t.runners[0].disposed).toBe(true)
@@ -1171,12 +1177,28 @@ describe('carrying on with the variables the user entered', () => {
     expect(t.items('user')).toHaveLength(users)
     expect(t.meta.status).toBe('running')
     expect(JSON.stringify([t.chat.items, t.calls.filter(([n]) => n.startsWith('emit.'))])).not.toContain(SECRET)
+    expect(t.chat.context().pending).toEqual([])
+    expect(t.chat.context().variables.find((v) => v.key === 'TEST_PASSWORD')).not.toHaveProperty('empty')
 
     // The next message does not say it again.
     t.runner().finish()
     await flush()
     await t.chat.send([{ text: 'And now?' }])
     expect(t.runner().sent.at(-1)?.text).toBe('And now?')
+  })
+
+  it('its first secret comes with how to use one, and a value that is not secret is given', async () => {
+    const t = open()
+    settings.env = [password(''), { key: 'BASE_URL', value: '', secret: false }]
+    await t.chat.send([{ text: 'Sign in' }])
+    t.runner().finish()
+    settings.env = [password(SECRET), { key: 'BASE_URL', value: 'https://shop.test', secret: false }]
+    await t.chat.continueWithVariables([entered('TEST_PASSWORD'), entered('BASE_URL')])
+    const prompt = t.runner().sent[0].text
+    expect(prompt).toContain('pass the variable\'s name as the whole text of browser_type')
+    expect(prompt).toContain('BASE_URL is now `https://shop.test`.')
+    expect(prompt).not.toContain(SECRET)
+    expect(t.items('notice').map((n) => n.text)).toEqual(['Set: TEST_PASSWORD, BASE_URL'])
   })
 
   it('names them after a launch too, when nothing is known of the values before', async () => {
@@ -1260,7 +1282,7 @@ describe('carrying on with the variables the user entered', () => {
       const prompt = t.runner().sent.at(-1)?.text
       expect(prompt).toContain('Set since your last message: BASE_URL (Production environment).')
       expect(prompt).toContain(`${elsewhere} (Staging environment).`)
-      expect(t.items('notice').at(-1)?.text).toBe('Set: BASE_URL')
+      expect(t.items('notice').map((n) => n.text)).toEqual(['Set: BASE_URL', 'Updated for the agent: environment'])
     })
   })
 
@@ -1268,5 +1290,355 @@ describe('carrying on with the variables the user entered', () => {
     const t = await ended()
     await expect(t.chat.continueWithVariables([entered('a b'), entered('$X'), entered('X', 'env:')])).rejects.toThrow('No variable to continue with.')
     expect(t.items('notice')).toEqual([])
+  })
+})
+
+describe('what the agent knows (docs/adr/0010)', () => {
+  const instruct = (instructions: string) => (settings.projects['/work/shop'] = { ...settings.projects['/work/shop'], instructions })
+  const last = (t: ReturnType<typeof open>) => t.runner().sent.at(-1)!.text
+  const turn = async (t: ReturnType<typeof open>, text: string) => {
+    await t.chat.send([{ text }])
+    const prompt = last(t)
+    t.runner().finish()
+    await flush()
+    return prompt
+  }
+  /** A chat that had its first turn. */
+  const begun = async (options: FakeChatHostOptions = {}) => {
+    const t = open(options)
+    await turn(t, 'First')
+    return t
+  }
+  /** The chat opened again after a quit: from its file. */
+  const relaunched = (t: ReturnType<typeof open>, options: FakeChatHostOptions = {}) => {
+    const again = fakeChatHost({ ...options, chat: structuredClone(t.meta), session: options.session })
+    Object.assign(again.data, JSON.parse(JSON.stringify(t.data)))
+    const chat = new Chat(again.meta, again.data, again.host)
+    return { ...open(), ...again, chat, runner: () => again.runners.at(-1)!, items: t.items } as ReturnType<typeof open>
+  }
+
+  it('the first message has no note; the chat then knows the briefing the agent got', async () => {
+    instruct('Be brief.')
+    const t = open()
+    expect(t.chat.context()).toMatchObject({ started: false, pending: [], briefing: expect.stringContaining('Be brief.') })
+    instruct('Be thorough.')
+    expect(t.chat.context().briefing).toContain('Be thorough.')
+    expect(await turn(t, 'First')).toBe('First')
+    expect(t.chat.context()).toMatchObject({ started: true, pending: [], briefing: t.runner().briefing })
+    expect(written.at(-1)).toBe(t.runner().briefing)
+    expect(t.items('notice')).toEqual([])
+  })
+
+  it.each(['claude', 'codex', 'copilot', 'deepseek'] as const)('%s: a change goes with the next message, once, and is known then', async (provider) => {
+    const t = await begun({ chat: { provider } })
+    instruct('Use the staging API.')
+    expect(t.chat.context()).toMatchObject({ pending: [{ label: 'Project instructions' }], briefing: expect.not.stringContaining('staging API') })
+    expect(await turn(t, 'Second')).toMatch(/^Since your last message, the app changed this[\s\S]*Use the staging API\.[\s\S]*\n\nSecond$/)
+    expect(t.chat.context()).toMatchObject({ pending: [], briefing: expect.stringContaining('Use the staging API.') })
+    expect(written.at(-1)).toContain('Use the staging API.')
+    expect(await turn(t, 'Third')).toBe('Third')
+  })
+
+  it('a change made and undone before the next message says nothing', async () => {
+    const t = await begun()
+    instruct('Use the staging API.')
+    instruct('')
+    expect(t.chat.context().pending).toEqual([])
+    expect(await turn(t, 'Second')).toBe('Second')
+    expect(t.items('notice')).toEqual([])
+  })
+
+  it('a change made while the agent works waits for the message after', async () => {
+    const t = await begun()
+    await t.chat.send([{ text: 'Second' }])
+    instruct('Use the staging API.')
+    expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
+    t.runner().finish()
+    expect(await turn(t, 'Third')).toContain('Use the staging API.')
+  })
+
+  it('the thread says in the turn what the user’s settings changed, not what the session did', async () => {
+    let branch = 'main'
+    const t = await begun({ session: { worktree: undefined, cwd: '/work/shop' }, folder: () => ({ branch, peers: [] }) })
+    branch = 'develop'
+    await turn(t, 'Second')
+    expect(t.items('notice')).toEqual([])
+    settings.env = [{ key: 'REGION', value: 'eu', secret: false }]
+    instruct('Use the staging API.')
+    await turn(t, 'Third')
+    expect(t.items('notice')).toMatchObject([{ level: 'info', text: 'Updated for the agent: variables, project instructions' }])
+    const kinds = t.chat.items.map((i) => i.kind)
+    expect(kinds.slice(kinds.lastIndexOf('user'))).toEqual(['user', 'notice', 'turn-end'])
+  })
+
+  it('a secret’s new value is named, never said: in the note, the thread, the pending changes, the saved file', async () => {
+    settings.env = [{ key: 'API_TOKEN', value: 'old-fake-value', secret: true }]
+    const t = await begun()
+    settings.env = [{ key: 'API_TOKEN', value: 'new-fake-value', secret: true, description: 'For the API' }]
+    expect(t.chat.context().pending).toEqual([{ label: 'Variables', detail: 'API_TOKEN' }])
+    const prompt = await turn(t, 'Second')
+    expect(prompt).toContain('Set since your last message: API_TOKEN')
+    expect(prompt).toContain('the description of API_TOKEN is now "For the API".')
+    expect(t.items('notice').map((n) => n.text)).toEqual(['Updated for the agent: variables'])
+    expect(t.chat.context().pending).toEqual([])
+    expect(JSON.stringify([t.sent(), t.data, t.chat.context(), written, t.calls])).not.toContain('fake-value')
+  })
+
+  it.each([
+    ['the message cannot be sent', (t: ReturnType<typeof open>, runner: FakeRunnerOptions) => ((runner.onSend = () => { throw new Error('EPIPE') }), t.chat.send([{ text: 'Second' }]))],
+    ['the agent fails before doing anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }]), t.runner().finish('Not signed in'))],
+    ['a Stop before the agent did anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }]), await t.chat.interrupt())]
+  ])('%s: the change stays for the next message', async (_, fails) => {
+    settings.env = [{ key: 'API_TOKEN', value: 'a', secret: true }]
+    const runner: FakeRunnerOptions = {}
+    const t = await begun({ runner })
+    settings.env = [{ key: 'API_TOKEN', value: 'b', secret: true }]
+    instruct('Use the staging API.')
+    const pending = t.chat.context().pending
+    expect(pending).toHaveLength(2)
+    await fails(t, runner)
+    runner.onSend = undefined
+    await flush()
+    expect(t.meta.status).not.toBe('running')
+    expect(t.chat.context().pending).toEqual(pending)
+    expect(written.at(-1)).not.toContain('Use the staging API.')
+    t.chat.restartAgent()
+    const prompt = await turn(t, 'Third')
+    expect(prompt).toContain('Use the staging API.')
+    expect(prompt).toContain('Set since your last message: API_TOKEN')
+  })
+
+  it('a change put back after a Stop is said as it is now: the agent may have read the message', async () => {
+    instruct('Use the test API.')
+    const t = await begun()
+    instruct('Use the staging API.')
+    await t.chat.send([{ text: 'Second' }])
+    await t.chat.interrupt()
+    instruct('Use the test API.')
+    expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
+    expect(await turn(t, 'Third')).toMatch(/now says this, in place of what it said before:[\s\S]*Use the test API\./)
+    expect(await turn(t, 'Fourth')).toBe('Fourth')
+  })
+
+  it('a context folder that cannot be written loses nothing and leaves no turn running', async () => {
+    const t = await begun()
+    instruct('Use the staging API.')
+    diskFull = true
+    expect(await turn(t, 'Second')).toContain('Use the staging API.')
+    expect(t.meta.status).toBe('idle')
+    expect(t.chat.context().pending).toEqual([])
+  })
+
+  it('a variable made secret leaves no value in the saved file, also where the conversation started with it', async () => {
+    const set = (value: string, hidden: boolean) => (settings.env = [{ key: 'API_TOKEN', value, secret: hidden }])
+    set('old-fake-value', false)
+    const t = await begun()
+    set('old-fake-value', true)
+    expect(await turn(t, 'Second')).toContain('API_TOKEN is now a secret')
+    expect(t.data.knowledge?.start).toBeTruthy()
+    expect(JSON.stringify(t.data.knowledge)).not.toContain('fake-value')
+  })
+
+  it('a turn that fails once the agent had the message changes nothing to what it knows', async () => {
+    const t = await begun()
+    instruct('Use the staging API.')
+    await t.chat.send([{ text: 'Second' }])
+    t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'On it', ts: 0 })
+    t.runner().finish('Rate limited')
+    expect(t.chat.context().pending).toEqual([])
+    expect(await turn(t, 'Third')).toBe('Third')
+  })
+
+  it('a message stopped before it went out (the setup script) marks nothing known', async () => {
+    let release = () => {}
+    let wait = Promise.resolve()
+    const t = await begun({ beforeFirstSend: async () => wait })
+    instruct('Use the staging API.')
+    wait = new Promise((resolve) => (release = resolve))
+    t.chat.restartAgent()
+    const sending = t.chat.send([{ text: 'Second' }])
+    await flush()
+    await t.chat.interrupt()
+    release()
+    await sending
+    expect(t.sent()).toEqual([['First']])
+    expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
+  })
+
+  it('a first message that fails before a conversation began leaves nothing known', async () => {
+    const options: FakeChatHostOptions = { runner: { onSend: () => { throw new Error('No CLI') } } }
+    const t = open(options)
+    await t.chat.send([{ text: 'First' }])
+    expect(t.chat.context()).toMatchObject({ started: false, pending: [] })
+    options.runner!.onSend = undefined
+    instruct('Use the staging API.')
+    t.chat.restartAgent()
+    expect(await turn(t, 'Again')).toBe('Again')
+    expect(t.chat.context().briefing).toContain('Use the staging API.')
+  })
+
+  it('a conversation that could not be resumed began again with the briefing: that is what is known', async () => {
+    const t = await begun({ chat: { provider: 'codex' } })
+    instruct('Use the staging API.')
+    await t.chat.send([{ text: 'Second' }])
+    t.chat.briefing()
+    t.chat.setProviderSessionId('conversation-2')
+    t.chat.briefingDelivered()
+    t.runner().finish('Failed')
+    expect(t.data.knowledge).toEqual({ known: expect.anything() })
+    expect(t.chat.context().pending).toEqual([])
+  })
+
+  it('two chats of a session are each told on their own', async () => {
+    const [a, b] = [await begun(), await begun()]
+    instruct('Use the staging API.')
+    expect(await turn(a, 'Second')).toContain('Use the staging API.')
+    expect(b.chat.context().pending).toEqual([{ label: 'Project instructions' }])
+    expect(await turn(b, 'Second')).toContain('Use the staging API.')
+  })
+
+  it('a change made while Renshi was closed is told after the launch', async () => {
+    const t = await begun()
+    instruct('Use the staging API.')
+    const again = relaunched(t)
+    expect(again.chat.context()).toMatchObject({ started: true, pending: [{ label: 'Project instructions' }] })
+    expect(await turn(again, 'Second')).toContain('Use the staging API.')
+  })
+
+  it('a secret set after the launch is told too', async () => {
+    settings.env = [{ key: 'API_TOKEN', value: 'a', secret: true }]
+    const again = relaunched(await begun())
+    settings.env = [{ key: 'API_TOKEN', value: 'b', secret: true }]
+    expect(await turn(again, 'Second')).toMatch(/^Set since your last message: API_TOKEN\n\nSecond$/)
+  })
+
+  it('a skill called with the message stays at its start, the notes after it; a command of the CLI takes none', async () => {
+    const t = await begun()
+    instruct('Use the staging API.')
+    expect(await turn(t, '/compact')).toBe('/compact')
+    expect(await turn(t, '/release-notes')).toBe('/release-notes')
+    expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
+    expect(await turn(t, '/renshi:pay-flow fr')).toMatch(/^\/renshi:pay-flow fr\n\nSince your last message[\s\S]*Use the staging API\./)
+    expect(t.chat.context().pending).toEqual([])
+  })
+
+  describe('after a compaction', () => {
+    it.each(['codex', 'deepseek'] as const)('%s: its instructions came in a message, so it gets them again, whole, once, with no line', async (provider) => {
+      const t = await begun({ chat: { provider } })
+      instruct('Use the staging API.')
+      await turn(t, 'Second')
+      const lines = t.items('notice').length
+      t.chat.compacted()
+      expect(t.chat.context().pending).toEqual([])
+      expect(await turn(t, 'Third')).toMatch(/^# Reminder from the app\n[\s\S]*# Workspace[\s\S]*Use the staging API\.\n<\/instructions>\n\nThird$/)
+      expect(t.items('notice')).toHaveLength(lines)
+      expect(await turn(t, 'Fourth')).toBe('Fourth')
+    })
+
+    it('claude: counted from the system prompt of its process', async () => {
+      const t = await begun()
+      settings.userName = 'Ada'
+      expect(await turn(t, 'Second')).toContain('Ada')
+      // A new process has it in its prompt.
+      t.chat.restartAgent()
+      await turn(t, 'Third')
+      instruct('Use the staging API.')
+      await turn(t, 'Fourth')
+      t.chat.compacted()
+      const prompt = await turn(t, 'Fifth')
+      expect(prompt).toContain('Use the staging API.')
+      expect(prompt).not.toContain('Ada')
+      expect(await turn(t, 'Sixth')).toBe('Sixth')
+    })
+
+    it('copilot: counted from what its conversation started with, also in a later process', async () => {
+      const t = await begun({ chat: { provider: 'copilot' } })
+      settings.userName = 'Ada'
+      await turn(t, 'Second')
+      t.chat.restartAgent()
+      await turn(t, 'Third')
+      t.chat.compacted()
+      const prompt = await turn(t, 'Fourth')
+      expect(prompt).toContain('Ada')
+      expect(prompt).not.toContain('# Workspace')
+    })
+
+    it('an agent that keeps its system prompt is told nothing when nothing changed since', async () => {
+      for (const provider of ['claude', 'copilot'] as const) {
+        const t = await begun({ chat: { provider } })
+        t.chat.compacted()
+        expect(await turn(t, 'Second')).toBe('Second')
+      }
+    })
+
+    it('a failed message leaves it to the next one, also after a launch', async () => {
+      const t = await begun({ chat: { provider: 'codex' } })
+      instruct('Use the staging API.')
+      await turn(t, 'Second')
+      t.chat.compacted()
+      await t.chat.send([{ text: 'Third' }])
+      t.runner().finish('Offline')
+      expect(await turn(relaunched(t), 'Fourth')).toContain('Use the staging API.')
+    })
+  })
+
+  describe('a chat from before', () => {
+    /** Started by an older Renshi: a hash of its briefing, without the folder's live facts. */
+    const legacy = async (briefingHash: (now: string) => string | undefined) => {
+      const { chatBriefing } = await import('../sessions/briefing')
+      const t = open({ chat: { providerSessionId: 'old', briefingStale: true, profile: 'builtin:qa' }, folder: () => ({ branch: 'develop', peers: [] }) })
+      t.data.items.push({ id: 'u1', kind: 'user', text: 'Hi', ts: 1 }, { id: 'e1', kind: 'turn-end', ts: 2 })
+      t.meta.name = 'Hi'
+      freezeChatProfile(t.meta)
+      t.meta.briefingHash = briefingHash(chatBriefing(t.session, t.meta, { peers: [] }, []))
+      return t
+    }
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+
+    it('whose briefing is the one it got: known, silently', async () => {
+      const t = await legacy(sha256)
+      expect(t.chat.context()).toMatchObject({ started: true, pending: [] })
+      expect(await turn(t, 'Second')).toBe('Second')
+      expect(t.data.knowledge?.known.sections.length).toBeGreaterThan(5)
+      expect(t.meta).not.toHaveProperty('briefingHash')
+      expect(t.meta).not.toHaveProperty('briefingStale')
+    })
+
+    it.each([['changed since', () => 'another'], ['of which nothing is known', () => undefined]])('whose briefing %s: told whole, once', async (_, hash) => {
+      const t = await legacy(hash)
+      instruct('Use the staging API.')
+      expect(t.chat.context().pending).toEqual([{ label: 'Instructions' }])
+      expect(await turn(t, 'Second')).toMatch(/^# Update from the app\n[\s\S]*Use the staging API\.\n<\/instructions>\n\nSecond$/)
+      expect(t.items('notice')).toEqual([])
+      expect(await turn(t, 'Third')).toBe('Third')
+    })
+  })
+
+  it('the Context tab hears of it once per burst', async () => {
+    const t = await begun()
+    vi.advanceTimersByTime(1000)
+    const heard = t.callsOf('emit.context').length
+    expect(heard).toBeGreaterThan(0)
+    t.chat.contextChanged()
+    t.chat.contextChanged()
+    vi.advanceTimersByTime(1000)
+    expect(t.callsOf('emit.context')).toHaveLength(heard + 1)
+    t.chat.contextChanged()
+    t.chat.dispose()
+    vi.advanceTimersByTime(1000)
+    expect(t.callsOf('emit.context')).toHaveLength(heard + 1)
+  })
+
+  it('its name and its agent are in the other chats’ briefings', async () => {
+    const t = open()
+    const told = () => t.callsOf('session.briefingsChanged')
+    t.chat.configure({ provider: 'codex' })
+    expect(told()).toEqual(['others'])
+    t.chat.configure({ effort: 'high' })
+    expect(told()).toHaveLength(1)
+    await t.chat.send([{ text: 'Check the cart' }])
+    expect(told()).toEqual(['others', 'others'])
+    t.chat.rename('Cart')
+    expect(told()).toEqual(['others', 'others', 'all'])
   })
 })

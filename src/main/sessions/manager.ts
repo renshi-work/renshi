@@ -30,7 +30,6 @@ import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
 import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
-import { projectSkills } from '../../features/skills/shared'
 import { flushSessions, loadSessions, removeSession } from './store'
 import { hasCommits, worktreeBase, worktreeDirty } from '../platform/git'
 import { createWorktree, disposeWorktree } from '../projects/worktrees'
@@ -163,31 +162,24 @@ export class SessionManager {
 
   private unsubscribe: () => void
 
-  /** The settings the open chats' briefings were last compared with. */
+  /** The settings before the last change: an environment's URL is compared with them. */
   private lastSettings: Settings = getSettings()
 
   /**
-   * What the agents of a project are given changed (the user in Settings, or the agent through
-   * the `settings` tools): its project settings, the global variables or its skills. The
-   * briefings of its open chats are stale, so the next message carries the new environments,
-   * variables, notes and skills (and Claude restarts with them).
+   * The settings changed (the user, or an agent through the `settings` tools): whatever the briefings say of them may have.
+   * A session on the URL its environment had follows the edit; one started on another URL keeps its own, and so does one
+   * whose project or environment is gone.
    */
   private projectSettingsChanged(settings: Settings) {
     const before = this.lastSettings
     this.lastSettings = settings
-    // Identity names, descriptions and bookmarks (theirs and the Private browsers') are in every briefing's Browser section.
-    const names = (s: Settings) => JSON.stringify([s.browserIdentities.map((i) => [i.id, i.name, i.description, i.bookmarks]), s.privateBookmarks])
-    // The installed apps' pages, by their names ("Other tools"); their manifests change with an update.
-    const apps = (s: Settings) => JSON.stringify(s.apps.map((a) => [a.id, a.app, a.name, a.updatedAt]))
-    const globalChanged = JSON.stringify(before.env) !== JSON.stringify(settings.env) || names(before) !== names(settings) || apps(before) !== apps(settings)
-    const skillsChanged = JSON.stringify([before.skills, before.disabledSkills]) !== JSON.stringify([settings.skills, settings.disabledSkills])
-    for (const session of this.sessions.values()) {
-      const project = session.meta.project
-      const stale =
-        globalChanged ||
-        JSON.stringify(before.projects[project]) !== JSON.stringify(settings.projects[project]) ||
-        (skillsChanged && JSON.stringify(projectSkills(before, project)) !== JSON.stringify(projectSkills(settings, project)))
-      if (stale) session.briefingsChanged()
+    const url = (of: { url?: string } | undefined) => of?.url?.trim() || undefined
+    for (const session of [...this.sessions.values(), ...this.drafts.all()]) {
+      const { project, environment, startUrl } = session.meta
+      const was = findEnvironment(before.projects[project], environment?.id)
+      const is = settings.projects[project] && findEnvironment(settings.projects[project], environment?.id)
+      if (was && is && url(was) !== url(is) && url({ url: startUrl }) === url(was)) session.followUrl(url(is))
+      session.briefingsChanged()
     }
   }
 
@@ -255,6 +247,15 @@ export class SessionManager {
     if (!want && this.awakeBlocker !== null) {
       powerSaveBlocker.stop(this.awakeBlocker)
       this.awakeBlocker = null
+    }
+  }
+
+  /** An agent of `owner` started or stopped working: the sessions in the same project folder name it in their briefings (`folderPeers`). */
+  agentActivity(owner: Session) {
+    this.updateKeepAwake()
+    if (owner.meta.worktree) return
+    for (const session of this.sessions.values()) {
+      if (session !== owner && !session.meta.worktree && session.meta.cwd === owner.meta.cwd) session.briefingsChanged()
     }
   }
 
@@ -442,6 +443,7 @@ export class SessionManager {
       s.meta.environment = { id: environment.id, name: environment.name }
       s.meta.startUrl = environment.url?.trim() || undefined
       s.browsers.syncSignIns()
+      s.briefingsChanged()
       s.touch()
       return s.meta
     }

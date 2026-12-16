@@ -6,11 +6,12 @@ import { Codex, type CodexOptions, type Input, type ModelReasoningEffort, type T
 import { cmdShimTarget, isFile, isWindows } from '../../../main/platform'
 import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
+import { withTimeout } from '../../../shared/core/async'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
 import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
 import { agentCatalogs, completeList } from './catalog'
 import { codexCallSays, codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
-import { codexContextUsage } from './codex-usage'
+import { codexTurnFacts } from './codex-usage'
 import { startCodexTurn } from './codex-workspaces/turns'
 import { CODEX_KEY_VAR, codexConnection, connectionFingerprint } from './connections'
 import { agentsHost } from './host'
@@ -200,6 +201,9 @@ export function withPathDirs(env: Record<string, string>, dirs: string[]): Recor
   return { ...env, [key]: [...dirs, env[key]].filter(Boolean).join(delimiter) }
 }
 
+/** How long a turn's end waits for the rollout file (under 20 ms for one of 4 MB). */
+const ROLLOUT_TIMEOUT_MS = 2000
+
 /**
  * Drives the Codex CLI installed on this machine through the Codex SDK, using the
  * connection set in Settings → Agents: the account `codex login` signed in with,
@@ -217,6 +221,10 @@ export class CodexRunner implements Runner {
   private disposed = false
   /** Codex numbers a turn's items from item_0 again in each `codex exec` run: the transcript ids get a per-turn prefix. */
   private turnId = ''
+  /** This turn's message carries the briefing: told to the chat once Codex says the thread started. */
+  private briefed = false
+  /** Codex began another thread than the one it was to resume: the next message carries the briefing that one lacks. */
+  private needsBriefing = false
   /** The CLI this chat runs, to ask it about its MCP servers. */
   private cli: CodexCli | null = null
   /** The user's MCP servers as Codex last listed them, and how each one's last call went. */
@@ -382,8 +390,9 @@ export class CodexRunner implements Runner {
   }
 
   private turnInput(text: string, images: string[]): Input {
-    // Codex has no system-prompt option, so the briefing rides on the first turn (and an update on a later one).
-    const input = briefedMessage(this.host, text, !this.host.chat.providerSessionId)
+    // Codex has no system-prompt option, so the briefing rides on a thread's first message.
+    this.briefed = this.needsBriefing || !this.host.chat.providerSessionId
+    const input = briefedMessage(this.host, text, this.briefed)
     this.turnId = randomUUID().slice(0, 8)
     // Images go as local files Codex attaches to the turn (it reads PNG, JPEG, GIF and WebP).
     return images.length ? [{ type: 'text', text: input }, ...images.map((path) => ({ type: 'local_image' as const, path }))] : input
@@ -391,12 +400,13 @@ export class CodexRunner implements Runner {
 
   private async runTurn(thread: Thread, input: Input, signal: AbortSignal) {
     let error: string | undefined
+    const since = Date.now()
     try {
       const { events } = await thread.runStreamed(input, { signal })
       for await (const event of events) {
         switch (event.type) {
           case 'thread.started':
-            this.host.setProviderSessionId(event.thread_id)
+            this.threadStarted(event.thread_id)
             break
           case 'item.started':
           case 'item.updated':
@@ -431,22 +441,37 @@ export class CodexRunner implements Runner {
       if (!signal.aborted) error ??= err?.message ?? String(err)
     } finally {
       this.abort = null
-      if (!this.disposed) {
-        this.host.turnEnded(error)
-        void this.readContextUsage()
-      }
+      // Before the turn ends: a message waiting for that goes out at once, and is the one to say again what a compaction dropped.
+      if (!this.disposed) await this.readRollout(since)
+      if (!this.disposed) this.host.turnEnded(error)
     }
   }
 
-  /** From the thread's rollout file, which the CLI has written by the time the turn ends. */
-  private async readContextUsage() {
+  /**
+   * Codex says which thread each turn runs on. Another than the one to resume is a new one, begun without the briefing
+   * (Codex 0.175 fails the turn instead when it cannot resume an id; older ones may not).
+   */
+  private threadStarted(id: string) {
+    const starts = this.host.chat.providerSessionId !== id
+    this.host.setProviderSessionId(id)
+    if (this.briefed) {
+      this.briefed = false
+      this.needsBriefing = false
+      this.host.briefingDelivered()
+    } else if (starts) this.needsBriefing = true
+  }
+
+  /** From the thread's rollout file, which the CLI has written by the time the turn ends: the context's use, and a compaction since `since`. */
+  private async readRollout(since: number) {
     const { chat } = this.host
     if (!chat.providerSessionId) return
     try {
-      const usage = await codexContextUsage(chat.providerSessionId, this.host.env())
-      if (usage && !this.disposed) this.host.setContextUsage(usage)
+      const { usage, compacted } = await withTimeout(codexTurnFacts(chat.providerSessionId, this.host.env(), since), ROLLOUT_TIMEOUT_MS, 'Reading the rollout file')
+      if (this.disposed) return
+      if (usage) this.host.setContextUsage(usage)
+      if (compacted) this.host.compacted()
     } catch (err) {
-      console.warn('Could not read the Codex context usage:', err instanceof Error ? err.message : err)
+      console.warn('Could not read the Codex rollout file:', err instanceof Error ? err.message : err)
     }
   }
 

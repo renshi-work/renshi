@@ -5,15 +5,9 @@ runners keep their SDK imports; nothing else of the app reaches them.
 
 ## The host seams
 
-- App-wide: `configureAgents(AgentsHost)` at startup (`src/main/index.ts`): app version, `settings()`,
-  `onSettingsChange`, `agentEnv`, keychain `secrets`, `keysFolder`, `modelsFile`, `track`, `noteClaudeServers` (for
-  the apps).
-- Per chat, `RunnerHost`: reads `session` (`RunnerSession`: id, cwd), `chat` (`RunnerChat`), `profile`, `mcpUrls`;
-  asks `env()`, `appRepository()`, `skillsPluginDir()`, `connectors()` (the apps', from core's `chatConnectors`), the
-  briefing, the transcript (`upsert`: words, notices, a running call; its end
-  `toolEnded`, `toolInBackground`), permissions, questions, background tasks, usage, commands (`setCommands`;
-  `fromReported` shapes Claude's `reportCommands`) and the MCP servers (`setMcpServers`,
-  `src/features/mcp-servers/`).
+- App-wide: `configureAgents(AgentsHost)` at startup (`src/main/index.ts`).
+- Per chat, `RunnerHost`: what the chat runs with, its briefing, permissions, questions, usage, commands, and the
+  transcript (`upsert`: words, notices, a running call; its end: `toolEnded`, `toolInBackground`).
 - `settings.ts`: `loadoutPatch`, `agentConnectionPatch`, `userOnlyField`, dispatched by core's
   `applySettingsAction`. `tools.ts`: `registerAgentTools(server, host)` + `AGENT_TOOLS` (spread in place by core's
   `access.ts`, in the `settings` server's tool order): `set_default_models` (only models the connection
@@ -25,6 +19,16 @@ runners keep their SDK imports; nothing else of the app reaches them.
 The SDKs spawn without a shell, so each runner resolves the npm shim itself: `codex.ts` to `codex.exe`, `claude.ts`
 to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-launch.ts` DeepSeek's on the user's
 `node`. An unreadable Claude shim runs through cmd.exe (`spawnable`): a line break in its arguments fails the turn.
+
+## What an agent was told
+
+The chat tells what changed, not a runner (`docs/adr/0010-agents-are-told-what-changed.md`).
+
+- `briefingDelivered`: a conversation began with the briefing, never a resumed one. Claude: `init` with a new id; Copilot:
+  `createSession`; Codex: `thread.started`; ACP: the first prompt.
+- A resume passes the current briefing as system prompt: Claude Code uses it once compacted, Copilot is unproven.
+- `compacted`: Claude `compact_boundary`, Copilot a successful `session.compaction_complete`, Codex a `compacted` record
+  in the rollout (`codexTurnFacts`). DeepSeek gives no sign of it.
 
 ## Keys in the agent's shell
 
@@ -48,9 +52,9 @@ to the shim's target, `copilot-cli.ts` to the platform package's binary, `acp-la
 - Session: `enableConfigDiscovery` reads the user's `~/.copilot/mcp-config.json`, instructions, skills, plugins and
   the project's `.mcp.json` / `.github/mcp.json` once Copilot trusts the folder; `.vscode/mcp.json` is deliberately not
   read. `mcp.servers` = the profile's app servers (timeouts: qa and settings 900 s) and the apps' connectors;
-  `skills.directories` = the `renshi` plugin's; `systemMessage` append = the briefing, again on every resume.
+  `skills.directories` = the `renshi` plugin's.
 - Turns are `sendAndWait`. Any rejection but our Stop (`copilotTurnFailure`) is
-  shown and forgets the process; the next message resumes in a new one. At start the model is checked
+  shown; the next message resumes in a new process. At start the model is checked
   against `listModels()` (a model this account lacks: a notice with its ids); `reasoningEffort` only when supported.
 - Permissions like Claude: `approvedWithoutAsking` never approves what a managed policy wants a person to answer;
   then the app's own MCP servers, everything in bypass, reads in the session folder, the app repository (any profile)
@@ -98,8 +102,8 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 - Context ring (`RunnerHost.setContextUsage`): Claude adds input, cache and output tokens of a main assistant
   message, the window from the result's `modelUsage`, refined by `query.getContextUsage({ detail: 'summary' })`
-  (as `/context`). `codex exec` reports only per-turn sums: after each turn `codex-usage.ts` reads the last
-  `token_count` event from the thread's rollout file in `$CODEX_HOME/sessions` (`.jsonl` or `.jsonl.zst`).
+  (as `/context`). `codex exec` reports only per-turn sums: `codex-usage.ts` reads the last
+  `token_count` event of the rollout file in `$CODEX_HOME/sessions` (`.jsonl` or `.jsonl.zst`).
   Copilot: `session.usage_info`.
 - Turn usage (`RunnerHost.addUsage`; input counts cache reads and writes): Claude's result gives running totals (a turn
   = their difference), kept per conversation in `ChatMeta.usageTotals` for a resumed process (`turnShare` in

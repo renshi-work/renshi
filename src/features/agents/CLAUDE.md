@@ -73,8 +73,8 @@ each process and when model or agent change (`chatPermission`). An account witho
   (`ProviderStatus.attention`, `ConnectionNotice` in Settings and the onboarding).
 - Launch patch (`deepseekPatch`, 0600 in a 0700 `privateFolder` of `agent-keys`, removed once dsh answers `initialize`: its
   URLs carry the chat's token): route, model (a change restarts), the app's skills
-  folder ("/name") and the app's servers with `toolCallTimeoutMs` from `APP_SERVER_TIMEOUT_S`. Briefing and `ask_user`
-  as Codex (`briefedMessage`). Sandboxed like Codex (`DSH_PERMISSION_MODE`); it asks only to leave the sandbox,
+  folder ("/name") and the app's servers with `toolCallTimeoutMs` from `APP_SERVER_TIMEOUT_S`. Briefing as Codex
+  (`briefedMessage`), `ask_user` too. Sandboxed like Codex (`DSH_PERMISSION_MODE`); it asks only to leave the sandbox,
   answered by `decide` with Copilot's rules. Resume = `session/resume`, else `session/load`, else a new session.
 - Its `workspace-write` can write other agents' config (`dsh` has no read-only subpaths we know of); only an
   edit it asks for is held to `AGENT_CONFIG_PATHS` (`decide`).

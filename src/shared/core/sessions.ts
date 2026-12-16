@@ -70,13 +70,11 @@ export interface ChatMeta {
   /** Set while the chat is closed (kept, reopenable). */
   closedAt?: number
   /**
-   * The briefing may have changed since its agent got it (another chat opened or closed, the project's
-   * settings changed). The next message compares it with `briefingHash`: when it did change, Claude and Copilot start
-   * again with the new one and Codex and DeepSeek get an update note (they only read the briefing on their first turn).
+   * Legacy, read once: a hash of the briefing its agent last got, from before Renshi kept the briefing itself
+   * (`StoredChat.knowledge`, main's chats/host.ts). Both go at the chat's next message.
    */
-  briefingStale?: boolean
-  /** Hash of the briefing its agent last got (`Chat.briefingDelivered`), without the project folder's live facts. */
   briefingHash?: string
+  briefingStale?: boolean
   /**
    * The AgentProfile it was started with (its instructions; a `tools` field saved by older versions is ignored); 'none' (NO_PROFILE_ID): the CLI with nothing of Renshi's profiles, plus what the user set up (project settings). Unset: the QA
    * agent (chats from before agents). Only changeable until the first message.

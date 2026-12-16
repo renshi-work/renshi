@@ -17,8 +17,10 @@ export interface CoreTabContext extends UploadsTabContext, FilesTabContext, Chan
 
 type Panel = WorkspaceTabPanelProps<CoreTabContext>
 
+/** Keyed by chat: what an agent knows is its own, so another chat's never shows while the new one's is read. */
 const ContextTab = ({ ctx }: Panel) => (
   <ContextPanel
+    key={ctx.chat.id}
     sessionId={ctx.data.meta.id}
     chatId={ctx.chat.id}
     briefingFile={`chat-${ctx.chat.slot}.md`}

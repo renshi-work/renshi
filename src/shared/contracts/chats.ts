@@ -70,6 +70,8 @@ export interface ChatsEvents {
   queue: { sessionId: string; chatId: ChatId; queue: QueuedMessage[]; paused: boolean }
   /** What the chat's agent runs in the background now. */
   background: { sessionId: string; chatId: ChatId; tasks: BackgroundTask[] }
+  /** What the chat's agent knows, or what goes with its next message, may have changed: the Context tab reads it again. */
+  context: { sessionId: string; chatId: ChatId }
 }
 
 export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
@@ -96,5 +98,5 @@ export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
     retry: 'invoke',
     continueWithVariables: 'invoke'
   },
-  events: { item: true, state: true, permission: true, permissionResolved: true, queue: true, background: true }
+  events: { item: true, state: true, permission: true, permissionResolved: true, queue: true, background: true, context: true }
 })

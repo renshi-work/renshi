@@ -9,8 +9,12 @@
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
 //   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
 //   authUrl: the sign-in page both give; reconnectMs: how long Claude Code takes to reconnect one
+// What Claude Code and Codex are sent goes to the file $RENSHI_TRY_PROMPTS names, a JSON line per user message:
+// `{ agent, text, systemAppend? }`, `systemAppend` the text Claude Code's system prompt was given (the question that names
+// a session is left out: it is no chat's).
 const { randomUUID } = require('crypto')
 const fs = require('fs')
+const os = require('os')
 const readline = require('readline')
 
 const REPLY = process.env.RENSHI_TRY_REPLY || 'A canned reply from the fake agent of pnpm try.'
@@ -24,6 +28,18 @@ const mcp = () => {
   } catch {
     return {}
   }
+}
+/** Notes a user message in $RENSHI_TRY_PROMPTS, unless it only names a session (asked in the temporary folder: agents/main/title.ts). */
+const record = (text, systemAppend) => {
+  if (!process.env.RENSHI_TRY_PROMPTS) return
+  const at = args.indexOf('--cd')
+  if (fs.realpathSync(at >= 0 ? args[at + 1] : process.cwd()) === fs.realpathSync(os.tmpdir())) return
+  fs.appendFileSync(process.env.RENSHI_TRY_PROMPTS, JSON.stringify({ agent, text, ...(systemAppend && { systemAppend }) }) + '\n')
+}
+/** The value of an option of this run, given as `--name value` or `--name=value` (the Claude Agent SDK writes both). */
+const option = (name) => {
+  const at = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`))
+  if (at >= 0) return args[at] === name ? args[at + 1] : args[at].slice(name.length + 1)
 }
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\n')
 
@@ -47,10 +63,11 @@ if (args[0] === '--version') {
 
 /**
  * Claude Code's `--input-format stream-json` as the Agent SDK drives it: every control request answered with success,
- * every user message with the session's init (once), the reply and a successful result.
+ * every user message with the session's init (once), the reply and a successful result. A resumed conversation keeps its
+ * id, as the real one: under another, the app takes it for a new conversation that just got its briefing.
  */
 function claudeStream() {
-  const session = randomUUID()
+  const session = option('--resume') || randomUUID()
   let started = false
   // Some of Claude Code's models, as it lists them.
   const efforts = { supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], supportsAutoMode: true }
@@ -61,6 +78,8 @@ function claudeStream() {
     { value: 'haiku', resolvedModel: 'claude-haiku-4-5-20251001', displayName: 'Haiku', description: '' }
   ]
   let servers = {}
+  // The briefing: on the command line, else in the SDK's initialize request.
+  let systemAppend = option('--append-system-prompt')
   // One message at a time, in order: a tool call takes a while.
   let queue = Promise.resolve()
   readline.createInterface({ input: process.stdin }).on('line', async (line) => {
@@ -71,6 +90,7 @@ function claudeStream() {
       return
     }
     if (message.type === 'control_request') {
+      if (message.request?.subtype === 'initialize') systemAppend = message.request.appendSystemPrompt ?? systemAppend
       // The chat's MCP servers come with initialize (`mcpServersDelivery: 'initialize'`).
       if (message.request?.subtype === 'initialize' && message.request.mcpServers) {
         servers = message.request.mcpServers
@@ -91,8 +111,7 @@ function claudeStream() {
   })
 
   // The mode the SDK started it in (`--permission-mode`), as the real CLI reports it.
-  const modeAt = args.indexOf('--permission-mode')
-  const permissionMode = (modeAt >= 0 && args[modeAt + 1]) || 'default'
+  const permissionMode = option('--permission-mode') || 'default'
 
   async function answer(message) {
     if (!started) {
@@ -101,6 +120,7 @@ function claudeStream() {
     }
     const content = message.message?.content
     const text = typeof content === 'string' ? content : (content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+    record(text, systemAppend)
     // The prompt may come after the briefing's notes: the command is its last `try-tools:` line onwards.
     const at = text.lastIndexOf('try-tools:')
     const reply = at < 0 ? cannedReply() : await callTools(servers, text.slice(at + 'try-tools:'.length))
@@ -168,12 +188,18 @@ async function callTools(servers, json) {
   return parts.join('\n\n')
 }
 
-/** `codex exec --experimental-json` as the Codex SDK drives it: the prompt on stdin, the turn's events on stdout. */
+/**
+ * `codex exec --experimental-json` as the Codex SDK drives it: the prompt on stdin, the turn's events on stdout. A process
+ * per turn: `resume <id>` goes on with that thread, anything else starts one.
+ */
 function codexExec() {
-  process.stdin.resume()
-  process.stdin.on('data', () => {})
+  const resumeAt = args.indexOf('resume')
+  const thread = (resumeAt >= 0 && args[resumeAt + 1]) || randomUUID()
+  const input = []
+  process.stdin.on('data', (chunk) => input.push(chunk))
   process.stdin.on('end', async () => {
-    say({ type: 'thread.started', thread_id: randomUUID() })
+    record(Buffer.concat(input).toString('utf8'))
+    say({ type: 'thread.started', thread_id: thread })
     say({ type: 'turn.started' })
     // The chat's servers come in `--config mcp_servers.<name>…`, their token in a variable.
     const config = args.join('\n')

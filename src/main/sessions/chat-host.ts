@@ -48,7 +48,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
     app: {
       notify: (kind, text) => manager.notify(session, chat, kind, text),
       onScreen: () => manager.chatOnScreen(session, chat.id),
-      activityChanged: () => manager.updateKeepAwake()
+      activityChanged: () => manager.agentActivity(session)
     },
     agent: {
       createRunner,

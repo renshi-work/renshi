@@ -340,8 +340,8 @@ export class CopilotRunner implements Runner {
       inference: reasoningEffort ? { reasoningEffort } : undefined,
       // ~/.copilot, the project's .mcp.json / .github/mcp.json and skill folders; explicit servers win.
       enableConfigDiscovery: true,
-      // The CLI's own system prompt and guardrails, then the app's briefing. Passed again on resume, empty included,
-      // so a restarted agent gets the current one and never keeps one that is gone.
+      // The CLI's own system prompt and guardrails, then the app's briefing. Passed again on resume, empty included: the
+      // runtime takes it, but whether the model of a resumed session then reads it is not known. Nothing relies on it.
       systemMessage: { mode: 'append', content: briefing },
       // The app's skills: the `renshi` plugin's, in Renshi's data folder (core's sessions/context.ts).
       skills: { ...(!bare && { directories: [join(this.host.skillsPluginDir(), 'skills')] }), disabledSkills: GITHUB_BROWSER_SKILLS },
@@ -370,8 +370,10 @@ export class CopilotRunner implements Runner {
       await abandoned()
     }
     this.session = session
+    // Another id than the saved one: a conversation that starts (a resume it refuses throws).
+    const starts = chat.providerSessionId !== session.sessionId
     this.host.setProviderSessionId(session.sessionId)
-    this.host.briefingDelivered()
+    if (starts) this.host.briefingDelivered()
     void this.listSkills(session)
     this.host.setMcpServers('unknown')
     void this.readMcpServers()
@@ -608,6 +610,9 @@ export class CopilotRunner implements Runner {
         break
       }
       case 'session.compaction_complete':
+        // Sent for one that failed too: the conversation is as it was.
+        if (!event.data.success) break
+        this.host.compacted()
         this.host.notice('info', 'The conversation was compacted to free up context.')
         break
       case 'session.error':

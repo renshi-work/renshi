@@ -6,7 +6,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 ## Turns
 
 - `groupTurns` cuts the items into turns, from one user message to the next (a `resumed` notice, "Set: A, B", opens one
-  too: `Turn.opening`, drawn first, never folded). Main closes each turn with one `turn-end`
+  too: `Turn.opening`, drawn first, never folded; a `told` one, "Updated for the agent: …", stays in sight under it). Main closes each turn with one `turn-end`
   item (end time, `stopped` by Stop; never shown; Claude's CLI ending between turns adds no second one). Stop before
   the agent got the message (setup script, work items) ends the turn unsent; calls cut off by Stop are marked
   `stopped` on the tool item and are not failures.
