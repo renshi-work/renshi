@@ -48,6 +48,30 @@ function headerSize(data: Buffer, type: ImageType): { width: number; height: num
   return undefined
 }
 
+/** Width and height of a JPEG, from its first frame header (SOF0 to SOF15, less the three markers of that range that are none). */
+function jpegSize(data: Buffer): { width: number; height: number } | undefined {
+  let at = 2
+  while (at + 9 <= data.length && data[at] === 0xff) {
+    const marker = data[at + 1]
+    if (marker === 0xff) at++
+    else if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { width: data.readUInt16BE(at + 7), height: data.readUInt16BE(at + 5) }
+    else at += 2 + data.readUInt16BE(at + 2)
+  }
+  return undefined
+}
+
+/**
+ * The type and size of an image's bytes from its header alone, for bytes nobody vouches for (a tool's result): nothing is
+ * decoded. Undefined for anything but the four types, and for a header that gives no size.
+ */
+export function imageHeader(data: Buffer): { type: ImageType; width: number; height: number } | undefined {
+  const type = sniffImage(data)
+  if (!type) return undefined
+  const png = type === 'png' && data.length >= 24 && data.toString('ascii', 12, 16) === 'IHDR'
+  const size = png ? { width: data.readUInt32BE(16), height: data.readUInt32BE(20) } : type === 'jpg' ? jpegSize(data) : headerSize(data, type)
+  return size?.width && size.height ? { type, ...size } : undefined
+}
+
 /** The decoded picture of PNG or JPEG bytes; null for the other types and for bytes the codec cannot read. */
 const decode = (data: Buffer, type: ImageType, codec: ImageCodec) => (type === 'png' || type === 'jpg' ? codec.decode(data) : null)
 

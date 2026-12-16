@@ -7,7 +7,7 @@ import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nati
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
-import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
+import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
@@ -951,12 +951,18 @@ app.whenReady().then(async () => {
   // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
   // condition drops the module from production builds.
   if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc(secretStore('dev-feedback-secrets.json'))
-  const serveArtifact = (request: Request) =>
-    new URL(request.url).host === 'project'
-      ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
-      : serveArtifactFile(request, (id, artifactId, host) =>
+  const serveArtifact = (request: Request) => {
+    switch (new URL(request.url).host) {
+      case 'project':
+        return serveSessionFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
+      case 'tool':
+        return serveSessionFile(request, (id, file) => sessions().session(id).toolImages.servedFile(file))
+      default:
+        return serveArtifactFile(request, (id, artifactId, host) =>
           host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
         )
+    }
+  }
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()

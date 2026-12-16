@@ -197,6 +197,11 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       touch: () => call('session.touch'),
       metaChanged: () => call('session.metaChanged'),
       saveChat: () => call('session.saveChat'),
+      // As ToolImages names them, without their data in the recorded call.
+      keepToolImages: (images) => {
+        call('session.keepToolImages', images.length)
+        return images.map((_, i) => ({ file: `image-${i}.png`, width: 4, height: 3 }))
+      },
       adoptTitle: (words) => call('session.adoptTitle', words),
       get place() {
         return draft ? place : undefined

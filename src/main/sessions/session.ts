@@ -58,6 +58,7 @@ import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
 import { reportError, track } from '../telemetry'
 import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { ToolImages } from './tool-images'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
@@ -151,6 +152,8 @@ export class Session {
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
+  /** The images its chats' tools returned. */
+  readonly toolImages: ToolImages
   /** Its features' slices, in the order their hooks run (built before the chats load and before the load-time sweep). */
   private readonly slices: SessionSlice[]
 
@@ -179,6 +182,7 @@ export class Session {
         }
       }
     })
+    this.toolImages = new ToolImages(sessionDataDir(data.meta.id))
     // Sessions saved before `sent` was set on every message are repaired here.
     this.attachables = new Attachables(data, {
       deleted: (a) => this.attachableDeleted(a),
@@ -732,6 +736,7 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    this.toolImages.sweep(Object.values(this.data.chats).map((chat) => chat.items))
     // Its hand-over file, not yet read: a later chat on the same slot would find it.
     if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()

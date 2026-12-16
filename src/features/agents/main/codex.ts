@@ -15,7 +15,7 @@ import { codexTurnFacts } from './codex-usage'
 import { startCodexTurn } from './codex-workspaces/turns'
 import { CODEX_KEY_VAR, codexConnection, connectionFingerprint } from './connections'
 import { agentsHost } from './host'
-import { contentToText, truncate, type ReportedServer, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
+import { resultContent, truncate, type ReportedServer, type Runner, type RunnerConnectors, type RunnerHost, type ToolResult } from './runner'
 import { runnablePath } from './status'
 import { mcpRowName } from './tool-rows'
 import { briefedMessage } from './briefing'
@@ -312,7 +312,7 @@ export class CodexRunner implements Runner {
         }
         this.tool(item.id, { name: mcpRowName(item.server, item.tool), input: item.arguments }, {
           status: item.status === 'in_progress' ? 'running' : item.status === 'failed' ? 'error' : 'done',
-          output: item.error ? item.error.message : item.result ? truncate(contentToText(item.result.content)) : undefined
+          ...(item.error ? { output: item.error.message } : item.result && resultContent(item.result.content))
         })
         break
       case 'file_change':
@@ -333,10 +333,10 @@ export class CodexRunner implements Runner {
   }
 
   /** Codex reports the whole call each time: its row while it runs, its end with the call as it finished. */
-  private tool(itemId: string, call: { name: string; input: unknown }, state: { status: 'running' | 'done' | 'error'; output?: string }) {
+  private tool(itemId: string, call: { name: string; input: unknown }, state: Pick<ToolResult, 'output' | 'images'> & { status: 'running' | 'done' | 'error' }) {
     const id = `${this.turnId}-${itemId}`
     if (state.status === 'running') this.host.upsert({ id, kind: 'tool', ...call, status: 'running', ...(state.output !== undefined && { output: state.output }), ts: Date.now() })
-    else this.host.toolEnded(id, { status: state.status, output: state.output, call })
+    else this.host.toolEnded(id, { ...state, status: state.status, call })
   }
 
   /** The list with the last calls on it: Codex reports no connection, so a call is all that tells one. */

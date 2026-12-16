@@ -36,6 +36,9 @@ refused write retried every 5 s, logged once; a broken file kept aside). New fie
 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
 `persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
 
+The images tools returned are files beside `chats/` (`tool-images.ts`, with the limits), named by content, so a
+branch shares them; deleting a chat removes those no other chat shows.
+
 ## Draft sessions
 
 - A session is made by its first message (docs/adr/0009). Until then "New session" holds a **draft session**: a real
@@ -68,8 +71,8 @@ when saving it), can be attached again or taken off without being deleted, and b
 (`attachablePrompt`). Files go in `<session files folder>/<kind>/`. Adding a kind: `src/shared/CLAUDE.md`.
 
 Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` for agent artifacts,
-`…//project/<sessionId>/<path>` for project files), registered in `src/main/index.ts` on the app window's session only
-(browser partitions cannot load it), served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
+`…//project/<sessionId>/<path>` for project files, `…//tool/<sessionId>/<file>` for tools' images), registered in
+`src/main/index.ts` on the app window's session only (browser partitions cannot load it), served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
 or text), kept inside the artifact's folder under `.renshi`, or the session's (symlinks resolved), with Range. The
 CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for the PDF viewer.
 
@@ -77,9 +80,8 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
 
 - Briefing: `chatBriefing(session, chat, folder, connectors)` (Claude and Copilot: appended system prompt; Codex: prefixed to the first
   message). It starts with the profile's `instructions`, then the sections of the app's tools (every profile has them all;
-  "No profile" gets only the project's settings), then the settings rules, Workspace, This computer, the
-  environment, the other chats, variables, skills (Codex only), app repository and project instructions.
-  `briefing.test.ts` snapshots it per profile: change it only on purpose; new wording reaches new conversations only.
+  "No profile" gets only the project's settings), then the settings rules, Workspace and the rest:
+  `briefing.test.ts` snapshots it per profile. Change it only on purpose; new wording reaches new conversations only.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent does none of these nor rebases, reverts nothing it did not make, pushes only when asked. The branch
   checked out: `Session.syncCheckedOut` (`Worktree.checkedOut`).

@@ -58,6 +58,16 @@ export function toolKind(name: string): ToolKind {
   return TOOL_KINDS[name] ?? 'other'
 }
 
+/**
+ * Where the images a call returned show: in the `thread`, above the answer (what the user asked an MCP server for), only
+ * in the call's opened `row` (the agent's own work: Renshi's tools, a subagent's calls), or nowhere, so they are not
+ * kept (a file it read, which the row names).
+ */
+export function toolImagePlace(call: { name: string; parent?: string }): 'thread' | 'row' | 'none' {
+  if (toolKind(call.name) === 'read') return 'none'
+  return call.name.startsWith('mcp__') && !call.parent ? 'thread' : 'row'
+}
+
 /** The tools that start a subagent (Claude Code's Agent, formerly Task; Copilot's task). */
 export const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task', 'task'])
 

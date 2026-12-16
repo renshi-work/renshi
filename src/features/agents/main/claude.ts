@@ -26,7 +26,7 @@ import { CLAUDE_POLL_MS, CLAUDE_SETTLE_MS, claudeReported, claudeSignInUrl } fro
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
-import { contentToText, truncate, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
+import { resultContent, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
 import { appToolRowName } from './tool-rows'
@@ -566,7 +566,7 @@ export class ClaudeRunner implements Runner {
           if (block.type !== 'tool_result') continue
           this.host.toolEnded(block.tool_use_id, {
             status: block.is_error ? 'error' : 'done',
-            output: truncate(contentToText(block.content)),
+            ...resultContent(block.content),
             ...(parent && { parent })
           })
         }

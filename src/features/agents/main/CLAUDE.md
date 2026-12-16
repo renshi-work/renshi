@@ -1,7 +1,7 @@
 # Agents (main): the runners
 
-One `Runner` per chat, made by `createRunner(provider, host)`; core's `Chat` is its `RunnerHost` (`runner.ts`). The
-runners keep their SDK imports; nothing else of the app reaches them.
+One `Runner` per chat, made by `createRunner(provider, host)`; core's `Chat` is its `RunnerHost` (`runner.ts`). Only
+the runners import their SDKs.
 
 ## The host seams
 
@@ -95,8 +95,9 @@ Off in every chat ("No profile" too) and its subagents: `--no-chrome`, `ANTHROPI
 `tool-rows.ts`, one rule for the SDK agents (ACP's: `toolRow`). Saved transcripts hold these names: they never change.
 The app's own servers' tools go by bare name (`record_check`, `browser_click`), any other server's as
 `mcp__<server>__<tool>`. Copilot's shell, view, edit and create become `Shell`, `Read`, `Edit`, `Write` with
-`file_path`; Codex's are `Shell`, `Edit files`, `Web search`. The kinds those names draw as (`toolKind`,
-`SUBAGENT_TOOLS`, `ASK_TOOLS`) are `shared/tool-kinds.ts`, read by the renderer's transcript.
+`file_path`; Codex's are `Shell`, `Edit files`, `Web search`. Their kinds: `shared/tool-kinds.ts`.
+A result's images leave the runner beside its text (`resultContent`: `ToolResult.images`), never in it; ACP's may
+come in an early update only (`AcpRunner.callOutput`).
 
 ## Context usage and tokens
 
@@ -112,4 +113,4 @@ The app's own servers' tools go by bare name (`record_check`, `browser_click`), 
 
 ## Tests
 
-Node only, no SDK or network: pure parts, fake clients and installs.
+Node only, no SDK or network: pure parts, fakes.

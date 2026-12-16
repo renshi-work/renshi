@@ -1,7 +1,7 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { Attachable } from '../../shared/attachables'
 import type { McpUrls } from '../../shared/core/app-servers'
-import type { ProviderId } from '../../shared/core/agents'
+import type { ProviderId, ToolImage } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { SessionMeta } from '../../shared/core/sessions'
 import type { MessagePart, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
@@ -54,6 +54,8 @@ export interface ChatSessionHost {
   metaChanged(): void
   /** Saves the chat's own file (debounced). */
   saveChat(data: StoredChat): void
+  /** Keeps the images a tool returned (base64) in the session's folder: what their row says of each. */
+  keepToolImages(images: string[]): ToolImage[]
   /** A session still called "New session" is named after its first message. */
   adoptTitle(words: string): void
   /**
