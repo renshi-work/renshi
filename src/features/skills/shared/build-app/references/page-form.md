@@ -2,8 +2,9 @@
 
 A form that keeps what is typed, says what is wrong where it is wrong, and stays filled when the service refuses.
 
-- **Create** or edit several fields: a page of its own (`/new`), like this one. **Change one field** of an open item: edit it where it stands, saved on blur or on pick, no form. **Reply**: the same parts under the last message, opened by a Reply button, with the focus in it.
+- **Create** or edit several fields: a page of its own (`/new`), like this one. **Change one field** of an open item: edit it where it stands, saved on blur or on pick, no form. **Reply**: the same parts under the last message, opened by a Reply button, with the focus in it, and scrolled so that its Send button shows too.
 - The draft lives in `useStored` (one per thing written: `'reply:' + id`), or in the service's drafts when it has them. It goes when it is sent, and Cancel on a filled form keeps it.
+- The form is one column, and what acts on it (Add Cc, Send, Discard) is in that column or on its edge, never at the far side of a wide window.
 - What cannot be taken back (a message sent) says so in its button ("Send reply") and, when it is easy to press by mistake, waits a few seconds with Undo before it calls the service.
 - A reply left half written is there again when its item is opened again, in the same place: "Draft saved" is not enough when it can only be found in Drafts. The quoted text is added on sending, not put in the field.
 - A field that turns text into chips counts what is in it when the field is left, whatever the key, and when the form is sent: `people.tsx` below.
@@ -62,7 +63,7 @@ export function NewRequest() {
     <ViewLayout>
       <ViewLayoutMain>
         <ViewLayoutContent>
-          <form ref={form} noValidate onSubmit={submit} onKeyDown={onKeyDown} className="w-full max-w-xl">
+          <form ref={form} noValidate onSubmit={submit} onKeyDown={onKeyDown} className="mx-auto w-full max-w-2xl">
             <FieldGroup>
               <Field data-invalid={!!problems.title}>
                 <FieldLabel htmlFor="title">Title</FieldLabel>

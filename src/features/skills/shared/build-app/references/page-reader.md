@@ -7,7 +7,7 @@ What to keep when you adapt it:
 - Three lines at most per row: who and when, what, a preview. Unread is weight and a dot, not a colour.
 - Opening an item marks it read. Closing or archiving it goes on to the next one at once, with Undo, and puts it back when the service refuses.
 - Of several messages the last is open and the ones before are a line each, with who and when: never hidden behind a count alone. Over about ten, fold the middle ones behind "Show 8 earlier messages" and keep the first.
-- A row names the other person: in a Sent or Assigned list that is who it went to, not "Me".
+- A row names the other person: in a Sent or Assigned list that is who it went to ("To Lena Vogt"), not "Me"; when the list does not say, ask for it with the rows on screen.
 - The actions stay there when the item itself does not load: one can still archive or delete it.
 - The text column is `max-w-2xl`; the pane takes the rest.
 
@@ -288,7 +288,7 @@ function MessageRow({ message, last }: { message: Message; last: boolean }) {
 
 ## Someone else's HTML
 
-A message, a newsletter, a comment stored as HTML: never `dangerouslySetInnerHTML`, its styles and its code would run in your page. Show the plain text when there is one, it says the same and it kept its paragraphs; otherwise a frame that runs nothing and asks nothing of the network. Its background is white in both themes: its writer chose its colours for that.
+A message, a newsletter, a comment stored as HTML: never `dangerouslySetInnerHTML`, its styles and its code would run in your page. A message that is only paragraphs and links shows as text, in your page's type. One with a layout of its own (colours, pictures, buttons, tables) shows at once as its writer made it, not flattened to text behind "Show original": in a frame that runs nothing and asks nothing of the network. Its background is white in both themes: its writer chose its colours for that.
 
 ```tsx
 // foreign-html.tsx

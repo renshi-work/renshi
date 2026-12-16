@@ -1,6 +1,6 @@
 # Skills for good UI: apps users create, and Renshi itself
 
-Status: proposed, 2026-12-16. Tickets: DUC-1569 (guidelines, templates, reference files), tested on DUC-1467 (email app).
+Status: agreed and built, 2026-12-16 (parts 1 to 4; the real mailbox, part 5, is not started). Tickets: DUC-1569 (guidelines, templates, reference files), tested on DUC-1467 (email app).
 
 ## Summary
 
@@ -103,11 +103,45 @@ with an API token could work with what exists (Fastmail offers one, to be verifi
 
 Showing HTML mail safely is also to be designed: `@renshi/ui` has no component for it.
 
-## To decide
+## Decided
 
-1. May a user's app have its own look when they ask for one, or does it always look like Renshi? Today: always Renshi.
-   Proposed: keep it as the rule.
-2. Which mailbox first, and read only or also reply (DUC-1467)?
+1. A user's app always looks like Renshi, also when they ask for another style.
+2. The email app reads and writes: reply, send, drafts, archive, star, delete.
+
+Open: which real mailbox comes first.
+
+## Results of the test
+
+Thirteen apps built by the same model (Claude Sonnet 5.5) from the same words, each in the built Renshi on throwaway data
+and its own copy of a fake service. Two judges per comparison scored pictures under letters in another order, not knowing
+there were two skills; seven marks out of 10 per app. Then the same 12 actions were pressed and typed in each mail app and
+the result read in the mailbox.
+
+| | Today's skill | New skill |
+|---|---|---|
+| Mail, first version (3 apps each) | 4.7 | 6.5 |
+| Mail, corrected version (3 new apps, the same 3 old ones) | 5.0 | 7.1 |
+| Test-run dashboard (2 apps each) | 5.8 | 6.8 |
+| Mail apps where all 12 actions worked | 1 of 3 | 0 of 3, then 3 of 3 |
+
+Few apps and judges of the same maker as the builders: the direction is clear, the decimals are not. One old app lost marks
+for a message drawn black on white that only shows when the theme changes while a message is open.
+
+What the test changed:
+
+- **Search lost letters.** `layouts.md`, shipped today, tied the field to the path, and the first new skill had
+  copied it: in two of its three apps, "crane" typed fast became "crne". Both now use `useSearchBox`, tried key by key in the built app.
+- **Typed addresses were dropped** on Tab in three of six apps: `page-form.md` has a tried field for people.
+- **An old app redrew itself without end** between 900 and 1,000 px. Its agent had no way to see that width: `width` found it.
+- **A rule of ours made newsletters worse** (shown as flat text): a message with a layout of its own is shown as it was made.
+- After the last judging, only rules on Sent rows, newsletters, the reply's place, the form's column and the figures' grid
+  changed. They were not put through another round of apps.
+
+## Next
+
+**Let the agent use its app.** All nine mail builders ended with "I could not click or type in it", and both bugs above were
+of that kind. `check_app` could take steps (press, type, then a picture). To design first: a press in a preview reaches the
+real service with the user's key, so it needs the question `call_app_api` asks before it writes.
 
 ## Credits
 

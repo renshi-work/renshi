@@ -6,7 +6,8 @@ For someone who opens it every morning to know whether something needs them. Not
 - The worst first: late before open, open before the average.
 - Every number leads to the list it counts (the arrow), and that list is already filtered. Both count the same way.
 - One chart that answers "is it getting better?": a line over time; bars to compare a few things; a table for exact values. No pie, no gauge, no second axis. The series are named, in the legend or on the line.
-- Then the short list of what to do now, five to eight rows, with a link to the rest.
+- Then the short list of what to do now, five to eight rows, with a link to the rest. An action is on the rows that need one, not on "Passed".
+- In the narrow pane the figures stay two or three to a row: one per row fills the first screen before anything says what to look into. Wide, two blocks side by side have about the same height; otherwise one goes under the other.
 - The period is in the path. Say when the data is from if it is not live.
 
 ```tsx
@@ -50,7 +51,7 @@ export function Overview() {
               <Skeleton className="h-80 w-full" />
             ) : (
               <div className="@container flex flex-col gap-6">
-                <div className="grid gap-4 @lg:grid-cols-3">
+                <div className="grid grid-cols-2 gap-4 @sm:grid-cols-3">
                   <Figure label="Late" value={data.late} before={data.lateBefore} good="down" to="/requests?view=unread" />
                   <Figure label="Open" value={data.open} before={data.openBefore} good="down" to="/requests" />
                   <Figure label="First answer" value={data.answer} before={data.answerBefore} good="down" unit="h" />
