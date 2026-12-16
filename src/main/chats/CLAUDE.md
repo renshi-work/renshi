@@ -12,9 +12,9 @@ its branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`:
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
 the briefing and `getProject` are read from their modules on purpose.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`).
-A call ends through `Chat.toolEnded`: the session keeps its images (`keepToolImages`; not a read file's:
-`toolImagePlace`), the row their files and sizes, never data. `Chat.mcp`: MCP. In a routine's run
-`Chat.requestPermission` skips what `ChatAppHost.allowance` says was given, and answers the agent "once".
+`Chat.toolEnded`: the session keeps the call's images (not a read file's: `toolImagePlace`), the
+row their files and sizes. `Chat.mcp`: MCP. In a routine's run `Chat.requestPermission` skips what
+`ChatAppHost.allowance` gave, and answers "once".
 
 ## Running the project's code
 

@@ -36,8 +36,7 @@ refused write retried every 5 s, logged once; a broken file kept aside). New fie
 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
 `persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
 
-The images tools returned are files beside `chats/` (`tool-images.ts`, with the limits), named by content, so a
-branch shares them; deleting a chat removes those no other chat shows.
+Tools' images: files beside `chats/` (`tool-images.ts`), kept with it.
 
 ## Draft sessions
 
@@ -81,7 +80,7 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
 - Briefing: `chatBriefing(session, chat, folder, connectors)` (Claude and Copilot: appended system prompt; Codex: prefixed to the first
   message). It starts with the profile's `instructions`, then the sections of the app's tools (every profile has them all;
   "No profile" gets only the project's settings), then the settings rules, Workspace and the rest:
-  `briefing.test.ts` snapshots it per profile. Change it only on purpose; new wording reaches new conversations only.
+  `briefing.test.ts` snapshots it per profile. Change it on purpose only; new wording reaches new conversations only.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent does none of these nor rebases, reverts nothing it did not make, pushes only when asked. The branch
   checked out: `Session.syncCheckedOut` (`Worktree.checkedOut`).
