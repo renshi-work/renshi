@@ -684,40 +684,52 @@ describe('AgentArtifactStore', () => {
     })
 
     describe('refuses the name of a file deleted earlier, whose data is kept until the next start', () => {
-      /** `cases/data.csv` deleted on disk after `prepare` gave it something to keep. */
-      function deleted(prepare: (id: string) => void) {
+      /** `name` in `cases/`, then deleted on disk once `prepare` gave it something to keep; a rename of login.md onto it. */
+      function deleted(name: string, content: string | Buffer, prepare: (id: string) => void) {
         const suite = suiteFolder()
-        prepare(suite.id)
-        rmSync(at('cases/data.csv'))
+        write(`suite/cases/${name}`, content)
         store.rescan(['suite'])
         vi.advanceTimersByTime(SETTLE_MS)
-        expect(() => store.renameEntry(suite.id, 'cases/login.md', 'data.csv')).toThrow('A file named data.csv already exists.')
+        prepare(suite.id)
+        rmSync(at(`cases/${name}`))
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        expect(() => store.renameEntry(suite.id, 'cases/login.md', name)).toThrow(`A file named ${name} already exists.`)
         expect(existsSync(at('cases/login.md'))).toBe(true)
         return suite
       }
+      // A picture has no versions: only what `prepare` adds holds its name.
+      const picture = Buffer.from([0x89, 0x50, 0, 1])
 
       it('its versions', () => {
-        const suite = deleted(() => {})
-        expect(store.versions(suite.id, 'cases/data.csv')).toHaveLength(1)
+        const suite = deleted('notes.md', '# Notes\n', () => {})
+        expect(store.versions(suite.id, 'cases/notes.md')).toHaveLength(1)
         expect(store.versions(suite.id, 'cases/login.md')).toHaveLength(1)
       })
 
       it('its comments', () => {
-        const suite = deleted((id) => store.addComment(id, { file: 'cases/data.csv', anchor: { type: 'file' }, body: 'old' }))
-        expect(data.comments.filter((c) => c.artifactId === suite.id).map((c) => c.file)).toEqual(['cases/data.csv'])
+        const suite = deleted('shot.png', picture, (id) => {
+          expect(store.versions(id, 'cases/shot.png')).toEqual([])
+          store.addComment(id, { file: 'cases/shot.png', anchor: { type: 'file' }, body: 'old' })
+        })
+        expect(data.comments.filter((c) => c.artifactId === suite.id).map((c) => c.file)).toEqual(['cases/shot.png'])
       })
 
       it('its unsaved copy', () => {
-        deleted((id) => store.keepUnsaved(id, 'cases/data.csv', { text: 'typing', base: { text: 'a,b\n', version: '1' } }))
-        expect(store.unsaved().map((u) => u.file)).toEqual(['cases/data.csv'])
+        deleted('shot.png', picture, (id) => store.keepUnsaved(id, 'cases/shot.png', { text: 'typing', base: { text: '', version: '1' } }))
+        expect(store.unsaved().map((u) => u.file)).toEqual(['cases/shot.png'])
       })
 
       it('a deleted folder’s', () => {
         const suite = suiteFolder()
-        store.addComment(suite.id, { file: 'cases/login.md', anchor: { type: 'file' }, body: 'y' })
-        rmSync(at('cases'), { recursive: true })
+        write('suite/shots/one.png', picture)
         store.rescan(['suite'])
-        expect(() => store.renameEntry(suite.id, 'plan.md', 'cases')).toThrow('A folder named cases already exists.')
+        vi.advanceTimersByTime(SETTLE_MS)
+        store.addComment(suite.id, { file: 'shots/one.png', anchor: { type: 'file' }, body: 'y' })
+        rmSync(at('shots'), { recursive: true })
+        store.rescan(['suite'])
+        vi.advanceTimersByTime(SETTLE_MS)
+        expect(() => store.renameEntry(suite.id, 'plan.md', 'shots')).toThrow('A folder named shots already exists.')
         expect(existsSync(at('plan.md'))).toBe(true)
       })
     })
