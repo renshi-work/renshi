@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,9 @@ describe('a session\'s project files', () => {
   let drafts: Record<string, string[]>
   let changed: ReturnType<typeof vi.fn<() => void>>
   let files: SessionProjectFiles
+  let edited: ReturnType<typeof vi.fn<() => void>>
   beforeEach(() => {
+    edited = vi.fn<() => void>()
     root = mkdtempSync(join(tmpdir(), 'renshi-file-refs-'))
     cwd = join(root, 'shop')
     mkdirSync(join(cwd, 'src'), { recursive: true })
@@ -46,7 +48,11 @@ describe('a session\'s project files', () => {
       cwd: () => cwd,
       appRepository: () => undefined,
       agentWorking: () => false,
-      events: { fileChanged: () => {} }
+      data: { fileComments: [] },
+      events: { fileChanged: () => {}, commentsChanged: () => {} },
+      unsavedDir: join(root, 'unsaved'),
+      edited,
+      save: () => {}
     })
   })
   afterEach(() => {
@@ -87,6 +93,46 @@ describe('a session\'s project files', () => {
     expect(() => files.path('../..')).toThrow('outside the session folder')
   })
 
+  it('keeps copies of unsaved edits outside the project, until they are saved or dropped, and the session with them', async () => {
+    expect(files.blocksBlank()).toBe(false)
+    const base = { text: 'export {}\n', version: 'v1' }
+    files.keepUnsaved('src/pay.ts', { text: 'one', base })
+    files.keepUnsaved('src/pay.ts', { text: 'two', base })
+    files.keepUnsaved('gone.ts', { text: 'x', base })
+    expect(files.blocksBlank()).toBe(true)
+    expect(files.unsaved.list()).toContainEqual({ path: 'src/pay.ts', text: 'two', base })
+    if (process.platform !== 'win32') for (const name of readdirSync(join(root, 'unsaved'))) expect(statSync(join(root, 'unsaved', name)).mode & 0o777).toBe(0o600)
+    writeFileSync(join(root, 'unsaved', 'broken.json'), '{"path":')
+    expect(files.unsaved.list()).toHaveLength(2)
+    files.keepUnsaved('src/pay.ts', null)
+    files.keepUnsaved('gone.ts', null)
+    expect(files.unsaved.list()).toEqual([])
+    files.dispose()
+    files.keepUnsaved('src/pay.ts', { text: 'late', base })
+    expect(files.unsaved.list()).toEqual([])
+  })
+
+  it('says the user edited the folder at a save, not at a refused one, and never makes a folder that is gone', async () => {
+    const read = await files.readText('src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    expect((await files.write('src/pay.ts', 'x', 'other')).ok).toBe(false)
+    expect(edited).not.toHaveBeenCalled()
+    expect((await files.write('src/pay.ts', 'x\n', read.version)).ok).toBe(true)
+    expect(edited).toHaveBeenCalledTimes(1)
+    rmSync(cwd, { recursive: true })
+    await expect(files.write('src/pay.ts', 'y\n', null)).rejects.toThrow('no longer there')
+    expect(existsSync(cwd)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('says where a file really is when a link leads out of the folder', async () => {
+    writeFileSync(join(root, 'shared.yaml'), 'a: 1\n')
+    symlinkSync(join(root, 'shared.yaml'), join(cwd, 'config.yaml'))
+    symlinkSync(join(cwd, 'src'), join(cwd, 'inside'))
+    expect(await files.readText('config.yaml')).toMatchObject({ kind: 'text', linkedTo: join(realpathSync(root), 'shared.yaml') })
+    expect(await files.readText('inside/pay.ts')).not.toHaveProperty('linkedTo')
+    expect(await files.readText('src/pay.ts')).not.toHaveProperty('linkedTo')
+  })
+
   it('hides Renshi\'s files folder, under both its names, at the top only; .context stays', async () => {
     for (const dir of [FILES_FOLDER, LEGACY_FILES_FOLDER, '.context', join('src', FILES_FOLDER)]) mkdirSync(join(cwd, dir), { recursive: true })
     expect((await files.list('')).map((e) => e.name)).toEqual(['.context', 'src', '.gitignore'])
@@ -94,7 +140,7 @@ describe('a session\'s project files', () => {
   })
 
   it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
     const read = await handlers.readText('s1', 'src/pay.ts')
     if (read.kind !== 'text') throw new Error(read.kind)
     await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
@@ -108,18 +154,35 @@ describe('a session\'s project files', () => {
   })
 
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
-    const openPath = vi.fn(async (path: string) => (path.endsWith('gone') ? 'No application knows how to open it.' : ''))
+    const openPath = vi.fn(async (path: string) => (path.endsWith('gone.csv') ? 'No application knows how to open it.' : ''))
     const showInFolder = vi.fn<(path: string) => void>()
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
     expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
     const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
     expect(drafts[chat]).toEqual([id])
-    await handlers.open('s1', 'src/pay.ts')
-    expect(openPath).toHaveBeenCalledWith(join(cwd, 'src', 'pay.ts'))
-    await expect(handlers.open('s1', 'gone')).rejects.toThrow('No application knows how to open it.')
+    const cwdReal = realpathSync.native(cwd)
+    writeFileSync(join(cwd, 'src', 'prices.csv'), 'a')
+    await handlers.open('s1', 'src/prices.csv')
+    await handlers.open('s1', 'src')
+    expect(openPath.mock.calls).toEqual([[join(cwdReal, 'src', 'prices.csv')], [join(cwdReal, 'src')]])
+    await expect(handlers.open('s1', 'gone.csv')).rejects.toThrow('No application knows how to open it.')
     await handlers.reveal('s1', 'src')
     expect(showInFolder).toHaveBeenCalledWith(join(cwd, 'src'))
     await expect(handlers.reveal('s1', '../..')).rejects.toThrow('outside the session folder')
     expect(await handlers.find('s1', 'pay')).toEqual({ files: ['src/pay.ts'], more: false })
+  })
+
+  it('never opens a program with the default app, under its own name or a document’s', async () => {
+    const openPath = vi.fn(async () => '')
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, fileManager: 'Finder', captureTarget: () => 'on_screen', track: () => {} })
+    writeFileSync(join(cwd, 'run.command'), '#!/bin/sh\n')
+    mkdirSync(join(cwd, 'Tool.app'))
+    const asked = ['run.command', 'src/pay.ts', 'Tool.app']
+    if (process.platform !== 'win32') {
+      symlinkSync(join(cwd, 'run.command'), join(cwd, 'notes.txt'))
+      asked.push('notes.txt')
+    }
+    for (const path of asked) await expect(handlers.open('s1', path), path).rejects.toThrow('Show it in Finder instead.')
+    expect(openPath).not.toHaveBeenCalled()
   })
 })

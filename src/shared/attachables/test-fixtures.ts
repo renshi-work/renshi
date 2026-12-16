@@ -135,7 +135,7 @@ export const FIXTURES: Attachable[] = [
     title: 'Test plan',
     type: 'document',
     path: '/repo/.renshi/artifacts/test-plan.md',
-    comments: [{ id: 'k1', file: '', anchor: { type: 'quote', quote: 'pay  twice', prefix: '', suffix: '' }, body: 'Why twice?', replies: [{ author: 'agent', body: 'Retries.' }] }]
+    comments: [{ id: 'k1', file: '', anchor: { type: 'text', quote: 'pay  twice', prefix: '', suffix: '' }, body: 'Why twice?', replies: [{ author: 'agent', body: 'Retries.' }] }]
   } as unknown as Attachable,
   {
     kind: 'artifact-ref',
@@ -195,6 +195,21 @@ export const FIXTURES: Attachable[] = [
   },
   { kind: 'upload-ref', id: 'part', dir: '/nowhere/upload-refs/part', createdAt: 0, capturedIn: chat, uploadId: 'up-big', folder: 'logs', file: 'today/app.log', type: 'file', path: '/nowhere/uploads/up-big/logs/today/app.log', size: 512 },
   { kind: 'file-ref', id: 'src', dir: '/nowhere/file-refs/src', createdAt: 0, path: '/repo/src/pay.ts', file: 'src/pay.ts', type: 'file', size: 1234 },
+  {
+    kind: 'file-ref',
+    id: 'src-commented',
+    dir: '/nowhere/file-refs/src-commented',
+    createdAt: 0,
+    sent: true,
+    path: '/repo/src/refund.ts',
+    file: 'src/refund.ts',
+    type: 'file',
+    size: 1234,
+    comments: [
+      { id: 'k2', anchor: { type: 'line', line: 4, end: 6, text: 'if (late) {\n  refund()\n}' }, body: 'Not after 30 days.\nAsk first.', replies: [{ id: 'r1', author: 'agent', body: 'Which days?', createdAt: 0 }] },
+      { id: 'k3', anchor: { type: 'file' }, body: 'Add tests', replies: [] }
+    ]
+  },
   { kind: 'file-ref', id: 'src-dir', dir: '/nowhere/file-refs/src-dir', createdAt: 0, path: '/repo/src', file: 'src', type: 'dir', size: 0 },
   {
     kind: 'app-item',

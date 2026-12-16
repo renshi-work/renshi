@@ -50,7 +50,7 @@ export type WorkspaceRequest =
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
   | { kind: 'open-artifact'; id: string }
-  /** A file of the session's folder, in Files (a server's file, from the list of MCP servers). `path`: in that folder. */
+  /** A file of the session's folder, in Files: one whose edits could not be saved as it closed, or a server's, from the list of MCP servers. `path`: in that folder. */
   | { kind: 'open-file'; path: string }
   /** A chat attachment clicked, or the artifact an agent checks: its tab, with it selected (`revealTarget`). */
   | { kind: 'reveal'; id: string; /** What to open in a folder artifact; '' = the folder itself. */ file?: string }
@@ -113,3 +113,10 @@ export function languageFor(path: string): string {
 }
 
 export { formatSize } from '../../../features/files/shared'
+
+/** Shows an artifact's file, by its id among the open ones ("<artifact id>/<file>"; no file: one at the top). */
+export function artifactFileRequest(id: string): WorkspaceRequest {
+  const slash = id.indexOf('/')
+  const file = id.slice(slash + 1)
+  return { kind: 'reveal', id: id.slice(0, slash), ...(file && { file }) }
+}

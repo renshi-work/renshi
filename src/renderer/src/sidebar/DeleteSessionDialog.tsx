@@ -30,7 +30,7 @@ export function DeleteSessionDialog({
           <AlertDialogDescription>
             {session?.worktree ? (
               <>
-                Removes the session and its separate copy, including uncommitted changes.{' '}
+                Removes the session and its separate copy, including uncommitted changes and unsaved edits.{' '}
                 {deleteBranches ? (
                   <>
                     Its branch <code className="font-mono text-xs">{session.worktree.branch}</code> is deleted too (Settings → Git).

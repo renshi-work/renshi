@@ -2,7 +2,7 @@
 import { launchBlocked, primaryInstance, quitIfLegacyAppOpen } from './shell/app-identity'
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, sep } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
@@ -36,6 +36,8 @@ import { createNotificationCenter, electronNotifications, notificationsHandlers 
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
+import { dataFileKind } from './shell/data-file-kind'
+import { guardClose, Leaving } from './shell/leaving'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers } from '../features/links/main'
 import { notesFiles, notesHandlers } from '../features/notes/main'
@@ -100,21 +102,6 @@ const redactRoots = (): RedactRoots => [
   ...listProjects().map((p) => ({ path: p.path, as: '<project>' }))
 ]
 setLogRoots(redactRoots)
-
-/** What a data file is, in the launch dialog and the crash reports (never its path: a chat's file is named by its id). */
-function dataFileKind(file: string): string {
-  const name = basename(file)
-  if (file.includes(`${sep}sessions${sep}`) && file.includes(`${sep}chats${sep}`)) return "a chat's conversation"
-  if (basename(dirname(file)) === 'sessions') return 'a session'
-  const known: Record<string, string> = {
-    'settings.json': 'settings',
-    'projects.json': 'projects',
-    'agent-secrets.json': "agents' keys",
-    'app-secrets.json': "apps' keys",
-    'notifications.json': 'notifications'
-  }
-  return known[name] ?? name
-}
 
 /**
  * Data files found unreadable at launch (settings, projects, sessions, conversations, notifications), each kept aside
@@ -189,6 +176,14 @@ protocol.registerSchemesAsPrivileged([
 
 let manager: SessionManager | null = null
 
+/** What holds the window while files have unsaved edits; each window has its own. */
+let leaving: Leaving | null = null
+/** The app is quitting (⌘Q, the menu, the OS closing the session), not just closing its window. */
+let quitting = false
+app.on('before-quit', () => (quitting = true))
+/** Whether the app may quit or restart: the files with unsaved edits were saved or dropped, or there are none. */
+const mayQuit = async () => (await leaving?.mayLeave()) ?? true
+
 // The `--background` token of each theme (packages/design/src/styles/theme.css), so the
 // window never flashes a different color before the renderer paints.
 const WINDOW_BACKGROUND = { dark: '#09090b', light: '#ffffff' }
@@ -258,6 +253,30 @@ async function createWindow() {
 
   win.once('ready-to-show', () => win.show())
 
+  const own = new Leaving({
+    ask: (id) => events.system.leaving({ id }),
+    stuck: async () => {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: 'Renshi is not responding',
+        detail: 'Some files have unsaved edits. Renshi keeps a copy of them and shows it when you open their session again.',
+        buttons: ['Wait', 'Close anyway'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      return response === 1 ? 'leave' : 'wait'
+    },
+    show: () => {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    },
+    setTimeout: (fn, ms) => setTimeout(fn, ms)
+  })
+  leaving = own
+  guardClose(win, own, { quitting: () => quitting, quit: () => app.quit(), stayed: () => (quitting = false) })
+  win.webContents.on('render-process-gone', () => own.pageGone())
+
   if (!isMac) {
     // The application menu stays set (its accelerators are the app's shortcuts) but its bar is
     // never drawn, not even on Alt: the sidebar header is the title bar.
@@ -282,9 +301,13 @@ async function createWindow() {
   win.on('closed', () => {
     manager?.shutdown()
     manager = null
+    if (leaving === own) leaving = null
   })
 
-  onWindowReload(win.webContents, () => manager?.windowReloaded())
+  onWindowReload(win.webContents, () => {
+    own.pageGone()
+    manager?.windowReloaded()
+  })
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   await loadWindowPage(win, {
@@ -414,6 +437,7 @@ const updater = createUpdater({
   source: electronUpdateSource,
   changed: (update) => events.updates.changed({ update }),
   track,
+  mayQuit,
   flush: () => flushTelemetry(),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   setInterval: (fn, ms) => setInterval(fn, ms)
@@ -496,6 +520,8 @@ function registerIpc() {
       openExternal: (url) => shell.openExternal(url),
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
+      setSaveAvailable: (available) => manager?.setSaveAvailable(available),
+      leaving: () => leaving,
       track,
       telemetry: telemetryScope,
       logError: (message) => appLog.error('renderer', message)
@@ -663,6 +689,8 @@ function registerIpc() {
         grantedOnRelaunch: screenRecordingAllowedNow,
         openSettings: openScreenRecordingSettings,
         relaunch: async () => {
+          // Asked first: a relaunch that was set up would come with a later quit.
+          if (!(await mayQuit())) return
           app.relaunch()
           app.quit()
         },
@@ -702,7 +730,10 @@ function registerIpc() {
       files: (id) => sessions().session(id).projectFiles,
       chatFiles: (chatId) => sessions().chatSession(chatId).projectFiles,
       openPath: (path) => shell.openPath(path),
-      showInFolder: (path) => shell.showItemInFolder(path)
+      fileManager: fileManagerName(),
+      showInFolder: (path) => shell.showItemInFolder(path),
+      captureTarget: (chatId) => sessions().captureTarget(chatId),
+      track
     })
   )
   contracts.implement(
@@ -783,6 +814,8 @@ function registerIpc() {
     agentArtifactsHandlers({
       artifacts: (id) => sessions().session(id).agentArtifacts,
       chatArtifacts: (chatId) => sessions().chatSession(chatId).agentArtifacts,
+      openPath: (path) => shell.openPath(path),
+      fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track

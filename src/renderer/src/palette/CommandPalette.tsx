@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
+import { canSaveFile } from '../../../features/files/renderer'
 import { findHost } from '../../../features/find/renderer'
 import { useOpenInApps } from '../../../features/open-in/renderer'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
@@ -109,6 +110,7 @@ function PaletteBody({
   const [recent] = useState(readRecent)
   // What was on screen as it opened.
   const [find] = useState(() => !!findHost())
+  const [save] = useState(canSaveFile)
   const [browserShown] = useState(() => {
     const pills = active && readPills(active.id)
     return !!pills?.shown && !pills.hidden && pillTarget(pills.shown).kind === 'browser'
@@ -132,9 +134,10 @@ function PaletteBody({
       draft: canDraft ? skillCommand(chat.provider, DRAFT_TEST_CASES_SKILL) : undefined,
       browserShown,
       find,
+      save,
       feedback
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, feedback])
+  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, save, feedback])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()

@@ -1,5 +1,7 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
+import { isCut, MiddleText } from '@/components/MiddleText'
 import { cn } from '@/lib/utils'
 
 /** What a row drags to the composer. */
@@ -22,7 +24,7 @@ export const TREE_ICON = 'size-3.5 shrink-0 text-muted-foreground'
 
 /**
  * One row of a list tab's tree (ItemTree, Files' FileTree), the same height at every depth: the chevron of a row that
- * folds, its icon, its name, then what marks it (`marks`). It drags to the composer. Its keys are the tree's
+ * folds, its icon, its name (cut in its middle: `RowTooltip` has it whole), then what marks it (`marks`). It drags to the composer. Its keys are the tree's
  * (`useTreeKeys`). Other props go to the row's element, so a tooltip can wrap it.
  */
 export function TreeRow({
@@ -107,8 +109,38 @@ export function TreeRow({
         />
       )}
       {icon}
-      <span className={cn('min-w-0 flex-1 truncate', (quiet || struck) && 'text-muted-foreground', struck && 'line-through')}>{name}</span>
+      {typeof name === 'string' ? (
+        <MiddleText text={name} className={cn('flex-1', (quiet || struck) && 'text-muted-foreground', struck && 'line-through')} />
+      ) : (
+        <span data-middle-head="" className="min-w-0 flex-1 truncate">
+          {name}
+        </span>
+      )}
       {marks}
     </div>
+  )
+}
+
+/** The tooltip of a row (`children`, a TreeRow): its path while its name is cut, then `facts`, all that applies to it. None when there is neither. */
+export function RowTooltip({ path, facts, children }: { path: string; facts?: string; children: ReactElement }) {
+  /** The row's element: a ref of its own would take the row's. */
+  const row = useRef<Element>(null)
+  const [open, setOpen] = useState<{ cut: boolean } | null>(null)
+  return (
+    <Tooltip
+      open={!!open}
+      onOpenChange={(next) => {
+        const cut = next && isCut(row.current)
+        setOpen(cut || (next && facts) ? { cut } : null)
+      }}
+    >
+      <TooltipTrigger asChild onPointerEnter={(e) => void (row.current = e.currentTarget)} onFocus={(e) => void (row.current = e.currentTarget)}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="right" className="max-w-96 flex-col items-start gap-0.5 break-all">
+        {open?.cut && <span>{path}</span>}
+        {facts && <span className={cn(open?.cut && 'text-muted-foreground')}>{facts}</span>}
+      </TooltipContent>
+    </Tooltip>
   )
 }

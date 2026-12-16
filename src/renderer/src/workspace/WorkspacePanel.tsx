@@ -14,7 +14,7 @@ import { useSentUploads } from '../../../features/uploads/renderer'
 import { isCapture, isRecording } from '../../../features/captures/shared'
 import { isDownload } from '../../../features/downloads/shared'
 import { isTestBatch } from '../../../features/tests/shared'
-import { isUnread } from '../../../features/agent-artifacts/renderer'
+import { artifactFiles, isUnread } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
@@ -45,8 +45,10 @@ import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../featu
 import { cn } from '@/lib/utils'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
-import type { WorkspaceRequest } from '@/lib/workspace'
+import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
+import { tellRestored } from '../../../features/files/renderer'
+import { openFileLink, sessionFiles, useUnsavedFiles } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -364,6 +366,17 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
+  // Edits a crash or a reload left unsaved are back: their tab gets its pill, not shown.
+  useEffect(() => {
+    void tellRestored(sessionFiles(meta.id), {
+      add: () => dispatch({ type: 'add', key: tabPill('files') }),
+      show: (path) => sessionChannel.post(meta.id, { kind: 'open-file', path })
+    })
+    void tellRestored(artifactFiles(meta.id), {
+      add: () => dispatch({ type: 'add', key: tabPill('artifacts') }),
+      show: (id) => sessionChannel.post(meta.id, artifactFileRequest(id))
+    })
+  }, [dispatch, meta.id])
   // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.
   const savedList = useListChoice()
   const layout = listLayout({ saved: savedList, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
@@ -496,6 +509,7 @@ function OpenWorkspacePanel({
     attachedRefs,
     artifactsShape: layout.shape,
     uploadsShape: uploadsLayout.shape,
+    openFileLink: (link) => void openFileLink({ ...link, sessionId: meta.id, cwd: meta.cwd, show: (path) => reveal('files', { id: path }) }),
     narrow
   }
   // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a feature's (`app:…`) or `terminal`.
@@ -519,9 +533,16 @@ function OpenWorkspacePanel({
         return runScript && openTerminal(runScript)
     }
   }
+  const closeTab = async (tab: WorkspaceTab) => {
+    const entry = workspaceTabEntry(tab)
+    if (entry.mayClose && !(await entry.mayClose(meta.id))) return
+    dispatch({ type: 'close', key: tabPill(tab) })
+  }
   const changed = status?.files.length ?? 0
-  /** A tab pill's dot: something runs there, or it got something while not on screen. */
+  const unsavedFiles = useUnsavedFiles(meta.id)
+  /** A tab pill's dot: something runs there, it got something while not on screen, or holds unsaved edits. */
   const tabDot = (t: WorkspaceTab): TabDot => {
+    if (t === 'files') return unsavedFiles ? 'unsaved' : null
     if (t === 'artifacts') return agentArtifacts.some((a) => a.writing) ? 'working' : agentArtifacts.some(isUnread) ? 'new' : null
     if (!(t in counted)) return null
     return countedTabDot({
@@ -550,6 +571,7 @@ function OpenWorkspacePanel({
           changes={changed}
           tabDot={tabDot}
           onLaunch={launch}
+          onCloseTab={(tab) => report(closeTab(tab), 'Could not close the tab')}
           terminal={{ running, onClose: closeTerminal }}
           toggleSlot={toggleSlot}
         />,

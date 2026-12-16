@@ -32,11 +32,11 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
 - Targets: core's `editorFindTarget` (`editor/find-editor.ts`, TipTap: the `FindHighlights` plugin in `NoteEditor`'s
   base list, decorations `renshi-find`/`-current`/`-range` styled in `note-prose`; Replace = one transaction with
   `closeHistory`, Replace all = one transaction, both tagged `REPLACE_META`) for Notes and markdown artifacts
-  (`ArtifactDocument`, never over the Comments panel: beside it, or above it under 36rem (`useFind`'s `bottom`); replace `disabled` while the agent writes or a version
+  (`DocumentView`, never over the Comments panel: beside it, or above it under 36rem (`useFind`'s `bottom`); replace `disabled` while the agent writes or a version
   is shown). The editor's side stays with the TipTap stack so this feature never imports TipTap or the editor.
 - The code editor's target (`components/code-editor/find-target.ts`, CodeMirror) works the same way, replace included.
 - `useDomFind` (`use-dom-find.ts`, CSS Custom Highlight API over `[data-find-block]`s, skipping `[data-find-skip]`) for
-  a folder's code / JSON / CSV (`ArtifactFileViewer`, no replace). Images, PDFs: none.
+  a CSV's table (`TableView` in features/files, no replace). Images, PDFs: none.
 - Tokens `find` / `find-foreground` (mixes in oklab, `@renshi/design` theme.css; the `::highlight` rules in `globals.css`); comments stay amber, find takes the fill where
   both meet. The row stays open between artifacts and files; changing tab, session or collapsing the workspace closes
   it.
@@ -47,8 +47,8 @@ The commands reach the renderer as `AppCommand`s (`FindCommand`, declared in `sh
 - Why not `beforeinput`: Chromium sends no historyUndo to an input with nothing of its own to undo (and undoes another
   element's step through the frame-wide stack). `FindBar` also handles ⌘Z / ⇧⌘Z / Ctrl+Y in its fields.
 - The agent's writes and versions load through `loadWithoutHistory`
-  (`src/features/agent-artifacts/renderer/artifact-editor.ts`: not an undoable step, history reset).
-- Comments survive replacements: `ArtifactDocument` maps each unresolved passage through a replace / undo / redo
+  (`src/features/files/renderer/page/document-comments.ts`: not an undoable step, history reset).
+- Comments survive replacements: `DocumentView` maps each unresolved passage through a replace / undo / redo
   transaction (`followPassages`, widened to a replacement across its edges), re-derives its anchor (`quoteAnchor`) and
   saves it (`comments:update` `anchor`); undo / redo put back exactly the anchors of a state seen around a replacement
   (snapshots by `doc.eq`).

@@ -2,7 +2,7 @@
  * The agent-artifacts feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
-import type { FolderEntry } from '../../files/shared'
+import type { FolderEntry, PageComment, SentComment, UnsavedEdits } from '../../files/shared'
 
 /**
  * An agent artifact (or comments on one), or a file or sub-folder inside a folder artifact, handed to
@@ -33,11 +33,11 @@ export interface ArtifactRef {
   /** Absolute path of the file or folder (with `file`: of that file inside the folder). */
   path: string
   /** The comments that went out with the message, filled when it is sent (never for a `file` ref). */
-  comments: { id: string; file: string; anchor: CommentAnchor; body: string; replies: CommentReply[] }[]
+  comments: (SentComment & Pick<ArtifactComment, 'file'>)[]
 }
 
-/** A top-level `.md` file of the artifacts folder is a document, a top-level folder is a folder artifact. */
-export type AgentArtifactType = 'document' | 'folder'
+/** A top-level `.md` file of the artifacts folder is a document, any other top-level file a file, a top-level folder a folder artifact. */
+export type AgentArtifactType = 'document' | 'file' | 'folder'
 
 /**
  * Something the agent wrote for the user to read, edit and comment: a file or folder in
@@ -49,7 +49,7 @@ export interface AgentArtifact {
   /** Relative to the artifacts folder: "checkout-test-cases.md", "regression-pack". */
   path: string
   type: AgentArtifactType
-  /** What to call it: `customTitle`, else the document's first heading, else the file name. */
+  /** What to call it: `customTitle`, else the document's first heading, else the file's name. */
   title: string
   /** Set by Rename or by the agent (`set_artifact_title`). */
   customTitle?: string
@@ -60,42 +60,24 @@ export interface AgentArtifact {
   updatedBy: 'agent' | 'user'
   /** When the user last looked at its latest state; it is unread while the agent changed it since. */
   seenAt?: number
-  /** The agent is writing it right now: documents are read-only meanwhile. */
+  /** The agent is writing it right now: its files are read-only meanwhile. */
   writing?: boolean
+  /**
+   * No longer on disk (the agent renamed or deleted it): kept with its versions and comments while it has text the user
+   * never saved, until the user closes or deletes it.
+   */
+  gone?: true
   /** Folders: how many files they hold, nested ones included. */
   files?: number
-  /** Number of saved versions of a document (see ArtifactVersion). */
+  /** Number of saved versions of a document or a text file at the top (see ArtifactVersion). */
   versions?: number
 }
 
-/** One file or folder inside a folder artifact. */
-export type ArtifactEntry = FolderEntry
+/** One file or folder inside a folder artifact. `gone`: not on disk, listed for the unsaved edits kept in its versions. */
+export type ArtifactEntry = FolderEntry & { gone?: true }
 
-/** What a comment points at: a passage of a markdown file, a line of another text file, or a whole file. */
-export type CommentAnchor =
-  /** The quoted text as rendered (no markdown syntax), with up to 32 characters around it to find it again. */
-  | { type: 'text'; quote: string; prefix: string; suffix: string }
-  /**
-   * 1-based line, with its text to find it again after edits. Several lines: `end`, the last one, `text` holding them
-   * all. `column` (from 0) when only a part of the line was selected: `text` is then that part.
-   */
-  | { type: 'line'; line: number; text: string; end?: number; column?: number }
-  | { type: 'file' }
-
-export interface CommentReply {
-  id: string
-  author: 'user' | 'agent'
-  body: string
-  createdAt: number
-}
-
-/** open: saved, not sent yet; sent: went out with a message; resolved: done (by either side). */
-export type CommentStatus = 'open' | 'sent' | 'resolved'
-
-/** What the renderer may change on a comment: its text, status, `outdated`, and a text anchor found again after a replacement. */
-export type ArtifactCommentPatch = Partial<Pick<ArtifactComment, 'body' | 'status' | 'outdated'>> & {
-  anchor?: Extract<CommentAnchor, { type: 'text' }>
-}
+/** Comments work the same on a project file: their types and rules are the files feature's. */
+export type { CommentAnchor, CommentReply, CommentStatus, PageComment, PageCommentPatch } from '../../files/shared'
 
 /** The user's comment on an agent artifact, sent to the agent with the next message. */
 export interface ArtifactComment extends PageComment {
@@ -104,24 +86,7 @@ export interface ArtifactComment extends PageComment {
   file: string
 }
 
-/** The user's comment on an open file, whatever tab it is open in: what the file page shows and edits. */
-export interface PageComment {
-  id: string
-  anchor: CommentAnchor
-  body: string
-  createdAt: number
-  status: CommentStatus
-  /** The anchored text or line is no longer in the file (reported by the renderer). */
-  outdated?: boolean
-  replies: CommentReply[]
-  /** Older comments may say 'agent': the agent could resolve them before it was limited to replying. */
-  resolvedBy?: 'user' | 'agent'
-  resolvedAt?: number
-  /** The chat it went to. */
-  sentIn?: ChatId
-}
-
-/** A saved state of a markdown file of an artifact. */
+/** A saved state of a text file of an artifact. */
 export interface ArtifactVersion {
   id: string
   /** 1, 2, 3… per file. */
@@ -132,14 +97,23 @@ export interface ArtifactVersion {
   label?: string
 }
 
-/** A text file of an artifact as read for the editor. `mtime` goes back with the next write. */
-export interface ArtifactText {
-  text: string
-  mtime: number
-}
+/** A file of an artifact as read for its page. `mtime` goes back with the next write. */
+export type ArtifactFile =
+  /** `readOnly`: not valid UTF-8, so saving it would damage it. */
+  | { kind: 'text'; text: string; mtime: number; size: number; readOnly?: 'encoding' }
+  | { kind: 'binary'; mtime: number; size: number }
+  /** Over 1 MB: `text` is its first part. */
+  | { kind: 'too-large'; mtime: number; size: number; text: string }
+  | { kind: 'missing' }
 
-/** The result of saving a document: `conflict` when the agent changed it first (the user's text was kept as a version). */
+/** The result of saving a file: `conflict` when the agent changed or deleted it first (the user's text was kept as a version). */
 export interface ArtifactWriteResult {
   mtime: number
   conflict?: boolean
+}
+
+/** A copy of the user's unsaved edits in a file of an artifact. `path`: the artifact's, in the artifacts folder. */
+export interface UnsavedArtifactEdits extends UnsavedEdits {
+  artifactId: string
+  file: string
 }

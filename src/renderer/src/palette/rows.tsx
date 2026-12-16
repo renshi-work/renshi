@@ -1,7 +1,6 @@
 import {
   BellIcon,
   CopyIcon,
-  FileTextIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -21,6 +20,7 @@ import {
   SunMoonIcon,
   Trash2Icon
 } from 'lucide-react'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { ReactNode } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { providerName } from '../../../features/agents/shared'
@@ -82,6 +82,7 @@ export interface RowSources {
   draft?: string
   browserShown: boolean
   find: boolean
+  save: boolean
   feedback: boolean
 }
 
@@ -320,7 +321,7 @@ const artifactRows = (artifacts: AgentArtifact[]): PaletteRow[] =>
     kind: 'artifact',
     label: `Open artifact: ${a.title}`,
     keywords: [a.path, a.type],
-    icon: a.type === 'folder' ? <FolderIcon /> : <FileTextIcon />,
+    icon: a.type === 'folder' ? <FolderIcon /> : <FileTypeIcon file={a.path} />,
     detail: 'Artifact',
     command: { type: 'open-artifact', id: a.id }
   }))
@@ -352,6 +353,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
       browserTools,
       browserShown: src.browserShown,
       find: src.find,
+      save: src.save,
       report: !!active && sessionHasReport(settings, active),
       layout: !!src.listToggle,
       feedback: src.feedback

@@ -10,9 +10,10 @@ const ROOT: ReadonlySet<string> = new Set([''])
 
 /**
  * The session's folder listed one open folder at a time ("" is its top), again whenever `version` changes (the
- * uncommitted files). `selected`'s folders open when it becomes the file shown, whatever opened it.
+ * uncommitted files). `selected`'s folders open when it becomes the file shown, whatever opened it; `shown` (a new object
+ * per request) and what holds it open too.
  */
-export function useFolders(sessionId: string, version: unknown, selected: string | null) {
+export function useFolders(sessionId: string, version: unknown, selected: string | null, shown: { folder: string } | null) {
   const [listed, setListed] = useState<ReadonlyMap<string, DirEntry[]>>(() => new Map())
   const [open, setOpen] = useState<ReadonlySet<string>>(() => openFolders.get(sessionId) ?? ROOT)
   const [error, setError] = useState('')
@@ -23,6 +24,11 @@ export function useFolders(sessionId: string, version: unknown, selected: string
     setShownFor(selected)
     const closed = selected ? foldersOf(selected).filter((dir) => !open.has(dir)) : []
     if (closed.length) setOpen(new Set([...open, ...closed]))
+  }
+  const [shownFolder, setShownFolder] = useState<typeof shown>(null)
+  if (shown !== shownFolder) {
+    setShownFolder(shown)
+    if (shown) setOpen(new Set([...open, ...foldersOf(shown.folder), shown.folder]))
   }
 
   const load = useCallback(

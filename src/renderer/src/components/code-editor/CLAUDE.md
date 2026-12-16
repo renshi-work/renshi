@@ -1,7 +1,7 @@
 # The code editor
 
-`CodeEditor`: code, config or Markdown source edited in place, on CodeMirror 6 (MIT). It looks like `CodeLines`, which
-stays the read-only view where nothing is edited or commented. No autocompletion, folding, minimap or lint, and
+`CodeEditor`: code, config or Markdown source edited in place, on CodeMirror 6 (MIT). It looks like `CodeLines`, but for
+a number column 4 px wider; that one stays the read-only view outside a file's page. No autocompletion, folding, minimap or lint, and
 CodeMirror's own search panel never opens.
 
 ## Using it
@@ -23,6 +23,8 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
 - Line endings (`eol.ts`): `value` and `onChange` carry the file's own, CRLF included. Every line keeps the one it had,
   also in a file that mixes them; a new line gets the file's usual one. Find, marks and selections see `\n`.
 - `path` gives the language and the accessible name. Another path is another editor: no undo history, no selection.
+- `keep` gives the next editor on the file what this one leaves (`kept.ts`: undo, the caret, the scroll, the line endings;
+  not the extensions, which are each editor's own). `showsChange`: text from outside is shown where it changed.
 - `readOnly` keeps the caret, selecting, copying, find and comments; Tab then moves the focus.
 - Marks (`marks.ts`): lines from 1, `text` the passage, `column` where it starts in its first line. They move with the
   edits and `onMarksMoved` reports all of them; `text: ''` means the passage was deleted (undo brings it back). The
@@ -32,7 +34,7 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
   out of the pane. A mouse selection is reported once it is let go. Losing the focus does not end a selection.
 - `onComment`: the comment key (`COMMENT_SELECTION_KEYS`) with a selection, as in documents.
 - `CodeEditorHandle` (`onReady`): `find` and `scroller` for `useFind`, `focus()`, `markRect(id)` for a popover,
-  `showMark(id)` to scroll to one.
+  `showMark(id)` to scroll to one, `showCaret()`, `replaceText(text)` as an edit undo takes back.
 
 ## How it works
 
@@ -49,7 +51,7 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
 - Edit › Undo / Redo: `focused-history.ts` gives App the history of the focused editor, without importing CodeMirror.
 - Find (`find-state.ts`, `find-target.ts`): features/find's rules, a line as its block. That feature never imports this.
 - The signs are buttons in CodeMirror's gutter, which is otherwise hidden from screen readers: `editor.ts` lifts that
-  and hides the numbers alone. They share the number column (3rem to line 999, then as wide as the numbers).
+  and hides the numbers alone. They share the number column (52 px to line 999, then as wide as the numbers).
 - Styles: `theme.ts`, in the app's tokens; a mark has documents' `comment-highlight`.
 - Two differences from `CodeLines`: the empty line after a last line break is there (the caret goes to it), and a space
   at the end of a row takes room, so a line that just fits may wrap one word earlier.

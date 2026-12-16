@@ -1,15 +1,20 @@
-import { useMemo } from 'react'
-import { ArrowLeftIcon, FileIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { FileIcon } from 'lucide-react'
 import type { GitFileStatus, GitStatus } from '../../changes/shared'
 import { showLatestChanges } from '../../changes/renderer'
-import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
-import { ShowListButton, useFilesListHidden } from '@/workspace/list-tab'
+import { placeName } from '@/lib/sessions'
+import { useProjects } from '@/hooks/use-projects'
+import { useStore } from '@/lib/store'
+import { useFileComments } from '@/store/sessions/hooks'
+import { changeList, focusList, pathInFolder, ShowListButton, useFilesListHidden, workspaceOf } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { selectItem, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
+import { commentCounts, isFileRef } from '../shared'
 import type { FileStates } from './file-marks'
 import { FileList } from './FileList'
-import { FileViewer } from './FileViewer'
+import { ProjectFilePage } from './ProjectFilePage'
+import { askUnsaved, sessionFiles } from './session-files'
 
 /** What the Files tab gets from the workspace besides every tab's context. */
 export interface FilesTabContext extends WorkspaceTabContext {
@@ -17,24 +22,40 @@ export interface FilesTabContext extends WorkspaceTabContext {
   status: GitStatus | null | undefined
 }
 
-/** Until Files edits and comments: nothing is unsaved, written or commented. */
-const NO_FILES: ReadonlySet<string> = new Set()
-const NO_COMMENTS: ReadonlyMap<string, number> = new Map()
+/** The paths whose open file says so, as a set that only changes with them. */
+function usePaths(sessionId: string, says: 'dirty' | 'writing'): ReadonlySet<string> {
+  const key = useStore(sessionFiles(sessionId).store, (files) => [...files.values()].filter((file) => file[says]).map((file) => file.id).join('\n'))
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key])
+}
 
 function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabContext>) {
   const { status } = ctx
-  const { meta } = ctx.data
+  const { meta, artifacts } = ctx.data
+  const projects = useProjects()
+  const unsaved = usePaths(meta.id, 'dirty')
+  const writing = usePaths(meta.id, 'writing')
+  const fileComments = useFileComments()
   const states = useMemo(
     (): FileStates => ({
       changes: new Map<string, GitFileStatus>((status?.files ?? []).map((f) => [f.path, f.status])),
-      unsaved: NO_FILES,
-      writing: NO_FILES,
-      comments: NO_COMMENTS
+      unsaved,
+      writing,
+      comments: new Map([...commentCounts(fileComments)].map(([path, count]) => [path, count.unresolved]))
     }),
-    [status]
+    [status, unsaved, writing, fileComments]
   )
   const listHidden = useFilesListHidden()
   const selected = selection.selected
+  const [shownFolder, setShownFolder] = useState<{ folder: string } | null>(null)
+  /** A folder of the path: it opens in the tree, which shows. */
+  const showFolder = (folder: string) => {
+    changeList('files', 'show')
+    setShownFolder({ folder })
+  }
+  const attachedRef = (path: string) => {
+    const absolute = pathInFolder(meta.cwd, path)
+    return artifacts.find((a) => isFileRef(a) && a.path === absolute && ctx.attached.includes(a.id))?.id
+  }
   const showDiff = (path: string) => {
     // The diff is of its uncommitted changes, whatever the tab was left on.
     showLatestChanges(meta.id)
@@ -66,6 +87,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           stacked={stacked}
           states={states}
           selected={selected}
+          shownFolder={shownFolder}
           onSelect={onSelect}
           sessionId={meta.id}
           chatId={ctx.chat.id}
@@ -74,26 +96,36 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
         />
       )}
       renderDetail={({ id }, { onBack }) => (
-        <FileViewer
+        <ProjectFilePage
           key={id}
           sessionId={meta.id}
+          chatId={ctx.chat.id}
+          cwd={meta.cwd}
+          project={placeName(meta.project, projects)}
           path={id}
+          attachedRef={attachedRef(id)}
+          comments={fileComments}
           changed={states.changes.has(id)}
+          leading={!onBack && listHidden && <ShowListButton list="files" />}
+          onBack={onBack}
+          onOpen={onSelect}
+          onOpenFolder={showFolder}
           onShowDiff={showDiff}
-          leading={
-            onBack ? (
-              <Button variant="ghost" size="icon-sm" className="-ml-1" onClick={onBack} aria-label="Back to the list">
-                <ArrowLeftIcon />
-              </Button>
-            ) : (
-              listHidden && <ShowListButton list="files" />
-            )
-          }
+          onClose={() => {
+            const workspace = workspaceOf()
+            onSelect(null)
+            focusList(workspace)
+          }}
         />
       )}
     />
   )
 }
 
-/** The Files tab: the session's folder as a tree, one file read-only beside it. */
-export const filesTab: WorkspaceTabEntry<FilesTabContext, 'files'> = { id: 'files', Panel: FilesTab, select: selectItem }
+/** The Files tab: the session's folder as a tree, one file open beside it. Its pill closes once its unsaved edits are saved or dropped. */
+export const filesTab: WorkspaceTabEntry<FilesTabContext, 'files'> = {
+  id: 'files',
+  Panel: FilesTab,
+  select: selectItem,
+  mayClose: (sessionId) => askUnsaved([sessionId])
+}

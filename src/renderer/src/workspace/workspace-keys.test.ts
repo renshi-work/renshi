@@ -7,7 +7,7 @@ const A = 'a-1' as ChatId
 const meta = { id: 's1', title: 'S', project: '/p', cwd: '/p', chats: [{ id: A, slot: 1, name: 'Chat 1' }], activeChat: A } as unknown as SessionMeta
 const chat = (): ChatData => ({ items: [], permissions: [], attached: [], queue: [], queuePaused: false, background: [] })
 const opened = (): SessionsState => {
-  const open: SessionData = { meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [A]: chat() }, browsers: {} }
+  const open: SessionData = { meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [A]: chat() }, browsers: {} }
   return { list: [meta], open }
 }
 const add = (state: SessionsState, item: object) => reduce(state, { type: 'chats:item', sessionId: 's1', chatId: A, item } as unknown as StoreEvent)

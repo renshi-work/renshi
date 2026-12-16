@@ -27,7 +27,8 @@ AppImage (a .deb is updated by installing the next .deb, so it reports `unavaila
 
 - A check while an update downloads or is ready does nothing, and a failed background check (offline, rate limit)
   never replaces a ready update with an error.
-- `install` does nothing until an update is `ready`; it tracks `update_installed` (`from`, `to`) and flushes telemetry
+- `install` does nothing until an update is `ready`, nor while the user stays for unsaved files (`mayQuit`, asked before
+  anything installs: false then); it tracks `update_installed` (`from`, `to`) and flushes telemetry
   before `quitAndInstall`.
 
 ## Still outside this folder

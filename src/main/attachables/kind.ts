@@ -10,7 +10,7 @@ import type { ChatId } from '../../shared/core/ids'
 
 /** What a prompt section may depend on besides the Attachable. */
 export interface PromptContext {
-  /** The chat has the app's tools (not "No profile"): an agent artifact's comments are answered with reply_to_comment only then; unknown: true. */
+  /** The chat has the app's tools (not "No profile"): comments on an agent artifact or a project file are answered with reply_to_comment only then; unknown: true. */
   appTools?: boolean
   /** False when the message sends its images as paths only (too many). */
   inlineImages: boolean

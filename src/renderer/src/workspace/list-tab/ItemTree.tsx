@@ -5,7 +5,8 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { FolderListing } from './use-folder-listings'
 import { baseName, buildTree, type TreeItem, type TreeNode } from './item-tree'
-import { TREE_ICON, TreeFolderIcon, treeIndent, TreeRow, type ItemDrag } from './TreeRow'
+import { TreeMenu } from './TreeMenu'
+import { RowTooltip, TREE_ICON, TreeFolderIcon, treeIndent, TreeRow, type ItemDrag } from './TreeRow'
 import { useTreeKeys } from './use-tree-keys'
 import { cn } from '@/lib/utils'
 
@@ -46,6 +47,7 @@ export function ItemTree({
   listingOf,
   marks,
   drag,
+  menu,
   onSelect,
   onOpen,
   onRename
@@ -63,6 +65,8 @@ export function ItemTree({
   marks?: (id: string, path: string) => ReactNode
   /** What a row drags to the composer (an item: `path` ""); null when it does not drag. */
   drag?: (id: string, path: string) => ItemDrag | null
+  /** A row's right-click menu (an item: `path` ""). */
+  menu?: (id: string, path: string) => ReactNode
   /** Opens an item that is not a folder. */
   onSelect: (id: string) => void
   /** Opens a folder item (`path` "") or a file or folder inside it. */
@@ -163,7 +167,14 @@ export function ItemTree({
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      {/* ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate. */}
+      <TreeMenu
+        menuOf={(key) => {
+          const row = rowOf(key)
+          return row && row.kind !== 'note' ? menu?.(row.item.id, row.path) : null
+        }}
+      >
+        {(openKey) => (
+      // ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate.
       <div role="tree" aria-label={label} className="flex flex-col py-1 contain-inline-size" onKeyDown={keys.onKeyDown}>
         {rows.map((row) =>
           row.kind === 'note' ? (
@@ -179,8 +190,8 @@ export function ItemTree({
               {row.name ? <span className={cn('min-w-0 truncate', row.failed && 'text-destructive')}>{row.name}</span> : <Spinner className="size-3" />}
             </div>
           ) : (
+            <RowTooltip key={row.key} path={row.path || row.item.title}>
             <TreeRow
-              key={row.key}
               ref={(el) => keys.register(row.key, el)}
               rowKey={row.key}
               level={row.level}
@@ -199,6 +210,7 @@ export function ItemTree({
               name={row.name}
               marks={marks?.(row.item.id, row.path)}
               drag={drag?.(row.item.id, row.path) ?? null}
+              outlined={openKey === row.key}
               onClick={() => {
                 keys.setFocusKey(row.key)
                 activate(row)
@@ -209,9 +221,12 @@ export function ItemTree({
               }}
               onFocus={() => keys.setFocusKey(row.key)}
             />
+            </RowTooltip>
           )
         )}
       </div>
+        )}
+      </TreeMenu>
     </ScrollArea>
   )
 }

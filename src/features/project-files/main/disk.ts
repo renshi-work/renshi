@@ -2,18 +2,20 @@ import { createHash } from 'node:crypto'
 import { constants, statSync, type BigIntStats } from 'node:fs'
 import { access, open, stat } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
-import { realTarget } from '../../../main/platform'
+import { isInside, realTarget } from '../../../main/platform'
 import { isFilesFolderName } from '../../../shared/core/legacy-names'
-import { MAX_FILE, isBinary } from '../../files/main'
+import { MAX_FILE, firstPart, isBinary } from '../../files/main'
 import type { ProjectFile, ReadOnlyReason } from '../shared'
-import { withLf } from '../shared/merge'
+import { withLf } from '../../files/shared'
 
 /** Reading a project file as it is on disk: its version, text and shape, and which ones are never edited. */
 
 /** What is at a path now (links followed). */
 export type DiskFile =
   | { kind: 'missing'; version: null; stamp: null }
-  | { kind: 'binary' | 'too-large'; version: string; stamp: string; size: number }
+  | { kind: 'binary'; version: string; stamp: string; size: number }
+  /** `text`: its first part, when it is text. */
+  | { kind: 'too-large'; version: string; stamp: string; size: number; text?: string }
   | {
       kind: 'text'
       version: string
@@ -76,10 +78,13 @@ export async function readDisk(path: string): Promise<DiskFile> {
   try {
     const info = await handle.stat({ bigint: true })
     const stamp = stampOf(info)
-    const large = (size: number): DiskFile => ({ kind: 'too-large', version: hash(`${info.size}:${info.mtimeNs}`), stamp, size })
-    if (info.size > MAX_FILE) return large(Number(info.size))
+    const large = async (size: number): Promise<DiskFile> => {
+      const text = await firstPart(handle)
+      return { kind: 'too-large', version: hash(`${info.size}:${info.mtimeNs}`), stamp, size, ...(text !== undefined && { text: withLf(text) }) }
+    }
+    if (info.size > MAX_FILE) return await large(Number(info.size))
     const bytes = await handle.readFile()
-    if (bytes.length > MAX_FILE) return large(bytes.length)
+    if (bytes.length > MAX_FILE) return await large(bytes.length)
     const version = versionOf(bytes)
     if (isBinary(bytes)) return { kind: 'binary', version, stamp, size: bytes.length }
     const bom = bytes.subarray(0, 3).equals(BOM)
@@ -104,9 +109,10 @@ export async function readOnlyReason(folder: string, path: string, real: string,
 export async function projectFile(folder: string, path: string, real: string, disk: DiskFile): Promise<ProjectFile> {
   if (disk.kind === 'missing') return { kind: 'missing' }
   const { version, size } = disk
-  if (disk.kind !== 'text') return { kind: disk.kind, version, size }
+  if (disk.kind === 'too-large') return { kind: 'too-large', version, size, ...(disk.text !== undefined && { text: disk.text }) }
+  if (disk.kind === 'binary') return { kind: 'binary', version, size }
   const readOnly = await readOnlyReason(folder, path, real, disk.utf8)
-  return { kind: 'text', text: withLf(disk.text), version, size, ...(readOnly && { readOnly }) }
+  return { kind: 'text', text: withLf(disk.text), version, size, ...(readOnly && { readOnly }), ...(!isInside(realTarget(folder) ?? folder, real) && { linkedTo: real }) }
 }
 
 /**

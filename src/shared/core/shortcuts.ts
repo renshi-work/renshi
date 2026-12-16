@@ -58,6 +58,8 @@ export const SHORTCUTS = {
   toggleRecording: { label: 'Start or stop recording', keys: 'mod+shift+y', command: { type: 'toggle-recording' } },
   newBrowserTab: { label: 'New browser tab', keys: 'mod+t', command: { type: 'new-browser-tab' } },
   closeBrowserTab: { label: 'Close browser tab', keys: 'mod+w', command: { type: 'close-browser-tab' } },
+  // The file on screen that saves by hand (the Files tab).
+  saveFile: { label: 'Save file', keys: 'mod+s', command: { type: 'save-file' } },
   // Find: the browser on screen, else the document on screen (an artifact, Notes), else Settings' search.
   find: { label: 'Find', keys: 'mod+f', command: { type: 'find' } },
   findReplace: { label: 'Find and replace', keys: keys('mod+alt+f', 'mod+h'), command: { type: 'find', replace: true } },

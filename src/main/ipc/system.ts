@@ -30,6 +30,9 @@ export interface SystemHandlersDeps {
   /** The app window's page (calls come only from it). */
   appPage(): AppPage | null
   setFindAvailable(available: boolean): void
+  setSaveAvailable(available: boolean): void
+  /** What holds the window while files have unsaved edits (shell/leaving.ts); null without a window. */
+  leaving(): { setUnsaved(unsaved: boolean): void; heard(id: number): void; answer(id: number, may: boolean): void } | null
   track(event: string, properties: Record<string, string | boolean>): void
   /** What this build sends to the Renshi team (`telemetryScope`). */
   telemetry(): TelemetryScope
@@ -64,6 +67,10 @@ export function systemHandlers(deps: SystemHandlersDeps): Handlers<SystemCalls> 
       else page?.redo()
     },
     setFindAvailable: (available) => deps.setFindAvailable(available),
+    setSaveAvailable: (available) => deps.setSaveAvailable(available),
+    setUnsaved: (unsaved) => deps.leaving()?.setUnsaved(unsaved === true),
+    leavingHeard: (id) => deps.leaving()?.heard(id),
+    leavingAnswer: (id, may) => deps.leaving()?.answer(id, may === true),
     track(event) {
       const checked = checkUiEvent(event)
       if (checked) deps.track(checked.event, checked.properties)

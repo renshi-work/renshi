@@ -87,6 +87,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
         undo: record('editor.undo'),
         redo: record('editor.redo')
       },
+    saveFile: record('saveFile'),
     find: {
       command: record('find.command'),
       forward: (action) => {
@@ -162,6 +163,7 @@ const ROWS: Row[] = [
   },
   { name: 'find', command: { type: 'find' }, menu: [['find.command', { type: 'find' }]], palette: [['find.command', { type: 'find' }]] },
   { name: 'find-step', command: { type: 'find-step', offset: -1 }, menu: [['find.command', { type: 'find-step', offset: -1 }]], palette: [['find.command', { type: 'find-step', offset: -1 }]] },
+  { name: 'save-file', command: { type: 'save-file' }, menu: [['saveFile']], palette: [['saveFile']] },
   { name: 'export-report', command: { type: 'export-report' }, menu: [['exportReport', 's1']], palette: [['exportReport', 's1']] },
   { name: 'export-report with no session', command: { type: 'export-report' }, state: { activeId: null }, menu: [], palette: [] },
   { name: 'previous-session', command: { type: 'previous-session' }, menu: [['step', -1]], palette: [['step', -1]] },
@@ -312,6 +314,7 @@ describe('dispatch: the origin table', () => {
 describe('dispatch: the setup gate', () => {
   const gated: State = { gated: true, chat: { id: C1, status: 'running' } }
   const held: PaletteCommand[] = [
+    { type: 'save-file' },
     { type: 'find' },
     { type: 'find-step', offset: 1 },
     { type: 'find-use-selection' },

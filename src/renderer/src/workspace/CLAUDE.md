@@ -13,7 +13,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   the workspace shows is each session's (its pills' `hidden`) and glides, except under reduced motion.
 - The toggle at the session bar's far right (`WorkspaceToggle`, in its own slot after Open in, while there are pills), a
   double-click on the handle and dragging it closed hide (`hide`, as the user) or show it. While hidden, the toggle
-  carries its pills' most urgent dot (`workspaceDot`: an approval, then something at work, something new, and last a
+  carries its pills' most urgent dot (`workspaceDot`: an approval, then something at work, something new, unsaved edits, and last a
   shell running something, which a dev server does for hours). One map gives every dot its colour and words (`DOTS`, `PillDot.tsx`).
 - The browser's native view follows through `BrowserPanel`'s ResizeObserver: the renderer reports CSS px and main
   scales them by the window's zoom factor (`src/features/browsers/main/CLAUDE.md`).
@@ -40,7 +40,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 - Every explicit way to open something dispatches `open` (its pill, shown, the workspace with it, `userHid` cleared):
   the + menu, the launcher, a tab's shortcut, `show-tab`, `reveal` (attachment chips, check_app), "Show diff",
   Commit…, the counts of changes and commits to push, a browser shortcut or link. Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
-  pill (a browser's closes the browser, the Terminal's every shell: both asked first while something acts or runs there); the last one closed hides it and
+  pill (a browser's closes the browser, the Terminal's every shell: both asked first while something acts or runs there; Files asks by `mayClose`); the last one closed hides it and
   brings the launcher back. The Terminal opens like a tab; ⌘J on it dispatches `back` (the pill before it, else hide,
   not as the user); `terminal` gives it its pill when shells are found, and closes it with the last shell.
 - What the agent opens (`newAgentItems`: a browser it opened, the first artifact) gets its pill, shown, and opens the
@@ -54,12 +54,12 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   tab known before its pill: `pruneAbsent` closes a pill without one, reading the tabs as they are then.
 - The pills look like tabs while the workspace shows: they stand on the bar's bottom edge and the selected one, 1 px taller
   in `bg-background`, covers the bar's line, one surface with the content, which starts flush under it. Their scroller
-  clips, so it covers that line too and focus rings are inset. Hidden, none is selected: the chats' pill style. An
-  unselected one's × comes over the end of its label on hover.
+  clips, so it covers that line too and focus rings are inset. Hidden, none is selected: the chats' pill style. Only the
+  selected one has a ×; a middle click, Delete and Close in the right-click menu close any.
 - `WorkspacePills`: a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view),
   dragged to reorder; browsers show the globe, the agent's dot and, when chats share browsers, the driver's badge;
   Changes its count; the Terminal a `success` dot while a shell runs something; Artifacts, Captures, Downloads,
-  Uploads and Test Results a dot (`countedTabDot`, Artifacts' its own): pulsing while
+  Uploads and Test Results a dot (`countedTabDot`, Artifacts' its own; Files' says a file has unsaved edits): pulsing while
   something runs there (the agent writing, a download, a batch), `info` when it got items while not on screen (the
   counts the user saw: `seenCounts`, the first look's not new). The + opens `launchItems` (New browser's submenu, the tabs, the views,
   Terminal, Run with their keys); the row scrolls, the + outside it. No tooltips on the bar.

@@ -3,6 +3,7 @@ import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../../features/project-files/shared'
 import type { Attachable } from '../../../shared/attachables'
 import type { BrowserId } from '../../../shared/core/ids'
 import type { ChatMeta, ChatOptionsPatch, SessionMeta } from '../../../shared/core/sessions'
@@ -27,6 +28,7 @@ import { AnswerVariablesDialog } from '@/chat/AnswerVariablesDialog'
 import { AskVariablesContext, type AskVariables } from '@/settings/ask-variables-context'
 import type { VariableLink } from '@/settings/asked-variables'
 import type { VariableAt } from '../../../shared/variables'
+import { fileType } from '@/lib/file-formats'
 import { AskCard } from '@/chat/composer/AskCard'
 import { isPermission, permissionKey, type PermissionDecision } from '@/chat/composer/ask-keys'
 import { composerButtons } from '@/chat/composer/composer-buttons'
@@ -60,7 +62,7 @@ import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
 import { isQuote } from '../../../features/quotes/shared'
 import { useStableCallback } from '@/hooks/use-stable-callback'
 import { drafts, onDraftPut, putDraft } from '@/chat/chats'
-import { agentArtifactsClient, isPending } from '../../../features/agent-artifacts/renderer'
+import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
@@ -79,6 +81,7 @@ import {
   openAction,
   paperclipGroup,
   paperclipGroups,
+  pendingComments,
   readInlineText,
   refersTo,
   rendererKind,
@@ -113,7 +116,7 @@ import { cn } from '@/lib/utils'
 import { ProfilePicker } from '@/chat/composer/ProfilePicker'
 import type { PlacePicking, SessionPlacePending } from '@/chat/composer/PlaceLine'
 import { useChatProfile } from '@/chat/use-chat-profile'
-import { readOpenSession, useAgentArtifacts, useArtifactComments, useChatLoaded, useChatPart, useFromChatItems, useSessionArtifacts } from '@/store/sessions/hooks'
+import { readOpenSession, useAgentArtifacts, useArtifactComments, useChatLoaded, useChatPart, useFileComments, useFromChatItems, useSessionArtifacts } from '@/store/sessions/hooks'
 import { attachablesClient, chatsClient, sessionsClient, systemClient } from '@/lib/clients'
 import { ignore, report } from '@/lib/report'
 import { unsent } from '@/sessions/unsent'
@@ -153,12 +156,13 @@ function ScrollOnReveal({ hidden }: { hidden: boolean }) {
  * the chat's parts that a streamed item leaves as they were (`useChatPart`), never its items: an item re-renders the
  * transcript (`TranscriptView` reads them) and nothing else here.
  */
-export function Chat(props: Omit<ChatViewProps, 'artifacts' | 'agentArtifacts' | 'comments'>) {
+export function Chat(props: Omit<ChatViewProps, 'artifacts' | 'agentArtifacts' | 'comments' | 'fileComments'>) {
   const loaded = useChatLoaded(props.chat.id)
   const artifacts = useSessionArtifacts()
   const agentArtifacts = useAgentArtifacts()
   const comments = useArtifactComments()
-  return loaded ? <ChatView {...props} artifacts={artifacts} agentArtifacts={agentArtifacts} comments={comments} /> : null
+  const fileComments = useFileComments()
+  return loaded ? <ChatView {...props} artifacts={artifacts} agentArtifacts={agentArtifacts} comments={comments} fileComments={fileComments} /> : null
 }
 
 type ChatViewProps = Parameters<typeof ChatView>[0]
@@ -170,6 +174,7 @@ function ChatView({
   artifacts,
   agentArtifacts,
   comments,
+  fileComments,
   compose,
   turnCommand = null,
   hidden = false,
@@ -198,6 +203,8 @@ function ChatView({
   agentArtifacts: AgentArtifact[]
   /** The user's comments on them: unsent ones are counted on the chips. */
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, counted the same. */
+  fileComments: ProjectFileComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
   compose?: { text: string; append?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
@@ -614,11 +621,11 @@ function ChatView({
   // What the @ menu offers from the session: the agent's artifacts, captures, sent uploads, downloads, test batches.
   const inMessage = new Set(pillOrder)
   const mentionCandidates: MentionCandidate[] = [
-    ...agentArtifacts.map((a) => ({
+    ...agentArtifacts.filter((a) => !a.gone).map((a) => ({
       key: `agent:${a.id}`,
       group: 'Artifacts' as const,
       title: a.title,
-      fact: a.type === 'folder' ? 'Folder' : 'Document',
+      fact: a.type === 'folder' ? 'Folder' : a.type === 'document' ? 'Document' : fileType(a.path),
       at: a.updatedAt,
       attached: attachedAgent.has(a.id)
     })),
@@ -656,7 +663,6 @@ function ChatView({
     onQuery: (query, length) => editorRef.current && replaceBeforeCaret(editorRef.current, length, `@${query}`)
   })
 
-  const pendingComments = (artifactId: string) => comments.filter((c) => c.artifactId === artifactId && isPending(c)).length
   const pills: AttachmentPillContextValue = {
     sessionId: session.id,
     find: (id) => {
@@ -672,7 +678,7 @@ function ChatView({
     open: openArtifact,
     editing: quotes.editing?.quote.id,
     insertText: (id) => void insertText(id),
-    pendingComments
+    pendingComments: (a) => pendingComments(a, { meta: session, comments, fileComments })
   }
 
   /** `dropped`: what the model or agent picked cannot keep, told once main has it. */

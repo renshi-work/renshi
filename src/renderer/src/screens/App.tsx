@@ -18,6 +18,7 @@ import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
 import { sessionChannel } from '@/commands/session-channel'
+import { artifactFileRequest } from '@/lib/workspace'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SettingsSidebar } from '@/settings/SettingsSidebar'
@@ -36,6 +37,9 @@ import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTheme } from '@/hooks/use-theme'
 import { useAgentArtifacts, useOpenMeta, useSessionList } from '@/store/sessions/hooks'
 import { Onboarding, SetupChecksDialog, setupComplete, useSetupGate, useSystemChecks } from '../../../features/onboarding/renderer'
+import { saveOpenFile } from '../../../features/files/renderer'
+import { askUnsaved } from '../../../features/project-files/renderer'
+import { useLeaving } from './use-leaving'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft, putDraft } from '@/chat/chats'
 import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
@@ -295,7 +299,17 @@ export function App() {
     }
   }
 
+  /**
+   * The unsaved edits of the sessions' files are saved or dropped first, where a file stays once its session is gone: a
+   * session's own copy of the project goes with it, as its dialog says.
+   */
+  const unsavedSettled = (gone: SessionMeta[]) => {
+    const kept = gone.filter((s) => !s.worktree && !isNoProject(s.project))
+    return kept.length ? askUnsaved(kept.map((s) => s.id)) : Promise.resolve(true)
+  }
+
   const removeProject = async (path: string) => {
+    if (!(await unsavedSettled(sessions.filter((s) => s.project === path)))) return
     if (sessions.some((s) => s.project === path && s.id === active()))
       showHome()
     if (screen.kind === 'settings' && screen.page === projectPage(path))
@@ -311,7 +325,8 @@ export function App() {
   useEffect(() => setErrorReport(feedbackAvailable ? (error) => void openFeedback('error-toast', error) : null), [feedbackAvailable])
 
   /** Deletes a session after its confirmation; its card reads "Deleting…" meanwhile. */
-  const deleteSession = (id: string) => {
+  const deleteSession = async (id: string) => {
+    if (!(await unsavedSettled(sessions.filter((s) => s.id === id)))) return
     setDeleting((now) => new Set(now).add(id))
     const done = () =>
       setDeleting((now) => {
@@ -434,6 +449,7 @@ export function App() {
       command: (command) => findHost()?.command(command),
       forward: forwardToFind,
     },
+    saveFile: saveOpenFile,
     post: (request) => {
       if (activeId && !drafting) sessionChannel.post(activeId, request)
     },
@@ -468,6 +484,7 @@ export function App() {
     }
   }, [showHome, starter, forget])
 
+  useLeaving()
   // A draft that became a session is in the list.
   useEffect(() => {
     for (const { id } of sessions) unsent.created(id)
@@ -700,9 +717,13 @@ export function App() {
         sessions={sessions}
         projects={projects}
         starter={starter}
-        onDeleteSession={deleteSession}
+        onDeleteSession={(id) => void deleteSession(id)}
         onRemoveProject={(path) => void removeProject(path)}
         onProjectAdded={projectAdded}
+        onShowFile={(tab, id, file) => {
+          if (id !== activeId || screen.kind !== 'session') void open(id)
+          sessionChannel.post(id, tab === 'artifacts' ? artifactFileRequest(file) : { kind: 'open-file', path: file })
+        }}
       />
     </SidebarProvider>
   )

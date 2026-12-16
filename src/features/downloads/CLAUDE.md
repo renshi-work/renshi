@@ -24,7 +24,8 @@ to its `download.json`, listed in the Downloads tab (⌘⇧D) and in `downloads.
   `DOWNLOADED_FILE_BRIEFING`, `downloadPrompt` (an attached download's section, through `downloadKind`),
   `DOWNLOADS_INDEX`.
 - `renderer/downloadsTab`: the Downloads tab's `WorkspaceTabEntry` (renderer `workspace/tab-entry.ts`), listed in the
-  registry `workspace/tabs.ts`: `DownloadsPanel` (list rail + `DownloadView`, on the list-tab shell) and `select` (a clicked
+  registry `workspace/tabs.ts`: `DownloadsPanel` (list rail + `DownloadView`: a finished file on the shared page of a file,
+  `src/features/files/CLAUDE.md`, read-only and without comments; its source, size and path in "Technical details") and `select` (a clicked
   download pill selects it).
 
 ## Rules the code keeps

@@ -117,9 +117,10 @@ export class Attachables {
   /**
    * The one-message items that went out with a message: from now on they are kept (the Uploads tab and the paperclip
    * only list sent uploads) and `sweepDetached` leaves them alone, even once the chat that sent them is deleted.
+   * The one kept too when the message took a copy (`SessionSlice.beforeSend`).
    */
   markSent(attachables: Attachable[]) {
-    for (const a of attachables) if (isSingleUse(a)) a.sent = true
+    for (const went of attachables) for (const a of [went, this.find(went.id)]) if (a && isSingleUse(a)) a.sent = true
   }
 
   /** It went out with a message: marked so, or in a sent message of any chat (closed ones included). */

@@ -28,6 +28,8 @@ export interface WorkspaceTabEntry<C extends WorkspaceTabContext = WorkspaceTabC
   Panel: (props: WorkspaceTabPanelProps<C>) => ReactNode
   /** How an item shown in this tab (a chat attachment, "Show diff", a palette request) becomes its selection; no selection when unset. */
   select?: (item: RevealItem) => Partial<TabSelection>
+  /** Asked before the user's × closes its pill (Files: its unsaved edits); closes at once when unset. */
+  mayClose?: (sessionId: string) => Promise<boolean>
 }
 
 /**

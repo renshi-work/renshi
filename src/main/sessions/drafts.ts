@@ -115,7 +115,7 @@ export class SessionDrafts {
     chat.status = 'idle'
     delete chat.turnStartedAt
     const attached = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
-    this.keep(this.host.build({ meta, findings: [], artifacts: attachables, agentArtifacts: [], comments: [], chats: { [chat.id]: { items: [], attached } } }))
+    this.keep(this.host.build({ meta, findings: [], artifacts: attachables, agentArtifacts: [], comments: [], fileComments: [], chats: { [chat.id]: { items: [], attached } } }))
     this.messages.set(meta.id, parts)
     // Still there if the app quits again before it is sent; the copy is dealt with.
     writeFileAtomic(messageFile(meta.id), JSON.stringify(sent))
@@ -158,7 +158,7 @@ export class SessionDrafts {
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
     const place = await resolvePlace(opts)
     const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
-    this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
+    this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
     this.prepare(place)
     return meta
   }

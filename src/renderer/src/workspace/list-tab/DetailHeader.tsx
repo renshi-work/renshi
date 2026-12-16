@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
-import { cn } from '@/lib/utils'
 
 /** An entry of the ⋯ menu, next to Show in Finder. */
 export interface DetailMenuItem {
@@ -100,12 +99,9 @@ export function DetailHeader({
   onBack,
   icon,
   title,
-  onTitleClick,
   badges,
   sent,
   facts,
-  titleHidden,
-  borderless,
   ...actions
 }: DetailActionsProps & {
   /** Set when the list is hidden behind the item. */
@@ -113,44 +109,25 @@ export function DetailHeader({
   /** Shown in place of the back arrow. */
   icon?: ReactNode
   title: string
-  /** Makes the title a button (rename). */
-  onTitleClick?: () => void
   badges?: ReactNode
   /** Already sent with a message. */
   sent?: boolean
   /** The quiet line under the title. */
   facts?: ReactNode
-  /** The title (and icon) for screen readers only: the tree beside it already shows them (Artifacts, Uploads). */
-  titleHidden?: boolean
-  /** No line under the header: the page below reads on its own (Artifacts, Uploads). */
-  borderless?: boolean
 }) {
   return (
-    <header className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2', !borderless && 'border-b')}>
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2">
       <div className="flex min-w-36 flex-1 items-center gap-2">
         {onBack ? (
           <Button variant="ghost" size="icon-sm" className="-ml-1" onClick={onBack} aria-label="Back to the list">
             <ArrowLeftIcon />
           </Button>
         ) : (
-          !titleHidden && icon
+          icon
         )}
         <div className="flex min-w-0 flex-col">
           <div className="flex min-w-0 items-center gap-2">
-            {titleHidden ? (
-              <h2 className="sr-only">{title}</h2>
-            ) : onTitleClick ? (
-              <button
-                type="button"
-                onClick={onTitleClick}
-                aria-label={`Rename ${title}`}
-                className="min-w-0 truncate rounded-sm text-left text-sm font-medium outline-none hover:underline hover:decoration-muted-foreground/50 hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {title}
-              </button>
-            ) : (
-              <h2 className="min-w-0 truncate text-sm font-medium">{title}</h2>
-            )}
+            <h2 className="min-w-0 truncate text-sm font-medium">{title}</h2>
             {badges}
             {sent && <Badge variant="outline">Sent</Badge>}
           </div>

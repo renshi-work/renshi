@@ -52,7 +52,7 @@ function fakeContext(profile: AgentProfile, provider: ProviderId): ChatToolConte
   const meta = { id: 's1-c1' as ChatId, provider, permissionMode: 'ask' }
   const sessionMeta = { id: 's1', project: '/work/shop', cwd: '/work/shop' }
   const chat = { id: meta.id, meta, chat: meta, session: sessionMeta, profile, browsers: { agent: {}, currentPage: () => undefined } } as unknown as Chat
-  const session = { meta: sessionMeta, downloads: {}, tests: {}, findings: {}, agentArtifacts: {} } as unknown as Session
+  const session = { meta: sessionMeta, downloads: {}, tests: {}, findings: {}, agentArtifacts: {}, projectFiles: {} } as unknown as Session
   const fail = async () => {
     throw new Error('not in this test')
   }

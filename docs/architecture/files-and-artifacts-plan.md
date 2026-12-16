@@ -110,3 +110,35 @@ Wave 2, on the design's final build reference:
 
 Wave 3: Files on the shared page (edit, ⌘S, unsaved edits kept per file, the conflict, the closing question, comments),
 then a review, `pnpm smoke`, and a check in the built app on each state.
+
+## Built
+
+Wave 1, then the workspace bar and tree (4), the file page (5), the comments' main side (6) and wave 3. How it works now:
+`src/features/files/CLAUDE.md` (the page), `src/features/project-files/CLAUDE.md` and its `renderer/CLAUDE.md` (Files),
+`src/main/shell/CLAUDE.md` (leaving with unsaved files).
+
+Decided while building:
+
+- **Unsaved edits are also kept on disk.** A question cannot cover a crash, a reload or a power cut, so Files copies
+  unsaved edits into the app's data folder, at most a second after they are typed. The session opens with them back,
+  and a toast says so. Never in the project.
+- **Deleting a session asks only when the file stays.** With a separate copy or in No project the folder goes with the
+  session, so saving would be pointless: the confirmation says that unsaved edits go too. Settling a session deletes
+  nothing and asks nothing.
+- **Closing never hangs.** The window answers main's question. If it does not say it heard within 3 s, the system's own
+  dialog offers Close anyway. Cancel and Don't save stay usable while files are being saved. A file that could not be
+  saved keeps the app open and is shown with the reason.
+- **An update asks before it installs**, since a running installer would not wait.
+- **A link out of the session's folder** is edited, with a strip that names the real file: "A link: saving changes
+  /path". The smallest way that shows it before the first edit.
+- **Links between files.** A document's link to a project file opens it in Files, from Artifacts too. It is looked for
+  from the document's folder, then from the project's, as agents often write it.
+- **The agent's writing** is read from the disk while a chat works, so it covers a shell command as well as an edit tool.
+- A blank session whose files were edited is no longer moved to another folder nor cleaned up at launch.
+
+Left for later:
+
+- A file the agent renames shows as deleted, with Save it again and Close: nothing follows it to its new name, nor do
+  its comments.
+- A session opened again has its unsaved files, not the file that was on screen (as every tab today).
+- Creating, renaming and deleting project files.

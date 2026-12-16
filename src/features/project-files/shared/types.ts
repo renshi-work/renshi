@@ -2,6 +2,7 @@
  * The project-files feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ChatId } from '../../../shared/core/ids'
+import type { PageComment, SentComment } from '../../files/shared'
 
 /**
  * A file or folder of the project (the session's folder, or the app repository) handed to the agent
@@ -25,6 +26,19 @@ export interface FileRef {
   type: 'file' | 'dir'
   /** Bytes (0 for a folder). */
   size: number
+  /**
+   * A file's comments that went out with the message, on the message's own copy of the ref: the one the session keeps
+   * has none, so attaching it again carries only the comments open by then.
+   */
+  comments?: SentComment[]
+  /** With `comments`: the file was not there when the message went out. */
+  gone?: true
+}
+
+/** The user's comment on a file of the project, kept with the session, never in the project. */
+export interface ProjectFileComment extends PageComment {
+  /** The file, relative to the session's folder, "/"-separated. */
+  path: string
 }
 
 /** A project file or folder the @ menu offers (`searchFiles`). */
@@ -66,9 +80,13 @@ export type ProjectFile =
       size: number
       /** Why `write` would refuse it; unset when it can be edited. */
       readOnly?: ReadOnlyReason
+      /** The file is a link, or under one, that leads out of the session's folder: where it really is, which a save changes. */
+      linkedTo?: string
     }
-  /** Not text, or over the viewer's limit (1 MB): never editable. */
-  | { kind: 'binary' | 'too-large'; version: string; size: number }
+  /** Not text: never editable. */
+  | { kind: 'binary'; version: string; size: number }
+  /** Over the viewer's limit (1 MB), never editable: `text` is its first part, when it is text. */
+  | { kind: 'too-large'; version: string; size: number; text?: string }
   | { kind: 'missing' }
 
 /**

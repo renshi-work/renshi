@@ -63,10 +63,12 @@ describe('reading a project file for the editor', () => {
 
   it('says why a file has no text: binary, too large, missing (its folder too), not a file, outside', async () => {
     put('src/x.bin', Buffer.from([1, 0, 2]))
-    put('src/big.txt', 'x'.repeat(MAX_FILE + 1))
+    put('src/big.txt', 'line\r\n'.repeat(MAX_FILE / 4))
+    put('src/big.bin', Buffer.alloc(MAX_FILE + 1))
     put('src/limit.txt', 'x'.repeat(MAX_FILE))
     expect(await edits.readText('src/x.bin')).toEqual({ kind: 'binary', version: expect.any(String), size: 3 })
-    expect(await edits.readText('src/big.txt')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE + 1 })
+    expect(await edits.readText('src/big.txt')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE * 1.5, text: expect.stringMatching(/^(line\n)+$/) })
+    expect(await edits.readText('src/big.bin')).toEqual({ kind: 'too-large', version: expect.any(String), size: MAX_FILE + 1 })
     expect(await edits.readText('src/limit.txt')).toMatchObject({ kind: 'text', size: MAX_FILE })
     expect(await edits.readText('src/gone.ts')).toEqual({ kind: 'missing' })
     expect(await edits.readText('no/such/gone.ts')).toEqual({ kind: 'missing' })
@@ -151,6 +153,39 @@ describe('saving a project file', () => {
     // Not git's data: edited as any file.
     put('.gitignore', 'dist\n')
     expect((await read('.gitignore')).readOnly).toBeUndefined()
+  })
+
+  it.runIf(posix)('never follows a link put in a file’s place since it was shown, until it is shown again', async () => {
+    const outside = join(root, 'home')
+    mkdirSync(outside)
+    put('src/a.ts', 'same\n')
+    const { version } = await read('src/a.ts')
+    // A link to a file with the same text.
+    writeFileSync(join(outside, 'rc'), 'same\n')
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'rc'), at('src/a.ts'))
+    await expect(edits.write('src/a.ts', 'mine\n', version)).rejects.toThrow('now a link out of the project. Open it again')
+    // A link to nothing: "Save it again", asked twice, and looked at in between.
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'new', 'rc'), at('src/a.ts'))
+    for (let i = 0; i < 2; i++) {
+      await expect(edits.write('src/a.ts', 'mine\n', null)).rejects.toThrow('now a link out of the project, to a file that is not there')
+      expect(await edits.readText('src/a.ts')).toEqual({ kind: 'missing' })
+    }
+    expect(readFileSync(join(outside, 'rc'), 'utf8')).toBe('same\n')
+    expect(readdirSync(outside)).toEqual(['rc'])
+    // Shown with where it leads: the user decides.
+    unlinkSync(at('src/a.ts'))
+    symlinkSync(join(outside, 'rc'), at('src/a.ts'))
+    expect((await read('src/a.ts')).linkedTo).toMatch(/rc$/)
+    expect((await edits.write('src/a.ts', 'mine\n', version)).ok).toBe(true)
+    expect(readFileSync(join(outside, 'rc'), 'utf8')).toBe('mine\n')
+    // Deleted there meanwhile: the file is made again, its folder never.
+    unlinkSync(join(outside, 'rc'))
+    expect((await edits.write('src/a.ts', 'again\n', null)).ok).toBe(true)
+    rmSync(outside, { recursive: true })
+    await expect(edits.write('src/a.ts', 'again\n', null)).rejects.toThrow('no longer there')
+    expect(existsSync(outside)).toBe(false)
   })
 
   it('refuses a path outside the folder, a binary or large file, a text that became too large or cannot be encoded', async () => {

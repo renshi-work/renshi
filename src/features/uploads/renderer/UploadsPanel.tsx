@@ -123,7 +123,7 @@ export function UploadsPanel({
     path ? { type: UPLOAD_PART_DRAG_TYPE, data: JSON.stringify({ id, file: path }) } : { type: ARTIFACT_DRAG_TYPE, data: id }
   const focusRow = (selector: string) => root.current?.querySelector<HTMLElement>(`${selector} [tabindex="0"]`)?.focus()
 
-  const view = (u: Upload, onBack?: () => void, inTree?: boolean) => {
+  const view = (u: Upload, onBack?: () => void) => {
     const path = openOf(u.id)
     return (
       <UploadView
@@ -137,8 +137,9 @@ export function UploadsPanel({
         fileRef={path ? refFor(u.id, path) : undefined}
         sent={sent.has(u.id)}
         onBack={onBack}
-        inTree={inTree}
-        showList={shape === 'hidden' && <ShowListButton list="items" />}
+        inStrip={shape === 'strip'}
+        leading={shape === 'hidden' && <ShowListButton list="items" />}
+        onOpen={(file) => open(u.id, file)}
         onDelete={() => setDeleting(u)}
       />
     )
@@ -200,7 +201,7 @@ export function UploadsPanel({
             onOpen={open}
           />
         )}
-        renderDetail={(u, { onBack }) => view(u, onBack, shape === 'tree')}
+        renderDetail={(u, { onBack }) => view(u, onBack)}
       />
     )
   } else {

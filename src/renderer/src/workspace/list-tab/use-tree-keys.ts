@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { treeKeyMove, typeAhead, type TreeKeyRow } from './tree-keys'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { nearestKept, treeKeyMove, typeAhead, type TreeKeyRow } from './tree-keys'
 
 /** How long typed letters keep adding up to one name (type-ahead). */
 const TYPEAHEAD_MS = 600
@@ -40,6 +40,16 @@ export function useTreeKeys({
     elements.current.get(key)?.focus()
   }
 
+  // The row with the focus left the tree (its file was deleted): the next one has it.
+  const lost = useRef<string | null>(null)
+  const order = useRef<string[]>([])
+  useLayoutEffect(() => {
+    const keys = rows.map((r) => r.key)
+    if (lost.current !== null) focus(nearestKept(order.current, lost.current, keys))
+    lost.current = null
+    order.current = keys
+  })
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const rowKey = (e.target as HTMLElement).dataset.key
     const at = rows.findIndex((r) => r.key === rowKey)
@@ -61,8 +71,14 @@ export function useTreeKeys({
   }
 
   const register = (key: string, el: HTMLElement | null) => {
-    if (el) elements.current.set(key, el)
-    else elements.current.delete(key)
+    if (el) {
+      elements.current.set(key, el)
+      // Given again in the same update: it never left.
+      if (lost.current === key) lost.current = null
+    } else {
+      if (elements.current.get(key) === document.activeElement) lost.current = key
+      elements.current.delete(key)
+    }
   }
 
   return { tabStop, setFocusKey, register, onKeyDown }

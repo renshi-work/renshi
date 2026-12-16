@@ -86,8 +86,7 @@ rendering shows there.
 
 ## File previews
 
-`FilePreview` (`src/features/files/`, shared by Downloads, Uploads and Artifacts) and the tabs' "No preview" show the
-format's full-colour icon, a folder's folder, else a plain page, never a question mark. Formats are one table,
+An open file shows on `FilePage` (`src/features/files/CLAUDE.md`). "No preview" shows the format's full-colour icon, a folder's folder, else a plain page, never a question mark. Formats are one table,
 `FORMATS` in `lib/file-formats.ts` (`fileType`, `FileTypeIcon`, `fileTypeArt` read it). The art is vscode-icons'
 SVGs (MIT, `assets/file-types/`), each its own file (`?no-inline`), fetched when shown.
 

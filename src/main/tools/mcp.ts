@@ -93,7 +93,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   // The artifact tools, with the tools that build apps listed after create_artifact.
   { server: 'qa', register: (server, { session }) => registerCreateArtifactTool(server, { artifacts: session.agentArtifacts.store }) },
   { server: 'qa', register: (server, ctx) => registerAppTools(server, appToolsContext(ctx)) },
-  { server: 'qa', register: (server, { session }) => registerAgentArtifactTools(server, { artifacts: session.agentArtifacts.store }) },
+  { server: 'qa', register: (server, { session }) => registerAgentArtifactTools(server, { artifacts: session.agentArtifacts.store, files: session.projectFiles.comments }) },
   { server: 'settings', register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
   // The installed apps' pages in the session's workspace: no setting, but for every chat with a profile, as the apps' connectors are.
   { server: 'settings', register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
