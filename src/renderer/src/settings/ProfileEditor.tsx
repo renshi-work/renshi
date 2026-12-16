@@ -1,33 +1,12 @@
 import { useState } from 'react'
 import { ArrowLeftIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
-import type { AgentProfile, ProfileTools, QuickPrompt } from '../../../shared/core/profiles'
+import type { AgentProfile, QuickPrompt } from '../../../shared/core/profiles'
 import { Button } from '@renshi/design/components/button'
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@renshi/design/components/field'
+import { FieldError } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
-import { Switch } from '@renshi/design/components/switch'
 import { Textarea } from '@renshi/design/components/textarea'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
-import { agentList } from '../../../features/agents/shared'
-
-/** The app's tools a profile can turn on, with what each one brings. */
-export const PROFILE_TOOLS: { key: keyof ProfileTools; label: string; description: string }[] = [
-  {
-    key: 'browser',
-    label: 'Browser',
-    description: 'The embedded browser the agent drives (Playwright), with captures, downloads and HTTP sign-in.'
-  },
-  {
-    key: 'results',
-    label: 'Test results',
-    description: 'record_check and report_bug: the checks and bugs that make the findings report.'
-  },
-  {
-    key: 'artifacts',
-    label: 'Artifacts',
-    description: 'Documents the agent writes for you to read, edit and comment on in the Artifacts tab.'
-  }
-]
 
 const INSTRUCTIONS_PLACEHOLDER = `You are a technical writer working on this project's documentation.
 
@@ -37,7 +16,7 @@ const INSTRUCTIONS_PLACEHOLDER = `You are a technical writer working on this pro
 
 /**
  * One profile as a form that takes over the Profiles page: name, description, the instructions
- * the briefing starts with, the app's tools, and how an empty chat looks. Saved as a whole.
+ * the briefing starts with, and how an empty chat looks. Saved as a whole.
  */
 export function ProfileEditor({
   profile,
@@ -55,7 +34,7 @@ export function ProfileEditor({
   onDelete?: () => void
 }) {
   const [draft, setDraft] = useState<AgentProfile>(
-    () => profile ?? { id: crypto.randomUUID(), name: '', instructions: '', tools: { browser: false, results: false, artifacts: true } }
+    () => profile ?? { id: crypto.randomUUID(), name: '', instructions: '' }
   )
   const edit = (patch: Partial<AgentProfile>) => setDraft((d) => ({ ...d, ...patch }))
   const prompts = draft.quickPrompts ?? []
@@ -131,28 +110,6 @@ export function ProfileEditor({
         />
       </SettingRow>
       <SettingRow
-        id="profile-tools"
-        stacked
-        label="Tools"
-        description={`The app's own tools this profile gives the agent. Its coding tools, and the MCP servers and connectors you set up in ${agentList()}, are always there.`}
-      >
-        <FieldGroup className="gap-4">
-          {PROFILE_TOOLS.map((tool) => (
-            <Field key={tool.key} orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor={`profile-tool-${tool.key}`}>{tool.label}</FieldLabel>
-                <FieldDescription>{tool.description}</FieldDescription>
-              </FieldContent>
-              <Switch
-                id={`profile-tool-${tool.key}`}
-                checked={draft.tools[tool.key]}
-                onCheckedChange={(checked) => edit({ tools: { ...draft.tools, [tool.key]: checked } })}
-              />
-            </Field>
-          ))}
-        </FieldGroup>
-      </SettingRow>
-      <SettingRow
         id="profile-placeholder"
         stacked
         label="Placeholder"
@@ -223,7 +180,6 @@ function normalize(profile: AgentProfile): AgentProfile {
     name: profile.name.trim(),
     description: profile.description?.trim() || undefined,
     instructions: profile.instructions.trim(),
-    tools: { ...profile.tools },
     placeholder: profile.placeholder?.trim() || undefined,
     quickPrompts: quickPrompts.length ? quickPrompts : undefined
   }

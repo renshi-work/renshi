@@ -135,9 +135,9 @@ describe('claudeConfigGuard', () => {
 
 describe('Anthropic’s own browsers', () => {
   it.each([
-    ['a profile with the browser', { id: 'builtin:qa', name: 'QA', tools: { browser: true, results: true, artifacts: true } }],
-    ['a profile without it', { id: 'builtin:general', name: 'General', tools: { browser: false, results: false, artifacts: true } }],
-    ['"No profile"', { id: NO_PROFILE_ID, name: 'No profile', tools: { browser: false, results: false, artifacts: false } }]
+    ['the QA profile', { id: 'builtin:qa', name: 'QA' }],
+    ['the General profile', { id: 'builtin:general', name: 'General' }],
+    ['"No profile"', { id: NO_PROFILE_ID, name: 'No profile' }]
   ])('are off for %s: no Claude in Chrome, none of the three synced skills', async (_name, profile) => {
     started.length = 0
     const fake = fakeRunnerHost('claude')
@@ -150,10 +150,10 @@ describe('Anthropic’s own browsers', () => {
       fastMode: false,
       skillOverrides: { 'anthropic-skills:chrome-browser': 'off', 'anthropic-skills:built-in-browser': 'off', 'anthropic-skills:computer-use': 'off' }
     })
-    // The user's own setup still loads, and only a profile with the browser gets Renshi's.
+    // The user's own setup still loads, and every profile gets Renshi's browser ("No profile" none).
     expect(options.settingSources).toEqual(['user', 'project', 'local'])
     expect(options.disallowedTools).toBeUndefined()
-    expect(Object.keys(options.mcpServers ?? {}).includes('playwright')).toBe(profile.tools.browser)
+    expect(Object.keys(options.mcpServers ?? {}).includes('playwright')).toBe(profile.id !== NO_PROFILE_ID)
     runner.dispose()
   })
 })

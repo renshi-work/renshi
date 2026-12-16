@@ -1,27 +1,8 @@
 import { fileExtension } from '../shared'
 
-/** How a file is previewed (downloads, uploads, folder artifacts): images and PDFs over renshi-artifact://, the rest as text through IPC. */
-export type PreviewKind = 'image' | 'pdf' | 'csv' | 'json' | 'text' | 'none'
-
-export const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
-const TEXTS = new Set(['txt', 'md', 'log', 'xml', 'html', 'htm', 'svg', 'yaml', 'yml', 'ics', 'vcf'])
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 
 export const isImageFile = (file: string) => IMAGE_EXTENSIONS.has(fileExtension(file))
-
-/** The extension first (servers often send application/octet-stream), the MIME type as a fallback. SVG is text, never rendered. */
-export function previewKind(file: string, mimeType: string): PreviewKind {
-  const ext = fileExtension(file)
-  if (IMAGE_EXTENSIONS.has(ext)) return 'image'
-  if (ext === 'pdf') return 'pdf'
-  if (ext === 'csv' || ext === 'tsv') return 'csv'
-  if (ext === 'json') return 'json'
-  if (TEXTS.has(ext)) return 'text'
-  if (mimeType === 'application/pdf') return 'pdf'
-  if (mimeType === 'text/csv') return 'csv'
-  if (mimeType === 'application/json') return 'json'
-  if (mimeType.startsWith('text/')) return 'text'
-  return 'none'
-}
 
 /**
  * Rows of a CSV (or TSV, with `delimiter` '\t'): quoted fields, doubled quotes, newlines

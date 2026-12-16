@@ -32,6 +32,7 @@ describe('SessionAgentArtifacts', () => {
       cwd: () => cwd,
       filesDir: () => files,
       ensureFilesDir: () => mkdirSync(files, { recursive: true }),
+      unsavedDir: join(cwd, 'unsaved'),
       attachables: {
         list: () => refs,
         add: (ref, chatId) => {

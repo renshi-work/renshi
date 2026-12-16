@@ -11,7 +11,7 @@ import type { EnvVar } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 
 /**
- * The briefing a chat's agent gets, byte for byte, per profile shape. Its hash (`ChatMeta.briefingHash`) decides
+ * The briefing a chat's agent gets, byte for byte, per profile. Its hash (`ChatMeta.briefingHash`) decides
  * whether an agent process restarts, so a change here must be on purpose: update the snapshots with `vitest -u` only
  * when the new text is what the agent should read.
  */
@@ -139,18 +139,19 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     }
   })
 
-  it('tells Claude a profile without the browser has none, and nobody else', () => {
-    const browser = (profile: string, provider: ChatMeta['provider'] = 'claude') => {
-      const first = chat(1, profile, { provider })
-      return chatBriefing(session(first), first, { peers: [] }, connectors).split('# Browser\n')[1]?.split('\n\n')[0]
+  it('gives every profile the browser, test results and artifacts, a chat started with an old restricted copy too', () => {
+    const sections = (profile: string, extra: Partial<ChatMeta> = {}) => {
+      const first = chat(1, profile, extra)
+      const briefing = chatBriefing(session(first), first, { peers: [] }, connectors)
+      return ['# Browser\n', '# Recording results\n', '# Artifacts you write\n'].map((h) => briefing.split(h)[1]?.split('\n\n')[0])
     }
-    const general = browser(GENERAL_PROFILE_ID)
-    expect(general).toContain('You have no browser in this chat')
-    expect(general).toContain('suggest a new chat with a profile that has it')
-    expect(browser(QA_PROFILE_ID)).toContain('Do not start any other browser')
-    expect(browser(QA_PROFILE_ID)).not.toContain('You have no browser')
-    expect(browser(NO_PROFILE_ID)).toBeUndefined()
-    for (const provider of ['codex', 'copilot', 'deepseek'] as const) expect(browser(GENERAL_PROFILE_ID, provider)).toBeUndefined()
+    const qa = sections(QA_PROFILE_ID)
+    expect(qa.every(Boolean)).toBe(true)
+    expect(sections(GENERAL_PROFILE_ID)).toEqual(qa)
+    expect(sections(ANALYST_PROFILE_ID)).toEqual(qa)
+    const frozen = { id: GENERAL_PROFILE_ID, name: 'General', instructions: '', tools: { browser: false, results: false, artifacts: true } }
+    expect(sections(GENERAL_PROFILE_ID, { profileSnapshot: frozen })).toEqual(qa)
+    expect(sections(NO_PROFILE_ID)).toEqual([undefined, undefined, undefined])
   })
 
   describe('with installed apps', () => {

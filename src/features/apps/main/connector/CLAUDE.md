@@ -28,6 +28,8 @@ The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers wi
   connectors in `claudeAiMcpEverConnected` minus `~/.claude/mcp-needs-auth-cache.json`), corrected by what each chat's
   process reports (`noteClaudeServers` → `agent-mcp-servers.json` in userData); Codex's `config.toml`; Copilot's
   `mcp-config.json`.
+- `agentFileServers` (the servers an agent's files name) and `chatApps` (a chat's apps and their state) feed the list of
+  a chat's MCP servers (`src/features/mcp-servers/CLAUDE.md`). `env`: what the agent runs with, as Settings can move its files.
 - `connectorUse`: an agent without its own uses the app's; with one, the user's pick (`app.connector.agent`), its own by
   default. `chatConnectors` gives each runner the servers, named after the installation (`connectorServerName`:
   "Linear · Globex" → `linear_globex`, so rows read like any MCP call), and turns the agent's own duplicate off in

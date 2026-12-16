@@ -1,0 +1,81 @@
+import { Extension, type Extensions } from '@tiptap/react'
+import { Code } from '@tiptap/extension-code'
+import { CodeBlock } from '@tiptap/extension-code-block'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { Markdown } from '@tiptap/markdown'
+import { DOMParser, type ParseOptions } from '@tiptap/pm/model'
+import { Plugin } from '@tiptap/pm/state'
+import { StarterKit } from '@tiptap/starter-kit'
+import { MarkdownImage, MarkdownParagraph } from './markdown-image'
+import { MarkdownLink } from './markdown-link'
+import type { ResolveSrc } from './media-view'
+
+/**
+ * StarterKit's code block, whole in markdown: TipTap dropped one whose fence is indented (in a numbered list), and wrote
+ * code holding a fence of its own between fences as short, which end at the first.
+ */
+const MarkdownCodeBlock = CodeBlock.extend({
+  parseMarkdown(token, helpers) {
+    return this.parent!({ ...token, raw: token.raw?.trimStart() }, helpers)
+  },
+  renderMarkdown(node, helpers) {
+    const code = node.content ? helpers.renderChildren(node.content) : ''
+    const fence = '`'.repeat(Math.max(3, ...(code.match(/`{3,}/g) ?? []).map((run) => run.length + 1)))
+    return `${fence}${(node.attrs?.language as string | null) ?? ''}\n${code}\n${fence}`
+  }
+})
+
+/** Code that can be bold or a link too, as in markdown: TipTap's took those off as soon as its paragraph was typed in. */
+const MarkdownCode = Code.extend({ excludes: '' })
+
+/** Reads the page's own text, keeping its line breaks. */
+class LinesParser extends DOMParser {
+  parse(dom: Node, options: ParseOptions = {}) {
+    return super.parse(dom, { ...options, preserveWhitespace: options.preserveWhitespace && 'full' })
+  }
+  parseSlice(dom: Node, options: ParseOptions = {}) {
+    return super.parseSlice(dom, { ...options, preserveWhitespace: options.preserveWhitespace && 'full' })
+  }
+}
+
+/**
+ * A paragraph wrapped over several lines stays so when it is typed in. ProseMirror reads what was typed back from the
+ * page, and made each of the paragraph's line breaks a hard one (two spaces at the end of every line).
+ */
+const SoftLineBreaks = Extension.create({
+  name: 'softLineBreaks',
+  addProseMirrorPlugins() {
+    const { schema } = this.editor
+    return [new Plugin({ props: { domParser: new LinesParser(schema, DOMParser.fromSchema(schema).rules) } })]
+  }
+})
+
+/** The blocks and marks of NoteEditor: what a note's JSON, a markdown file and an app's HTML can hold. */
+export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?: ResolveSrc): Extensions {
+  const markdown = contentType === 'markdown'
+  return [
+    StarterKit.configure({
+      paragraph: false,
+      codeBlock: false,
+      ...(markdown && { code: false }),
+      // All of markdown's, though the "/" menu and the shortcuts shown offer three.
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
+      link: false,
+      dropcursor: { width: 2, class: 'note-dropcursor' }
+    }),
+    MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
+    MarkdownParagraph,
+    MarkdownCodeBlock,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column takes
+    // what is left, so a table never grows past the page.
+    Table.configure({ resizable: !markdown, lastColumnResizable: false }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    ...(markdown ? [MarkdownCode, SoftLineBreaks, Markdown.configure({ markedOptions: { gfm: true } })] : []),
+    ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })])
+  ]
+}

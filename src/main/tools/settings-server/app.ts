@@ -1,6 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { NO_TOOLS } from '../../../shared/profiles'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { allSkills } from '../../../features/skills/shared'
 import { appAlerts } from '../../../features/notifications/shared'
@@ -142,14 +141,10 @@ function installedApps(settings: Settings): AppInstallation[] {
   return settings.apps.filter((i) => !seen.has(i.app) && !!seen.add(i.app))
 }
 
-/** A user-only setting's value for get_settings: profiles by name and tools (their instructions are long), the rest as JSON. */
+/** A user-only setting's value for get_settings: profiles by name and id (their instructions are long), the rest as JSON. */
 function userOnlyValue(settings: Settings, key: keyof Settings): string {
   if (key !== 'profiles') return JSON.stringify(settings[key])
-  const list = settings.profiles.map((p) => {
-    const on = (Object.keys(NO_TOOLS) as Array<keyof typeof NO_TOOLS>).filter((t) => p.tools[t])
-    return `${p.name} (id ${p.id}; tools: ${on.join(', ') || 'none'})`
-  })
-  return list.join('; ') || '(none)'
+  return settings.profiles.map((p) => `${p.name} (id ${p.id})`).join('; ') || '(none)'
 }
 
 /** get_settings: every app-wide setting, grouped like the Settings sidebar. */

@@ -7,12 +7,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
-import type { ProfileTools } from '../../shared/core/profiles'
 
 /** What a prompt section may depend on besides the Attachable. */
 export interface PromptContext {
-  /** The chat's profile tools (an agent artifact's comments are answered with reply_to_comment only with `artifacts`); unknown: all. */
-  tools?: ProfileTools
+  /** The chat has the app's tools (not "No profile"): comments on an agent artifact or a project file are answered with reply_to_comment only then; unknown: true. */
+  appTools?: boolean
   /** False when the message sends its images as paths only (too many). */
   inlineImages: boolean
 }

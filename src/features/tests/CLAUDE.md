@@ -40,7 +40,7 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
   report to a catalog), `testCaseId`, `findTestCases`.
 - `main/registerTestTools`: `list_test_cases` (query = words of the title path, file or @tags), `run_tests` (case ids
   or `all`; sets `startedBy` + `byAgent`, shown as "Agent" in Test Results) and `wait_for_test_batch`, on the `qa`
-  server for chats whose profile records results (`{ tests, chatId, signal, approveRun }` from the gating table in
+  server for every chat with a profile (`{ tests, chatId, signal, approveRun }` from the gating table in
   mcp.ts). Both waits last at most 240 s per call (HTTP clients drop a response after 300 s), then return the progress.
 - Before Playwright loads the project's code (`run_tests`; `list_test_cases` unless `SessionTests.listed` answers it),
   `approveRun` goes through `Chat.approveProjectCode` (asks once after an agent changed files in the folder). Declined: the tool
@@ -48,8 +48,8 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
 - `main/testsHandlers`: main's side of the contract (`tests_run` tracked there); `detect` is core's
   `detectProjectTests` (saves the projects list), `reveal` Electron's `showItemInFolder`.
 - `main/` agent text: `testBatchPrompt` / `testCasesPrompt` (through the kinds), `testCatalogMarkdown`, `batchResult`,
-  and `automatedTestsSection(config, cwd, browser)`: the briefing's "# Automated tests", placed by `sessions/briefing.ts` for
-  chats whose profile records results (only with a config): run_tests whenever the user asks for a run, the shell
+  and `automatedTestsSection(config, cwd)`: the briefing's "# Automated tests", placed by `sessions/briefing.ts` for
+  every chat with a profile (only with a config): run_tests whenever the user asks for a run, the shell
   (`npx playwright test`, the session's variables are in the agent's env) only for its own quick checks. Codex's
   `shell_environment_policy` (`codexConfig`, features/agents) lets `*KEY*`/`*TOKEN*` variables reach those commands;
   only Renshi's own model keys are left out.

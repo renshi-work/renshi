@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, FolderGit2Icon, GitCompareIcon, ListIcon, ListTreeIcon } from 'lucide-react'
+import { ExternalLinkIcon, FolderGit2Icon, FolderOpenIcon, GitCompareIcon, ListIcon, ListTreeIcon } from 'lucide-react'
 import type { DiffRange, GitFile, GitStatus } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Checkbox } from '@renshi/design/components/checkbox'
@@ -16,7 +16,9 @@ import { CommitBox } from './CommitBox'
 import { DiffView } from './DiffView'
 import { commitPaths } from './lib'
 import { useBranchChanges, useCommitFiles } from './use-branch-changes'
+import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { report } from '@/lib/report'
+import { isOpenableFile } from '../../files/shared'
 
 const NO_CLOSED: ReadonlySet<string> = new Set()
 
@@ -179,6 +181,7 @@ export function ChangesPanel({
           file={current}
           range={range}
           onOpen={(path) => report(projectFilesClient.open(sessionId, path), 'Could not open the file')}
+          onReveal={(path) => report(projectFilesClient.reveal(sessionId, path), 'Could not show the file')}
         />
       )}
     </div>
@@ -196,13 +199,16 @@ function FileDiff({
   sessionId,
   file,
   range,
-  onOpen
+  onOpen,
+  onReveal
 }: {
   sessionId: string
   file: GitFile
   /** What the diff starts from; unset: the last commit. */
   range: DiffRange | undefined
   onOpen: (path: string) => void
+  /** In the file manager: what Renshi never opens itself (a program, a script). */
+  onReveal: (path: string) => void
 }) {
   const [diff, setDiff] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -225,11 +231,16 @@ function FileDiff({
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b py-1.5 pr-2 pl-3">
         <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.path}</span>
-        {file.status !== 'deleted' && (
-          <Button variant="ghost" size="icon-xs" title="Open with the default app" onClick={() => onOpen(file.path)}>
-            <ExternalLinkIcon />
-          </Button>
-        )}
+        {file.status !== 'deleted' &&
+          (isOpenableFile(file.path) ? (
+            <Button variant="ghost" size="icon-xs" title="Open with the default app" onClick={() => onOpen(file.path)}>
+              <ExternalLinkIcon />
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon-xs" title={SHOW_IN_FOLDER} onClick={() => onReveal(file.path)}>
+              <FolderOpenIcon />
+            </Button>
+          ))}
       </div>
       {error ? (
         <p className="p-4 text-xs text-destructive">{error}</p>

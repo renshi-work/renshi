@@ -24,7 +24,7 @@ const DECLINED = "The user declined running the project's code. Do not retry; as
 
 /**
  * The project's Playwright suite: list it, run part of it as a batch the user sees in Test Results, wait for results.
- * On the `qa` server of a chat whose profile records results.
+ * On the `qa` server of every chat with a profile.
  */
 export function registerTestTools(server: McpServer, { tests, chatId, signal, approveRun }: TestToolsContext) {
   const tool = toolRegistrar(server)

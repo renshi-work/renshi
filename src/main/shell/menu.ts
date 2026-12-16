@@ -81,6 +81,8 @@ export function installMenu(
         item(SHORTCUTS.addProject, 'Open Project…'),
         item(SHORTCUTS.cloneRepo, 'Clone Repository…'),
         { type: 'separator' },
+        { ...item(SHORTCUTS.saveFile, 'Save', SAVE_ITEM), enabled: false },
+        { type: 'separator' },
         item(SHORTCUTS.exportReport, 'Export Report…', REPORT_ITEM),
         ...(isMac ? [] : [{ type: 'separator' as const }, item(SHORTCUTS.settings, 'Settings…')]),
         { type: 'separator' },
@@ -277,12 +279,14 @@ const FIND_ITEM = {
 const FIND_ITEMS: string[] = Object.values(FIND_ITEM)
 const BROWSER_MENU = 'browser-menu'
 const REPORT_ITEM = 'export-report'
+/** Enabled while a file saved by hand is on screen; elsewhere ⌘S is the page's. */
+const SAVE_ITEM = 'save-file'
 /** Off unless the session on screen has a closed chat. */
 const REOPEN_ITEM = 'reopen-chat'
 /** Items updateMenu hides: their shortcuts must not fire while hidden. */
 const HIDEABLE_ITEMS = [...BROWSER_ITEMS, ...PAGE_ITEMS, REPORT_ITEM]
 
-type MenuState = { browser: boolean; page: boolean; find: boolean; report: boolean; reopen: boolean; fullScreen: boolean }
+type MenuState = { browser: boolean; page: boolean; find: boolean; save: boolean; report: boolean; reopen: boolean; fullScreen: boolean }
 let shown: ({ menu: Menu } & MenuState) | null = null
 
 /**
@@ -290,7 +294,8 @@ let shown: ({ menu: Menu } & MenuState) | null = null
  * and Export Report only while the session on screen has findings or a chat that records them; Reopen Closed Chat is
  * enabled only while the session on screen has a closed chat. Hidden items are
  * disabled too, so their shortcuts reach the page or the focused field. The find items stay in the Edit menu, enabled
- * only while something can be searched (a browser or a document on screen, Settings).
+ * only while something can be searched (a browser or a document on screen, Settings); Save is enabled only while a file
+ * saved by hand is on screen.
  */
 export function updateMenu(state: MenuState) {
   const menu = Menu.getApplicationMenu()
@@ -301,6 +306,7 @@ export function updateMenu(state: MenuState) {
     shown.browser === state.browser &&
     shown.page === state.page &&
     shown.find === state.find &&
+    shown.save === state.save &&
     shown.report === state.report &&
     shown.reopen === state.reopen &&
     shown.fullScreen === state.fullScreen
@@ -321,6 +327,8 @@ export function updateMenu(state: MenuState) {
     const entry = menu.getMenuItemById(id)
     if (entry) entry.enabled = state.find
   }
+  const save = menu.getMenuItemById(SAVE_ITEM)
+  if (save) save.enabled = state.save
   const browserMenu = menu.getMenuItemById(BROWSER_MENU)
   if (browserMenu) browserMenu.visible = state.browser
   const report = menu.getMenuItemById(REPORT_ITEM)

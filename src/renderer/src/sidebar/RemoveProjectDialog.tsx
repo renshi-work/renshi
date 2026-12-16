@@ -29,9 +29,9 @@ export function RemoveProjectDialog({
           <AlertDialogTitle>Remove “{project?.name}”?</AlertDialogTitle>
           <AlertDialogDescription>
             {sessions === 1
-              ? 'Its 1 session is deleted with its separate copy; uncommitted changes in that copy are lost. '
+              ? 'Its 1 session is deleted with its separate copy; uncommitted changes and unsaved edits in that copy are lost. '
               : sessions > 1
-                ? `Its ${sessions} sessions are deleted with their separate copies; uncommitted changes in those copies are lost. `
+                ? `Its ${sessions} sessions are deleted with their separate copies; uncommitted changes and unsaved edits in those copies are lost. `
                 : ''}
             The project folder itself is not touched.
           </AlertDialogDescription>

@@ -73,14 +73,14 @@ export const TranscriptView = memo(function TranscriptView({
   running: boolean
   /** The agent waits on the user (an approval or questions): no working line. */
   waiting: boolean
-  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser. Stable. */
+  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser ("No profile"). Stable. */
   onOpenInApp?: (href: string) => void
   /** Stable. */
   onOpenArtifact: (artifactId: string) => void
   /** The empty state's title. */
   greeting: string
   quickPrompts: QuickPrompt[]
-  /** The profile has the browser: the empty state says the user can use it too. */
+  /** The chat has the browser (any profile): the empty state says the user can use it too. */
   browserHint: boolean
   /** Stable. */
   onQuickPrompt: (prompt: string) => void
@@ -145,7 +145,7 @@ export const TranscriptView = memo(function TranscriptView({
             ]
           : [])
       ])}
-      {running && !waiting && (
+      {running && !waiting && !turns.at(-1)?.preparation.some((t) => t.status === 'running') && (
         <MessageScrollerItem>
           <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />
         </MessageScrollerItem>
@@ -211,7 +211,8 @@ function renderItem(
 }
 
 /**
- * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what the agent said before its first call,
+ * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what Renshi
+ * prepared for it (a session's first one: its branch, its setup script and that script's failure), what the agent said before its first call,
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
  * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
@@ -220,11 +221,17 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
   const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport } = ctx
   const answerKey = `${chatId}:${turn.id}`
   const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
-  const { user } = turn
+  const pushError = (item: Turn['errors'][number]) => {
+    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
+    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
+  }
+  const { user, preparation } = turn
+  // Its session is still being made: there is no chat to branch from yet.
+  const creating = preparation[0]?.name === 'New branch' && preparation[0].status === 'running'
   if (user) {
     const actions: MessageAction[] = [
       { kind: 'copy', label: 'Copy', run: () => copyText(userMessageText(user)) },
-      { kind: 'edit', label: 'Edit', run: () => onAction({ kind: 'edit', item: user }) }
+      ...(creating ? [] : [{ kind: 'edit' as const, label: 'Edit', run: () => onAction({ kind: 'edit', item: user }) }])
     ]
     blocks.push({
       key: user.id,
@@ -238,6 +245,10 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
     })
   }
   if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
+  if (preparation.length) {
+    blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} /> })
+  }
+  if (turn.preparationError) pushError(turn.preparationError)
   for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
   if (turn.body.length) {
     blocks.push({
@@ -249,10 +260,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       )
     })
   }
-  for (const item of turn.errors) {
-    const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
-    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
-  }
+  for (const item of turn.errors) if (item !== turn.preparationError) pushError(item)
   const actions = turnActions(turn, answerKey, onAction, onReport)
   const answerActions = actions.filter((a) => a.kind !== 'retry' && a.kind !== 'report')
   for (const item of turn.answer) {

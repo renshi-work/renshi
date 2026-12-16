@@ -65,7 +65,7 @@ export const USER_PUBLISHER = 'you'
 /** package.json's `renshi` field, with the package's own version and (unless it repeats them) name and description. */
 export interface AppManifest {
   version?: string
-  /** package.json's author, set when the app is first shared. */
+  /** package.json's author, set when the app is first shared (the one of the app it is a copy of: package.json's `basedOn`). */
   author?: string
   /** `publisher/name`: `vqa/linear`, `you/linear-tickets`. Set by Renshi when it installs the app. */
   id?: string

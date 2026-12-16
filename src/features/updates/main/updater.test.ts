@@ -19,6 +19,7 @@ function setup(patch: Partial<UpdaterHost> = {}) {
     source: () => source,
     changed: (update) => changes.push(update),
     track: vi.fn(),
+    mayQuit: async () => true,
     flush: vi.fn(async () => {}),
     setTimeout: (fn, ms) => timers.push({ kind: 'once', ms, fn }),
     setInterval: (fn, ms) => timers.push({ kind: 'every', ms, fn }),
@@ -38,6 +39,18 @@ describe('updateAvailability', () => {
 })
 
 describe('createUpdater', () => {
+  it('installs nothing while the user keeps the app open for unsaved files', async () => {
+    let may = false
+    const { updater, source, feed } = setup({ mayQuit: async () => may })
+    updater.start()
+    feed().downloaded('1.3.0')
+    expect(await updater.install()).toBe(false)
+    expect(source.quitAndInstall).not.toHaveBeenCalled()
+    may = true
+    expect(await updater.install()).toBe(true)
+    expect(source.quitAndInstall).toHaveBeenCalledTimes(1)
+  })
+
   it('says why a build cannot update, and never touches the feed', async () => {
     const source = vi.fn()
     const { updater, timers } = setup({ availability: 'package', source })

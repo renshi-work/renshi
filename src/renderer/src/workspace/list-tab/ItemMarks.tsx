@@ -10,7 +10,7 @@ export function ItemMarks({ comments = 0, attached, dot }: { comments?: number; 
   return (
     <>
       {comments > 0 && (
-        <span className="flex shrink-0 items-center gap-0.5 font-normal text-muted-foreground tabular-nums">
+        <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-muted-foreground tabular-nums">
           <MessageSquareTextIcon aria-hidden className="size-3" />
           {comments}
           <span className="sr-only"> unresolved comment{comments === 1 ? '' : 's'}</span>

@@ -4,9 +4,9 @@ import type { AddressInfo } from 'node:net'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
-import { isNoProfile } from '../../shared/profiles'
+import { hasAppTools } from '../../shared/profiles'
 import { ASK_TOOL } from '../../features/agents/shared'
-import type { AgentProfile, ProfileTools } from '../../shared/core/profiles'
+import type { AgentProfile } from '../../shared/core/profiles'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta } from '../../shared/core/sessions'
 import { registerBrowserTools } from '../../features/browsers/main'
@@ -14,7 +14,7 @@ import { registerDownloadTools } from '../../features/downloads/main'
 import { registerTestTools } from '../../features/tests/main'
 import { registerFindingTools, type FindingToolsContext } from '../../features/findings/main'
 import { registerAgentArtifactTools, registerCreateArtifactTool } from '../../features/agent-artifacts/main'
-import { profileHasServer, type AppServer, type McpUrls } from '../../shared/core/app-servers'
+import type { AppServer, McpUrls } from '../../shared/core/app-servers'
 import { connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
 import { registerAskTool, registerSettingsTools, type SettingsToolsContext } from './settings-server'
 import type { Chat } from '../chats/chat'
@@ -28,19 +28,18 @@ export type ToolServerName = Exclude<AppServer, 'playwright'>
 /** A group of tools on one of the app's stateless servers, and the chats that get it. */
 export interface ToolGroup {
   readonly server: ToolServerName
-  /** Which chats get it: by their profile's tools, and by their agent where that matters. */
-  when(tools: ProfileTools, chat: Pick<ChatMeta, 'provider'>): boolean
+  /** Which chats get it, by their agent where that matters (left out: every chat with a profile). */
+  when?(chat: Pick<ChatMeta, 'provider'>): boolean
   /** Registers its tools, narrowing the request's context to what they need. */
   register(server: McpServer, ctx: ChatToolContext): void
 }
 
-/** The reporting tools' part: the session's findings, and the page the chat's agent is on (its current browser's, when it has the browser tools and drives one; never opens a browser). */
-const findingsContext = ({ session, chat, profile }: ChatToolContext): FindingToolsContext => ({
+/** The reporting tools' part: the session's findings, and the page the chat's agent is on (its current browser's, when it drives one; never opens a browser). */
+const findingsContext = ({ session, chat }: ChatToolContext): FindingToolsContext => ({
   findings: session.findings,
   chatId: chat.id,
-  browser: profile.tools.browser,
   page() {
-    const page = profile.tools.browser ? chat.browsers.currentPage() : undefined
+    const page = chat.browsers.currentPage()
     return page && { url: () => page.state().url, screenshot: () => page.screenshot() }
   }
 })
@@ -77,44 +76,41 @@ const settingsContext = ({ session, chat, signal, approve, approveProjectCode }:
  * feed the Findings tab and the Playwright suite's test batches (results), the session's browsers and their downloads
  * (browser control itself is Playwright MCP's job), the agent's artifacts. `settings`: Renshi's settings, the project and
  * the skills (tools/settings-server/), the installed apps' pages (features/apps), and `ask_user` for Codex, which has no
- * question tool of its own (Claude Code and Copilot do). Whether a chat reaches a server at all is `profileHasServer` (a 403 otherwise).
+ * question tool of its own (Claude Code and Copilot do). A chat with "No profile" reaches none of them (a 403, `serverRefusal`).
  */
 export const TOOL_GROUPS: readonly ToolGroup[] = [
-  { server: 'qa', when: (tools) => tools.results, register: (server, ctx) => registerFindingTools(server, findingsContext(ctx)) },
+  { server: 'qa', register: (server, ctx) => registerFindingTools(server, findingsContext(ctx)) },
   {
     server: 'qa',
-    when: (tools) => tools.results,
     register: (server, { session, chat, signal, approveProjectCode }) =>
       registerTestTools(server, { tests: session.tests, chatId: chat.id, signal, approveRun: (toolName, change) => approveProjectCode(toolName, { change }) })
   },
-  { server: 'qa', when: (tools) => tools.browser, register: (server, { chat, signal }) => registerBrowserTools(server, { browsers: chat.browsers.agent, signal }) },
+  { server: 'qa', register: (server, { chat, signal }) => registerBrowserTools(server, { browsers: chat.browsers.agent, signal }) },
   {
     server: 'qa',
-    when: (tools) => tools.browser,
     register: (server, { session, chat, signal }) => registerDownloadTools(server, { downloads: session.downloads, chatId: chat.id, signal })
   },
   // The artifact tools, with the tools that build apps listed after create_artifact.
-  { server: 'qa', when: (tools) => tools.artifacts, register: (server, { session }) => registerCreateArtifactTool(server, { artifacts: session.agentArtifacts.store }) },
-  { server: 'qa', when: (tools) => tools.artifacts, register: (server, ctx) => registerAppTools(server, appToolsContext(ctx)) },
-  { server: 'qa', when: (tools) => tools.artifacts, register: (server, { session }) => registerAgentArtifactTools(server, { artifacts: session.agentArtifacts.store }) },
-  { server: 'settings', when: () => true, register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
+  { server: 'qa', register: (server, { session }) => registerCreateArtifactTool(server, { artifacts: session.agentArtifacts.store }) },
+  { server: 'qa', register: (server, ctx) => registerAppTools(server, appToolsContext(ctx)) },
+  { server: 'qa', register: (server, { session }) => registerAgentArtifactTools(server, { artifacts: session.agentArtifacts.store, files: session.projectFiles.comments }) },
+  { server: 'settings', register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
   // The installed apps' pages in the session's workspace: no setting, but for every chat with a profile, as the apps' connectors are.
-  { server: 'settings', when: () => true, register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
+  { server: 'settings', register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
   // Claude Code and Copilot ask with their own tool; Codex and DeepSeek have none Renshi can answer.
-  { server: 'settings', when: (_, chat) => ASK_TOOL[chat.provider], register: (server, { askQuestions }) => registerAskTool(server, { askQuestions }) }
+  { server: 'settings', when: (chat) => ASK_TOOL[chat.provider], register: (server, { askQuestions }) => registerAskTool(server, { askQuestions }) }
 ]
 
 /** Registers on `server` the tools of `name` that the request's chat gets. */
 export function registerChatTools(server: McpServer, name: ToolServerName, ctx: ChatToolContext) {
-  for (const group of TOOL_GROUPS) if (group.server === name && group.when(ctx.profile.tools, ctx.chat.meta)) group.register(server, ctx)
+  for (const group of TOOL_GROUPS) if (group.server === name && (group.when?.(ctx.chat.meta) ?? true)) group.register(server, ctx)
 }
 
-/** Why a chat's profile may not use one of the app's servers (the runners only register what it has; a stale agent process may still call the others). */
+/** Why a chat may not use one of the app's servers: it runs with "No profile" (its runner registers none; a stale agent process may still call them). */
 export function serverRefusal(profile: AgentProfile, server: AppServer): string | undefined {
-  if (profileHasServer(profile, server)) return undefined
+  if (hasAppTools(profile)) return undefined
   const what = { playwright: 'the browser', qa: "the app's reporting tools", settings: "Renshi's settings tools" }[server]
-  const who = isNoProfile(profile) ? 'This chat runs without a profile and' : `This chat's profile (${profile.name})`
-  return `${who} has no access to ${what}. The user can start a new chat with a profile that has it.`
+  return `This chat runs without a profile and has no access to ${what}. The user can start a new chat with a profile.`
 }
 
 const jsonError = (res: ServerResponse, status: number, code: number, message: string) => {
@@ -127,7 +123,7 @@ const jsonError = (res: ServerResponse, status: number, code: number, message: s
  * Answers one MCP request with a fresh server (`make`), closed with the request: the app's own servers and app
  * connectors are stateless. A dropped request aborts `signal`, which cancels a pending approval.
  */
-async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (signal: AbortSignal) => Pick<McpServer, 'connect' | 'close'>) {
+async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (signal: AbortSignal) => Pick<McpServer, 'connect' | 'close'>, listed: (count: number) => void) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
     return jsonError(res, 405, -32000, 'Method not allowed.')
@@ -136,6 +132,7 @@ async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (
   const aborted = new AbortController()
   const server = make(aborted.signal)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  countTools(transport, listed)
   res.on('close', () => {
     aborted.abort()
     void transport.close()
@@ -143,6 +140,19 @@ async function serveStateless(req: IncomingMessage, res: ServerResponse, make: (
   })
   await server.connect(transport)
   await transport.handleRequest(req, res, body)
+}
+
+/**
+ * Tells `listed` how many tools each answer to `tools/list` gives: the only message whose result has a `tools` array.
+ * The message itself goes out unchanged.
+ */
+function countTools(transport: StreamableHTTPServerTransport, listed: (count: number) => void) {
+  const send = transport.send.bind(transport)
+  transport.send = (message, options) => {
+    const tools = 'result' in message ? message.result.tools : undefined
+    if (Array.isArray(tools)) listed(tools.length)
+    return send(message, options)
+  }
 }
 
 const isToolCall = (body: unknown): boolean =>
@@ -248,7 +258,8 @@ export class ToolServer {
       try {
         // An app's connector: the vendor's server stays connected in main (features/apps).
         await serveStateless(req, res, (signal) =>
-          connectorServer(holderId, decodeURIComponent(serverName), { permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal)
+          connectorServer(holderId, decodeURIComponent(serverName), { permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal),
+          (count) => target.mcp.toolsListed(decodeURIComponent(serverName), count)
         )
       } catch (err) {
         jsonError(res, 500, -32603, err instanceof Error ? err.message : 'Internal error')
@@ -269,7 +280,7 @@ export class ToolServer {
           const mcp = new McpServer({ name: server, version: '0.2.0' })
           registerChatTools(mcp, server, chatToolContext(session, target, signal))
           return mcp
-        })
+        }, (count) => target.mcp.toolsListed(server, count))
     } catch (err) {
       jsonError(res, 500, -32603, (err as { message?: string } | undefined)?.message ?? 'Internal error')
     }
@@ -307,6 +318,7 @@ export class ToolServer {
         }
       }
     })
+    countTools(transport, (count) => chat.mcp.toolsListed('playwright', count))
     transport.onclose = () => {
       if (transport.sessionId) this.browserTransports.delete(transport.sessionId)
       void server.close().catch(() => {})

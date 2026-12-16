@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { BookOpenIcon, CameraIcon, DiffIcon, DownloadIcon, FileTextIcon, FlaskConicalIcon, FolderIcon, ListChecksIcon, NotebookPenIcon, UploadIcon, type LucideIcon } from 'lucide-react'
+import { BookOpenIcon, CameraIcon, DownloadIcon, FileTextIcon, FlaskConicalIcon, FolderIcon, GitCompareIcon, ListChecksIcon, NotebookPenIcon, UploadIcon, type LucideIcon } from 'lucide-react'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS } from '../../../shared/core/workspace-tabs'
 import { downloadsTab } from '../../../features/downloads/renderer'
@@ -44,7 +44,7 @@ export const WORKSPACE_TAB_ICONS: Record<WorkspaceTab, LucideIcon> = {
   tests: ListChecksIcon,
   batches: FlaskConicalIcon,
   files: FolderIcon,
-  changes: DiffIcon,
+  changes: GitCompareIcon,
   notes: NotebookPenIcon,
   context: BookOpenIcon
 }

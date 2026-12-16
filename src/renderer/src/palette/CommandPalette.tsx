@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
+import { canSaveFile } from '../../../features/files/renderer'
 import { findHost } from '../../../features/find/renderer'
 import { useOpenInApps } from '../../../features/open-in/renderer'
 import { DRAFT_TEST_CASES_SKILL, canDraftTestCases, skillCommand } from '../../../features/skills/renderer'
@@ -15,7 +16,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { placeName } from '@/lib/sessions'
 import { shortcutLabel, spokenShortcut } from '@/lib/shortcuts'
 import { useOpenBrowsers } from '@/store/sessions/hooks'
-import { useListLayout, useListLayoutToggleable } from '@/workspace/list-tab'
+import { useListToggle } from '@/workspace/list-tab'
 import { useOfferedViews } from '@/workspace/offered-views'
 import { pillTarget, readPills } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
@@ -103,13 +104,13 @@ function PaletteBody({
   const settings = useSettings()
   const feedback = useFeedbackAvailable()
   const openInApps = useOpenInApps()
-  const listLayout = useListLayout()
-  const layout = useListLayoutToggleable()
+  const listToggle = useListToggle()
   const offered = useOfferedViews()
   const [query, setQuery] = useState('')
   const [recent] = useState(readRecent)
   // What was on screen as it opened.
   const [find] = useState(() => !!findHost())
+  const [save] = useState(canSaveFile)
   const [browserShown] = useState(() => {
     const pills = active && readPills(active.id)
     return !!pills?.shown && !pills.hidden && pillTarget(pills.shown).kind === 'browser'
@@ -129,14 +130,14 @@ function PaletteBody({
       absent: tabs?.absent ?? [],
       unoffered: tabs?.unoffered ?? [],
       views,
-      listLayout,
+      listToggle,
       draft: canDraft ? skillCommand(chat.provider, DRAFT_TEST_CASES_SKILL) : undefined,
       browserShown,
       find,
-      layout,
+      save,
       feedback
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listLayout, browserShown, find, layout, feedback])
+  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, save, feedback])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()
@@ -144,9 +145,8 @@ function PaletteBody({
     if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active })
     const found = rankRows(rows, text, { recent, here: active ? focus.area : null })
     if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true }]
-    const target = projects.find((p) => p.path === (active?.project ?? project)) ?? projects[0]
-    return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, target) }]
-  }, [text, rows, sources, recent, focus, active, projects, project])
+    return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, projects) }]
+  }, [text, rows, sources, recent, focus, active, projects])
 
   // The pointer selects the row under it only once it has moved: a list changing under a still one keeps its selection.
   const pointer = useRef<string | null>(null)

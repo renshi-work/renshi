@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
-import { NO_PROFILE_ID, STARTER_PROFILES } from '../../shared/profiles'
+import { NO_PROFILE_ID } from '../../shared/profiles'
 import type { AgentProfile } from '../../shared/core/profiles'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 
 const settings = structuredClone(DEFAULT_SETTINGS)
-const own: AgentProfile = { id: 'own-1', name: 'Reviewer', description: '', instructions: 'Review.', tools: { browser: false, results: false, artifacts: true } }
+const own: AgentProfile = { id: 'own-1', name: 'Reviewer', description: '', instructions: 'Review.' }
 
 describe('profile rules', () => {
   it('deleting the default profile makes "No profile" the default', () => {
     expect(deleteProfile(settings, settings.defaultProfile)).toEqual({
-      profiles: STARTER_PROFILES.filter((p) => p.id !== settings.defaultProfile),
+      profiles: settings.profiles.filter((p) => p.id !== settings.defaultProfile),
       defaultProfile: NO_PROFILE_ID
     })
   })
@@ -25,7 +25,8 @@ describe('profile rules', () => {
 
   it('adds a new profile after the others, and replaces one with the same id', () => {
     const added = saveProfile(settings, own).profiles!
-    expect(added.at(-1)).toMatchObject({ id: 'own-1', name: 'Reviewer' })
+    // Saved with the `tools` older versions read, all on.
+    expect(added.at(-1)).toMatchObject({ id: 'own-1', name: 'Reviewer', tools: { browser: true, results: true, artifacts: true } })
     const renamed = saveProfile({ ...settings, profiles: added }, { ...own, name: 'Reviewer 2' }).profiles!
     expect(renamed).toHaveLength(added.length)
     expect(renamed.at(-1)!.name).toBe('Reviewer 2')

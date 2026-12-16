@@ -6,8 +6,6 @@ import { branchNote, folderNote, outgoingMessage, resumeNote, variablesSetNote, 
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { Attachable } from '../../shared/attachables'
 import type { MessagePart } from '../../shared/core/transcript'
-import type { ProfileTools } from '../../shared/core/profiles'
-import { NO_TOOLS } from '../../shared/profiles'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
 import { UNTRUSTED_RULE } from '../../shared/core/untrusted'
 
@@ -16,7 +14,6 @@ import { UNTRUSTED_RULE } from '../../shared/core/untrusted'
  * every agent receives: update the snapshots with `vitest -u` only when the new text is what the agent should read.
  */
 
-const ALL_TOOLS: ProfileTools = { browser: true, results: true, artifacts: true }
 const fixture = (id: string): Attachable => {
   const a = FIXTURES.find((f) => f.id === id)
   if (!a) throw new Error(`No fixture ${id}`)
@@ -25,7 +22,7 @@ const fixture = (id: string): Attachable => {
 
 /** The message as the snapshot keeps it: ids for what goes out, temp paths made stable. */
 function message(input: Partial<OutgoingInput> & Pick<OutgoingInput, 'parts' | 'attachables'>, root?: string) {
-  const out = outgoingMessage({ tools: ALL_TOOLS, notes: [], ...input })
+  const out = outgoingMessage({ appTools: true, notes: [], ...input })
   const stable = (s: string) => (root ? s.replaceAll(root, '<tmp>') : s)
   return { prompt: stable(out.prompt), images: out.images.map(stable), sent: out.sent.map((a) => a.id) }
 }
@@ -55,7 +52,7 @@ describe.skipIf(process.platform === 'win32')('outgoingMessage', () => {
   })
 
   it('every fixture with a profile without tools (No profile)', () => {
-    expect(message({ parts: around(FIXTURES), attachables: FIXTURES, tools: NO_TOOLS })).toMatchSnapshot()
+    expect(message({ parts: around(FIXTURES), attachables: FIXTURES, appTools: false })).toMatchSnapshot()
   })
 
   it('numbers attachments in message order, those attached outside the text included', () => {

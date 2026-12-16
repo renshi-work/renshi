@@ -6,6 +6,7 @@ export const DOTS: Record<NonNullable<PillDot>, { className: string; label: stri
   waiting: { className: 'bg-warning', label: 'waiting for an approval' },
   working: { className: 'animate-pulse bg-agent', label: 'working' },
   new: { className: 'bg-info', label: 'something new' },
+  unsaved: { className: 'bg-foreground', label: 'unsaved changes' },
   running: { className: 'bg-success', label: 'something running in a shell' }
 }
 

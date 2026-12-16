@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { FolderIcon } from 'lucide-react'
-import type { ItemDrag } from './ItemTree'
+import type { ItemDrag } from './TreeRow'
 import type { TreeItem } from './item-tree'
 import { cn } from '@/lib/utils'
 
@@ -9,7 +9,8 @@ import { cn } from '@/lib/utils'
  * A list tab's first row in strip mode (Artifacts, Uploads): one pill per item, scrolling sideways
  * with the open one kept in view (its actions are in the header under the strips, as in the tree).
  * A pill renames on double-click or F2 (where `onRename` is given) and drags to the composer. One
- * tab stop: ← → / Home / End move, ↵ / Space open, ↓ goes to the folder's files.
+ * tab stop: ← → / Home / End move, ↵ / Space open, ↓ goes to the folder's files. `trailing` ends the row, outside the
+ * scroller (the list's layout menu).
  */
 export function ItemStrip({
   label,
@@ -19,7 +20,9 @@ export function ItemStrip({
   drag,
   onSelect,
   onRename,
-  onDown
+  onDown,
+  trailing,
+  last = false
 }: {
   /** The strip's accessible name ("Artifacts", "Uploads"). */
   label: string
@@ -35,6 +38,9 @@ export function ItemStrip({
   onRename?: (id: string) => void
   /** ↓: to the row under this one. */
   onDown: () => void
+  trailing?: ReactNode
+  /** No row of files under this one: it draws the line. */
+  last?: boolean
 }) {
   const pills = useRef(new Map<string, HTMLButtonElement>())
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -66,7 +72,7 @@ export function ItemStrip({
   }
 
   return (
-    <div data-item-strip className="flex h-9 shrink-0 items-center border-b px-2">
+    <div data-item-strip className={cn('flex h-10 shrink-0 items-center gap-2 px-2', last && 'border-b')}>
       <div role="tablist" aria-label={label} className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" onKeyDown={onKeyDown}>
         {items.map((a) => (
           <ItemPill
@@ -88,6 +94,7 @@ export function ItemStrip({
           />
         ))}
       </div>
+      {trailing}
     </div>
   )
 }

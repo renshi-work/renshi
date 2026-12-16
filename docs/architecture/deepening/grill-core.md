@@ -9,7 +9,7 @@ Decisions 1-22 of `docs/architecture/restructure-plan.md` are not re-opened.
   `events.sessions.meta`, `notify`×2, `onScreen`, `folderPeers`, `updateKeepAwake`, `tools.urlsFor`, `tools.closeChat`×2,
   `playwright.createServer` (12-13 distinct). Session: `meta, browsers, artifacts, emitArtifacts×4, sweepDetached×3,
   markSent, beforeSend, beforeFirstSend, adoptTitle, briefingsChanged×3, save×3, touch, turnEnded` (13, not 11).
-  `getSettings()` ×8. electron reaches chat.ts through `settings/store`, `sessions/store`, `telemetry`, `tracing`,
+  `getSettings()` ×8. electron reaches chat.ts through `settings/store`, `sessions/store`, `telemetry`,
   `features/browsers/main`, `features/apps/main`; `mcp.test.ts` / `briefing.test.ts` already `vi.mock('electron')` and
   `vi.mock('../settings/store')`.
 - `deliver` 704-776: ledger (716, 726-728), naming (730-732), telemetry (736-737), restarts (741-751), prompt (757-770),
@@ -62,7 +62,7 @@ Decisions 1-22 of `docs/architecture/restructure-plan.md` are not re-opened.
   Why: it is exactly what the agent reads (like the briefing) and deserves a snapshot over the shared FIXTURES.
 - Q9 What stays in `deliver`? -> Order of side effects, unchanged: stopRequested reset, ids, empty check, draft cleared,
   `beforeSend`, user item, `markSent`, `changed` (only when ids), `sweepDetached`, title/name, freeze, turn start,
-  skill telemetry, running, setup wait, restart, Stop check, runner, outgoing message, trace, send. Why: the order is
+  skill telemetry, running, setup wait, restart, Stop check, runner, outgoing message, send. Why: the order is
   load-bearing (sweep must see the user item; chips filled before the transcript keeps them).
 
 ### Round 3 (kind entries, ADR 0002)

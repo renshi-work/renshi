@@ -70,7 +70,7 @@ export const SETTINGS_ACCESS = {
   keepAwake: 'change_setting',
   expandToolCalls: 'change_setting',
   feedbackEmail: { userOnly: 'The user’s email identifies them to the Renshi team in the feedback they send; only they give it.' },
-  userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports, usage data and agent traces.' },
+  userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports and usage data.' },
   // Appearance
   theme: 'change_setting',
   // Default models
@@ -109,8 +109,8 @@ export const SETTINGS_ACCESS = {
   privateBookmarks: tools('set_bookmark', 'remove_bookmark'),
   bookmarksBar: 'change_setting',
   // Profiles
-  profiles: { userOnly: 'A profile’s instructions and app tools decide what chats’ agents may do: an agent never widens its own powers.' },
-  defaultProfile: { userOnly: 'Which profile (instructions and app tools) new chats start with: an agent never widens its own powers.' },
+  profiles: { userOnly: 'A profile’s instructions decide what chats’ agents do: an agent never rewrites its own.' },
+  defaultProfile: { userOnly: 'Which profile new chats start with ("No profile" has none of the app’s tools): an agent never widens its own powers.' },
   autoPermissionDefault: { internal: 'Whether this settings file had its Ask first default moved to Auto once.' },
   starterProfiles: { internal: 'The starter profiles this settings file was given once.' },
   onboarded: { internal: 'Whether the first-launch onboarding was done.' }

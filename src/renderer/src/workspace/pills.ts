@@ -217,8 +217,8 @@ export function recordingsRose(seen: Map<string, number>, sessionId: string, cou
   return before !== undefined && count > before
 }
 
-/** A tab pill's dot: something runs there, or it got something while not on screen. */
-export type TabDot = 'working' | 'new' | null
+/** A tab pill's dot: something runs there, it got something while not on screen, or a file in it has unsaved edits (Files). */
+export type TabDot = 'working' | 'new' | 'unsaved' | null
 
 /**
  * A tab pill's dot: `working` while something runs there (a download, a test batch), `new` when it holds more than the
@@ -232,19 +232,19 @@ export function countedTabDot({ working, count, seen, onScreen }: { working: boo
 
 /**
  * A pill's own dot, as the workspace toggle sums them up: an approval waited for (a browser), an agent or a download
- * at work, something new, a shell running something (the Terminal).
+ * at work, something new, unsaved edits (Files), a shell running something (the Terminal).
  */
-export type PillDot = 'waiting' | 'working' | 'new' | 'running' | null
+export type PillDot = 'waiting' | 'working' | 'new' | 'unsaved' | 'running' | null
 
 /**
  * The workspace toggle's dot while the workspace is hidden: the most urgent of its pills' (an approval waited for, then
- * something at work, something new, a shell running last: a dev server runs for hours); none while it shows (each
+ * something at work, something new, unsaved edits, a shell running last: a dev server runs for hours); none while it shows (each
  * pill then tells its own).
  */
 export function workspaceDot(state: Pick<PillsState, 'order' | 'hidden'>, dot: (key: PillKey) => PillDot): PillDot {
   if (!state.hidden) return null
   const dots = state.order.map(dot)
-  return (['waiting', 'working', 'new', 'running'] as const).find((d) => dots.includes(d)) ?? null
+  return (['waiting', 'working', 'new', 'unsaved', 'running'] as const).find((d) => dots.includes(d)) ?? null
 }
 
 /** Whether the launcher sits beside the chat: no pills, and the workspace hidden (else the + on the bar opens things). */

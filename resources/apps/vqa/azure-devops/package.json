@@ -1,0 +1,45 @@
+{
+  "name": "azure-devops",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Neocap SRL",
+  "description": "Your team's Azure Boards work items, one click from a session.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "lucide-react": "^1.74.0",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/azure-devops",
+    "name": "Azure DevOps",
+    "icon": "icon.svg",
+    "settings": true,
+    "setup": true,
+    "keys": [
+      {
+        "name": "ADO_ORG",
+        "label": "Organization",
+        "secret": false,
+        "placeholder": "acme",
+        "description": "The name after dev.azure.com/"
+      },
+      {
+        "name": "ADO_PAT",
+        "label": "Personal access token",
+        "service": "Azure DevOps",
+        "link": "https://dev.azure.com/_usersSettings/tokens",
+        "description": "Scopes: Work Items (Read & write), Project and Team (Read), Identity (Read), Graph (Read), Code (Read), Wiki (Read)",
+        "hosts": ["https://dev.azure.com", "https://vssps.dev.azure.com", "https://almsearch.dev.azure.com"]
+      }
+    ]
+  }
+}

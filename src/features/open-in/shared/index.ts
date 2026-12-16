@@ -20,8 +20,10 @@ export interface OpenInCalls {
   apps(): Promise<OpenInApp[]>
   /** Opens the session's folder (its worktree) in `appId` and remembers it; without one, in the preferred app. */
   open(sessionId: string, appId?: string): Promise<void>
+  /** Opens a file or folder of the session's folder (`path` relative to it, "/"-separated) in `appId`; the app "Open in" uses without asking stays. */
+  openPath(sessionId: string, path: string, appId: string): Promise<void>
 }
 
 export const openInContract = defineContract<OpenInCalls>('openIn', {
-  calls: { apps: 'invoke', open: 'invoke' }
+  calls: { apps: 'invoke', open: 'invoke', openPath: 'invoke' }
 })
