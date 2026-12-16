@@ -4,19 +4,15 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
 
 ## Layout
 
-- `host.ts`: `AppsHost`, given once by core (`configureApps` in src/main/index.ts): settings and `apply` (the `app.*`
-  rules are `settings.ts`), the user's secret variables (none may leave inside an app's files), the keychain store,
-  projects, sessions, a session's folder artifacts and context folder, the contract's events, `capture` for check_app's
-  screenshot, Renshi's own ports.
+- `host.ts`: `AppsHost`, given once by core (`configureApps` in src/main/index.ts): settings and `apply`, the user's
+  secret variables (none may leave inside an app's files), the keychain store, projects, sessions, the contract's events…
 - `keys/holders.ts` is a leaf the rest reads (whose keys, data folder and servers). `apps.ts`: an app at work (the
   version it runs, building, server.ts calls, its database, installing, reports).
 - Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the apps' tools allowed, the server-down notices,
   the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
-- `tools.ts` (building apps) and `page-tools.ts`: rows of core's `TOOL_GROUPS`. `handlers.ts`: main's side of the
-  contract. `notification-sources.ts`: the apps' side of the notifications' hosts (installations, and previews whose
-  pane is up: `watchPreviewNotifications`).
-- `frame-protocol.ts`, `frames.ts`, `frame-bundle.ts`: `renshi-app://` (`../frame/CLAUDE.md`).
+- `tools.ts` (building apps) and `page-tools.ts`: rows of core's `TOOL_GROUPS`. `handlers.ts`: the contract.
+  `notification-sources.ts`: the notifications' hosts (installations, and previews whose pane is up).
 
 ## Where an app lives
 
@@ -28,10 +24,13 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   did not check or whose migrations fail.
 - Data: `<userData>/app-data/<installation id>/`, or `preview-<session>--<artifact>/` for a preview: `data.sqlite`,
   `files/` (server.ts's `dataDir`), `backups/`. A preview made from an installed app gets a copy of its data.
-- `createInstallation` makes no view; the first one made from an artifact copies its preview's data and takes over
-  its holder. `uninstallApp` removes the installation, views, database, files and keys; the app's folder stays.
+- `createInstallation` fixes the slug (a taken one is refused) and makes the app's first view where the dialog said; the
+  first one made from an artifact copies its preview's data and takes over its holder. `uninstallApp` removes it, its
+  views, data and keys, not the app's folder; a `single` app's data stays (`uninstalled.json`) for its next installation,
+  under the same id.
+- `settings.ts` holds views and settings to the manifest (`viewProblem`, `settingProblem`). `settingChoices` asks
+  server.ts; `settings-tools.ts` is the agent's `set_app_setting`.
 - Older manifests (`LEGACY_APP_MANIFESTS`) are still read, and moved into package.json at the next Install / Update app.
-  A preview adopts its POC database (`inbox-view-data`) on first use.
 
 ## Running an app
 
@@ -43,7 +42,7 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   Electron with ELECTRON_RUN_AS_NODE (a `utilityProcess` ignores `--permission`), started on the first call, killed past
   a call's timeout (60 s, `background.run` 5 min) or after 5 idle minutes, and replaced when the code changes.
 - Main binds the child's `fetch` to the holder (never what the child names), runs its notifications in the calling
-  check's async context and sends `sessions()` / `projects()` before a call when they changed. The child is gone before
+  check's async context and sends `sessions()`, `projects()` and `setting()`'s values when they changed. The child is gone before
   its database is replaced: a migration (`runnableApp`, an update's `applyStaged`), a preview's fresh data, an uninstall.
 - Key checks, `describeKeys`, Install's last look run server.ts in a throwaway child with scratch data
   (`withFreshServer`). schema.ts goes to Drizzle Kit in a one-shot child (`runSchema`,

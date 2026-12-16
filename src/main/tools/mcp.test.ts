@@ -118,7 +118,7 @@ describe('the tool server URLs', () => {
   async function serverWithTwoChats() {
     const chats = new Set(['chat-a', 'chat-b'])
     const tools = new ToolServer((sessionId, chatId) =>
-      sessionId === 's1' && chats.has(chatId) ? ({ chat: { profile: PROFILES.QA }, session: {} } as unknown as { chat: Chat; session: Session }) : undefined
+      sessionId === 's1' && chats.has(chatId) ? ({ chat: { profile: PROFILES.QA }, session: { meta: { id: 's1', project: '/p' } } } as unknown as { chat: Chat; session: Session }) : undefined
     )
     await tools.start()
     return tools

@@ -90,4 +90,8 @@ export interface SettingEntry {
   label: string
   description?: string
   keywords?: string
+  /** The name of its page, when the registry has none of its own for it (an installed app's). */
+  pageName?: string
+  /** Its mark in the results (an app's logo). */
+  icon?: ReactNode
 }

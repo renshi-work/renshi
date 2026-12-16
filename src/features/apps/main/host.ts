@@ -1,9 +1,9 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { Project } from '../../../shared/core/projects'
-import { appKey, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
+import { appKey, settingValues, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
 import type { SessionFolders } from './files/app-files'
 import { setOwnPorts } from './server/fetch'
-import { setServerAllowed, setServerLists } from './server/server'
+import { setServerAllowed, setServerLists, setServerSettings } from './server/server'
 
 /**
  * What the apps feature needs from the app, app-wide: given once at startup by core (`configureApps` in
@@ -65,6 +65,7 @@ let host: AppsHost | null = null
 export function configureApps(next: AppsHost) {
   host = next
   setServerLists(() => next.sessions(), () => next.projects())
+  setServerSettings((source) => settingValues(next.settings(), source))
   setOwnPorts(() => next.ownPorts())
   // A preview's Allow (check_app's question), an installation's carried from it: their server.ts runs with all of Node.
   setServerAllowed((source) => {
@@ -79,6 +80,8 @@ export function appsHost(): AppsHost {
   return host
 }
 
+/** One of Renshi's projects, by its path. */
+export const knownProject = (path: string): Project | undefined => appsHost().projects().find((p) => p.path === path)
 /** The apps' settings now. */
 export const getSettings = () => appsHost().settings()
 /** An agent's environment outside any project. */

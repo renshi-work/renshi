@@ -110,6 +110,18 @@ A check or a bug the agent recorded, for the session's report.
 
 ### Apps
 
+**App setting**:
+A choice an app declares and Renshi draws (behind the gear of its **View**, on its page in Settings), kept for the app or for each project.
+_Avoid_: preference, option
+
+**View**:
+A page of an installed app the user placed in the sidebar, or in the **Sessions** of all or some projects.
+_Avoid_: app tab, widget
+
+**Short name**:
+What an installed app's tools and skills are called after, made from its name when it is installed and fixed from then on. No two apps have the same one.
+_Avoid_: slug (in the UI), alias
+
 **App page**:
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab

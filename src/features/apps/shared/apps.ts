@@ -3,6 +3,7 @@ import type { ProviderId } from '../../../shared/core/agents'
 import type { Rect } from '../../../shared/core/workspace'
 import type { AppAlertSettings } from '../../notifications/shared'
 import type { AppPageDef } from './pages'
+import type { AppSettingValues } from './setting-values'
 import type { AppInstallation, AppPlace, AppsSettingsPart, AppView } from './types'
 
 /**
@@ -350,15 +351,18 @@ export interface AppPreviewState {
    * packages' install scripts run, and Install / Update app / Publish carry it (`renshi.system`). Kept after Install.
    */
   allowed?: true
+  /** Its settings Renshi draws, its own; unset, those of the installation it runs as (`settingValues`). The first Install takes them. */
+  settings?: AppSettingValues
   /** What the user declined it at that question ("run commands"): not asked again. Kept after Install. */
   declined?: string[]
 }
 
 /**
  * Settings actions the renderer may not send (`src/main/ipc/settings.ts` refuses them): they carry `keyValues`,
- * `keyHosts` or a preview's `installation`, which decide where keys go; main writes them through `saveHolder`.
+ * `keyHosts` or a preview's `installation`, which decide where keys go; main writes them through `saveHolder`. And what
+ * main alone decides (`app.preinstalled`).
  */
-export const MAIN_ONLY_APP_ACTIONS: readonly string[] = ['app.save', 'app.preview.save', 'app.move']
+export const MAIN_ONLY_APP_ACTIONS: readonly string[] = ['app.save', 'app.preview.save', 'app.move', 'app.preinstalled']
 
 /** A preview's holder id (`artifact:<session>:<artifact>`, its `appKey`); an installation's is its own id. */
 export const previewHolderId = (sessionId: string, artifactId: string) => appKey({ kind: 'artifact', sessionId, artifactId })
@@ -478,6 +482,8 @@ export interface AppBuild {
   css?: string
   /** It has a server.ts, loaded in main. */
   server?: boolean
+  /** The settings Renshi draws for it. */
+  fields?: AppSettingDef[]
   /** Why its latest version is not the one running: its migrations fail on this installation's data. */
   updateError?: string
   /** Why it did not compile: a missing manifest or entry, a syntax error (file:line:column). */
@@ -555,6 +561,8 @@ export interface AppInstallOptions {
   builtIn?: { sessionId: string; artifactId: string }
   /** A shared app's download (`download`): its files become the app's with this installation, not before. */
   staged?: string
+  /** Where its first view shows (the dialog's Show in); none: no view is made. */
+  show?: Pick<AppView, 'place' | 'projects'>
 }
 
 /** "Install" / "Update app" on a folder artifact: the app's id, and the installations whose connector it just brought. */
@@ -712,12 +720,6 @@ export function appSlug(name: string): string {
       .slice(0, 48) || 'app'
   )
 }
-
-/** An installation's short name: fixed at install, or (installed before that) made from its name. */
-export const installationSlug = (installation: Pick<AppInstallation, 'name' | 'slug'>): string => installation.slug ?? appSlug(installation.name)
-
-/** The projects a view shows in; undefined = every one. */
-export const viewProjects = (view: Pick<AppView, 'project' | 'projects'>): string[] | undefined => view.projects ?? (view.project ? [view.project] : undefined)
 
 /** The drag type of an app's object (`draggable(object)` in `@renshi/app`), dropped on a chat's composer. */
 export const APP_OBJECT_DRAG_TYPE = 'application/x-renshi-app-object'

@@ -562,7 +562,7 @@ export function ItemPage() {
 
 ## A settings page
 
-`"settings": true` in the manifest and a `/settings` route: a plain form (no toolbar), saved with `useStored`. Renshi shows it in Settings → Apps without its row; the app's other pages read the same values.
+For a few simple choices, declare them in the manifest instead (`settings` as a list, api.md): Renshi draws them. For anything more, `"settings": true` in the manifest and a `/settings` route: a plain form (no toolbar), saved with `useStored`. Renshi shows it in Settings → Apps without its row; the app's other pages read the same values.
 
 ```tsx
 // settings.tsx

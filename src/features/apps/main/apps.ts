@@ -9,23 +9,32 @@ import {
   type AppItemData,
   type AppItemOrigin,
   type AppReport,
+  type AppManifest,
+  type AppSettingChoice,
   type AppSource,
   type AppSqlRequest,
   type AppSqlResult,
+  type AppView,
   appKey,
+  choicesOf,
+  cleanView,
   connectorsToSave,
+  knownSkillNames,
+  nameProblem,
   previewHolderId,
   previewInstallation,
   savedConnectors,
-  USER_PUBLISHER
+  slugOfName,
+  USER_PUBLISHER,
+  viewProblem
 } from '../shared'
 import { appFingerprint, buildApp as compileApp, buildServer, readManifest } from './build/compile'
 import { appPackages, runPackageScripts, scriptsToRun } from './build/packages'
 import { refreshConnector, resetConnector } from './connector/connector'
 import { DB_FILE, appDb, closeAppDb, dataChanged, runSql } from './data/data'
 import { copyDatabase, isPending, keepBackup, migrateApp, migrationNames, nextMigration, releasedNames, tryMigrations, type Renames } from './data/migrations'
-import { applySettingsAction, appsHost, getSettings } from './host'
-import { appDataDir, appFolder, appManifest, fetchScope, holder, installation, keyStore } from './keys/holders'
+import { applySettingsAction, appsHost, getSettings, knownProject } from './host'
+import { appDataDir, appFolder, appManifest, fetchScope, holder, holderManifest, installation, keyStore } from './keys/holders'
 import { keepKeys, keysOver, withChecks } from './keys/keys'
 import { namedNeeds, needLines } from './server/needs'
 import { appUses } from './server/powers'
@@ -34,6 +43,7 @@ import { appDir, downloadDir, keepVersion, promoteDownload } from './sharing/fol
 import { readFiles } from './sharing/repositories'
 import { artifactApp, artifactOfApp, installationsOf } from './sharing/sources'
 import { errorMessage } from '../../../shared/core/errors'
+import { isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
 
 /** An app at work: the version it runs, its build, its server.ts and database, installing and removing it, and what its pages report. */
 
@@ -132,6 +142,15 @@ export async function callAppServer(source: AppSource, name: string, args: unkno
   } finally {
     noteData(source)
   }
+}
+
+/** The choices of one of an app's settings whose list its server.ts gives (`"choices": "server"`), for a project when the setting is kept per project. */
+export async function settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]> {
+  const field = readManifest(appFolder(source)).fields?.find((f) => f.id === id)
+  if (field?.type !== 'choice' || !field.choices) throw new Error(`This app has no such choice: "${id}".`)
+  if (field.choices !== 'server') return field.choices
+  if (field.per === 'project' && !(project && knownProject(project))) throw new Error(`"${field.label}" is set for a project.`)
+  return choicesOf(await callAppServer(source, 'settingChoices', field.per === 'project' ? [id, project] : [id]))
 }
 
 /**
@@ -238,13 +257,19 @@ export function appItemOrigin(source: AppSource): AppItemOrigin {
 }
 
 /**
- * One installation of an app (the install dialog): its name and its keys (keychain), checked by the
- * dialog first. No view yet: the app opens full screen at its home, with Add as view. A shared app's download
- * (`options.staged`) becomes the app's folder here, and only here.
+ * One installation of an app (the install dialog): its name, whose short form is its for good (`slug`), its keys
+ * (keychain), checked by the dialog first, and its first view where the dialog says (`options.show`). A shared app's
+ * download (`options.staged`) becomes the app's folder here, and only here.
  */
 export async function createInstallation(appId: string, options: AppInstallOptions): Promise<AppInstallation> {
   const manifest = options.staged ? readManifest(downloadDir(appId, options.staged)) : appManifest(appId)
-  const id = randomUUID()
+  const name = options.name.trim() || manifest.name
+  const problem = installProblem(appId, name, manifest)
+  if (problem) throw new Error(problem)
+  const view = options.show && firstView(manifest, name, options.show)
+  // A `single` app takes back what its last installation left.
+  const kept = manifest.single ? keptData(appId) : undefined
+  const id = kept ?? randomUUID()
   const builtIn = options.builtIn ?? (appId.startsWith(`${USER_PUBLISHER}/`) ? artifactOfApp(appId) : undefined)
   const first = !getSettings().apps.some((a) => a.app === appId)
   // The first installation made from an artifact takes what its preview held: the keys entered while building
@@ -264,7 +289,8 @@ export async function createInstallation(appId: string, options: AppInstallOptio
   const added: AppInstallation = {
     id,
     app: appId,
-    name: options.name.trim() || manifest.name,
+    name,
+    slug: slugOfName(name),
     createdAt: Date.now(),
     updatedAt: Date.now(),
     ...(builtIn && { builtIn }),
@@ -272,19 +298,58 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     ...(Object.keys(keyChecks).length && { keyChecks }),
     ...(servers && connectorsToSave(Object.fromEntries(Object.entries(servers).map(([name, state]) => [name, { ...state, seenAt: Date.now() }])))),
     ...(preview?.allowed && { system: true as const }),
-    views: []
+    ...(preview?.settings && { settings: preview.settings }),
+    views: view ? [view] : []
   }
   // The first installation made from an artifact starts with what its preview saved.
   if (builtIn && first) {
     copyData(appDataDir({ kind: 'artifact', ...builtIn }), appDataDir({ kind: 'installation', installationId: id }))
   }
   applySettingsAction({ type: 'app.save', installation: added })
+  if (kept) rmSync(keptFile(id), { force: true })
   // The preview now runs as the installation: its own keys and servers go (the keychain keeps one copy).
   if (previewId) forgetPreview(previewId, true)
   // Its servers' tools, listed once (the install toast says what the agent may do with them); a server
   // that does not answer leaves the installation as it is: its tab says so.
   await refreshConnector(id)
   return installation(id) ?? added
+}
+
+/** Why an app cannot be installed under a name: the dialog says it first, main holds to it. */
+function installProblem(appId: string, name: string, manifest: AppManifest): string | undefined {
+  const installed = getSettings().apps
+  if (manifest.single && installed.some((a) => a.app === appId)) return `${manifest.name} is installed already.`
+  return nameProblem(name, appId, installed, knownSkillNames)
+}
+
+/** The view an install makes: the first one the app brings, else its home under the installation's name. */
+function firstView(manifest: AppManifest, name: string, show: Pick<AppView, 'place' | 'projects'>): AppView {
+  const [def] = manifest.views ?? []
+  const view: AppView = { id: randomUUID(), name: def?.name ?? name, place: show.place, ...(show.projects && { projects: show.projects }), path: def?.path ?? '/' }
+  const problem = viewProblem(view, undefined, manifest, knownProject)
+  if (problem) throw new Error(problem)
+  return cleanView(view)
+}
+
+/** Says whose data a folder of an uninstalled `single` app holds. */
+const keptFile = (installationId: string) => join(appDataDir({ kind: 'installation', installationId }), 'uninstalled.json')
+
+/**
+ * The data an uninstalled `single` app left, by the id of the installation it was: the next one takes it under the same
+ * id, so that what names it (an item in an old message) finds it again.
+ */
+function keptData(appId: string): string | undefined {
+  const root = dirname(appDataDir({ kind: 'installation', installationId: 'any' }))
+  if (!existsSync(root)) return undefined
+  const used = new Set(getSettings().apps.map((a) => a.id))
+  return readdirSync(root, { withFileTypes: true }).find(
+    (entry) =>
+      entry.isDirectory() &&
+      /^[\w-]+$/.test(entry.name) &&
+      !used.has(entry.name) &&
+      existsSync(keptFile(entry.name)) &&
+      readJson<Record<string, unknown>>(keptFile(entry.name), { fallback: {}, guard: isRecord, cache: true }).app === appId
+  )?.name
 }
 
 /** An app's server host stopped (the next call starts it again): resolves once it is gone, its database free. */
@@ -318,7 +383,10 @@ export function forgetPreview(previewId: string, installed = false) {
   applySettingsAction({ type: 'app.preview.save', id: previewId, preview: kept || null })
 }
 
-/** Uninstall: the installation, its views, its database and files, its keys. The app's own folder stays. */
+/**
+ * Uninstall: the installation, its views, its database and files, its keys. The app's own folder stays, and so do the
+ * database and files of an app installed once at most (`single`): what it saved is there when it is installed again.
+ */
 export async function uninstallApp(installationId: string) {
   const source: AppSource = { kind: 'installation', installationId }
   const stopped = unloadServer(appKey(source))
@@ -328,7 +396,9 @@ export async function uninstallApp(installationId: string) {
   const data = appDataDir(source)
   closeAppDb(data)
   running.delete(appKey(source))
-  rmSync(data, { recursive: true, force: true })
+  const found = installation(installationId)
+  if (found && holderManifest(installationId)?.single && existsSync(data)) writeJsonAtomic(keptFile(installationId), { app: found.app })
+  else rmSync(data, { recursive: true, force: true })
   keyStore.prune((id) => !id.startsWith(`${installationId}:`))
   applySettingsAction({ type: 'app.remove', id: installationId })
 }

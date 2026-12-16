@@ -94,10 +94,12 @@ export function AppAboutTab({
                 <span className="truncate">{i.name}</span>
               </Button>
             ))}
-            <Button variant="ghost" size="xs" className="-ml-2 self-start" onClick={onAddAnother}>
-              <PlusIcon data-icon="inline-start" />
-              Add another
-            </Button>
+            {!app.manifest.single && (
+              <Button variant="ghost" size="xs" className="-ml-2 self-start" onClick={onAddAnother}>
+                <PlusIcon data-icon="inline-start" />
+                Add another
+              </Button>
+            )}
           </Fact>
         )}
       </dl>

@@ -9,6 +9,8 @@ have a CLAUDE.md (`runtime/`, `host/`, `views/`, `pages/`, `marketplace/`, `inst
 - What the feature registers in core: `items/kind.tsx` (the `app-item` kind in core's `KINDS`), `settings.tsx`
   (Settings → Apps: the Marketplace and one page per installation), `views/tab.tsx` (one workspace tab per view placed
   in sessions, `app:<view id>`), `pages/tab.tsx` (one per app page open, `app:page:<id>`), `notifications.tsx` (the notifications' `NotificationsAppsHost`).
+- `app-settings/`: the settings Renshi draws for an app: their cards (the Settings tab of its page and of a preview) and the
+  gear of a view's row (`AppSettingsGear`: the same cards in a popover, or the app's `/settings`).
 - An app's page runs in its own frame (`host/CLAUDE.md`, `frame/CLAUDE.md`): nothing of its code or CSS enters Renshi's
   window.
 - `AppLogo`: the manifest's `icon` (a square SVG or PNG of at least 256 px in the folder, drawn like a phone app's

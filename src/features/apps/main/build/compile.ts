@@ -307,6 +307,7 @@ async function compile(dir: string): Promise<AppBuildResult> {
         name: manifest.name,
         ...(manifest.description && { description: manifest.description }),
         ...(iconData(dir, manifest.icon) && { icon: iconData(dir, manifest.icon) }),
+        ...(manifest.fields?.length && { fields: manifest.fields }),
         bundle: wrapped, css: [...css, await appCss(sources)].join('\n'), ...(server && { server: true }) },
       ...(server && { server: { code: server, packages, dir } })
     }

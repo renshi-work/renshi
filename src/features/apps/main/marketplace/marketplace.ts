@@ -148,25 +148,34 @@ const installationsOfApp = (appId: string) => getSettings().apps.filter((a) => a
 
 const updating = new Set<string>()
 
-function localApps(): { id: string; dir: string; manifest: AppManifest }[] {
-  return [includedAppsDir(), userAppsDir()].flatMap((root) => {
-    if (!existsSync(root)) return []
-    const folders = (dir: string) =>
-      readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-        .map((e) => e.name)
-    return folders(root).flatMap((publisher) =>
-      folders(join(root, publisher)).flatMap((name) => {
-        const dir = join(root, publisher, name)
-        try {
-          return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
-        } catch {
-          // A broken manifest: not listed.
-          return []
-        }
-      })
-    )
-  })
+const localApps = (): LocalApp[] => [includedAppsDir(), userAppsDir()].flatMap(appsIn)
+
+/** The apps shipped with Renshi. */
+export const includedApps = (): LocalApp[] => appsIn(includedAppsDir())
+
+interface LocalApp {
+  id: string
+  dir: string
+  manifest: AppManifest
+}
+
+function appsIn(root: string): LocalApp[] {
+  if (!existsSync(root)) return []
+  const folders = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+  return folders(root).flatMap((publisher) =>
+    folders(join(root, publisher)).flatMap((name) => {
+      const dir = join(root, publisher, name)
+      try {
+        return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
+      } catch {
+        // A broken manifest: not listed.
+        return []
+      }
+    })
+  )
 }
 
 const aboutOf = (dir: string) => {

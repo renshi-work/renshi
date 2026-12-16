@@ -62,7 +62,7 @@ const linear = { kind: 'installation', installationId: 'linear-1' } as const
 const jira = { kind: 'installation', installationId: 'jira-1' } as const
 const preview = { kind: 'artifact', sessionId: 's1', artifactId: 'a1' } as const
 const build: FrameBuild = { build: 'b1', uses: [], history: { initialEntries: ['/'], initialIndex: 0 } }
-const state: FrameState = { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, theme: 'light', hidden: false }
+const state: FrameState = { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, settings: {}, theme: 'light', hidden: false }
 
 const opened: { close(): void }[] = []
 afterEach(() => {

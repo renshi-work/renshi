@@ -9,13 +9,15 @@ export { appSettingsPatch } from './settings'
 export { appItemKind } from './kind'
 export { SessionAppItems, type SessionAppItemsHost } from './session-items'
 export { registerAppTools, type AppArtifacts, type AppToolsContext } from './tools'
+export { APP_SETTING_TOOLS, appSettingLines, registerAppSettingTools } from './settings-tools'
+export { installPreinstalledApps } from './preinstall'
 export { registerAppPageTools, type AppPageToolsContext } from './page-tools'
 export { ChatApps, type ChatAppsHost } from './connector/chat-apps'
 export { agentFileServers, chatApps, chatConnectors, noteClaudeServers, type ChatApp, type ChatConnector } from './connector/agent-connectors'
 export { connectorRefusal, connectorServer, refreshConnectors } from './connector/connector'
 export { appPagesBriefing, connectorBriefing } from './briefing'
 export { checkInstalledKeys } from './keys/keys'
-export { keyInUse as appKeyInUse } from './keys/holders'
+export { appInProject, keyInUse as appKeyInUse } from './keys/holders'
 export { recoverApps } from './sharing/folders'
 export { startUpdateChecks } from './marketplace/marketplace'
 export {
@@ -25,4 +27,4 @@ export {
   previewNotificationSources,
   setPreviewNotificationCheck
 } from './notification-sources'
-export { setServerNotifications } from './server/server'
+export { pushServerLists, setServerNotifications } from './server/server'

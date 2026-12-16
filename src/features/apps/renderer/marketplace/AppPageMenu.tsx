@@ -44,10 +44,12 @@ export function AppPageMenu({
           )}
           {app && (
             <>
-              <DropdownMenuItem onSelect={onAddAnother}>
-                <PlusIcon />
-                Add another
-              </DropdownMenuItem>
+              {!app.manifest.single && (
+                <DropdownMenuItem onSelect={onAddAnother}>
+                  <PlusIcon />
+                  Add another
+                </DropdownMenuItem>
+              )}
               {!app.owner ? (
                 <DropdownMenuItem onSelect={() => setDialog('copy')}>
                   <CopyPlusIcon />
@@ -79,7 +81,7 @@ export function AppPageMenu({
       {shared && <ShareAppDialog app={shared} name={installation.name} {...dialogProps('share')} />}
       {/* The copy has this installation now: its edit session opens on it. */}
       {app && <CopyAppDialog app={app} {...dialogProps('copy')} onCopied={() => appViewActions()?.edit(installation)} />}
-      <UninstallAppDialog installation={installation} others={others} {...dialogProps('uninstall')} />
+      <UninstallAppDialog installation={installation} others={others} keepsData={!!app?.manifest.single} {...dialogProps('uninstall')} />
     </>
   )
 }

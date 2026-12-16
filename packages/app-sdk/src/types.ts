@@ -262,3 +262,15 @@ export interface RichTextEditorHandle {
   insert(html: string): void
   focus(): void
 }
+
+/** SDK 1.3: what one of the app's settings Renshi draws holds: a switch's, or a text's or choice's. */
+export type SettingValue = string | boolean
+
+/** SDK 1.3: one choice of a setting, as server.ts's `settingChoices` gives it. */
+export interface SettingChoice {
+  value: string
+  /** What it is called; its value without. */
+  label?: string
+  /** A quiet word after it: "14 tests". */
+  hint?: string
+}

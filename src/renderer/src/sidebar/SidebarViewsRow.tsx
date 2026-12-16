@@ -31,7 +31,7 @@ export function SidebarViewsRow({
   onAppView: (installation: string, view: string) => void
 }) {
   const settings = useSettings()
-  const views = placedViews(settings, 'sidebar')
+  const views = placedViews(settings)
   const reorder = views.length > 1
   const move = (view: string, target: string, side: DropSide) => {
     if (view !== target) saveSettings({ type: 'app.view.order', views: movedViewOrder(settings, view, target, side) })

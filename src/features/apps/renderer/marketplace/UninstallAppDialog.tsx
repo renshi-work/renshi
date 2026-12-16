@@ -15,12 +15,15 @@ import { report } from '@/lib/report'
 export function UninstallAppDialog({
   installation,
   others,
+  keepsData,
   open,
   onOpenChange
 }: {
   installation: AppInstallation
   /** The app has other installations. */
   others: boolean
+  /** What it saved stays for its next installation (manifest `single`). */
+  keepsData: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -30,7 +33,7 @@ export function UninstallAppDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Uninstall {installation.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its views, its data and its keys go with it.
+            {keepsData ? 'Its tab, its tools and its skills go with it. What it saved is kept.' : 'Its views, its data and its keys go with it.'}
             {others && ' The other installations of the app stay.'}
           </AlertDialogDescription>
         </AlertDialogHeader>

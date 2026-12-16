@@ -20,7 +20,7 @@ import { settingsHandlers } from './ipc/settings'
 import { systemHandlers } from './ipc/system'
 import { attachablesHandlers } from './ipc/attachables'
 import { attachableMainFile } from './attachables'
-import { attachableTitle } from '../shared/attachables'
+import { attachableTitle, type Attachable } from '../shared/attachables'
 import { CONTRACTS } from '../shared/contracts'
 import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
@@ -62,7 +62,9 @@ import {
   captureWindow,
   checkInstalledKeys,
   configureApps,
+  pushServerLists,
   guardAppFrames,
+  installPreinstalledApps,
   noteClaudeServers,
   onPreviewSourcesChange,
   previewAlertSettings,
@@ -74,7 +76,7 @@ import {
   setServerNotifications,
   startUpdateChecks
 } from '../features/apps/main'
-import { appKey } from '../features/apps/shared'
+import { appKey, type UsageFacts } from '../features/apps/shared'
 import { secretStore } from './shell/secrets'
 import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
 import { AGENT_NAMES } from '../features/agents/shared'
@@ -315,6 +317,19 @@ async function createWindow() {
     report: reportError,
     log: console.error
   })
+}
+
+/** What the saved sessions and settings say the user did before this version (the apps that come preinstalled). */
+function usedBefore(from: SessionManager): UsageFacts {
+  const { onboarded, projects } = getSettings()
+  const all = from.list()
+  const has = (kind: Attachable['kind']) => all.some((meta) => from.session(meta.id).attachables.list.some((a) => a.kind === kind))
+  return {
+    newUser: !onboarded && !all.length,
+    testBatch: has('test-batch'),
+    testCases: has('test-cases'),
+    testConfig: Object.values(projects).some((p) => !!p.testConfig)
+  }
 }
 
 /** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
@@ -872,6 +887,7 @@ app.whenReady().then(async () => {
   setTimeout(warmUpBrowsers, 5000)
   // Every change (a screen, the agent's tools, main itself) reaches the renderer.
   onSettingsChange((settings) => events.settings.changed({ settings }))
+  onSettingsChange(pushServerLists)
   onProjectsChange((projects) => events.projects.changed({ projects }))
   onHistoryChange(() => manager?.events.browsers.history({}))
   // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
@@ -919,6 +935,7 @@ app.whenReady().then(async () => {
     { feedback: sentryOn() }
   )
   await createWindow()
+  void installPreinstalledApps(() => usedBefore(sessions())).catch((err) => console.warn('Preinstalled apps:', err))
   // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.
   notifications.start()
   previewNotifications.start()

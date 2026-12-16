@@ -122,6 +122,7 @@ declare module '@renshi/app' {
   export const useQuery: AppModule['useQuery']
   export const useRefresh: AppModule['useRefresh']
   export const useSessions: AppModule['useSessions']
+  export const useSetting: AppModule['useSetting']
   export const useSql: AppModule['useSql']
   export const useStored: AppModule['useStored']
   export const useViewState: AppModule['useViewState']
@@ -141,5 +142,6 @@ declare module '@renshi/server' {
   export const notifications: ServerModule['notifications']
   export const projects: ServerModule['projects']
   export const sessions: ServerModule['sessions']
+  export const setting: ServerModule['setting']
   export const sqlite: ServerModule['sqlite']
 }

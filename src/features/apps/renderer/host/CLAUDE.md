@@ -31,7 +31,7 @@
   `AppHostBar.hidden`: no row (an app's settings page inside Settings).
 - Every app menu is `w-56`: shadcn's menu otherwise takes its trigger's width.
 - The bar has two forms. Opened from Settings or the Marketplace (`from`): an "Add as view" button, and ⋯ holds App
-  settings only. Elsewhere: no button, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
+  settings only. Elsewhere: a view's gear when its app has settings, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
   this page…, Rename / Remove from ‹place› (in a view), App settings (no Edit with agent).
 - After a failed migration `AppUpdateNotice` ("The update failed…", Fix with the agent) shows over the last version
   that opened.

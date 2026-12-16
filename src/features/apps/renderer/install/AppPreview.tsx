@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { notificationsClient, usePreviewNotifications } from '../../../notifications/renderer'
-import { appKey, previewInstallation, runningServers, type AppSource } from '../../shared'
+import { appKey, previewInstallation, runningServers, settingValues, type AppSource } from '../../shared'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
 import { AddAsViewButton } from '../views/AddAsViewButton'
 import { AppHost } from '../host/AppHost'
+import { AppSettingsCards } from '../app-settings/AppSettingsCards'
 import { AppToolsTab } from '../connector/AppToolsTab'
 import { ChangeAppKeyDialog } from './ChangeAppKeyDialog'
 import { NO_PLACE, PreviewAlerts, PreviewNotifications, PreviewRefresh, type PreviewNotificationsPlace } from './PreviewNotifications'
@@ -26,7 +27,7 @@ const lastTab = (source: AppSource) => {
 /**
  * An app being built, running in its session's Artifacts tab. Like the installed app's page, it gets a tab row when it
  * has more than pages: Preview · Notifications and Alerts (when its server.ts reports notifications: the list its check
- * brings, and what each kind would do; `PreviewNotifications`) · Settings (its `/settings`, on the preview's data) ·
+ * brings, and what each kind would do; `PreviewNotifications`) · Settings (the fields Renshi draws, the preview's own, or its `/settings` on the preview's data) ·
  * Tools (its MCP servers, signed in with the key entered while building: their tools and the Allow / Ask / Off of each). Once installed ("Install" in the artifact's header), it runs as the installation made from it, and its row
  * offers Add as view.
  */
@@ -92,7 +93,7 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
   const tabs: PreviewTab[] = [
     'preview',
     ...(reports ? (['notifications', 'alerts'] as const) : []),
-    ...(manifest?.settings ? (['settings'] as const) : []),
+    ...(manifest?.settings || manifest?.fields?.length ? (['settings'] as const) : []),
     ...(runningServers(manifest ?? undefined).length ? (['tools'] as const) : [])
   ]
   if (!preview || !manifest || tabs.length < 2) return host
@@ -145,7 +146,16 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
       )}
       {tabs.includes('settings') && (
         <TabsContent value="settings" className="flex min-h-0 flex-1 flex-col">
-          <AppHost source={source} version={runs} path="/settings" bar={{ hidden: true }} />
+          {manifest.fields?.length ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-3xl p-4">
+                {/* The preview's own: trying another value changes nothing installed. */}
+                <AppSettingsCards manifest={manifest} of={{ source, holderId, values: settingValues(settings, source) }} />
+              </div>
+            </div>
+          ) : (
+            <AppHost source={source} version={runs} path="/settings" bar={{ hidden: true }} />
+          )}
         </TabsContent>
       )}
       {tabs.includes('tools') && (

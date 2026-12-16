@@ -54,11 +54,27 @@ fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{ba
   - `"optional": true` (plain keys only): the field may stay empty; `{{NAME}}` then fills as `""`, and a header it leaves empty is not sent.
   - `"inBody": true`: Renshi also fills that key's `{{NAME}}` in a string body (JSON-RPC sends the key, database and login in its JSON). Only such keys are filled in a body, a secret only toward its hosts as in a header. Any other text you put in a body (titles, notes, search words) must not be able to carry `{{`: escape it (in JSON, write `{` as `\u007b`).
   - Checking the keys is optional: export `checkKey`, or `checkKeys` when there are several, from `server.ts` (below). `describeKeys` shapes the fields from the site typed (below).
+- `settings` as a list: the app's settings, drawn by Renshi behind the gear of its views and on its page in Settings. Prefer it to a page of your own for a few simple choices; the agent can change them too when the user asks:
+
+```json
+"settings": [
+  { "id": "branch", "label": "Release branch", "type": "choice", "choices": "server", "per": "project", "empty": "Found automatically" },
+  { "id": "notes", "label": "Notes", "type": "choice", "choices": [{ "value": "short", "label": "Short" }, { "value": "full", "label": "Full" }] },
+  { "id": "greeting", "label": "First line", "type": "text", "description": "Starts every note" },
+  { "id": "drafts", "label": "Show drafts", "type": "switch" }
+]
+```
+
+  - `per: "project"`: one value per project, else one for the app. `empty`: what shows while nothing is chosen; the app then decides.
+  - A page reads `useSetting('notes')` (its session's project for a `per: "project"` one), `server.ts` `setting('branch', projectPath)`; both follow a change. Nothing chosen = `undefined`, a switch = `false`.
+  - `"choices": "server"`: `server.ts` exports `settingChoices(id, project)` and returns the values, or `{ value, label, hint }`.
 - `settings: true`: the app has a `/settings` route. Renshi shows it as the Settings tab of the preview while you build (on the preview's database, which the first installation starts from) and on the installation's page in Settings → Apps, without Renshi's row (no Back / Forward there), so it is a plain form saving with `useStored`. Secrets go in `keys`, not there.
 - `setup: true`: `/settings` must be filled before the app works; a new installation (and the preview, the first time) opens there. The other pages show an `Empty` with a link to `/settings` while it is not filled.
 - `mcp` (optional): the service's own MCP server: `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`. For a service whose address differs per installation (a self-hosted one, such as Odoo), the url may be `{{SITE_KEY}}/mcp`, a `format: "site"` key and a path, nothing else. Renshi signs in to it with the app's keys (placeholders as in `fetch`, filled in main) as soon as `check_app` has them, already while you build it: the report says "Server: connected, n tools" or why not (a refused key means the headers are wrong, unreachable the url). The preview's Tools tab lists the tools, and this session's chats get them from the user's next message; use them only to try what the user asked, never to change their data on your own. Once installed, every chat gets them, which the user allows tool by tool on the installation's Tools tab. Declare it only when the service publishes a Streamable HTTP MCP server that accepts the same key; never write tools of your own for it. Agents that already have a server to the service keep theirs unless the user picks the app's.
   - An app that uses several services names each: `"mcp": { "linear": { "url": …, "headers": … }, "sentry": { … } }` (a name is a-z, 0-9 and _, at most 20 characters). Each has its own card in the Tools tab, where the user can turn it off, and its own line in the report; one whose key is missing waits for it alone. The agents know it as `<app>_<name>`, and the server named `default`, or written alone, by the app's name. Renaming one loses the choices made for its tools.
   - `"about"` (300 characters): what the server is for, when its name does not say it. The agents read it at the start of every chat.
+- `views`: the views the app brings, `[{ "name": "Releases", "path": "/", "icon": "rocket" }]` (`icon`: a lucide icon for its tab; none = the app's logo). Installing it adds the first one where the user says; without `views`, its home.
+- `places`: where its views may be, `["sessions"]` or `["sidebar"]`; missing = both. An app in sessions only opens as a tab beside the chat, and its tools are only in the projects it shows in. `repository: true`: only in projects that are Git repositories. `single: true`: installed once at most (what it saved is kept if it is uninstalled).
 - `pages`: the app's pages that show one item, so that a link to the item in a chat opens in the app, and the agent can open it when the user asks to see it. Every app that shows items declares them; add them to one that has none when you change it. One entry per kind of item:
 
 ```json
@@ -302,6 +318,7 @@ const { data } = useQuery(() => server.branches(project), [project])
 - `db`: the same database as the pages', synchronous here (`db.query(sql, params)` returns the rows).
 - `fetch(url, init)`: like the pages', with the installation's `{{NAME}}` keys.
 - `sqlite`: its connection, for Drizzle.
+- `setting(id, project?)`: a setting of the manifest's list (above).
 - `projects()`: the user's projects; `sessions()`: Renshi's sessions (`{ id, title, project }`).
 - `notifications`: what the app reports to the user ("Background checks and notifications", below).
 - `dir`: the app's folder; `dataDir`: a folder for files the installation keeps.

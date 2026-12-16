@@ -17,11 +17,12 @@ const holders = vi.hoisted(() => ({
   keys: {} as Record<string, string>
 }))
 vi.mock('../keys/holders', async () => {
-  const { holderById } = await import('../../shared')
+  const { appInProject, holderById } = await import('../../shared')
   const settings = () => ({ apps: apps.installed as unknown as AppInstallation[], appPreviews: apps.previews })
   const appOf = (id: string) => settings().apps.find((a) => a.id === id)
   const holderManifest = (id: string) => holders.manifests[appOf(id)?.app ?? ''] ?? holders.manifest
   return {
+    appInProject: (found: AppInstallation, project: string) => appInProject(found, project, holderManifest(found.id), undefined),
     holder: (id: string): AppHolder | undefined => holderById(settings(), id),
     holderManifest,
     holderName: (id: string) => appOf(id)?.name ?? holderManifest(id)?.name,
@@ -54,7 +55,7 @@ beforeEach(() => {
 
 describe('chatConnectors', () => {
   it("with no app holding a key and no preview connected, reads none of the agent's files", () => {
-    for (const provider of PROVIDER_IDS) expect(chatConnectors(provider, qa, '', 's1', {})).toEqual({ servers: [], exclude: [] })
+    for (const provider of PROVIDER_IDS) expect(chatConnectors(provider, qa, '', { id: 's1', project: '/p' }, {})).toEqual({ servers: [], exclude: [] })
     expect(fs.existsSync).not.toHaveBeenCalled()
     expect(fs.readFileSync).not.toHaveBeenCalled()
   })
@@ -62,7 +63,17 @@ describe('chatConnectors', () => {
   it('gives no server for an installation whose service has no MCP server, and keeps one that is unreachable', () => {
     const odoo = (id: string, error: string) => ({ id, app: 'vqa/odoo', name: `Odoo ${id}`, keys: ['ODOO_API_KEY'], connector: { error } })
     apps.installed = [odoo('a', 'missing'), odoo('b', 'unreachable')]
-    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers.map((s) => s.installationId)).toEqual(['b'])
+    expect(chatConnectors('deepseek', qa, 'http://x', { id: 's1', project: '/p' }, {}).servers.map((s) => s.installationId)).toEqual(['b'])
+  })
+})
+
+describe('an app that only lives in sessions', () => {
+  it('gives its servers in the projects it has a view in', () => {
+    holders.manifests['you/desk'].places = ['sessions']
+    apps.installed = [{ id: 'd', app: 'you/desk', name: 'Release desk', keys: ['LINEAR'], connectors: { docs: { off: true } }, views: [{ id: 'v', name: 'Desk', path: '', place: 'sessions', projects: ['/p'] }] }]
+    const given = (project: string) => [chatConnectors('deepseek', qa, '', { id: 's1', project }, {}).servers.length, chatApps('deepseek', qa, project, {}).length]
+    expect(given('/p')).toEqual([1, 1])
+    expect(given('/other')).toEqual([0, 0])
   })
 })
 
@@ -71,18 +82,18 @@ describe('an app with several servers', () => {
 
   it('gives each one that runs, is on and has its keys, an app without keys included, under its own name and address', () => {
     apps.installed = [installed({ connectors: { docs: { off: true } } }), installed({ id: 'e', name: 'Other desk', slug: 'release-desk', keys: undefined })]
-    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers).toEqual([
+    expect(chatConnectors('deepseek', qa, 'http://x', { id: 's1', project: '/p' }, {}).servers).toEqual([
       { installationId: 'd', server: 'linear', label: 'Linear', app: 'Release desk', name: 'release_desk_linear', url: 'http://x/d/linear/release_desk_linear', about: 'The tickets of the next release' },
       { installationId: 'e', server: 'docs', label: 'Docs', app: 'Other desk', name: 'release_desk_docs', url: 'http://x/e/docs/release_desk_docs' }
     ])
-    expect(chatApps('deepseek', qa, {}).map((a) => [a.id, a.label, a.app, a.service])).toEqual([['d', 'Linear', 'Release desk', 'Linear'], ['e', 'Docs', 'Other desk', 'Docs']])
+    expect(chatApps('deepseek', qa, '/p', {}).map((a) => [a.id, a.label, a.app, a.service])).toEqual([['d', 'Linear', 'Release desk', 'Linear'], ['e', 'Docs', 'Other desk', 'Docs']])
   })
 
   it("leaves the agent's own choice to each server", () => {
     fs.existsSync.mockReturnValue(true)
     fs.readFileSync.mockReturnValue('[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n[mcp_servers.sentry]\ncommand = "x"\n')
     apps.installed = [installed({ keys: ['LINEAR', 'SENTRY'], connectors: { sentry: { agents: { codex: 'ours' } } } })]
-    const { servers, exclude } = chatConnectors('codex', qa, '', 's1', {})
+    const { servers, exclude } = chatConnectors('codex', qa, '', { id: 's1', project: '/p' }, {})
     expect([servers.map((s) => s.server), exclude.map((s) => s.name)]).toEqual([['sentry', 'docs'], ['sentry']])
     expect(agentConnectors('d')).toEqual({ linear: { codex: { name: 'linear', from: "Codex's settings" } }, sentry: { codex: { name: 'sentry', from: "Codex's settings" } } })
     fs.existsSync.mockReturnValue(false)
@@ -93,8 +104,8 @@ describe('an app with several servers', () => {
     apps.installed = []
     holders.manifest = holders.manifests['you/desk']
     apps.previews = { 'artifact:s1:a1': { sessionId: 's1', artifactId: 'a1', keys: ['LINEAR'], connectors: { linear: { tools: [] }, docs: { tools: [], error: 'unreachable' } } } }
-    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers).toMatchObject([{ server: 'linear', building: true, url: 'http://x/artifact%3As1%3Aa1/linear/release_desk_linear' }])
-    expect(chatConnectors('deepseek', qa, 'http://x', 's2', {}).servers).toEqual([])
+    expect(chatConnectors('deepseek', qa, 'http://x', { id: 's1', project: '/p' }, {}).servers).toMatchObject([{ server: 'linear', building: true, url: 'http://x/artifact%3As1%3Aa1/linear/release_desk_linear' }])
+    expect(chatConnectors('deepseek', qa, 'http://x', { id: 's2', project: '/p' }, {}).servers).toEqual([])
   })
 })
 
@@ -130,11 +141,11 @@ describe('chatApps', () => {
   it('lists the installed apps with a connector and its keys, with the agent’s own when it has one', () => {
     const odoo = { app: 'vqa/odoo', name: 'Odoo', keys: ['ODOO_API_KEY'] }
     apps.installed = [{ ...odoo, id: 'a', connector: { error: 'refused' } }, { ...odoo, id: 'no-key', keys: [] }, { id: 'no-mcp', app: 'x/y', name: 'Y', keys: ['K'] }]
-    expect(chatApps('deepseek', qa, {})).toEqual([{ id: 'a', server: 'default', label: 'Odoo', service: 'Odoo', error: 'refused' }])
+    expect(chatApps('deepseek', qa, '/p', {})).toEqual([{ id: 'a', server: 'default', label: 'Odoo', service: 'Odoo', error: 'refused' }])
     fs.existsSync.mockReturnValue(true)
     fs.readFileSync.mockReturnValue('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
-    expect(chatApps('codex', qa, {})[0].own).toEqual({ name: 'erp' })
-    expect(chatApps('codex', { ...qa, id: 'none' }, {})).toEqual([])
+    expect(chatApps('codex', qa, '/p', {})[0].own).toEqual({ name: 'erp' })
+    expect(chatApps('codex', { ...qa, id: 'none' }, '/p', {})).toEqual([])
     fs.existsSync.mockReturnValue(false)
     fs.readFileSync.mockReturnValue('{}')
   })

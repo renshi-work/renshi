@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import type { SettingsWithVariables } from './settings-for-apps'
+import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
 
 /**
@@ -257,6 +258,8 @@ export interface FrameState {
   chatOnScreen: boolean
   /** The project of the session a preview is built in. */
   currentProject?: string
+  /** The values of the settings Renshi draws (`settingsFor`), for the project of the session the page shows in. */
+  settings: Record<string, AppSettingValue>
   theme: 'dark' | 'light'
   /** The text metrics the page's place inherits in Renshi (a pane's or Settings' smaller text), for the page box. */
   text?: FrameText

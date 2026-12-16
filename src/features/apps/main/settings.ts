@@ -4,25 +4,41 @@ import {
   type AppConnectorState,
   type AppHolder,
   type AppInstallation,
+  type AppManifest,
   type AppPreviewState,
   type AppRepository,
   type AppAction,
   type AppsSettingsPart as Settings,
   type AppView,
+  cleanView,
   type ConnectorAccess,
   type ConnectorUse,
   connectorOf,
   connectorsToSave,
   holderById,
   isPreviewHolder,
+  previewInstallation,
   previewSource,
-  SERVER_NAME
+  SERVER_NAME,
+  settingProblem,
+  viewProblem,
+  withSetting
 } from '../shared'
+import type { Project } from '../../../shared/core/projects'
+import { knownProject } from './host'
+import { holderManifest } from './keys/holders'
 
 /** The apps' settings rules (the `app.*` actions, dispatched by core's `applySettingsAction`): installations and views. Files are the rest of main's to manage. */
 
+/** What the rules ask outside the settings: what an app declares (by holder id), and Renshi's projects. */
+export interface AppFacts {
+  manifest(holderId: string): AppManifest | undefined
+  project(path: string): Project | undefined
+}
+const FACTS: AppFacts = { manifest: holderManifest, project: knownProject }
+
 /** Applies one `app.*` action to the settings: the part that changes. */
-export function appSettingsPatch(settings: Settings, action: AppAction): Partial<Settings> {
+export function appSettingsPatch(settings: Settings, action: AppAction, facts: AppFacts = FACTS): Partial<Settings> {
   switch (action.type) {
     case 'app.save':
       return saveApp(settings, action.installation)
@@ -31,11 +47,15 @@ export function appSettingsPatch(settings: Settings, action: AppAction): Partial
     case 'app.remove':
       return removeApp(settings, action.id)
     case 'app.view.save':
-      return saveAppView(settings, action.installation, action.view)
+      return saveAppView(settings, action.installation, action.view, facts)
     case 'app.view.remove':
       return removeAppView(settings, action.installation, action.view)
     case 'app.view.order':
       return orderAppViews(settings, action.views)
+    case 'app.setting':
+      return saveAppSetting(settings, action, facts)
+    case 'app.preinstalled':
+      return { preinstalledApps: [...new Set([...(settings.preinstalledApps ?? []), ...action.apps])] }
     case 'app.connector.access':
       return connectorAccess(settings, action.installation, action.server, action.access)
     case 'app.connector.agent':
@@ -112,11 +132,33 @@ export function orderAppViews(settings: Settings, views: string[]): Partial<Sett
   return { viewOrder: [...new Set(views)].filter((id) => known.has(id)) }
 }
 
-export function saveAppView(settings: Settings, installation: string, view: AppView): Partial<Settings> {
+/**
+ * Adds or replaces a view, held to what its app allows (`viewProblem`: its places, a Git repository). An app whose files
+ * cannot be read any more allows any place: its views can still be renamed.
+ */
+export function saveAppView(settings: Settings, installation: string, asked: AppView, facts: AppFacts): Partial<Settings> {
   const found = settings.apps.find((a) => a.id === installation)
   if (!found) throw new Error('This app is not installed any more.')
-  const exists = found.views.some((v) => v.id === view.id)
-  return saveApp(settings, { ...found, views: exists ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })
+  const before = found.views.find((v) => v.id === asked.id)
+  const problem = viewProblem(asked, before, facts.manifest(installation), facts.project)
+  if (problem) throw new Error(problem)
+  const view = cleanView(asked)
+  return saveApp(settings, { ...found, views: before ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })
+}
+
+/** One of the settings Renshi draws for an app: an installation's, or a preview's own (started from the installation's it runs as). */
+export function saveAppSetting(settings: Settings, { installation: id, id: field, project, value }: Extract<AppAction, { type: 'app.setting' }>, facts: AppFacts): Partial<Settings> {
+  const problem = settingProblem(facts.manifest(id), field, project, value)
+  if (problem) throw new Error(problem)
+  if (project !== undefined && !facts.project(project)) throw new Error(`Not one of your projects: ${project}.`)
+  const source = previewSource(id)
+  if (source) {
+    const preview = settings.appPreviews?.[id] ?? { sessionId: source.sessionId, artifactId: source.artifactId }
+    return savePreview(settings, id, { ...preview, settings: withSetting(preview.settings ?? previewInstallation(settings, source)?.settings, field, project, value) })
+  }
+  const found = settings.apps.find((a) => a.id === id)
+  if (!found) throw new Error('This app is not installed any more.')
+  return saveApp(settings, { ...found, settings: withSetting(found.settings, field, project, value) })
 }
 
 /** A preview's own keys and servers' state (`id` = its holder id); null forgets it (its first Install moved them). */

@@ -40,6 +40,8 @@ const HANDLERS: Handlers = {
   'app.view.save': appSettingsPatch,
   'app.view.remove': appSettingsPatch,
   'app.view.order': appSettingsPatch,
+  'app.setting': appSettingsPatch,
+  'app.preinstalled': appSettingsPatch,
   'app.connector.access': appSettingsPatch,
   'app.connector.agent': appSettingsPatch,
   'app.connector.off': appSettingsPatch,

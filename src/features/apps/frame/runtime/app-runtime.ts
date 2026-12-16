@@ -1,6 +1,6 @@
 import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
-import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
+import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
 import { AttachToChatItems } from './AttachToChatItems'
 import { EmbeddedContext } from './embedded'
@@ -503,6 +503,8 @@ function moduleOf(runtime: AppRuntime) {
       return link.currentProject()
     },
     useSessions: (): ViewSession[] => viewSessionList(link.useSessions()),
+    /** A setting of the app Renshi draws (manifest `settings` as a list), followed: for the project of the session the page shows in. */
+    useSetting: <T extends AppSettingValue>(id: string) => link.useSetting(id) as T | undefined,
     db,
     useData,
     useSql,

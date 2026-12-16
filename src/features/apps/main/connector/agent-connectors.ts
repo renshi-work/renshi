@@ -25,7 +25,7 @@ import { codexTomlServers } from '../../../../shared/core/codex-config'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { agentEnv, getSettings } from '../host'
 import { holderServers, missingServerKeys, serverNames } from './connector'
-import { holder, holderManifest, holderScope, sourceHolder } from '../keys/holders'
+import { appInProject, holder, holderManifest, holderScope, sourceHolder } from '../keys/holders'
 
 /**
  * An agent's own connector to an app's service (a Linear server in its own configuration, or a claude.ai
@@ -282,6 +282,12 @@ function holderSlug(found: AppHolder): string {
   return installationSlug(found.installation ?? { name: holderManifest(found.id)?.name ?? '' })
 }
 
+/** The session a chat is in: its project is a path, or No project's. */
+export interface ChatSession {
+  id: string
+  project: string
+}
+
 /** One of an app's servers a chat's agent gets: whose, the name the agent knows it by, its address on the ToolServer. */
 export interface ChatConnector extends ServerNames {
   installationId: string
@@ -302,17 +308,18 @@ export interface ChatConnector extends ServerNames {
  * Each server on its own: not one turned off, nor one whose keys are missing, nor one with nothing at its address.
  * The session's apps being built count too, before their first Install: a server once check_app listed its tools, named
  * after the app, under the default rule (an agent's own connector is kept).
+ * An app that only lives in sessions gives its servers where it has a view (`appInProject`).
  */
-export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, sessionId: string, env: Env): { servers: ChatConnector[]; exclude: OwnServer[] } {
+export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, session: ChatSession, env: Env): { servers: ChatConnector[]; exclude: OwnServer[] } {
   const servers: ChatConnector[] = []
   const exclude: OwnServer[] = []
   if (isNoProfile(profile)) return { servers, exclude }
   const settings = getSettings()
   const previews = Object.entries(settings.appPreviews ?? {}).flatMap(([id, preview]) =>
     // Installed since: it runs as its installation, listed with them.
-    preview.sessionId === sessionId && sourceHolder({ kind: 'artifact', sessionId, artifactId: preview.artifactId })?.id === id ? [id] : []
+    preview.sessionId === session.id && sourceHolder({ kind: 'artifact', sessionId: session.id, artifactId: preview.artifactId })?.id === id ? [id] : []
   )
-  const given = [...settings.apps.map((found) => found.id), ...previews].flatMap((id) => {
+  const given = [...settings.apps.filter((found) => appInProject(found, session.project)).map((found) => found.id), ...previews].flatMap((id) => {
     const found = holder(id)
     const building = !found?.installation
     return holderServers(id).flatMap(({ name, def }) => {
@@ -358,9 +365,9 @@ export interface ChatApp extends ServerNames {
 }
 
 /** The installed apps' servers a chat's agent can have, whether it gets each or keeps its own. None with "No profile", nor one turned off. */
-export function chatApps(provider: ProviderId, profile: AgentProfile, env: Env): ChatApp[] {
+export function chatApps(provider: ProviderId, profile: AgentProfile, project: string, env: Env): ChatApp[] {
   if (isNoProfile(profile)) return []
-  return getSettings().apps.flatMap((installed) => {
+  return getSettings().apps.filter((found) => appInProject(found, project)).flatMap((installed) => {
     const found = holder(installed.id)
     const manifest = holderManifest(installed.id)
     return holderServers(installed.id).flatMap(({ name, def }) => {

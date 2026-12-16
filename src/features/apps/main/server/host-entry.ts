@@ -8,6 +8,7 @@ import * as drizzleSqlite from 'drizzle-orm/node-sqlite'
 import * as drizzleSqliteCore from 'drizzle-orm/sqlite-core'
 import type { ServerModule as ServerApi } from '@renshi/app-sdk/server'
 import type { AppFetchResponse } from '../../shared'
+import { settingValue } from '../../shared/setting-values'
 import { DB_FILE, dbView, noAttach, type AppDb } from '../data/data'
 import { closeAsar, guardSockets, guardSqlite, reportRefusals } from './guards'
 import {
@@ -109,6 +110,7 @@ function load(config: HostConfig): unknown {
     },
     projects: () => lists.projects,
     sessions: () => lists.sessions,
+    setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
     dir,
     get dataDir() {
       mkdirSync(dataDir, { recursive: true })

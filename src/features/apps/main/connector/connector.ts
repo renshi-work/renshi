@@ -23,9 +23,10 @@ import {
   toolAccess
 } from '../../shared'
 import { appsHost, getSettings } from '../host'
+import type { ChatSession } from './agent-connectors'
 import type { ChatApps } from './chat-apps'
 import { answerLinks } from './item-links'
-import { holder, holderManifest, holderName, saveHolder } from '../keys/holders'
+import { appInProject, holder, holderManifest, holderName, saveHolder } from '../keys/holders'
 import { remoteSource, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
 
@@ -294,9 +295,11 @@ export function connectorServer(holderId: string, server: string, serverName: st
   return proxy
 }
 
-/** Why a chat may not use a holder's servers: none without a profile, and a preview's only in the session it is built in. */
-export function connectorRefusal(profile: Pick<AgentProfile, 'id'>, holderId: string, sessionId: string): string | undefined {
+/** Why a chat may not use a holder's servers: none without a profile, a preview's only in the session it is built in, and a sessions-only app's only in its projects. */
+export function connectorRefusal(profile: Pick<AgentProfile, 'id'>, holderId: string, session: ChatSession): string | undefined {
   if (isNoProfile(profile)) return "This chat runs without a profile and has no access to the apps' tools."
-  if (isPreviewHolder(holderId) && previewSource(holderId)?.sessionId !== sessionId) return 'These tools belong to another session.'
+  if (isPreviewHolder(holderId) && previewSource(holderId)?.sessionId !== session.id) return 'These tools belong to another session.'
+  const found = holder(holderId)?.installation
+  if (found && !appInProject(found, session.project)) return `${found.name} is not in this project.`
   return undefined
 }

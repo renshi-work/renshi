@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
-import { appKey, type AppSource, type AppView } from '../../shared'
+import { appKey, settingsFor, settingValues, type AppSource, type AppView } from '../../shared'
 import { FRAME_CONNECT, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Skeleton } from '@renshi/design/components/skeleton'
@@ -48,7 +48,7 @@ function inheritedText(place: HTMLElement): FrameText {
 type Build = FrameBuildInfo
 
 const sameBuild = (a: Build | null, b: Build) =>
-  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error
+  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error && JSON.stringify(a.fields) === JSON.stringify(b.fields)
 
 interface Mounted {
   place: FramePlace
@@ -95,7 +95,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
@@ -130,17 +130,19 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
   const [text, setText] = useState<FrameText>()
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, theme, text }
+  /** The app's settings as a build declares them, here. */
+  const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, build })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, build }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
-  const startState = (place: HTMLElement) => {
-    const now = { ...latest.current.state, text: inheritedText(place) }
+  const startState = (place: HTMLElement, build: Build) => {
+    const now = { ...latest.current.state, settings: latest.current.settingsOf(build), text: inheritedText(place) }
     pushed.current = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, JSON.stringify(v)]))
     return now
   }
@@ -190,7 +192,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
    */
   const start = (shown: Mounted, port: MessagePort, build: Build) => {
     sent.current = build.built
-    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, state: startState(shown.place.place) })
+    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, state: startState(shown.place.place, build) })
     setStarted(true)
     if (shown.unwatchLoads) return
     const { element } = shown.frame

@@ -38,7 +38,7 @@ import { ActivityIcon } from '@/components/ActivityIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { FILE_MANAGER } from '@/lib/platform'
 import { placeName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib/sessions'
-import { SETTINGS_PAGES, allSettingRows, pageLabel } from '@/settings/pages'
+import { SETTINGS_PAGES, allSettingRows, pageLabel, rowPage } from '@/settings/pages'
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
 import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
@@ -307,7 +307,7 @@ function settingRows({ settings, projects }: RowSources): PaletteRow[] {
           label: e.label,
           keywords: e.keywords ? [e.keywords] : undefined,
           icon: icons.get(e.page) ?? <LayoutDashboardIcon />,
-          detail: `Settings › ${pageLabel(e.page)}`,
+          detail: `Settings › ${rowPage(e)}`,
           named: true,
           command: { type: 'settings', page: e.page, target: e.id }
         })

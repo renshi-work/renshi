@@ -1,10 +1,10 @@
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { connectorsToSave, type AppHolder, type AppManifest, type AppPreviewState, type AppSource, type AppInstallation, appHolder, holderById, isOptionalKey, isPreviewHolder, isSecretKey, frozenKeyHosts, manifestKeyHosts, previewSource } from '../../shared'
+import { appInProject as inProject, connectorsToSave, type AppHolder, type AppManifest, type AppPreviewState, type AppSource, type AppInstallation, appHolder, holderById, isOptionalKey, isPreviewHolder, isSecretKey, frozenKeyHosts, manifestKeyHosts, previewSource } from '../../shared'
 import { readManifest } from '../build/compile'
 import { DB_FILE } from '../data/data'
 import { userData } from '../electron'
-import { applySettingsAction, appsHost, getSettings } from '../host'
+import { applySettingsAction, appsHost, getSettings, knownProject } from '../host'
 import type { FetchScope } from '../server/fetch'
 import { appDir } from '../sharing/folders'
 
@@ -90,6 +90,9 @@ export function holderManifest(id: string): AppManifest | undefined {
     return undefined
   }
 }
+
+/** Whether an installation's tools and skills are in the chats of a project (its path, or No project's): see `shared/places.ts`. */
+export const appInProject = (found: AppInstallation, project: string): boolean => inProject(found, project, holderManifest(found.id), knownProject(project))
 
 /** A holder's name: the installation's ("Linear · Globex"), or the app's for a preview ("Sentry triage"). */
 export const holderName = (id: string): string => installation(id)?.name ?? holderManifest(id)?.name ?? 'The app'

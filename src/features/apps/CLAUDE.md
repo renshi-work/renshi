@@ -1,15 +1,18 @@
 # Apps
 
 React code the agent writes and Renshi runs. An **app** is a folder whose `package.json` `renshi` field (`vqa` before the rename) is its manifest
-(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `pages`, `mcp`, `settings`, `setup`, `sdk`, `system`) and whose `app.tsx`
+(`AppManifest`: id `publisher/name`, name, `icon`, `keys`, `pages`, `views`, `mcp`, `settings`, `sdk`…) and whose `app.tsx`
 exports React Router 7 `routes` (a default-exported component is a one-page app).
 
 ## Words
 
 - **Installation** (`AppInstallation` in `Settings.apps`): one named copy of an app with its own keys, data and views.
-  An app may have several.
-- **View** (`AppView`): a page of an installation placed in the sidebar or in sessions' workspace tabs. A view IS its
-  path (pathname + search): the path carries everything the page needs.
+  An app may have several (not a `single` one). Its `slug`, made of its name at install, is fixed (`shared/names.ts`).
+- **View** (`AppView`): a page of an installation placed in the sidebar or in sessions (all, or some projects'). A view IS
+  its path (pathname + search): the path carries everything the page needs. Where an app's may be (`places`,
+  `repository`), and in which projects it is (`appInProject`): `shared/places.ts`.
+- **App setting** (`AppManifest.fields`, manifest `settings` as a list): drawn by Renshi, its values kept per installation
+  or project, or a preview's own (`shared/setting-values.ts`). `settings: true` = the app's own `/settings` page.
 - **Preview**: the app as a session's folder artifact, before Install. `AppSource` = a preview or an installation,
   named by `appKey`.
 - **Holder** (`AppHolder`): who owns keys, their checks and the servers' state: an installation, or a preview not
@@ -17,34 +20,30 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
 - **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab). A
   vendor's is a **connector**; only those run yet.
 - **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
-  `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. A page throws
-  `new Response(null, { status: 404 })` while it renders when its item does not exist. `docs/architecture/app-pages-plan.md`.
+  `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. `docs/architecture/app-pages-plan.md`.
 - **App item** (`AppItemData`): anything an app hands to a chat; an Attachable of kind `app-item`.
 
 ## Where things are
 
 Read a folder's CLAUDE.md before changing its code.
 
-- `shared/`: types, the model's rules (`apps.ts`), the keys' rules (`keys.ts`), the `app-item` kind and the contract
-  `appsContract` (`window.api.apps`).
+- `shared/`: types, the rules (`apps.ts`, `keys.ts`…), the `app-item` kind and the contract `appsContract` (`window.api.apps`).
 - `main/`: host, settings actions, where an app lives, running it, the agent's tools (`main/CLAUDE.md`); `main/keys/`,
   `main/build/`, `main/data/`, `main/files/`, `main/connector/`, `main/sharing/` (with `main/marketplace/`).
 - `renderer/`: runtime modules, hosts, views, Marketplace, install, items (`renderer/CLAUDE.md`).
 - `frame/`: an app's page in its own `renshi-app://` frame, a fourth side with no `window.api` (`frame/CLAUDE.md`).
 - `packages/app-sdk` (`@renshi/app-sdk`, docs/adr/0004): the frozen contract installed apps build against; its rules are
   in `renderer/runtime/CLAUDE.md`.
-- The `build-app` skill the agent follows: `src/features/skills/CLAUDE.md`. Notifications apps report:
-  `src/features/notifications/CLAUDE.md`.
+- The `build-app` skill: `src/features/skills/CLAUDE.md`. Notifications: `src/features/notifications/CLAUDE.md`.
 
 ## Seams
 
-- Core gives the feature everything through hosts: `AppsHost` (`main/host.ts`, once at startup), `ChatAppsHost` per
-  chat, `SessionAppItemsHost` per session, `AppsHandlersHost`, `AppToolsContext`. `main/electron.ts` is the only file
-  reading Electron.
+- Core gives the feature everything through hosts: `AppsHost` (`main/host.ts`, at startup), `ChatAppsHost` per chat,
+  `SessionAppItemsHost` per session… Only `main/electron.ts` reads Electron.
 - Outside code imports only `main/index.ts`, `renderer/index.ts` and `shared/index.ts`. The notifications never import
   apps: apps implement their hosts (`main/notification-sources.ts`, `renderer/notifications.tsx`).
 - Core keeps the screens (`AppScreen`, `AppViewScreen`), the sidebar's view rows and their drag, the composer's key
-  card (`AskCard` with `AppKeyFields`). Core's attachables compose the `app-item` kind from each side's `kind` file.
+  card (`AskCard` with `AppKeyFields`).
 
 ## Rules a change keeps
 
@@ -52,16 +51,15 @@ Read a folder's CLAUDE.md before changing its code.
   hosts frozen when the user entered it (`main/keys/CLAUDE.md`). `keyValues`, `keyHosts` and a preview's
   `installation` are main's to write: the window cannot send `MAIN_ONLY_APP_ACTIONS` (it renames with `app.rename`).
 - Installations, views and followed repositories are `userOnly` for the agent: it builds, checks and edits apps, the
-  user installs and places them. Previews' state is `internal`.
+  user installs and places them; it changes the settings an app declares (`set_app_setting`). Previews' state is `internal`.
 - Nothing of a shared app is on this computer, or runs, before the user presses Install; a refused or cancelled
   Install leaves nothing (`main/sharing/CLAUDE.md`). An update checks and migrates a copy of every database before it
-  swaps the files; a database not brought up then (a crash, a full disk) is migrated when its app next opens.
+  swaps the files; one not brought up then is migrated when its app next opens.
 - The SDK surface v1 is frozen (`renderer/runtime/CLAUDE.md`).
 
 ## Trust
 
-- An installed app is code the user chose to run; a preview runs what the agent wrote. Apps reach every user of a
-  build: there is no "Apps (preview)" switch.
+- An installed app is code the user chose to run; a preview runs what the agent wrote. Apps reach every user.
 - Pages run in a sandboxed cross-origin `renshi-app://` frame (F03, docs/adr/0007, `frame/CLAUDE.md`), never in Renshi's
   window: no `window.api`, only the SDK's powers over the frame's port, each op parsed and run as the frame's own app
   (`AppFrameHost`). What needs the user (sending a session's first message, a drag out, keys to Renshi, a lift over the
@@ -76,10 +74,9 @@ Read a folder's CLAUDE.md before changing its code.
   A preview's runs `confined` until the user allows more at check_app's one question (`main/CLAUDE.md`), and an app
   installed or updated from it never gets more than it had.
 
-## Not done
-
-- Apps in the sidebar's count.
-
 ## Included apps
+
+One marked `preinstalled` is installed once, at launch, for a new user or one who used what it took over
+(`shared/preinstalled.ts`, `main/preinstall.ts`); uninstalled, it does not come back.
 
 `resources/apps/vqa/<name>/`: `resources/apps/CLAUDE.md`.

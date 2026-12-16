@@ -31,7 +31,7 @@ notifications).
   the element at the point. Only text, HTML and a link's address cross; an item goes up as `AppItemData`, never with a
   source. A drop no handler takes puts its text in the field, as a native drop.
 - `runtime/`: `@renshi/app` (`app-runtime.ts`) on a `PageLink` (`page-link.ts`), given by `frame-link.ts` over the port
-  (`homeDir` comes with `start`; `api.onEvent`'s events are asked with `legacyEvents` while a listener is on).
+  (`homeDir` comes with `start`; `useSetting` reads `FrameState.settings`, pushed on change; `api.onEvent`'s events are asked with `legacyEvents` while a listener is on).
   `page.tsx` = the memory router, the report (`location`, `leave`), Renshi's `navigate` / `reload`, `<Activity>` from
   `hidden`, the theme, and the app's CSS linked then pruned of Renshi's classes (`css.ts`; a re-emitted `.hidden` after
   vQA's `md:block` once hid vQA's sidebar). `useQuery`'s keyed answers: `shared-queries.ts` asks the parent's

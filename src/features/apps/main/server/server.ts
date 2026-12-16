@@ -1,5 +1,5 @@
 import type { ServerSession } from '@renshi/app-sdk'
-import { appKey, type AppSource } from '../../shared'
+import { appKey, type AppSettingDef, type AppSettingValues, type AppSource } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { ServerNotifications } from '../../../notifications/main'
 import { dirname } from 'node:path'
@@ -35,6 +35,25 @@ let listProjects: () => Project[] = () => []
 export function setServerLists(sessions: () => ServerSession[], projects: () => Project[]) {
   listSessions = sessions
   listProjects = projects
+}
+
+/** What was chosen of the settings Renshi draws for an app (`settingValues`). */
+let settingsOf: (source: AppSource) => AppSettingValues | undefined = () => undefined
+/** Where that is read (the host, `configureApps`). */
+export const setServerSettings = (of: typeof settingsOf) => (settingsOf = of)
+
+/** The fields an app's files declare; none for files that cannot be read. */
+function fieldsIn(dir: string): AppSettingDef[] | undefined {
+  try {
+    return readManifest(dir).fields
+  } catch {
+    return undefined
+  }
+}
+
+/** The settings changed: a running server.ts reads the new values from now on (`setting()`), not only at its next call. */
+export function pushServerLists() {
+  for (const { host } of loaded.values()) host.pushLists()
 }
 
 /** `notifications` of `@renshi/server`: the notification center's (features/notifications), set by main/index.ts. */
@@ -176,6 +195,7 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
   const { tier, variables, trusted, preview } = tierFor(code, server)
   // Confined as a preview: its requests reach nothing of this computer or its network, as its sockets do (a preview's
   // told for check_app's question).
+  const fields = fieldsIn(server.dir)
   const told = (where: string) => code?.kind === 'artifact' && noteRefusal(code, { power: 'network', detail: where })
   const near = preview && { ...scope, refuseLocal: told }
   return startServerHost({
@@ -188,7 +208,11 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     ...(packages && trusted && { beforeStart: () => runPackageScripts(packages) }),
     server,
     data,
-    lists: () => ({ projects: listProjects(), sessions: listSessions() }),
+    lists: () => ({
+      projects: listProjects(),
+      sessions: listSessions(),
+      ...(fields?.length && { settings: { fields, values: holder && settingsOf(holder) } })
+    }),
     refusedPorts: renshiPorts,
     fetch: (req) => appFetch(req, near || scope),
     notify: (method, value) => {

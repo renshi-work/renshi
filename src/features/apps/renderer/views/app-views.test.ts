@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NavigationType } from 'react-router'
 import type { AppInstallation, AppView } from '../../shared'
-import { ViewHistory, movedViewOrder, placedViews } from './app-views'
+import { ViewHistory, forgetSessionViews, movedViewOrder, placedViews, viewHistory, viewPath, viewSlot } from './app-views'
 
 const view = (id: string, place: AppView['place'], project?: string): AppView => ({ id, name: id, place, project, path: '/' })
 const installation = (id: string, views: AppView[]): AppInstallation => ({ id, app: 'vqa/linear', name: id, createdAt: 0, views })
@@ -71,14 +71,27 @@ describe('view order and places', () => {
   }
 
   it('lists a place’s views in the user’s order, then by installation; sessions get their project’s and every session’s', () => {
-    expect(placedViews(settings, 'sidebar').map((v) => v.view.id)).toEqual(['j1', 'l1'])
-    expect(placedViews(settings, 'sessions', '/shop').map((v) => v.view.id)).toEqual(['l2', 'j2'])
-    expect(placedViews(settings, 'sessions', '/blog').map((v) => v.view.id)).toEqual(['j2'])
+    const inSession = (project: string) => placedViews(settings, { project, known: undefined, manifest: () => undefined }).map((v) => v.view.id)
+    expect(placedViews(settings).map((v) => v.view.id)).toEqual(['j1', 'l1'])
+    expect(inSession('/shop')).toEqual(['l2', 'j2'])
+    expect(inSession('/blog')).toEqual(['j2'])
   })
 
   it('moves a dragged view before or after another', () => {
     expect(movedViewOrder(settings, 'l1', 'j1', 'before')).toEqual(['l1', 'j1', 'l2', 'j2'])
     expect(movedViewOrder(settings, 'j1', 'l2', 'after')).toEqual(['l1', 'l2', 'j1', 'j2'])
     expect(movedViewOrder(settings, 'j1', 'gone', 'after')).toEqual(['l1', 'l2', 'j2'])
+  })
+})
+
+describe('one view in several sessions', () => {
+  it('keeps a page per session, until that session is deleted', () => {
+    const tab = view('l2', 'sessions')
+    for (const session of ['s1', 's2']) viewHistory(viewSlot(tab, session), '/').goTo(`/runs/${session}`)
+    expect(viewPath(viewSlot(tab, 's1'), '/')).toBe('/runs/s1')
+    forgetSessionViews('s1')
+    expect(viewPath(viewSlot(tab, 's1'), '/')).toBe('/')
+    expect(viewPath(viewSlot(tab, 's2'), '/')).toBe('/runs/s2')
+    expect(viewSlot(tab)).toBe('l2')
   })
 })

@@ -42,7 +42,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   not as the user); `terminal` gives it its pill when shells are found, and closes it with the last shell.
 - What the agent opens (`newAgentItems`: a browser it opened, the first artifact) gets its pill, shown, and opens the
   workspace unless `userHid`. The session's browsers keep a pill each (`syncBrowsers`, identity order); a tab the
-  session no longer has, or a view no longer placed, closes (`pruneAbsent`). A recording saved puts the Captures pill
+  session no longer has closes (`pruneAbsent`); a view no longer placed keeps its tab, saying so. A recording saved puts the Captures pill
   in the bar, not shown (`add`: the workspace stays as it is), to say where it went.
 - Features' own tabs (`DynamicWorkspaceTabs`, read with `useDynamicWorkspaceTabs`) come and go: `subscribe` and
   `version` say when. An `unlisted` tab has a pill but no row in the launcher, the + menu or the palette; `onClosed`

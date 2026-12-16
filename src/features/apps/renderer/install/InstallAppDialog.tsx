@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { keysComplete, refusedKeys, refusedLines, previewHolderId, type AppManifest, type AppInstallation } from '../../shared'
+import { appPlaces, freeName, keysComplete, nameProblem, refusedKeys, refusedLines, previewHolderId, type AppManifest, type AppInstallation } from '../../shared'
 import { Alert, AlertDescription } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
-import { Field, FieldGroup, FieldLabel } from '@renshi/design/components/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
 import { Spinner } from '@renshi/design/components/spinner'
 import { AppKeyFields } from './AppKeyFields'
@@ -12,6 +12,7 @@ import { useAppIcon } from '../use-app-icons'
 import { useApps } from '../use-apps'
 import { AppFactsBlock } from '../marketplace/AppFacts'
 import { installListing } from '../marketplace/app-facts'
+import { PlaceField, type Where } from '../views/PlaceField'
 import { useAppKeys } from './use-app-keys'
 import { useSettings } from '@/hooks/use-settings'
 import { PROVIDER_IDS, providerUsable } from '../../../agents/shared'
@@ -23,9 +24,9 @@ import { ignore } from '@/lib/report'
 
 /**
  * Install (and Add another): always this small dialog, the first time too. The name ("Linear", then
- * "Linear 2", selected to type over), then one field per key the app asks for, in its words, with
- * "Get a key" when it gives a link. The keys are this installation's own: nothing here knows about
- * keys entered elsewhere in Renshi, except the first Install of an app being built, where a key entered in its
+ * "Linear 2", selected to type over; refused when another's short name would be the same), then one field per key the
+ * app asks for, in its words, with "Get a key" when it gives a link, then where its first view shows (Add view's
+ * control). The keys are this installation's own: nothing here knows about keys entered elsewhere in Renshi, except the first Install of an app being built, where a key entered in its
  * preview shows as its line ("Connected to globex as Ada") with "Use another", and goes with it. Install tries
  * what is typed with the app's own check first; a refusal shows under its field. Mounted with a `key` per
  * app opened, so each opening starts blank. The first Install says the app's source, publisher and license above the name. A shared app is downloaded at the first press, apart from the apps
@@ -50,6 +51,7 @@ export function InstallAppDialog({
   const apps = useApps()
   const [manifest, setManifest] = useState<AppManifest | null>(null)
   const [name, setName] = useState<string | null>(null)
+  const [where, setWhere] = useState<Where | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const others = (settings.apps ?? []).filter((a) => a.app === appId)
@@ -88,8 +90,12 @@ export function InstallAppDialog({
   const another = others.length > 0
   // Where it comes from, who publishes it, its license: before the first installation, whatever its source.
   const listing = !another && appId ? installListing(appId, apps ?? [], manifest) : undefined
-  const shownName = name ?? (manifest ? (another ? `${manifest.name} ${others.length + 1}` : manifest.name) : '')
-  const ready = !!manifest && !!shownName.trim() && (held || form.ready)
+  const shownName = name ?? (manifest && appId ? freeName(manifest.name, appId, settings.apps) : '')
+  // Its short form would be another's: the skills and tools of both would have the same names. Not said while it installs
+  // or closes: the name is then this one's own.
+  const taken = appId && open && !busy ? nameProblem(shownName, appId, settings.apps) : undefined
+  const show: Where = where ?? { place: appPlaces(manifest ?? undefined)[0] }
+  const ready = !!manifest && !!shownName.trim() && !taken && (held || form.ready)
 
   const install = async () => {
     if (!appId || !manifest || !ready) return
@@ -104,7 +110,7 @@ export function InstallAppDialog({
       const refused = refusedKeys(checks)
       form.refuse(refused, refusedLines(checks))
       if (refused.length) return
-      const installation = await appsClient.createInstallation(appId, { name: shownName.trim(), keys: typed, checks, ...(builtIn && { builtIn }), ...(download && { staged: download }) })
+      const installation = await appsClient.createInstallation(appId, { name: shownName.trim(), keys: typed, checks, show, ...(builtIn && { builtIn }), ...(download && { staged: download }) })
       // The installation took the download: nothing to drop when the dialog closes.
       staged.current = undefined
       onOpenChange(false)
@@ -155,8 +161,10 @@ export function InstallAppDialog({
                   autoFocus={another || held || !keys.length}
                   value={shownName}
                   onFocus={(e) => e.currentTarget.select()}
+                  aria-invalid={!!taken}
                   onChange={(e) => setName(e.target.value)}
                 />
+                {taken && <FieldError>{taken}</FieldError>}
               </Field>
               {held ? (
                 <Field>
@@ -172,6 +180,7 @@ export function InstallAppDialog({
               ) : (
                 <AppKeyFields form={form} placeholder={() => 'Paste it here'} autoFocus={!another} />
               )}
+              <PlaceField manifest={manifest} where={show} onChange={setWhere} />
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>

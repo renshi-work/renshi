@@ -160,7 +160,7 @@ export function AppSidebar({
   const places: Place[] = searching
     ? [
         ...(matchesQuery('Notifications', query) ? [{ kind: 'notifications' as const }] : []),
-        ...placedViews(settings, 'sidebar')
+        ...placedViews(settings)
           .filter(({ view }) => matchesQuery(view.name, query))
           .map((view) => ({ kind: 'view' as const, view }))
       ]

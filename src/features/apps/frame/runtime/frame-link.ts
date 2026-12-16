@@ -72,6 +72,7 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     useChatOnScreen: () => useField('chatOnScreen'),
     useChats: () => useField('chats'),
     currentProject: () => state.currentProject,
+    useSetting: (id: string) => useSyncExternalStore(subscribe, () => (Object.hasOwn(state.settings, id) ? state.settings[id] : undefined)),
 
     // ---- calls
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,

@@ -26,6 +26,7 @@ import type {
   AppSqlRequest,
   AppSqlResult,
   AppUpdateResult,
+  AppSettingChoice,
   KeysDescription
 } from './apps'
 import type { AppInstallation } from './types'
@@ -83,6 +84,8 @@ export interface AppsCalls {
   sql(source: AppSource, request: AppSqlRequest): Promise<AppSqlResult>
   /** A function exported by the app's server.ts (runs in main). */
   call(source: AppSource, name: string, args: unknown[]): Promise<unknown>
+  /** The choices of one of its settings whose list its server.ts gives (`"choices": "server"`), for a project when it is kept per project. */
+  settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]>
   /** What a rendered app saw (errors, requests, where it is): read by the agent's check_app. */
   report(key: string, report: AppReport): void
   /** "Install" / "Update" on a folder artifact holding an app: its files into `~/renshi/apps/you/<name>/`; the app's id, and the installations whose connector it brought. */
@@ -185,6 +188,7 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     fetchDataUrl: 'invoke',
     sql: 'invoke',
     call: 'invoke',
+    settingChoices: 'invoke',
     report: 'send',
     install: 'invoke',
     status: 'invoke',

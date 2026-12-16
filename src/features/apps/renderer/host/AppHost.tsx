@@ -36,6 +36,8 @@ export interface AppHostProps {
   path?: string
   /** The view's id: its history outlives this host. */
   slot?: string
+  /** The project of the session it shows in: whose settings the app reads where they are kept per project. */
+  project?: string
   bar?: AppHostBar
   /** The page's path (pathname + search) each time it changes. */
   onPath?: (path: string) => void

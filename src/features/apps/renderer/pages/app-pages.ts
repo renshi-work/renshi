@@ -1,11 +1,11 @@
-import { appPageIdentity, appPageUrl, matchAppPath, type AppInstallation, type AppPageRequest, type AppView, type ShownAppPage } from '../../shared'
+import { appPageIdentity, appPageUrl, matchAppPath, viewProjects, type AppInstallation, type AppPageRequest, type AppView, type ShownAppPage } from '../../shared'
 import { onSettingsChange, readSettings } from '@/hooks/use-settings'
 import { sessionsClient } from '@/lib/clients'
 import { readFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import { appsClient } from '../client'
 import { appManifest, loadApps, onAppsChange } from '../use-apps'
-import { forgetView, onPageSaid, pageMissing, pageTitle, pageTitlePath, viewHistory, viewPath } from '../views/app-views'
+import { forgetSessionViews, forgetView, onPageSaid, pageMissing, pageTitle, pageTitlePath, viewHistory, viewPath, viewSlot } from '../views/app-views'
 
 /*
  * The app pages open in the sessions' workspaces, a tab each, for this launch: what the pills' store is for the pills
@@ -28,7 +28,8 @@ export interface AppPage {
 const PAGE = 'app:page:'
 /** Its pill's key, and its tab's value. */
 export const appPagePill = (id: string): PillKey => `${PAGE}${id}`
-const viewPill = (id: string): PillKey => `app:${id}`
+/** A view's pill, in a session's workspace. */
+export const viewPill = (id: string): PillKey => `app:${id}`
 
 const NONE: readonly AppPage[] = []
 const pages = new Map<string, readonly AppPage[]>()
@@ -49,6 +50,7 @@ function start() {
   sessionsClient.on('deleted', ({ sessionId }) => {
     for (const page of appPages(sessionId)) forgetView(page.id)
     pages.delete(sessionId)
+    forgetSessionViews(sessionId)
   })
   onPageSaid(changed)
   onAppsChange(changed)
@@ -73,7 +75,7 @@ const installed = (id: string): AppInstallation | undefined => readSettings().ap
 interface OpenPage {
   key: PillKey
   installation: AppInstallation
-  /** Its history's: the page's or the view's id. */
+  /** Its history's: the page's id, or the view's in this session (`viewSlot`). */
   slot: string
   /** Where it is now. */
   path: string
@@ -90,7 +92,10 @@ function openPage(sessionId: string, key: string): OpenPage | undefined {
   }
   for (const installation of readSettings().apps) {
     const view = installation.views.find((v) => viewPill(v.id) === key)
-    if (view) return { key: viewPill(view.id), installation, slot: view.id, path: viewPath(view.id, view.path), from: { path: view.path } }
+    if (view) {
+      const slot = viewSlot(view, sessionId)
+      return { key: viewPill(view.id), installation, slot, path: viewPath(slot, view.path), from: { path: view.path } }
+    }
   }
   return undefined
 }
@@ -221,7 +226,7 @@ function closeUninstalled() {
  * ask for one), the tab stays.
  */
 export function appPageAdded(sessionId: string, project: string, page: AppPage, view: AppView) {
-  const here = view.place === 'sessions' && (!view.project || view.project === project)
+  const here = view.place === 'sessions' && (viewProjects(view)?.includes(project) ?? true)
   if (!here || view.path !== viewPath(page.id, page.path)) return
   dispatchPills(sessionId, { type: 'replace', key: appPagePill(page.id), by: viewPill(view.id) })
   dropAppPage(sessionId, page.id)

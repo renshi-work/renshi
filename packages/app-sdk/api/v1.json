@@ -397,6 +397,7 @@
       "useQuery",
       "useRefresh",
       "useSessions",
+      "useSetting",
       "useSql",
       "useStored",
       "useViewState"
@@ -409,6 +410,7 @@
       "notifications",
       "projects",
       "sessions",
+      "setting",
       "sqlite"
     ]
   }

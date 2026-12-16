@@ -7,6 +7,7 @@ import type {
   QueryOptions,
   QueryState,
   RunResult,
+  SettingValue,
   SqlParams,
   StartSessionOptions,
   ViewDraft,
@@ -147,6 +148,11 @@ export interface AppModule {
   /** Like useState, kept in the app's database and shared by its pages: [value, set, loaded]. */
   useStored<T>(name: string, initial: T): [T, (value: T) => void, boolean]
   readonly server: AppServerCalls
+  /**
+   * SDK 1.3: one of the app's settings Renshi draws (`renshi.settings`), following its changes: undefined while nothing is
+   * chosen (a switch: false). A field kept `"per": "project"` is the project's of the session the page shows in.
+   */
+  useSetting<T extends SettingValue = SettingValue>(id: string): T | undefined
   /**
    * Renshi's own screens' calls (projects, sessions, git, settings…), untyped here.
    * @deprecated Use the members above; `api` is not part of SDK 2.

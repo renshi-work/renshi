@@ -254,7 +254,7 @@ export class ToolServer {
     const { chat: target, session } = found
     if (kind === 'app' && installationId && SERVER_NAME.test(appServer ?? '') && serverName) {
       const holderId = decodeURIComponent(installationId)
-      const refusal = connectorRefusal(target.profile, holderId, sessionId)
+      const refusal = connectorRefusal(target.profile, holderId, session.meta)
       if (refusal) return jsonError(res, 403, -32001, refusal)
       try {
         // The app's server itself stays open in main (features/apps).

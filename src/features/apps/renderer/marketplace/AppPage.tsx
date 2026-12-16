@@ -9,6 +9,9 @@ import { AppHost } from '../host/AppHost'
 import { AppLogo } from '../AppLogo'
 import { CopyDetailsButton } from '@/components/CopyDetailsButton'
 import { InstallAppDialog } from '../install/InstallAppDialog'
+import { showInstalled } from '../install/after-install'
+import { AppSettingsCards, settingTarget } from '../app-settings/AppSettingsCards'
+import { sessionsOnly } from '../../shared'
 import { AppAboutTab } from './AppAboutTab'
 import { AppToolsTab } from '../connector/AppToolsTab'
 import { AppHistoryTab } from './AppHistoryTab'
@@ -38,6 +41,7 @@ const renamed = (tab: string) => (tab === 'connector' ? 'tools' : tab)
 /** The tab a target opens: a Marketplace card's is About; `tab:tools` (the install toast's Review), `tab:views`… name theirs. */
 function targetTab(target?: string): AppTab | undefined {
   if (target === FROM_MARKETPLACE) return 'about'
+  if (target?.startsWith(settingTarget(''))) return 'settings'
   const tab = renamed(target?.startsWith('tab:') ? target.slice('tab:'.length) : '')
   return tab in TAB_LABELS ? (tab as AppTab) : undefined
 }
@@ -105,7 +109,7 @@ export function AppPage({
   const tabs: AppTab[] = [
     ...(app ? (['about'] as const) : []),
     ...(installation ? (['views'] as const) : []),
-    ...(installation && app?.manifest.settings ? (['settings'] as const) : []),
+    ...(installation && (app?.manifest.settings || app?.manifest.fields?.length) ? (['settings'] as const) : []),
     ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
   ]
@@ -162,9 +166,12 @@ export function AppPage({
                 Edit with the agent
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={open}>
-              Open
-            </Button>
+            {/* One that lives in sessions has nothing to open on its own. */}
+            {!sessionsOnly(app?.manifest) && (
+              <Button variant="outline" size="sm" onClick={open}>
+                Open
+              </Button>
+            )}
             <AppPageMenu app={app} installation={installation} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
           </>
         ) : (
@@ -209,12 +216,20 @@ export function AppPage({
         {installation && (
           <>
             <TabsContent value="views">
-              <AppViewsTab installation={installation} icon={app?.icon} onAdd={open} />
+              <AppViewsTab installation={installation} manifest={app?.manifest} icon={app?.icon} onAdd={open} />
             </TabsContent>
             <TabsContent value="settings">
+              {app?.manifest.fields?.length ? (
+                <AppSettingsCards
+                  manifest={app.manifest}
+                  of={{ source: { kind: 'installation', installationId: installation.id }, holderId: installation.id, values: installation.settings }}
+                  target={target}
+                />
+              ) : (
               <Card className="gap-0 overflow-hidden py-0">
                 <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
               </Card>
+              )}
             </TabsContent>
             <TabsContent value="tools">
               {app && holder && <AppToolsTab holder={holder} manifest={app.manifest} agents onAddKey={() => setChanging(true)} />}
@@ -243,7 +258,7 @@ export function AppPage({
         appId={installing && app ? app.id : null}
         open={installing}
         onOpenChange={setInstalling}
-        onInstalled={(made, manifest) => appViewActions()?.open(made.id, manifest.setup ? '/settings' : undefined, appPage(made.id))}
+        onInstalled={(made, manifest) => showInstalled(made, manifest, { from: appPage(made.id) })}
       />
     </div>
   )

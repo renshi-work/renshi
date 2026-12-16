@@ -3,11 +3,13 @@
 The keys' model is `main/keys/CLAUDE.md`.
 
 - "Install" on a folder artifact (`InstallAppButton` in its header): copies the files (main's `installAppFiles`), then
-  `InstallAppDialog`, then the installation full screen at its home (screen `app`, no homepage). It reads "Update app"
+  `InstallAppDialog`, then the app where it shows (`after-install.ts`: its sidebar view, full screen, or for an app in
+  sessions only its tab). It reads "Update app"
   when the agent changed it, else "Installed".
 - `InstallAppDialog` always opens, the first time too (mounted with a `key` per opening): "Install ‹app›", or "Add
-  another ‹app›" with the name "‹app› 2" selected. Name, then one password field per key with Get a key (the key's
-  `link`). Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
+  another ‹app›" with the name "‹app› 2" selected. Name (refused when its short form is another's, `nameProblem`), one
+  password field per key with Get a key (its `link`), then where its first view shows (`PlaceField`).
+- Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
   field, else creates the installation with the checks. `useAppKeys` (also Change key and the composer's card) asks the
   app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed: fields
   shown, filled, a select, hints, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".

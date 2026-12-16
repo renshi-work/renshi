@@ -1,7 +1,7 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, callAppServer, createInstallation, setAppReport, uninstallApp } from './apps'
+import { appSql, buildApp, callAppServer, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
@@ -65,6 +65,7 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),
     call: (source, name, args) => callAppServer(source, name, args),
+    settingChoices: (source, id, project) => settingChoices(source, id, project),
     report: (key, report) => setAppReport(key, report),
     install: (sessionId, artifactId) => installAppFiles(sessionId, artifactId),
     status: (sessionId, artifactId) => appInstallStatus(sessionId, artifactId),

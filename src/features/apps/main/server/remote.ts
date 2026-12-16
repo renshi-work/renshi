@@ -1,6 +1,6 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
-import type { AppFetchRequest, AppFetchResponse } from '../../shared'
+import type { AppFetchRequest, AppFetchResponse, AppSettingDef, AppSettingValues } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 
 /**
@@ -20,8 +20,10 @@ export interface FnRef {
 /** How much the child may do beyond Node itself: see process.ts `hostFlags`. */
 export type ServerTier = 'confined' | 'files' | 'system'
 
-/** What server.ts reads with `projects()` and `sessions()`: main pushes them on change. */
+/** What server.ts reads with `projects()`, `sessions()` and `setting()`: main pushes them on change. */
 export interface ServerLists {
+  /** The settings Renshi draws for the app: what it declares, and what was chosen (`setting()`). */
+  settings?: { fields: AppSettingDef[]; values?: AppSettingValues }
   projects: Project[]
   sessions: ServerSession[]
 }

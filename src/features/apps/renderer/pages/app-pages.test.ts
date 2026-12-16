@@ -24,7 +24,7 @@ import { settingsLoaded } from '@/hooks/use-settings'
 import { enterFullScreen, leaveFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import type { BrowserId, ChatId } from '../../../../shared/core/ids'
-import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath } from '../views/app-views'
+import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath, viewSlot } from '../views/app-views'
 import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAppPages, shownAppPage } from './app-pages'
 
 const view = (id: string, path: string): AppView => ({ id, name: id, place: 'sessions', path })
@@ -106,10 +106,10 @@ describe('opening app pages', () => {
     open('/issues/ENG-9')
     expect(paths()).toEqual([])
     expect(readPills(s).shown).toBe(pill)
-    goes(mine.id, mine.path, '/issues')
+    goes(viewSlot(mine, s), mine.path, '/issues')
     open('/issues/ENG-9')
     expect(paths()).toEqual(['/issues/ENG-9'])
-    goes(mine.id, mine.path, '/issues/ENG-8')
+    goes(viewSlot(mine, s), mine.path, '/issues/ENG-8')
     dispatchPills(s, { type: 'close', key: pill })
     open('/issues/ENG-8')
     expect(paths()).toEqual(['/issues/ENG-9', '/issues/ENG-8'])
@@ -194,7 +194,7 @@ describe('what a tab says of its page', () => {
     open('/issues/ENG-1', 'user', { name: 'The login bug', url: 'https://linear.app/acme/issue/ENG-1' })
     goes(last().id, last().path, '/issues/ENG-1?comment=3')
     expect(shownAppPage(s, appPagePill(last().id))).toEqual({ installationId: 'linear', path: '/issues/ENG-1?comment=3', url: 'https://linear.app/acme/issue/ENG-1' })
-    setPageTitle('mine', 'My issues')
+    setPageTitle(viewSlot({ id: 'mine' }, s), 'My issues')
     expect(shownAppPage(s, 'app:mine')).toEqual({ installationId: 'linear', path: '/issues', title: 'My issues' })
     expect(shownAppPage(s, 'tab:files')).toBeNull()
   })

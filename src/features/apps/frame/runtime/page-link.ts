@@ -1,5 +1,5 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
+import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
@@ -44,6 +44,8 @@ export interface PageLink {
   useChats(): { id: string; name: string }[]
   /** The project of the session a preview is built in. */
   currentProject(): string | undefined
+  /** A setting Renshi draws: its value here (a switch: on or off), undefined while nothing is set. */
+  useSetting(id: string): AppSettingValue | undefined
 
   // ---- calls, made as the app
   fetch(request: AppFetchRequest): Promise<AppFetchResponse>

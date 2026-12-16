@@ -4,6 +4,7 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { NotificationAlerts, NotificationSettings } from '../../notifications/shared'
+import type { AppSettingValue, AppSettingValues } from './setting-values'
 import type { AppConnectors, AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
 
 /** An app's item a session is on. */
@@ -45,7 +46,7 @@ export interface AppInstallation {
   /** "Linear", "Linear · Acme": shown only where there are several installations of the app. */
   name: string
   /**
-   * Its short name, fixed at install (`appSlug` of the name): its servers and skills are called after it
+   * Its short name, fixed at install (`slugOfName`): its servers and skills are called after it
    * (`release_desk_testrail`, `testing:set-up`), whatever it is renamed to. Read with `installationSlug`.
    */
   slug?: string
@@ -63,6 +64,8 @@ export interface AppInstallation {
   /** Where each secret key may go (`AppKeyDef.hosts` patterns), frozen by main when the user entered it (`keyHostsOf`). */
   keyHosts?: Record<string, string[]>
   views: AppView[]
+  /** Its settings Renshi draws (`AppManifest.fields`): what was chosen, for the app and per project. */
+  settings?: AppSettingValues
   /** Its app's MCP servers (manifest `mcp`), by name: the tools listed, the user's choices. Read with `savedConnectors`. */
   connectors?: AppConnectors
   /** The `default` one again, where it was before `connectors`: written for an older Renshi, read only without `connectors`. */
@@ -100,6 +103,8 @@ export interface AppsSettingsPart {
   appRepositories: AppRepository[]
   /** The order the user dragged the views into (view ids, every place); views not in it follow, by installation. */
   viewOrder: string[]
+  /** Included apps marked preinstalled that were installed, or left out, once: none comes back by itself. */
+  preinstalledApps?: string[]
   /** An app that moves (shared, copied) takes what its notifications do along (`app.move`). */
   notifications: NotificationSettings
 }
@@ -116,6 +121,10 @@ export type AppAction =
   | { type: 'app.view.save'; installation: string; view: AppView }
   /** Removes one view of an installation. */
   | { type: 'app.view.remove'; installation: string; view: string }
+  /** One of an app's settings Renshi draws, for a project where the field says so; null unsets it. `installation` = a holder id (an installation's, or a preview's). */
+  | { type: 'app.setting'; installation: string; id: string; project?: string; value: AppSettingValue | null }
+  /** Included apps marked preinstalled this Renshi decided about (main only). */
+  | { type: 'app.preinstalled'; apps: string[] }
   /** The views in the order they show (a drag in the sidebar). */
   | { type: 'app.view.order'; views: string[] }
   /**
