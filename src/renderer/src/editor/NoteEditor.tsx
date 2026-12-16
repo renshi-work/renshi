@@ -11,6 +11,7 @@ import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
+import { MediaPaste, settleMedia, type NoteMedia } from './media-paste'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { noteBlocks } from './note-schema'
@@ -69,6 +70,7 @@ export function NoteEditor({
   claimsClick,
   onOpenInApp,
   onOpenFile,
+  media,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -105,6 +107,8 @@ export function NoteEditor({
   onOpenInApp?: (href: string) => void
   /** With `linkAuthor`: opens a link to a file, which then looks like one (read once when the editor is created). */
   onOpenFile?: (href: string) => void
+  /** With `imageSrc`: takes the pictures, videos and sounds pasted and dropped, and saves those of the web. */
+  media?: NoteMedia
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
@@ -123,9 +127,11 @@ export function NoteEditor({
   const callbacks = useRef({ onChange, onComment, onReady })
   // The mentions' search and insert as last given, read by the "@" extension at each use.
   const [latestMentions] = useState(() => createLatest(mentions))
+  const [latestMedia] = useState(() => createLatest(media))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
     latestMentions.set(mentions)
+    latestMedia.set(media)
   })
 
   const editor = useEditor(
@@ -135,6 +141,7 @@ export function NoteEditor({
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode }),
         FindHighlights,
+        ...(imageSrc ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: imageSrc })] : []),
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(mentions
@@ -202,7 +209,9 @@ export function NoteEditor({
   // shown again, they run once more with that one before the next render brings a new one. Every effect on `editor`
   // here and in the menus skips a destroyed one.
   useEffect(() => {
-    if (!editor.isDestroyed && editor.isEditable !== editable) editor.setEditable(editable, false)
+    if (editor.isDestroyed) return
+    if (editor.isEditable !== editable) editor.setEditable(editable, false)
+    if (editable) settleMedia(editor.view)
   }, [editor, editable])
 
   useEffect(() => {
@@ -281,7 +290,7 @@ export function NoteEditor({
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
       <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
-      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} />}
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} imageSrc={imageSrc} onSaveMedia={media?.onSave} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
       {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>

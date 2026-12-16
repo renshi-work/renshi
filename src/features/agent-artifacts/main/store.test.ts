@@ -330,6 +330,162 @@ describe('AgentArtifactStore', () => {
     expect(paths()).toEqual(['cart line.png', 'other.png', 'report.md'])
   })
 
+  describe('media the user adds to a document', () => {
+    const PNG = (rest = '') => Buffer.from(`\x89PNG\r\n\x1a\n${rest}`, 'latin1')
+    const web = async () => new Response(PNG('web'))
+    const paths = () => data.agentArtifacts.map((a) => a.path).sort()
+    /** Each way the folder is looked at again: a watch event, a turn's end. */
+    const lookAgain = (name: string) => {
+      store.rescan([name])
+      store.rescan()
+      store.turnEnded()
+    }
+    const quiet = () => {
+      expect(host.created).not.toHaveBeenCalled()
+      expect(data.agentArtifacts.every((a) => !a.writing)).toBe(true)
+    }
+
+    it('goes right beside one at the top and never comes up in the list, before it is saved, after, or cut out again', async () => {
+      const doc = agentDocument()
+      vi.mocked(host.created).mockClear()
+      vi.mocked(host.changed).mockClear()
+      const { updatedAt } = doc
+      expect(await store.addMedia(doc.id, '', { name: 'cart.png', data: PNG('cart') }, web)).toEqual({ src: 'cart.png' })
+      expect(readFileSync(join(artifactsDir(), 'cart.png'))).toEqual(PNG('cart'))
+      lookAgain('cart.png')
+      expect(paths()).toEqual(['plan.md'])
+      expect(host.changed).not.toHaveBeenCalled()
+      expect(doc).toMatchObject({ updatedAt, updatedBy: 'agent' })
+
+      for (const text of ['# Plan\n![cart](cart.png)\n', '# Plan\n', '# Plan\nMoved\n![cart](cart.png)\n', '# Plan\n']) {
+        store.writeText(doc.id, '', text, mtimeOf())
+        lookAgain('plan.md')
+        lookAgain('cart.png')
+        expect(paths(), text).toEqual(['plan.md'])
+      }
+      quiet()
+    })
+
+    it('is listed at the next start when no document shows it, and not as something the agent just made', async () => {
+      const doc = agentDocument()
+      vi.mocked(host.created).mockClear()
+      await store.addMedia(doc.id, '', { name: 'cart.png', data: PNG() }, web)
+      await store.addMedia(doc.id, '', { name: 'shown.png', data: PNG('2') }, web)
+      store.writeText(doc.id, '', '# Plan\n![](shown.png)\n', mtimeOf())
+      store.dispose()
+      store = new AgentArtifactStore({ cwd: () => cwd, filesDir: () => files, ensureFilesDir: () => {}, unsavedDir: join(cwd, 'unsaved'), data, ...host })
+      store.start()
+      expect(paths()).toEqual(['cart.png', 'plan.md'])
+      quiet()
+    })
+
+    it("is the agent's once the agent writes over it", async () => {
+      const doc = agentDocument()
+      await store.addMedia(doc.id, '', { name: 'cart.png', data: PNG() }, web)
+      store.rescan()
+      const path = write('cart.png', PNG('drawn on'))
+      utimesSync(path, new Date(), new Date(Date.now() + 5000))
+      store.rescan(['cart.png'])
+      expect(data.agentArtifacts.find((a) => a.path === 'cart.png')).toMatchObject({ type: 'file', writing: true, updatedBy: 'agent' })
+      expect(host.created).toHaveBeenLastCalledWith('file')
+    })
+
+    it("leaves a picture of the agent's in the list, and uses it where it is", async () => {
+      const doc = agentDocument()
+      const path = write('chart.png', PNG('chart'))
+      write('suite/shot 1.png', PNG('shot'))
+      store.turnEnded()
+      expect(await store.addMedia(doc.id, '', { path }, web)).toEqual({ src: 'chart.png' })
+      expect(await store.addMedia(doc.id, '', { name: 'chart.png', data: PNG('chart') }, web)).toEqual({ src: 'chart.png' })
+      expect(await store.addMedia(doc.id, '', { path: join(artifactsDir(), 'suite/shot 1.png') }, web)).toEqual({ src: 'suite/shot%201.png' })
+      expect(await store.addMedia(doc.id, '', { name: 'chart.png', data: PNG('mine') }, web)).toEqual({ src: 'chart-2.png' })
+      lookAgain('chart.png')
+      expect(paths()).toEqual(['chart.png', 'plan.md', 'suite'])
+    })
+
+    it("goes in media/ beside a folder's document, as the user's change", async () => {
+      store.start()
+      write('suite/README.md', '# Suite\n')
+      write('suite/cases/login.md', '# Login\n')
+      store.turnEnded()
+      vi.mocked(host.created).mockClear()
+      const suite = data.agentArtifacts[0]!
+      expect(suite).toMatchObject({ files: 2, updatedBy: 'agent' })
+      const before = suite.updatedAt
+      const states: (boolean | undefined)[] = []
+      vi.mocked(host.changed).mockImplementation(() => states.push(suite.writing))
+
+      expect(await store.addMedia(suite.id, 'README.md', { name: 'a b.png', data: PNG('1') }, web)).toEqual({ src: 'media/a-b.png' })
+      expect(suite).toMatchObject({ files: 3, updatedBy: 'user', writing: false })
+      expect(suite.updatedAt).toBeGreaterThan(before)
+      expect(await store.addMedia(suite.id, 'cases/login.md', { url: 'https://example.com/web.png' }, web)).toEqual({ src: 'media/web.png' })
+      expect(await store.addMedia(suite.id, 'cases/login.md', { path: join(artifactsDir(), 'suite/media/a-b.png') }, web)).toEqual({ src: '../media/a-b.png' })
+      lookAgain('suite')
+      expect(suite).toMatchObject({ files: 4, updatedBy: 'user', writing: false })
+      expect(store.entries(suite.id).map((e) => e.path)).toEqual(['cases', 'cases/media', 'cases/media/web.png', 'cases/login.md', 'media', 'media/a-b.png', 'README.md'])
+      expect(states.length).toBeGreaterThan(0)
+      expect(states.some(Boolean)).toBe(false)
+      quiet()
+    })
+
+    it("is never the agent's, whenever the folder is looked at as it is made", async () => {
+      const doc = agentDocument()
+      write('suite/README.md', '# Suite\n')
+      store.turnEnded()
+      const suite = data.agentArtifacts.find((a) => a.path === 'suite')!
+      vi.mocked(host.created).mockClear()
+      let adding = true
+      const looks = (async () => {
+        while (adding) {
+          store.rescan()
+          expect(suite.writing).toBe(false)
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      })()
+      const big = Buffer.alloc(8 * 1024 * 1024)
+      PNG().copy(big)
+      for (const name of ['a.png', 'b.png', 'c.png']) {
+        await store.addMedia(suite.id, 'README.md', { name, data: big }, web)
+        await store.addMedia(doc.id, '', { name, data: big }, web)
+      }
+      adding = false
+      await looks
+      expect(paths()).toEqual(['plan.md', 'suite'])
+      expect(suite).toMatchObject({ files: 4, updatedBy: 'user' })
+      quiet()
+    })
+
+    it('still sees what the agent writes in the folder meanwhile', async () => {
+      store.start()
+      write('suite/README.md', '# Suite\n')
+      store.turnEnded()
+      const suite = data.agentArtifacts[0]!
+      await store.addMedia(suite.id, 'README.md', { url: 'https://example.com/a.png' }, async () => {
+        utimesSync(write('suite/new.md', '# New\n'), new Date(), new Date(Date.now() + 5000))
+        return new Response(PNG())
+      })
+      expect(suite).toMatchObject({ files: 3, updatedBy: 'agent', writing: true })
+    })
+
+    it('is refused for what is no markdown document, for a path out of the artifact, and once the session is gone', async () => {
+      const doc = agentDocument()
+      write('data.csv', 'a,b')
+      write('suite/README.md', '# Suite\n')
+      store.turnEnded()
+      const id = (path: string) => data.agentArtifacts.find((a) => a.path === path)!.id
+      const adding = (artifact: string, file: string) => store.addMedia(artifact, file, { data: PNG() }, web)
+      await expect(adding(id('data.csv'), '')).rejects.toThrow('markdown documents only')
+      await expect(adding(id('suite'), '')).rejects.toThrow('markdown documents only')
+      await expect(adding(id('suite'), '../plan.md')).rejects.toThrow('not part of the artifact')
+      await expect(adding('nope', '')).rejects.toThrow('That artifact no longer exists.')
+      await expect(store.addMedia(doc.id, '', { url: 'https://example.com/a.png' }, async () => (store.dispose(), new Response(PNG())))).rejects.toThrow('This session is closed.')
+      expect(readdirSync(artifactsDir()).sort()).toEqual(['data.csv', 'plan.md', 'suite'])
+      rmSync(cwd, { recursive: true })
+      await expect(adding(doc.id, '')).rejects.toThrow()
+      expect(existsSync(cwd)).toBe(false)
+    })
+  })
+
   it('moves a comment with its lines or passage, never to nothing or to another kind of place', () => {
     const doc = agentDocument()
     const comment = store.addComment(doc.id, { file: '', anchor: { type: 'line', line: 2, text: 'a' }, body: 'x' })

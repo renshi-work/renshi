@@ -5,15 +5,18 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
+  ExternalLinkIcon,
   FileDownIcon,
   ImageIcon,
   PencilIcon,
+  SendIcon,
   Trash2Icon
 } from 'lucide-react'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
 import { Textarea } from '@renshi/design/components/textarea'
 import { cn } from '@/lib/utils'
+import { systemClient } from '@/lib/clients'
 import { errorMessage } from '@/lib/errors'
 import {
   batchStatus,
@@ -33,6 +36,7 @@ import {
   type FeedbackTarget,
   type TargetStatus
 } from './feedback-notes'
+import { PushForm } from './PushForm'
 
 type Props = {
   state: FeedbackState
@@ -43,6 +47,9 @@ type Props = {
   onChange: (state: FeedbackState) => void
   /** Outlines the element of the note under the pointer. */
   onPreview: (target?: FeedbackTarget) => void
+  /** The batch whose push form is open, in place of its notes. */
+  pushing: string | null
+  onPushing: (batchId: string | null) => void
 }
 
 const statusBadge: Record<BatchStatus, { variant: 'outline' | 'warning' | 'success'; label: string }> = {
@@ -52,7 +59,7 @@ const statusBadge: Record<BatchStatus, { variant: 'outline' | 'warning' | 'succe
 }
 
 /** Every batch, newest first, with its notes and the actions of its status. */
-export function BatchList({ state, screenKey, statuses, onChange, onPreview }: Props) {
+export function BatchList({ state, screenKey, statuses, onChange, onPreview, pushing, onPushing }: Props) {
   // A done batch starts closed and the others open; this holds the exceptions.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   // What was just handed over, for a short confirmation on its button.
@@ -78,6 +85,15 @@ export function BatchList({ state, screenKey, statuses, onChange, onPreview }: P
       onChange(markSent(state, batch.id, new Date().toISOString()))
       setHanded({ batchId: batch.id, how })
       window.setTimeout(() => setHanded(null), 2000)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const openTicket = async (url: string) => {
+    try {
+      setError('')
+      await systemClient.openExternal(url)
     } catch (err) {
       setError(errorMessage(err))
     }
@@ -111,7 +127,8 @@ export function BatchList({ state, screenKey, statuses, onChange, onPreview }: P
               </Button>
             </div>
 
-            {expanded && (
+            {pushing === batch.id && <PushForm batch={batch} notes={notes} onClose={() => onPushing(null)} />}
+            {expanded && pushing !== batch.id && (
               <>
                 <ul className="flex flex-col gap-1">
                   {notes.map((note, index) => (
@@ -147,11 +164,24 @@ export function BatchList({ state, screenKey, statuses, onChange, onPreview }: P
                       {justHanded === 'saved' ? 'Path copied' : 'Save to file'}
                     </Button>
                   )}
-                  <Button variant={status === 'collecting' ? 'default' : 'outline'} size="sm" onClick={() => void handOver(batch, notes, 'copied')}>
+                  <Button variant="outline" size="sm" onClick={() => void handOver(batch, notes, 'copied')}>
                     {justHanded === 'copied' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
                     {justHanded === 'copied' ? 'Copied' : status === 'collecting' ? 'Copy prompt' : 'Copy again'}
                   </Button>
                 </div>
+                {batch.ticket ? (
+                  <Button variant="outline" size="sm" onClick={() => batch.ticket && void openTicket(batch.ticket.url)}>
+                    <ExternalLinkIcon data-icon="inline-start" />
+                    Open {batch.ticket.identifier}
+                  </Button>
+                ) : (
+                  window.devFeedback && (
+                    <Button size="sm" onClick={() => onPushing(batch.id)}>
+                      <SendIcon data-icon="inline-start" />
+                      Push to Linear
+                    </Button>
+                  )
+                )}
               </>
             )}
           </li>

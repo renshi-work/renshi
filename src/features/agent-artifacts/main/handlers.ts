@@ -1,5 +1,6 @@
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
+import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { AgentArtifactsCalls } from '../shared'
 import type { SessionAgentArtifacts } from './session-artifacts'
@@ -16,6 +17,8 @@ export interface AgentArtifactsHandlersDeps {
   fileManager: string
   /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
+  /** Downloads a picture the user adds to a document by its address (features/links `webGet`). */
+  webGet: WebGet
   /** For telemetry: where a comment's chip went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   track(event: 'artifact_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
@@ -38,6 +41,7 @@ export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handle
     async writeText(sessionId, artifactId, file, text, baseMtime) {
       return store(sessionId).writeText(artifactId, file, text, baseMtime)
     },
+    addMedia: async (sessionId, artifactId, file, media) => store(sessionId).addMedia(artifactId, file, media, deps.webGet),
     async keepUnsaved(sessionId, artifactId, file, edits) {
       store(sessionId).keepUnsaved(artifactId, file, edits)
     },

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { faviconFinder, iconLinks, isPrivateHost, sniffImage, type Fetcher } from './favicons'
+import { faviconFinder, iconLinks, sniffImage } from './favicons'
+import type { Fetcher } from './web-get'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 
@@ -120,14 +121,5 @@ describe('faviconFinder', () => {
     expect(fetcher).not.toHaveBeenCalled()
     await favicon('https://site1.test/')
     expect(fetcher).toHaveBeenCalled()
-  })
-})
-
-describe('isPrivateHost', () => {
-  it('knows loopback, private and link-local addresses and local names, as written', () => {
-    for (const host of ['localhost', 'app.localhost', 'printer.local', '127.0.0.1', '10.2.3.4', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '[::1]', '[fe80::1]', '[fd12::1]', '[::ffff:7f00:1]', '[::ffff:192.168.0.1]']) {
-      expect(isPrivateHost(host), host).toBe(true)
-    }
-    for (const host of ['shop.test', '8.8.8.8', '172.32.0.1', '[2001:db8::1]', 'local.example.com']) expect(isPrivateHost(host), host).toBe(false)
   })
 })

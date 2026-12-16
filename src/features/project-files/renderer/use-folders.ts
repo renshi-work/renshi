@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DirEntry } from '../shared'
 import { errorMessage } from '@/lib/errors'
+import { createStore, useStore } from '@/lib/store'
 import { projectFilesClient } from './client'
 import { foldersOf } from './file-rows'
 
@@ -8,9 +9,13 @@ import { foldersOf } from './file-rows'
 const openFolders = new Map<string, ReadonlySet<string>>()
 const ROOT: ReadonlySet<string> = new Set([''])
 
+/** Files Renshi itself added, which git may have nothing to say about (no repository, an ignored folder). */
+const additions = createStore(0)
+export const listFoldersAgain = () => additions.set((count) => count + 1)
+
 /**
  * The session's folder listed one open folder at a time ("" is its top), again whenever `version` changes (the
- * uncommitted files). `selected`'s folders open when it becomes the file shown, whatever opened it; `shown` (a new object
+ * uncommitted files) or Renshi added a file (`listFoldersAgain`). `selected`'s folders open when it becomes the file shown, whatever opened it; `shown` (a new object
  * per request) and what holds it open too.
  */
 export function useFolders(sessionId: string, version: unknown, selected: string | null, shown: { folder: string } | null) {
@@ -48,13 +53,14 @@ export function useFolders(sessionId: string, version: unknown, selected: string
   )
 
   // Each open folder when it opens, and all of them again when the files change.
-  const loaded = useRef<{ version: unknown; load: typeof load; dirs: Set<string> } | null>(null)
+  const loaded = useRef<{ version: unknown; added: number; load: typeof load; dirs: Set<string> } | null>(null)
+  const added = useStore(additions, (count) => count)
   useEffect(() => {
     const last = loaded.current
-    const dirs = last && last.version === version && last.load === load ? last.dirs : new Set<string>()
+    const dirs = last && last.version === version && last.added === added && last.load === load ? last.dirs : new Set<string>()
     for (const dir of open) if (!dirs.has(dir)) void load(dir)
-    loaded.current = { version, load, dirs: new Set(open) }
-  }, [open, version, load])
+    loaded.current = { version, added, load, dirs: new Set(open) }
+  }, [open, version, added, load])
 
   const fold = (dir: string, expand: boolean) =>
     setOpen((folders) => {

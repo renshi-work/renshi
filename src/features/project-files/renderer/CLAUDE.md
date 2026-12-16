@@ -7,7 +7,7 @@
 ## The list
 
 - `FileList`: the search field, Collapse all, the layout menu, over `FileTree`. The tree lists the session's folder one
-  open folder at a time (`useFolders`: again when the uncommitted files change; the open folders are kept until Renshi
+  open folder at a time (`useFolders`: again when the uncommitted files change or a document's media was added, `listFoldersAgain`; the open folders are kept until Renshi
   quits; the selected file's open by themselves). `listed` (main) is the one rule of what it and its search show: never
   `.git`, `.DS_Store`, nor Renshi's files folder at the top. Gitignored entries are greyed; files git says were deleted
   keep a struck row that opens nothing (`withDeleted`).

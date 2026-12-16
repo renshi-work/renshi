@@ -146,7 +146,7 @@ describe('comments on the project\'s files', () => {
       chatFiles: (id) => (id === 'c9' ? elsewhere : files),
       openPath: async () => '',
       showInFolder: () => {},
-      fileManager: 'Finder',
+      fileManager: 'Finder', webGet: async () => null,
       captureTarget: () => 'on_screen',
       track
     })

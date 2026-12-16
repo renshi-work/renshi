@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, FileTextIcon, GlobeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, FileTextIcon, GlobeIcon, ImageDownIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
@@ -114,6 +114,8 @@ export function LinkCardPopover({
   onOpenFile,
   onEdit,
   onRemove,
+  onSave,
+  saveLabel,
   field,
   onEscaped,
   children
@@ -132,6 +134,9 @@ export function LinkCardPopover({
   onEdit?: () => void
   /** Takes the link off its words. */
   onRemove?: () => void
+  /** Keeps what the link shows as a file of the document; `saveLabel` is the row's words. */
+  onSave?: () => void
+  saveLabel?: string
   field?: ReactNode
   /** Esc closed a card opened as a menu: the focus goes back where it was. */
   onEscaped: () => void
@@ -179,6 +184,8 @@ export function LinkCardPopover({
           onOpenFile={onOpenFile && act(onOpenFile)}
           onEdit={onEdit}
           onRemove={onRemove && act(onRemove)}
+          onSave={onSave && act(onSave)}
+          saveLabel={saveLabel}
           onKeepOpen={card.keepOpen}
           onScheduleClose={card.leave}
         />
@@ -201,6 +208,8 @@ function LinkCard({
   onOpenFile,
   onEdit,
   onRemove,
+  onSave,
+  saveLabel,
   onKeepOpen,
   onScheduleClose
 }: {
@@ -215,6 +224,8 @@ function LinkCard({
   onOpenFile?: () => void
   onEdit?: () => void
   onRemove?: () => void
+  onSave?: () => void
+  saveLabel?: string
   onKeepOpen: () => void
   onScheduleClose: () => void
 }) {
@@ -385,7 +396,13 @@ function LinkCard({
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? 'Copied' : 'Copy link'}
         </Button>
-        {(onEdit || onRemove) && <Separator className="my-1" />}
+        {(onSave || onEdit || onRemove) && <Separator className="my-1" />}
+        {onSave && (
+          <Button variant="ghost" size="sm" className="justify-start" onClick={onSave}>
+            <ImageDownIcon />
+            {saveLabel}
+          </Button>
+        )}
         {onEdit && (
           <Button variant="ghost" size="sm" className="justify-start" onClick={onEdit}>
             <PencilIcon />

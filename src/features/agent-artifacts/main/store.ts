@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import { containedPath, isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
-import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, firstPart, folderEntries, isBinary, isUtf8 } from '../../files/main'
-import type { UnsavedEdits } from '../../files/shared'
+import { containedPath, isInside, isRecord, readJson, realTarget, writeJsonAtomic } from '../../../main/platform'
+import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, addMedia, firstPart, folderEntries, isBinary, isUtf8, type WebGet } from '../../files/main'
+import type { AddedMedia, MediaToAdd, UnsavedEdits } from '../../files/shared'
 import { mediaKind } from '../../../shared/core/media'
 import type {
   AgentArtifact,
@@ -80,6 +80,11 @@ export class AgentArtifactStore {
   private mtimes = new Map<string, number>()
   /** mtimes of the files the user saved through the app, so the watcher does not take them for the agent's. */
   private ownWrites = new Map<string, number>()
+  /** Files and folders the user is adding right now: theirs, whatever their mtime, until they are recorded. */
+  private adding = new Set<string>()
+  /** The media the user added beside the documents at the top, by name, with its mtime then: off the list, shown by a document or not. */
+  private addedMedia = new Map<string, number>()
+  private disposed = false
   /** Files the agent changed since its writing last settled (pictures, videos and sounds left out): the text ones are versioned. */
   private agentChanged = new Set<string>()
   /** Titles and descriptions the agent gave before writing the file, by path relative to the root. */
@@ -165,6 +170,7 @@ export class AgentArtifactStore {
   }
 
   dispose() {
+    this.disposed = true
     this.stopWatching()
     if (this.scanTimer) clearTimeout(this.scanTimer)
     if (this.settleTimer) clearTimeout(this.settleTimer)
@@ -220,7 +226,7 @@ export class AgentArtifactStore {
     } catch {
       return
     }
-    const listed = new Set(this.topLevel.listed(this.root, entries.filter((e) => e.isFile()).map((e) => e.name)))
+    const listed = new Set(this.topLevel.listed(this.root, entries.filter((e) => e.isFile() && !this.isAddedMedia(e.name)).map((e) => e.name)))
     for (const entry of entries) {
       const type = typeOf(entry, listed)
       if (!type) continue
@@ -236,12 +242,13 @@ export class AgentArtifactStore {
 
       // Which files changed since the last scan, and whether the agent did it.
       let byAgent = false
-      let byUser = false
+      // The folder itself changes as one is made in it.
+      let byUser = [...this.adding].some((path) => isInside(abs, path))
       for (const f of files) {
         const before = this.mtimes.get(f.abs)
         this.mtimes.set(f.abs, f.mtime)
         if (before === f.mtime) continue
-        if (this.ownWrites.get(f.abs) === f.mtime) byUser = true
+        if (this.adding.has(f.abs) || this.ownWrites.get(f.abs) === f.mtime) byUser = true
         else if (!initial || before === undefined) {
           byAgent = true
           // Found at a start: only documents, whose versions are read at every one. A save keeps what it replaces anyway.
@@ -472,6 +479,68 @@ export class AgentArtifactStore {
     if (artifact.type === 'document' && !artifact.customTitle) artifact.title = derivedTitle(path, 'document')
     this.host.changed()
     return { mtime }
+  }
+
+  /**
+   * Puts a picture, video or sound where a document of the artifact can show it: right beside one at the top, in `media/`
+   * beside a folder's, unless it is in there already. What is added is the user's: it never makes the artifact `writing`
+   * or the agent's, nor comes up as a new artifact.
+   */
+  async addMedia(artifactId: string, file: string, media: MediaToAdd, get: WebGet): Promise<AddedMedia> {
+    // Started, so what is there before is not taken for new; never made again for this.
+    if (existsSync(this.root)) this.start()
+    const artifact = this.find(artifactId)
+    const root = this.folderOf(artifactId)
+    const document = relative(root, this.resolveFile(artifact, file)).split(sep).join('/')
+    const { src } = await addMedia(
+      {
+        root,
+        document,
+        into: artifact.type === 'folder' ? 'media' : '',
+        check: () => {
+          if (this.disposed) throw new Error('This session is closed.')
+          this.find(artifactId)
+        },
+        isProtected: (_path, real) => GIT_PATH.test(relative(realTarget(root) ?? root, real)),
+        making: (path) => this.addingMedia(artifact, path)
+      },
+      media,
+      get
+    )
+    return { src }
+  }
+
+  /** The user is adding a file, or the folder for it, at `path`; call back once it is there or was not made. */
+  private addingMedia(artifact: AgentArtifact, path: string): (made: boolean) => void {
+    this.adding.add(path)
+    return (made) => {
+      const info = made ? statOf(path) : undefined
+      const folder = this.list.find((a) => a.id === artifact.id && a.type === 'folder')
+      if (artifact.type !== 'folder') {
+        if (info) this.addedMedia.set(basename(path), info.mtimeMs)
+      } else if (folder && !this.disposed) {
+        if (info?.isFile()) {
+          this.ownWrites.set(path, info.mtimeMs)
+          folder.updatedBy = 'user'
+          folder.seenAt = Date.now()
+        }
+        // Looked at now, as the user's doing: the watcher then finds nothing new.
+        this.scan(false, new Set([folder.path]))
+      }
+      this.adding.delete(path)
+    }
+  }
+
+  /** A file at the top the user added to a document, still as they added it: one the agent wrote over is the agent's. */
+  private isAddedMedia(name: string): boolean {
+    const path = join(this.root, name)
+    if (this.adding.has(path)) return true
+    const mtime = this.addedMedia.get(name)
+    if (mtime === undefined) return false
+    const now = statOf(path)
+    if (!now || now.mtimeMs === mtime) return true
+    this.addedMedia.delete(name)
+    return false
   }
 
   rename(artifactId: string, title: string) {
@@ -730,6 +799,7 @@ function highestVersionFile(dir: string): number {
 
 /** Folders never watched, walked, counted or versioned in a folder artifact (hidden ones are skipped anyway). */
 const SKIPPED_NAMES = new Set(['node_modules', '.git'])
+const GIT_PATH = /(^|[\\/])\.git([\\/]|$)/i
 const SKIPPED_PATH = /(^|[\\/])(node_modules|\.git)([\\/]|$)/
 
 /**
