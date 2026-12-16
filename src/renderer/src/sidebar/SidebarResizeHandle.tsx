@@ -69,7 +69,7 @@ export function SidebarResizeHandle({ width, onSave, onReset }: { width: number;
   const onPointerEnd = () => drag.current?.end()
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const next = keyedSidebarWidth(e.key, width)
+    const next = keyedSidebarWidth(e.key, width, e)
     if (next === undefined) return
     e.preventDefault()
     if (next === 'reset') onReset()

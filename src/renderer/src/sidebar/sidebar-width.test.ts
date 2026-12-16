@@ -41,4 +41,12 @@ describe('keyedSidebarWidth', () => {
   it('ignores any other key', () => {
     expect(keyedSidebarWidth('a', 300)).toBeUndefined()
   })
+
+  it('leaves a key with a modifier to the app (⌘← / ⌘→ switch chats)', () => {
+    expect(keyedSidebarWidth('ArrowLeft', 300, { metaKey: true })).toBeUndefined()
+    expect(keyedSidebarWidth('ArrowRight', 300, { ctrlKey: true })).toBeUndefined()
+    expect(keyedSidebarWidth('Home', 300, { altKey: true })).toBeUndefined()
+    expect(keyedSidebarWidth('Enter', 300, { shiftKey: true })).toBeUndefined()
+    expect(keyedSidebarWidth('ArrowLeft', 300, { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(284)
+  })
 })

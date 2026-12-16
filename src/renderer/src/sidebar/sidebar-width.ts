@@ -12,11 +12,20 @@ export function parseSidebarWidth(raw: string | null): number {
   return Number.isFinite(value) ? clampSidebarWidth(value) : SIDEBAR_WIDTH.default
 }
 
+/** The modifier keys of a key press; any held one leaves the press to the app's shortcuts. */
+export interface KeyModifiers {
+  metaKey?: boolean
+  ctrlKey?: boolean
+  altKey?: boolean
+  shiftKey?: boolean
+}
+
 /**
  * What a key on the sidebar's edge does to `width`: ← and → by 16 px, Home the narrowest, End the widest, Enter back
- * to the default ('reset'); undefined for any other key.
+ * to the default ('reset'); undefined for any other key, or with a modifier held (⌘← / ⌘→ still switch chats).
  */
-export function keyedSidebarWidth(key: string, width: number): number | 'reset' | undefined {
+export function keyedSidebarWidth(key: string, width: number, mods: KeyModifiers = {}): number | 'reset' | undefined {
+  if (mods.metaKey || mods.ctrlKey || mods.altKey || mods.shiftKey) return undefined
   switch (key) {
     case 'ArrowLeft':
       return clampSidebarWidth(width - SIDEBAR_WIDTH.step)
