@@ -490,7 +490,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     {/* In the browser's full screen the bar steps aside, mounted: the workspace's pills live in its slot. */}
     <div className={cn('contents', fullScreen && 'hidden')}>
       <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide} toggle={<div ref={setToggleSlot} className="contents" />}>
-        <div ref={setPillsSlot} className={cn('flex min-w-0 flex-1 items-center', !hidden && 'items-end')} />
+        <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center" />
       </SessionBar>
     </div>
     <ResizablePanelGroup

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import {
   CameraIcon,
@@ -15,6 +15,7 @@ import {
   Minimize2Icon,
   MessageSquarePlusIcon,
   MousePointerClickIcon,
+  PlusIcon,
   PrinterIcon,
   RotateCwIcon,
   SearchIcon,
@@ -51,7 +52,7 @@ import { BrowserHistoryView } from './BrowserHistoryView'
 import { BrowserNewTabPage } from './BrowserNewTabPage'
 import { BrowserFindBar } from './BrowserFindBar'
 import { BrowserTabStrip } from './BrowserTabStrip'
-import { BrowserViewportMenu } from './BrowserViewportMenu'
+import { BrowserViewportMenu, BrowserViewportSubmenu } from './BrowserViewportMenu'
 import { ChatBadge } from '@/chat/ChatBadge'
 import { ChatTargetMenu } from '@/chat/ChatTargetMenu'
 import { ToolbarButton } from '@/components/ToolbarButton'
@@ -69,11 +70,10 @@ import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
 import { browsersClient } from './client'
 import { escapeLeavesFullScreen } from './strip'
+import { focusHeir, isCompact, toolbarPlaces, type FocusPart } from './toolbar'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
-/** Below this panel width the recording button drops its step count. */
-const COMPACT_WIDTH = 640
 
 /** A request for the caret in the address bar: a new `count` asks; `tab`, a new tab's id, waits for that tab's bar. */
 export interface AddressFocus {
@@ -121,8 +121,9 @@ function plural(n: number, word: string) {
 }
 
 /**
- * One browser of the session, over the whole workspace panel: its pages as pills (from two on), the toolbar (history,
- * address, New tab, page size, Comment, Screenshot, Record, DevTools, ⋯ for the browser itself) and the page.
+ * One browser of the session, over the whole workspace panel: its row of pages (from two on), the toolbar (history,
+ * address, New tab while there is no row, page size, Comment, Screenshot, Record, DevTools, Full screen, ⋯ for the rest
+ * and the browser itself; `toolbarPlaces` says what a narrow panel leaves to ⋯) and the page.
  * Comments, screenshots and recordings go to `chatId`, the chat on screen, unless the user picks another chat or a
  * new one when saving them (a recording: when stopping it; by default the chat on screen when it started).
  */
@@ -153,8 +154,6 @@ export function BrowserPanel({
   onViewCapture,
   fullScreen = false,
   onToggleFullScreen,
-  fullScreenDot,
-  fullScreenDotLabel,
   banner
 }: {
   sessionId: string
@@ -199,11 +198,8 @@ export function BrowserPanel({
   onViewCapture?: (id: string) => void
   /** The browser fills the window (core's `workspace/full-screen.ts`): its tab strip is the window's top bar. */
   fullScreen?: boolean
-  /** Enters or leaves full screen (the strip's end button). */
+  /** Enters full screen (the toolbar's button) or leaves it (the strip's end button). */
   onToggleFullScreen?: () => void
-  /** In full screen, the chat's dot on the exit button (core's), and what it says. */
-  fullScreenDot?: ReactNode
-  fullScreenDotLabel?: string
   /** A row right under the toolbar (core's: in full screen, a chat waiting on the user). */
   banner?: ReactNode
 }) {
@@ -223,7 +219,7 @@ export function BrowserPanel({
   // Picture of the page shown in its place while an overlay hides the native view.
   const [snapshot, setSnapshot] = useState<string | null>(null)
   const width = useElementWidth(root)
-  const compact = width > 0 && width < COMPACT_WIDTH
+  const compact = isCompact(width)
   const hasPage = !!state?.url
   const [error, setError] = useState('')
 
@@ -547,6 +543,28 @@ export function BrowserPanel({
   )
 
   const tabs = state?.tabs ?? []
+  const places = toolbarPlaces({ pages: tabs.length, compact, fullScreen, picking, recording: !!recording })
+  const viewport = {
+    value: state?.viewport ?? 'fit',
+    onChange: (v: ViewportPreset) => report(browsersClient.viewport(browserId, v), 'Could not change the viewport')
+  }
+  // Picking can always be stopped.
+  const commentOff = !picking && (!hasPage || busy || !!recording || !!shot)
+
+  // The control in focus may go away: the tab or × of a page that closes, or a button that moves between the row, the
+  // toolbar and ⋯. Its heir takes the focus then. (React calls no onBlur for an element it removes.)
+  const focusPart = useRef<FocusPart | null>(null)
+  const handingFocus = useRef(false)
+  useLayoutEffect(() => {
+    const lost = focusPart.current
+    if (!lost || document.activeElement !== document.body) return
+    focusPart.current = null
+    const find = (part: FocusPart) => root.current?.querySelector<HTMLElement>(`[data-focus-part="${part}"]${part === 'tab' ? '[aria-selected="true"]' : ''}`)
+    const heir = focusHeir(lost, (part) => !!find(part))
+    handingFocus.current = true
+    if (heir) find(heir)?.focus()
+    handingFocus.current = false
+  })
 
   return (
     // data-browser-id: the zoom keys zoom this page while focus is anywhere in its panel (App).
@@ -557,20 +575,26 @@ export function BrowserPanel({
       }}
       data-browser-id={browserId}
       className="flex min-w-0 flex-1 flex-col"
+      onFocus={(e) => {
+        focusPart.current = (e.target.closest<HTMLElement>('[data-focus-part]')?.dataset.focusPart as FocusPart | undefined) ?? null
+      }}
+      onBlur={() => {
+        focusPart.current = null
+      }}
     >
       {/* Switching tabs under a frozen page would mislead: the strip waits for the screenshot. */}
       <div inert={!!shot} className="shrink-0">
-        <BrowserTabStrip
-          tabs={tabs}
-          activeTab={state?.activeTab ?? null}
-          onSelect={(tabId) => report(browsersClient.selectTab(browserId, tabId), 'Could not switch tabs')}
-          onClose={(tabId) => report(browsersClient.closeTab(browserId, tabId), 'Could not close the tab')}
-          onNew={() => void newTab()}
-          fullScreen={fullScreen}
-          onToggleFullScreen={onToggleFullScreen}
-          dot={fullScreenDot}
-          dotLabel={fullScreenDotLabel}
-        />
+        {places.row && (
+          <BrowserTabStrip
+            tabs={tabs}
+            activeTab={state?.activeTab ?? null}
+            onSelect={(tabId) => report(browsersClient.selectTab(browserId, tabId), 'Could not switch tabs')}
+            onClose={(tabId) => report(browsersClient.closeTab(browserId, tabId), 'Could not close the tab')}
+            onNew={() => void newTab()}
+            fullScreen={fullScreen}
+            onExitFullScreen={onToggleFullScreen}
+          />
+        )}
       </div>
       {/* The screenshot editor lies over the toolbar and the page while the native view is hidden. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -590,7 +614,7 @@ export function BrowserPanel({
           <BrowserAddressBar
             // Each tab has its own address: switching tabs drops an unfinished edit.
             key={state?.activeTab ?? 'none'}
-            className="mx-1"
+            className={cn('mx-1', places.addressFloor && 'min-w-24')}
             inputRef={address}
             url={state?.url ?? ''}
             title={state?.title ?? ''}
@@ -626,57 +650,67 @@ export function BrowserPanel({
               ) : undefined
             }
           />
-          <BrowserViewportMenu value={state?.viewport ?? 'fit'} onChange={(v: ViewportPreset) => report(browsersClient.viewport(browserId, v), 'Could not change the viewport')} />
+          {!places.row && (
+            <ToolbarButton data-focus-part="new-tab" aria-label="New tab" onClick={() => void newTab()}>
+              <PlusIcon />
+            </ToolbarButton>
+          )}
+          {places.viewport && <BrowserViewportMenu {...viewport} />}
           <Separator orientation="vertical" className="mx-1 h-4 self-center" />
           <div className="flex items-center gap-0.5">
-            <ToolbarButton
-              variant={picking ? 'secondary' : 'ghost'}
-              aria-pressed={picking}
-              aria-label="Comment on an element"
-              tooltip={
-                picking
-                  ? toolTip('Cancel comment', 'Stop picking (Esc)')
-                  : toolTip(
-                      'Comment',
-                      busy
-                        ? 'Stop the agent to comment on the page'
-                        : recording
-                          ? 'Stop recording to comment'
-                          : shot
-                            ? 'Finish the screenshot to comment'
-                            : undefined,
-                    )
-              }
-              shortcut={SHORTCUTS.commentElement.keys}
-              disabled={!hasPage || busy || !!recording || !!shot}
-              onClick={() => void togglePicking()}
-            >
-              {picking ? <XIcon /> : <MessageSquarePlusIcon />}
-            </ToolbarButton>
-            <ToolbarButton
-              variant={shot ? 'secondary' : 'ghost'}
-              aria-pressed={!!shot}
-              aria-label={shot ? 'Cancel the screenshot' : 'Take a screenshot'}
-              tooltip={
-                shot
-                  ? toolTip('Cancel screenshot', 'Esc')
-                  : toolTip(
-                      'Screenshot',
-                      recording ? 'Stop recording to take a screenshot' : picking ? 'Finish commenting to take a screenshot' : undefined,
-                    )
-              }
-              shortcut={shot ? undefined : SHORTCUTS.takeScreenshot.keys}
-              disabled={shot ? false : !canShoot}
-              onClick={() => (shot ? cancelScreenshot() : startScreenshot())}
-            >
-              {shotBusy ? (
-                <Spinner />
-              ) : shot ? (
-                <XIcon />
-              ) : (
-                <CameraIcon />
-              )}
-            </ToolbarButton>
+            {places.comment && (
+              <ToolbarButton
+                variant={picking ? 'secondary' : 'ghost'}
+                data-focus-part="comment"
+                aria-pressed={picking}
+                aria-label="Comment on an element"
+                tooltip={
+                  picking
+                    ? toolTip('Cancel comment', 'Stop picking (Esc)')
+                    : toolTip(
+                        'Comment',
+                        busy
+                          ? 'Stop the agent to comment on the page'
+                          : recording
+                            ? 'Stop recording to comment'
+                            : shot
+                              ? 'Finish the screenshot to comment'
+                              : undefined,
+                      )
+                }
+                shortcut={SHORTCUTS.commentElement.keys}
+                disabled={commentOff}
+                onClick={() => void togglePicking()}
+              >
+                {picking ? <XIcon /> : <MessageSquarePlusIcon />}
+              </ToolbarButton>
+            )}
+            {places.screenshot && (
+              <ToolbarButton
+                variant={shot ? 'secondary' : 'ghost'}
+                aria-pressed={!!shot}
+                aria-label={shot ? 'Cancel the screenshot' : 'Take a screenshot'}
+                tooltip={
+                  shot
+                    ? toolTip('Cancel screenshot', 'Esc')
+                    : toolTip(
+                        'Screenshot',
+                        recording ? 'Stop recording to take a screenshot' : picking ? 'Finish commenting to take a screenshot' : undefined,
+                      )
+                }
+                shortcut={shot ? undefined : SHORTCUTS.takeScreenshot.keys}
+                disabled={shot ? false : !canShoot}
+                onClick={() => (shot ? cancelScreenshot() : startScreenshot())}
+              >
+                {shotBusy ? (
+                  <Spinner />
+                ) : shot ? (
+                  <XIcon />
+                ) : (
+                  <CameraIcon />
+                )}
+              </ToolbarButton>
+            )}
             {recording ? (
               <ButtonGroup>
                 <ToolbarButton
@@ -751,21 +785,46 @@ export function BrowserPanel({
                   {errors}
                 </span>
               )}
-              {warnings > 0 && (
+              {/* A narrow toolbar has room for one count, the errors'; the name and tooltip say both. */}
+              {warnings > 0 && !(compact && errors > 0) && (
                 <span className="flex items-center gap-0.5 text-warning tabular-nums">
                   <TriangleAlertIcon className="size-3" />
                   {warnings}
                 </span>
               )}
             </ToolbarButton>
+            {places.fullScreen && onToggleFullScreen && (
+              <ToolbarButton
+                data-focus-part="full-screen"
+                aria-label="Full screen"
+                tooltip="Full screen"
+                shortcut={SHORTCUTS.browserFullScreen.keys}
+                // Handed the focus as full screen ends: its tooltip would open and stay.
+                onFocus={(e) => handingFocus.current && e.preventDefault()}
+                onClick={onToggleFullScreen}
+              >
+                <Maximize2Icon />
+              </ToolbarButton>
+            )}
             {menu && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label={`${name}: more`}>
+                  <Button variant="ghost" size="icon-sm" data-focus-part="more" aria-label={`${name}: more`}>
                     <EllipsisIcon />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
+                  {compact && (
+                    <>
+                      <DropdownMenuItem disabled={commentOff} onSelect={() => void togglePicking()}>
+                        {picking ? <XIcon /> : <MessageSquarePlusIcon />}
+                        {picking ? 'Cancel comment' : 'Comment'}
+                        <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.commentElement.keys)}</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                      <BrowserViewportSubmenu {...viewport} />
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
                     <HistoryIcon />
                     History

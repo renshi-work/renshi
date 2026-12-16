@@ -21,7 +21,7 @@ What the user sees:
 7. "Add as view" keeps a page for good: a button in the app's row and the first entry of the tab's menu. Added to the
    session's own sessions, the tab becomes the view's. The menu: Add as view…, Copy link, Open in ‹default browser›, App settings.
 8. Tabs last for the launch, as every pill does. A closed one is gone (a view stays in the + menu).
-9. The user hid the workspace: the agent's tab joins the pills without opening it; the toggle and the pill carry the blue dot.
+9. The user hid the workspace: the agent's tab joins the pills without opening it.
 10. The same app installed twice: both listed, with the installation's name; a plain click takes the one whose connector
     the agent used for that item, else the first.
 11. An item that cannot be loaded still gets its tab, named after the link: "This item can't be opened", Try again, Open in

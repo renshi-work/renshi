@@ -69,9 +69,6 @@ function sessionOf(sessionId: string): SessionFiles {
 /** The session's open project files. The first time, the edits an earlier window left come back (`restored`). */
 export const sessionFiles = (sessionId: string): OpenFiles => sessionOf(sessionId).files
 
-/** Whether a project file open in the session has unsaved edits: the dot on the Files tab. */
-export const useUnsavedFiles = (sessionId: string): boolean => useStore(sessionFiles(sessionId).store, (files) => [...files.values()].some((file) => file.dirty))
-
 /** The session is gone: so are its files here, with what was not saved. */
 function forget(sessionId: string) {
   sessions.delete(sessionId)

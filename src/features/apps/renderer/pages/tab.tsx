@@ -2,7 +2,7 @@ import type { DynamicWorkspaceTabs } from '@/workspace/tab-entry'
 import { AppViewMark } from '../views/AppViewPill'
 import { AppPageHost } from './AppPageHost'
 import { AppPageMenuItems } from './AppPageMenuItems'
-import { appPagePill, appPages, appPageSeen, appPagesVersion, appPageState, appPageUnseen, dropAppPage, subscribeAppPages } from './app-pages'
+import { appPagePill, appPages, appPagesVersion, appPageState, dropAppPage, subscribeAppPages } from './app-pages'
 
 /**
  * The app pages open in a session, one pill each (`app:page:<id>`), kept until closed: never listed, never renamed. It
@@ -25,8 +25,6 @@ export const appPageTabs: DynamicWorkspaceTabs = {
         icon: (on) => <AppViewMark installation={installation} shown={on} />,
         label: () => <span className="max-w-32 truncate">{shown.name}</span>,
         menu: () => <AppPageMenuItems {...shown} />,
-        dot: () => (appPageUnseen(sessionId, value) ? 'new' : null),
-        onShown: () => appPageSeen(sessionId, value),
         onClosed: () => dropAppPage(sessionId, page.id),
         panel: () => <AppPageHost {...shown} />
       }

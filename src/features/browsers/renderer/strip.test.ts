@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { BrowserState, SessionBrowser } from '../shared'
 import { inIdentityOrder, type BrowserChat, type WorkspaceBrowser } from './browsers'
-import { type WaitingOn, browserCommandEffect, escapeLeavesFullScreen, browserFindEffect, browserRequestEffect, browserWaiting, pickBrowser } from './strip'
+import { browserCommandEffect, escapeLeavesFullScreen, browserFindEffect, browserRequestEffect, pickBrowser } from './strip'
 
 const id = (s: string) => s as BrowserId
 const chatId = (s: string) => s as ChatId
@@ -48,21 +48,6 @@ describe('pickBrowser', () => {
     expect(pickBrowser([a, b, c], id('gone'), chatId('c2'))).toBe(b)
     expect(pickBrowser([a, b, c], undefined, chatId('c9'))).toBe(a)
     expect(pickBrowser([], undefined, chatId('c9'))).toBeUndefined()
-  })
-})
-
-describe('browserWaiting', () => {
-  const ask: WaitingOn = {}
-  it('is the driver waiting on an approval, unless it is a bypass chat', () => {
-    expect(browserWaiting({ driver: { permissionMode: 'ask' } }, [ask])).toBe(true)
-    expect(browserWaiting({ driver: { permissionMode: 'bypass' } }, [ask])).toBe(false)
-    expect(browserWaiting({ driver: { permissionMode: 'ask' } }, [])).toBe(false)
-    expect(browserWaiting({}, [ask])).toBe(false)
-  })
-
-  it('counts questions and app keys in a bypass chat', () => {
-    expect(browserWaiting({ driver: { permissionMode: 'bypass' } }, [{ ...ask, questions: [] }])).toBe(true)
-    expect(browserWaiting({ driver: { permissionMode: 'bypass' } }, [{ ...ask, appKey: {} }])).toBe(true)
   })
 })
 

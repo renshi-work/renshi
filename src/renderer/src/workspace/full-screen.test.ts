@@ -2,13 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import {
   enterFullScreen,
-  fullScreenDot,
   followNextChat,
   fullScreenAfter,
   keepsFullScreen,
   leaveFullScreen,
-  markFullScreenNews,
-  newsAfter,
   onFullScreenChange,
   readFullScreen
 } from './full-screen'
@@ -34,53 +31,27 @@ describe('keepsFullScreen', () => {
 })
 
 describe('fullScreenAfter', () => {
-  const held = { ...hold, news: false }
   it('keeps the same hold while nothing changed', () => {
-    expect(fullScreenAfter(held, { sessionId: 's1', shownBrowser: b1, chatId: c1 })).toBe(held)
+    expect(fullScreenAfter(hold, { sessionId: 's1', shownBrowser: b1, chatId: c1 })).toBe(hold)
   })
-  it("ends on another chat, unless it follows a capture's new chat, which becomes its chat, marked new", () => {
-    expect(fullScreenAfter(held, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toBeNull()
-    const following = { ...held, followChat: true }
-    expect(fullScreenAfter(following, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toEqual({ ...held, chatId: c2, news: true, followChat: false })
+  it("ends on another chat, unless it follows a capture's new chat, which becomes its chat", () => {
+    expect(fullScreenAfter(hold, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toBeNull()
+    const following = { ...hold, followChat: true }
+    expect(fullScreenAfter(following, { sessionId: 's1', shownBrowser: b1, chatId: c2 })).toEqual({ ...hold, chatId: c2, followChat: false })
   })
   it('following a chat still ends on another browser or session', () => {
-    const following = { ...held, followChat: true }
+    const following = { ...hold, followChat: true }
     expect(fullScreenAfter(following, { sessionId: 's1', shownBrowser: null, chatId: c2 })).toBeNull()
     expect(fullScreenAfter(following, { sessionId: 's2', shownBrowser: b1, chatId: c2 })).toBeNull()
   })
 })
 
-describe('fullScreenDot', () => {
-  it('shows the most urgent: waiting, then working, then something new', () => {
-    expect(fullScreenDot({ waiting: true, working: true, news: true })).toBe('waiting')
-    expect(fullScreenDot({ waiting: false, working: true, news: true })).toBe('working')
-    expect(fullScreenDot({ waiting: false, working: false, news: true })).toBe('new')
-    expect(fullScreenDot({ waiting: false, working: false, news: false })).toBeNull()
-  })
-})
-
-describe('newsAfter', () => {
-  const rest = { running: false, attached: 1, pills: 2 }
-  it('is news when the chat stops, gets an attachment or a pill is added', () => {
-    expect(newsAfter({ ...rest, running: true }, rest)).toBe(true)
-    expect(newsAfter(rest, { ...rest, attached: 2 })).toBe(true)
-    expect(newsAfter(rest, { ...rest, pills: 3 })).toBe(true)
-  })
-  it('is not when the chat starts, nothing changes or something goes', () => {
-    expect(newsAfter(rest, { ...rest, running: true })).toBe(false)
-    expect(newsAfter(rest, rest)).toBe(false)
-    expect(newsAfter(rest, { ...rest, attached: 0, pills: 1 })).toBe(false)
-  })
-})
-
 describe('the store', () => {
-  it('enters without news, marks news, leaves, and tells its listeners only of a change of mode', () => {
+  it('enters, leaves, and tells its listeners only of a change of mode', () => {
     const heard: boolean[] = []
     const stop = onFullScreenChange((on) => heard.push(on))
     enterFullScreen(hold)
-    expect(readFullScreen()).toEqual({ ...hold, news: false })
-    markFullScreenNews()
-    expect(readFullScreen()?.news).toBe(true)
+    expect(readFullScreen()).toEqual(hold)
     followNextChat()
     expect(readFullScreen()?.followChat).toBe(true)
     leaveFullScreen()

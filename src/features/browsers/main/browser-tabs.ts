@@ -37,6 +37,8 @@ export class BrowserTabs {
   private tabs: BrowserController[] = []
   private activeId: string | null = null
   private disposed = false
+  /** The only tab is being closed: its blank successor is open, itself not gone yet. */
+  private swapping = false
   /** The agent is using the browser (see ChatBrowsers.using). */
   private agent = false
 
@@ -137,7 +139,10 @@ export class BrowserTabs {
   close(id: string) {
     const tab = this.find(id)
     if (!tab) return
-    if (this.tabs.length === 1) this.open()
+    // One change: in between, the panel would show its row of pages for a moment.
+    this.swapping = this.tabs.length === 1
+    if (this.swapping) this.open()
+    this.swapping = false
     this.remove(tab)
     tab.dispose()
   }
@@ -180,7 +185,7 @@ export class BrowserTabs {
   }
 
   private emit() {
-    if (!this.disposed) this.host.onState(this.state())
+    if (!this.disposed && !this.swapping) this.host.onState(this.state())
   }
 
   dispose() {

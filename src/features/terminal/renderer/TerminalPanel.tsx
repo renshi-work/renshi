@@ -1,6 +1,8 @@
-import { PlayIcon, PlusIcon, XIcon } from 'lucide-react'
+import { PlayIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
+import { SubTab } from '@/components/SubTab'
+import { SubTabRow } from '@/components/SubTabRow'
 import { cn } from '@/lib/utils'
 import { report } from '@/lib/report'
 import { TerminalView } from './TerminalView'
@@ -39,45 +41,38 @@ export function TerminalPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-          {list.map((t) => (
-            <div
-              key={t.id}
+      <SubTabRow
+        tabs={list.map((t) => (
+          <SubTab key={t.id} active={t.id === activeId} className="shrink-0" closeLabel={`Close ${t.title}`} onClose={() => close(t)}>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveId(t.id)
+                onShow()
+              }}
+              // Only the shown shell's × can be reached with the keyboard.
+              onKeyDown={(e) => {
+                if (e.key !== 'Delete') return
+                e.preventDefault()
+                close(t)
+              }}
               className={cn(
-                'group/term flex h-6 shrink-0 items-center gap-1 rounded-md pr-0.5 pl-2 text-xs',
-                t.id === activeId ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+                '-ml-2 flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                t.exited !== undefined && 'line-through opacity-60'
               )}
+              title={t.command ?? t.title}
+              aria-label={t.running ? `${t.title}, ${t.running} running` : undefined}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveId(t.id)
-                  onShow()
-                }}
-                className={cn('flex min-w-0 items-center gap-1.5', t.exited !== undefined && 'line-through opacity-60')}
-                title={t.command ?? t.title}
-                aria-label={t.running ? `${t.title}, ${t.running} running` : undefined}
-              >
-                {t.running && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />}
-                <span className="max-w-40 truncate">{t.title}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => close(t)}
-                className="rounded-sm p-0.5 opacity-0 group-hover/term:opacity-100 hover:bg-accent"
-                aria-label={`Close ${t.title}`}
-              >
-                <XIcon className="size-3" />
-              </button>
-            </div>
-          ))}
-          <Button variant="ghost" size="icon-xs" onClick={() => onCreate()} title="New terminal">
-            <PlusIcon />
-          </Button>
-        </div>
+              <span className="max-w-40 truncate">{t.title}</span>
+            </button>
+          </SubTab>
+        ))}
+      >
+        <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={() => onCreate()} title="New terminal">
+          <PlusIcon />
+        </Button>
         {running ? (
-          <Button variant="outline" size="xs" onClick={() => report(terminals.close(running.id), 'Could not stop the run command')} title={`Stop ${runScript}`}>
+          <Button variant="outline" size="xs" className="ml-auto" onClick={() => report(terminals.close(running.id), 'Could not stop the run command')} title={`Stop ${runScript}`}>
             <span className="size-1.5 rounded-full bg-success" />
             Stop
           </Button>
@@ -85,6 +80,7 @@ export function TerminalPanel({
           <Button
             variant="outline"
             size="xs"
+            className="ml-auto"
             disabled={!runScript}
             onClick={() => runScript && onCreate(runScript)}
             title={runScript ? `Run ${runScript}` : 'Set a run command in the project settings'}
@@ -94,7 +90,7 @@ export function TerminalPanel({
             <Kbd>{shortcutLabel(SHORTCUTS.run.keys)}</Kbd>
           </Button>
         )}
-      </div>
+      </SubTabRow>
       <div className="flex min-h-0 flex-1 flex-col">
         {list.map((t) => (
           <TerminalView key={t.id} terminalId={t.id} active={t.id === activeId} focusKey={focusKey} />
