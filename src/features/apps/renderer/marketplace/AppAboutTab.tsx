@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { PlusIcon } from 'lucide-react'
+import { FolderGit2Icon, PlusIcon } from 'lucide-react'
 import { isSecretKey, type AppListing, type AppInstallation } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { CodeBlockCopyButton } from '@renshi/design/components/code-block'
-import { AppAuthor } from './AppAuthor'
+import { AppPublisher } from './AppFacts'
+import { appLicense, appSource } from './app-facts'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { versionDay } from '../sharing/app-updates'
 import { keyWithArticle } from '../apps'
@@ -32,6 +33,7 @@ export function AppAboutTab({
   const version = app.version ?? app.history[0]?.version
   const at = app.version ? app.versionAt : app.history[0]?.at
   const keys = (app.manifest.keys ?? []).filter(isSecretKey)
+  const source = appSource(app)
   return (
     <div className="flex gap-8">
       <div className="min-w-0 flex-1">
@@ -42,26 +44,32 @@ export function AppAboutTab({
         )}
       </div>
       <dl className="flex w-48 shrink-0 flex-col gap-4 text-sm">
-        <Fact label="Made by">
-          <AppAuthor app={app} />
+        <Fact label="Source">
+          {source.kind === 'repository' ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <FolderGit2Icon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">{source.text}</span>
+              {source.repository && <CodeBlockCopyButton value={source.repository.url} title="Copy link" />}
+            </span>
+          ) : (
+            <span>{source.text}</span>
+          )}
         </Fact>
-        {(app.included || version) && (
+        <Fact label="Publisher">
+          <AppPublisher app={app} />
+        </Fact>
+        <Fact label="License">
+          <span className="truncate">{appLicense(app)}</span>
+        </Fact>
+        {!app.included && version && (
           <Fact label="Version">
-            <span className="tabular-nums">{app.included ? 'Comes with Renshi' : [version, at && versionDay(at)].filter(Boolean).join(' · ')}</span>
+            <span className="tabular-nums">{[version, at && versionDay(at)].filter(Boolean).join(' · ')}</span>
             {installation && app.update && (
               <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={onHistory}>
                 <span aria-hidden className="size-1.5 rounded-full bg-info" />
                 {app.update.version} available
               </Button>
             )}
-          </Fact>
-        )}
-        {app.repository && (
-          <Fact label="Shared from">
-            <span className="flex items-center gap-1">
-              <span className="min-w-0 truncate">{app.repository.name}</span>
-              <CodeBlockCopyButton value={app.repository.url} title="Copy link" />
-            </span>
           </Fact>
         )}
         {keys.length > 0 && (
