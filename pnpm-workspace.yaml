@@ -2,3 +2,29 @@
 # (docs/adr/0004). resources/apps are apps, never workspace packages.
 packages:
   - 'packages/*'
+
+# `pnpm add` writes exact versions, as package.json does everywhere.
+savePrefix: ''
+
+# No version published in the last three days (minutes) gets in: a hijacked release is usually pulled within hours.
+# A security fix that cannot wait goes in minimumReleaseAgeExclude as `name@version`.
+minimumReleaseAge: 4320
+
+# The only package whose install script runs.
+onlyBuiltDependencies:
+  - node-pty
+
+# Patched versions that a parent's own range keeps out. Drop each one when its parent no longer needs it.
+overrides:
+  'cross-spawn@<7.1.1': ^7.1.1
+  # electron-builder 26: drop these with 27, which asks for the patched versions itself.
+  'tar@<8.0.2': 8.1.8
+  'minimatch@>=7 <11.0.8': 11.0.13
+  # @electron/asar 3 uses glob 7, which has no patched version.
+  '@electron/asar@<4': 4.3.4
+  # The Squirrel.Windows packager also uses glob 7; Renshi's Windows installer is NSIS.
+  'app-builder-lib>electron-builder-squirrel-windows': '-'
+  # node-gyp 12 cannot download Electron's headers with tar 8, so node-pty would not compile on Linux.
+  '@electron/rebuild>node-gyp': 13.2.0
+  # electron-updater asks for ~7.7.3.
+  'semver@>=7 <7.8.6': ^7.8.6
