@@ -51,6 +51,8 @@ export function SidebarResizeHandle({ width, onSave, onReset }: { width: number;
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || e.pointerId !== d.pointer) return
+    // The release went elsewhere (over the embedded browser's native view): no button held, the drag is over.
+    if (!(e.buttons & 1)) return d.end()
     d.next = clampSidebarWidth(d.startWidth + e.clientX - d.startX)
     const el = e.currentTarget
     cancelAnimationFrame(d.frame)
