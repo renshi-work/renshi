@@ -28,9 +28,9 @@ export function ListLayoutMenu({ list }: { list: ListTarget }) {
           <DropdownMenuTrigger asChild>
             <Button
               ref={(el) => void (el && (workspace.current = workspaceOf(el)))}
-              variant="ghost"
+              variant="quiet"
               size="icon-sm"
-              className="w-6.5 text-muted-foreground"
+              className="w-6.5"
               aria-label="Where the list sits"
               data-list-place=""
             >
@@ -79,7 +79,7 @@ export function ShowListButton({ list, named = false }: { list: ListTarget; name
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground" aria-label={LIST_TOGGLE_LABELS.show} data-list-place="" onClick={show}>
+        <Button variant="quiet" size="icon-sm" className="-ml-1" aria-label={LIST_TOGGLE_LABELS.show} data-list-place="" onClick={show}>
           <PanelLeftIcon className="size-3.5" />
         </Button>
       </TooltipTrigger>

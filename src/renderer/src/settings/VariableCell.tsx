@@ -66,7 +66,7 @@ export function VariableCell({
           <CellValue cell={cell} secret={secret} sourceLabel={sourceLabel} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="bottom" sideOffset={-44}>
+      <PopoverContent align="start" side="bottom" sideOffset={-44} className="gap-2">
         <ValueEditor
           key={String(open)}
           label={`${name} in ${scopeLabel}`}

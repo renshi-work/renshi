@@ -105,12 +105,12 @@ export const TranscriptView = memo(function TranscriptView({
     <>
       {turns.length === 0 && (
         <MessageScrollerItem className="my-auto">
-          <Empty className="animate-in border-none p-0 duration-500 fade-in slide-in-from-bottom-2">
+          <Empty className="animate-in p-0 duration-500 fade-in slide-in-from-bottom-2">
             <EmptyHeader>
               <EmptyMedia>
                 <AppMark className="size-8" />
               </EmptyMedia>
-              <EmptyTitle className="text-base">{greeting}</EmptyTitle>
+              <EmptyTitle size="md">{greeting}</EmptyTitle>
               <EmptyDescription>
                 {quickPrompts.length ? 'Describe what you need, or start from one of these.' : 'Describe what you need.'}
                 {browserHint && ' You can use the browser yourself at any time, for example to sign in.'}
@@ -121,7 +121,7 @@ export const TranscriptView = memo(function TranscriptView({
               <EmptyContent>
                 <div className="flex flex-wrap justify-center gap-2">
                   {quickPrompts.map((q) => (
-                    <Button key={q.label} variant="outline" size="sm" className="rounded-full" onClick={() => onQuickPrompt(q.prompt)}>
+                    <Button key={q.label} variant="outline" size="sm" shape="pill" onClick={() => onQuickPrompt(q.prompt)}>
                       {q.label}
                     </Button>
                   ))}

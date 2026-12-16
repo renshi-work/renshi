@@ -114,13 +114,13 @@ export function SkillEditor({
         <Alert className="mb-2">
           <LockIcon />
           <AlertTitle>Built-in skills can’t be edited</AlertTitle>
-          <AlertDescription className="flex flex-col">
+          <AlertDescription className="flex flex-col gap-3">
             <span>
               Turn it off in the list, or duplicate it: a copy with the same name replaces it for every project, and you can change
               anything in the copy. Delete the copy and the built-in comes back.
             </span>
             {onDuplicate && (
-              <Button size="sm" className="mt-3 self-start" onClick={onDuplicate}>
+              <Button size="sm" className="self-start" onClick={onDuplicate}>
                 <CopyIcon data-icon="inline-start" />
                 Duplicate to customize
               </Button>
@@ -155,9 +155,9 @@ export function SkillEditor({
             value={draft.name}
             onChange={(e) => edit({ name: e.target.value })}
           />
-          {nameError && <FieldError>{nameError}</FieldError>}
+          {nameError && <FieldError size="sm">{nameError}</FieldError>}
           {nameError && slug && slug !== name && SKILL_NAME.test(slug) && !taken.includes(slug) && (
-            <Button variant="link" size="xs" className="-mr-2" onClick={() => edit({ name: slug })}>
+            <Button variant="link" size="inline-xs" onClick={() => edit({ name: slug })}>
               Use <span className="font-mono">{slug}</span>
             </Button>
           )}
@@ -248,7 +248,7 @@ export function SkillEditor({
         }
       >
         {parameters.length > 0 && (
-          <div className="grid grid-cols-3 items-center gap-2">
+          <div className="grid grid-cols-[minmax(8rem,auto)_1fr_1fr] items-center gap-2">
             <span className="text-xs text-muted-foreground">Placeholder</span>
             <span className="text-xs text-muted-foreground">Description</span>
             <span className="text-xs text-muted-foreground">Default</span>

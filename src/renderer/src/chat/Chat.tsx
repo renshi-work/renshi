@@ -1016,7 +1016,7 @@ function ChatView({
                     {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
+                          <Button variant="destructive" size="icon-sm" shape="pill" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
                             <SquareIcon className="size-3 fill-current" />
                           </Button>
                         </TooltipTrigger>
@@ -1029,7 +1029,7 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                          <Button size="icon-sm" shape="pill" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
                             {creating ? <Spinner /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>

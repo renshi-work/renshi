@@ -23,7 +23,7 @@ export function DraftTextarea({
       rows={rows}
       aria-label={ariaLabel}
       spellCheck={!mono}
-      className={mono ? 'font-mono text-xs' : undefined}
+      variant={mono ? 'mono' : 'default'}
       placeholder={placeholder}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}

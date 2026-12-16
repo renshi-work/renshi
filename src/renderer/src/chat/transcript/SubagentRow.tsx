@@ -42,7 +42,7 @@ export function SubagentRow({ tool, calls, cwd }: { tool: ToolItem; calls: ToolI
       <TraceIcon>
         <BotIcon />
       </TraceIcon>
-      <TraceTitle className="min-w-0 shrink truncate font-medium">
+      <TraceTitle variant="strong" className="min-w-0 shrink truncate">
         {type}
         {task && <span className="font-normal"> · {task}</span>}
       </TraceTitle>

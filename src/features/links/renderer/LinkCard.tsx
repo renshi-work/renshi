@@ -153,7 +153,8 @@ export function LinkCardPopover({
       <PopoverContent
         align="start"
         // Wider where rows name an installation: the end of the row is what tells them apart.
-        className={cn('w-auto min-w-48 gap-1 p-1', field ? 'max-w-none' : apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
+        padding="sm"
+        className={cn('w-auto min-w-48 gap-1', field ? 'max-w-none' : apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
         // Opened by resting the pointer it is passing, like a tooltip: Renshi's browser stays live
         // under it. Opened as a menu it counts as an overlay (`useOverlayHold` in `useLinkCard`).
         data-overlay-ignore=""
@@ -320,7 +321,7 @@ function LinkCard({
                 ref={othersButton}
                 variant="ghost"
                 size="sm"
-                className={cn('justify-start', othersOpen && 'bg-muted')}
+                className="justify-start"
                 aria-haspopup="menu"
                 aria-expanded={!!othersOpen}
                 onPointerEnter={hoverOthers}
@@ -347,7 +348,8 @@ function LinkCard({
               align="start"
               sideOffset={6}
               alignOffset={-4}
-              className="w-auto max-w-56 min-w-36 gap-0 p-1"
+              padding="sm"
+              className="w-auto max-w-56 min-w-36"
               data-overlay-ignore=""
               onPointerEnter={keepOthers}
               onPointerLeave={() => {

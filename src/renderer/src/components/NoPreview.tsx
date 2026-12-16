@@ -11,7 +11,7 @@ export function NoPreview({ file = '', folder = false, reason }: { file?: string
   const art = folder ? undefined : fileTypeArt(file)
   const Icon = folder ? FolderIcon : FileIcon
   return (
-    <Empty className="border">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyMedia>{art ? <img src={art} alt="" className="size-16" /> : <Icon className="size-14 stroke-1 text-muted-foreground" />}</EmptyMedia>
         <EmptyTitle>No preview</EmptyTitle>

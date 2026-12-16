@@ -423,7 +423,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
           <Alert variant="destructive">
             <AlertCircleIcon />
             <AlertTitle>{build.name ? `“${build.name}” does not run` : 'This app does not run'}</AlertTitle>
-            <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{build.error}</AlertDescription>
+            <AlertDescription>
+            <p className="font-mono text-xs whitespace-pre-wrap">{build.error}</p>
+          </AlertDescription>
           </Alert>
         </div>
       )}

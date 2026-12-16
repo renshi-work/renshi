@@ -37,8 +37,7 @@ export function AppViewBarButton({
   drag,
   dragging,
   dropSide,
-  onMove,
-  className
+  onMove
 }: {
   installation: AppInstallation
   view: AppView
@@ -52,7 +51,6 @@ export function AppViewBarButton({
   dropSide?: DropSide
   /** ⌥← / ⌥→: one place left or right. */
   onMove?: (by: -1 | 1) => void
-  className?: string
 }) {
   const settings = useSettings()
   const icon = useAppIcon(installation.app)
@@ -82,7 +80,8 @@ export function AppViewBarButton({
                 size="icon"
                 aria-label={label}
                 aria-current={active ? 'page' : undefined}
-                className={cn('transition-colors duration-500', justAdded && 'bg-info/15', className)}
+                // eslint-disable-next-line shadcn/no-restyle -- A view just added stands out for a moment, then fades into the row.
+                className={cn('transition-colors duration-500', justAdded && 'bg-info/15')}
                 onClick={() => (active ? viewHistory(view.id, view.path).goTo(view.path) : onOpen())}
                 onDoubleClick={() => startRenaming(view.id)}
                 onKeyDown={(e) => {
@@ -113,7 +112,7 @@ export function AppViewBarButton({
         </ContextMenu>
         {!renaming && <TooltipContent side="bottom">{name}</TooltipContent>}
         </Tooltip>
-        <PopoverContent side="bottom" align="start" className="w-auto p-1">
+        <PopoverContent side="bottom" align="start" padding="sm" className="w-auto">
           {renaming && <ViewNameInput installation={installation.id} view={view} className="w-48" />}
         </PopoverContent>
       </Popover>

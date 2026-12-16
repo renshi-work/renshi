@@ -30,7 +30,8 @@ export function DraftInput({
       type={type}
       autoComplete={autoComplete}
       aria-label={ariaLabel}
-      className={cn('w-64', mono && 'font-mono text-xs', className)}
+      variant={mono ? 'mono' : 'default'}
+      className={cn('w-64', className)}
       spellCheck={false}
       placeholder={placeholder}
       value={draft}

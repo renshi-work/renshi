@@ -10,7 +10,9 @@ imports the app or `@renshi/app-sdk`.
   The renderer's `src/renderer/src/styles/globals.css` imports it and keeps only what Renshi's own window uses (launch
   animations, find highlights, `titlebar-spacer`, the editor CSS).
 - Config: two `components.json` (shadcn's monorepo setup): the root's routes `ui` / `utils` to `@renshi/design/…`,
-  `packages/design`'s points at itself; same `style`, `baseColor`, `iconLibrary`.
+  `packages/design`'s points at itself; same `style`, `baseColor`, `iconLibrary`. The root's `css` is the renderer's
+  `globals.css`, because `@shadcn/lint` reads the known classes there: CSS that `shadcn add` writes into it (a new
+  token) moves to `theme.css`.
 - Add components with the CLI from the repo root, never by hand-copying: `pnpm dlx shadcn@latest add <name>` (it writes
   into `packages/design/src/components/`). The CLI may add the component's npm packages to `packages/design/package.json`:
   move them to the root `package.json` (the app installs the primitives' packages, one copy of each) and `pnpm install`.
@@ -21,7 +23,30 @@ imports the app or `@renshi/app-sdk`.
   shadow), no arrow, `sideOffset` 6, a 0.1 s fade (and `Kbd` without the inverted-tooltip classes); Chrome's tooltip
   timing on `TooltipProvider` (0.5 s delay, 0.3 s skip window, not hoverable) and `Tooltip` closing when the pointer
   leaves the window or the window blurs, so a tooltip goes as soon as the pointer leaves its control.
-- Also kept on a re-add: the `mono` variant (code-like text) of `Input` and `Textarea`, which their `InputGroup` twins take.
+- Also kept on a re-add: every variant listed below.
+
+## Looks are variants
+
+`@shadcn/lint` (all six rules, `eslint.config.js`) reports a page that restyles a primitive. In this order:
+
+1. A variant the primitive already has.
+2. `className` for layout, and for what the contracts in `eslint.config.js` leave to the page (the spacing of parts that
+   only hold content, everything on the unstyled ones such as `Collapsible`).
+3. A new variant here, when the look repeats or has a name (`ghost-destructive`, not `red-hover`). Not a `className`
+   prop passed through, nor a wrapper that only adds classes.
+4. A true one-off: `// eslint-disable-next-line shadcn/<rule> -- <why>`.
+
+Ours, on top of shadcn's:
+
+- `Button`: variants `quiet`, `sidebar`, `ghost-destructive`; sizes `icon-2xs`, `inline`, `inline-xs` (a link in a
+  sentence), `xs-collapsible`; `shape="pill"`. A pressed ghost button is `variant={on ? 'secondary' : 'ghost'}`.
+- `Input`: `variant` `mono` / `title`, `textSize`; `Textarea`: `mono`, `textSize` (their `InputGroup` twins take them);
+  `InputGroup` `raised`; `FieldLabel` `option`; `FieldError` `size="sm"`.
+- `padding` on `Card`, `PopoverContent` and `TableCell`; `divider` on `TableHead` and `TableCell`; `TableRow` `static` /
+  `section`; `Item` `row` / `row-link`.
+- `Empty` `outline`, `EmptyMedia` `icon-lg`, `EmptyTitle` and `EmptyDescription` `size`; `CommandEmpty` `size="sm"`,
+  `Command` `outline`; `Badge` `size="count"`.
+- `TraceTitle` `strong` / `mono`, `TraceDescription` `mono`; `BubbleContent` `sent`; `CodeBlock` `surface="card"`.
 
 ## Theme
 

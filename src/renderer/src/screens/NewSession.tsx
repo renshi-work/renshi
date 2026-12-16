@@ -87,55 +87,51 @@ export function NewSession({
             </div>
           </div>
         ) : projects.length === 0 ? (
-          <div className="m-auto w-full animate-in duration-500 fade-in slide-in-from-bottom-2">
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia>
-                  <AppMark className="size-10" />
-                </EmptyMedia>
-                <EmptyTitle>Add the app you want to test</EmptyTitle>
-                <EmptyDescription>
-                  Open a folder on this computer or clone one of your GitHub repositories.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent className="flex-row justify-center">
-                <Button onClick={() => onAddProject('folder')}>
-                  <FolderOpenIcon data-icon="inline-start" />
-                  Open project…
-                </Button>
-                <Button variant="outline" onClick={() => onAddProject('clone')}>
-                  <GlobeIcon data-icon="inline-start" />
-                  Clone from GitHub…
-                </Button>
-              </EmptyContent>
-            </Empty>
-          </div>
+          <Empty className="m-auto animate-in duration-500 fade-in slide-in-from-bottom-2">
+            <EmptyHeader>
+              <EmptyMedia>
+                <AppMark className="size-10" />
+              </EmptyMedia>
+              <EmptyTitle size="lg">Add the app you want to test</EmptyTitle>
+              <EmptyDescription>
+                Open a folder on this computer or clone one of your GitHub repositories.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row justify-center">
+              <Button onClick={() => onAddProject('folder')}>
+                <FolderOpenIcon data-icon="inline-start" />
+                Open project…
+              </Button>
+              <Button variant="outline" onClick={() => onAddProject('clone')}>
+                <GlobeIcon data-icon="inline-start" />
+                Clone from GitHub…
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
-          <div className="m-auto w-full animate-in duration-500 fade-in slide-in-from-bottom-2">
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia>
-                  <AppMark className="size-10" />
-                </EmptyMedia>
-                <EmptyTitle>Start a session</EmptyTitle>
-                <EmptyDescription>Start a session in one of your projects, or pick a session in the sidebar.</EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <div className="flex w-full flex-col gap-1.5">
-                  {projects.slice(0, 5).map((p) => (
-                    <Button key={p.path} variant="outline" size="lg" className="justify-start" onClick={() => onNew(p.path)}>
-                      <span className="truncate">{p.name}</span>
-                      {projects.length === 1 ? (
-                        <Kbd className="ml-auto">{shortcutLabel('mod+n')}</Kbd>
-                      ) : (
-                        <SquarePenIcon data-icon="inline-end" className="ml-auto" />
-                      )}
-                    </Button>
-                  ))}
-                </div>
-              </EmptyContent>
-            </Empty>
-          </div>
+          <Empty className="m-auto animate-in duration-500 fade-in slide-in-from-bottom-2">
+            <EmptyHeader>
+              <EmptyMedia>
+                <AppMark className="size-10" />
+              </EmptyMedia>
+              <EmptyTitle size="lg">Start a session</EmptyTitle>
+              <EmptyDescription>Start a session in one of your projects, or pick a session in the sidebar.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <div className="flex w-full flex-col gap-1.5">
+                {projects.slice(0, 5).map((p) => (
+                  <Button key={p.path} variant="outline" size="lg" className="justify-start" onClick={() => onNew(p.path)}>
+                    <span className="truncate">{p.name}</span>
+                    {projects.length === 1 ? (
+                      <Kbd className="ml-auto">{shortcutLabel('mod+n')}</Kbd>
+                    ) : (
+                      <SquarePenIcon data-icon="inline-end" className="ml-auto" />
+                    )}
+                  </Button>
+                ))}
+              </div>
+            </EmptyContent>
+          </Empty>
         )}
       </div>
     </div>

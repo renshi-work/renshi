@@ -5,7 +5,6 @@ import { Button } from '@renshi/design/components/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@renshi/design/components/context-menu'
 import { Input } from '@renshi/design/components/input'
 import { saveSettings } from '@/hooks/use-settings'
-import { cn } from '@/lib/utils'
 
 /**
  * The row at the top of the list: the predefined filters, then the saved views, each with its unread ones. A saved
@@ -40,10 +39,9 @@ export function NotificationViewTabs({
     const unread = count(view)
     return (
       <Button
-        variant="ghost"
+        variant={active === view.id ? 'secondary' : 'quiet'}
         size="sm"
         aria-pressed={active === view.id}
-        className={cn('font-normal text-muted-foreground', active === view.id && 'bg-accent font-medium text-accent-foreground')}
         onClick={() => onPick(view)}
         {...(own && {
           onDoubleClick: () => setRenaming(view.id),
@@ -72,7 +70,7 @@ export function NotificationViewTabs({
             autoFocus
             aria-label="View name"
             defaultValue={view.name}
-            className="h-7 w-32 shrink-0 px-2 text-sm"
+            className="h-7 w-32 shrink-0"
             onFocus={(e) => e.currentTarget.select()}
             onBlur={(e) => {
               const name = e.currentTarget.value.trim()

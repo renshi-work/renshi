@@ -55,7 +55,7 @@ export const UserMessage = memo(function UserMessage({
         )}
         {text.trim() && (
           <Bubble align="end" variant="muted">
-            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 whitespace-pre-wrap">
+            <BubbleContent variant="sent" className="whitespace-pre-wrap">
               <LinkedText text={text} onOpenInApp={onOpenInApp} />
             </BubbleContent>
           </Bubble>
@@ -143,14 +143,17 @@ function InlineUserMessage({
       <MessageContent className="items-end gap-1.5">
         {(parts.length > 0 || after.length > 0) && (
           <Bubble align="end" variant="muted">
-            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 leading-6 whitespace-pre-wrap">
-              {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} onOpenInApp={onOpenInApp} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
-              {after.map((a) => (
-                <span key={a.id}>
-                  {' '}
-                  {pill(a.id, a.id)}
-                </span>
-              ))}
+            <BubbleContent variant="sent" className="whitespace-pre-wrap">
+              {/* A pill is taller than a line of text: room for it on every line. */}
+              <div className="leading-6">
+                {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} onOpenInApp={onOpenInApp} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
+                {after.map((a) => (
+                  <span key={a.id}>
+                    {' '}
+                    {pill(a.id, a.id)}
+                  </span>
+                ))}
+              </div>
             </BubbleContent>
           </Bubble>
         )}

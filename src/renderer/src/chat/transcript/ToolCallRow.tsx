@@ -9,7 +9,6 @@ import { MessageActionMenu, copyText, type MessageAction } from '@/chat/transcri
 import type { AgentQuestion } from '../../../../shared/core/agents'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 import { useRevealItem } from '@/chat/transcript/use-reveal-item'
-import { cn } from '@/lib/utils'
 import { homeDir } from '@/lib/clients'
 
 
@@ -48,7 +47,7 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
     return (
       <TraceLine status={status} {...mark}>
         <ToolIcon kind={kind} />
-        <TraceTitle className={cn('min-w-0 shrink truncate', !intent && 'font-mono')}>{intent ?? (toolSummary(tool.name, tool.input) || toolLabel(tool.name))}</TraceTitle>
+        <TraceTitle variant={intent ? 'default' : 'mono'} className="min-w-0 shrink truncate">{intent ?? (toolSummary(tool.name, tool.input) || toolLabel(tool.name))}</TraceTitle>
         {tool.background && <TraceDescription className="shrink-0">background</TraceDescription>}
       </TraceLine>
     )
@@ -57,8 +56,8 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
   return (
     <TraceLine status={status} {...mark}>
       <ToolIcon kind={kind} name={tool.name} />
-      <TraceTitle className="shrink-0 font-medium">{toolLabel(tool.name)}</TraceTitle>
-      {target && <TraceDescription className={cn('min-w-0 shrink truncate', (MONO[kind] || PREPARATION[tool.name]) && 'font-mono')}>{target}</TraceDescription>}
+      <TraceTitle variant="strong" className="shrink-0">{toolLabel(tool.name)}</TraceTitle>
+      {target && <TraceDescription variant={MONO[kind] || PREPARATION[tool.name] ? 'mono' : 'default'} className="min-w-0 shrink truncate">{target}</TraceDescription>}
     </TraceLine>
   )
 }
@@ -96,7 +95,7 @@ function AskedRow({ tool }: { tool: ToolItem }) {
       <TraceIcon>
         <MessageCircleQuestionIcon />
       </TraceIcon>
-      <TraceTitle className="shrink-0 font-medium">{asked}</TraceTitle>
+      <TraceTitle variant="strong" className="shrink-0">{asked}</TraceTitle>
       {summary && <TraceDescription className="min-w-0 shrink truncate">{summary}</TraceDescription>}
     </TraceLine>
   )
@@ -104,9 +103,9 @@ function AskedRow({ tool }: { tool: ToolItem }) {
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen} {...mark}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="flex flex-col gap-2 text-sm">
+      <TraceCollapsibleContent className="flex flex-col gap-2">
         {questions.map((q, i) => (
-          <div key={i} className="flex flex-col gap-0.5">
+          <div key={i} className="flex flex-col gap-0.5 text-sm">
             <span className="text-muted-foreground">{q.question}</span>
             <span>{answers === 'skipped' ? 'Skipped' : answerOf(i) || '—'}</span>
           </div>

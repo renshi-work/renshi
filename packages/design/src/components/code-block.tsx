@@ -26,15 +26,25 @@ function CodeBlock({
   className,
   variant = "default",
   size = "default",
+  surface = "default",
   ...props
 }: React.ComponentProps<"div"> &
-  VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
+  VariantProps<typeof codeBlockVariants> & {
+    size?: "default" | "sm"
+    /** `card`: in a conversation, raised from it, its title quieter than the code. */
+    surface?: "default" | "card"
+  }) {
   return (
     <div
       data-slot="code-block"
       data-variant={variant}
       data-size={size}
-      className={cn(codeBlockVariants({ variant }), className)}
+      data-surface={surface}
+      className={cn(
+        codeBlockVariants({ variant }),
+        surface === "card" && "bg-card",
+        className
+      )}
       {...props}
     />
   )
@@ -58,7 +68,7 @@ function CodeBlockTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="code-block-title"
       className={cn(
-        "min-w-0 truncate font-sans text-sm font-medium text-foreground group-data-[size=sm]/code-block:text-xs group-data-[variant=destructive]/code-block:text-destructive [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5",
+        "min-w-0 truncate font-sans text-sm font-medium text-foreground group-data-[size=sm]/code-block:text-xs group-data-[surface=card]/code-block:text-muted-foreground group-data-[variant=destructive]/code-block:text-destructive [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5",
         className
       )}
       {...props}

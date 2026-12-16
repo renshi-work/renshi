@@ -11,9 +11,16 @@ const textareaVariants = cva(
         // Code-like text: ids, paths, commands, Markdown.
         mono: "font-mono",
       },
+      // The `md:` twins keep the size at every window width: the base text shrinks from 16 to 14 px there.
+      textSize: {
+        default: "",
+        xs: "text-xs md:text-xs",
+        sm: "text-2sm md:text-2sm",
+      },
     },
     defaultVariants: {
       variant: "default",
+      textSize: "default",
     },
   }
 )
@@ -21,12 +28,13 @@ const textareaVariants = cva(
 function Textarea({
   className,
   variant,
+  textSize,
   ...props
 }: React.ComponentProps<"textarea"> & VariantProps<typeof textareaVariants>) {
   return (
     <textarea
       data-slot="textarea"
-      className={cn(textareaVariants({ variant }), className)}
+      className={cn(textareaVariants({ variant, textSize }), className)}
       {...props}
     />
   )

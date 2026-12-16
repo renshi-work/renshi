@@ -124,8 +124,8 @@ function AgentRow({ agent, checks, quiet }: { agent: ProviderStatus; checks: Sys
           {keyOpen ? (
             <AgentApiKeyField provider={agent.id} attention={agent.connection === 'api-key' ? agent.attention : undefined} />
           ) : (
-            <Button variant="link" size="xs" className="h-auto px-0 text-muted-foreground" onClick={() => setKeyOpen(true)}>
-              or use an API key
+            <Button variant="link" size="inline-xs" onClick={() => setKeyOpen(true)}>
+              <span className="text-muted-foreground">or use an API key</span>
             </Button>
           )}
         </div>

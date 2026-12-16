@@ -5,12 +5,6 @@ import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useReorderDrag, type DropSide } from '@/hooks/use-reorder-drag'
 
 /**
- * An icon button of the sidebar (the views row, Settings), with the `sidebar` Button variant: quiet at rest, tinted on
- * hover, more while what it opens is on screen (`aria-current`).
- */
-export const ICON_BUTTON = 'text-muted-foreground'
-
-/**
  * The views row, under the title-bar row and above the search: the Notifications bell, then every view placed in the
  * sidebar as its app's logo, in the user's order, each a 32 px button (its name in a tooltip) with a dot on its icon when there is something
  * to see (`IconDot`; the number is in the button's name). It wraps onto further lines when they do not fit; nothing hides
@@ -48,7 +42,7 @@ export function SidebarViewsRow({
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 pb-2">
-      <NotificationsBarButton active={notificationsActive} onOpen={onNotifications} className={ICON_BUTTON} />
+      <NotificationsBarButton active={notificationsActive} onOpen={onNotifications} />
       {views.map(({ installation, view }) => (
         <AppViewBarButton
           key={view.id}
@@ -60,7 +54,6 @@ export function SidebarViewsRow({
           dragging={dragging === view.id}
           dropSide={dropSide(view.id)}
           onMove={reorder ? (by) => moveBy(view.id, by) : undefined}
-          className={ICON_BUTTON}
         />
       ))}
       <span aria-live="polite" className="sr-only">

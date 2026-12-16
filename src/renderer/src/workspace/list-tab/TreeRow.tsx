@@ -11,7 +11,7 @@ export interface ItemDrag {
 }
 
 /** A level's indentation: classes cannot express it. */
-export const treeIndent = (level: number) => ({ paddingLeft: 8 + (level - 1) * 14 })
+export const treeIndent = (level: number) => 8 + (level - 1) * 14
 
 /** A tree's folder icon, open or closed. */
 export function TreeFolderIcon({ open, className }: { open?: boolean; className?: string }) {
@@ -93,7 +93,7 @@ export function TreeRow({
         dragging && 'opacity-50',
         className
       )}
-      style={treeIndent(level)}
+      style={{ paddingLeft: treeIndent(level) }}
     >
       {expanded === undefined ? (
         <span className="size-3 shrink-0" />

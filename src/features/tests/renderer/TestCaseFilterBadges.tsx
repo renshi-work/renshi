@@ -33,7 +33,7 @@ export function TestCaseFilterBadges({
       {TEST_FILTER_KEYS.filter((key) => filters[key].length > 0).map((key) => (
         <FilterBadge key={key} dimension={key} filters={filters} options={options} onChange={onChange} />
       ))}
-      <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => onChange({ ...EMPTY_TEST_FILTERS, query: filters.query })}>
+      <Button variant="quiet" size="xs" onClick={() => onChange({ ...EMPTY_TEST_FILTERS, query: filters.query })}>
         Clear all
       </Button>
     </div>
@@ -69,7 +69,7 @@ function FilterBadge({
           <XIcon />
         </Button>
       </ButtonGroup>
-      <PopoverContent align="start" className="w-72 gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-72">
         <TestFilterMenu filters={filters} options={options} dimensions={[dimension]} dimension={dimension} onChange={onChange} />
       </PopoverContent>
     </Popover>

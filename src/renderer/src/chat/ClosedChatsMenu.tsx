@@ -32,7 +32,7 @@ export function ClosedChatsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Closed chats">
+        <Button variant="quiet" size="icon-xs" aria-label="Closed chats">
           <HistoryIcon />
         </Button>
       </DropdownMenuTrigger>

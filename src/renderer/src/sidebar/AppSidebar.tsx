@@ -307,7 +307,7 @@ export function AppSidebar({
             aria-current={drafting ? 'page' : undefined}
             onClick={onNew}
           >
-            <SquarePenIcon />
+            <SquarePenIcon className="text-foreground" />
           </Button>
         </div>
       </div>
@@ -461,11 +461,11 @@ function ListEmpty({ icon, title, description, children }: { icon: ReactNode; ti
   return (
     <Empty className="gap-3 px-4 py-6">
       <EmptyHeader className="gap-1">
-        <EmptyMedia variant="icon" className="size-10 rounded-xl text-muted-foreground [&_svg:not([class*='size-'])]:size-5">
+        <EmptyMedia variant="icon-lg">
           {icon}
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription className="text-xs/relaxed">{description}</EmptyDescription>
+        <EmptyDescription size="sm">{description}</EmptyDescription>
       </EmptyHeader>
       {children && <EmptyContent>{children}</EmptyContent>}
     </Empty>

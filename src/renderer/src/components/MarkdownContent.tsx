@@ -113,14 +113,14 @@ function fencedCode(children: ReactNode): { code: string; language: string } | n
 function FencedCode({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedCode(code, language || 'text')
   return (
-    <CodeBlock size="sm" className="my-3 bg-card">
+    <CodeBlock size="sm" surface="card" className="my-3">
       <CodeBlockHeader data-quote-skip>
-        <CodeBlockTitle className="text-muted-foreground">{language || 'code'}</CodeBlockTitle>
+        <CodeBlockTitle>{language || 'code'}</CodeBlockTitle>
       </CodeBlockHeader>
       <CodeBlockActions>
         <CodeBlockCopyButton value={code} />
       </CodeBlockActions>
-      <CodeBlockContent className="max-h-96 text-xs/5">
+      <CodeBlockContent className="max-h-96">
         {lines.map((line, i) => (
           <CodeBlockLine key={i}>{line}</CodeBlockLine>
         ))}

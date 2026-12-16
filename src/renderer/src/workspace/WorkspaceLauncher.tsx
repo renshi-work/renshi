@@ -46,9 +46,8 @@ export function WorkspaceLauncher({
       <div className={cn('flex items-center', names && 'justify-between pl-2')}>
         {names && <span className="text-xs font-medium text-muted-foreground">Workspace</span>}
         <Button
-          variant="ghost"
+          variant="quiet"
           size="icon-xs"
-          className="text-muted-foreground"
           aria-label={names ? 'Hide names' : 'Show names'}
           onClick={() => onNames(!names)}
         >

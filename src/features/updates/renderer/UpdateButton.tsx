@@ -3,7 +3,6 @@ import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
 import { useInstallUpdate } from './use-install-update'
 import { useUpdateState } from './use-update-state'
-import { cn } from '@/lib/utils'
 
 /** The round button at the right of the sidebar's footer, next to Settings, once a new version has downloaded: like the toast's Update, it quits, installs it and relaunches. */
 export function UpdateButton({ className }: { className?: string }) {
@@ -18,7 +17,8 @@ export function UpdateButton({ className }: { className?: string }) {
       title={label}
       aria-label={label}
       disabled={installing}
-      className={cn('rounded-full', className)}
+      shape="pill"
+      className={className}
       onClick={install}
     >
       {installing ? <Spinner /> : <ArrowUpIcon />}

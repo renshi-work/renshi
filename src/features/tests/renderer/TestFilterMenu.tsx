@@ -57,7 +57,7 @@ export function TestFilterMenu({
       <Command>
         <CommandInput autoFocus value={search} onValueChange={setSearch} placeholder="Filter by…" />
         <CommandList>
-          <CommandEmpty className="px-4 py-6 text-center text-xs text-muted-foreground">Nothing matches.</CommandEmpty>
+          <CommandEmpty size="sm">Nothing matches.</CommandEmpty>
           {!searching ? (
             <CommandGroup>
               {dimensions.map((key) => (
@@ -89,7 +89,7 @@ export function TestFilterMenu({
     <Command>
       {onDimension && (
         <div className="flex items-center gap-1 px-1 pt-1">
-          <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => go(null)}>
+          <Button variant="quiet" size="xs" onClick={() => go(null)}>
             <ChevronLeftIcon data-icon="inline-start" />
             {TEST_FILTER_LABELS[dimension]}
           </Button>
@@ -109,14 +109,14 @@ export function TestFilterMenu({
         }}
       />
       <CommandList>
-        <CommandEmpty className="px-4 py-6 text-center text-xs text-muted-foreground">Nothing matches.</CommandEmpty>
+        <CommandEmpty size="sm">Nothing matches.</CommandEmpty>
         <CommandGroup>{optionItems(dimension, search.trim() !== '')}</CommandGroup>
       </CommandList>
       {set.length > 0 && (
         <>
           <CommandSeparator />
           <div className="p-1">
-            <Button variant="ghost" size="xs" className="w-full justify-start text-muted-foreground" onClick={() => onChange({ ...filters, [dimension]: [] })}>
+            <Button variant="quiet" size="xs" className="w-full justify-start" onClick={() => onChange({ ...filters, [dimension]: [] })}>
               Clear {TEST_FILTER_LABELS[dimension].toLowerCase()} filter
             </Button>
           </div>
@@ -146,6 +146,8 @@ function OptionItem({
   checked: boolean
   onSelect: () => void
 }) {
+  // Nothing to find behind it: quiet until highlighted.
+  const text = cn('text-xs', !option.count && !checked && 'text-muted-foreground group-data-selected/command-item:text-foreground')
   const label = dimension === 'folders' && flat ? (option.path ?? option.label) : option.label
   return (
     <CommandItem
@@ -154,18 +156,19 @@ function OptionItem({
       onSelect={onSelect}
       data-checked={checked}
       title={option.path}
-      className={cn('text-xs', !option.count && !checked && 'text-muted-foreground')}
     >
       {!flat && Array.from({ length: option.depth }, (_, i) => <span key={i} className="w-3 shrink-0" />)}
       {dimension === 'results' ? (
-        <TestLastResult result={option.value as LastResult} variant="label" className="min-w-0 flex-1" />
+        <span className={cn('flex min-w-0 flex-1', text)}>
+          <TestLastResult result={option.value as LastResult} variant="label" className="min-w-0 flex-1" />
+        </span>
       ) : (
         <>
           {dimension === 'folders' ? <FolderIcon className="text-muted-foreground" /> : <TagIcon className="text-muted-foreground" />}
-          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span className={cn('min-w-0 flex-1 truncate', text)}>{label}</span>
         </>
       )}
-      <span className="text-muted-foreground tabular-nums">{option.count}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
     </CommandItem>
   )
 }

@@ -22,7 +22,7 @@ export function BrowserStepsRow({ tools, cwd }: { tools: ToolItem[]; cwd: string
       <TraceIcon>
         <GlobeIcon />
       </TraceIcon>
-      <TraceTitle className="shrink-0 font-medium">{tools.length} browser steps</TraceTitle>
+      <TraceTitle variant="strong" className="shrink-0">{tools.length} browser steps</TraceTitle>
       {step && <TraceDescription className="min-w-0 shrink truncate">{step}</TraceDescription>}
     </TraceLine>
   )

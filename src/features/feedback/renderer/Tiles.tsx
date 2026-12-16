@@ -36,7 +36,7 @@ export function AttachedTile({
       </OpenButton>
       <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100">
         {actions}
-        <Button variant="secondary" size="icon-xs" className="rounded-full" aria-label={removeLabel} onClick={onRemove}>
+        <Button variant="secondary" size="icon-xs" shape="pill" aria-label={removeLabel} onClick={onRemove}>
           <XIcon />
         </Button>
       </div>

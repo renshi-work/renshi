@@ -41,7 +41,7 @@ function StripLine({ label, rows, now }: { label: string; rows: Row[]; now: numb
           <span>{label}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="flex w-96 flex-col gap-0.5 p-1">
+      <PopoverContent side="top" align="start" padding="sm" className="w-96 gap-0.5">
         {rows.map((row) => (
           <div key={row.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
             <row.icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

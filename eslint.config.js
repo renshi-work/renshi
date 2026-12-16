@@ -10,6 +10,17 @@ import { plugin as shadcn } from '@shadcn/lint'
 // bypasses the design tokens (packages/design/src/styles/theme.css), so they are banned.
 const PALETTE =
   'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone'
+// What a screen may set on a primitive besides its place (@shadcn/lint): how it moves, what it hides, how it cuts text.
+// Everything else that repeats is a variant in packages/design; a one-off says why in an eslint-disable comment.
+const ANYWHERE = ['layout', 'motion', 'truncate', 'tabular-nums', 'opacity-*']
+// The space inside and between belongs to the page for the parts that only hold content.
+const CONTAINERS =
+  '^(AlertDescription|AlertDialogContent|CommandDialog|CommandGroup|CommandInput|CommandList|CommandShortcut|Dialog(Content|Description|Footer|Header|Title)|DropdownMenu(CheckboxItem|Content|Item|RadioItem|SubContent)|Empty|Empty(Content|Description|Header|Title)|Field|FieldContent|FieldGroup|FieldLabel|FieldSet|FieldTitle|HoverCardContent|InputGroupAddon|Item|Item(Actions|Content|Description|Group|Title)|Label|MarkerContent|MessageContent|Popover(Description|Header|Title)|RadioGroup|SelectContent|Sidebar(Content|Footer|Group|GroupContent|Header|Menu|MenuItem)|TableCaption|TabsList|TooltipContent|Trace|Trace[A-Z][A-Za-z]+|CardAction|CardContent|CardDescription|CardHeader|CardTitle|Alert)$'
+// Behaviour with no look of its own: the page styles them like a div.
+const UNSTYLED =
+  '^(Collapsible|CollapsibleContent|CollapsibleTrigger|MessageScroller[A-Za-z]*|ResizablePanel|ScrollArea|Tabs|TabsContent)$'
+// Inline styles only for what the app measures while it runs: places and sizes. Never a colour.
+const MEASURED = ['left', 'top', 'right', 'bottom', 'width', 'height', 'maxWidth', 'flexGrow', 'flexBasis', 'transform', 'clipPath', 'padding', 'paddingLeft', 'fontSize', 'lineHeight', 'counterReset']
 // Feature modules (src/features/<name>/{main,renderer,shared}, see docs/adr/0001): the rest of the code imports a
 // feature only through the index.ts of one of its three folders, and each process only its own side.
 const ENTRY = 'Import a feature through its entry: features/<name>/main, /renderer or /shared (their index.ts).'
@@ -259,13 +270,30 @@ export default defineConfig([
   {
     files: ['src/renderer/**/*.{ts,tsx}', 'src/features/*/renderer/**/*.{ts,tsx}', 'src/features/*/frame/**/*.{ts,tsx}', 'packages/design/src/**/*.{ts,tsx}'],
     plugins: { shadcn },
-    settings: { shadcn: { ui: '@renshi/design/components', themeImports: ['^@renshi/design/'] } },
+    settings: { shadcn: { ui: '@renshi/design/components', themeImports: ['^@renshi/design/'], note: 'See "Looks are variants" in packages/design/CLAUDE.md.' } },
     rules: {
-      'shadcn/no-restyle': ['error', { allow: ['layout'] }],
+      'shadcn/no-restyle': [
+        'error',
+        {
+          allow: ANYWHERE,
+          contracts: [
+            { pattern: CONTAINERS, allow: [...ANYWHERE, 'spacing'] },
+            { pattern: UNSTYLED, allow: ['layout', 'spacing', 'color', 'typography', 'shape', 'effects', 'motion'] },
+            // Their padding is a variant; the space between their children is the page's.
+            { pattern: '^(PopoverContent|Card)$', allow: [...ANYWHERE, 'gap'] },
+            // It takes the focus for its arrow keys, and shows it on its rows.
+            { pattern: '^Command$', allow: [...ANYWHERE, 'spacing', 'outline-none'] },
+            { pattern: '^Skeleton$', allow: [...ANYWHERE, 'shape'] },
+            { pattern: '^Spinner$', allow: [...ANYWHERE, 'color'] }
+          ]
+        }
+      ],
       'shadcn/no-raw-colors': 'error',
-      'shadcn/no-arbitrary-values': 'error',
-      'shadcn/no-inline-styles': 'error',
-      'shadcn/no-unknown-classes': 'error',
+      // Custom grid columns, heights, the properties a transition names and the length of a fade have no tokens.
+      'shadcn/no-arbitrary-values': ['error', { allow: ['layout', 'motion', 'mask-*'] }],
+      'shadcn/no-inline-styles': ['error', { allow: MEASURED }],
+      // Names shadcn's own files carry with no CSS behind them.
+      'shadcn/no-unknown-classes': ['error', { allow: ['cn-input-otp', 'toaster', 'origin-top-center'] }],
       'shadcn/require-static-classes': 'error'
     }
   },
@@ -278,6 +306,8 @@ export default defineConfig([
       'shadcn/require-static-classes': 'off'
     }
   },
+  // shadcn's chart writes its series' colours, which come with the data, into a <style>.
+  { files: ['packages/design/src/components/chart.tsx'], rules: { 'shadcn/no-inline-styles': 'off' } },
 
   // ---- Style: the two things the code disagreed on (quotes, semicolons), no reflow. Line width and trailing commas
   // stay by hand. The included apps (resources/apps) are linted for this alone; shadcn's files are the CLI's.

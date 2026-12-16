@@ -50,7 +50,7 @@ export function AllTabsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={button} variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground app-no-drag" aria-label="All tabs">
+        <Button ref={button} variant="quiet" size="icon-sm" className="shrink-0 app-no-drag" aria-label="All tabs">
           <ChevronDownIcon className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>

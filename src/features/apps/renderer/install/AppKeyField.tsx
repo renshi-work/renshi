@@ -52,7 +52,7 @@ export function AppKeyField({
           {hint && <span className="font-normal text-muted-foreground">{hint}</span>}
         </FieldLabel>
         {def.link && (
-          <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => report(systemClient.openExternal(def.link!), 'Could not open the link')}>
+          <Button type="button" variant="link" size="inline-xs" onClick={() => report(systemClient.openExternal(def.link!), 'Could not open the link')}>
             {linkLabel}
           </Button>
         )}

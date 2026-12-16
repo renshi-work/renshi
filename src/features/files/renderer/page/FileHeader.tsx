@@ -89,7 +89,7 @@ export function FileHeader({
       <div className="flex shrink-0 items-center gap-0.5">
         {actions && <span className="mr-1 flex items-center gap-1.5">{actions}</span>}
         {source && (
-          <ToolbarButton side="bottom" tooltip="View source" aria-label="View source" aria-pressed={source.shown} className={PRESSED} onClick={source.onToggle}>
+          <ToolbarButton side="bottom" tooltip="View source" aria-label="View source" variant={source.shown ? 'secondary' : 'ghost'} aria-pressed={source.shown} onClick={source.onToggle}>
             <CodeIcon className="size-3.5" />
           </ToolbarButton>
         )}
@@ -97,22 +97,24 @@ export function FileHeader({
           <ToolbarButton
             side="bottom"
             tooltip="Comments"
-            size="sm"
+            variant={comments.shown ? 'secondary' : 'ghost'}
+            size={comments.open ? 'sm' : 'icon-sm'}
             aria-label={comments.open ? `Comments, ${comments.open} open` : 'Comments'}
             aria-pressed={comments.shown}
-            className={cn(PRESSED, comments.open ? 'gap-1.5 px-1.5' : 'w-7 px-0')}
             onClick={comments.onToggle}
           >
-            <MessageSquareTextIcon className="size-3.5" />
-            {comments.open > 0 && <span className="tabular-nums">{comments.open}</span>}
+            <span className={cn('flex items-center gap-1.5', comments.open && '-mx-1')}>
+              <MessageSquareTextIcon className="size-3.5" />
+              {comments.open > 0 && <span className="tabular-nums">{comments.open}</span>}
+            </span>
           </ToolbarButton>
         )}
         <ToolbarButton
           side="bottom"
           tooltip={attached ? 'Attached to the chat' : 'Attach to the chat'}
           aria-label={attached ? 'Attached to the chat' : 'Attach to the chat'}
+          variant={attached ? 'secondary' : 'ghost'}
           aria-pressed={attached}
-          className={PRESSED}
           onClick={onAttach}
         >
           <PaperclipIcon className="size-3.5" />
@@ -247,8 +249,6 @@ function FolderFiles({ files }: { files: NonNullable<PathSegment['files']> }) {
     </DropdownMenuItem>
   ))
 }
-
-const PRESSED = 'aria-pressed:bg-muted'
 
 function MenuItem({ item }: { item: PageMenuItem }) {
   if (item.submenu) {

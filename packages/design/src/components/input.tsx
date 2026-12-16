@@ -10,10 +10,21 @@ const inputVariants = cva(
         default: "",
         // Code-like text: ids, paths, commands, Markdown.
         mono: "font-mono",
+        // The page title, edited in place (with `textSize`).
+        title: "font-semibold tracking-tight",
+      },
+      // The `md:` twins keep the size at every window width: the base text shrinks from 16 to 14 px there.
+      textSize: {
+        default: "",
+        xs: "text-xs md:text-xs",
+        sm: "text-2sm md:text-2sm",
+        xl: "text-xl md:text-xl",
+        "2xl": "text-2xl md:text-2xl",
       },
     },
     defaultVariants: {
       variant: "default",
+      textSize: "default",
     },
   }
 )
@@ -22,13 +33,14 @@ function Input({
   className,
   type,
   variant,
+  textSize,
   ...props
 }: React.ComponentProps<"input"> & VariantProps<typeof inputVariants>) {
   return (
     <input
       type={type}
       data-slot="input"
-      className={cn(inputVariants({ variant }), className)}
+      className={cn(inputVariants({ variant, textSize }), className)}
       {...props}
     />
   )

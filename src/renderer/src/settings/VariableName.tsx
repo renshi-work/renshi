@@ -24,7 +24,7 @@ export function VariableName({
         <span className={cn('truncate font-mono text-xs', muted && 'text-muted-foreground')}>{name}</span>
         {tags.map((tag) => (
           <Badge key={tag} variant="secondary" className="h-4">
-            {tag}
+            <span className="-mx-0.5 font-normal">{tag}</span>
           </Badge>
         ))}
       </div>
