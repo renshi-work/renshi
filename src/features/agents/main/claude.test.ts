@@ -27,6 +27,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     return {
       [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
       interrupt: async () => {},
+      supportedCommands: async () => [],
+      mcpServerStatus: async () => [],
       setModel: tell('setModel'),
       setPermissionMode: tell('setPermissionMode'),
       applyFlagSettings: tell('applyFlagSettings')
@@ -182,6 +184,47 @@ describe('the renshi plugin', () => {
     await runner.send('hi')
     expect(started[0].plugins).toBeUndefined()
     expect(started[0].additionalDirectories).toBeUndefined()
+    runner.dispose()
+  })
+})
+
+describe('what a Claude Code conversation was told', () => {
+  /** A started runner on the conversation `saved`, fed Claude Code's messages. */
+  async function running(saved?: string) {
+    started.length = 0
+    const fake = fakeRunnerHost('claude', { providerSessionId: saved })
+    const runner = new ClaudeRunner({
+      ...fake.host,
+      briefing: () => 'BRIEF',
+      setProviderSessionId: (id) => void Object.assign(fake.host.chat, { providerSessionId: id })
+    })
+    await runner.send('hi')
+    const handle = (message: object) => (runner as unknown as { handle(m: object): void }).handle(message)
+    const init = (session_id: string) => handle({ type: 'system', subtype: 'init', session_id, mcp_servers: [] })
+    return { runner, handle, init, told: () => fake.calls.map(([name]) => name).filter((name) => name === 'briefingDelivered' || name === 'compacted') }
+  }
+
+  it('is the briefing, once its conversation started', async () => {
+    const { runner, init, told } = await running()
+    expect(started[0].systemPrompt).toMatchObject({ append: 'BRIEF' })
+    // Not at the process's start: that may still fail.
+    expect(told()).toEqual([])
+    init('c1')
+    init('c1')
+    expect(told()).toEqual(['briefingDelivered'])
+    // Its own /clear: another conversation, on the same system prompt.
+    init('c2')
+    expect(told()).toEqual(['briefingDelivered', 'briefingDelivered'])
+    runner.dispose()
+  })
+
+  it('is not told again when it resumes, though the process gets the current one for after a compaction', async () => {
+    const { runner, handle, init, told } = await running('c1')
+    init('c1')
+    expect(started[0]).toMatchObject({ resume: 'c1', systemPrompt: { append: 'BRIEF' } })
+    expect(told()).toEqual([])
+    handle({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 9 } })
+    expect(told()).toEqual(['compacted'])
     runner.dispose()
   })
 })

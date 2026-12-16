@@ -335,12 +335,14 @@ export class SessionDrafts {
         for (const record of RECORDS) if (existsSync(join(dir, record))) writeFileSync(join(dir, record), JSON.stringify(a, null, 2))
       }
       const now = Date.now()
+      // As it is now: edited while the copy was being made, the place has the old one.
+      const current = findEnvironment(getSettings().projects[meta.project], environment?.id) ?? environment
       Object.assign(meta, {
         cwd,
         worktree: copy?.worktree,
         legacyFiles,
-        environment: environmentRef(environment),
-        startUrl: environment?.url?.trim() || undefined,
+        environment: environmentRef(current),
+        startUrl: current?.url?.trim() || undefined,
         createdAt: now,
         updatedAt: now,
         activityAt: now

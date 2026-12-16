@@ -137,9 +137,10 @@ chats skip the prompt.
 
 ### Settings changed mid-session
 
-- A write marks the briefing stale for the open chats of every session of that project (the
-  `briefingStale` mechanism): Claude restarts and resumes on the next message, Codex gets an
-  update prefix. New variable values reach the agent's env and Playwright secrets the same way.
+- The agents of that project's open chats are told what changed with the user's next message; the
+  briefing they started with is never rewritten (`docs/adr/0010-agents-are-told-what-changed.md`).
+  New variable values reach the agent's env and Playwright secrets through a new process, which
+  resumes the conversation.
 - An environment URL set while the setup chat's browser is blank navigates it there.
 - A changed branch does not move existing worktrees; new sessions use it.
 - The session header shows the environment's current name (read from project settings by id);

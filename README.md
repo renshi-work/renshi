@@ -92,7 +92,8 @@ the provider you connected) as it does in your terminal. API keys and tokens are
 **Renshi sends no conversations.** Release builds send the Renshi team two things, always on, with no setting to turn
 them off:
 
-- **Crash reports** ([Sentry](https://sentry.io)): errors and stack traces from Renshi itself.
+- **Crash reports** ([Sentry](https://sentry.io)): errors and stack traces from Renshi itself. Full file paths and web
+  addresses are cut out before sending, and no memory dump or IP address is included.
 - **Usage events** ([PostHog](https://posthog.com)): which features are used, agent and model ids, counts and flags,
   the app version and the OS. Never prompts, page content, URLs, paths or credentials.
 
@@ -129,6 +130,15 @@ Renshi's source code is licensed under the [Apache License 2.0](LICENSE). Copyri
 
 The Renshi name, logo and app icons are not covered by that license. If you publish a fork, give it your own name and
 logo: see [`TRADEMARK.md`](TRADEMARK.md).
+
+Some files in this repository come from other projects and keep their own licenses:
+
+- the skills in [`.claude/skills/`](.claude/skills/NOTICE.md) and [`.agents/skills/`](.agents/skills/NOTICE.md), from
+  shadcn-ui/ui, mattpocock/skills and humanlayer/humanlayer
+- the agents' marks, from lobehub/lobe-icons ([license](src/features/agents/renderer/marks-LICENSE.md))
+- the file-type icons, from vscode-icons ([license](src/renderer/src/assets/file-types/LICENSE))
+
+The installed app comes with a `THIRD-PARTY-NOTICES.txt`, with the licenses of the third-party software it includes.
 
 ## Contact
 

@@ -8,7 +8,7 @@ export interface ChatAppsHost {
   askKeys(request: AppKeyRequest, title: string, signal: AbortSignal): Promise<unknown>
   /** A quiet line in the chat. */
   notice(text: string): void
-  /** The tools the session's chats get changed: their briefings go stale. */
+  /** The tools the session's chats get changed: their agents are told with the next message. */
   briefingsChanged(): void
 }
 
@@ -52,7 +52,7 @@ export class ChatApps {
     await this.host.askKeys({ ...request, defs }, `${request.app} needs ${needed.label ?? needed.name}.`, signal)
   }
 
-  /** The tools the session's chats get changed (an app being built connected its connector): their briefings go stale. */
+  /** The tools the session's chats get changed (an app being built connected its connector): their agents are told with the next message. */
   toolsChanged() {
     this.host.briefingsChanged()
   }

@@ -142,15 +142,23 @@ export interface RunnerHost {
   skillsPluginDir(): string
   /** The installed apps' connectors this chat's agent gets ("No profile": none). */
   connectors(): RunnerConnectors
-  /** The app's instructions for this chat's agent (appended to the system prompt, or sent with the first message). */
+  /**
+   * The app's instructions for this chat's agent as they are now: appended to the system prompt at each process start,
+   * or sent with a conversation's first message. What changes later, the chat tells itself with the user's next message
+   * (docs/adr/0010-agents-are-told-what-changed.md), never a runner.
+   */
   briefing(): string
   /**
-   * Marked stale and the text differs from what the agent last got (else the mark is cleared). Codex asks before a
-   * later turn; Claude and Copilot get a new process from `Chat.send` instead.
+   * A conversation began with the briefing this runner last read: the chat's first, or a new one because the saved one
+   * could not be resumed. Not at a process start that resumes (Claude Code keeps the system prompt it recorded), nor at
+   * a start that failed.
    */
-  briefingChanged(): boolean
-  /** The agent got the current briefing (a new process, Codex's first turn or update note): clears `chat.briefingStale`. */
   briefingDelivered(): void
+  /**
+   * The agent compacted its conversation: what it was told in it may be gone, the first message's briefing included
+   * (Codex). Claude Code takes its process's system prompt from here on. DeepSeek never says it.
+   */
+  compacted(): void
   /** Writes the context folder for the agent about to start. Returns the plugin to load (Claude), when there are skills. */
   prepareContext(): { plugin?: string }
   /** Insert or update a transcript item (matched by id); a tool call only while it runs. */

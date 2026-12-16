@@ -383,6 +383,16 @@ describe("a draft's first message", () => {
     expect(d.session.attachables.list.every((a) => existsSync(a.dir))).toBe(true)
   })
 
+  it('a URL edited while the session is made is the one it starts on', async () => {
+    const environment = { id: 'staging', name: 'Staging', url: 'https://old.example.com' }
+    const app = project('app', { settings: { environments: [environment] } as ProjectSettings })
+    const d = await written(app)
+    const sending = d.chat.send(d.parts)
+    state.settings.projects[app] = { environments: [{ ...environment, url: 'https://new.example.com' }] } as ProjectSettings
+    await sending
+    expect(d.meta).toMatchObject({ environment: { id: 'staging' }, startUrl: 'https://new.example.com' })
+  })
+
   it('two Sends make one session', async () => {
     const app = project('app')
     const d = await written(app)
