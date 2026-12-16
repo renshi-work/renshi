@@ -806,6 +806,25 @@ describe('the branch checked out in a separate copy', () => {
   })
 })
 
+describe('the Playwright configs of its folder', () => {
+  it('are looked for in the session\'s own folder, and again at a turn\'s end', async () => {
+    const { session, meta, events } = open()
+    await session.syncTests()
+    expect(meta.tests).toBeUndefined()
+    expect(events).toEqual([])
+    mkdirSync(join(meta.cwd, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(meta.cwd, 'envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts'), '')
+    session.turnEnded(meta.chats[0].id)
+    await session.syncTests()
+    expect(meta.tests).toEqual({ framework: 'playwright', configs: [join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')] })
+    expect(events).toContain('sessions.meta')
+    expect(meta.updatedAt).toBe(0)
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    await session.syncTests()
+    expect(meta.tests).toBeUndefined()
+  })
+})
+
 describe('the title', () => {
   /** Claude's answer, given when the test says so. */
   const answer = () => {

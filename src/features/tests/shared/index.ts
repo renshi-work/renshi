@@ -11,7 +11,7 @@ export { isTestBatch, isTestCaseSelection, testBatchSharedKind, testCasesSharedK
  * session; `file` is relative to the batch's folder.
  */
 export interface TestsCalls {
-  /** Looks for Playwright again in a project's folder and saves what it found. */
+  /** Looks for Playwright again in a project's folder and its sessions' folders, and saves what it found. */
   detect(projectPath: string): Promise<Project>
   /** The test cases of the session's folder; listed again with `refresh` (or when none are cached). */
   list(sessionId: string, refresh?: boolean): Promise<TestCatalog>

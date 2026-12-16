@@ -264,8 +264,8 @@ export function ProjectSettingsPage({
               label="Playwright tests"
               description={
                 info?.tests
-                  ? 'Found in this project: sessions get Test Cases and Batches tabs to list the tests, run a selection and hand the results to the agent.'
-                  : 'No playwright.config file was found in this project. Once there is one, sessions get Test Cases and Batches tabs.'
+                  ? 'Found in the project folder. A session whose folder has a playwright.config file gets Test Cases and Test Results tabs to list the tests, run a selection and hand the results to the agent.'
+                  : 'No playwright.config file was found in the project folder. A session whose folder has one (another branch, for example) still gets Test Cases and Test Results tabs.'
               }
             >
               <div className="flex items-center gap-2">

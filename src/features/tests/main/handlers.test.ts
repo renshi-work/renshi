@@ -22,7 +22,7 @@ function handlers() {
   const deps = {
     tests: vi.fn(() => tests as unknown as SessionTests),
     chatTests: vi.fn(() => tests as unknown as SessionTests),
-    detect: vi.fn(() => project),
+    detect: vi.fn(async () => project),
     showInFolder: vi.fn(),
     track: vi.fn()
   }

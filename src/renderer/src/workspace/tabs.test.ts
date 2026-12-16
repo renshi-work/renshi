@@ -14,9 +14,10 @@ beforeAll(async () => {
   registry = await import('./tabs')
 })
 
-const session = (artifacts: unknown[], tests = false) => ({
-  data: { meta: { cwd: '/repo' }, artifacts } as unknown as SessionData,
-  project: (tests ? { tests: {} } : {}) as Project
+/** `tests`: the session's folder has a Playwright config; `projectTests`: the project folder has one. */
+const session = (artifacts: unknown[], tests = false, { projectTests = false, draft = false } = {}) => ({
+  data: { meta: { cwd: '/repo', ...(tests && { tests: {} }), ...(draft && { draft: {} }) }, artifacts } as unknown as SessionData,
+  project: (projectTests ? { tests: {} } : {}) as Project
 })
 
 describe('workspace tab registry', () => {
@@ -36,6 +37,13 @@ describe('workspace tab registry', () => {
     expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }]))).toEqual(['uploads'])
     expect(absentWorkspaceTabs(session([{ kind: 'upload', id: 'u' }]))).toEqual(['uploads', 'tests', 'batches'])
     expect(absentWorkspaceTabs(session([{ kind: 'upload', id: 'u', sent: true }], true))).toEqual([])
+  })
+
+  it('shows the test tabs by the session\'s own folder, the project folder\'s only for a draft', () => {
+    const { absentWorkspaceTabs } = registry
+    expect(absentWorkspaceTabs(session([], false, { projectTests: true }))).toEqual(['uploads', 'tests', 'batches'])
+    expect(absentWorkspaceTabs(session([], true, { projectTests: false }))).toEqual(['uploads'])
+    expect(absentWorkspaceTabs(session([], false, { projectTests: true, draft: true }))).toEqual(['uploads'])
   })
 
   it('leaves out of the launcher what the session lacks, Captures and Downloads until they hold one, Changes outside git', () => {

@@ -456,7 +456,7 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     }
   }
   block('Run command', own.runScript, 'project-run')
-  lines.push('', '## Playwright tests', info?.tests?.configs.length ? `Configs found: ${info.tests.configs.join(', ')}. In use: ${own.testConfig ?? info.tests.configs[0]}` : 'No playwright.config found.', `Settings: ${settingsLink({ kind: 'project', row: 'project-tests' })}`)
+  lines.push('', '## Playwright tests', info?.tests?.configs.length ? `Configs found: ${info.tests.configs.join(', ')}. In use: ${own.testConfig ?? info.tests.configs[0]}` : 'No playwright.config found in the project folder (each session looks in its own).', `Settings: ${settingsLink({ kind: 'project', row: 'project-tests' })}`)
   block('App repository', own.appRepository, 'project-app-repo')
   block('Project instructions', own.instructions, 'project-notes')
   lines.push(

@@ -62,18 +62,22 @@ describe('detectTests', () => {
     writeFileSync(join(root, ...parts), '')
   }
 
-  it('lists Playwright configs shallowest first, skipping dependencies and hidden folders', () => {
+  it('lists Playwright configs shallowest first, down to six folders, skipping dependencies and hidden folders', async () => {
     touch('e2e', 'playwright.config.ts')
     touch('playwright.config.mjs')
     touch('node_modules', 'pkg', 'playwright.config.ts')
     touch('.renshi', 'playwright.config.ts')
-    touch('a', 'b', 'c', 'd', 'e', 'playwright.config.ts')
-    expect(detectTests(root)).toEqual({ framework: 'playwright', configs: ['playwright.config.mjs', join('e2e', 'playwright.config.ts')] })
+    touch('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+    touch('a', 'b', 'c', 'd', 'e', 'f', 'g', 'playwright.config.ts')
+    expect(await detectTests(root)).toEqual({
+      framework: 'playwright',
+      configs: ['playwright.config.mjs', join('e2e', 'playwright.config.ts'), join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')]
+    })
   })
 
-  it('finds nothing in a folder without one', () => {
+  it('finds nothing in a folder without one', async () => {
     touch('src', 'index.ts')
-    expect(detectTests(root)).toBeUndefined()
+    expect(await detectTests(root)).toBeUndefined()
   })
 
   it('uses the config chosen in Project settings while it exists, else the shallowest', () => {
