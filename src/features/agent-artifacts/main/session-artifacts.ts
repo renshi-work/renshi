@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { cpSync, statSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import type { Emitter } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import { isArtifactRef, type AgentArtifactType, type AgentArtifactsEvents, type ArtifactComment, type ArtifactRef } from '../shared'
@@ -30,6 +30,17 @@ export interface AgentArtifactsHost {
   save(): void
   /** The agent wrote a new artifact (telemetry). */
   created(kind: AgentArtifactType): void
+  /** The session's chats now, closed ones included: those told of a rename with their next message. */
+  chatIds(): ChatId[]
+}
+
+/** A rename inside a folder artifact the session's chats are told of with their next message (in memory: a quit drops it). */
+interface Renamed {
+  /** Relative to the session's folder ("/"-separated), absolute when the files folder is elsewhere. */
+  from: string
+  to: string
+  /** The chats that existed at the rename and were not told yet. */
+  untold: Set<ChatId>
 }
 
 /**
@@ -50,6 +61,8 @@ const REF_RECORD = 'ref.json'
 export class SessionAgentArtifacts {
   /** The artifacts folder, the records, versions and comments. */
   readonly store: AgentArtifactStore
+  /** The user's renames inside folder artifacts, oldest first, until every chat then is told (`note`). */
+  private renames: Renamed[] = []
 
   /**
    * Touches nothing on disk: the folder is made, scanned and watched from `start` (the session shown, a message going
@@ -153,6 +166,43 @@ export class SessionAgentArtifacts {
     }
   }
 
+  /**
+   * Renames a file or sub-folder of a folder artifact on disk (`AgentArtifactStore.renameEntry`); the chips that were not
+   * sent follow (sent messages keep theirs), and the session's chats are told with their next message (`note`). The new
+   * path, and whether it is a folder.
+   */
+  renameEntry(artifactId: string, file: string, name: string): { file: string; folder: boolean } {
+    const artifact = this.store.find(artifactId)
+    const old = file.split('/').filter(Boolean).join('/')
+    const abs = (path: string) => join(this.store.pathOf(artifact), ...path.split('/'))
+    const result = this.store.renameEntry(artifactId, file, name)
+    const renamed = result.file
+    try {
+      const ledger = this.host.attachables
+      let changed = false
+      for (const ref of ledger.list()) {
+        if (ref.artifactId !== artifactId || !ref.file || ledger.wasSent(ref)) continue
+        const next = ref.file === old ? renamed : ref.file.startsWith(`${old}/`) ? renamed + ref.file.slice(old.length) : undefined
+        if (next === undefined) continue
+        ref.file = next
+        ref.title = next.slice(next.lastIndexOf('/') + 1)
+        ref.path = abs(next)
+        writeRef(ref)
+        changed = true
+      }
+      if (changed) ledger.changed()
+    } catch (err) {
+      console.error(`Agent artifacts: renamed ${old} to ${renamed}, but its chips could not follow`, err)
+    }
+    const shown = (path: string) => {
+      const rel = relative(this.host.cwd(), path)
+      return rel.startsWith('..') || isAbsolute(rel) ? path : rel.split(sep).join('/')
+    }
+    const untold = new Set(this.host.chatIds())
+    if (untold.size) this.renames.push({ from: shown(abs(old)), to: shown(abs(renamed)), untold })
+    return result
+  }
+
   /** A folder copied into the artifacts folder as a folder artifact (an app to edit with the agent); its id. */
   importFolder(from: string, name: string, title: string): string {
     const dir = this.store.create(name, 'folder', title)
@@ -183,6 +233,13 @@ export class SessionAgentArtifacts {
       ref.comments = this.store.threads.takeOpen((c) => c.artifactId === ref.artifactId, chatId).map((c) => ({ ...sentComment(c), file: c.file }))
       writeRef(ref)
     }
+  }
+
+  /** The renames the chat was not told of yet, one line each, now told; undefined when there is none. */
+  note(chatId: ChatId): string | undefined {
+    const lines = this.renames.filter((r) => r.untold.delete(chatId)).map((r) => `The user renamed ${r.from} to ${r.to}.`)
+    this.renames = this.renames.filter((r) => r.untold.size)
+    return lines.length ? lines.join('\n') : undefined
   }
 
   /** The agent's turn ended: the folder is scanned again and nothing counts as being written any more. */

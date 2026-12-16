@@ -92,6 +92,8 @@ export interface FakeChatHostOptions {
   writes?: FolderWrites
   /** Runs inside the session's `beforeSend` (a test makes it throw). */
   beforeSend?: (ids: string[]) => void
+  /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
+  sliceNotes?: () => string
 }
 
 /** One call the host saw, in order: `[name, argument]` (`emit.item` for an event, `ledger.markSent`, `app.notify`…). */
@@ -190,6 +192,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         call('session.beforeSend', list.map((a) => a.id))
         options.beforeSend?.(list.map((a) => a.id))
       },
+      sliceNotes: () => options.sliceNotes?.() ?? '',
       turnEnded: () => call('session.turnEnded'),
       activity: (what) => call('session.activity', what),
       briefingsChanged: (scope) => call('session.briefingsChanged', scope),

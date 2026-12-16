@@ -22,6 +22,7 @@ export interface AgentArtifactsHandlersDeps {
   /** For telemetry: where a comment's chip went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   track(event: 'artifact_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
+  track(event: 'artifact_entry_renamed', properties: { folder: boolean }): void
 }
 
 /** Main's side of `window.api.agentArtifacts`. */
@@ -50,6 +51,11 @@ export function agentArtifactsHandlers(deps: AgentArtifactsHandlersDeps): Handle
     },
     async rename(sessionId, artifactId, title) {
       store(sessionId).rename(artifactId, title)
+    },
+    async renameEntry(sessionId, artifactId, file, name) {
+      const renamed = deps.artifacts(sessionId).renameEntry(artifactId, file, name)
+      deps.track('artifact_entry_renamed', { folder: renamed.folder })
+      return { file: renamed.file }
     },
     async delete(sessionId, artifactId, file) {
       if (file) store(sessionId).forgetFile(artifactId, file)

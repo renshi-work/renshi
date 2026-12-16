@@ -28,6 +28,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       },
       beforeFirstSend: () => session.beforeFirstSend(),
       beforeSend: (attachables) => session.beforeSend(chat.id, attachables),
+      sliceNotes: () => session.sliceNotes(chat.id),
       turnEnded: () => session.turnEnded(chat.id),
       activity: (what) => session.activity(what),
       briefingsChanged: (scope) => session.briefingsChanged(scope === 'others' ? chat.id : undefined),

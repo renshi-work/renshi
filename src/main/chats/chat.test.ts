@@ -340,6 +340,17 @@ describe('a message going out', () => {
     expect(t.runner().sent[0].text).toContain('# Attachment 1 · ')
   })
 
+  it("carries the session slices' Catch-up notes before the words, each time they have one", async () => {
+    const note = 'The user renamed .renshi/sessions/s1/artifacts/suite/a.md to .renshi/sessions/s1/artifacts/suite/b.md.'
+    const notes = [note, '']
+    const t = open({ sliceNotes: () => notes.shift() ?? '' })
+    await t.chat.send([{ text: 'Go on' }])
+    t.runner().finish()
+    await flush()
+    await t.chat.send([{ text: 'Again' }])
+    expect(t.sent()).toEqual([[`${note}\n\nGo on`, 'Again']])
+  })
+
   it('Stop while the setup script runs ends the turn without sending', async () => {
     let setupDone!: () => void
     const t = open({ beforeFirstSend: () => new Promise<void>((resolve) => (setupDone = resolve)) })
