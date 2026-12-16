@@ -8,6 +8,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { MessageScrollerItem } from '@renshi/design/components/message-scroller'
 import { AppMark } from '@/components/AppMark'
 import { AssistantMessage, Notice, UserMessage } from '@/chat/transcript/TranscriptItems'
+import { TurnImages } from '@/chat/transcript/ToolImages'
+import { turnImages } from '@/chat/transcript/tool-images'
 import { TurnFold } from '@/chat/transcript/TurnFold'
 import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
 import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
@@ -218,7 +220,7 @@ function renderItem(
  * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what Renshi
  * prepared for it (a session's first one: its branch, its setup script and that script's failure), what the agent said before its first call,
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
- * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
+ * turn), the images its MCP tools returned, the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
  * `routine`: the routine that sent this turn's message.
  */
@@ -253,7 +255,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
   if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
   if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenInApp, onOpenArtifact) })
   if (preparation.length) {
-    blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} /> })
+    blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} sessionId={sessionId} /> })
   }
   if (turn.preparationError) pushError(turn.preparationError)
   for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
@@ -261,12 +263,14 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
     blocks.push({
       key: `${turn.id}:work`,
       node: turnFolds(turn) ? (
-        <TurnFold turn={turn} cwd={cwd} onOpenInApp={onOpenInApp} />
+        <TurnFold turn={turn} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
       ) : (
-        <TurnTimeline entries={turn.body} cwd={cwd} onOpenInApp={onOpenInApp} />
+        <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
       )
     })
   }
+  const images = turnImages(turn).length ? { key: `${turn.id}:images`, node: <TurnImages turn={turn} sessionId={sessionId} /> } : undefined
+  if (images) blocks.push(images)
   for (const item of turn.errors) if (item !== turn.preparationError) pushError(item)
   const actions = turnActions(turn, answerKey, onAction, onReport)
   const answerActions = actions.filter((a) => a.kind !== 'retry' && a.kind !== 'report')
@@ -281,16 +285,18 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
     })
   }
   const last = blocks.at(-1)
-  if (last && actions.length && last.key !== user?.id) {
-    last.node = (
-      <div className="group/message flex flex-col gap-1">
-        {last.node}
-        <MessageActionRow actions={actions} />
-      </div>
-    )
-  }
+  if (last && last !== images && actions.length && last.key !== user?.id) last.node = withActions(last.node, actions)
+  // In the same element with the row as without: put in another one when the turn ends, the images would load again.
+  if (images) images.node = withActions(images.node, last === images ? actions : [])
   return blocks
 }
+
+const withActions = (node: ReactNode, actions: MessageAction[]) => (
+  <div className="group/message flex flex-col gap-1">
+    {node}
+    {actions.length > 0 && <MessageActionRow actions={actions} />}
+  </div>
+)
 
 /**
  * A finished turn's actions: Retry when it was stopped or failed (its message again, as a new turn; a normal answer

@@ -41,6 +41,9 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   every kind, notes not counted); live, "15 tool calls (2 failed)", and while closed only the latest note and the
   call it is on now under it (`liveTail`; a browser group is one row). The time runs on the
   `WorkingIndicator` below ("Working for 1m 56s", from the turn's start).
+- Images a tool returned (`tool-images.ts`, `ToolImages.tsx`; `toolImagePlace` says where): a row of thumbnails per MCP
+  tool under the work, four then "+N", a block of its own in the same element live and finished, so none loads again;
+  else in the opened call's Output. Their boxes are sized before they load.
 - Folds start closed, each remembered by turn id (live and finished alike); the "Expand tool calls" setting opens
   folds as well as rows.
 

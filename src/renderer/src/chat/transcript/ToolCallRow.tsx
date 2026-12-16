@@ -4,6 +4,8 @@ import { ToolPayloadBlock } from '@/chat/transcript/ToolPayloadBlock'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
 import { useSettings } from '@/hooks/use-settings'
 import { toolLabel, toolSummary } from '@/chat/transcript/tool-labels'
+import { rowImages } from '@/chat/transcript/tool-images'
+import { ToolThumbnails } from '@/chat/transcript/ToolImages'
 import { ASK_TOOLS, toolCopies, toolIntent, toolKind, toolTarget, type ToolItem, type ToolKind } from '@/chat/transcript/transcript'
 import { MessageActionMenu, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
 import type { AgentQuestion } from '../../../../shared/core/agents'
@@ -122,33 +124,38 @@ export function toolCopyActions(tool: ToolItem, children?: ToolItem[]): MessageA
 }
 
 /** One tool call: a quiet, compact row that opens to its input and output; right-click copies its command, path or output. */
-export function ToolCallRow({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+export function ToolCallRow({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
   return (
     <MessageActionMenu actions={toolCopyActions(tool)}>
-      <ToolCallBody tool={tool} cwd={cwd} />
+      <ToolCallBody tool={tool} cwd={cwd} sessionId={sessionId} />
     </MessageActionMenu>
   )
 }
 
-function ToolCallBody({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+function ToolCallBody({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
   if (ASK_TOOLS.has(tool.name)) return <AskedRow tool={tool} />
-  return <CallRow tool={tool} cwd={cwd} />
+  return <CallRow tool={tool} cwd={cwd} sessionId={sessionId} />
 }
 
-function CallRow({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+function CallRow({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => id === tool.id, () => setOpen(true))
   const mark = quoteMark(tool.id, 'tool', tool.name)
   if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} />
   const line = <ToolCallLine tool={tool} cwd={cwd} />
+  const images = rowImages(tool)
 
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen} {...mark}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-2">
         <ToolPayloadBlock title="Input" value={tool.input} />
-        {tool.output && <ToolPayloadBlock title="Output" value={tool.output} error={tool.status === 'error'} />}
+        {(tool.output || images.length > 0) && (
+          <ToolPayloadBlock title="Output" value={tool.output ?? ''} error={tool.status === 'error'}>
+            {images.length > 0 && <ToolThumbnails title={toolLabel(tool.name)} images={images} sessionId={sessionId} />}
+          </ToolPayloadBlock>
+        )}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )
