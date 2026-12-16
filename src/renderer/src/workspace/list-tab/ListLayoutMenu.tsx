@@ -1,4 +1,4 @@
-import { CheckIcon, PanelLeftCloseIcon, PanelLeftIcon, PanelTopIcon } from 'lucide-react'
+import { CheckIcon, PanelLeftCloseIcon, PanelLeftIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useRef, type MouseEvent } from 'react'
 import { Button } from '@renshi/design/components/button'
@@ -8,18 +8,17 @@ import { LIST_TOGGLE_LABELS, type ListTarget, type ListToggle } from './list-lay
 import { focusList, focusListPlace, workspaceOf } from './focus-list'
 import { changeList, useFilesListHidden, useListChoice } from './use-list-layout'
 
-const ICONS: Record<Exclude<ListToggle, 'show'>, LucideIcon> = { side: PanelLeftIcon, top: PanelTopIcon, hide: PanelLeftCloseIcon }
-const CHOICES: Record<ListTarget, Array<keyof typeof ICONS>> = { items: ['side', 'top', 'hide'], files: ['side', 'hide'] }
+const ICONS: Record<Exclude<ListToggle, 'show'>, LucideIcon> = { side: PanelLeftIcon, hide: PanelLeftCloseIcon }
+const CHOICES: Array<keyof typeof ICONS> = ['side', 'hide']
 
 /**
- * Where the list sits: the last button of the list's own header. Its menu puts the list on the side, on top (Artifacts
- * and Uploads) or hides it; once hidden, `ShowListButton` in the open file's header brings it back. Left out where there
+ * Where the list sits: the last button of the list's own header. Its menu puts the list on the side or hides it; once hidden, `ShowListButton` in the open file's header brings it back. Left out where there
  * is no choice: under 500 px, and for a lone document, which has no list.
  */
 export function ListLayoutMenu({ list }: { list: ListTarget }) {
   const choice = useListChoice()
   const filesHidden = useFilesListHidden()
-  const current = (list === 'files' ? filesHidden : choice.hidden) ? 'hide' : list === 'files' || choice.layout === 'tree' ? 'side' : 'top'
+  const current = (list === 'files' ? filesHidden : choice.hidden) ? 'hide' : 'side'
   const Current = ICONS[current]
   const workspace = useRef<Element | null>(null)
   return (
@@ -47,7 +46,7 @@ export function ListLayoutMenu({ list }: { list: ListTarget }) {
         // The button went with the list: the keyboard goes to the one that brings it back, or to the list's new place.
         onCloseAutoFocus={(e) => focusListPlace(workspace.current) && e.preventDefault()}
       >
-        {CHOICES[list].map((value) => {
+        {CHOICES.map((value) => {
           const Icon = ICONS[value]
           return (
             <DropdownMenuItem key={value} onSelect={() => changeList(list, value)}>

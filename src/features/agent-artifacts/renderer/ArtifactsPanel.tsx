@@ -13,7 +13,7 @@ import { artifactFileId, artifactFiles } from './artifact-files'
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, type FoundItem, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { RenameArtifactDialog } from './RenameArtifactDialog'
 import { commentsOf, isUnread, isUnresolved, refFor, sortAgentArtifacts } from './lib'
@@ -47,9 +47,9 @@ const SEEN_DELAY = 2000
 
 /**
  * The Artifacts tab: the documents and folders the agent wrote for this session, newest activity
- * first (the one being written on top), in one of three shapes (`listLayout`): a lone document
- * on its own; the tree on the side (ListDetail's rail, a folder unfolding its files in place), which can be hidden; or
- * the strip on top (artifact pills, then the open folder's files). Every layout shares what is held
+ * first (the one being written on top), in one of two shapes (`listLayout`): a lone document
+ * on its own; or the tree on the side (ListDetail's rail, a folder unfolding its files in place, searched by name),
+ * which can be hidden. Both share what is held
  * here: what is open in each folder (a file, a folder inside it, or the folder itself) and the
  * dialogs. A file shows on the page every tab shares (`ArtifactFilePage`); a folder and an app have the same header. Its
  * actions act on what is open: a file or folder inside a folder attaches on its own (an ArtifactRef with `file`).
@@ -68,8 +68,7 @@ export function ArtifactsPanel({
   openRequest,
   onFileLink,
   onCompose,
-  shape,
-  narrow
+  shape
 }: {
   sessionId: string
   /** The chat whose next message attachments go to. */
@@ -94,8 +93,6 @@ export function ArtifactsPanel({
   onCompose: (text: string) => void
   /** From `listLayout` (WorkspacePanel knows the width). */
   shape: ListShape
-  /** Under 500 px: the strip, without its layout menu. */
-  narrow: boolean
 }) {
   const [renaming, setRenaming] = useState<AgentArtifact | null>(null)
   const [deleting, setDeleting] = useState<AgentArtifact | null>(null)
@@ -134,7 +131,6 @@ export function ArtifactsPanel({
     setHandledRequest(openRequest)
     if (openRequest) setOpenPaths({ ...openPaths, [openRequest.id]: openRequest.file })
   }
-  const root = useRef<HTMLDivElement>(null)
 
   // With none picked the newest shows, and stays: another one written meanwhile never takes its place under the user.
   const current = sorted.find((a) => a.id === selected) ?? sorted.find((a) => a.id === held?.id) ?? sorted[0]
@@ -264,7 +260,7 @@ export function ArtifactsPanel({
     )
   const rename = (id: string) => setRenaming(byId(id) ?? null)
   const listing = listingOf(current.id)
-  // Where it is in the artifact. The strip on top already shows it: there, the name alone.
+  // Where it is in the artifact.
   const above = target ? target.split('/').slice(0, -1) : []
   const filesIn = (folder: string): PathSegment['files'] =>
     (listing.entries ?? [])
@@ -274,7 +270,8 @@ export function ArtifactsPanel({
   const path: PathSegment[] = !target
     ? [whole]
     : [
-        ...(shape === 'strip' ? [] : [{ label: current.title, files: filesIn('') }, ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) }))]),
+        { label: current.title, files: filesIn('') },
+        ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) })),
         { label: baseName(target) }
       ]
   const attach = (a: AgentArtifact, inside: string) => {
@@ -405,7 +402,6 @@ export function ArtifactsPanel({
       )}
     </ErrorBoundary>
   )
-  const focusRow = (selector: string) => root.current?.querySelector<HTMLElement>(`${selector} [tabindex="0"]`)?.focus()
   const marks = (id: string, path = '') => {
     const a = byId(id)
     if (!a) return null
@@ -417,34 +413,7 @@ export function ArtifactsPanel({
     path ? { type: AGENT_ARTIFACT_PART_DRAG_TYPE, data: JSON.stringify({ id, file: path }) } : { type: AGENT_ARTIFACT_DRAG_TYPE, data: id }
 
   let content
-  if (shape === 'strip') {
-    content = (
-      <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ItemStrip
-          label="Artifacts"
-          items={items}
-          selected={current.id}
-          marks={marks}
-          drag={drag}
-          onSelect={onSelect}
-          onRename={rename}
-          onDown={() => focusRow('[data-item-files]')}
-          trailing={!narrow && <ListLayoutMenu list="items" />}
-          last={current.type !== 'folder'}
-        />
-        {current.type === 'folder' && (
-          <ItemFileStrip
-            title={current.title}
-            listing={listingOf(current.id)}
-            open={openOf(current.id)}
-            onOpen={(path) => open(current.id, path)}
-            onUp={() => focusRow('[data-item-strip]')}
-          />
-        )}
-        {page()}
-      </div>
-    )
-  } else if (shape === 'tree' || shape === 'hidden') {
+  if (shape === 'tree' || shape === 'hidden') {
     content = (
       <ListDetail
         items={sorted}
@@ -453,33 +422,33 @@ export function ArtifactsPanel({
         onSelect={onSelect}
         error={error}
         listHidden={shape === 'hidden'}
-        header={
-          <div ref={rail} className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
-            <ListSearch
-              value={query}
-              onChange={setQuery}
-              placeholder="Search artifacts"
-              onDown={() => rail.current?.parentElement?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
-              onEnter={() => found?.hits[0] && openHit(found.hits[0])}
+        renderList={({ stacked }) => (
+          <div ref={rail} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
+              <ListSearch
+                value={query}
+                onChange={setQuery}
+                placeholder="Search artifacts"
+                onDown={() => rail.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
+                onEnter={() => found?.hits[0] && openHit(found.hits[0])}
+              />
+              {!stacked && <ListLayoutMenu list="items" />}
+            </div>
+            <ItemTree
+              label="Artifacts"
+              items={items}
+              selected={current.id}
+              openOf={openOf}
+              listingOf={listingOf}
+              marks={marks}
+              drag={drag}
+              menu={rowMenu}
+              onSelect={onSelect}
+              onOpen={open}
+              onRename={rename}
+              found={found}
             />
-            <ListLayoutMenu list="items" />
           </div>
-        }
-        renderList={() => (
-          <ItemTree
-            label="Artifacts"
-            items={items}
-            selected={current.id}
-            openOf={openOf}
-            listingOf={listingOf}
-            marks={marks}
-            drag={drag}
-            menu={rowMenu}
-            onSelect={onSelect}
-            onOpen={open}
-            onRename={rename}
-            found={found}
-          />
         )}
         renderDetail={(_, { onBack }) => page(onBack)}
       />

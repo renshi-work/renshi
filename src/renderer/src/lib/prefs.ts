@@ -13,7 +13,7 @@ export const PREFS = {
   settledOpen: 'renshi:sidebar-settled-open',
   /** The chat / workspace split as dragged, JSON `{ chat, workspace }` in percent (SessionView). */
   sessionSplit: 'renshi:session-split',
-  /** Where the Artifacts and Uploads lists sit, 'tree' or 'strip', with ':hidden' while hidden (list-tab/list-layout). */
+  /** Where the Artifacts and Uploads lists sit, 'tree', with ':hidden' while hidden (an earlier 'strip' reads as 'tree') (list-tab/list-layout). */
   listLayout: 'renshi:list-layout',
   /** The Files list is hidden ('true'). */
   filesListHidden: 'renshi:files-list-hidden',

@@ -23,16 +23,15 @@ comments: `src/features/files/CLAUDE.md`.
 ## Layouts
 
 - The shapes (`listLayout`, computed by `WorkspacePanel` from its width): a session whose only artifact is a file shows
-  it alone (no list, no menu); **tree** (the default), **strip**, or the open artifact with the list hidden. Under
-  500 px of workspace the strip is forced. The choice, its menu and its shortcut:
+  it alone (no list, no menu); the **tree**, or the open artifact with the list hidden. Under 500 px of workspace the
+  tree fills the tab and a file opens over it with Back. The choice, its menu and its shortcut:
   `src/renderer/src/workspace/list-tab/CLAUDE.md`.
 - Tree: `ListDetail` with `ItemTree` (artifacts at the first level, a folder artifact unfolding its files in place,
   every row 28 px at every depth). A folder row opens like a file and folds when clicked again or on its chevron.
   Trailing marks only (`ItemMarks`): unresolved comments, paperclip, agent dot. Every row drags to the composer. Keys:
   every tree's, and F2 renames.
-- Strip: `ItemStrip` (pills, double-click / F2 renames, ← → move, ↓ to the files) then, for a folder, `ItemFileStrip`
-  (a folder button, top-level files as buttons, each top-level folder a chip with a `DropdownMenu`; ↑ back to the
-  pills). Under it the path is the open file's name alone.
+- Search: the rail's header is "Search artifacts" (`ListSearch`), then the layout button when not stacked. Hits are
+  titles and the files of folders, flat (`ItemTree`'s `found`); opening one opens it in its folder, the query stays.
 
 ## A file
 

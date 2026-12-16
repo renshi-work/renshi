@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -37,8 +37,7 @@ export function UploadsPanel({
   selected,
   onSelect,
   openRequest,
-  shape,
-  narrow
+  shape
 }: {
   sessionId: string
   /** The chat whose next message attachments go to. */
@@ -56,8 +55,6 @@ export function UploadsPanel({
   openRequest: { id: string; file: string } | null
   /** From `listLayout` (WorkspacePanel knows the width). */
   shape: ListShape
-  /** Under 500 px: the strip, without its layout menu. */
-  narrow: boolean
 }) {
   const [deleting, setDeleting] = useState<Upload | null>(null)
   const [error, setError] = useState('')
@@ -85,7 +82,6 @@ export function UploadsPanel({
     setHandledRequest(openRequest)
     if (openRequest) setOpenPaths({ ...openPaths, [openRequest.id]: openRequest.file })
   }
-  const root = useRef<HTMLDivElement>(null)
 
   const current = sorted.find((u) => u.id === selected) ?? sorted[0]
   if (!current) {
@@ -125,7 +121,6 @@ export function UploadsPanel({
   // The upload drags as itself; a file or folder inside a folder as a part of it.
   const drag = (id: string, path = '') =>
     path ? { type: UPLOAD_PART_DRAG_TYPE, data: JSON.stringify({ id, file: path }) } : { type: ARTIFACT_DRAG_TYPE, data: id }
-  const focusRow = (selector: string) => root.current?.querySelector<HTMLElement>(`${selector} [tabindex="0"]`)?.focus()
 
   const view = (u: Upload, onBack?: () => void) => {
     const path = openOf(u.id)
@@ -141,7 +136,6 @@ export function UploadsPanel({
         fileRef={path ? refFor(u.id, path) : undefined}
         sent={sent.has(u.id)}
         onBack={onBack}
-        inStrip={shape === 'strip'}
         leading={shape === 'hidden' && <ShowListButton list="items" />}
         onOpen={(file) => open(u.id, file)}
         onDelete={() => setDeleting(u)}
@@ -151,34 +145,7 @@ export function UploadsPanel({
   const errorLine = error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>
 
   let content
-  if (shape === 'strip') {
-    content = (
-      <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ItemStrip
-          label="Uploads"
-          items={items}
-          selected={current.id}
-          marks={marks}
-          drag={drag}
-          onSelect={onSelect}
-          onDown={() => focusRow('[data-item-files]')}
-          trailing={!narrow && <ListLayoutMenu list="items" />}
-          last={!isFolder(current)}
-        />
-        {isFolder(current) && (
-          <ItemFileStrip
-            title={uploadTitle(current)}
-            listing={listingOf(current.id)}
-            open={openOf(current.id)}
-            onOpen={(path) => open(current.id, path)}
-            onUp={() => focusRow('[data-item-strip]')}
-          />
-        )}
-        {errorLine}
-        {view(current)}
-      </div>
-    )
-  } else if (shape === 'tree' || shape === 'hidden') {
+  if (shape === 'tree' || shape === 'hidden') {
     content = (
       <ListDetail
         items={sorted}
@@ -187,34 +154,34 @@ export function UploadsPanel({
         onSelect={onSelect}
         error={error}
         listHidden={shape === 'hidden'}
-        header={
-          <div ref={rail} className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
-            <ListSearch
-              value={query}
-              onChange={setQuery}
-              placeholder="Search uploads"
-              onDown={() => rail.current?.parentElement?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
-              onEnter={() => {
-                const hit = found?.hits[0]
-                if (hit) open(hit.id, hit.path ?? '')
-              }}
+        renderList={({ stacked }) => (
+          <div ref={rail} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
+              <ListSearch
+                value={query}
+                onChange={setQuery}
+                placeholder="Search uploads"
+                onDown={() => rail.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
+                onEnter={() => {
+                  const hit = found?.hits[0]
+                  if (hit) open(hit.id, hit.path ?? '')
+                }}
+              />
+              {!stacked && <ListLayoutMenu list="items" />}
+            </div>
+            <ItemTree
+              label="Uploads"
+              items={items}
+              selected={current.id}
+              openOf={openOf}
+              listingOf={listingOf}
+              marks={marks}
+              drag={drag}
+              onSelect={onSelect}
+              onOpen={open}
+              found={found}
             />
-            <ListLayoutMenu list="items" />
           </div>
-        }
-        renderList={() => (
-          <ItemTree
-            label="Uploads"
-            items={items}
-            selected={current.id}
-            openOf={openOf}
-            listingOf={listingOf}
-            marks={marks}
-            drag={drag}
-            onSelect={onSelect}
-            onOpen={open}
-            found={found}
-          />
         )}
         renderDetail={(u, { onBack }) => view(u, onBack)}
       />

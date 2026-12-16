@@ -16,7 +16,7 @@ import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
-import { listLayout, setListTarget, STRIP_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
+import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
@@ -239,7 +239,7 @@ function OpenWorkspacePanel({
       'Close the terminal?'
     )
   }
-  const narrow = useElementBelow(root, STRIP_BELOW)
+  const narrow = useElementBelow(root, STACKED_BELOW)
 
   useEffect(() => {
     // For the notes of the dev feedback widget (dropped from production builds).

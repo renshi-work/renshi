@@ -105,7 +105,7 @@ export const SHORTCUT_COMMANDS: Record<keyof typeof SHORTCUTS, CommandInfo | nul
   findNext: { icon: ArrowDownIcon, area: 'document', when: (s) => s.find },
   findPrevious: { icon: ArrowUpIcon, area: 'document', when: (s) => s.find },
   saveFile: { icon: SaveIcon, area: 'document', keywords: ['write', 'disk'], when: (s) => s.save },
-  toggleListLayout: { icon: PanelLeftIcon, area: 'workspace', keywords: ['artifacts', 'uploads', 'horizontal', 'vertical', 'tree', 'strip', 'layout', 'files', 'hide'], when: (s) => s.session && s.layout },
+  toggleListLayout: { icon: PanelLeftIcon, area: 'workspace', keywords: ['artifacts', 'uploads', 'tree', 'layout', 'files', 'hide', 'show', 'sidebar'], when: (s) => s.session && s.layout },
   newBrowserTab: { icon: PlusIcon, area: 'browser', when: browser },
   closeBrowserTab: { icon: XIcon, area: 'browser', when: page },
   nextBrowserTab: { icon: ArrowRightIcon, area: 'browser', when: page },

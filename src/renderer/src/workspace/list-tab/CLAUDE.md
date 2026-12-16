@@ -32,13 +32,12 @@ feature's CLAUDE.md.
 
 ## Where the list sits (Artifacts, Uploads, Files)
 
-- `ListLayoutMenu`, the last button of the list's own header: on the side, on top (not Files), hidden. Hidden, the open
-  file's header starts with `ShowListButton` (its `leading`). No menu under 500 px,
-  nor for a lone document, which has no list.
+- `ListLayoutMenu`, the last button of the list's own header: on the side or hidden (an older "on top" choice reads as
+  the side). Hidden, the open file's header starts with `ShowListButton` (its `leading`). No menu under 500 px, where
+  the list stacks (`STACKED_BELOW`), nor for a lone document, which has no list.
 - `list-layout.ts` (pure, tested) decides: `listLayout`, and `listToggle`, what ⌥⌘L / Ctrl+Shift+L, the View menu and the
-  palette's row do: a hidden list comes back where it was, else Files' hides and the others change side.
-  `use-list-layout.ts` keeps the choice for every session: one for Artifacts and Uploads (`renshi:list-layout`, "tree" or
-  "strip", with ":hidden"), Files' own (`renshi:files-list-hidden`).
+  palette's row do: hide the list, or show it again. `use-list-layout.ts` keeps the choice for every session: one for
+  Artifacts and Uploads (`renshi:list-layout`, "tree", with ":hidden"), Files' own (`renshi:files-list-hidden`).
 
 ## Trees
 
@@ -55,7 +54,6 @@ after it, cut first). The query lives in the panel (`useItemSearch`).
 The keyboard never stays on what went away (`focus-list.ts`): Back and "Show the list" give it to the list's row, hiding the
 list to "Show the list".
 
-## Tree or strip (Artifacts and Uploads)
+## The item tree (Artifacts and Uploads)
 
-`item-tree.ts` (`openPathOf`, `pathInFolder`), `ItemTree`, `ItemStrip`, `ItemFileStrip` and `ItemMarks` are shared by those
-two tabs; how each uses them: `src/features/agent-artifacts/renderer/CLAUDE.md`, `src/features/uploads/CLAUDE.md`.
+`item-tree.ts` (`openPathOf`, `pathInFolder`), `ItemTree`, `ItemMarks` and the search are shared by those two tabs; how each uses them: `src/features/agent-artifacts/renderer/CLAUDE.md`, `src/features/uploads/CLAUDE.md`.
