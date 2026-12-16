@@ -6,11 +6,13 @@
 export interface UpdateState {
   /** The running version. */
   current: string
-  /** `unavailable` outside a packaged build or in a Linux .deb install. `ready`: downloaded, installs on restart (or on the next quit). */
+  /** `unavailable` outside a packaged build or in a Linux install other than the AppImage and the .deb. `ready`: downloaded, installs on restart (or on the next quit, but for a .deb). */
   status: 'unavailable' | 'idle' | 'checking' | 'downloading' | 'ready' | 'latest' | 'error'
-  /** Why updates are `unavailable`: a development build, or a package the system's installer updates (.deb). */
+  /** Why updates are `unavailable`: a development build, or a Linux install nothing here can replace. */
   unavailable?: 'dev' | 'package'
   /** The new version, while it downloads and once it is ready. */
   version?: string
+  /** Once `ready`: the system asks for the user's password to install it (a .deb). */
+  password?: true
   error?: string
 }
