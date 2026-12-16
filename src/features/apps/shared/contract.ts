@@ -144,9 +144,9 @@ export interface AppsCalls {
   answerKeys(requestId: string, typed: Record<string, string> | null): Promise<AppKeysResult>
   /** Removes one view of an installation. */
   removeView(installationId: string, viewId: string): Promise<void>
-  /** Lists the connector's tools again (Try again, a key change); the holder's `connector` is updated (an installation's, or a preview's). */
-  refreshConnector(holderId: string): Promise<void>
-  /** Per agent, its own connector to the same service as the holder's (an installation's, or a preview's), if it has one working. */
+  /** Lists the tools of one of the app's servers again, or of all that are on (Try again, a key change); the holder's `connectors` are updated (an installation's, or a preview's). */
+  refreshConnector(holderId: string, server?: string): Promise<void>
+  /** By server, per agent: its own connector to the same service as the holder's (an installation's, or a preview's), if it has one working. */
   agentConnectors(holderId: string): Promise<AgentConnectors>
   /**
    * A preview's pane is up at an artifact `version` (`showing` its Notifications tab: checked now, then at the app's

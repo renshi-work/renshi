@@ -18,7 +18,8 @@ import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing, projectIdentities } from '../../features/browsers/main'
 import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
-import { appPagesBriefing, connectorBriefing, type ChatConnector } from '../../features/apps/main'
+import { serverTitle } from '../../features/apps/shared'
+import { appPagesBriefing, connectorBriefing } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
@@ -408,7 +409,7 @@ const present = (sections: BriefingSection[]): Briefing => ({ sections: sections
  * A section has facts only while it says something (a section gone is one without): a change a section does not state
  * must not be one of its facts, or an agent is told of something it never heard of.
  */
-export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): Briefing {
+export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Parameters<typeof connectorBriefing>[0]): Briefing {
   const settings = getSettings()
   const profile = chatProfile(settings, chat)
   const variables = contextVariables(meta)
@@ -440,7 +441,7 @@ export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFact
     section('profile', base ? `${base}\n` : ''),
     section('browsers', browserSection(meta), browserFacts(meta)),
     section('tools', otherToolsSection(meta, connectorBriefing(connectors) + pages), {
-      connectors: connectors.map(({ name, label, building }) => ({ name, label, building })),
+      connectors: connectors.map((c) => ({ name: c.name, label: serverTitle(c), building: c.building, about: c.about })),
       pages: pages || undefined
     }),
     section('settings', settingsSection(chat, meta)),
@@ -462,7 +463,7 @@ export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFact
 }
 
 /** The chat's briefing as its agent reads it when it starts now. */
-export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
+export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Parameters<typeof connectorBriefing>[0]): string {
   return briefingText(briefingOf(meta, chat, folder, connectors))
 }
 

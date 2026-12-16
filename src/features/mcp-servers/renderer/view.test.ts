@@ -54,6 +54,7 @@ group('the list', () => {
     const rows = [row('claude.ai Linear', 'connected'), row('claude.ai Notion', 'connected')]
     expect(matching(rows, ' CLAUDE lin').map((r) => r.name)).toEqual(['claude.ai Linear'])
     expect(matching(rows, '')).toHaveLength(2)
+    expect(matching([row('Linear', 'connected', { app: 'Release desk' }), ...rows], 'linear desk').map((r) => r.app)).toEqual(['Release desk'])
   })
 
   it('keeps the order it opened in', () => {

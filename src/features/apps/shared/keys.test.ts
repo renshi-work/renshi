@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppKeyDef, AppManifest } from './apps'
-import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, refusedLines } from './keys'
+import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, refusedLines, serverKeys } from './keys'
 
 const linearKey: AppKeyDef = { name: 'LINEAR_API_KEY', link: 'https://linear.app/settings/account/security' }
 const sentryKey: AppKeyDef = { name: 'SENTRY_TOKEN', link: 'https://www.sentry.io/settings/tokens' }
@@ -9,7 +9,7 @@ const allows = (patterns: string[], url: string, sites: Record<string, string> =
 describe('keyHostPatterns', () => {
   it("defaults to the link's host and its subdomains, the connector's origin and the site keys", () => {
     const manifest: Pick<AppManifest, 'keys' | 'mcp'> = {
-      mcp: { url: 'https://mcp.example.com/mcp' },
+      mcp: { default: { url: 'https://mcp.example.com/mcp' } },
       keys: [{ name: 'SITE', format: 'site', secret: false }, linearKey]
     }
     expect(keyHostPatterns(linearKey, manifest)).toEqual(['https://linear.app', 'https://*.linear.app', 'https://mcp.example.com', '{{SITE}}'])
@@ -17,13 +17,37 @@ describe('keyHostPatterns', () => {
   })
 
   it("gives the site key beside a connector on the site's address", () => {
-    const manifest: Pick<AppManifest, 'keys' | 'mcp'> = { mcp: { url: '{{SITE}}/mcp' }, keys: [{ name: 'SITE', format: 'site', secret: false }] }
+    const manifest: Pick<AppManifest, 'keys' | 'mcp'> = { mcp: { default: { url: '{{SITE}}/mcp' } }, keys: [{ name: 'SITE', format: 'site', secret: false }] }
     expect(keyHostPatterns({ name: 'TOKEN' }, manifest)).toEqual(['{{SITE}}'])
+  })
+
+  it('gives a key the origins of the servers that use it, when the app has several', () => {
+    const manifest: Pick<AppManifest, 'keys' | 'mcp'> = {
+      mcp: {
+        linear: { url: 'https://mcp.linear.example/mcp', headers: { Authorization: 'Bearer {{LINEAR_API_KEY}}' } },
+        sentry: { url: 'https://mcp.sentry.example/mcp', headers: { Authorization: '{{basic:LOGIN:SENTRY_TOKEN}}' } },
+        docs: { url: 'https://docs.example.com/mcp' },
+        releases: { tools: 'mcp/releases.ts' }
+      }
+    }
+    expect(keyHostPatterns(linearKey, manifest)).toEqual(['https://linear.app', 'https://*.linear.app', 'https://mcp.linear.example'])
+    expect(keyHostPatterns(sentryKey, manifest)).toEqual(['https://sentry.io', 'https://*.sentry.io', 'https://mcp.sentry.example'])
   })
 
   it('takes declared hosts instead of the default, and none for a plain key', () => {
     expect(keyHostPatterns({ ...linearKey, hosts: ['https://api.linear.app'] }, {})).toEqual(['https://api.linear.app'])
     expect(keyHostPatterns({ name: 'SITE', format: 'site' }, {})).toEqual([])
+  })
+})
+
+describe('serverKeys', () => {
+  const defs: AppKeyDef[] = [{ name: 'SITE', format: 'site' }, { name: 'DB', secret: false, optional: true }, { name: 'LOGIN' }, { name: 'TOKEN' }, { name: 'OTHER' }]
+  const names = (server: Parameters<typeof serverKeys>[0]) => serverKeys(server, defs).map((key) => key.name)
+
+  it('are those its address, headers or variables name, optional ones aside', () => {
+    expect(names({ url: '{{SITE}}/mcp', headers: { Authorization: '{{basic:LOGIN:TOKEN}}', 'X-Database': '{{DB}}' } })).toEqual(['SITE', 'LOGIN', 'TOKEN'])
+    expect(names({ package: 'pg-mcp', env: { PASSWORD: '{{TOKEN}}' } })).toEqual(['TOKEN'])
+    expect(names({ tools: 'mcp/releases.ts' })).toEqual([])
   })
 })
 

@@ -135,7 +135,7 @@ describe('the tool server URLs', () => {
       expect(await status(b.settings)).toBe(405)
       // Chat A's process rewrites its own URL to reach chat B's settings or connectors.
       expect(await status(a.settings.replace('/chat-a/', '/chat-b/'))).toBe(404)
-      expect(await status(`${a.apps.replace('/chat-a/', '/chat-b/')}/i1/linear`)).toBe(404)
+      expect(await status(`${a.apps.replace('/chat-a/', '/chat-b/')}/i1/default/linear`)).toBe(404)
       expect(await status(a.report.replace('/chat-a/', '/chat-b/'))).toBe(404)
       // Or pads its token.
       expect(await status(a.settings.replace('/s1/', 'zz/s1/'))).toBe(404)
@@ -158,7 +158,9 @@ describe('the tool server URLs', () => {
       expect(plain).not.toContain(a.token)
       expect(plain).toMatch(/\/mcp\/s1\/chat-a\/settings$/)
       expect(await bearer(plain, a.token)).toBe(405)
-      expect(await bearer(`${bearerUrl(a.apps, a.token)}/i1/linear`, a.token)).toBe(405)
+      expect(await bearer(`${bearerUrl(a.apps, a.token)}/i1/default/linear`, a.token)).toBe(405)
+      // What is not a server's name leads nowhere.
+      for (const path of ['i1/linear', 'i1/__proto__/linear', 'i1/..%2Fx/linear']) expect(await bearer(`${bearerUrl(a.apps, a.token)}/${path}`, a.token)).toBe(404)
       // No token, another chat's, or chat A's for chat B's URL.
       expect(await status(plain)).toBe(404)
       expect(await bearer(plain, b.token)).toBe(404)
@@ -235,7 +237,7 @@ describe('the tools an agent asked for', () => {
     await tools.start()
     try {
       const urls = tools.urlsFor('s1', 's1-c1' as ChatId)
-      for (const url of [urls.browser, `${urls.apps}/i1/linear_globex`]) {
+      for (const url of [urls.browser, `${urls.apps}/i1/default/linear_globex`]) {
         const client = new Client({ name: 'agent', version: '0' })
         await client.connect(new StreamableHTTPClientTransport(new URL(url)))
         await client.listTools()

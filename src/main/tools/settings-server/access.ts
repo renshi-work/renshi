@@ -100,7 +100,7 @@ export const SETTINGS_ACCESS = {
   appRepositories: { userOnly: 'Where apps come from is the user’s choice: their code runs on this computer.' },
   /** Field by field: NOTIFICATION_ACCESS. */
   notifications: tools('set_app_notifications'),
-  appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
+  appPreviews: { internal: "Apps' previews' own keys and servers, until their first Install." },
   viewOrder: tools('set_view_order'),
   // Browser
   /** Field by field: IDENTITY_ACCESS. Creating one by name and renaming one are asked as app-wide changes; clear and delete are the user's. */

@@ -363,7 +363,7 @@ export interface AppViewActions {
   open(installationId: string, path?: string, from?: AppOpenedFrom): void
   /** "Create app": a new session page whose first message calls the `build-app` skill. */
   build(): void
-  /** "App settings": the installation's page in Settings → Apps (`target`: `tab:connector` opens that tab). */
+  /** "App settings": the installation's page in Settings → Apps (`target`: `tab:tools` opens that tab). */
   settings(installationId: string, target?: string): void
   /** A view where it lives: its sidebar screen; a sessions view (no one session) full screen, back to Settings. */
   openView(installationId: string, view: AppView): void

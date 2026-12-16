@@ -1,6 +1,8 @@
 import type { ProviderId } from '../../../shared/core/agents'
 import type { NotificationAlerts } from '../../notifications/shared'
 import {
+  type AppConnectorState,
+  type AppHolder,
   type AppInstallation,
   type AppPreviewState,
   type AppRepository,
@@ -9,8 +11,12 @@ import {
   type AppView,
   type ConnectorAccess,
   type ConnectorUse,
+  connectorOf,
+  connectorsToSave,
+  holderById,
   isPreviewHolder,
-  previewSource
+  previewSource,
+  SERVER_NAME
 } from '../shared'
 
 /** The apps' settings rules (the `app.*` actions, dispatched by core's `applySettingsAction`): installations and views. Files are the rest of main's to manage. */
@@ -31,11 +37,13 @@ export function appSettingsPatch(settings: Settings, action: AppAction): Partial
     case 'app.view.order':
       return orderAppViews(settings, action.views)
     case 'app.connector.access':
-      return connectorAccess(settings, action.installation, action.access)
+      return connectorAccess(settings, action.installation, action.server, action.access)
     case 'app.connector.agent':
-      return connectorAgent(settings, action.installation, action.provider, action.use)
+      return connectorAgent(settings, action.installation, action.server, action.provider, action.use)
+    case 'app.connector.off':
+      return connectorOff(settings, action.installation, action.server, action.off)
     case 'app.connector.seen':
-      return connectorSeen(settings, action.installation)
+      return connectorSeen(settings, action.installation, action.server)
     case 'app.preview.save':
       return savePreview(settings, action.id, action.preview)
     case 'app.preview.alerts':
@@ -111,7 +119,7 @@ export function saveAppView(settings: Settings, installation: string, view: AppV
   return saveApp(settings, { ...found, views: exists ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })
 }
 
-/** A preview's own keys and connector (`id` = its holder id); null forgets it (its first Install moved them). */
+/** A preview's own keys and servers' state (`id` = its holder id); null forgets it (its first Install moved them). */
 export function savePreview(settings: Settings, id: string, preview: AppPreviewState | null): Partial<Settings> {
   const source = previewSource(id)
   if (!source) throw new Error(`Not a preview: "${id}".`)
@@ -130,34 +138,40 @@ export function previewAlerts(settings: Settings, id: string, kind: string | und
   return savePreview(settings, id, { ...preview, alerts })
 }
 
-/** An installation's connector, or (a preview holder id) a preview's. */
-function withConnector(settings: Settings, id: string, change: (connector: NonNullable<AppInstallation['connector']>) => AppInstallation['connector']): Partial<Settings> {
+/** One of an app's servers changed, in an installation or (a preview holder id) a preview. */
+function withConnector(settings: Settings, id: string, server: string, change: (connector: AppConnectorState) => AppConnectorState): Partial<Settings> {
+  if (!SERVER_NAME.test(server)) throw new Error(`Not a server's name: "${server}".`)
+  const changed = (found: AppHolder | undefined) => connectorsToSave({ ...found?.connectors, [server]: change(connectorOf(found, server) ?? {}) })
+  const found = holderById(settings, id)
   if (isPreviewHolder(id)) {
     const source = previewSource(id)!
     const preview = settings.appPreviews?.[id] ?? { sessionId: source.sessionId, artifactId: source.artifactId }
-    return savePreview(settings, id, { ...preview, connector: change(preview.connector ?? {}) })
+    return savePreview(settings, id, { ...preview, ...changed(found) })
   }
-  const found = settings.apps.find((a) => a.id === id)
-  if (!found) throw new Error('This app is not installed any more.')
-  return saveApp(settings, { ...found, connector: change(found.connector ?? {}) })
+  if (!found?.installation) throw new Error('This app is not installed any more.')
+  return saveApp(settings, { ...found.installation, ...changed(found) })
 }
 
 const ACCESS: ConnectorAccess[] = ['allow', 'ask', 'off']
 
-/** What the agent may do with some of a connector's tools: only tools it listed, only the three choices. */
-export function connectorAccess(settings: Settings, id: string, access: Record<string, ConnectorAccess>): Partial<Settings> {
-  return withConnector(settings, id, (connector) => {
+/** What the agent may do with some of a server's tools: only tools it listed, only the three choices. */
+export function connectorAccess(settings: Settings, id: string, server: string, access: Record<string, ConnectorAccess>): Partial<Settings> {
+  return withConnector(settings, id, server, (connector) => {
     const known = new Set((connector.tools ?? []).map((t) => t.name))
     const picked = Object.entries(access).filter(([name, value]) => known.has(name) && ACCESS.includes(value))
     return { ...connector, access: { ...connector.access, ...Object.fromEntries(picked) } }
   })
 }
 
-/** Which connector an agent uses for the installation's service. */
-export function connectorAgent(settings: Settings, id: string, provider: ProviderId, use: ConnectorUse): Partial<Settings> {
+/** Which server an agent uses for the service: its own, or the app's. */
+export function connectorAgent(settings: Settings, id: string, server: string, provider: ProviderId, use: ConnectorUse): Partial<Settings> {
   if (use !== 'own' && use !== 'ours') throw new Error(`Not a choice: "${use}".`)
-  return withConnector(settings, id, (connector) => ({ ...connector, agents: { ...connector.agents, [provider]: use } }))
+  return withConnector(settings, id, server, (connector) => ({ ...connector, agents: { ...connector.agents, [provider]: use } }))
 }
 
-export const connectorSeen = (settings: Settings, id: string): Partial<Settings> =>
-  withConnector(settings, id, (connector) => ({ ...connector, seenAt: Date.now() }))
+/** A server given to the agents or not. */
+export const connectorOff = (settings: Settings, id: string, server: string, off: boolean): Partial<Settings> =>
+  withConnector(settings, id, server, ({ off: _, ...connector }) => (off ? { ...connector, off: true } : connector))
+
+export const connectorSeen = (settings: Settings, id: string, server: string): Partial<Settings> =>
+  withConnector(settings, id, server, (connector) => ({ ...connector, seenAt: Date.now() }))

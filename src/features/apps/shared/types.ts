@@ -4,7 +4,7 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { NotificationAlerts, NotificationSettings } from '../../notifications/shared'
-import type { AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
+import type { AppConnectors, AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
 
 /** An app's item a session is on. */
 export interface SessionAppItem {
@@ -63,7 +63,9 @@ export interface AppInstallation {
   /** Where each secret key may go (`AppKeyDef.hosts` patterns), frozen by main when the user entered it (`keyHostsOf`). */
   keyHosts?: Record<string, string[]>
   views: AppView[]
-  /** Its connector (an app whose manifest has `mcp`): the tools listed, the user's choices. */
+  /** Its app's MCP servers (manifest `mcp`), by name: the tools listed, the user's choices. Read with `savedConnectors`. */
+  connectors?: AppConnectors
+  /** The `default` one again, where it was before `connectors`: written for an older Renshi, read only without `connectors`. */
   connector?: AppConnectorState
   /**
    * Its server.ts runs with all of Node: the user allowed its preview that (`AppPreviewState.allowed`), carried by the
@@ -92,7 +94,7 @@ export interface AppView {
 export interface AppsSettingsPart {
   /** Installed apps, each with its views. */
   apps: AppInstallation[]
-  /** Apps' previews in sessions, before their first installation: their own keys and connector (`AppPreviewState`). */
+  /** Apps' previews in sessions, before their first installation: their own keys and servers' state (`AppPreviewState`). */
   appPreviews?: Record<string, AppPreviewState>
   /** The Git repositories apps are shared from. */
   appRepositories: AppRepository[]
@@ -116,13 +118,18 @@ export type AppAction =
   | { type: 'app.view.remove'; installation: string; view: string }
   /** The views in the order they show (a drag in the sidebar). */
   | { type: 'app.view.order'; views: string[] }
-  /** What the agent may do with some of a connector's tools (a tool, or every tool of a group); `installation` = a holder id (an installation's, or a preview's). */
-  | { type: 'app.connector.access'; installation: string; access: Record<string, ConnectorAccess> }
-  /** Which connector an agent uses for the installation's service. */
-  | { type: 'app.connector.agent'; installation: string; provider: ProviderId; use: ConnectorUse }
-  /** The Connector tab was opened: its "New" marks are seen. */
-  | { type: 'app.connector.seen'; installation: string }
-  /** A preview's own keys and connector (main only: keys go through changeAppKeys); null forgets it. */
+  /**
+   * What the agent may do with some tools of one of the app's servers (a tool, or every tool of a group); `installation` =
+   * a holder id (an installation's, or a preview's), `server` = its name in the manifest, here and in the three below.
+   */
+  | { type: 'app.connector.access'; installation: string; server: string; access: Record<string, ConnectorAccess> }
+  /** Which server an agent uses for the service: its own, or the app's. */
+  | { type: 'app.connector.agent'; installation: string; server: string; provider: ProviderId; use: ConnectorUse }
+  /** A server given to the agents or not, its tools' choices kept. */
+  | { type: 'app.connector.off'; installation: string; server: string; off: boolean }
+  /** The Tools tab was opened: the server's "New" marks are seen. */
+  | { type: 'app.connector.seen'; installation: string; server: string }
+  /** A preview's own keys and servers (main only: keys go through changeAppKeys); null forgets it. */
   | { type: 'app.preview.save'; id: string; preview: AppPreviewState | null }
   /** A preview's Alerts tab: its general switches, or one kind's (`id` = its holder id). */
   | { type: 'app.preview.alerts'; id: string; kind?: string; patch: Partial<NotificationAlerts> }

@@ -42,6 +42,7 @@ const HANDLERS: Handlers = {
   'app.view.order': appSettingsPatch,
   'app.connector.access': appSettingsPatch,
   'app.connector.agent': appSettingsPatch,
+  'app.connector.off': appSettingsPatch,
   'app.connector.seen': appSettingsPatch,
   'app.preview.save': appSettingsPatch,
   'app.preview.alerts': appSettingsPatch,

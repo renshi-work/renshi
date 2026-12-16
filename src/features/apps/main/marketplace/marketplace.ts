@@ -32,7 +32,7 @@ import { applySettingsAction, appsHost, getSettings } from '../host'
 import { buildApp as compileApp, iconData, manifestFile, readManifest, readStrictManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
 import { isAllowed, restartApp, startPreviewData, stopAppServer } from '../apps'
-import { appDataDir, appFolder, appManifest, installation } from '../keys/holders'
+import { appDataDir, appFolder, appManifest, holder, installation } from '../keys/holders'
 import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../keys/keys'
 import { withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
@@ -422,13 +422,14 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
   return connectNew(installations.map((a) => a.id))
 }
 
-/** A connector an update brought (or changed) signs in now; the installations that have one for the first time. */
+/** The servers an update brought (or changed) sign in now; the installations that have tools of one for the first time. */
 async function connectNew(ids: string[]): Promise<string[]> {
   const added: string[] = []
   for (const id of ids) {
-    const had = !!installation(id)?.connector?.tools
+    const listed = () => Object.entries(holder(id)?.connectors ?? {}).flatMap(([name, state]) => (state.tools ? [name] : []))
+    const had = listed()
     await refreshConnector(id)
-    if (!had && installation(id)?.connector?.tools) added.push(id)
+    if (listed().some((name) => !had.includes(name))) added.push(id)
   }
   return added
 }

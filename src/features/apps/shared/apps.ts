@@ -105,11 +105,10 @@ export interface AppManifest {
   /** That page must be filled before the app can work: an installation first opens there. */
   setup?: boolean
   /**
-   * Its connector: the vendor's own MCP server, which gives the agent the service's tools, signed in with
-   * the installation's keys (`{{NAME}}` in `url` or a header, filled in main: the agent never sees them).
-   * `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`.
+   * Its MCP servers, each under its own name: what gives the agents tools. One server alone may be written without a
+   * name (`"mcp": { "url": … }`): it is read as `default`, the one that takes the installation's name.
    */
-  mcp?: AppConnectorDef
+  mcp?: Record<string, AppServerDef>
   /**
    * Renshi's to write, at Install / Update app from a preview; it counts for an installed app only, never for a preview.
    * `true`: the user allowed the preview's server.ts all of Node, so it runs `system` whatever its code names. `false`:
@@ -148,11 +147,88 @@ export interface AppSettingChoice {
   hint?: string
 }
 
-/** An app's connector: a Streamable HTTP MCP server (see `AppManifest.mcp`). */
-export interface AppConnectorDef {
+/** One of an app's MCP servers (`AppManifest.mcp`): at a vendor, written in the app, or an npm package. */
+export type AppServerDef = AppConnectorDef | AppOwnServerDef | AppPackageServerDef
+
+interface AppServerBase {
+  /** What it is for, in the agents' briefing (300 characters). */
+  about?: string
+}
+
+/**
+ * The vendor's own Streamable HTTP server, signed in with the installation's keys (`{{NAME}}` in `url` or a header,
+ * filled in main: the agent never sees them).
+ * `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`.
+ */
+export interface AppConnectorDef extends AppServerBase {
   url: string
   headers?: Record<string, string>
 }
+
+/** Tools written in the app: the named exports of one of its modules. */
+export interface AppOwnServerDef extends AppServerBase {
+  /** The module, in the app's folder: `mcp/releases.ts`. */
+  tools: string
+  /** Its tools stay loaded, where an agent would look them up when needed. */
+  always?: boolean
+}
+
+/** An MCP server from npm, run on this computer over stdio. */
+export interface AppPackageServerDef extends AppServerBase {
+  /** One of the app's `dependencies`. */
+  package: string
+  /** Which of the package's programs, when it has several. */
+  bin?: string
+  args?: string[]
+  /** Its variables; `{{NAME}}` = one of the app's keys. */
+  env?: Record<string, string>
+}
+
+/** The server that takes the installation's name alone: the one an app writes without a name. */
+export const DEFAULT_SERVER = 'default'
+/** A server's name in the manifest, also in the address of its route and in the settings. */
+export const SERVER_NAME = /^[a-z][a-z0-9_]{0,19}$/
+
+export const isRemoteServer = (def: AppServerDef): def is AppConnectorDef => 'url' in def
+
+/** A server an app declares, by its name. */
+export const appServer = (manifest: Pick<AppManifest, 'mcp'> | undefined, name: string): AppServerDef | undefined =>
+  manifest?.mcp && Object.hasOwn(manifest.mcp, name) ? manifest.mcp[name] : undefined
+
+/**
+ * The servers of an app that Renshi runs, in the manifest's order: those the agents get and the Tools tab shows. Only
+ * the vendors' today; one of another kind joins with its source (main/connector/connector.ts `openSource`).
+ */
+export const runningServers = (manifest: Pick<AppManifest, 'mcp'> | undefined): { name: string; def: AppServerDef }[] =>
+  Object.entries(manifest?.mcp ?? {}).flatMap(([name, def]) => (isRemoteServer(def) ? [{ name, def }] : []))
+
+/** A name as people read it: "Release desk" for release_desk. */
+const inWords = (name: string) => {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * A server's own name on screen ("Releases"), where its app has several; undefined for one that goes by the app's name:
+ * the only one, and `default`.
+ */
+export const serverLabel = (manifest: Pick<AppManifest, 'mcp'> | undefined, name: string): string | undefined =>
+  name === DEFAULT_SERVER || runningServers(manifest).length < 2 ? undefined : inWords(name)
+
+/** A server as people name it: its own name and its app's where the app has several, else the app's alone. */
+export interface ServerNames {
+  /** "Releases", or the installation's name: "Linear · Globex". */
+  label: string
+  /** The installation's name after a server's own: "Release desk". */
+  app?: string
+}
+
+/** Both in one line: "Releases · Release desk". */
+export const serverTitle = ({ label, app }: ServerNames): string => (app ? `${label} · ${app}` : label)
+
+/** The service behind a server, for "Could not reach Linear": the server's name where the app has several, else the app's. */
+export const serverService = (manifest: Pick<AppManifest, 'name' | 'mcp'> | undefined, name: string): string =>
+  serverLabel(manifest, name) ?? manifest?.name ?? 'the service'
 
 /**
  * One key an app needs: a secret of each installation's own, typed in the install dialog (changed on
@@ -190,6 +266,8 @@ export interface AppKeyDef {
    * header. The app escapes any other text it puts in a body so it cannot bring a `{{` (in JSON, `{` as `\u007b`).
    */
   inBody?: boolean
+  /** A secret that may be given to a program on this computer (`env` of a `package` server): refused there without it. */
+  local?: boolean
 }
 
 /**
@@ -246,7 +324,7 @@ export function appOfKey(key: string): AppSource {
 
 /**
  * An app's preview in a session before its first installation: its own keys (values in the keychain, under
- * `<holder>:<NAME>`), what the app's check said about them, and its connector. The first Install moves all of it
+ * `<holder>:<NAME>`), what the app's check said about them, and its servers' tools. The first Install moves all of it
  * to the installation (`Settings.appPreviews`, keyed by the preview's holder id).
  */
 export interface AppPreviewState {
@@ -259,6 +337,8 @@ export interface AppPreviewState {
   keyChecks?: Record<string, AppKeyCheck>
   /** As `AppInstallation.keyHosts`. */
   keyHosts?: Record<string, string[]>
+  /** As `AppInstallation.connectors` and `connector`. */
+  connectors?: AppConnectors
   connector?: AppConnectorState
   /**
    * Its Alerts tab: what each kind of its notifications would do (In the list / Banner / Sound). The preview's own:
@@ -285,7 +365,7 @@ export const previewHolderId = (sessionId: string, artifactId: string) => appKey
 export const isPreviewHolder = (id: string) => id.startsWith('artifact:')
 
 /**
- * What holds an app source's keys and connector: an installation; or, for a preview, the installation made from it
+ * What holds an app source's keys and servers' state: an installation; or, for a preview, the installation made from it
  * (it runs as that one), else the preview itself.
  */
 export interface AppHolder {
@@ -296,8 +376,26 @@ export interface AppHolder {
   keyValues?: Record<string, string>
   keyChecks?: Record<string, AppKeyCheck>
   keyHosts?: Record<string, string[]>
-  connector?: AppConnectorState
+  /** Its servers' state, by server name (`connectorOf`). */
+  connectors?: AppConnectors
 }
+
+/** The state of an app's servers, by their names in the manifest. */
+export type AppConnectors = Record<string, AppConnectorState>
+
+/** What is saved of a holder's servers: one saved before an app could have several is its `default` one. */
+export const savedConnectors = (saved: { connectors?: AppConnectors; connector?: AppConnectorState } | undefined): AppConnectors | undefined =>
+  saved?.connectors ?? (saved?.connector && { [DEFAULT_SERVER]: saved.connector })
+
+/** The same as it is saved: the `default` one also where an older Renshi reads it. */
+export const connectorsToSave = (connectors: AppConnectors | undefined): { connectors?: AppConnectors; connector?: AppConnectorState } => ({
+  connectors,
+  connector: connectors?.[DEFAULT_SERVER]
+})
+
+/** The state of one of a holder's servers. */
+export const connectorOf = (found: Pick<AppHolder, 'connectors'> | undefined, server: string): AppConnectorState | undefined =>
+  found?.connectors && Object.hasOwn(found.connectors, server) ? found.connectors[server] : undefined
 
 type HolderSettings = Pick<AppsSettingsPart, 'apps' | 'appPreviews'>
 
@@ -314,7 +412,16 @@ const installationHolder = (found: AppInstallation): AppHolder => ({
   keyValues: found.keyValues,
   keyChecks: found.keyChecks,
   keyHosts: found.keyHosts,
-  connector: found.connector
+  connectors: savedConnectors(found)
+})
+
+const previewHolder = (id: string, preview: AppPreviewState | undefined): AppHolder => ({
+  id,
+  keys: preview?.keys,
+  keyValues: preview?.keyValues,
+  keyChecks: preview?.keyChecks,
+  keyHosts: preview?.keyHosts,
+  connectors: savedConnectors(preview)
 })
 
 export function appHolder(settings: HolderSettings, source: AppSource): AppHolder | undefined {
@@ -325,8 +432,7 @@ export function appHolder(settings: HolderSettings, source: AppSource): AppHolde
   const built = previewInstallation(settings, source)
   if (built) return installationHolder(built)
   const id = previewHolderId(source.sessionId, source.artifactId)
-  const preview = settings.appPreviews?.[id]
-  return { id, keys: preview?.keys, keyValues: preview?.keyValues, keyChecks: preview?.keyChecks, keyHosts: preview?.keyHosts, connector: preview?.connector }
+  return previewHolder(id, settings.appPreviews?.[id])
 }
 
 /** A holder by its id (an installation's, or a preview's even before it saved anything). */
@@ -335,8 +441,7 @@ export function holderById(settings: HolderSettings, id: string): AppHolder | un
     const found = settings.apps.find((a) => a.id === id)
     return found && installationHolder(found)
   }
-  const preview = settings.appPreviews?.[id]
-  return { id, keys: preview?.keys, keyValues: preview?.keyValues, keyChecks: preview?.keyChecks, keyHosts: preview?.keyHosts, connector: preview?.connector }
+  return previewHolder(id, settings.appPreviews?.[id])
 }
 
 /** A preview's tabs a link in the agent's answer can open (`previewTabLink`). */
@@ -633,12 +738,12 @@ export interface AppItemOrigin {
   installation?: { id: string; name: string }
 }
 
-// ---- an installation's connector (the vendor's MCP server, for the agent) ------------------------------
+// ---- an installation's servers: their tools, for the agents ----------------------------------------------
 
-/** What the agent may do with one tool of a connector: call it, ask the user first, or not see it at all. */
+/** What the agent may do with one tool of a server: call it, ask the user first, or not see it at all. */
 export type ConnectorAccess = 'allow' | 'ask' | 'off'
 
-/** One tool of a connector, as the Connector tab lists it (its input schema stays in main). */
+/** One tool of a server, as the Tools tab lists it (its input schema stays in main). */
 export interface ConnectorTool {
   /** The vendor's name: `save_issue`. */
   name: string
@@ -647,15 +752,17 @@ export interface ConnectorTool {
   description?: string
   /** The server marks it read-only (`readOnlyHint`): Allow by default, the others Ask. */
   readOnly?: boolean
-  /** It appeared after the first listing: "New" until the Connector tab was opened after that. */
+  /** It appeared after the first listing: "New" until the Tools tab was opened after that. */
   addedAt?: number
 }
 
-/** Which Linear connector an agent uses in its Renshi chats: its own (configured in the agent), or this installation's. */
+/** Which server to a service an agent uses in its Renshi chats: its own (configured in the agent), or this installation's. */
 export type ConnectorUse = 'own' | 'ours'
 
-/** An installation's connector: the tools last listed, the user's choices, and whether it answered. */
+/** One of an installation's servers: the tools last listed, the user's choices, and whether it answered. */
 export interface AppConnectorState {
+  /** The user turned it off for the agents: they do not get it. Its tools keep the choices made for them. */
+  off?: true
   /** The tools as last listed (at install, launch, a key change, a chat's start). */
   tools?: ConnectorTool[]
   /** The user's choice per tool; a tool without one is on its default (`defaultAccess`). */
@@ -669,7 +776,7 @@ export interface AppConnectorState {
    * address: a 404, an Odoo without one; the chats do not get it), or the server's message.
    */
   error?: string
-  /** When the Connector tab was last opened ("New" marks tools added after). */
+  /** When the Tools tab was last opened ("New" marks tools added after). */
   seenAt?: number
 }
 
@@ -681,8 +788,7 @@ export const toolAccess = (state: AppConnectorState | undefined, tool: Connector
 /** A tool's name as people read it: its title, else its name in plain words ("Save issue" for save_issue). */
 export function connectorToolLabel(tool: Pick<ConnectorTool, 'name' | 'title'>): string {
   if (tool.title?.trim()) return tool.title.trim()
-  const words = tool.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return inWords(tool.name)
 }
 
 /**
@@ -712,7 +818,7 @@ export function connectorSummary(state: AppConnectorState | undefined): string {
   return line.charAt(0).toUpperCase() + line.slice(1)
 }
 
-/** Where an agent's own connector for an app's service comes from, for the "i" beside the agents block. */
+/** An agent's own server to the service of an app's. */
 export interface OwnConnector {
   /** Its name in the agent's configuration: `claude.ai Linear`, `linear`. */
   name: string
@@ -720,6 +826,6 @@ export interface OwnConnector {
   from: string
 }
 
-/** Per agent: its own connector to the same service, if it has one working. */
-export type AgentConnectors = Partial<Record<ProviderId, OwnConnector>>
+/** By server of an app, per agent: its own connector to the same service, if it has one working. */
+export type AgentConnectors = Record<string, Partial<Record<ProviderId, OwnConnector>>>
 

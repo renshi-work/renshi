@@ -13,17 +13,16 @@ The keys' model is `main/keys/CLAUDE.md`.
   shown, filled, a select, hints, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".
 - The first Install shows the app's source, publisher and license above the name, and "Not reviewed by Renshi" when it
   applies (`AppFactsBlock`, as Make my own copy).
-- With a connector the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
-  brings a connector shows its twin.
-- The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Connector, the row only when there is
+- With servers the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
+  brings a server shows its twin.
+- The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Tools, the row only when there is
   more than Preview (`setup: true` opens on Settings the first time). Notifications and Alerts when its server.ts
   reports notifications (`PreviewNotifications.tsx`): the
   real list with the key entered while building (`NotificationsPane`), Add key without one, Refresh in the row, Show
   as banner; Alerts = the preview's own switches (`app.preview.alerts`), never carried by Install or Update app. The
   pane tells main it is up (`watchPreviewNotifications`).
 - check_app's `renshi://preview/<artifact>/notifications` link is a chip in the answer (`PreviewLinkChip`) that opens the
-  tab. Connector without a key: "Add a … to connect"; when the agent keeps its own: "Claude Code keeps its own …
-  connector". Once installed the row has Add as view.
+  tab. Tools: `renderer/connector/CLAUDE.md`. Once installed the row has Add as view.
 - The artifact header's line under the title (`AppKeyLine`): "Needs a Sentry token" + Add key / connected / refused +
   Change key / "Key saved". Change key… is first in ⋯ (`ChangeAppKeyDialog`, "Add key" when none).
 - `AppDataLine`: whether an edit's changes work with the installed data its preview was copied from.

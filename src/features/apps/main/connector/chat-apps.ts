@@ -13,20 +13,20 @@ export interface ChatAppsHost {
 }
 
 /**
- * A chat's dealings with the apps' connectors and the app it builds, kept for as long as the chat is open: the connector
- * tools the user allowed for it, the connectors it said were down, the keys check_app already asked for.
+ * A chat's dealings with the apps' servers and the app it builds, kept for as long as the chat is open: the tools the
+ * user allowed for it, the servers it said were down, the keys check_app already asked for.
  */
 export class ChatApps {
-  /** Connector tools the user allowed for this chat ("Allow for this chat"), until Renshi quits. */
+  /** The apps' tools the user allowed for this chat ("Allow for this chat"), until Renshi quits. */
   private allowedTools = new Set<string>()
-  /** When each connector's "unavailable" notice was last posted: once per agent start is enough. */
+  /** When each server's "unavailable" notice was last posted: once per agent start is enough. */
   private connectorNotices = new Map<string, number>()
   /** Keys check_app asked for in this chat (`<holder>:<name>`): each once, a Skip is not asked again. */
   private askedKeys = new Set<string>()
 
   constructor(private host: ChatAppsHost) {}
 
-  /** Asks before a connector's tool set to Ask runs; "Allow for this chat" covers that tool for the rest of the chat. */
+  /** Asks before an app's tool set to Ask runs; "Allow for this chat" covers that tool for the rest of the chat. */
   async approveTool(toolName: string, input: unknown, signal: AbortSignal): Promise<boolean> {
     if (this.allowedTools.has(toolName)) return true
     const decision = await this.host.requestPermission(toolName, input, true, signal)
@@ -34,12 +34,12 @@ export class ChatApps {
     return decision !== 'deny'
   }
 
-  /** An app's connector could not be reached when the agent looked for its tools: one quiet notice in the chat. */
-  connectorDown(installationName: string, why: string) {
-    const last = this.connectorNotices.get(installationName) ?? 0
+  /** One of an app's servers could not be reached when the agent looked for its tools: one quiet notice in the chat. */
+  connectorDown(title: string, why: string) {
+    const last = this.connectorNotices.get(title) ?? 0
     if (Date.now() - last < 10 * 60_000) return
-    this.connectorNotices.set(installationName, Date.now())
-    this.host.notice(`The ${installationName} connector is unavailable: ${why}.`)
+    this.connectorNotices.set(title, Date.now())
+    this.host.notice(`The tools of ${title} are unavailable: ${why}.`)
   }
 
   /** check_app: asks the user for the keys the app being built misses (the composer's card), each at most once per chat. Those entered are saved. */
@@ -52,7 +52,7 @@ export class ChatApps {
     await this.host.askKeys({ ...request, defs }, `${request.app} needs ${needed.label ?? needed.name}.`, signal)
   }
 
-  /** The tools the session's chats get changed (an app being built connected its connector): their agents are told with the next message. */
+  /** The tools the session's chats get changed (check_app listed the tools of an app being built): their agents are told with the next message. */
   toolsChanged() {
     this.host.briefingsChanged()
   }

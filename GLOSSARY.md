@@ -114,6 +114,10 @@ A check or a bug the agent recorded, for the session's report.
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
 
+**App server**:
+An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own.
+_Avoid_: connector (in the interface; the code keeps it for a vendor's own server)
+
 ### Browsers
 
 **Session browser**:

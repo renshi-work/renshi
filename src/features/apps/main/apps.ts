@@ -13,8 +13,10 @@ import {
   type AppSqlRequest,
   type AppSqlResult,
   appKey,
+  connectorsToSave,
   previewHolderId,
   previewInstallation,
+  savedConnectors,
   USER_PUBLISHER
 } from '../shared'
 import { appFingerprint, buildApp as compileApp, buildServer, readManifest } from './build/compile'
@@ -258,6 +260,7 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     (!options.keys[name]?.trim() && preview?.keyHosts?.[name]) || (defs.find((def) => def.name === name)?.hosts ?? [])
   )
   const keyChecks = withChecks(preview?.keyChecks, options.checks ?? {})
+  const servers = savedConnectors(preview)
   const added: AppInstallation = {
     id,
     app: appId,
@@ -267,7 +270,7 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     ...(builtIn && { builtIn }),
     ...(own.keys?.length && own),
     ...(Object.keys(keyChecks).length && { keyChecks }),
-    ...(preview?.connector && { connector: { ...preview.connector, seenAt: Date.now() } }),
+    ...(servers && connectorsToSave(Object.fromEntries(Object.entries(servers).map(([name, state]) => [name, { ...state, seenAt: Date.now() }])))),
     ...(preview?.allowed && { system: true as const }),
     views: []
   }
@@ -276,9 +279,9 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     copyData(appDataDir({ kind: 'artifact', ...builtIn }), appDataDir({ kind: 'installation', installationId: id }))
   }
   applySettingsAction({ type: 'app.save', installation: added })
-  // The preview now runs as the installation: its own key and connector go (the keychain keeps one copy).
+  // The preview now runs as the installation: its own keys and servers go (the keychain keeps one copy).
   if (previewId) forgetPreview(previewId, true)
-  // Its connector's tools, listed once (the install toast says what the agent may do with them); a connector
+  // Its servers' tools, listed once (the install toast says what the agent may do with them); a server
   // that does not answer leaves the installation as it is: its tab says so.
   await refreshConnector(id)
   return installation(id) ?? added
@@ -296,7 +299,7 @@ export function restartApp(source: AppSource): Promise<void> {
 }
 
 /**
- * A preview's own keys and connector, gone: moved by its first Install (`installed`: its Alerts tab's switches and what
+ * A preview's own keys and servers, gone: moved by its first Install (`installed`: its Alerts tab's switches and what
  * the user allowed or declined its server.ts stay the preview's), or its artifact was deleted (everything goes).
  */
 export function forgetPreview(previewId: string, installed = false) {

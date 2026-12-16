@@ -17,6 +17,7 @@ import { fromReported, listCommands } from './commands'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, ChatApps } from '../../features/apps/main'
+import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
 import { briefingChanges, briefingText, changesNote, factsOf, withChanges, withoutSecrets, type Briefing, type BriefingChange, type SectionId } from '../sessions/briefing-changes'
@@ -185,7 +186,7 @@ export class Chat implements RunnerHost {
   /** Whether the profile had a browser when last looked at (see syncProfile). */
   private knownBrowser: boolean
 
-  /** Its dealings with the apps: the connector tools allowed for it, the connectors down, the keys check_app asked (features/apps). */
+  /** Its dealings with the apps: their tools allowed for it, their servers down, the keys check_app asked (features/apps). */
   readonly apps = new ChatApps({
     requestPermission: (toolName, input, canAlwaysAllow, signal) => this.requestPermission(toolName, input, canAlwaysAllow, signal),
     askKeys: (appKey, title, signal) =>
@@ -885,7 +886,7 @@ export class Chat implements RunnerHost {
   private appsNow(): string {
     const { apps, appPreviews } = getSettings()
     return JSON.stringify([
-      apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, a.connector?.agents]),
+      apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, Object.entries(savedConnectors(a) ?? {}).map(([name, { agents, off }]) => [name, agents, off])]),
       Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id)
     ])
   }

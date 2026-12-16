@@ -12,10 +12,10 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   path (pathname + search): the path carries everything the page needs.
 - **Preview**: the app as a session's folder artifact, before Install. `AppSource` = a preview or an installation,
   named by `appKey`.
-- **Holder** (`AppHolder`): who owns keys, their checks and the connector: an installation, or a preview no
-  installation was made from yet. The first Install moves them over.
-- **Connector**: the vendor's own MCP server (manifest `mcp`), given to the agents. Renshi writes no tools of its own for
-  a service.
+- **Holder** (`AppHolder`): who owns keys, their checks and the servers' state: an installation, or a preview not
+  installed yet. The first Install moves them over.
+- **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab). A
+  vendor's is a **connector**; only those run yet.
 - **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
   `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. A page throws
   `new Response(null, { status: 404 })` while it renders when its item does not exist. `docs/architecture/app-pages-plan.md`.
@@ -101,7 +101,7 @@ Read a folder's CLAUDE.md before changing its code.
   Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
   change's kind for others (`activity.ts`).
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
-  or a module adding `/mcp`; elsewhere its Connector tab says "No MCP server at this address". Odoo lists only the
+  or a module adding `/mcp`; elsewhere its Tools tab says "No MCP server at this address". Odoo lists only the
   tools its administrator exposes.
 - Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
   their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:

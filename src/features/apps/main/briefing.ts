@@ -1,14 +1,23 @@
-import type { AppInstallation } from '../shared'
+import { serverTitle, type AppInstallation } from '../shared'
 import type { ChatConnector } from './connector/agent-connectors'
 import { holderManifest, installationLabel } from './keys/holders'
 
-/** The briefing's lines on the apps' connectors a chat gets (`chatConnectors`, its "Other tools" section): one per connector. */
-export function connectorBriefing(connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
+/** The longest `about` of a server. */
+const MAX_ABOUT = 300
+
+/** What an app says one of its servers is for, marked as the app's words. */
+const aboutOf = ({ about }: Pick<ChatConnector, 'about'>) => {
+  const words = about?.replace(/[\s"]+/g, ' ').trim().slice(0, MAX_ABOUT)
+  return words ? ` The app says of it: "${words}"` : ''
+}
+
+/** The briefing's lines on the apps' servers a chat gets (`chatConnectors`, its "Other tools" section): one per server. */
+export function connectorBriefing(connectors: Pick<ChatConnector, 'name' | 'label' | 'app' | 'building' | 'about'>[]): string {
   return connectors
     .map((c) =>
       c.building
-        ? `- The "${c.name}" server is the connector of ${c.label}, the app you are building in this session: use its tools only to try what the user asked, never to change their data on your own. Renshi asks the user before the tools that need it, so do not ask again in the chat.\n`
-        : `- The "${c.name}" server is the connector of ${c.label}, an app the user installed in Renshi: use it for that service. Renshi asks the user before the tools that need it, so do not ask again in the chat.\n`
+        ? `- The "${c.name}" server is the connector of ${serverTitle(c)}, the app you are building in this session: use its tools only to try what the user asked, never to change their data on your own. Renshi asks the user before the tools that need it, so do not ask again in the chat.${aboutOf(c)}\n`
+        : `- The "${c.name}" server is the connector of ${serverTitle(c)}, an app the user installed in Renshi: use it for that service. Renshi asks the user before the tools that need it, so do not ask again in the chat.${aboutOf(c)}\n`
     )
     .join('')
 }

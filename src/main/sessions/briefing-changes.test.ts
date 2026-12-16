@@ -224,7 +224,7 @@ describe('briefingChanges', () => {
       ['signIns', { signIns: { signIns: [{ place: 'https://b.test', usernameVariable: 'U', passwordVariable: 'P' }] } }, { label: 'HTTP sign-in', detail: 'https://b.test' }, 'HTTP sign-in'],
       ['appRepository', { appRepository: { path: '/b' } }, { label: 'App repository', detail: '/b' }, 'app repository'],
       ['instructions', { instructions: { text: 'French first.' } }, { label: 'Project instructions' }, 'project instructions'],
-      ['tools', { tools: { connectors: [{ name: 'jira', label: 'Jira' }] } }, { label: 'Connectors', detail: 'Jira, Linear removed' }, 'connectors'],
+      ['tools', { tools: { connectors: [{ name: 'jira', label: 'Jira' }] } }, { label: 'Tools', detail: 'Jira, Linear removed' }, 'tools'],
       ['tools', { tools: { connectors: everything.tools!.connectors, pages: 'Tickets' } }, { label: 'Installed apps' }, 'installed apps']
     ])('%s', (id, now, listed, line) => {
       const [change] = tell({ [id]: everything[id] }, now)

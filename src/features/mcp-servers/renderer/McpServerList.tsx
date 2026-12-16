@@ -86,7 +86,7 @@ export function McpServerList({
     switch (place.kind) {
       case 'app':
         onClose()
-        return onSettings(`app:${place.installation}`, 'tab:connector')
+        return onSettings(`app:${place.installation}`, 'tab:tools')
       case 'profile':
         onClose()
         return onSettings('profiles', `profile:${place.profile}`)
@@ -186,7 +186,7 @@ function Row({
       type="button"
       data-mcp-row={row.id}
       tabIndex={tabbable ? 0 : -1}
-      aria-label={[row.name, status.word].filter(Boolean).join(', ')}
+      aria-label={[row.name, row.app, status.word].filter(Boolean).join(', ')}
       aria-describedby={words ? description : undefined}
       aria-disabled={!row.place}
       className={cn(
@@ -202,7 +202,10 @@ function Row({
       onClick={onGo}
     >
       <Logo row={row} className={cn(off)} />
-      <span className={cn('min-w-0 flex-1 truncate', off)}>{row.name}</span>
+      <span className={cn('min-w-0 flex-1 truncate', off)}>
+        {row.name}
+        {row.app && <span className="text-muted-foreground"> · {row.app}</span>}
+      </span>
       <span className={cn('shrink-0 text-xs tabular-nums', destination ? 'text-foreground' : 'text-muted-foreground')}>{destination?.word ?? status.word}</span>
       {opening ? (
         <Spinner className="size-3.5" />

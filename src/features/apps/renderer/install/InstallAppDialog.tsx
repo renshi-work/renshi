@@ -143,7 +143,7 @@ export function InstallAppDialog({
               void install()
             }}
           >
-            {/* Locked while the keys are checked and the connector listed. */}
+            {/* Locked while the keys are checked and the tools listed. */}
             <fieldset disabled={busy} className="contents">
             <FieldGroup>
               {listing && <AppFactsBlock app={listing} />}

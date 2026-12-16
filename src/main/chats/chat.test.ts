@@ -988,7 +988,7 @@ describe('a chat’s model, options and permissions', () => {
 })
 
 describe('what the host gives the chat', () => {
-  const linear = { installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
+  const linear = { installationId: 'i1', server: 'default', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
 
   it("the session's connectors reach the runner and the briefing's Other tools", () => {
     const t = open({ connectors: [linear] })
@@ -1031,10 +1031,10 @@ describe("the chat's MCP servers", () => {
     t.chat.mcp.toolsListed('qa', 18)
     t.runner().finish()
     expect(t.chat.mcp.list().servers).toMatchObject([
+      { name: 'github', status: 'connected', tools: 4 },
       { name: 'Browser', status: 'unknown' },
       { name: 'Renshi tools', status: 'connected', tools: 18 },
-      { name: 'Settings', status: 'unknown' },
-      { name: 'github', status: 'connected', tools: 4 }
+      { name: 'Settings', status: 'unknown' }
     ])
     const before = t.callsOf('mcpServersChanged').length
     t.chat.restartAgent()
@@ -1056,7 +1056,7 @@ describe("the chat's MCP servers", () => {
   })
 
   it('start the agent again at the next message when a check gave it other connectors, not without one', async () => {
-    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const linear = { installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
     let connectors = [linear]
     const t = open({ connectors: () => connectors })
     const turn = async () => {
@@ -1109,7 +1109,7 @@ describe("the chat's MCP servers", () => {
   }
 
   it('a connector a check changed waits for the background work, though the briefing names it', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     t.runner().checkMcpServers = async () => void (connectors = [])
     await t.chat.mcp.check(true)
@@ -1121,27 +1121,27 @@ describe("the chat's MCP servers", () => {
     expect(t.runner().sent.at(-1)?.text).not.toContain('Other tools')
     expect(t.chat.context()).toMatchObject({ pending: [], briefing: expect.stringContaining('The "linear" server') })
     t.chat.setBackground([])
-    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }])
+    expect(t.chat.context().pending).toEqual([{ label: 'Tools', detail: 'Linear removed' }])
     expect(await processes()).toBe(2)
     expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
     expect(t.chat.context().briefing).not.toContain('The "linear" server')
   })
 
   it('a connector another chat’s sign-in took away is neither told nor listed until a process goes without it', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     connectors = []
     expect(t.chat.context().pending).toEqual([])
     expect(await processes()).toBe(1)
     settings.env = [{ key: 'API_TOKEN', value: 'x' }]
-    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }, { label: 'Variables', detail: 'API_TOKEN' }])
+    expect(t.chat.context().pending).toEqual([{ label: 'Tools', detail: 'Linear removed' }, { label: 'Variables', detail: 'API_TOKEN' }])
     expect(await processes()).toBe(2)
     expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
   })
 
   it('an app installed, changed or removed starts the agent again at the next message, background work or not, the list opened or checked', async () => {
-    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
-    const other = { ...linear, installationId: 'i2', label: 'Jira', name: 'jira' }
+    const linear = { installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const other = { ...linear, installationId: 'i2', server: 'default', label: 'Jira', name: 'jira' }
     const app = { id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }
     const changes: [string, typeof linear[], (typeof app)[]][] = [
       ['its items', [linear], [app]],
@@ -1163,7 +1163,7 @@ describe("the chat's MCP servers", () => {
   })
 
   it('opening the list starts no new process, though a connector changed', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     t.chat.setBackground([])
     connectors = []

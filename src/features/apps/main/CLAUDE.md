@@ -8,9 +8,9 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   rules are `settings.ts`), the user's secret variables (none may leave inside an app's files), the keychain store,
   projects, sessions, a session's folder artifacts and context folder, the contract's events, `capture` for check_app's
   screenshot, Renshi's own ports.
-- `keys/holders.ts` is a leaf the rest reads (whose keys, data folder and connector). `apps.ts`: an app at work (the
+- `keys/holders.ts` is a leaf the rest reads (whose keys, data folder and servers). `apps.ts`: an app at work (the
   version it runs, building, server.ts calls, its database, installing, reports).
-- Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the connector tools allowed, the connector-down notices,
+- Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the apps' tools allowed, the server-down notices,
   the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
 - `tools.ts` (building apps) and `page-tools.ts`: rows of core's `TOOL_GROUPS`. `handlers.ts`: main's side of the

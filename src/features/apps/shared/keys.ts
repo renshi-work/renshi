@@ -1,4 +1,4 @@
-import { INCLUDED_PUBLISHER, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest } from './apps'
+import { INCLUDED_PUBLISHER, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
 
@@ -9,6 +9,17 @@ export const isOptionalKey = (def: AppKeyDef) => !!def.optional && !isSecretKey(
 
 /** Whether a holder has every key the app needs (`names`: those it has); optional ones may be missing. */
 export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.every((def) => isOptionalKey(def) || names.includes(def.name))
+
+/** The keys a text's placeholders name: `{{NAME}}`, `{{basic:USER:PASSWORD}}`. */
+export const placeholders = (text: string): string[] =>
+  [...text.matchAll(/\{\{(?:basic:(\w+):(\w+)|(\w+))\}\}/g)].flatMap((m) => [m[1], m[2], m[3]].filter((name) => name !== undefined))
+
+/** The keys one of an app's servers cannot do without: those its address, headers or variables name. One written in the app says itself which it lacks. */
+export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKeyDef[] {
+  const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : 'package' in server ? Object.values(server.env ?? {}) : []
+  const named = new Set(texts.flatMap(placeholders))
+  return defs.filter((def) => named.has(def.name) && !isOptionalKey(def))
+}
 
 /** The key that stands for all of them when they are checked together: what is refused, or connected. */
 export const mainKey = (defs: AppKeyDef[]): AppKeyDef | undefined => defs.find(isSecretKey) ?? defs[0]
@@ -117,7 +128,7 @@ const patternOf = (text: string): HostPattern | undefined => {
 
 /**
  * Where a secret key may go, as patterns: its own `hosts`, or by default its `link`'s host (without `www.`) and that
- * host's subdomains, the connector's origin and every site key's value. Empty for a key that is not secret.
+ * host's subdomains, the origins of the app's remote servers and every site key's value. Empty for a key that is not secret.
  */
 export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'keys' | 'mcp'>): string[] {
   if (!isSecretKey(def)) return []
@@ -137,10 +148,15 @@ export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'key
   } catch {
     // no link, or not an address
   }
-  try {
-    if (manifest.mcp) add(new URL(manifest.mcp.url).origin)
-  } catch {
-    // not an address: the manifest check names it
+  // With several servers, only those that use this key: one vendor's is not another's.
+  const remote = Object.values(manifest.mcp ?? {}).filter(isRemoteServer)
+  for (const server of remote) {
+    if (remote.length > 1 && !serverKeys(server, [def]).length) continue
+    try {
+      add(new URL(server.url).origin)
+    } catch {
+      // on a site key, whose value is among them below
+    }
   }
   for (const site of manifest.keys ?? []) if (site.format === 'site') add(`{{${site.name}}}`)
   return out

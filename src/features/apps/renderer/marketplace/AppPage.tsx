@@ -10,7 +10,7 @@ import { AppLogo } from '../AppLogo'
 import { CopyDetailsButton } from '@/components/CopyDetailsButton'
 import { InstallAppDialog } from '../install/InstallAppDialog'
 import { AppAboutTab } from './AppAboutTab'
-import { AppConnectorTab } from '../connector/AppConnectorTab'
+import { AppToolsTab } from '../connector/AppToolsTab'
 import { AppHistoryTab } from './AppHistoryTab'
 import { AppInstallationName } from './AppInstallationName'
 import { AppPageMenu } from './AppPageMenu'
@@ -18,6 +18,7 @@ import { AppViewsTab } from './AppViewsTab'
 import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
+import { holderById, runningServers } from '../../shared'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
 import { appViewActions } from '../views/app-views'
@@ -26,22 +27,25 @@ import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-
 import { cn } from '@/lib/utils'
 import { BringOverFromVqa, useEnterAgain } from '../../../vqa-import/renderer'
 
-const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', connector: 'Connector', history: 'Version history' }
+const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', tools: 'Tools', history: 'Version history' }
 type AppTab = keyof typeof TAB_LABELS
 /** The tab each installation's page showed last. */
 const TAB_KEY = (id: string) => `renshi:app-tab:${id}`
 
-/** The tab a target opens: a Marketplace card's is About; `tab:connector` (the install toast's Review), `tab:views`… name theirs. */
+/** The Tools tab was called Connector. */
+const renamed = (tab: string) => (tab === 'connector' ? 'tools' : tab)
+
+/** The tab a target opens: a Marketplace card's is About; `tab:tools` (the install toast's Review), `tab:views`… name theirs. */
 function targetTab(target?: string): AppTab | undefined {
   if (target === FROM_MARKETPLACE) return 'about'
-  const tab = target?.startsWith('tab:') ? target.slice('tab:'.length) : ''
+  const tab = renamed(target?.startsWith('tab:') ? target.slice('tab:'.length) : '')
   return tab in TAB_LABELS ? (tab as AppTab) : undefined
 }
 
 /**
  * An app's page in Settings → Apps, the same before and after it is installed. Installed (`installationId`): its name
  * (renames in place), what its key is connected to, Update when there is one, Edit with the agent for its owner, Open
- * and ⋯, then About · Views · Settings · Connector · Version history (those it has). Not installed (`appId`): Install,
+ * and ⋯, then About · Views · Settings · Tools · Version history (those it has). Not installed (`appId`): Install,
  * and the tabs that need no installation. From a card it opens on About, from the sidebar on the tab it showed last.
  */
 export function AppPage({
@@ -64,7 +68,7 @@ export function AppPage({
   const [installing, setInstalling] = useState(false)
   const [changing, setChanging] = useState(false)
   const [tab, setTab] = useState<AppTab>(
-    () => targetTab(target?.id) ?? ((installationId && (localStorage.getItem(TAB_KEY(installationId)) as AppTab | null)) || 'about')
+    () => targetTab(target?.id) ?? (((installationId && renamed(localStorage.getItem(TAB_KEY(installationId)) ?? '')) || 'about') as AppTab)
   )
   const [seenTarget, setSeenTarget] = useState(target?.nonce)
   if (target && target.nonce !== seenTarget) {
@@ -85,6 +89,7 @@ export function AppPage({
 
   const name = app?.manifest.name ?? installation?.name ?? ''
   const installations = settings.apps.filter((a) => a.app === app?.id)
+  const holder = installation && holderById(settings, installation.id)
   const keys = (installation && app?.manifest.keys) ?? []
   const { refused, refusedLine, missing, connected } = appKeyState(keys, installation ?? {})
   // A key saved by vQA that Renshi cannot read (features/vqa-import): entered again, or brought over on macOS.
@@ -101,7 +106,7 @@ export function AppPage({
     ...(app ? (['about'] as const) : []),
     ...(installation ? (['views'] as const) : []),
     ...(installation && app?.manifest.settings ? (['settings'] as const) : []),
-    ...(installation && app?.manifest.mcp ? (['connector'] as const) : []),
+    ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
   ]
   const shown = tabs.includes(tab) ? tab : tabs[0]
@@ -211,8 +216,8 @@ export function AppPage({
                 <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
               </Card>
             </TabsContent>
-            <TabsContent value="connector">
-              <AppConnectorTab installation={installation} service={name} keyRefused={!!refused} />
+            <TabsContent value="tools">
+              {app && holder && <AppToolsTab holder={holder} manifest={app.manifest} agents onAddKey={() => setChanging(true)} />}
             </TabsContent>
           </>
         )}

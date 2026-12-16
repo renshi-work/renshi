@@ -294,7 +294,7 @@ async function createWindow() {
 
   // Keys a service stopped accepting show on their installation's page.
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
-  // The apps' connectors listed again: tools their vendor added, a connector that went down.
+  // The apps' servers listed again: tools a vendor added, a server that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
   manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
   await manager.start()

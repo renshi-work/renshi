@@ -88,7 +88,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `links` – links in the chat and the message box; `open-in` – the session's folder in another app.
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
 - `skills` – the library, built-in skills, tools; `mcp-servers` – a chat's.
-- `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
+- `apps` – apps the agent writes: building, running, keys, MCP servers, sharing, the Marketplace and views.
 - `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `feedback` – Send feedback, reported to Sentry.

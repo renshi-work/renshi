@@ -104,6 +104,40 @@ describe('checkManifest', () => {
       expect(problemsOf({ keys, mcp: { url } })).toEqual([expect.stringMatching(/^renshi\.mcp\.url: .*site key of this app/)])
   })
 
+  it('reads one server alone as the default one, and several by their names', () => {
+    const url = 'https://mcp.linear.app/mcp'
+    expect(check({ mcp: { url } }).manifest.mcp).toEqual({ default: { url } })
+    const mcp = {
+      releases: { tools: 'mcp/releases.ts', about: 'The releases and what blocks them', always: true },
+      linear: { url, headers: { Authorization: 'Bearer {{LINEAR}}' } },
+      catalogue: { package: 'pg-mcp', bin: 'pg', args: ['--read-only'], env: { DATABASE_URL: '{{DB}}', MODE: '{{MODE}}' } }
+    }
+    const { manifest, problems } = check({ keys: [{ name: 'LINEAR' }, { name: 'DB', local: true }, { name: 'MODE', secret: false }], dependencies: { 'pg-mcp': '^1' }, mcp })
+    expect(problems).toEqual([])
+    expect(manifest.mcp).toEqual(mcp)
+    expect(Object.keys(manifest.mcp!)).toEqual(['releases', 'linear', 'catalogue'])
+    expect(check({}).manifest).not.toHaveProperty('mcp')
+  })
+
+  it('names what is wrong with a server, and keeps the others', () => {
+    const url = 'https://mcp.example.com/mcp'
+    const of = (def: unknown, rest: object = {}) => problemsOf({ ...rest, mcp: { ok: { url }, x: def } })
+    expect(of({ url: 'http://x.com' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.url: /)])
+    expect(of({})).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of('mcp/x.ts')).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of({ url, tools: 'mcp/x.ts' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of({ url, about: 'x'.repeat(301) })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.about: at most 300/)])
+    for (const tools of ['../x.ts', '/etc/x.ts', 'C:\\x.ts', 'mcp/x.json']) expect(of({ tools })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.tools: /)])
+    expect(of({ package: 'pg-mcp' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.package: one of the app's "dependencies"/)])
+    const dependencies = { 'pg-mcp': '1' }
+    const keys = [{ name: 'DB' }]
+    expect(of({ package: 'pg-mcp', env: { URL: '{{DB}}' } }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.env\.URL: .*"local": true/)])
+    expect(of({ package: 'pg-mcp', env: { URL: '{{NOPE}}' } }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.env\.URL: .*not a key/)])
+    expect(of({ package: 'pg-mcp', args: ['{{DB}}'] }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.args\[0\]: /)])
+    for (const name of ['Linear', '1x', 'a-b', 'x'.repeat(21)]) expect(problemsOf({ mcp: { [name]: { url } } })).toEqual([expect.stringMatching(/is not a server's name/)])
+    expect(check({ mcp: { ok: { url }, x: {} } }).manifest.mcp).toEqual({ ok: { url } })
+  })
+
   it('gives a key without hosts the site beside a site-based connector', () => {
     const { manifest } = check({ keys: [{ name: 'SITE', format: 'site', secret: false }, { name: 'TOKEN' }], mcp: { url: '{{SITE}}/mcp' } })
     expect(manifest.keys?.[1]).toEqual({ name: 'TOKEN', hosts: ['{{SITE}}'] })

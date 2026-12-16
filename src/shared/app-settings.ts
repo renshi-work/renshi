@@ -102,7 +102,7 @@ export interface Settings {
   apps: AppInstallation[]
   /** What each app's notifications do, and the saved views of the Notifications screen. */
   notifications: NotificationSettings
-  /** Apps' previews in sessions, before their first installation: their own keys and connector (`AppPreviewState`). */
+  /** Apps' previews in sessions, before their first installation: their own keys and servers (`AppPreviewState`). */
   appPreviews?: Record<string, AppPreviewState>
   /** The Git repositories apps are shared from. */
   appRepositories: AppRepository[]

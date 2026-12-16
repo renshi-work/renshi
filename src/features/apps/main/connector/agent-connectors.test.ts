@@ -1,38 +1,55 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROVIDER_IDS } from '../../../agents/shared'
 import type { AgentProfile } from '../../../../shared/core/profiles'
-import type { AppConnectorDef, AppManifest } from '../../shared'
+import type { AppHolder, AppInstallation, AppManifest, AppPreviewState } from '../../shared'
 
 // Every file read goes through these: an agent's own configuration (~/.claude.json, config.toml, mcp-config.json) and
 // what Claude Code reported (agent-mcp-servers.json).
 const fs = vi.hoisted(() => ({ existsSync: vi.fn(() => false), readFileSync: vi.fn(() => '{}') }))
 vi.mock('node:fs', async (actual) => ({ ...(await actual<object>()), ...fs }))
 vi.mock('../electron', () => ({ userData: () => '/nowhere' }))
-const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'vqa/linear', name: 'Linear' }] as Record<string, unknown>[] }))
-vi.mock('../host', () => ({ agentEnv: () => ({}), getSettings: () => ({ apps: apps.installed, appPreviews: {} }) }))
-vi.mock('./connector', () => ({
-  connectorDef: (found: { app: string }) => (found.app === 'vqa/odoo' ? { url: 'https://acme.odoo.com/mcp' } : undefined),
-  holderConnectorDef: () => holders.def
-}))
-// A holder's manifest, keys and connector, set per test.
+const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'x/y', name: 'Y' }] as Record<string, unknown>[], previews: {} as Record<string, AppPreviewState> }))
+vi.mock('../host', () => ({ agentEnv: () => ({}), getSettings: () => ({ apps: apps.installed, appPreviews: apps.previews }) }))
+// A holder's manifest (an installation's by its app, else `manifest`) and keys, set per test.
 const holders = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
-  keys: {} as Record<string, string>,
-  def: undefined as AppConnectorDef | undefined
+  manifests: {} as Record<string, AppManifest>,
+  keys: {} as Record<string, string>
 }))
-vi.mock('../keys/holders', () => ({
-  holderManifest: () => holders.manifest,
-  holderScope: () => ({ key: (name: string) => holders.keys[name] }),
-  sourceHolder: () => undefined
-}))
+vi.mock('../keys/holders', async () => {
+  const { holderById } = await import('../../shared')
+  const settings = () => ({ apps: apps.installed as unknown as AppInstallation[], appPreviews: apps.previews })
+  const appOf = (id: string) => settings().apps.find((a) => a.id === id)
+  const holderManifest = (id: string) => holders.manifests[appOf(id)?.app ?? ''] ?? holders.manifest
+  return {
+    holder: (id: string): AppHolder | undefined => holderById(settings(), id),
+    holderManifest,
+    holderName: (id: string) => appOf(id)?.name ?? holderManifest(id)?.name,
+    holderScope: () => ({ key: (name: string) => holders.keys[name] }),
+    sourceHolder: ({ sessionId, artifactId }: { sessionId: string; artifactId: string }) => holderById(settings(), `artifact:${sessionId}:${artifactId}`),
+    saveHolder: vi.fn()
+  }
+})
 
-const { agentConnectors, agentFileServers, chatApps, chatConnectors, holderSites, ownServer } = await import('./agent-connectors')
+const { agentConnectors, agentFileServers, chatApps, chatConnectors, connectorServerName, holderSites, ownServer, toolNameMax } = await import('./agent-connectors')
 
+const desk: AppManifest['mcp'] = {
+  linear: { url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer {{LINEAR}}' }, about: 'The tickets of the next release' },
+  releases: { tools: 'mcp/releases.ts' },
+  sentry: { url: 'https://mcp.sentry.dev/mcp', headers: { Authorization: 'Bearer {{SENTRY}}' } },
+  docs: { url: 'https://docs.example.com/mcp' }
+}
 const qa = { id: 'builtin:qa', name: 'QA', instructions: '' } as AgentProfile
 
 beforeEach(() => {
   fs.existsSync.mockClear()
   fs.readFileSync.mockClear()
+  apps.previews = {}
+  holders.manifest = undefined
+  holders.manifests = {
+    'vqa/odoo': { name: 'Odoo', keys: [{ name: 'ODOO_API_KEY' }], mcp: { default: { url: 'https://acme.odoo.com/mcp', headers: { Authorization: 'Bearer {{ODOO_API_KEY}}' } } } },
+    'you/desk': { name: 'Release desk', keys: [{ name: 'LINEAR' }, { name: 'SENTRY' }], mcp: desk }
+  }
 })
 
 describe('chatConnectors', () => {
@@ -49,11 +66,71 @@ describe('chatConnectors', () => {
   })
 })
 
+describe('an app with several servers', () => {
+  const installed = (extra: object = {}) => ({ id: 'd', app: 'you/desk', name: 'Release desk', keys: ['LINEAR'], ...extra })
+
+  it('gives each one that runs, is on and has its keys, an app without keys included, under its own name and address', () => {
+    apps.installed = [installed({ connectors: { docs: { off: true } } }), installed({ id: 'e', name: 'Other desk', slug: 'release-desk', keys: undefined })]
+    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers).toEqual([
+      { installationId: 'd', server: 'linear', label: 'Linear', app: 'Release desk', name: 'release_desk_linear', url: 'http://x/d/linear/release_desk_linear', about: 'The tickets of the next release' },
+      { installationId: 'e', server: 'docs', label: 'Docs', app: 'Other desk', name: 'release_desk_docs', url: 'http://x/e/docs/release_desk_docs' }
+    ])
+    expect(chatApps('deepseek', qa, {}).map((a) => [a.id, a.label, a.app, a.service])).toEqual([['d', 'Linear', 'Release desk', 'Linear'], ['e', 'Docs', 'Other desk', 'Docs']])
+  })
+
+  it("leaves the agent's own choice to each server", () => {
+    fs.existsSync.mockReturnValue(true)
+    fs.readFileSync.mockReturnValue('[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n[mcp_servers.sentry]\ncommand = "x"\n')
+    apps.installed = [installed({ keys: ['LINEAR', 'SENTRY'], connectors: { sentry: { agents: { codex: 'ours' } } } })]
+    const { servers, exclude } = chatConnectors('codex', qa, '', 's1', {})
+    expect([servers.map((s) => s.server), exclude.map((s) => s.name)]).toEqual([['sentry', 'docs'], ['sentry']])
+    expect(agentConnectors('d')).toEqual({ linear: { codex: { name: 'linear', from: "Codex's settings" } }, sentry: { codex: { name: 'sentry', from: "Codex's settings" } } })
+    fs.existsSync.mockReturnValue(false)
+    fs.readFileSync.mockReturnValue('{}')
+  })
+
+  it("gives the app being built only to its session's chats, each server once listed", () => {
+    apps.installed = []
+    holders.manifest = holders.manifests['you/desk']
+    apps.previews = { 'artifact:s1:a1': { sessionId: 's1', artifactId: 'a1', keys: ['LINEAR'], connectors: { linear: { tools: [] }, docs: { tools: [], error: 'unreachable' } } } }
+    expect(chatConnectors('deepseek', qa, 'http://x', 's1', {}).servers).toMatchObject([{ server: 'linear', building: true, url: 'http://x/artifact%3As1%3Aa1/linear/release_desk_linear' }])
+    expect(chatConnectors('deepseek', qa, 'http://x', 's2', {}).servers).toEqual([])
+  })
+})
+
+describe('connectorServerName', () => {
+  const none = new Set<string>()
+
+  it('keeps the names from before an app could have several', () => {
+    expect(connectorServerName('linear', 'default', [], none)).toBe('linear')
+    expect(connectorServerName('linear-globex', 'default', ['save_issue'], none)).toBe('linear_globex')
+    expect(connectorServerName('settings', 'default', [], none)).toBe('settings_2')
+  })
+
+  it('is never a name already taken', () => {
+    expect(connectorServerName('desk', 'linear', [], new Set(['desk_linear', 'desk_linear_2']))).toBe('desk_linear_3')
+  })
+
+  it("cuts the installation's part so that the server's name and its longest tool's fit", () => {
+    const slug = 'the-release-desk-of-the-whole-company-in-brussels'
+    for (const server of ['default', 'linear', 'a_server_of_20_chars']) {
+      const longest = 'x'.repeat(toolNameMax(server))
+      for (const taken of [none, new Set([connectorServerName(slug, server, [longest], none)])]) {
+        const name = connectorServerName(slug, server, ['short', longest], taken)
+        expect(name.length + longest.length).toBeLessThanOrEqual(55)
+        expect(name).toMatch(server === 'default' ? /^the_[a-z0-9_]+$/ : new RegExp(`^the_\\w+_${server}(_2)?$`))
+      }
+    }
+    // One too long for any name does not cut the others' short.
+    expect(connectorServerName(slug, 'default', ['x'.repeat(60)], none)).toHaveLength(40)
+  })
+})
+
 describe('chatApps', () => {
   it('lists the installed apps with a connector and its keys, with the agent’s own when it has one', () => {
     const odoo = { app: 'vqa/odoo', name: 'Odoo', keys: ['ODOO_API_KEY'] }
     apps.installed = [{ ...odoo, id: 'a', connector: { error: 'refused' } }, { ...odoo, id: 'no-key', keys: [] }, { id: 'no-mcp', app: 'x/y', name: 'Y', keys: ['K'] }]
-    expect(chatApps('deepseek', qa, {})).toEqual([{ id: 'a', label: 'Odoo', service: 'Odoo', error: 'refused' }])
+    expect(chatApps('deepseek', qa, {})).toEqual([{ id: 'a', server: 'default', label: 'Odoo', service: 'Odoo', error: 'refused' }])
     fs.existsSync.mockReturnValue(true)
     fs.readFileSync.mockReturnValue('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
     expect(chatApps('codex', qa, {})[0].own).toEqual({ name: 'erp' })
@@ -119,12 +196,11 @@ describe('holderSites', () => {
       { name: 'ODOO_SITE', format: 'site', secret: false },
       { name: 'ODOO_API_KEY', hosts: ['{{ODOO_SITE}}'] }
     ],
-    mcp: { url: '{{ODOO_SITE}}/mcp' }
+    mcp: { default: { url: '{{ODOO_SITE}}/mcp' } }
   }
 
   beforeEach(() => {
     holders.manifest = odoo
-    holders.def = odoo.mcp
     holders.keys = { ODOO_SITE: 'https://acme.odoo.com/odoo/web', ODOO_API_KEY: 's3cret' }
   })
 
@@ -138,6 +214,6 @@ describe('holderSites', () => {
   it("finds an agent's own server on the installation's Odoo", () => {
     fs.existsSync.mockImplementation(((path: string) => path.endsWith('config.toml')) as () => boolean)
     fs.readFileSync.mockImplementation(((path: string) => (path.endsWith('config.toml') ? '[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n' : '{}')) as () => string)
-    expect(agentConnectors('h').codex).toEqual({ name: 'erp', from: "Codex's settings" })
+    expect(agentConnectors('artifact:s1:h').default.codex).toEqual({ name: 'erp', from: "Codex's settings" })
   })
 })

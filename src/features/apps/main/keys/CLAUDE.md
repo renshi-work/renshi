@@ -11,18 +11,18 @@
 - `optional` (plain keys only): the forms do not require it, `{{NAME}}` without a value fills as '', a keyed header
   left empty is not sent; typed blank ('' in `typed`) clears it (`enteredKeys`). `keysComplete` ignores it.
 - Hosts: a secret is filled only toward its hosts (`AppKeyDef.hosts`, else the default of `keyHostPatterns`:
-  link host + subdomains, `mcp` origin, site keys), over https (http to loopback). `filled` decides the origin with plain
+  link host + subdomains, the origins of the vendors' servers that use it, site keys), over https (http to loopback). `filled` decides the origin with plain
   keys in and `x` for secrets (a body's too), then checks it does not move once filled. Redirects are followed by hand
   (5 hops, no https→http); toward another origin only `Accept` / `Content-Type` follow, and never a body (a 307/308 with
   one fails). Echoed values are redacted to `{{NAME}}`. `FetchScope.origins` keeps every request to given origins.
-  The connector's `connect()` fills through the same rule (`filledRequest`) with `redirectPolicy: 'same-origin'`.
+  A vendor's MCP server (`remoteSource`) fills through the same rule (`filledRequest`) with `redirectPolicy: 'same-origin'`.
 - Hosts are frozen on the holder (`keyHosts`) when the user enters a key (`keepKeys`): from the holder's own manifest,
   the card's shown defs, or at `createInstallation` (a preview's move with its keys); never from a caller's `of`.
   `renshi/*` derive from the shipped manifest. A holder from before derives them once (`keyHostsOf`). The manifest gives
   every secret its hosts resolved, so the key fields show "Goes only to …" (`keyHostsLine`).
 - Holder (`holders.ts`): an installation, or a preview with no installation made from it (`Settings.appPreviews`, id =
   its `appKey` `artifact:<session>:<artifact>`). A preview whose installation exists borrows it (`fetchScope`). Keys,
-  checks and the connector all take holders; the first Install (`createInstallation` with `builtIn`) moves the
+  checks and the servers all take holders; the first Install (`createInstallation` with `builtIn`) moves the
   preview's to the installation (`forgetPreview`).
 - Checks: server.ts may export `checkKey(name, value)` (`value` is `{{NAME}}`, never the secret) or, when the fields only mean something together, `checkKeys()`:
   `{ ok, account?, user? }`; a refusal may name the field at fault (`refusedKeys`) and say its own `line` (kept in

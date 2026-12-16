@@ -93,7 +93,7 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     changeKeys: (app, holderId, typed) => changeAppKeys(app, holderId, typed),
     answerKeys: (requestId, typed) => answerKeys(host, requestId, typed),
     removeView: async (installation, view) => applySettingsAction({ type: 'app.view.remove', installation, view }),
-    refreshConnector: (holderId) => refreshConnector(holderId),
+    refreshConnector: (holderId, server) => refreshConnector(holderId, server),
     agentConnectors: (holderId) => agentConnectors(holderId),
     watchPreviewNotifications: (holderId, version, showing) => watchPreviewNotifications(holderId, version, showing),
     attachItem: async (chatId, object, started) => host.sessionApps(chatId).attach(chatId, object, started),

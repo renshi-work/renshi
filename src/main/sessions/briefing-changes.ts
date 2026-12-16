@@ -46,7 +46,7 @@ type BookmarkFact = { name: string; url: string; description?: string }
 export type SectionFacts = {
   browsers: { identities: { name: string; description?: string; bookmarks: BookmarkFact[] }[]; privateBookmarks: BookmarkFact[] }
   /** `pages`: the line on the items the installed apps can show. */
-  tools: { connectors: { name: string; label: string; building?: true }[]; pages?: string }
+  tools: { connectors: { name: string; label: string; building?: true; about?: string }[]; pages?: string }
   user: { name: string }
   /**
    * `shared`: other chats work in this separate copy, which decides who commits (in the project folder the rules never depend
@@ -203,12 +203,12 @@ const tools: Rule<SectionFacts['tools']> = (known, now) => {
   const pages = known?.facts.pages !== now?.facts.pages
   if (!moved.length && !pages) return undefined
   const gone = removed.filter((c) => !added.some((a) => a.name === c.name))
-  // The connector of the app being built comes with the agent's own work: not a setting the user changed.
-  const line = moved.some((c) => !c.building) ? 'connectors' : pages ? 'installed apps' : undefined
+  // The servers of the app being built comes with the agent's own work: not a setting the user changed.
+  const line = moved.some((c) => !c.building) ? 'tools' : pages ? 'installed apps' : undefined
   return {
     note: newText('Other tools', known, now),
     pending: [
-      ...(moved.length ? [pend('Connectors', [...added.map((c) => c.label), ...gone.map((c) => `${c.label} removed`)].join(', '))] : []),
+      ...(moved.length ? [pend('Tools', [...added.map((c) => c.label), ...gone.map((c) => `${c.label} removed`)].join(', '))] : []),
       ...(pages ? [pend('Installed apps')] : [])
     ],
     ...(line && { line })
@@ -390,7 +390,7 @@ const context: Rule<SectionFacts['context']> = (known, now) =>
 /** Each section's heading, and its name in the Context tab's list where that is another. */
 const TITLES: Record<keyof SectionFacts, { title: string; label?: string }> = {
   browsers: { title: 'Browser', label: 'Browsers' },
-  tools: { title: 'Other tools', label: 'Connectors' },
+  tools: { title: 'Other tools', label: 'Tools' },
   user: { title: 'The user', label: 'Your name' },
   workspace: { title: 'Workspace' },
   environment: { title: 'Environment' },
