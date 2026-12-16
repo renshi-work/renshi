@@ -14,17 +14,17 @@ export function MediaBar({ message, onSave, onDismiss }: { message: MediaMessage
       tone={message.tone === 'refused' ? 'error' : 'neutral'}
       icon={ICONS[message.tone]}
       actions={
+        message.save && (
+          <Button variant="outline" size="xs" onMouseDown={keepFocus} onClick={onSave}>
+            {message.save.label}
+          </Button>
+        )
+      }
+      close={
         message.tone !== 'busy' && (
-          <>
-            {message.save && (
-              <Button variant="outline" size="xs" onMouseDown={keepFocus} onClick={onSave}>
-                {message.save.label}
-              </Button>
-            )}
-            <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onMouseDown={keepFocus} onClick={onDismiss}>
-              <XIcon />
-            </Button>
-          </>
+          <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onMouseDown={keepFocus} onClick={onDismiss}>
+            <XIcon />
+          </Button>
         )
       }
     >
