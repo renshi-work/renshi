@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import betterTailwindcss from 'eslint-plugin-better-tailwindcss'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import stylistic from '@stylistic/eslint-plugin'
+import { plugin as shadcn } from '@shadcn/lint'
 
 // Tailwind palette names. Using these directly (bg-blue-500, text-red-600, ...)
 // bypasses the design tokens (packages/design/src/styles/theme.css), so they are banned.
@@ -252,6 +253,31 @@ export default defineConfig([
   // ---- Tailwind / design tokens: the renderer against its globals.css, @renshi/design against its own theme ----
   tailwindRules(['src/renderer/**/*.{ts,tsx}', 'src/features/*/renderer/**/*.{ts,tsx}', 'src/features/*/frame/**/*.{ts,tsx}'], 'src/renderer/src/styles/globals.css'),
   tailwindRules(['packages/design/src/**/*.{ts,tsx}'], 'packages/design/src/styles/theme.css'),
+
+  // ---- Design system (@shadcn/lint): how the primitives are used. Its errors name the sizes, variants and tokens to
+  // use instead.
+  {
+    files: ['src/renderer/**/*.{ts,tsx}', 'src/features/*/renderer/**/*.{ts,tsx}', 'src/features/*/frame/**/*.{ts,tsx}', 'packages/design/src/**/*.{ts,tsx}'],
+    plugins: { shadcn },
+    settings: { shadcn: { ui: '@renshi/design/components', themeImports: ['^@renshi/design/'] } },
+    rules: {
+      'shadcn/no-restyle': ['error', { allow: ['layout'] }],
+      'shadcn/no-raw-colors': 'error',
+      'shadcn/no-arbitrary-values': 'error',
+      'shadcn/no-inline-styles': 'error',
+      'shadcn/no-unknown-classes': 'error',
+      'shadcn/require-static-classes': 'error'
+    }
+  },
+  // The primitives own their look.
+  {
+    files: ['packages/design/src/components/**'],
+    rules: {
+      'shadcn/no-restyle': 'off',
+      'shadcn/no-arbitrary-values': 'off',
+      'shadcn/require-static-classes': 'off'
+    }
+  },
 
   // ---- Style: the two things the code disagreed on (quotes, semicolons), no reflow. Line width and trailing commas
   // stay by hand. The included apps (resources/apps) are linted for this alone; shadcn's files are the CLI's.

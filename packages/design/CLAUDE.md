@@ -21,6 +21,7 @@ imports the app or `@renshi/app-sdk`.
   shadow), no arrow, `sideOffset` 6, a 0.1 s fade (and `Kbd` without the inverted-tooltip classes); Chrome's tooltip
   timing on `TooltipProvider` (0.5 s delay, 0.3 s skip window, not hoverable) and `Tooltip` closing when the pointer
   leaves the window or the window blurs, so a tooltip goes as soon as the pointer leaves its control.
+- Also kept on a re-add: the `mono` variant (code-like text) of `Input` and `Textarea`, which their `InputGroup` twins take.
 
 ## Theme
 

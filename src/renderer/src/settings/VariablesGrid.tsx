@@ -129,23 +129,23 @@ export function VariablesGrid({ cwd, focus }: { cwd: string; focus?: VariableFoc
       <div className="rounded-lg border">
         <Table className="table-fixed">
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow>
               <TableHead className="w-56 min-w-56">Variable</TableHead>
               <TableHead className="w-32">{label('global')}</TableHead>
               <TableHead className="w-32">{label('project')}</TableHead>
-              {environments.map((e, i) => (
-                <TableHead key={e.id} className={i === 0 ? 'w-36 border-l' : 'w-36'}>
+              {environments.map((e) => (
+                <TableHead key={e.id} className="w-36">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate">{e.name}</span>
                     {e.id === defaultId && environments.length > 1 && (
-                      <Badge variant="secondary" className="font-normal">
+                      <Badge variant="secondary">
                         Default
                       </Badge>
                     )}
                   </span>
                 </TableHead>
               ))}
-              <TableHead className="w-10" />
+              <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -154,15 +154,15 @@ export function VariablesGrid({ cwd, focus }: { cwd: string; focus?: VariableFoc
               const inGlobal = scopeVars(settings, cwd, 'global').some((v) => v.key === row.key)
               const inProject = columns.some((s) => s !== 'global' && scopeVars(settings, cwd, s).some((v) => v.key === row.key))
               return (
-                <TableRow key={row.key} id={variableRowId(row.key)} className="scroll-mt-6 hover:bg-transparent">
-                  <TableCell className="max-w-0 py-0">
+                <TableRow key={row.key} id={variableRowId(row.key)} className="scroll-mt-6">
+                  <TableCell className="max-w-0">
                     <VariableName name={row.key} description={row.description} secret={row.secret} tags={tags} />
                   </TableCell>
-                  {columns.map((scope, i) => {
+                  {columns.map((scope) => {
                     const entry = scopeVars(settings, cwd, scope).find((v) => v.key === row.key)
                     const open = openCell?.key === row.key && openCell.scope === scope
                     return (
-                      <TableCell key={scope} className={i === 2 ? 'max-w-0 border-l p-0' : 'max-w-0 p-0'}>
+                      <TableCell key={scope} className="max-w-0">
                         <VariableCell
                           name={row.key}
                           scopeLabel={label(scope)}
@@ -179,7 +179,7 @@ export function VariablesGrid({ cwd, focus }: { cwd: string; focus?: VariableFoc
                       </TableCell>
                     )
                   })}
-                  <TableCell className="px-1 py-0">
+                  <TableCell>
                     <VariableRowMenu
                       name={row.key}
                       deleteLabel={inGlobal ? 'Remove from this project' : 'Delete'}
@@ -197,22 +197,22 @@ export function VariablesGrid({ cwd, focus }: { cwd: string; focus?: VariableFoc
             })}
             {!onlyMissing && !words && (
               <>
-                <TableRow className="bg-muted/30 hover:bg-muted/30">
-                  <TableCell colSpan={columns.length + 2} className="py-1.5">
+                <TableRow>
+                  <TableCell colSpan={columns.length + 2}>
                     <span className="text-xs text-muted-foreground">Set by Renshi in every session · read-only</span>
                   </TableCell>
                 </TableRow>
                 {appRows.map((app) => (
-                  <TableRow key={app.key} className="hover:bg-transparent">
-                    <TableCell className="max-w-0 py-0">
+                  <TableRow key={app.key}>
+                    <TableCell className="max-w-0">
                       <VariableName name={app.key} description={app.description} muted />
                     </TableCell>
                     <TableCell />
                     <TableCell />
-                    {environments.map((e, i) => {
+                    {environments.map((e) => {
                       const value = app.value(e.id)
                       return (
-                        <TableCell key={e.id} className={i === 0 ? 'max-w-0 border-l' : 'max-w-0'}>
+                        <TableCell key={e.id} className="max-w-0">
                           <span className={cn('block truncate text-xs text-muted-foreground', value.mono && 'font-mono')}>{value.text || '—'}</span>
                         </TableCell>
                       )
@@ -225,7 +225,7 @@ export function VariablesGrid({ cwd, focus }: { cwd: string; focus?: VariableFoc
           </TableBody>
         </Table>
         {shown.length === 0 && (words || onlyMissing) && (
-          <Empty className="py-8">
+          <Empty>
             <EmptyHeader>
               <EmptyTitle>No matching variables</EmptyTitle>
             </EmptyHeader>
