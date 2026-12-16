@@ -559,13 +559,17 @@ export function ArtifactsPanel({
   )
 }
 
-/** Focuses what `selector` finds under `root` as soon as it is drawn there, for up to 2 s (a list waiting on main). */
+/**
+ * Focuses what `selector` finds under `root` as soon as it is drawn there, for up to 2 s (a list waiting on main), unless
+ * the user put the focus elsewhere meanwhile: only from nowhere (the body) or inside `root`.
+ */
 function focusWhenShown(root: Element | null, selector: string) {
   if (!root) return
   const found = () => {
     const element = root.querySelector<HTMLElement>(selector)
     if (!element) return false
-    element.focus()
+    const now = document.activeElement
+    if (!now || now === document.body || root.contains(now)) element.focus()
     return true
   }
   if (found()) return
