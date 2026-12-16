@@ -22,7 +22,7 @@ import {
 } from '.'
 import type { CommentedSession } from './kind'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
-import { FIXTURE_KINDS, FIXTURES } from '../../../shared/attachables/test-fixtures'
+import { FIXTURE_KINDS, FIXTURES, FROM_NEWER } from '../../../shared/attachables/test-fixtures'
 import { SHARED_KINDS, type Attachable, type AttachableKind } from '../../../shared/attachables'
 
 /** The snapshots were taken from the per-kind switches and tables this registry replaced (lib/artifacts.ts, Chat.tsx). */
@@ -125,5 +125,15 @@ describe('renderer kind questions (K1)', () => {
   it('withheld (the struck-through pill)', () => {
     expect(ALL.filter(withholds).map((a) => a.kind)).toEqual(['upload', 'upload', 'upload', 'upload'])
     expect(eachAll((a) => attachableWithheld(a) ?? null)['up-big']).toBe('too large')
+  })
+})
+
+describe('an Attachable only a newer Renshi knows', () => {
+  it('is a quiet pill, offered nowhere, whose click does nothing', () => {
+    expect(attachableKindLabel(FROM_NEWER.kind)).toBe('Needs a newer Renshi')
+    expect(attachableKindIcon(FROM_NEWER.kind)).toBe(rendererKind(FROM_NEWER).icon)
+    expect([attachableSummary(FROM_NEWER), attachableTabLabel(FROM_NEWER), attachableThumbnail(FROM_NEWER)]).toEqual(['', '', undefined])
+    expect([mentionGroup(FROM_NEWER), paperclipGroup(FROM_NEWER, ['newer']), refersTo(FROM_NEWER), hasInlineText(FROM_NEWER)]).toEqual([null, null, undefined, false])
+    expect(openAction(FROM_NEWER, { sent: true, sessionId: 's', openExternal: () => {} })).toBeTypeOf('function')
   })
 })

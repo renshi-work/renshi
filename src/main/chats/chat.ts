@@ -10,6 +10,7 @@ import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, t
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
+import { isUnknownPart } from '../../shared/core/newer'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
@@ -380,7 +381,8 @@ export class Chat implements RunnerHost {
     const had = new Set(queuedIds(message))
     const next = parts.filter(queuedPart).filter((p) => !('artifactId' in p) || had.has(p.artifactId))
     if (!next.some((p) => ('text' in p ? p.text.trim() : true))) return this.removeQueued(id)
-    message.parts = next
+    // The editor shows no part only a newer Renshi knows: it stays with the message.
+    message.parts = [...next, ...message.parts.filter(isUnknownPart)]
     this.emitQueue()
     this.host.ledger.sweepDetached()
     this.host.ledger.changed()

@@ -270,3 +270,9 @@ describe('a long paste folds into a pill (design 6f9yMfDJ: paste again or undo u
     expect(pillBeforeCaret(e.editor, (a) => a.id === 'u1')).toBe(-1)
   })
 })
+
+describe('a part only a newer Renshi knows', () => {
+  it('is left out of the editor (main keeps it with the message)', () => {
+    expect(docToParts(partsToDoc([{ text: 'look' }, { hologramId: 'x' } as never], () => ''))).toEqual([{ text: 'look' }])
+  })
+})

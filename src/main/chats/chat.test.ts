@@ -159,6 +159,15 @@ describe('the frozen profile', () => {
 })
 
 describe('the queue', () => {
+  it('an edited message keeps a part only a newer Renshi knows', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    const newer = { hologramId: 'x' } as never
+    await t.chat.send([{ text: 'Second' }, newer])
+    t.chat.editQueued(t.chat.queue[0].id, [{ text: 'Second, better' }])
+    expect(t.chat.queue[0].parts).toEqual([{ text: 'Second, better' }, newer])
+  })
+
   it('keeps a message sent while the agent works and sends it at the turn end', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])

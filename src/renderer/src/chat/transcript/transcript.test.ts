@@ -467,3 +467,15 @@ describe('userMessageText and copiedIds', () => {
     expect(copiedIds(items, undefined).size).toBe(0)
   })
 })
+
+describe('what a newer Renshi saved', () => {
+  it('an item keeps its place in the turn, as a quiet line', () => {
+    const [turn] = groupTurns([user('u1'), call('t1'), { id: 'x', kind: 'hologram', ts: at() } as never, call('t2'), say('a1'), end('e')], false)
+    expect(turn.body.map((e) => e.kind)).toEqual(['tool', 'notice', 'tool'])
+    expect(turn.body[1]).toMatchObject({ id: 'x', item: { text: 'Needs a newer Renshi', level: 'info' } })
+    expect(ids(turn.answer)).toEqual(['a1'])
+  })
+  it('a part of a message is copied as what it is', () => {
+    expect(userMessageText({ id: 'u', kind: 'user', text: 'see', ts: 0, parts: [{ text: 'see ' }, { hologramId: 'x' } as never] })).toBe('see [Needs a newer Renshi]')
+  })
+})
