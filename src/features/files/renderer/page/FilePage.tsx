@@ -6,7 +6,6 @@ import { Button } from '@renshi/design/components/button'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
-import { useOpenInBrowser } from '@/workspace/open-in-browser'
 import { useElementWidth } from '@/hooks/use-element-width'
 import { errorMessage } from '@/lib/errors'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
@@ -307,7 +306,6 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
 
   // ---- the text -----------------------------------------------------------------------------
 
-  const openInBrowser = useOpenInBrowser()
   const findSlot = (bar: ReactNode) => <div className="pointer-events-none absolute inset-0 z-20">{bar}</div>
   const pretty = saving === 'never' && fileExtension(name) === 'json'
   const shownText = useMemo(() => (version ? version.text : pretty ? prettyJson(file.text) : file.text), [version, pretty, file.text])
@@ -335,7 +333,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       {disk.kind === 'missing' ? `This ${noun} is no longer there` : `Not a text file · ${formatSize(disk.size)}`}
     </NotText>
   ) : other === 'markdown' && !source ? (
-    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={readOnly ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
+    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={readOnly ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenFile={onOpenFile} />
   ) : other === 'csv' && !source ? (
     <TableView name={name} text={shownText} findSlot={findSlot} />
   ) : (

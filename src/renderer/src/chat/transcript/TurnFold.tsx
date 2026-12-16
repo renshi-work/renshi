@@ -25,13 +25,11 @@ function entryHolds(entry: TimelineEntry, id: string): boolean {
 export const TurnFold = memo(function TurnFold({
   turn,
   cwd,
-  sessionId,
-  onOpenInApp
+  sessionId
 }: {
   turn: Turn
   cwd: string
   sessionId: string
-  onOpenInApp?: (href: string) => void
 }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(() => openFolds.get(turn.id) ?? expandToolCalls)
@@ -68,11 +66,11 @@ export const TurnFold = memo(function TurnFold({
         // the shadcn CLI owns: keep them in step); opening or closing it swaps the rows without the fold's animation,
         // which would play over the tail.
         <div className="mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground">
-          <TurnTimeline entries={open ? turn.body : liveTail(turn.body)} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
+          <TurnTimeline entries={open ? turn.body : liveTail(turn.body)} cwd={cwd} sessionId={sessionId} />
         </div>
       ) : (
         <TraceCollapsibleContent>
-          <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
+          <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} />
         </TraceCollapsibleContent>
       )}
     </TraceCollapsible>

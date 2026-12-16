@@ -46,6 +46,7 @@ import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
+import { useSessionLinkBrowsers } from '../../../features/browsers/renderer'
 import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -55,6 +56,7 @@ import { useSlashCommands } from '@/chat/composer/use-slash-commands'
 import { TranscriptView, type TranscriptAction } from '@/chat/transcript/TranscriptView'
 import { TranscriptQuoteMenu } from '@/chat/transcript/TranscriptQuoteMenu'
 import { RevealContext } from '@/chat/transcript/transcript-quote'
+import { LinkBrowsersContext } from '@/lib/link-browsers'
 import type { TurnCommand } from '@/lib/workspace'
 import { TurnRail } from '@/chat/transcript/TurnRail'
 import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/use-transcript-quotes'
@@ -220,8 +222,8 @@ function ChatView({
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
   banner?: ReactNode
-  /** Opens a link of the thread in Renshi's browser (⌘/Ctrl-click). Absent: the chat has no browser, links only open in the user's own. */
-  onOpenInApp?: (href: string) => void
+  /** Opens a link of the thread in Renshi's browser at hand (⌘/Ctrl-click while links open in the main browser). */
+  onOpenInApp: (href: string) => void
   /** Shows an artifact in its workspace tab. */
   onOpenArtifact: (artifactId: string) => void
   /** Opens Settings → Agents ("Add agent…" in the agent picker). */
@@ -509,7 +511,8 @@ function ChatView({
   })
   // The transcript's callbacks keep their identity (it is memoized) and still call the latest props.
   const focusComposer = useStableCallback(() => editorRef.current?.commands.focus())
-  const openInApp = useStableCallback((href: string) => onOpenInApp?.(href))
+  // "No profile" has no Renshi's browser: its links open in the main one.
+  const linkBrowsers = useSessionLinkBrowsers({ sessionId: session.id, open: hasAppTools(profile) ? onOpenInApp : undefined, onSettings })
   const showChat = useStableCallback((chatId: ChatId) => onShowChat(chatId))
   // Edit's new chat gets its draft from here, mounted or not.
   useEffect(
@@ -791,6 +794,7 @@ function ChatView({
     <div ref={paneRef} className={cn('flex min-h-0 flex-1 flex-col', hidden && 'hidden')}>
       <AskVariablesContext.Provider value={askVariables}>
       <RevealContext.Provider value={quotes.revealer}>
+      <LinkBrowsersContext.Provider value={linkBrowsers}>
       <MessageScrollerProvider autoScroll>
         <ScrollOnReveal hidden={hidden} />
         <ScrollerBridge onReady={quotes.setScroller} />
@@ -803,7 +807,6 @@ function ChatView({
                 cwd={session.cwd}
                 running={running}
                 waiting={permissions.length > 0}
-                onOpenInApp={onOpenInApp ? openInApp : undefined}
                 onOpenArtifact={openArtifact}
                 greeting={greeting}
                 quickPrompts={quickPrompts}
@@ -820,6 +823,7 @@ function ChatView({
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
+      </LinkBrowsersContext.Provider>
       </RevealContext.Provider>
       </AskVariablesContext.Provider>
       {asked && (

@@ -1,4 +1,4 @@
-import { Children, isValidElement, memo, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode } from 'react'
+import { Children, isValidElement, memo, useMemo, type ComponentType, type ReactNode } from 'react'
 import { ImageIcon } from 'lucide-react'
 import type { Components, ExtraProps } from 'react-markdown'
 import Markdown, { defaultUrlTransform } from 'react-markdown'
@@ -30,8 +30,7 @@ export type RoutineLinkComponent = ComponentType<{ id: string; look?: 'card' | '
 
 /**
  * Assistant markdown. Web links are `ChatLink`s (written by the agent: only sites the user gave get
- * their icon, see `useFavicon`; the installed app that knows it, else the default browser on click, Renshi's browser on
- * ⌘/Ctrl-click when `onOpenInApp` is given); `renshi://settings/…` links are settings chips, `renshi://preview/…` ones open
+ * their icon, see `useFavicon`); `renshi://settings/…` links are settings chips, `renshi://preview/…` ones open
  * an app being built's tab. `renshi://routine/…` ones are `RoutineLink`s where one is given (a chat: an app's page, which
  * shares this component, has no routines), else their words: a card alone in a paragraph or list item, one block of rows
  * when a list holds nothing else, a chip inside a sentence. An image is a link to it
@@ -41,13 +40,11 @@ export type RoutineLinkComponent = ComponentType<{ id: string; look?: 'card' | '
  */
 export const MarkdownContent = memo(function MarkdownContent({
   text,
-  onOpenInApp,
   className,
   images = false,
   RoutineLink
 }: {
   text: string
-  onOpenInApp?: (href: string) => void
   className?: string
   /** Show images (`<img>`, fetched at once). Only for text the user or an app's author wrote, never an agent's. */
   images?: boolean
@@ -55,14 +52,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 }) {
   // The components stay the same across renders: a new `a` each time would remount every link,
   // closing a settings chip's dialog (or a link's card) as soon as anything re-renders the chat.
-  const openInApp = useRef(onOpenInApp)
-  useLayoutEffect(() => {
-    openInApp.current = onOpenInApp
-  })
-  // Whether there is a browser decides the card's rows, so that one is read on render.
-  const hasApp = !!onOpenInApp
   const components = useMemo<Components>(() => {
-    const open = hasApp ? (url: string) => openInApp.current?.(url) : undefined
     return {
       a: ({ href, children }) => {
         const link = parseSettingsLink(href)
@@ -72,7 +62,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         const routine = routineOfLink(href)
         if (routine) return RoutineLink ? <RoutineLink id={routine} look="chip">{children}</RoutineLink> : <>{children}</>
         return (
-          <ChatLink href={href} author="agent" onOpenInApp={open}>
+          <ChatLink href={href} author="agent">
             {children}
           </ChatLink>
         )
@@ -91,7 +81,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         img: ({ src, alt }) => {
           const href = typeof src === 'string' ? src : undefined
           return (
-            <ChatLink href={href} author="agent" onOpenInApp={open}>
+            <ChatLink href={href} author="agent">
               <ImageIcon aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />
               {alt || href}
             </ChatLink>
@@ -99,7 +89,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         }
       })
     }
-  }, [hasApp, images, RoutineLink])
+  }, [images, RoutineLink])
   return (
     <div className={cn('chat-prose min-w-0', className)}>
       <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={components}>

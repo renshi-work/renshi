@@ -46,6 +46,8 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   The agent never widens its own access unasked: giving an identity, its description, its name, page settings and
   bookmarks are always asked (`src/main/tools/settings-server/access.ts`, field by field: `IDENTITY_ACCESS`,
   `PROJECT_IDENTITY_ACCESS`).
+- A link of a chat opens where `Settings.linksOpenIn` says (the user's alone to change: it decides which sign-ins a link
+  meets). On an identity the project lacks it works and stays invisible to the agent; no driver (`main/CLAUDE.md`).
 - HTTP sign-in is the environment's, never an identity's: its matching rules are in `src/main/projects/CLAUDE.md`, the
   browser side (when a tab answers) in `main/CLAUDE.md`.
 - The history never reaches the agent, settings.json or the network (`main/history/CLAUDE.md`).

@@ -63,6 +63,7 @@ describe('Settings page registry', () => {
       'git#workspaces-dir',
       'git#repos-dir',
       'browser#browser-identities',
+      'browser#open-links-in',
       'browser#bookmarks-bar',
       'browser#private-bookmarks',
       'agents#agent-status',

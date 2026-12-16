@@ -37,7 +37,6 @@ interface BlockContext {
   chatId: ChatId
   sessionId: string
   cwd: string
-  onOpenInApp?: (href: string) => void
   onOpenArtifact: (artifactId: string) => void
   onAction: (action: TranscriptAction) => void
   /** "Report this…" on a failed turn: Send feedback about its error (absent in a build that cannot send it). */
@@ -59,7 +58,6 @@ export const TranscriptView = memo(function TranscriptView({
   cwd,
   running,
   waiting,
-  onOpenInApp,
   onOpenArtifact,
   greeting,
   quickPrompts,
@@ -77,8 +75,6 @@ export const TranscriptView = memo(function TranscriptView({
   running: boolean
   /** The agent waits on the user (an approval or questions): no working line. */
   waiting: boolean
-  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser ("No profile"). Stable. */
-  onOpenInApp?: (href: string) => void
   /** Stable. */
   onOpenArtifact: (artifactId: string) => void
   /** The empty state's title. */
@@ -101,8 +97,8 @@ export const TranscriptView = memo(function TranscriptView({
   const turns = useMemo(() => groupTurns(items, running), [items, running])
   const canReport = useFeedbackAvailable()
   const ctx = useMemo<BlockContext>(
-    () => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport: canReport ? reportTurnError : undefined }),
-    [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, canReport]
+    () => ({ chatId, sessionId, cwd, onOpenArtifact, onAction, onReport: canReport ? reportTurnError : undefined }),
+    [chatId, sessionId, cwd, onOpenArtifact, onAction, canReport]
   )
   // The turns copied from the chat it was branched from: every item among its first `branch.items`.
   const copied = useMemo(() => copiedIds(items, branch), [branch, items])
@@ -189,7 +185,6 @@ function answerHtml(key: string): string | undefined {
 function renderItem(
   sessionId: string,
   item: TranscriptItem,
-  onOpenInApp: ((href: string) => void) | undefined,
   onOpenArtifact: (artifactId: string) => void
 ) {
   switch (item.kind) {
@@ -202,11 +197,10 @@ function renderItem(
           parts={item.parts}
           artifacts={item.artifacts}
           onOpenArtifact={onOpenArtifact}
-          onOpenInApp={onOpenInApp}
         />
       )
     case 'assistant':
-      return <AssistantMessage itemId={item.id} text={item.text} onOpenInApp={onOpenInApp} />
+      return <AssistantMessage itemId={item.id} text={item.text} />
     case 'notice':
       return <Notice level={item.level} text={item.text} note={item.note} />
     // Tool calls are rows of a turn's timeline (`TurnTimeline`); a turn's end is never shown.
@@ -225,12 +219,12 @@ function renderItem(
  * `routine`: the routine that sent this turn's message.
  */
 function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routine']): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
-  const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport } = ctx
+  const { chatId, sessionId, cwd, onOpenArtifact, onAction, onReport } = ctx
   const answerKey = `${chatId}:${turn.id}`
   const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
   const pushError = (item: Turn['errors'][number]) => {
     const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
-    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
+    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenArtifact)}</MessageActionMenu> })
   }
   const { user, preparation } = turn
   // Its session is still being made: there is no chat to branch from yet.
@@ -246,26 +240,26 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
       node: (
         <div className="group/message flex flex-col gap-1">
           {routine && <RoutineRunLine meta={{ routine }} />}
-          <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenInApp, onOpenArtifact)}</MessageActionMenu>
+          <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenArtifact)}</MessageActionMenu>
           <MessageActionRow actions={actions} align="end" />
         </div>
       )
     })
   }
-  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
-  if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenInApp, onOpenArtifact) })
+  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenArtifact) })
+  if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenArtifact) })
   if (preparation.length) {
     blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} sessionId={sessionId} /> })
   }
   if (turn.preparationError) pushError(turn.preparationError)
-  for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
+  for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenArtifact) })
   if (turn.body.length) {
     blocks.push({
       key: `${turn.id}:work`,
       node: turnFolds(turn) ? (
-        <TurnFold turn={turn} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
+        <TurnFold turn={turn} cwd={cwd} sessionId={sessionId} />
       ) : (
-        <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} onOpenInApp={onOpenInApp} />
+        <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} />
       )
     })
   }
@@ -279,7 +273,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
       key: item.id,
       node: (
         <MessageActionMenu actions={answerActions}>
-          <div data-answer={answerKey}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</div>
+          <div data-answer={answerKey}>{renderItem(sessionId, item, onOpenArtifact)}</div>
         </MessageActionMenu>
       )
     })
