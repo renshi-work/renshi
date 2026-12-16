@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -74,6 +74,10 @@ export function UploadsPanel({
   // A copy never changes: each folder is listed once.
   const folders = useMemo(() => uploads.filter(isFolder).map((u) => ({ id: u.id, version: u.createdAt })), [uploads])
   const listingOf = useFolderListings(sessionId, folders, listEntries)
+  // The list's search: kept here, so the side and the stacked list (two React trees) share it.
+  const [query, setQuery] = useState('')
+  const found = useItemSearch(query, items, listingOf, 'No uploads found')
+  const rail = useRef<HTMLDivElement>(null)
   // What is open in each folder ("" = the folder itself), kept across layouts and uploads.
   const [openPaths, setOpenPaths] = useState<Record<string, string>>({})
   const [handledRequest, setHandledRequest] = useState(openRequest)
@@ -184,7 +188,17 @@ export function UploadsPanel({
         error={error}
         listHidden={shape === 'hidden'}
         header={
-          <div className="flex h-8 shrink-0 items-start justify-end px-1.5 pt-1">
+          <div ref={rail} className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
+            <ListSearch
+              value={query}
+              onChange={setQuery}
+              placeholder="Search uploads"
+              onDown={() => rail.current?.parentElement?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
+              onEnter={() => {
+                const hit = found?.hits[0]
+                if (hit) open(hit.id, hit.path ?? '')
+              }}
+            />
             <ListLayoutMenu list="items" />
           </div>
         }
@@ -199,6 +213,7 @@ export function UploadsPanel({
             drag={drag}
             onSelect={onSelect}
             onOpen={open}
+            found={found}
           />
         )}
         renderDetail={(u, { onBack }) => view(u, onBack)}

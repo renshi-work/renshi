@@ -13,7 +13,7 @@ import { artifactFileId, artifactFiles } from './artifact-files'
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemFileStrip, ItemMarks, ItemStrip, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { RenameArtifactDialog } from './RenameArtifactDialog'
 import { commentsOf, isUnread, isUnresolved, refFor, sortAgentArtifacts } from './lib'
@@ -113,6 +113,10 @@ export function ArtifactsPanel({
   const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.gone ? `${a.title} (deleted)` : a.title, folder: a.type === 'folder', icon: (className: string) => <FileTypeIcon file={a.path} className={className} /> })), [sorted])
   const folders = useMemo(() => artifacts.filter((a) => a.type === 'folder').map((a) => ({ id: a.id, version: a.updatedAt })), [artifacts])
   const listingOf = useFolderListings(sessionId, folders, listEntries)
+  // The list's search: kept here, so the side and the stacked list (two React trees) share it.
+  const [query, setQuery] = useState('')
+  const found = useItemSearch(query, items, listingOf, 'No artifacts found')
+  const rail = useRef<HTMLDivElement>(null)
   // Unresolved comments per artifact, and per `artifactId/file`.
   const unresolvedCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -222,6 +226,8 @@ export function ArtifactsPanel({
     setOpenPaths((paths) => ({ ...paths, [artifactId]: path }))
     onSelect(artifactId)
   }
+  /** A search hit: a file inside a folder opens in it, an artifact opens. */
+  const openHit = (hit: FoundItem) => (hit.path !== undefined || byId(hit.id)?.type === 'folder' ? open(hit.id, hit.path ?? '') : onSelect(hit.id))
   /** A link to a file: another artifact opens here, a project file in Files. */
   const openLink = (href: string) => {
     const at = `${artifactsPath}/${current.path}${file ? `/${file}` : ''}`
@@ -448,7 +454,14 @@ export function ArtifactsPanel({
         error={error}
         listHidden={shape === 'hidden'}
         header={
-          <div className="flex h-8 shrink-0 items-start justify-end px-1.5 pt-1">
+          <div ref={rail} className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
+            <ListSearch
+              value={query}
+              onChange={setQuery}
+              placeholder="Search artifacts"
+              onDown={() => rail.current?.parentElement?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
+              onEnter={() => found?.hits[0] && openHit(found.hits[0])}
+            />
             <ListLayoutMenu list="items" />
           </div>
         }
@@ -465,6 +478,7 @@ export function ArtifactsPanel({
             onSelect={onSelect}
             onOpen={open}
             onRename={rename}
+            found={found}
           />
         )}
         renderDetail={(_, { onBack }) => page(onBack)}

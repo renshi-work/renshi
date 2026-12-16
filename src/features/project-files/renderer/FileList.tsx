@@ -7,10 +7,10 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/compo
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
-import { baseName, ListLayoutMenu } from '@/workspace/list-tab'
+import { baseName, FoundName, ListLayoutMenu } from '@/workspace/list-tab'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
-import { fileRows, foundParts, type FileRow, type TextPart } from './file-rows'
+import { fileRows, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
 import { useFolders } from './use-folders'
 
@@ -176,29 +176,3 @@ const foundRows = (files: string[], { changes }: FileStates): FileRow[] =>
     parent: null,
     deleted: changes.get(path) === 'deleted'
   }))
-
-/** A file found: its name, then its folder, what matches in bold. */
-function FoundName({ path, query }: { path: string; query: string }) {
-  const { name, folder } = foundParts(path, query)
-  return (
-    <>
-      <Parts parts={name} />
-      {folder.length > 0 && (
-        <span className="ml-2 text-xs text-muted-foreground">
-          <Parts parts={folder} />
-        </span>
-      )}
-    </>
-  )
-}
-
-const Parts = ({ parts }: { parts: TextPart[] }) =>
-  parts.map((part, i) =>
-    part.hit ? (
-      <span key={i} className="font-semibold">
-        {part.text}
-      </span>
-    ) : (
-      part.text
-    )
-  )

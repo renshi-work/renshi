@@ -47,6 +47,11 @@ type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested; a row that leave
 `role="tree"`: `ItemTree` here, `FileTree` in Files. `RowTooltip` has the path of a name that is cut, `TreeMenu` is the
 right-click menu of all the rows.
 
+Search (Artifacts, Uploads): `ListSearch` heads the list (Files' field: Esc clears, ↓ to the first hit, ↵ opens it);
+`findItems` ranks item titles and the files of listed folders by name (`mentionRank`, never a folder inside), and
+`ItemTree`'s `found` shows the hits as flat rows (name in bold through `FoundName`, `foundParts` as in Files, where it is
+after it, cut first). The query lives in the panel (`useItemSearch`).
+
 The keyboard never stays on what went away (`focus-list.ts`): Back and "Show the list" give it to the list's row, hiding the
 list to "Show the list".
 
