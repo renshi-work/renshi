@@ -6,7 +6,7 @@ import { app } from 'electron'
 import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
-import { keptBreadcrumb, scrubEvent, scrubSpan } from './scrub'
+import { keptBreadcrumb, scrubCrash, scrubEvent, scrubSpan } from './scrub'
 // The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
 import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
 
@@ -90,7 +90,9 @@ export function initTelemetry() {
       beforeBreadcrumb: keptBreadcrumb,
       // Tracing for one thing only: the conversation a feedback sends (`sendFeedback`). Every other span is dropped.
       tracesSampler: ({ attributes }) => (attributes?.[FEEDBACK_SPAN] === true ? 1 : 0),
-      beforeSendSpan: scrubSpan
+      beforeSendSpan: scrubSpan,
+      // Crash reports only, last: no path, no web address, no memory dump.
+      beforeSend: (event, hint) => scrubCrash(event, hint, crashRoots())
     })
     // Every event, the feedback and the renderers' included (beforeSend sees errors only).
     Sentry.addEventProcessor(scrubEvent)
@@ -147,6 +149,15 @@ export const appLog = new AppLog(() => logRoots())
 /** The folders the log redacts: the projects' are known to main's composition root only. */
 export function setLogRoots(roots: () => RedactRoots) {
   logRoots = roots
+}
+
+/** The same folders for a crash report, which must leave even when the projects cannot be read (that may be the crash). */
+function crashRoots(): RedactRoots {
+  try {
+    return logRoots()
+  } catch {
+    return [{ path: app.getPath('home'), as: '~' }]
+  }
 }
 
 /**

@@ -16,10 +16,11 @@ const root = mkdtempSync(join(tmpdir(), 'renshi-manager-'))
 const onSettings = vi.hoisted(() => ({ changed: (_: Settings): void => {} }))
 vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
-  session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
+  session: { fromPartition: () => ({ on: () => {}, off: () => {} }) },
+  powerSaveBlocker: { start: () => 1, stop: () => {} }
 }))
 vi.mock('../telemetry', () => ({ track: () => {}, reportError: (err: unknown) => { throw err }, appLog: { error: () => {}, line: () => {} } }))
-vi.mock('../settings', () => ({ getSettings: () => DEFAULT_SETTINGS, onSettingsChange: (changed: (settings: Settings) => void) => { onSettings.changed = changed; return () => {} }, applySettingsAction: () => {} }))
+vi.mock('../settings', () => ({ getSettings: () => DEFAULT_SETTINGS, agentEnv: () => ({}), sessionVariableList: () => [], sessionSignIns: () => [], onSettingsChange: (changed: (settings: Settings) => void) => { onSettings.changed = changed; return () => {} }, applySettingsAction: () => {} }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
 const { updateMenu } = vi.hoisted(() => ({ updateMenu: vi.fn() }))
@@ -47,6 +48,7 @@ vi.mock('./store', async (importOriginal) => ({
       artifacts: [],
       agentArtifacts: [],
       comments: [],
+      fileComments: [],
       chats: { ['c1' as ChatId]: { items: [{ id: 'm1', kind: 'user', text: 'Hi', at: 0 }], attached: [] } }
     } as unknown as StoredSession
   ],
@@ -55,6 +57,9 @@ vi.mock('./store', async (importOriginal) => ({
 }))
 
 const { SessionManager } = await import('./manager')
+const { Session } = await import('./session')
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => DEFAULT_SETTINGS } as unknown as Parameters<typeof configureApps>[0])
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 it('a reloaded window has no session, browser or find target on screen; its sessions stay open', () => {
@@ -74,19 +79,77 @@ it('a reloaded window has no session, browser or find target on screen; its sess
   manager.shutdown()
 })
 
-it('an app installed, renamed or updated makes the open chats’ briefings stale; its views and checks do not', () => {
+describe('the settings changed', () => {
+  const win = { isDestroyed: () => false, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const project = (url: string | undefined, more: object = {}) => ({
+    ...DEFAULT_SETTINGS,
+    projects: { [root]: { environments: [{ id: 'default', name: 'Default', url }, { id: 'staging', name: 'Staging', url: 'https://staging.test' }], ...more } }
+  })
+  /** A session on the first of these settings, at `startUrl`. */
+  function running(url: string | undefined, startUrl = url) {
+    onSettings.changed(DEFAULT_SETTINGS)
+    const manager = new SessionManager(win, { closeTerminals: async () => {} })
+    const session = manager.find('s1')!
+    onSettings.changed(project(url))
+    if (startUrl) session.meta.startUrl = startUrl
+    else delete session.meta.startUrl
+    return { manager, session }
+  }
+
+  it('tells the open chats, whatever changed', () => {
+    const { manager, session } = running(undefined)
+    const told = vi.spyOn(session, 'briefingsChanged')
+    onSettings.changed(project(undefined, { instructions: 'Be brief.' }))
+    expect(told).toHaveBeenCalledOnce()
+    manager.shutdown()
+  })
+
+  it("a session follows its environment's URL, its sign-ins with it, and is not bumped", () => {
+    const { manager, session } = running('https://shop.test')
+    const { updatedAt } = session.meta
+    const signIns = vi.spyOn(session.browsers, 'syncSignIns')
+    onSettings.changed(project(' https://new.shop.test '))
+    expect(session.meta).toMatchObject({ startUrl: 'https://new.shop.test', updatedAt })
+    expect(signIns).toHaveBeenCalled()
+    onSettings.changed(project(''))
+    expect(session.meta).not.toHaveProperty('startUrl')
+    onSettings.changed(project('https://shop.test'))
+    expect(session.meta.startUrl).toBe('https://shop.test')
+    manager.shutdown()
+  })
+
+  it('a session started on another URL keeps its own', () => {
+    const { manager, session } = running('https://shop.test', 'https://preview-12.shop.test')
+    onSettings.changed(project('https://new.shop.test'))
+    expect(session.meta.startUrl).toBe('https://preview-12.shop.test')
+    manager.shutdown()
+  })
+
+  it('another environment edited, its own removed or the project forgotten: it stays where it is', () => {
+    const { manager, session } = running('https://shop.test')
+    onSettings.changed({ ...project('https://shop.test'), projects: { [root]: { environments: [{ id: 'default', name: 'Default', url: 'https://shop.test' }, { id: 'staging', name: 'Staging', url: 'https://other.test' }] } } })
+    onSettings.changed({ ...DEFAULT_SETTINGS, projects: { [root]: { environments: [{ id: 'other', name: 'Other', url: 'https://other.test' }] } } })
+    expect(session.meta.startUrl).toBe('https://shop.test')
+    onSettings.changed(project('https://shop.test'))
+    onSettings.changed(DEFAULT_SETTINGS)
+    expect(session.meta.startUrl).toBe('https://shop.test')
+    manager.shutdown()
+  })
+})
+
+it('an agent that starts or stops working is told to the sessions in the same project folder', async () => {
   const win = { isDestroyed: () => false, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
   const manager = new SessionManager(win, { closeTerminals: async () => {} })
-  const stale = vi.spyOn(manager.find('s1')!, 'briefingsChanged')
-  const linear = { id: 'a1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
-  const apps = (app: object) => onSettings.changed({ ...DEFAULT_SETTINGS, apps: [{ ...linear, ...app }] })
-  apps({})
-  expect(stale).toHaveBeenCalledTimes(1)
-  apps({ views: [{ id: 'v1', name: 'Mine', path: '/', place: 'sidebar' }], keyChecks: {} })
-  expect(stale).toHaveBeenCalledTimes(1)
-  apps({ name: 'Linear · Acme' })
-  apps({ name: 'Linear · Acme', updatedAt: 5 })
-  expect(stale).toHaveBeenCalledTimes(3)
+  const own = manager.find('s1')!
+  const other = new Session({ ...own.data, meta: { ...own.meta, id: 's2', chats: structuredClone(own.meta.chats).map((c) => ({ ...c, id: 'c2' as ChatId })), activeChat: 'c2' as ChatId }, chats: {} }, manager)
+  ;(manager as unknown as { add(session: unknown): void }).add(other)
+  const [ownTold, otherTold] = [vi.spyOn(own, 'briefingsChanged'), vi.spyOn(other, 'briefingsChanged')]
+  own.active.setStatus('running')
+  expect(otherTold).toHaveBeenCalledOnce()
+  expect(ownTold).not.toHaveBeenCalled()
+  expect(other.active.context().briefing).toContain('"Checkout" (Claude Code)')
+  own.active.setStatus('idle')
+  expect(otherTold).toHaveBeenCalledTimes(2)
   manager.shutdown()
 })
 

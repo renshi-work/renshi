@@ -115,7 +115,7 @@ export class SessionDrafts {
     chat.status = 'idle'
     delete chat.turnStartedAt
     const attached = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
-    this.keep(this.host.build({ meta, findings: [], artifacts: attachables, agentArtifacts: [], comments: [], chats: { [chat.id]: { items: [], attached } } }))
+    this.keep(this.host.build({ meta, findings: [], artifacts: attachables, agentArtifacts: [], comments: [], fileComments: [], chats: { [chat.id]: { items: [], attached } } }))
     this.messages.set(meta.id, parts)
     // Still there if the app quits again before it is sent; the copy is dealt with.
     writeFileAtomic(messageFile(meta.id), JSON.stringify(sent))
@@ -158,7 +158,7 @@ export class SessionDrafts {
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
     const place = await resolvePlace(opts)
     const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
-    this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
+    this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
     this.prepare(place)
     return meta
   }
@@ -335,12 +335,14 @@ export class SessionDrafts {
         for (const record of RECORDS) if (existsSync(join(dir, record))) writeFileSync(join(dir, record), JSON.stringify(a, null, 2))
       }
       const now = Date.now()
+      // As it is now: edited while the copy was being made, the place has the old one.
+      const current = findEnvironment(getSettings().projects[meta.project], environment?.id) ?? environment
       Object.assign(meta, {
         cwd,
         worktree: copy?.worktree,
         legacyFiles,
-        environment: environmentRef(environment),
-        startUrl: environment?.url?.trim() || undefined,
+        environment: environmentRef(current),
+        startUrl: current?.url?.trim() || undefined,
         createdAt: now,
         updatedAt: now,
         activityAt: now

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { ContextUsage } from '../../../../shared/core/agents'
 import { useStore } from '@/lib/store'
 import type { ChatData, ChatId, SessionData, SessionMeta } from './reduce'
-import { attachedKey, contextUsageKey, permissionsKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
+import { attachedKey, contextUsageKey, selectBrowsers, selectChatPart, selectSessionList, type ChatPart, selectMovable, selectOpenMeta, selectStarted, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey, type Waiting } from './select'
 import { sessionStore } from './store'
 
 const NONE: never[] = []
@@ -99,19 +99,12 @@ export const useAgentArtifacts = (): NonNullable<SessionData['agentArtifacts']> 
 /** The user's comments on the agent's artifacts in the session on screen. */
 export const useArtifactComments = (): NonNullable<SessionData['comments']> => useStore(sessionStore, (s) => s.open?.comments ?? NONE)
 
+/** The user's comments on the project's files in the session on screen, by path (`commentCounts` for a tree). */
+export const useFileComments = (): NonNullable<SessionData['fileComments']> => useStore(sessionStore, (s) => s.open?.fileComments ?? NONE)
+
 /** Every loaded chat's attached ids in the session on screen, as one key (`attachedKey`; `parseAttachedKey` reads it). */
 export { parseAttachedKey } from './select'
 export const useAttachedKey = (): string => useStore(sessionStore, attachedKey)
 
 /** The ids attached to a chat's next message in the session on screen (a streamed item keeps the same array). */
 export const useChatAttached = (id: ChatId): string[] => useStore(sessionStore, (s) => s.open?.chats[id]?.attached ?? NONE)
-
-/** Each loaded chat's pending requests in the session on screen, re-derived only when one is asked or answered. */
-export function useChatPermissions(): Record<ChatId, Pick<ChatData, 'permissions'> | undefined> {
-  const key = useStore(sessionStore, permissionsKey)
-  return useMemo(() => {
-    void key
-    const chats = sessionStore.get().open?.chats ?? {}
-    return Object.fromEntries(Object.entries(chats).map(([id, c]) => [id, { permissions: c.permissions }])) as Record<ChatId, Pick<ChatData, 'permissions'>>
-  }, [key])
-}

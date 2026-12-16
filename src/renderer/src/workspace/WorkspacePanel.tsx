@@ -11,14 +11,12 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { useSentUploads } from '../../../features/uploads/renderer'
-import { isCapture, isRecording } from '../../../features/captures/shared'
-import { isDownload } from '../../../features/downloads/shared'
-import { isTestBatch } from '../../../features/tests/shared'
-import { isUnread } from '../../../features/agent-artifacts/renderer'
+import { isRecording } from '../../../features/captures/shared'
+import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
-import { listLayout, ListLayoutToggle, setListLayoutToggleable, STRIP_BELOW, toggleListLayout, useListLayout } from '@/workspace/list-tab'
+import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
@@ -31,7 +29,6 @@ import {
   parseAttachedKey,
   useAttachedKey,
   useChatAttached,
-  useChatPermissions,
   useOpenBrowsers,
   useOpenMeta,
   useSessionArtifacts,
@@ -45,8 +42,10 @@ import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../featu
 import { cn } from '@/lib/utils'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
-import type { WorkspaceRequest } from '@/lib/workspace'
+import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
+import { tellRestored } from '../../../features/files/renderer'
+import { openFileLink, sessionFiles } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -64,13 +63,9 @@ import {
   pillTarget,
   readPills,
   recordingsRose,
-  seenCountsPatch,
   tabPill,
-  countedTabDot,
   useWorkspacePills,
-  type CountedTab,
-  type PillKey,
-  type TabDot
+  type PillKey
 } from '@/workspace/pills'
 import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
@@ -79,16 +74,11 @@ import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
 import { placeName } from '@/lib/sessions'
 import {
   enterFullScreen,
-  fullScreenDot,
   leaveFullScreen,
-  markFullScreenNews,
-  newsAfter,
   readFullScreen,
   updateFullScreen,
-  useFullScreen,
-  type FullScreenWatch
+  useFullScreen
 } from '@/workspace/full-screen'
-import { DOTS, Dot } from '@/workspace/PillDot'
 import { projectEnvironments } from '../../../shared/core/environments'
 
 /**
@@ -115,6 +105,7 @@ function OpenWorkspacePanel({
   onRefreshStatus,
   onRefreshPr,
   pillsSlot,
+  toggleSlot,
   launcherSlot,
   onCompose,
   onShowChat,
@@ -134,6 +125,8 @@ function OpenWorkspacePanel({
   onRefreshPr: () => void
   /** Where the pills go: the session bar's workspace slot. */
   pillsSlot: HTMLElement | null
+  /** Where the button hiding the workspace goes: the session bar's far right. */
+  toggleSlot: HTMLElement | null
   /** Where the launcher goes while there are no pills: the chat pane. */
   launcherSlot: HTMLElement | null
   /** Puts text in the chat composer and focuses it. */
@@ -154,7 +147,6 @@ function OpenWorkspacePanel({
   const comments = useArtifactComments()
   const data: WorkspaceSession = useMemo(() => ({ meta, artifacts, agentArtifacts, comments }), [meta, artifacts, agentArtifacts, comments])
   const browserStates = useOpenBrowsers()
-  const permissions = useChatPermissions()
   // The attachments and the Context tab are the active chat's; changes and files are the session's.
   const chat = activeChat(meta)
   // Captures and artifact comments go to the chat on screen unless the user picks another.
@@ -203,7 +195,7 @@ function OpenWorkspacePanel({
   const toggleFullScreen = (id: BrowserId) =>
     readFullScreen() ? leaveFullScreen() : enterFullScreen({ sessionId: meta.id, browserId: id, chatId: chat.id })
   // The session's browsers (features/browsers): their pills, the one shown, their shortcuts.
-  const stripSession = useMemo(() => ({ meta, browsers: browserStates, chats: permissions }), [meta, browserStates, permissions])
+  const stripSession = useMemo(() => ({ meta, browsers: browserStates }), [meta, browserStates])
   const browsers = useWorkspaceBrowsers({
     data: stripSession,
     chatId: chat.id,
@@ -229,7 +221,7 @@ function OpenWorkspacePanel({
   const shownTab = target?.kind === 'tab' ? target.tab : null
   /** Shows a fixed tab: its pill, the workspace with it. */
   const showTab = useCallback((next: WorkspaceTab) => open(tabPill(next)), [open])
-  /** Counts the requests to switch the list layout (shortcut, View menu, palette). */
+  /** Counts the requests to move, hide or show the list (shortcut, View menu, palette). */
   const [toggleRequest, setToggleRequest] = useState(0)
   const [commitFocus, setCommitFocus] = useState(0)
   const [terminalFocus, setTerminalFocus] = useState(0)
@@ -239,8 +231,6 @@ function OpenWorkspacePanel({
   // The project's run command (Run).
   const runScript = settings.projects[meta.project]?.runScript?.trim() || undefined
   const terminalOnScreen = !pills.hidden && pills.shown === TERMINAL_PILL
-  // What runs in the shells (besides the shells themselves): the pill's dot, and × asks first.
-  const running = [...new Set(terminals.list.flatMap((t) => (t.running ? [t.running] : [])))]
   /** × on the Terminal pill: closes every shell (asked first while something runs), and the pill with the last. */
   const closeTerminal = () => {
     if (!shells) return dispatch({ type: 'close', key: TERMINAL_PILL })
@@ -249,7 +239,7 @@ function OpenWorkspacePanel({
       'Close the terminal?'
     )
   }
-  const narrow = useElementBelow(root, STRIP_BELOW)
+  const narrow = useElementBelow(root, STACKED_BELOW)
 
   useEffect(() => {
     // For the notes of the dev feedback widget (dropped from production builds).
@@ -294,32 +284,13 @@ function OpenWorkspacePanel({
 
   // The Uploads tab's list, for its layout.
   const uploads = useSentUploads(artifacts)
-  // The counted tabs (a dot on their pill when they got something while not on screen) and what runs there.
-  const counted: Record<CountedTab, number> = {
-    captures: artifacts.filter(isCapture).length,
-    downloads: artifacts.filter(isDownload).length,
-    uploads: uploads.length,
-    batches: artifacts.filter(isTestBatch).length
-  }
-  const working: Record<CountedTab, boolean> = {
-    captures: false,
-    downloads: artifacts.some((a) => isDownload(a) && a.state === 'progressing'),
-    uploads: false,
-    batches: artifacts.some((a) => isTestBatch(a) && a.status === 'running')
-  }
-  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: its new dot
-  // says where it went. The first count seen of a session is not new.
+  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: it says
+  // where it went. The first count seen of a session is not new.
   const recordings = artifacts.filter(isRecording).length
   const recordingsSeen = useRef(new Map<string, number>())
   useEffect(() => {
     if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
   }, [dispatch, meta.id, recordings])
-  const countsKey = JSON.stringify(counted)
-  // What the user saw: the counts on the first look, the shown tab's while on screen.
-  useEffect(() => {
-    const patch = seenCountsPatch(readPills(meta.id), JSON.parse(countsKey) as Record<CountedTab, number>)
-    if (patch) dispatch({ type: 'seenCounts', counts: patch })
-  }, [countsKey, dispatch, meta.id, pills.shown, pills.hidden])
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
   const git = status === undefined ? undefined : status !== null
@@ -339,14 +310,8 @@ function OpenWorkspacePanel({
     const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
     dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
   }, [dispatch, absent, viewsKey, meta.id, meta.project])
-  // A feature's tab on screen hears of it (its dot goes), and the agent may ask which app's page that is ("this one").
-  const extraOnScreen = !pills.hidden && target?.kind === 'app' ? target.value : null
-  useEffect(() => {
-    if (!extraOnScreen) return
-    const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
-    now.find((t) => t.value === extraOnScreen)?.onShown?.()
-  }, [extraOnScreen, meta.id, meta.project])
-  useShownAppPage(meta.id, extraOnScreen)
+  // The agent may ask which app's page is on screen ("this one").
+  useShownAppPage(meta.id, !pills.hidden && target?.kind === 'app' ? target.value : null)
   // The session's browsers have their pills (new ones at the end, in identity order); what an agent opens shows, and
   // the workspace with it unless the user hid it in this session (`newAgentItems`).
   const browserIds = browsers.list.map((b) => b.id).join(' ')
@@ -361,29 +326,41 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
-  // Tree or strip (forced under 500 px), or a lone item; the toggle only where both apply. One choice for Artifacts and Uploads.
-  const savedLayout = useListLayout()
-  const layout = listLayout({ saved: savedLayout, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
-  const uploadsLayout = listLayout({ saved: savedLayout, narrow, items: uploads.map((u) => ({ folder: u.source === 'folder' && !!u.file })) })
-  const onUploads = shownTab === 'uploads' && !shownBrowser
-  const listToggle = onUploads ? uploadsLayout.toggle : shownTab === 'artifacts' && !shownBrowser && layout.toggle
-  // The shortcut, the View menu and the palette switch the layout of Uploads when it shows, else of Artifacts, where both apply.
-  const toggleable = onUploads ? uploadsLayout.toggle : layout.toggle
+  // Edits a crash or a reload left unsaved are back: their tab gets its pill, not shown.
   useEffect(() => {
-    setListLayoutToggleable(toggleable)
-    return () => setListLayoutToggleable(false)
-  }, [toggleable])
-  // The shortcut or the palette asked for the other layout: of Uploads when it shows, else of Artifacts, which then
-  // shows (`toggleLayout`); the layout switches once that tab is on screen and says whether it can.
+    void tellRestored(sessionFiles(meta.id), {
+      add: () => dispatch({ type: 'add', key: tabPill('files') }),
+      show: (path) => sessionChannel.post(meta.id, { kind: 'open-file', path })
+    })
+    void tellRestored(artifactFiles(meta.id), {
+      add: () => dispatch({ type: 'add', key: tabPill('artifacts') }),
+      show: (id) => sessionChannel.post(meta.id, artifactFileRequest(id))
+    })
+  }, [dispatch, meta.id])
+  // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.
+  const savedList = useListChoice()
+  const layout = listLayout({ saved: savedList, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
+  const uploadsLayout = listLayout({ saved: savedList, narrow, items: uploads.map((u) => ({ folder: u.source === 'folder' && !!u.file })) })
+  const onUploads = shownTab === 'uploads' && !shownBrowser
+  // Files on screen, wide enough for its list beside the file.
+  const onFiles = shownTab === 'files' && !shownBrowser && !offScreen && !narrow
+  // The shortcut, the View menu and the palette act on the list of Files or Uploads when it shows, else of Artifacts.
+  const listTarget = onFiles ? 'files' : (onUploads ? uploadsLayout.toggle : layout.toggle) ? 'items' : null
+  useEffect(() => {
+    setListTarget(listTarget)
+    return () => setListTarget(null)
+  }, [listTarget])
+  // The shortcut or the palette asked: with neither Files nor Uploads on screen Artifacts shows first
+  // (`toggleLayout`); its list changes once that tab is on screen and says whether it can.
   const toggleLayout = () => {
-    if (!onUploads) showTab('artifacts')
+    if (!onUploads && !onFiles) showTab('artifacts')
     setToggleRequest((n) => n + 1)
   }
   const toggled = useRef(toggleRequest)
   useEffect(() => {
     if (toggleRequest === toggled.current) return
     toggled.current = toggleRequest
-    toggleListLayout()
+    toggleList()
   }, [toggleRequest])
   /** Shows a tab with an item selected in it, as its entry's `select` says. */
   const reveal = (next: WorkspaceTab, item?: RevealItem) => {
@@ -444,16 +421,7 @@ function OpenWorkspacePanel({
   // What every chat's next message holds: a browser's row after Stop shows while its recording waits in one.
   const attachedKey = useAttachedKey()
   const chatsAttached = useMemo(() => parseAttachedKey(attachedKey), [attachedKey])
-  // In full screen, the exit button tells what the hidden chat would: a chat waiting on the user, the agent at work,
-  // something new since entering (`newsAfter`: the agent stopped, an attachment, a pill).
   const waitingChats = useWaitingChats()
-  const watch: FullScreenWatch = { running: chat.status === 'running', attached: attached.length, pills: pills.order.length }
-  const watched = useRef(watch)
-  useEffect(() => {
-    if (fullScreen && newsAfter(watched.current, watch)) markFullScreenNews()
-    watched.current = watch
-  })
-  const exitDot = fullScreen && fullScreenDot({ waiting: waitingChats.length > 0, working: watch.running, news: fullScreen.news })
   // From every open chat's transcript (their agents share the worktree): the attachments sent, and
   // the git keys: a finished call that may write changes the status; a turn's end may have opened a pull request.
   const { sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
@@ -491,7 +459,9 @@ function OpenWorkspacePanel({
     artifactsDir: `${meta.cwd}/${sessionArtifactsDir(meta)}`,
     attachedRefs,
     artifactsShape: layout.shape,
-    uploadsShape: uploadsLayout.shape
+    uploadsShape: uploadsLayout.shape,
+    openFileLink: (link) => void openFileLink({ ...link, sessionId: meta.id, cwd: meta.cwd, show: (path) => reveal('files', { id: path }) }),
+    narrow
   }
   // The pill shown is the Tabs value: a browser's (`browser:<id>`), a tab's (`tab:<id>`), a feature's (`app:…`) or `terminal`.
   const tabsValue = pills.shown ?? ''
@@ -514,18 +484,12 @@ function OpenWorkspacePanel({
         return runScript && openTerminal(runScript)
     }
   }
-  const changed = status?.files.length ?? 0
-  /** A tab pill's dot: something runs there, or it got something while not on screen. */
-  const tabDot = (t: WorkspaceTab): TabDot => {
-    if (t === 'artifacts') return agentArtifacts.some((a) => a.writing) ? 'working' : agentArtifacts.some(isUnread) ? 'new' : null
-    if (!(t in counted)) return null
-    return countedTabDot({
-      working: working[t as CountedTab],
-      count: counted[t as CountedTab],
-      seen: pills.seenCounts[t],
-      onScreen: !pills.hidden && pills.shown === tabPill(t)
-    })
+  const closeTab = async (tab: WorkspaceTab) => {
+    const entry = workspaceTabEntry(tab)
+    if (entry.mayClose && !(await entry.mayClose(meta.id))) return
+    dispatch({ type: 'close', key: tabPill(tab) })
   }
+  const changed = status?.files.length ?? 0
   const beforeFirstMessage = !useSessionStarted()
 
   return (
@@ -543,10 +507,10 @@ function OpenWorkspacePanel({
           items={launchItems({ unoffered, appViews: extraTabs, withRun: !!runScript })}
           runScript={runScript}
           changes={changed}
-          tabDot={tabDot}
           onLaunch={launch}
-          terminal={{ running, onClose: closeTerminal }}
-          trailing={listToggle && !offScreen && <ListLayoutToggle className="app-no-drag" />}
+          onCloseTab={(tab) => report(closeTab(tab), 'Could not close the tab')}
+          onCloseTerminal={closeTerminal}
+          toggleSlot={toggleSlot}
         />,
         pillsSlot
       )}
@@ -575,8 +539,6 @@ function OpenWorkspacePanel({
               chatsAttached={chatsAttached}
               onViewCapture={(id) => reveal('captures', { id })}
               fullScreen={!!fullScreen}
-              fullScreenDot={exitDot ? <Dot dot={exitDot} className="absolute top-1 right-1" /> : undefined}
-              fullScreenDotLabel={exitDot ? DOTS[exitDot].label : undefined}
               banner={
                 fullScreen ? (
                   <ApprovalElsewherePill

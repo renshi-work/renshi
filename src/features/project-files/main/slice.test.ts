@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
+import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../../shared/core/legacy-names'
 import type { FileRef } from '../shared'
 import { projectFilesHandlers } from './handlers'
 import { SessionProjectFiles } from './slice'
@@ -17,7 +18,9 @@ describe('a session\'s project files', () => {
   let drafts: Record<string, string[]>
   let changed: ReturnType<typeof vi.fn<() => void>>
   let files: SessionProjectFiles
+  let edited: ReturnType<typeof vi.fn<() => void>>
   beforeEach(() => {
+    edited = vi.fn<() => void>()
     root = mkdtempSync(join(tmpdir(), 'renshi-file-refs-'))
     cwd = join(root, 'shop')
     mkdirSync(join(cwd, 'src'), { recursive: true })
@@ -41,11 +44,21 @@ describe('a session\'s project files', () => {
           return dir
         }
       },
+      sessionId: 's1',
       cwd: () => cwd,
-      appRepository: () => undefined
+      appRepository: () => undefined,
+      agentWorking: () => false,
+      data: { fileComments: [] },
+      events: { fileChanged: () => {}, commentsChanged: () => {} },
+      unsavedDir: join(root, 'unsaved'),
+      edited,
+      save: () => {}
     })
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    files.dispose()
+    rmSync(root, { recursive: true, force: true })
+  })
 
   it('attaches a file as a reference (its path, ref.json beside it), once per chat\'s next message', () => {
     const path = join(cwd, 'src', 'pay.ts')
@@ -80,14 +93,149 @@ describe('a session\'s project files', () => {
     expect(() => files.path('../..')).toThrow('outside the session folder')
   })
 
+  it('keeps copies of unsaved edits outside the project, until they are saved or dropped, and the session with them', async () => {
+    expect(files.blocksBlank()).toBe(false)
+    const base = { text: 'export {}\n', version: 'v1' }
+    files.keepUnsaved('src/pay.ts', { text: 'one', base })
+    files.keepUnsaved('src/pay.ts', { text: 'two', base })
+    files.keepUnsaved('gone.ts', { text: 'x', base })
+    expect(files.blocksBlank()).toBe(true)
+    expect(files.unsaved.list()).toContainEqual({ path: 'src/pay.ts', text: 'two', base })
+    if (process.platform !== 'win32') for (const name of readdirSync(join(root, 'unsaved'))) expect(statSync(join(root, 'unsaved', name)).mode & 0o777).toBe(0o600)
+    writeFileSync(join(root, 'unsaved', 'broken.json'), '{"path":')
+    expect(files.unsaved.list()).toHaveLength(2)
+    files.keepUnsaved('src/pay.ts', null)
+    files.keepUnsaved('gone.ts', null)
+    expect(files.unsaved.list()).toEqual([])
+    files.dispose()
+    files.keepUnsaved('src/pay.ts', { text: 'late', base })
+    expect(files.unsaved.list()).toEqual([])
+  })
+
+  it('says the user edited the folder at a save, not at a refused one, and never makes a folder that is gone', async () => {
+    const read = await files.readText('src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    expect((await files.write('src/pay.ts', 'x', 'other')).ok).toBe(false)
+    expect(edited).not.toHaveBeenCalled()
+    expect((await files.write('src/pay.ts', 'x\n', read.version)).ok).toBe(true)
+    expect(edited).toHaveBeenCalledTimes(1)
+    rmSync(cwd, { recursive: true })
+    await expect(files.write('src/pay.ts', 'y\n', null)).rejects.toThrow('no longer there')
+    expect(existsSync(cwd)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('says where a file really is when a link leads out of the folder', async () => {
+    writeFileSync(join(root, 'shared.yaml'), 'a: 1\n')
+    symlinkSync(join(root, 'shared.yaml'), join(cwd, 'config.yaml'))
+    symlinkSync(join(cwd, 'src'), join(cwd, 'inside'))
+    expect(await files.readText('config.yaml')).toMatchObject({ kind: 'text', linkedTo: join(realpathSync(root), 'shared.yaml') })
+    expect(await files.readText('inside/pay.ts')).not.toHaveProperty('linkedTo')
+    expect(await files.readText('src/pay.ts')).not.toHaveProperty('linkedTo')
+  })
+
+  it('hides Renshi\'s files folder, under both its names, at the top only; .context stays', async () => {
+    for (const dir of [FILES_FOLDER, LEGACY_FILES_FOLDER, '.context', join('src', FILES_FOLDER)]) mkdirSync(join(cwd, dir), { recursive: true })
+    expect((await files.list('')).map((e) => e.name)).toEqual(['.context', 'src', '.gitignore'])
+    expect((await files.list('src')).map((e) => e.name)).toEqual([FILES_FOLDER, 'pay.ts'])
+  })
+
+  describe('media added to a document', () => {
+    const PNG = (rest = '') => Buffer.from(`\x89PNG\r\n\x1a\n${rest}`, 'latin1')
+    const web = vi.fn(async () => new Response(PNG('web')))
+    beforeEach(() => writeFileSync(join(cwd, 'README.md'), '# Shop\n'))
+
+    it('is copied into media/ beside it and makes the session one where something happened; what is there already does not', async () => {
+      const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', webGet: web, captureTarget: () => 'on_screen', track: () => {} })
+      writeFileSync(join(cwd, 'src', 'logo.png'), PNG('logo'))
+      expect(await handlers.addMedia('s1', 'README.md', { path: join(cwd, 'src', 'logo.png') })).toEqual({ src: 'src/logo.png' })
+      expect(edited).not.toHaveBeenCalled()
+      expect(await handlers.addMedia('s1', 'README.md', { url: 'https://example.com/web.png' })).toEqual({ src: 'media/web.png' })
+      expect(readFileSync(join(cwd, 'media', 'web.png'))).toEqual(PNG('web'))
+      expect(files.servedFile('media/web.png')).toBe(join(realpathSync.native(cwd), 'media', 'web.png'))
+      expect(edited).toHaveBeenCalledTimes(1)
+      await handlers.addMedia('s1', 'README.md', { name: 'web.png', data: PNG('web') })
+      expect(edited).toHaveBeenCalledTimes(1)
+    })
+
+    it('never goes out of the folder, nor into what git or Renshi keeps', async () => {
+      await expect(files.addMedia('../README.md', { data: PNG() }, web)).rejects.toThrow('outside the session folder')
+      for (const dir of ['.git', join('src', FILES_FOLDER)]) {
+        mkdirSync(join(cwd, dir), { recursive: true })
+        await expect(files.addMedia(`${dir}/notes.md`, { data: PNG() }, web), dir).rejects.toThrow('belongs to git or to Renshi')
+        expect(readdirSync(join(cwd, dir))).toEqual([])
+        // Shown from there, it would not load: the document gets a copy.
+        writeFileSync(join(cwd, dir, 'shot.png'), PNG('shot'))
+        expect((await files.addMedia('README.md', { path: join(cwd, dir, 'shot.png') }, web)).src).toBe('media/shot.png')
+        rmSync(join(cwd, dir), { recursive: true })
+      }
+      if (process.platform === 'win32') return
+      mkdirSync(join(cwd, '.git', 'hooks'), { recursive: true })
+      rmSync(join(cwd, 'media'), { recursive: true })
+      symlinkSync(join(cwd, '.git', 'hooks'), join(cwd, 'media'))
+      await expect(files.addMedia('README.md', { data: PNG() }, web)).rejects.toThrow('belongs to git or to Renshi')
+      expect(readdirSync(join(cwd, '.git', 'hooks'))).toEqual([])
+    })
+
+    it('is refused once the folder is gone or the session is closed, also during a download', async () => {
+      const closing = files.addMedia('README.md', { url: 'https://example.com/a.png' }, async () => {
+        files.dispose()
+        return new Response(PNG())
+      })
+      await expect(closing).rejects.toThrow('This session is closed.')
+      expect(readdirSync(cwd).sort()).toEqual(['.gitignore', 'README.md', 'src'])
+    })
+
+    it('never makes a removed folder again', async () => {
+      rmSync(cwd, { recursive: true })
+      await expect(files.addMedia('README.md', { data: PNG() }, web)).rejects.toThrow('no longer there')
+      expect(existsSync(cwd)).toBe(false)
+    })
+  })
+
+  it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
+    const read = await handlers.readText('s1', 'src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
+    expect(await handlers.write('s1', 'src/pay.ts', 'export const a = 1\n', read.version)).toMatchObject({ ok: true })
+    expect(readFileSync(join(cwd, 'src', 'pay.ts'), 'utf8')).toBe('export const a = 1\n')
+    await expect(files.watch([{ path: '../elsewhere.txt' }])).rejects.toThrow('outside the session folder')
+    rmSync(join(cwd, 'src'), { recursive: true })
+    files.dispose()
+    await expect(files.write('src/pay.ts', 'x', null)).rejects.toThrow('This session is closed.')
+    expect(existsSync(join(cwd, 'src'))).toBe(false)
+  })
+
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
-    const openPath = vi.fn(async (path: string) => (path.endsWith('gone') ? 'No application knows how to open it.' : ''))
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath })
+    const openPath = vi.fn(async (path: string) => (path.endsWith('gone.csv') ? 'No application knows how to open it.' : ''))
+    const showInFolder = vi.fn<(path: string) => void>()
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
     expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
     const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
     expect(drafts[chat]).toEqual([id])
-    await handlers.open('s1', 'src/pay.ts')
-    expect(openPath).toHaveBeenCalledWith(join(cwd, 'src', 'pay.ts'))
-    await expect(handlers.open('s1', 'gone')).rejects.toThrow('No application knows how to open it.')
+    const cwdReal = realpathSync.native(cwd)
+    writeFileSync(join(cwd, 'src', 'prices.csv'), 'a')
+    await handlers.open('s1', 'src/prices.csv')
+    await handlers.open('s1', 'src')
+    expect(openPath.mock.calls).toEqual([[join(cwdReal, 'src', 'prices.csv')], [join(cwdReal, 'src')]])
+    await expect(handlers.open('s1', 'gone.csv')).rejects.toThrow('No application knows how to open it.')
+    await handlers.reveal('s1', 'src')
+    expect(showInFolder).toHaveBeenCalledWith(join(cwd, 'src'))
+    await expect(handlers.reveal('s1', '../..')).rejects.toThrow('outside the session folder')
+    expect(await handlers.find('s1', 'pay')).toEqual({ files: ['src/pay.ts'], more: false })
+  })
+
+  it('never opens a program with the default app, under its own name or a document’s', async () => {
+    const openPath = vi.fn(async () => '')
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
+    writeFileSync(join(cwd, 'run.command'), '#!/bin/sh\n')
+    mkdirSync(join(cwd, 'Tool.app'))
+    const asked = ['run.command', 'src/pay.ts', 'Tool.app']
+    if (process.platform !== 'win32') {
+      symlinkSync(join(cwd, 'run.command'), join(cwd, 'notes.txt'))
+      asked.push('notes.txt')
+    }
+    for (const path of asked) await expect(handlers.open('s1', path), path).rejects.toThrow('Show it in Finder instead.')
+    expect(openPath).not.toHaveBeenCalled()
   })
 })

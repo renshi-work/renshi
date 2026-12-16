@@ -1,15 +1,16 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { NodeSelection } from '@tiptap/pm/state'
-import { BoldIcon, CodeIcon, ItalicIcon, LinkIcon, MessageSquarePlusIcon, StrikethroughIcon, UnderlineIcon, type LucideIcon } from 'lucide-react'
-import { Button } from '@renshi/design/components/button'
+import { BoldIcon, CodeIcon, ItalicIcon, LinkIcon, StrikethroughIcon, UnderlineIcon, type LucideIcon } from 'lucide-react'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Separator } from '@renshi/design/components/separator'
 import { Toggle } from '@renshi/design/components/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { COMMENT_SELECTION_KEYS } from '../../../shared/core/shortcuts'
+import { SelectionActions } from '@/components/SelectionActions'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { linkAddress } from './link-address'
+import { LinkField } from './LinkField'
 
 // ⌘B toggles the sidebar (a menu accelerator wins over the editor): bold is **text** or this button.
 const MARKS: { mark: string; label: string; keys?: string; icon: LucideIcon; toggle: (editor: Editor) => void }[] = [
@@ -31,15 +32,22 @@ const Named = ({ name, keys, children }: { name: string; keys?: string; children
   </Tooltip>
 )
 
-/** Adds https:// to bare domains; leaves other schemes (mailto:, file:…) alone. */
-const withScheme = (url: string) => (/^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`)
+/** The width of the page from which the whole toolbar fits with its words, in px. */
+const WORDS_FROM = 490
+
+/** What scrolls an element. */
+function scrollParent(element: Element): Element | null {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  return null
+}
 
 /**
  * The formatting toolbar over a text selection in the notepad: marks and a link field. With
- * `onComment` (artifact documents) a Comment action comes first; it is the only action while the
- * document is read-only. Not while `hidden` says so (a table grip's menu or drag is on).
+ * `onComment` and `onAddToChat` (a file's page) those come first (`SelectionActions`); they are the only ones while the
+ * document is read-only. It stays over its page (the pane that scrolls it), never over what is beside. Not while `hidden` says so (a table grip's menu or drag is on).
  */
-export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; hidden?: () => boolean; onComment?: () => void }) {
+export function NoteBubbleMenu({ editor, files = false, hidden, onComment, onAddToChat }: { editor: Editor; /** A link may name a file. */ files?: boolean; hidden?: () => boolean; onComment?: () => void; onAddToChat?: () => void }) {
+  const actions = !!(onComment || onAddToChat)
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const active = useEditorState({
     editor,
@@ -50,62 +58,59 @@ export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; 
     })
   })
 
-  const applyLink = () => {
-    const href = linkDraft?.trim()
+  // The pane it stays over, and whether its words fit there.
+  const [pane, setPane] = useState<{ element: Element; compact: boolean } | null>(null)
+  useEffect(() => {
+    // Shown again after an <Activity> hid it: TipTap destroyed the editor meanwhile, and makes another next render.
+    if (editor.isDestroyed) return
+    const element = scrollParent(editor.view.dom)
+    if (!element) return
+    const observer = new ResizeObserver(() => setPane({ element, compact: element.getBoundingClientRect().width < WORDS_FROM }))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [editor])
+
+  const applyLink = (typed: string) => {
+    const href = linkAddress(typed, { files })
     const chain = editor.chain().focus().extendMarkRange('link')
-    if (href) chain.setLink({ href: withScheme(href) }).run()
+    if (href) chain.setLink({ href }).run()
     else chain.unsetLink().run()
     setLinkDraft(null)
   }
-  const onLinkKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      applyLink()
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      setLinkDraft(null)
-      editor.commands.focus()
-    }
-  }
-
   return (
     <BubbleMenu
       editor={editor}
       // In the body: a transformed ancestor (the main area's entrance animation) would capture `fixed`.
       appendTo={() => document.body}
-      options={{ placement: 'top', offset: 8, strategy: 'fixed' }}
+      options={{ placement: actions ? 'top-start' : 'top', offset: 8, strategy: 'fixed', shift: pane ? { boundary: pane.element, padding: 8 } : true, flip: pane ? { boundary: pane.element } : true }}
       shouldShow={({ editor: e, view, state, from, to, element }) => {
         if (hidden?.()) return false
         if (element.contains(document.activeElement)) return true
         if (!view.hasFocus() || state.selection.empty || state.selection instanceof NodeSelection) return false
-        // Read-only (the agent is writing): only commenting is offered.
-        if (!e.isEditable && !onComment) return false
+        // Read-only (the agent is writing): only commenting and quoting are offered.
+        if (!e.isEditable && !actions) return false
         return !!state.doc.textBetween(from, to).trim() && (!e.isEditable || !e.isActive('codeBlock'))
       }}
       className="z-50 flex items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       // TipTap keeps this element in <body> even while hidden; it sits over the notes, never over the browser.
       data-overlay-ignore=""
     >
-      {onComment && linkDraft === null && (
+      {actions && linkDraft === null && (
         <>
-          <Button variant="ghost" size="xs" onMouseDown={(e) => e.preventDefault()} onClick={onComment}>
-            <MessageSquarePlusIcon data-icon="inline-start" />
-            Comment
-            <Kbd className="ml-1">{shortcutLabel(COMMENT_SELECTION_KEYS)}</Kbd>
-          </Button>
-          {active?.editable && <Separator orientation="vertical" className="mx-0.5 h-4 self-center" />}
+          <SelectionActions onComment={onComment} onAddToChat={onAddToChat} compact={pane?.compact} />
+          {active?.editable && <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />}
         </>
       )}
-      {!active?.editable && onComment ? null : linkDraft !== null ? (
-        <input
-          autoFocus
-          value={linkDraft}
-          onChange={(e) => setLinkDraft(e.target.value)}
-          onKeyDown={onLinkKey}
-          onBlur={() => setLinkDraft(null)}
-          placeholder={`Paste a link, ${shortcutLabel('enter')} to apply`}
-          aria-label="Link address"
-          className="h-7 w-64 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+      {!active?.editable && actions ? null : linkDraft !== null ? (
+        <LinkField
+          address={linkDraft}
+          onApply={applyLink}
+          onRemove={active?.link ? () => applyLink('') : undefined}
+          onCancel={() => {
+            setLinkDraft(null)
+            editor.commands.focus()
+          }}
+          onLeft={() => setLinkDraft(null)}
         />
       ) : (
         <>
@@ -116,7 +121,7 @@ export function NoteBubbleMenu({ editor, hidden, onComment }: { editor: Editor; 
               </Toggle>
             </Named>
           ))}
-          <Separator orientation="vertical" className="mx-0.5 h-4 self-center" />
+          <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
           <Named name="Link">
             <Toggle size="sm" pressed={!!active?.link} onPressedChange={() => setLinkDraft(active?.link ?? '')} aria-label="Link" onMouseDown={(e) => e.preventDefault()}>
               <LinkIcon />

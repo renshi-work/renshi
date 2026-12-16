@@ -3,6 +3,10 @@
  */
 
 export type * from './types'
+export type * from './comments'
+export type * from './media'
+export { lineEdits, lineEnding, mergeEdits, withEndingsOf, withLf, type LineEdit } from './merge'
+export { anchorLabel, isPending, isUnresolved } from './comments'
 
 /**
  * Document, data and image types a file the session keeps may be opened with the default app.
@@ -48,3 +52,8 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
+/** "Screenshot 2026-11-23 at 09.14.png", in local time, like the OS names screenshots. */
+export function screenshotName(at: Date, ext = 'png'): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `Screenshot ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${pad(at.getHours())}.${pad(at.getMinutes())}.${ext}`
+}

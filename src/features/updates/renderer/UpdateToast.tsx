@@ -3,17 +3,17 @@ import { XIcon } from 'lucide-react'
 import { AppMark } from '@/components/AppMark'
 import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
-import { updatesClient } from './client'
+import { useInstallUpdate } from './use-install-update'
 import { useUpdateState } from './use-update-state'
 
 /**
  * Bottom-left, once a new version has downloaded: Update quits, installs it and relaunches.
- * Dismissed, it stays away until the next launch (the update still installs on quit).
+ * Dismissed, it stays away until the next launch (the update still installs on quit, but for a .deb).
  */
 export function UpdateToast() {
   const update = useUpdateState()
   const [dismissed, setDismissed] = useState<string | null>(null)
-  const [installing, setInstalling] = useState(false)
+  const { installing, install } = useInstallUpdate()
   if (update?.status !== 'ready' || dismissed === update.version) return null
 
   return (
@@ -29,10 +29,7 @@ export function UpdateToast() {
       <Button
         size="sm"
         disabled={installing}
-        onClick={() => {
-          setInstalling(true)
-          void updatesClient.install().catch(() => setInstalling(false))
-        }}
+        onClick={install}
       >
         {installing && <Spinner data-icon="inline-start" />}
         Update

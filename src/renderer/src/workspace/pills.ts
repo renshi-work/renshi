@@ -50,14 +50,9 @@ export interface PillsState {
    * workspace again. Null until the first look at the session.
    */
   seen: ReadonlySet<PillKey> | null
-  /**
-   * How many items each counted tab had when the user last had it on screen (or when the session was first shown):
-   * more than that, and its pill gets a dot (`countedTabDot`).
-   */
-  seenCounts: Partial<Record<WorkspaceTab, number>>
 }
 
-export const INITIAL_PILLS: PillsState = { order: [], shown: null, previous: null, hidden: true, userHid: false, seen: null, seenCounts: {} }
+export const INITIAL_PILLS: PillsState = { order: [], shown: null, previous: null, hidden: true, userHid: false, seen: null }
 
 export type PillsAction =
   /** The user (or a link, a shortcut, a chip) opens something: its pill, shown, the workspace with it. */
@@ -95,8 +90,6 @@ export type PillsAction =
   /** Tabs the session does not have (and, when given, the features' own tabs it has, by value): other pills close. */
   | { type: 'pruneAbsent'; absent: readonly WorkspaceTab[]; appViews?: readonly string[] }
   | { type: 'setLauncherNames'; names: boolean | undefined }
-  /** What the counted tabs hold as the user saw them (`seenCountsPatch`). */
-  | { type: 'seenCounts'; counts: Partial<Record<WorkspaceTab, number>> }
 
 /** Takes pills off: the shown one gives way to its neighbour, and with none left the workspace hides (not `userHid`). */
 function remove(state: PillsState, gone: (key: PillKey) => boolean): PillsState {
@@ -181,30 +174,7 @@ export function pillsReducer(state: PillsState, action: PillsAction): PillsState
     }
     case 'setLauncherNames':
       return state.launcherNames === action.names ? state : { ...state, launcherNames: action.names }
-    case 'seenCounts':
-      return { ...state, seenCounts: { ...state.seenCounts, ...action.counts } }
   }
-}
-
-/** The tabs whose pill tells, by a dot, that they got something while not on screen. */
-export const COUNTED_TABS = ['captures', 'downloads', 'uploads', 'batches'] as const satisfies readonly WorkspaceTab[]
-export type CountedTab = (typeof COUNTED_TABS)[number]
-
-/**
- * What to record as seen, or null: a tab's count the first time (what is there when the session is first shown is not
- * new), the shown tab's while on screen, and any count that went down (deleted items do not hide later new ones).
- */
-export function seenCountsPatch(
-  state: Pick<PillsState, 'seenCounts' | 'shown' | 'hidden'>,
-  counts: Record<CountedTab, number>
-): Partial<Record<CountedTab, number>> | null {
-  const patch: Partial<Record<CountedTab, number>> = {}
-  for (const tab of COUNTED_TABS) {
-    const seen = state.seenCounts[tab]
-    const onScreen = !state.hidden && state.shown === tabPill(tab)
-    if (seen === undefined || seen > counts[tab] || (onScreen && seen !== counts[tab])) patch[tab] = counts[tab]
-  }
-  return Object.keys(patch).length ? patch : null
 }
 
 /**
@@ -215,36 +185,6 @@ export function recordingsRose(seen: Map<string, number>, sessionId: string, cou
   const before = seen.get(sessionId)
   seen.set(sessionId, count)
   return before !== undefined && count > before
-}
-
-/** A tab pill's dot: something runs there, or it got something while not on screen. */
-export type TabDot = 'working' | 'new' | null
-
-/**
- * A tab pill's dot: `working` while something runs there (a download, a test batch), `new` when it holds more than the
- * user last saw while it was not on screen, else none.
- */
-export function countedTabDot({ working, count, seen, onScreen }: { working: boolean; count: number; seen: number | undefined; onScreen: boolean }): TabDot {
-  if (working) return 'working'
-  if (onScreen || seen === undefined) return null
-  return count > seen ? 'new' : null
-}
-
-/**
- * A pill's own dot, as the workspace toggle sums them up: an approval waited for (a browser), an agent or a download
- * at work, something new, a shell running something (the Terminal).
- */
-export type PillDot = 'waiting' | 'working' | 'new' | 'running' | null
-
-/**
- * The workspace toggle's dot while the workspace is hidden: the most urgent of its pills' (an approval waited for, then
- * something at work, something new, a shell running last: a dev server runs for hours); none while it shows (each
- * pill then tells its own).
- */
-export function workspaceDot(state: Pick<PillsState, 'order' | 'hidden'>, dot: (key: PillKey) => PillDot): PillDot {
-  if (!state.hidden) return null
-  const dots = state.order.map(dot)
-  return (['waiting', 'working', 'new', 'running'] as const).find((d) => dots.includes(d)) ?? null
 }
 
 /** Whether the launcher sits beside the chat: no pills, and the workspace hidden (else the + on the bar opens things). */

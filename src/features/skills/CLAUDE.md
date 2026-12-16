@@ -61,6 +61,6 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
 ## Still outside this folder
 
 `listCommands` (`src/main/chats/commands.ts`: the agents' own commands and skills on disk; it adds these), the "Renshi's
-settings" briefing section that names the skill tools, `SessionManager.projectSettingsChanged` (stale briefings when a
-project's skills change), `skillTelemetry` (`src/shared/telemetry.ts`, `skill_used`), the workspace Context tab (core
+settings" briefing section that names the skill tools, the briefing's skills facts (an agent is told of a skill added,
+changed or removed with the next message, `src/main/sessions/briefing-changes.ts`), `skillTelemetry` (`src/shared/telemetry.ts`, `skill_used`), the workspace Context tab (core
 `ContextPanel`), and the onboarding's setup session calling `set-up-project` (features/onboarding).

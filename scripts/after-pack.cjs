@@ -71,5 +71,6 @@ exports.default = async function afterPack(context) {
   // The dependencies' licenses and notices, readable outside app.asar (third-party-notices.cjs).
   const projectDir = context.packager.projectDir
   const electronVersion = require(require.resolve('electron/package.json', { paths: [projectDir] })).version
-  writeThirdPartyNotices({ resourcesDir: resourcesDir(context), projectDir, electronVersion })
+  const count = writeThirdPartyNotices({ resourcesDir: resourcesDir(context), projectDir, electronVersion })
+  console.log(`  • wrote THIRD-PARTY-NOTICES.txt  packages=${count}`)
 }

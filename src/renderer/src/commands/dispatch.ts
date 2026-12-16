@@ -95,6 +95,8 @@ export interface CommandPorts {
   openFeedback(entry: FeedbackEntry, error?: string): void
   setTheme(theme: 'light' | 'dark'): void
   refreshAgents(): void
+  /** features/files: the open file on screen that is saved by hand. */
+  saveFile(): void
   /** features/find: the find host on screen, and the find row's claim on Undo / Redo (`forwardToFind`). */
   find: { command(command: FindCommand): void; forward(action: 'undo' | 'redo'): boolean }
   /** Something for the open session's screen to do: posted on the session channel to the active session (ADR 0005). */
@@ -150,6 +152,8 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'find-step':
     case 'find-use-selection':
       return p.find.command(command)
+    case 'save-file':
+      return p.saveFile()
     case 'new-session':
       return p.newSession(command.project)
     case 'palette':

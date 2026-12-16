@@ -13,18 +13,6 @@ export function pickBrowser<B extends { id: BrowserId; driver?: { id: ChatId } }
   return browsers.find((b) => b.id === lastShown) ?? browsers.find((b) => b.driver?.id === chat) ?? browsers[0]
 }
 
-/** What a chat waits on the user for (its `PermissionRequest`s), as far as a browser pill's dot cares. */
-export interface WaitingOn {
-  questions?: unknown
-  appKey?: unknown
-}
-
-/** The chat driving it waits on the user: a question, an app key, or an approval (a bypass chat asks none). */
-export function browserWaiting(browser: { driver?: { permissionMode: string } }, permissions: readonly WaitingOn[] | undefined): boolean {
-  const driver = browser.driver
-  return !!driver && !!permissions?.some((p) => p.questions || p.appKey || driver.permissionMode !== 'bypass')
-}
-
 /** One thing to do to a browser; carried out in order. */
 export type BrowserEffect =
   /** Opens a Private browser of the user's (shown), then focuses its address bar or opens DevTools. */

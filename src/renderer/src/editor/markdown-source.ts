@@ -57,6 +57,12 @@ const withMarkerOf = (source: string, markdown: string) => {
   return marker === '-' ? markdown : markdown.replace(/^([ \t>]*)- /gm, `$1${marker} `)
 }
 
+/** Line breaks as `source` writes them when it does with `<br>`: the line break after one is not one more, which the merge would take for it. */
+const withBreaksOf = (source: string, markdown: string) => {
+  const tag = /<br\s*\/?>/i.exec(source)?.[0]
+  return tag ? markdown.replace(/ {2}\n/g, tag) : markdown
+}
+
 /** Tables without the spaces that align their columns: one wider cell would count as a change of every row. */
 const unpadded = (markdown: string) =>
   markdown.replace(/^[ \t>]*\|.*\|$/gm, (row) => row.replace(/ {2,}(?=\S)/g, (spaces, at: number) => (row.slice(0, at).includes('|') ? ' ' : spaces)).replace(/-{4,}(?=[ :]*\|)/g, '---'))
@@ -79,6 +85,16 @@ function writable(node: JSONContent): JSONContent {
     return { ...child, text }
   })
   return { ...node, content: content.filter((child) => child.text !== '') }
+}
+
+/**
+ * The editor shows some entities as they are written (`&nbsp;`) and would write them as that text (`&amp;nbsp;`): those of
+ * `source` stay entities, unless it has the text too.
+ */
+function withEntitiesOf(source: string, markdown: string): string {
+  const written = new Set(source.match(/&(?!amp;)(?:#\w+|[a-z]\w*);/gi) ?? [])
+  if (!written.size) return markdown
+  return markdown.replace(/&amp;((?:#\w+|[a-z]\w*);)/gi, (text, name: string) => (written.has(`&${name}`) && !source.includes(text) ? `&${name}` : text))
 }
 
 const marksOf = (node: PmNode) => JSON.stringify(node.marks.map((m) => [m.type.name, m.attrs]))
@@ -111,19 +127,26 @@ function canonical(node: PmNode): string {
 }
 
 /**
- * What a node says once written and read again: markdown keeps no space around a paragraph, one between words, and puts
- * a mark's delimiters against its first and last word.
+ * What a node says once written and read again: markdown keeps no space around a paragraph nor a line break, one between
+ * words, and puts a mark's delimiters against its first and last word.
  */
 function says(node: PmNode): string {
   if (!node.childCount || node.type.spec.code) return canonical(node)
   if (!node.isTextblock) return keyOf(node, node.children.map(says))
   const words: string[] = []
+  let lineStart = false
   node.forEach((child) => {
-    if (!child.isText) return void words.push(canonical(child))
+    if (!child.isText) {
+      if (child.type.name === 'hardBreak' && words.at(-1) === ' ') words.pop()
+      lineStart = child.type.name === 'hardBreak'
+      return void words.push(canonical(child))
+    }
     const marks = marksOf(child)
     for (const word of child.text!.split(/(\s+)/)) {
-      if (word.trim()) words.push(marks + JSON.stringify(word))
-      else if (word && words.length && words.at(-1) !== ' ') words.push(' ')
+      if (word.trim()) {
+        words.push(marks + JSON.stringify(word))
+        lineStart = false
+      } else if (word && words.length && !lineStart && words.at(-1) !== ' ') words.push(' ')
     }
   })
   if (words.at(-1) === ' ') words.pop()
@@ -375,7 +398,7 @@ class Reading {
   private rewrite(first: number, last: number, nodes: PmNode[]): Omit<Part, 'gap' | 'touched'> {
     const { blocks } = this
     const source = this.lines.slice(blocks[first].from, blocks[last].to)
-    const edited = this.serialize(nodes)
+    const edited = withEntitiesOf(source, this.serialize(nodes))
     const before = blocks.slice(first, last + 1).flatMap((b) => b.nodes)
     // What the editor does not show stays, after the rest if need be.
     const unseen = blocks.slice(first, last + 1).flatMap((block) => {
@@ -390,8 +413,11 @@ class Reading {
         const read = unseen.every((piece) => text.includes(piece)) && said(this.parse(text, at))
         return !!read && wanted.includes(read)
       }
-      const [was, now] = [this.serialize(before), edited].map((markdown) => withMarkerOf(source, markdown))
-      const merged = mergeEdit(unpadded(was), source, unpadded(now)).find(right) ?? [...mergeEdit(was, source, now), now].find(right)
+      const [was, now] = [withEntitiesOf(source, this.serialize(before)), edited].map((markdown) => withMarkerOf(source, markdown))
+      // The last one a merge gives is the edited lines as the editor writes them: only once nothing better is right.
+      const tries = [mergeEdit(unpadded(was), source, unpadded(now))]
+      if (withBreaksOf(source, was) !== was) tries.push(mergeEdit(withBreaksOf(source, was), source, withBreaksOf(source, now)))
+      const merged = [...tries.flatMap((found) => found.slice(0, -1)), ...tries.map((found) => found[found.length - 1])].find(right) ?? [...mergeEdit(was, source, now), now].find(right)
       if (merged !== undefined) return { text: merged, nodes, at }
     }
     return { text: [edited, ...unseen].join(PARAGRAPH), nodes, at: blocks[first].from }

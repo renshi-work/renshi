@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
+import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
@@ -12,15 +13,16 @@ import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
-import { sessionContext, writeSessionContext } from '../sessions/context'
+import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, ChatApps } from '../../features/apps/main'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
-import { appRepository, chatBriefing, contextDir, skillsPluginDir, type FolderFacts } from '../sessions/briefing'
+import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
+import { briefingChanges, briefingText, changesNote, factsOf, withChanges, withoutSecrets, type Briefing, type BriefingChange, type SectionId } from '../sessions/briefing-changes'
 import { summarize } from '../../features/findings/main'
 import { ChatBrowsers } from '../../features/browsers/main'
 import { agentEnv, getSettings, sessionVariableList, sessionVariables } from '../settings'
-import type { ChatConnectors, ChatHost, StoredChat } from './host'
+import type { ChatConnectors, ChatHost, ChatKnowledge, StoredChat } from './host'
 import { skillTelemetry } from '../../shared/telemetry'
 import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
@@ -33,10 +35,70 @@ type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 const REPORTS_COMMANDS: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: true, deepseek: true }
 
 /**
- * Where the briefing goes: the system prompt, so a stale one needs a new process (it resumes the
- * conversation), or the message, so Codex and the ACP agents get an update note on the next one (features/agents/main/briefing.ts).
+ * What an agent still has of its briefing once its conversation is compacted: the system prompt of its process as it is
+ * now, the one its conversation started with (a resumed Copilot is not known to read the new one), or nothing for sure,
+ * as it was the first message and only the last ones are kept.
  */
-const BRIEFING_IN: Record<ProviderId, 'system-prompt' | 'message'> = { claude: 'system-prompt', codex: 'message', copilot: 'system-prompt', deepseek: 'message' }
+const COMPACTION_KEEPS: Record<ProviderId, 'prompt' | 'start' | 'nothing'> = { claude: 'prompt', copilot: 'start', codex: 'nothing', deepseek: 'nothing' }
+
+/** The sections that say what an agent's process loads at its start: a change there starts a new one (it resumes the conversation). */
+const LOADED: ReadonlySet<SectionId> = new Set(['tools', 'skills', 'appRepository'])
+
+/** A message that calls a command or a skill ("/renshi:login fr"): the CLI only sees it at the very start. */
+const COMMAND = /^\/([\w:.-]+)(?=\s|$)/
+
+/**
+ * Commands the agent's CLI runs itself: its model never reads the message, so nothing is told with one. One too many
+ * here only tells it a message later; one missing loses what it was to be told.
+ */
+const OWN_COMMANDS = new Set(
+  'clear compact config context cost doctor effort extra-usage fast heapdump help hooks mcp memory model permissions plugin release-notes reload-plugins rename status todos usage'.split(' ')
+)
+
+/** Bursts of changes (a settings save, a turn's end) are one `context` event. */
+const CONTEXT_EVENT_MS = 100
+
+/** What the agent would be told now, and whether it takes a new process. */
+interface BriefingNews {
+  now: Briefing
+  /** The connectors `now` names: those the next message's process has. */
+  connectors: ChatConnectors
+  /** Counted from what the agent knows; none before its conversation starts. */
+  changes: BriefingChange[]
+  restart: boolean
+}
+
+/** A briefing of which the agent has nothing left. */
+const NOTHING: Briefing = { sections: [] }
+
+const union = (a: SectionId[] = [], b: SectionId[]): SectionId[] => [...new Set([...a, ...b])]
+
+const variableIn = (briefing: Briefing, key: string) => factsOf(briefing, 'variables')?.variables.find((v) => v.key === key)
+
+/** Whether the change of variable `key` from `known` says it has a new value: another value of a secret changes no fact. */
+function tellsValue(known: Briefing, now: Briefing, key: string): boolean {
+  const was = variableIn(known, key)
+  const is = variableIn(now, key)
+  return !!is && (!was || was.secret !== is.secret || was.value !== is.value || !!was.empty !== !!is.empty)
+}
+
+/** `known`, its variables `keys` as they are `now`: their changes are told another way. */
+function sameVariables(known: Briefing, now: Briefing, keys: string[]): Briefing {
+  const facts = factsOf(known, 'variables')
+  if (!facts || !keys.length) return known
+  const others = facts.variables.filter((v) => !keys.includes(v.key))
+  const variables = [...others, ...keys.flatMap((key) => variableIn(now, key) ?? [])]
+  return { sections: known.sections.map((s) => (s.id === 'variables' ? { ...s, facts: { ...facts, variables } } : s)) }
+}
+
+/**
+ * The `keys` of which the agent only needs the name: secrets, once it knows the rules for them. Of another variable it
+ * reads the value too.
+ */
+function saidByName(known: Briefing, now: Briefing, keys: string[]): string[] {
+  if (factsOf(now, 'variables')?.rules.secret && !factsOf(known, 'variables')?.rules.secret) return []
+  return keys.filter((key) => variableIn(now, key)?.secret)
+}
 
 /**
  * Copies the chat's profile into it (at its first message, or on load for a chat that started before snapshots):
@@ -91,6 +153,7 @@ export class Chat implements RunnerHost {
     private host: ChatHost
   ) {
     this.fitPermission(meta.chosenPermission ?? meta.permissionMode)
+    if (meta.providerSessionId) this.variableValues = sessionVariables(this.session.project, this.session.environment?.id)
     this.knownBrowser = this.hasBrowser
     this.browsers = new ChatBrowsers({
       chatId: meta.id,
@@ -344,6 +407,8 @@ export class Chat implements RunnerHost {
   }
 
   setMcpServers(servers: ReportedServer[] | 'unknown' | null) {
+    // The process ended by itself: the runner starts the next one, with the connectors there are then.
+    if (!servers) this.given = undefined
     this.mcp.report(servers)
   }
 
@@ -373,61 +438,211 @@ export class Chat implements RunnerHost {
     this.host.session.saveChat(this.data)
   }
 
+  // ---- what the agent knows (docs/adr/0010) --------------------------------------
+
+  /** The briefing this agent process last read: its system prompt, or its conversation's first message. */
+  private launched?: Briefing
+
+  /** The briefing as it was when this agent process loaded its skills, connectors and folders (`LOADED`). */
+  private loaded?: Briefing
+
   briefing(): string {
-    return chatBriefing(this.session, this.meta, this.folderFacts(), this.connectors().servers)
+    this.launched = this.briefingNow(this.connectors())
+    return briefingText(this.launched)
   }
 
-  /** The session's folder now, for the briefing: its branch and, in the project folder, who else works there. */
-  folderFacts(): FolderFacts {
-    return this.host.session.folder()
+  briefingDelivered() {
+    this.setKnowledge({ known: this.launched ?? this.briefingNow(this.connectors()) })
+  }
+
+  /**
+   * The agent's conversation was compacted: the notes since its start may be gone, for Codex the briefing too, so the
+   * next message says again what it no longer has (`COMPACTION_KEEPS`).
+   */
+  compacted() {
+    const { knowledge } = this.data
+    if (!knowledge) return
+    const keeps = COMPACTION_KEEPS[this.meta.provider]
+    const start = knowledge.start === null ? NOTHING : knowledge.start
+    const left = keeps === 'nothing' ? NOTHING : ((keeps === 'prompt' && this.launched) || start)
+    if (left) this.setKnowledge({ ...knowledge, left })
   }
 
   /** Writes `.context` and the skills plugin for the agent about to start. A chat with "No profile" gets no plugin (its briefing is only what the user set up). */
   prepareContext(): { plugin?: string } {
-    const context = writeSessionContext(this.session, this.meta, this.folderFacts(), this.connectors().servers)
-    return isNoProfile(this.profile) ? {} : context
+    const shared = writeSharedContext(this.session)
+    this.loaded = this.briefingNow(this.given?.connectors ?? this.connectors())
+    this.writeBriefing(this.data.knowledge?.known ?? this.briefingNow(this.connectors()))
+    return isNoProfile(this.profile) ? {} : shared
+  }
+
+  private briefingNow({ servers }: ChatConnectors): Briefing {
+    return briefingOf(this.session, this.meta, this.host.session.folder(), servers)
+  }
+
+  private writeBriefing(briefing: Briefing) {
+    writeChatBriefing(this.session, this.meta, briefingText(briefing))
+  }
+
+  /** Saved with the chat, and mirrored in the context folder. Undefined: no conversation holds it. */
+  private setKnowledge(knowledge: ChatKnowledge | undefined) {
+    const { known } = this.data.knowledge ?? {}
+    this.data.knowledge = knowledge
+    this.save()
+    const { meta } = this
+    if (knowledge && (meta.briefingHash !== undefined || meta.briefingStale !== undefined)) {
+      delete meta.briefingHash
+      delete meta.briefingStale
+      this.host.session.save()
+    }
+    if (knowledge && knowledge.known !== known) {
+      try {
+        writeVariables(this.session)
+        this.writeBriefing(knowledge.known)
+      } catch (err) {
+        // A file open elsewhere, a full disk: they are written again at the next change and the next process.
+        appLog.error('main', `Could not write the context folder: ${errorMessage(err)}`)
+      }
+    }
+    this.contextChanged()
   }
 
   /**
-   * The briefing may have changed (another chat opened or closed, the project's settings changed). Claude's
-   * and Copilot's system prompt is fixed for the life of its process, so the next message starts a new one that resumes
-   * the conversation; Codex only reads the briefing on its first turn, so the next message carries an update note
-   * (features/agents/main/codex.ts). Either only when `briefingChanged()` finds the text really differs.
+   * A chat from before Renshi kept what its agent knows: its meta has a hash of the briefing it got, taken without the
+   * project folder's live facts. The same now: the agent knows this one.
    */
-  markBriefingStale() {
-    if (this.meta.briefingStale) return
-    this.meta.briefingStale = true
-    this.host.session.save()
+  private adoptLegacyBriefing() {
+    if (this.data.knowledge || !this.meta.providerSessionId || !this.knowsLegacyBriefing()) return
+    this.setKnowledge({ known: this.briefingNow(this.connectors()), start: null })
+  }
+
+  private knowsLegacyBriefing(): boolean {
+    const { briefingHash } = this.meta
+    if (!briefingHash) return false
+    const briefing = briefingText(briefingOf(this.session, this.meta, { peers: [] }, this.connectors().servers))
+    return createHash('sha256').update(briefing).digest('hex') === briefingHash
   }
 
   /**
-   * Marked stale and the briefing differs from the one the agent last got. Compared without the project folder's live
-   * facts (its branch, the sessions working there), which reach the agent as a note instead (`folderNote`). A stale
-   * mark that changed nothing is cleared here.
+   * The briefing the next message goes with, against what the agent knows. It names the connectors the agent's process
+   * will have: the ones it was given, unless a new one starts. So one that a sign-in changed while a dev server runs in
+   * the background is told with the process that has it, not before.
    */
-  briefingChanged(): boolean {
-    if (!this.meta.briefingStale) return false
-    if (this.briefingHashNow() !== this.meta.briefingHash) return true
-    this.briefingDelivered()
-    return false
+  private news(): BriefingNews {
+    const { knowledge } = this.data
+    const read = (connectors: ChatConnectors) => {
+      const now = this.briefingNow(connectors)
+      return { now, connectors, changes: knowledge ? briefingChanges(knowledge.known, now, knowledge.unsure) : [] }
+    }
+    const current = this.connectors()
+    const restart = this.needsNewProcess(current)
+    if (restart || !this.given) return { ...read(current), restart }
+    const news = read(this.given.connectors)
+    // Against what the process loaded, not what its agent was told: a message that failed takes no second new process.
+    const loads = !!this.loaded && briefingChanges(this.loaded, news.now).some((c) => LOADED.has(c.section))
+    return loads ? { ...read(current), restart: true } : { ...news, restart }
   }
 
-  /** The agent got the current briefing (a new process, Codex's first turn or update note). */
-  briefingDelivered() {
-    const hash = this.briefingHashNow()
-    if (!this.meta.briefingStale && this.meta.briefingHash === hash) return
-    this.meta.briefingStale = false
-    this.meta.briefingHash = hash
-    this.host.session.save()
+  /** What the last message told, put back when its turn ends with no sign that the agent got it (`takeBack`). */
+  private told?: { before?: ChatKnowledge; after?: ChatKnowledge; sections: SectionId[]; values?: Record<string, string> }
+
+  /** The session's variable values when the last message went out, in memory: a chat opened again starts from the ones there are. */
+  private variableValues?: Record<string, string>
+
+  /**
+   * The Catch-up notes of the briefing and the variables for the message going out, known from here on, and the thread's
+   * line on what the user's settings changed. A message that starts the conversation only names the variables: the runner
+   * gives it the briefing (`briefingDelivered`). `resumed`: the variables the user just entered (`outgoing.resumeNote`).
+   */
+  private catchUp({ now, changes }: BriefingNews, resumed?: VariableAt[]): string[] {
+    const before = this.data.knowledge
+    const values = sessionVariables(this.session.project, this.session.environment?.id)
+    const valuesBefore = this.variableValues
+    this.variableValues = values
+    const set = outgoing.changedVariables(valuesBefore, values)
+    const entered = resumed && this.enteredVariables(resumed)
+    const setNote = (names: string[]) => (entered ? outgoing.resumeNote(entered, this.environmentLabel(), valuesBefore, values) : outgoing.variablesSetNote(names))
+    if (!this.meta.providerSessionId) return [setNote(set)]
+    if (!before) {
+      const after: ChatKnowledge = { known: now, start: null }
+      this.told = { after, sections: [], values: valuesBefore }
+      this.setKnowledge(after)
+      return [outgoing.newBriefingNote(briefingText(now)), setNote(set)]
+    }
+    const { known, left, unsure } = before
+    const lost = left?.sections.length === 0
+    const sections = changes.map((c) => c.section)
+    const start = before.start === undefined && sections.length ? known : before.start
+    const all = union(before.told, sections)
+    const after: ChatKnowledge =
+      sections.length || left
+        ? {
+            known: lost ? now : withChanges(known, now, changes),
+            ...(start !== undefined && { start: start && withoutSecrets(start, now) }),
+            ...(all.length && { told: all })
+          }
+        : before
+    this.told = { before, after, sections, values: valuesBefore }
+    if (after !== before) this.setKnowledge(after)
+
+    const enteredKeys = entered?.filter((v) => v.used).map((v) => v.key) ?? []
+    const settings = entered ? briefingChanges(sameVariables(known, now, enteredKeys), now) : changes
+    const lines = new Set([...settings.flatMap((c) => c.line ?? []), ...(set.some((key) => !enteredKeys.includes(key)) ? ['variables'] : [])])
+    if (lines.size) this.upsert({ id: randomUUID(), kind: 'notice', level: 'info', told: true, text: `Updated for the agent: ${[...lines].join(', ')}`, ts: Date.now() })
+
+    if (lost) return [setNote(set), outgoing.briefingAgainNote(briefingText(now))]
+    const from = left ?? known
+    const said = entered ? sameVariables(from, now, saidByName(from, now, [...enteredKeys, ...set])) : from
+    return [setNote(set.filter((key) => !tellsValue(from, now, key))), changesNote(said === known ? changes : briefingChanges(said, now, unsure))]
   }
 
-  private briefingHashNow(connectors: Parameters<typeof chatBriefing>[3] = this.connectors().servers): string {
-    return createHash('sha256').update(chatBriefing(this.session, this.meta, { peers: [] }, connectors)).digest('hex')
+  /**
+   * The turn ended (failed or stopped) and the agent did nothing in it: it may not have the message, so what that one
+   * told goes with the next one too, even if the user put it back as it was meanwhile (it may have it after all). Said
+   * twice does no harm; never said does.
+   */
+  private takeBack() {
+    const { told } = this
+    this.told = undefined
+    const from = this.turn?.from ?? this.items.length
+    if (!told || this.items.slice(from).some((i) => i.kind === 'assistant' || i.kind === 'tool')) return
+    this.variableValues = told.values
+    // Another one since: a new conversation began with the briefing, or the agent compacted this one.
+    if (this.data.knowledge !== told.after || told.after === told.before) return
+    const { before, sections } = told
+    this.setKnowledge(
+      before && { ...before, ...(sections.length && { told: union(before.told, sections), unsure: union(before.unsure, sections) }) }
+    )
   }
 
-  /** What the next agent start gives the agent, and what is in the context folder (Context tab). */
-  context() {
-    return sessionContext(this.session, this.meta, this.folderFacts(), this.connectors().servers)
+  /** What the chat's agent knows, or will start with, and what goes with the next message (the Context tab). */
+  context(): SessionContext {
+    const { knowledge } = this.data
+    const started = !!knowledge || !!this.meta.providerSessionId
+    const news = this.news()
+    return sessionContext(this.session, this.meta, knowledge?.known ?? news.now, { started, pending: started ? this.pending(news) : [] })
+  }
+
+  private pending({ now, changes }: BriefingNews): ContextChange[] {
+    const { knowledge } = this.data
+    if (!knowledge) return this.knowsLegacyBriefing() ? [] : [{ label: 'Instructions' }]
+    const pending = changes.flatMap((c) => c.pending)
+    const set = outgoing.changedVariables(this.variableValues, sessionVariables(this.session.project, this.session.environment?.id))
+    const secrets = set.filter((key) => !tellsValue(knowledge.known, now, key))
+    if (!secrets.length) return pending
+    const variables = pending.find((c) => c.label === 'Variables')
+    const detail = [...new Set([...(variables?.detail?.split(', ') ?? []), ...secrets])].join(', ')
+    return [...pending.filter((c) => c !== variables), { label: 'Variables', detail }]
+  }
+
+  private contextTimer?: NodeJS.Timeout
+
+  /** What the agent knows, or what goes with its next message, may have changed: the Context tab reads again. */
+  contextChanged() {
+    this.contextTimer ??= setTimeout(() => {
+      this.contextTimer = undefined
+      this.host.emit.context({ sessionId: this.session.id, chatId: this.id })
+    }, CONTEXT_EVENT_MS)
   }
 
   // ---- Profile and approvals ------------------------------------------------
@@ -619,8 +834,22 @@ export class Chat implements RunnerHost {
   /** The session's variables (values included) the current agent process was started with (`createRunner`). */
   private runnerVariables?: string
 
+  /** Renshi's own included (RENSHI_APP_URL follows the environment's URL). */
   private variablesNow(): string {
-    return JSON.stringify(sessionVariables(this.session.project, this.session.environment?.id))
+    const { project, environment, cwd } = this.session
+    return JSON.stringify(sessionVariableList(project, environment?.id, cwd).map((v) => [v.key, v.value]))
+  }
+
+  /** The connectors the current agent process was given, and the user's apps then. Unset once it ended by itself. */
+  private given?: { connectors: ChatConnectors; apps: string }
+
+  /** What the user decides of the apps, with a version of each, and the ones being built in this session. */
+  private appsNow(): string {
+    const { apps, appPreviews } = getSettings()
+    return JSON.stringify([
+      apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, a.connector?.agents]),
+      Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id)
+    ])
   }
 
   /** The agent's connection (method, fields, keys) the current agent process was started with, as a digest. */
@@ -636,13 +865,15 @@ export class Chat implements RunnerHost {
     Object.assign(meta, chatPermission(agentCatalogs(), meta.provider, chatModel(getSettings(), meta), chose))
   }
 
-  private createRunner(): Runner {
+  /** `connectors`: the ones the chat's agent gets now. */
+  private createRunner(connectors: ChatConnectors): Runner {
     const mode = this.meta.permissionMode
     this.fitPermission(this.meta.chosenPermission ?? mode)
     if (this.meta.permissionMode !== mode) this.touch()
     this.runnerVariables = this.variablesNow()
     this.runnerConnection = this.host.agent.connection(this.meta.provider)
-    this.mcp.started(this.connectors())
+    this.given = { connectors, apps: this.appsNow() }
+    this.mcp.started(connectors)
     return this.host.agent.createRunner(this.meta.provider, this)
   }
 
@@ -699,6 +930,10 @@ export class Chat implements RunnerHost {
     // Stopped by the user: the agent reports the cut as an error ("error during execution"), which it is not.
     const stopped = this.stopRequested
     const error = stopped ? undefined : runnerError
+    if (stopped || error) this.takeBack()
+    this.told = undefined
+    // It never came to a conversation: the next message starts one, with the briefing.
+    if (!this.meta.providerSessionId && this.data.knowledge) this.setKnowledge(undefined)
     this.browsers.stopUsing()
     this.host.session.turnEnded()
     this.denyAllPermissions()
@@ -724,6 +959,7 @@ export class Chat implements RunnerHost {
     if (!this.host.app.onScreen() && !next) this.meta.unread = true
     this.host.session.activity('stopped')
     this.setStatus(error ? 'error' : 'idle')
+    this.contextChanged()
     if (next) return this.sendQueued()
     this.host.app.notify('finish', error ? `Stopped with an error: ${error}` : summarize(this.meta.counts))
   }
@@ -931,15 +1167,17 @@ export class Chat implements RunnerHost {
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
-      if (this.needsNewProcess()) this.restartAgent()
+      this.adoptLegacyBriefing()
+      const news = this.news()
+      if (news.restart) this.restartAgent()
       // Stopped while the setup script was still running: the message never goes out.
       if (this.stopRequested) return this.turnEnded()
-      // A new process is briefed with the folder as it is now: nothing to report.
-      const fresh = !this.runner
-      if (!this.runner) this.runner = this.createRunner()
+      if (!this.runner) this.runner = this.createRunner(news.connectors)
+      this.given ??= { connectors: news.connectors, apps: this.appsNow() }
+      const command = COMMAND_PREFIX[this.meta.provider] === '/' ? COMMAND.exec(text)?.[1] : undefined
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = [this.branchNote(), this.variablesSetNote(resumed), this.browsers.note(), this.folderNote(fresh)]
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes })
+      const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes, command: !!command })
       reachedAgent = true
       await this.runner.send(prompt, images)
     } catch (err) {
@@ -990,70 +1228,33 @@ export class Chat implements RunnerHost {
     this.host.ledger.changed()
   }
 
-  /** The session's variable values when the last message went out (in memory: the first message after a launch only takes a baseline). */
-  private variableValues?: Record<string, string>
-
-  /**
-   * The variables Catch-up note (`outgoing.variablesSetNote`, or `resumeNote` with what the user just entered), and
-   * the values the next one compares against.
-   */
-  private variablesSetNote(resumed?: VariableAt[]): string {
-    const now = sessionVariables(this.session.project, this.session.environment?.id)
-    const before = this.variableValues
-    this.variableValues = now
-    if (!resumed) return outgoing.variablesSetNote(before, now)
+  /** What the user just entered, for `outgoing.resumeNote`. */
+  private enteredVariables(resumed: VariableAt[]): outgoing.EnteredVariable[] {
     const { project, environment } = this.session
     const settings = getSettings()
-    const entered = resumed.map(({ key, scope }) => {
+    return resumed.map(({ key, scope }) => {
       const value = resolveVariable(settings, project, environment?.id ?? '', key)
       return { key, place: scopeChoiceLabel(scope, settings.projects[project]), used: 'from' in value && value.from === scope }
     })
-    const here = environment && scopeChoiceLabel(`env:${environment.id}`, settings.projects[project])
-    return outgoing.resumeNote(entered, here, before, now)
   }
 
-  /** The folder as the agent last heard of it (briefing or note), in memory. */
-  private folderSeen?: FolderFacts
-
-  /**
-   * The folder's Catch-up note (`outgoing.folderNote`), and the facts the next one compares against. The
-   * briefing only says how things were when the agent started, and these changes never restart it. `fresh`: a new
-   * process, briefed just now.
-   */
-  private folderNote(fresh: boolean): string {
-    const now = this.folderFacts()
-    const before = fresh ? undefined : this.folderSeen
-    this.folderSeen = now
-    return outgoing.folderNote(before, now, this.session.worktree ? 'worktree' : 'folder')
+  private environmentLabel(): string | undefined {
+    const { project, environment } = this.session
+    return environment && scopeChoiceLabel(`env:${environment.id}`, getSettings().projects[project])
   }
 
-  /**
-   * Whether the next message needs a new agent process (it resumes the conversation). Each check runs, whatever the
-   * others say: `briefingChanged` clears a stale mark that changed nothing.
-   */
-  private needsNewProcess(): boolean {
+  /** Whether the next message needs a new agent process (it resumes the conversation) for what only a process can take. */
+  private needsNewProcess(connectors: ChatConnectors): boolean {
     // What the agent could not take while it worked.
-    const pending = this.restartPending
-    // A new process reads the current briefing (and reports it delivered). Codex and DeepSeek get an update note instead.
-    const briefing = BRIEFING_IN[this.meta.provider] === 'system-prompt' && this.briefingChanged() && !this.checkWaits()
-    // Every agent (Codex included) gets the variables as its process's environment, and the briefing only names
-    // secrets, so a value the user just entered changes no briefing: a new process resumes with it (its Playwright
-    // connection then gets the new secrets too). The Catch-up note tells the agent which ones were set.
-    const variables = !!this.runner && this.runnerVariables !== this.variablesNow()
-    // Another connection or key in Settings → Agents: a new process signs in with it and resumes.
-    const connection = !!this.runner && this.runnerConnection !== this.host.agent.connection(this.meta.provider)
+    if (this.restartPending) return true
+    if (!this.runner) return false
+    // Every agent (Codex included) gets the variables as its process's environment, and its Playwright connection the
+    // secrets. Another connection or key in Settings → Agents: a new process signs in with it.
+    if (this.runnerVariables !== this.variablesNow() || this.runnerConnection !== this.host.agent.connection(this.meta.provider)) return true
     // A sign-in changed which connectors it is to have, or the files of its own servers changed (features/mcp-servers).
-    const servers = !!this.runner && this.mcp.needsRestart()
-    return pending || briefing || variables || connection || servers
-  }
-
-  /**
-   * The briefing changed only in the connectors a check of the MCP servers chose, and the agent has work in the
-   * background: the new process waits for that work (`ChatMcpServers.needsRestart`). Any other change of it does not.
-   */
-  private checkWaits(): boolean {
-    const before = this.background.length > 0 && this.mcp.beforeCheck()
-    return !!before && this.briefingHashNow(before.servers) === this.meta.briefingHash
+    if (this.mcp.needsRestart()) return true
+    // The user's apps changed, and with them the connectors.
+    return !!this.given && this.given.apps !== this.appsNow() && JSON.stringify(this.given.connectors.servers) !== JSON.stringify(connectors.servers)
   }
 
   /** Set by Stop until the turn ends, so the turn's `turn-end` says the user stopped it (and a message not sent yet stays unsent). */
@@ -1074,6 +1275,9 @@ export class Chat implements RunnerHost {
     this.runner?.dispose()
     this.runner = null
     this.restartPending = false
+    this.given = undefined
+    this.launched = undefined
+    this.loaded = undefined
     this.mcp.cleared()
     this.setBackground([])
   }
@@ -1087,7 +1291,7 @@ export class Chat implements RunnerHost {
     if (meta.status === 'running' && (options.profile !== undefined || options.provider !== undefined)) {
       throw new Error('Stop the agent before changing its profile or agent.')
     }
-    const before = { model: meta.model, effort: meta.effort, fast: meta.fast, permissionMode: meta.permissionMode }
+    const before = { provider: meta.provider, model: meta.model, effort: meta.effort, fast: meta.fast, permissionMode: meta.permissionMode }
     if (options.profile && options.profile !== this.profile.id && this.started) {
       throw new Error('A chat keeps the profile it started with. Start a new chat for another profile.')
     }
@@ -1115,8 +1319,13 @@ export class Chat implements RunnerHost {
     const profile = options.profile && options.profile !== this.profile.id ? options.profile : undefined
     if (profile) this.setProfile(profile)
     this.touch()
-    // The agent and the profile decide the servers.
-    if (profile || options.provider) this.host.mcpServersChanged()
+    // The agent and the profile decide the servers, and what the chat will start with.
+    if (profile || options.provider) {
+      this.host.mcpServersChanged()
+      this.contextChanged()
+    }
+    // The other chats' briefings name this one's agent.
+    if (meta.provider !== before.provider) this.host.session.briefingsChanged('others')
     const change = {
       model: meta.model !== before.model,
       permissionMode: meta.permissionMode !== before.permissionMode,
@@ -1171,6 +1380,7 @@ export class Chat implements RunnerHost {
     if (trimmed === this.meta.name) return this.touch()
     this.meta.name = trimmed
     this.touch()
+    this.host.session.briefingsChanged('all')
   }
 
   /** A chat still called "Chat n" takes its name from its first message (the keys of the app items it carries first), as sessions do. */
@@ -1178,12 +1388,14 @@ export class Chat implements RunnerHost {
     const { meta } = this
     if (!meta.autoName || meta.name !== autoChatName(meta.slot)) return
     meta.name = autoChatName(meta.slot, { keys, prompt: text })
+    this.host.session.briefingsChanged('others')
   }
 
   dispose() {
     this.denyAllPermissions()
     this.restartAgent()
     for (const t of this.throttled.values()) clearTimeout(t)
+    clearTimeout(this.contextTimer)
     // Its browsers stay with the session (closing the chat releases them first: Session.retire).
     this.host.agent.closeTools()
     this.browsers.stopUsing()

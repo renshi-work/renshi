@@ -1,7 +1,6 @@
 import {
   BellIcon,
   CopyIcon,
-  FileTextIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -10,7 +9,7 @@ import {
   MailIcon,
   MailOpenIcon,
   MessageSquareIcon,
-  PanelTopIcon,
+  PanelLeftCloseIcon,
   PencilIcon,
   RefreshCwIcon,
   RotateCwIcon,
@@ -21,6 +20,7 @@ import {
   SunMoonIcon,
   Trash2Icon
 } from 'lucide-react'
+import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { ReactNode } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { providerName } from '../../../features/agents/shared'
@@ -41,7 +41,7 @@ import { placeName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib
 import { SETTINGS_PAGES, allSettingRows, pageLabel } from '@/settings/pages'
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
-import type { ListLayout } from '@/workspace/list-tab'
+import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
 import { launchItems } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
@@ -76,12 +76,13 @@ export interface RowSources {
   absent: readonly WorkspaceTab[]
   unoffered: readonly WorkspaceTab[]
   views: readonly DynamicWorkspaceTab[]
-  listLayout: ListLayout
+  /** What the list layout's shortcut would do (its row's name); null: no list to move or hide. */
+  listToggle: ListToggle | null
   /** "Draft test cases…": the message that asks for them, when the active chat can. */
   draft?: string
   browserShown: boolean
   find: boolean
-  layout: boolean
+  save: boolean
   feedback: boolean
 }
 
@@ -320,7 +321,7 @@ const artifactRows = (artifacts: AgentArtifact[]): PaletteRow[] =>
     kind: 'artifact',
     label: `Open artifact: ${a.title}`,
     keywords: [a.path, a.type],
-    icon: a.type === 'folder' ? <FolderIcon /> : <FileTextIcon />,
+    icon: a.type === 'folder' ? <FolderIcon /> : <FileTypeIcon file={a.path} />,
     detail: 'Artifact',
     command: { type: 'open-artifact', id: a.id }
   }))
@@ -352,16 +353,17 @@ export function paletteRows(src: RowSources): PaletteRow[] {
       browserTools,
       browserShown: src.browserShown,
       find: src.find,
+      save: src.save,
       report: !!active && sessionHasReport(settings, active),
-      layout: src.layout,
+      layout: !!src.listToggle,
       feedback: src.feedback
     },
     {
       openIn: `Open in ${preferred?.name ?? FILE_MANAGER}`,
-      toggleListLayout: src.listLayout === 'tree' ? 'List on top' : 'List on the side',
+      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'hide'],
       toggleBookmarksBar: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'
     }
-  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listLayout === 'tree' ? { ...row, icon: <PanelTopIcon /> } : row))
+  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'hide' ? { ...row, icon: <PanelLeftCloseIcon /> } : row))
   return [
     ...openRows(src),
     // Held back by the + menu until they hold something, yet found by name.

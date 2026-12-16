@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Model, PermissionRequest, ResumeSessionOptions } from '@microsoft/copilot-sdk'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import { DEFAULT_CONNECTIONS, type AgentSettings } from '../shared'
 import { configureAgents, type AgentsHost } from './host'
@@ -10,7 +10,7 @@ import { fakeRunnerHost } from './test-host'
 
 // No Copilot runtime is started: a runner's client is this one, which keeps the options it is given.
 const started: ResumeSessionOptions[] = []
-const copilot = { servers: [] as { name: string; sourcePlugin?: string }[], resumed: [] as string[] }
+const copilot = { servers: [] as { name: string; sourcePlugin?: string }[], resumed: [] as string[], refuses: false }
 vi.mock('@microsoft/copilot-sdk', () => ({
   CopilotClient: class {
     rpc = { mcp: { discover: async () => ({ servers: copilot.servers }) } }
@@ -21,7 +21,11 @@ vi.mock('@microsoft/copilot-sdk', () => ({
       started.push(options)
       return { sessionId: 'c1', rpc: { skills: { list: async () => ({ skills: [] }) } }, sendAndWait: async () => {}, disconnect: async () => {} }
     }
-    resumeSession = (id: string, options: ResumeSessionOptions) => (copilot.resumed.push(id), this.createSession(options))
+    resumeSession = async (id: string, options: ResumeSessionOptions) => {
+      copilot.resumed.push(id)
+      if (copilot.refuses) throw new Error(`Session not found: ${id}`)
+      return this.createSession(options)
+    }
   },
   RuntimeConnection: { forSpawnedStdio: () => ({}) }
 }))
@@ -191,6 +195,46 @@ describe('Copilot’s options', () => {
     expect(await runner.update({ options: true })).toBe(false)
     expect(await runner.update({ model: true })).toBe(false)
     expect(await runner.update({ permissionMode: true })).toBe(true)
+  })
+})
+
+describe('what a Copilot conversation was told', () => {
+  beforeAll(() => configureAgents({ settings: () => ({ agents: {}, connections: DEFAULT_CONNECTIONS }) } as unknown as AgentsHost))
+  const chat = (saved?: string) => {
+    started.length = 0
+    const fake = fakeRunnerHost('copilot', { providerSessionId: saved })
+    const runner = new CopilotRunner({ ...fake.host, briefing: () => 'BRIEF' })
+    return { runner, told: (name: string) => fake.calls.filter(([call]) => call === name).length }
+  }
+
+  it('is the briefing when it starts, not when it resumes', async () => {
+    const first = chat()
+    await first.runner.send('hi')
+    expect(first.told('briefingDelivered')).toBe(1)
+    const resumed = chat('c1')
+    await resumed.runner.send('again')
+    expect(started[0].systemMessage).toEqual({ mode: 'append', content: 'BRIEF' })
+    expect(resumed.told('briefingDelivered')).toBe(0)
+    first.runner.dispose()
+    resumed.runner.dispose()
+  })
+
+  it('is nothing when the session cannot be resumed: the message fails, no new one starts', async () => {
+    copilot.refuses = true
+    const { runner, told } = chat('gone')
+    await expect(runner.send('hi')).rejects.toThrow('Session not found')
+    copilot.refuses = false
+    expect(started).toEqual([])
+    expect(told('briefingDelivered')).toBe(0)
+  })
+
+  it('may be gone after a compaction that succeeded', () => {
+    const { runner, told } = chat('c1')
+    const compaction = (success: boolean) => (runner as unknown as { handle(e: object): void }).handle({ type: 'session.compaction_complete', data: { success } })
+    compaction(false)
+    expect([told('compacted'), told('notice')]).toEqual([0, 0])
+    compaction(true)
+    expect([told('compacted'), told('notice')]).toEqual([1, 1])
   })
 })
 

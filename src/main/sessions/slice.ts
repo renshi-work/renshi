@@ -9,8 +9,10 @@ import type { ChatId } from '../../shared/core/ids'
 export interface SessionSlice {
   /** An attachable left the session's ledger (any kind: a slice checks its own). Runs before it leaves the chats' drafts and its folder is removed. */
   deleted?(attachable: Attachable): void
-  /** A chat's message is about to go out carrying these attachables (before it enters the transcript). */
+  /** A chat's message is about to go out carrying these attachables (before it enters the transcript). One put in another's place (a copy, same id) goes in the message instead. */
   beforeSend?(chatId: ChatId, attachables: Attachable[]): void
+  /** A Catch-up note for the chat's message going out (after `beforeSend`), each one once; undefined when there is none. */
+  note?(chatId: ChatId): string | undefined
   /** A chat's turn ended (Stop and errors included). */
   turnEnded?(chatId: ChatId): void
   /** A chat was closed or deleted (its agent and browsers are gone already). */

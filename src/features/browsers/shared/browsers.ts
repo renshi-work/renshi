@@ -31,11 +31,11 @@ export function browserName(browser: SessionBrowser, settings: IdentityNames): s
 }
 
 /**
- * Its label on its pill in the session bar, like a tab in Chrome: the name it was given, else what
- * its active tab shows (the page's title, else its site), else "New tab".
+ * Its label on its tab in the session bar: the name it was given, else what its page shows (its title, else its site),
+ * else "New tab". With several pages, whose titles are in the row under it, its name (`browserName`).
  */
-export const browserLabel = (browser: Pick<SessionBrowser, 'name'>, state: BrowserState | null | undefined): string =>
-  browser.name ?? pageLabel(state) ?? 'New tab'
+export const browserLabel = (browser: SessionBrowser, state: BrowserState | null | undefined, settings: IdentityNames): string =>
+  browser.name || (state && state.tabs.length > 1 ? browserName(browser, settings) : (pageLabel(state) ?? 'New tab'))
 
 /** The page a browser shows, in a few words: its title, else its host ("shop.example.com"); none for a blank page. */
 export function pageLabel(state: BrowserState | null | undefined): string | undefined {

@@ -32,6 +32,8 @@ Added tokens: `success`, `warning` (+ Badge variants of the same name), `info` (
 (the agent in the browser), `chat-1`…`chat-6` + `chat-foreground` (chat badges: `src/renderer/src/chat/CLAUDE.md`),
 `project-1`…`project-8` + each `-foreground` (project avatars: a tint under letters of the same hue,
 `ProjectAvatar`), `text-3xs`/`text-2xs` (their letters), `mark-*` (screenshot marks, the same in both themes).
+For small text: `success-text`, `warning-text` and `agent-text` (those colours as 12 px text or an icon: readable on
+white), `muted-foreground-strong` (muted text on a `muted` fill) and `text-2sm` (13 px: a tree's rows, a path).
 
 The window's `backgroundColor` (`src/main/index.ts`) and the inline `<style>` in `src/renderer/index.html` carry the
 same `--background` hex per theme: update all three together when the background token changes.

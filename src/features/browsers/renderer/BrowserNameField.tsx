@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 /**
  * A browser's name edited in place on its pill: starts from the name it was given, ↵ or leaving the field saves
- * ('' : back to showing its page), Esc cancels. Nothing of it reaches the pill (presses, keys).
+ * ('' : no name, its tab shows `browserLabel`'s again), Esc cancels. Nothing of it reaches the pill (presses, keys).
  */
 export function BrowserNameField({ label, givenName, onDone }: { label: string; givenName?: string; onDone: (name: string | null) => void }) {
   const [draft, setDraft] = useState(givenName ?? '')

@@ -46,10 +46,12 @@ All give the same pill in the composer:
   than `MESSAGE_IMAGES_MAX`, then every image goes as a path only) and `uploadRefPrompt`, through `uploadKind` /
   `uploadRefKind`.
 - `renderer/`: `uploadsTab` (the Uploads tab's `WorkspaceTabEntry`, there once an upload was sent; its shape single /
-  tree / strip is the one the workspace computes for Artifacts), `UploadsPanel` → `UploadView` (on the list-tab shell;
-  a folder unfolds its copy, every file and sub-folder drags or attaches as a ref; beside the tree the header has no
-  title, icon or problem badge, only Sent, the facts and the actions), `UploadPreviewDialog` (what an
-  upload pill opens, through its kind's `open` / `pill.Preview`; a sent folder opens the tab instead).
+  tree / hidden is the one the workspace computes for Artifacts; the list is searched by name like Artifacts'),
+  `UploadsPanel` → `UploadView` (a folder unfolds its
+  copy, every file and sub-folder drags or attaches as a ref; type, size, pixels, time and paths in "Technical details"
+  at the bottom) → `UploadFilePage` (the shared page of a file, `src/features/files/CLAUDE.md`: read-only, no comments, a picture
+  opening in full), also in `UploadPreviewDialog` (what an upload pill opens, through its kind's `open` /
+  `pill.Preview`; a sent folder opens the tab instead).
 - `useLeftOutNotice` shows `UploadLeftOutDialog` once for a folder added from this composer whose copy left out more
   than the OS's own files (`notableLeftOut`); every other upload lands without a word. `UploadAttachmentDetails` is
   the pill's card ("Insert as text" for a pasted text).

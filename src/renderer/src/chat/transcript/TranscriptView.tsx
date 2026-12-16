@@ -245,6 +245,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
     })
   }
   if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
+  if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenInApp, onOpenArtifact) })
   if (preparation.length) {
     blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} /> })
   }

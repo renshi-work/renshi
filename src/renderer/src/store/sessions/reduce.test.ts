@@ -33,6 +33,7 @@ function session(id = 's1'): SessionData {
     artifacts: [],
     agentArtifacts: [],
     comments: [],
+    fileComments: [],
     chats: { [A]: chat(['i1']), [B]: chat() },
     browsers: {}
   }
@@ -185,6 +186,15 @@ describe('reduce', () => {
     const next = reduce(opened(), { type: 'agentArtifacts:changed', sessionId: 's1', agentArtifacts, comments })
     expect(next.open!.agentArtifacts).toBe(agentArtifacts)
     expect(next.open!.comments).toBe(comments)
+  })
+
+  it('replaces the comments on the project\'s files', () => {
+    const comments = [{ id: 'c1' }] as unknown as Payload<'projectFiles:commentsChanged', 'comments'>
+    const state = opened()
+    const next = reduce(state, { type: 'projectFiles:commentsChanged', sessionId: 's1', comments })
+    expect(next.open!.fileComments).toBe(comments)
+    expect(next.open!.comments).toBe(state.open!.comments)
+    expect(reduce(state, { type: 'projectFiles:commentsChanged', sessionId: 's2', comments })).toBe(state)
   })
 })
 

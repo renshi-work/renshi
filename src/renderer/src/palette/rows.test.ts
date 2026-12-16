@@ -44,10 +44,10 @@ const sources = (more: Partial<RowSources> = {}): RowSources => ({
   absent: [],
   unoffered: ['tests', 'batches', 'downloads'],
   views: [view('Sales dashboard', 'Metrics'), view('Release checklist', 'Checklists')],
-  listLayout: 'tree',
+  listToggle: null,
   browserShown: true,
   find: true,
-  layout: false,
+  save: true,
   feedback: false,
   ...more
 })

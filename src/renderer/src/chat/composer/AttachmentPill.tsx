@@ -27,8 +27,8 @@ export interface AttachmentPillContextValue {
   editing?: string
   /** A pasted text in the composer: back into the message box at its place. */
   insertText?: (id: string) => void
-  /** An agent artifact's comments saved but not sent yet. */
-  pendingComments?: (artifactId: string) => number
+  /** The comments on an artifact or a project file saved but not sent yet. */
+  pendingComments?: (attachable: Attachable) => number
 }
 
 export const AttachmentPillContext = createContext<AttachmentPillContextValue>({ sessionId: '', find: () => undefined })

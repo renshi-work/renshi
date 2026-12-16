@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, type ChatData, type ChatId, type SessionData, type SessionMeta, type SessionsState, type StoreEvent } from './reduce'
-import { attachedKey, contextUsageKey, parseAttachedKey, permissionsKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey } from './select'
+import { attachedKey, contextUsageKey, parseAttachedKey, selectChatPart, selectSessionList, shareMeta, selectBrowsers, selectMovable, selectOpenMeta, waitingChats, waitingChatsKey, waitingElsewhere, waitingKey } from './select'
 
 const A = 'a-1' as ChatId
 const B = 'a-2' as ChatId
@@ -10,7 +10,7 @@ const meta = (title = 'Session'): SessionMeta =>
   ({ id: 's1', title, project: '/p', cwd: '/p', chats: [chatMeta(A, 1), chatMeta(B, 2)], activeChat: A }) as unknown as SessionMeta
 const chat = (): ChatData => ({ items: [], permissions: [], attached: [], queue: [], queuePaused: false, background: [] })
 function opened(title?: string): SessionsState {
-  const open: SessionData = { meta: meta(title), findings: [], artifacts: [], agentArtifacts: [], comments: [], chats: { [A]: chat(), [B]: chat() }, browsers: {} }
+  const open: SessionData = { meta: meta(title), findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [A]: chat(), [B]: chat() }, browsers: {} }
   return { list: [open.meta], open }
 }
 const item = (id: string) => ({ type: 'chats:item', sessionId: 's1', chatId: B, item: { id, kind: 'assistant', text: id, ts: 1 } }) as unknown as StoreEvent
@@ -78,14 +78,6 @@ describe('narrow selectors of the session on screen', () => {
     const sent = reduce(state, { ...(item('u1') as object), item: { id: 'u1', kind: 'user', text: 'hi', ts: 1 } } as unknown as StoreEvent)
     expect(selectMovable(sent)).toBe(false)
     expect(selectMovable({ list: [], open: null })).toBe(false)
-  })
-
-  it('the permissions key (the waiting dots of the browsers) changes on a permission in any chat, not on an item', () => {
-    const state = opened()
-    expect(permissionsKey(reduce(state, item('i1')))).toBe(permissionsKey(state))
-    const asked = reduce(state, permission(A, 'p1'))
-    expect(permissionsKey(asked)).not.toBe(permissionsKey(state))
-    expect(permissionsKey(reduce(asked, item('i2')))).toBe(permissionsKey(asked))
   })
 
   it("a meta that only moves a chat's context usage keeps the meta and the list the screens read", () => {

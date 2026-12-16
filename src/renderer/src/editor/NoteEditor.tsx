@@ -11,6 +11,7 @@ import { NoteBubbleMenu } from './NoteBubbleMenu'
 import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
+import { MediaPaste, settleMedia, type NoteMedia } from './media-paste'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { noteBlocks } from './note-schema'
@@ -64,9 +65,12 @@ export function NoteEditor({
   mentions,
   blockHandle = true,
   onComment,
+  onAddToChat,
   linkAuthor,
   claimsClick,
   onOpenInApp,
+  onOpenFile,
+  media,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -90,6 +94,8 @@ export function NoteEditor({
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
+  /** Adds "Add to chat" to the selection toolbar. */
+  onAddToChat?: (editor: Editor) => void
   /**
    * Who writes the links here: web links then look and open as the chat's (the agent's links never have their site
    * contacted for an icon). Absent: plain links, opened with Ctrl/⌘-click.
@@ -99,6 +105,10 @@ export function NoteEditor({
   claimsClick?: (target: Element) => boolean
   /** With `linkAuthor`: opens a link in Renshi's browser. */
   onOpenInApp?: (href: string) => void
+  /** With `linkAuthor`: opens a link to a file, which then looks like one (read once when the editor is created). */
+  onOpenFile?: (href: string) => void
+  /** With `imageSrc`: takes the pictures, videos and sounds pasted and dropped, and saves those of the web. */
+  media?: NoteMedia
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
@@ -117,9 +127,11 @@ export function NoteEditor({
   const callbacks = useRef({ onChange, onComment, onReady })
   // The mentions' search and insert as last given, read by the "@" extension at each use.
   const [latestMentions] = useState(() => createLatest(mentions))
+  const [latestMedia] = useState(() => createLatest(media))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
     latestMentions.set(mentions)
+    latestMedia.set(media)
   })
 
   const editor = useEditor(
@@ -129,7 +141,8 @@ export function NoteEditor({
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode }),
         FindHighlights,
-        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor })] : []),
+        ...(imageSrc ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: imageSrc })] : []),
+        ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(mentions
           ? [
@@ -192,12 +205,17 @@ export function NoteEditor({
     []
   )
 
+  // Hidden by an <Activity> (an app's page kept while another shows), the effects stop and TipTap destroys the editor;
+  // shown again, they run once more with that one before the next render brings a new one. Every effect on `editor`
+  // here and in the menus skips a destroyed one.
   useEffect(() => {
+    if (editor.isDestroyed) return
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
+    if (editable) settleMedia(editor.view)
   }, [editor, editable])
 
   useEffect(() => {
-    callbacks.current.onReady?.(editor)
+    if (!editor.isDestroyed) callbacks.current.onReady?.(editor)
   }, [editor])
 
   const onTableBusy = useCallback(
@@ -271,8 +289,8 @@ export function NoteEditor({
         <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
-      <NoteBubbleMenu editor={editor} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} />
-      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} />}
+      <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
+      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} imageSrc={imageSrc} onSaveMedia={media?.onSave} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
       {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>

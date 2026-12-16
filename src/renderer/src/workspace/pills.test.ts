@@ -5,10 +5,6 @@ import {
   dispatchPills,
   launchItems,
   launcherGap,
-  seenCountsPatch,
-  tabPill,
-  countedTabDot,
-  workspaceDot,
   launcherShows,
   launcherShowsNames,
   newAgentItems,
@@ -17,7 +13,6 @@ import {
   readPills,
   recordingsRose,
   subscribePills,
-  type PillDot,
   type PillKey,
   type PillsAction,
   type PillsState
@@ -215,13 +210,6 @@ describe('add (a saved recording puts Captures in the bar)', () => {
     const s = run([...open('tab:captures', 'browser:b1')])
     expect(pillsReducer(s, add)).toBe(s)
   })
-
-  it('gives the added pill its new dot, and the hidden workspace’s toggle, when the count rose', () => {
-    const s = run([...open('browser:b1'), { type: 'seenCounts', counts: { captures: 1 } }, { type: 'hide' }, add])
-    const dot = countedTabDot({ working: false, count: 2, seen: s.seenCounts.captures, onScreen: false })
-    expect(dot).toBe('new')
-    expect(workspaceDot(s, (k) => (k === 'tab:captures' ? dot : null))).toBe('new')
-  })
 })
 
 describe('recordingsRose (when a saved recording adds the Captures pill)', () => {
@@ -388,53 +376,5 @@ describe('launcherGap', () => {
     expect(launcherGap(INITIAL_PILLS, false, { rail: false, list: true })).toBeNull()
     expect(launcherGap(INITIAL_PILLS, true, { rail: true, list: false })).toBeNull()
     expect(launcherGap(run(open('tab:changes')), false, narrow)).toBeNull()
-  })
-})
-
-describe('a tab pill’s dot', () => {
-  const counts = { captures: 2, downloads: 0, uploads: 1, batches: 3 }
-  it('records the counts on the first look, so what was there is not new', () => {
-    expect(seenCountsPatch(INITIAL_PILLS, counts)).toEqual(counts)
-  })
-
-  it('follows the tab on screen, and a count that went down', () => {
-    const seen = { seenCounts: counts, shown: tabPill('captures'), hidden: false }
-    expect(seenCountsPatch(seen, counts)).toBeNull()
-    expect(seenCountsPatch(seen, { ...counts, captures: 3 })).toEqual({ captures: 3 })
-    expect(seenCountsPatch({ ...seen, hidden: true }, { ...counts, captures: 3 })).toBeNull()
-    expect(seenCountsPatch(seen, { ...counts, batches: 1 })).toEqual({ batches: 1 })
-  })
-
-  it('is new when the tab got more while not on screen, working while something runs there', () => {
-    expect(countedTabDot({ working: false, count: 3, seen: 2, onScreen: false })).toBe('new')
-    expect(countedTabDot({ working: false, count: 3, seen: 2, onScreen: true })).toBeNull()
-    expect(countedTabDot({ working: false, count: 2, seen: 2, onScreen: false })).toBeNull()
-    expect(countedTabDot({ working: false, count: 2, seen: undefined, onScreen: false })).toBeNull()
-    expect(countedTabDot({ working: true, count: 2, seen: 2, onScreen: true })).toBe('working')
-  })
-
-  it('keeps the seen counts in the store', () => {
-    expect(run([{ type: 'seenCounts', counts: { captures: 1 } }, { type: 'seenCounts', counts: { uploads: 2 } }]).seenCounts).toEqual({ captures: 1, uploads: 2 })
-  })
-})
-
-describe('workspaceDot', () => {
-  const order: PillKey[] = [tabPill('artifacts'), tabPill('captures'), 'browser:b1', 'terminal']
-  const dots = (map: Partial<Record<PillKey, PillDot>>) => (key: PillKey) => map[key] ?? null
-
-  it('tells nothing while the workspace shows: each pill tells its own', () => {
-    expect(workspaceDot({ order, hidden: false }, dots({ 'tab:artifacts': 'new' }))).toBeNull()
-  })
-
-  it('tells the most urgent of the pills while it is hidden', () => {
-    expect(workspaceDot({ order, hidden: true }, dots({}))).toBeNull()
-    expect(workspaceDot({ order, hidden: true }, dots({ 'tab:captures': 'new' }))).toBe('new')
-    expect(workspaceDot({ order, hidden: true }, dots({ 'tab:captures': 'new', 'tab:artifacts': 'working' }))).toBe('working')
-    expect(workspaceDot({ order, hidden: true }, dots({ 'tab:artifacts': 'working', 'browser:b1': 'waiting' }))).toBe('waiting')
-  })
-
-  it('tells a shell running only when nothing else does: a dev server runs for hours', () => {
-    expect(workspaceDot({ order, hidden: true }, dots({ terminal: 'running' }))).toBe('running')
-    expect(workspaceDot({ order, hidden: true }, dots({ terminal: 'running', 'tab:captures': 'new' }))).toBe('new')
   })
 })

@@ -21,7 +21,7 @@ export const MAX_PAGE_PATH = 120
 /**
  * The briefing's line on the items the installed apps can show (`renshi.pages`, its "Other tools" section), for every
  * chat with a profile, whichever connector its agent uses for the service; '' when no installed app declares any. It
- * changes only with the installations and their manifests: a change restarts the agents (`Chat.briefingChanged`).
+ * changes only with the installations and their manifests: an agent is told of a change with the next message (docs/adr/0010).
  */
 export function appPagesBriefing(installed: AppInstallation[]): string {
   const apps = installed.flatMap((found) => {

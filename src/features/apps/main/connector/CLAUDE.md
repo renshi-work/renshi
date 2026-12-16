@@ -36,5 +36,5 @@ The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers wi
   that process only (Claude `disallowedTools`, Codex `enabled=false`, Copilot `tools: []`).
 - The briefing's Other tools names each connector (`connectorBriefing`). While an app is built, its preview's connector
   goes only to that session's chats (`ChatConnector.building`; the briefing says to use it only to try what the user
-  asked; the ToolServer refuses it to other sessions). A connector listed for the first time marks the session's
-  briefings stale (`ChatApps.toolsChanged`).
+  asked; the ToolServer refuses it to other sessions). The session's agents are told of a connector
+  listed for the first time with their next message (`ChatApps.toolsChanged` updates their Context tabs).

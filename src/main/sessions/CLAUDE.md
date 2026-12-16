@@ -1,8 +1,8 @@
 # Sessions
 
 `Session` (`session.ts`), `SessionManager` (`manager.ts`), the store (`store.ts`), the context folder (`context.ts`),
-the briefing (`briefing.ts`), the files folder and media protocol (`files.ts`), the Attachables ledger
-(`attachables.ts`), the slice hooks (`slice.ts`) and each chat's real `ChatHost` (`chat-host.ts`).
+the briefing (`briefing.ts`), the files folder and media protocol (`files.ts`) and each chat's real `ChatHost`
+(`chat-host.ts`); the ledger and slices: below.
 
 Seams: `Session` imports `SessionManager` as a type only. The chat is `src/main/chats/`, which never imports `session`,
 `manager` or `store`; IPC finds a chat's session with `SessionManager.chatSession(id)`. Session names its slices
@@ -30,7 +30,7 @@ a session: `src/renderer/src/sessions/CLAUDE.md`.
 ## Store
 
 `store.ts`, format 2: `userData/sessions/<id>.json` (`{ version: 2, meta, findings, artifacts }`) plus
-`sessions/<id>/chats/<chatId>.json` (`{ items, attached }`), through `platform/json-file.ts`, debounced per file (a
+`sessions/<id>/chats/<chatId>.json` (`{ items, attached, knowledge }`), through `platform/json-file.ts`, debounced per file (a
 refused write retried every 5 s, logged once; a broken file kept aside). New fields are optional: version 2
 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
 `persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
@@ -58,7 +58,7 @@ else made again with its chat's choices, notes and apps' items, the old one dele
 
 Session core keeps the Attachables ledger (`attachables.ts`, `session.attachables`: add, attach per chat, markSent,
 sweepDetached, the clipboard hold…) and runs its slices' hooks (`SessionSlice` in `slice.ts`; agent artifacts run
-first, so a message's chips are filled before the others). A slice sees the ledger through `view(...kinds)`, an
+first, so a message's chips are filled before the others; `note`: Catch-up notes, `Session.sliceNotes`). A slice sees the ledger through `view(...kinds)`, an
 `AttachablesView` (`src/main/attachables/kind.ts`) of which each feature's host takes a `Pick`; the `attachables` IPC
 handlers (`src/main/ipc/attachables.ts`) reach it through resolvers.
 
@@ -66,11 +66,11 @@ Captures and every other kind: a new one is attached to the next message of the 
 when saving it), can be attached again or taken off without being deleted, and becomes a prompt section on send
 (`attachablePrompt`). Files go in `<session files folder>/<kind>/`. Adding a kind: `src/shared/CLAUDE.md`.
 
-Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`renshi-artifact://agent/…` for agent
-artifacts), registered privileged in `src/main/index.ts` on the app window's default session only (browser partitions
-cannot load it), served by `serveArtifactFile` (`files.ts`): media and PDFs only (`nosniff`; never SVG, HTML
-or text), the path kept inside the artifact's folder under `.renshi` (symlinks resolved), Range requests for seeking. The
-CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` for Chromium's PDF viewer.
+Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` for agent artifacts,
+`…//project/<sessionId>/<path>` for project files), registered in `src/main/index.ts` on the app window's session only
+(browser partitions cannot load it), served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
+or text), kept inside the artifact's folder under `.renshi`, or the session's (symlinks resolved), with Range. The
+CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for the PDF viewer.
 
 ## What the agent gets
 
@@ -78,19 +78,19 @@ CSP in `src/renderer/index.html` allows it; the app window has `plugins: true` f
   message). It starts with the profile's `instructions`, then the sections of the app's tools (every profile has them all;
   "No profile" gets only the project's settings), then the settings rules, Workspace, This computer, the
   environment, the other chats, variables, skills (Codex only), app repository and project instructions.
-  `briefing.test.ts` snapshots it per profile: a change restarts every agent process, so only on purpose.
+  `briefing.test.ts` snapshots it per profile: change it only on purpose; new wording reaches new conversations only.
 - Workspace section: a separate copy commits on its own branch, but with other open chats nobody commits, stashes,
   resets or switches branch; the project folder is the user's own working copy, where the agent never commits,
-  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. Its live
-  facts (branch, other sessions working there: `ChatHost.session.folder`) reach the agent in a "Since your last
-  message" note when they change (no restart); a separate copy's branch too (`Worktree.checkedOut`,
-  `Session.syncCheckedOut`).
-- Stale briefings: `Session.briefingsChanged` (a chat opened, closed, reopened or deleted; the project's settings
-  changed) sets `ChatMeta.briefingStale` on the open chats. The next message compares the briefing (without the live
-  folder facts) with the hash the agent last got (`ChatMeta.briefingHash`, `Chat.briefingChanged`): only when it
-  differs is Claude's or Copilot's process restarted (resume), and Codex given it as an "# Update from the app" prefix.
+  stashes, resets, rebases or switches branches, reverts nothing it did not make, pushes only when asked. The branch
+  checked out: `Session.syncCheckedOut` (`Worktree.checkedOut`).
+- What changed since (docs/adr/0010): `briefingOf` gives the sections with the facts each states,
+  `briefing-changes.ts` the notes between two. A new fact in a section needs its rule there. `Session.briefingsChanged`
+  (a chat opened, closed, renamed; any setting; a checkout; an agent working in the same folder) only has the Context
+  tabs read again: each chat compares at its next message (`src/main/chats/CLAUDE.md`).
+- An environment's URL edited reaches the sessions still on the old one (`Session.followUrl`), never one started on
+  another.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
-  start (`writeSessionContext`): `chat-<slot>.md` (that chat's briefing), `env.md`, `downloads.md`, `playwright/`.
+  start (`writeSharedContext`): `env.md`, `downloads.md`, `playwright/`; `chat-<slot>.md` is what that chat's agent knows.
   The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
   only when changed (no agent start pulls one from under another); others are the user's.

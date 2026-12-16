@@ -5,6 +5,7 @@ import { FILES_FOLDER } from '../../shared/core/legacy-names'
 import { autoChatName } from '../../shared/chats'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
 import type { AgentArtifact, ArtifactComment } from '../../features/agent-artifacts/shared'
+import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
@@ -17,8 +18,8 @@ import { filesFolders, renameChatPaths, renameSessionPaths } from './legacy-file
 
 /**
  * Sessions on disk (format 2):
- *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments }
- *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused? }
+ *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments, fileComments }
+ *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused?, knowledge? }
  * Files from before chats (format 1, one file per session) are converted on load; the original
  * is kept in sessions-v1-backup/<id>.json.
  */
@@ -34,6 +35,8 @@ export interface StoredSession {
   /** The agent's artifacts (files in .renshi/artifacts) and the user's comments on them. */
   agentArtifacts: AgentArtifact[]
   comments: ArtifactComment[]
+  /** The user's comments on the project's files, kept here only. */
+  fileComments: ProjectFileComment[]
   /** Every chat's transcript, by chat id. */
   chats: Record<ChatId, StoredChat>
 }
@@ -45,6 +48,7 @@ interface SessionFile {
   artifacts: Attachable[]
   agentArtifacts?: AgentArtifact[]
   comments?: ArtifactComment[]
+  fileComments?: ProjectFileComment[]
 }
 
 const userData = () => app.getPath('userData')
@@ -161,13 +165,22 @@ function migrateFile(name: string, raw: string, v1: V1Session): SessionFile {
 
 // ---- loading ------------------------------------------------------------------
 
+/** Read at every message: one of another shape counts as none, and the agent is told its whole briefing again. */
+const isKnowledge = (v: unknown) => isRecord(v) && [v.known, v.start ?? v.known, v.left ?? v.known].every((b) => isRecord(b) && Array.isArray(b.sections)) && [v.told ?? [], v.unsure ?? []].every(Array.isArray)
+
 /** A chat's transcript; a broken file is kept aside (json-file.ts), so the chat's next save never writes over it. */
 function loadChat(sessionId: string, chatId: ChatId): StoredChat {
   const guard = (v: unknown) => isRecord(v) && (v.items === undefined || Array.isArray(v.items)) && (v.attached === undefined || Array.isArray(v.attached))
   const chat = readJson<Partial<StoredChat>>(chatFile(sessionId, chatId), { fallback: {}, guard })
   const queue = chat.queue?.length ? chat.queue : undefined
   // A queue found on load waits for Resume: the app quit (or the chat closed) before it went out.
-  return { items: chat.items ?? [], attached: chat.attached ?? [], ...(queue && { queue, queuePaused: true as const }) }
+  const { knowledge } = chat
+  return {
+    items: chat.items ?? [],
+    attached: chat.attached ?? [],
+    ...(queue && { queue, queuePaused: true as const }),
+    ...(isKnowledge(knowledge) && { knowledge })
+  }
 }
 
 /** A session's shape: its meta with an id, and chats (format 2, a newer format is left to be skipped) or items (format 1). */
@@ -232,6 +245,7 @@ export function loadSessions(): StoredSession[] {
         artifacts: file.artifacts ?? [],
         agentArtifacts: file.agentArtifacts ?? [],
         comments: file.comments ?? [],
+        fileComments: file.fileComments ?? [],
         chats
       })
     } catch (err) {
@@ -305,14 +319,23 @@ export function saveSession(s: StoredSession) {
       artifacts: s.artifacts,
       // Whether the agent is writing is only true while the app runs.
       agentArtifacts: s.agentArtifacts.map((a) => ({ ...a, writing: undefined })),
-      comments: s.comments
+      comments: s.comments,
+      fileComments: s.fileComments
     } satisfies SessionFile)
   )
 }
 
-/** Debounced save of a chat's transcript and attachments. */
+/** Debounced save of a chat's transcript, attachments and what its agent knows. */
 export function saveChat(sessionId: string, chatId: ChatId, chat: StoredChat) {
-  schedule(chatFile(sessionId, chatId), () => JSON.stringify({ items: chat.items, attached: chat.attached, queue: chat.queue?.length ? chat.queue : undefined, queuePaused: chat.queuePaused } satisfies StoredChat))
+  schedule(chatFile(sessionId, chatId), () =>
+    JSON.stringify({
+      items: chat.items,
+      attached: chat.attached,
+      queue: chat.queue?.length ? chat.queue : undefined,
+      queuePaused: chat.queuePaused,
+      knowledge: chat.knowledge
+    } satisfies StoredChat)
+  )
 }
 
 /** Writes a session and its chats now; throws when the disk refuses one (a session just made must be on disk). */

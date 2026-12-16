@@ -52,15 +52,20 @@ pnpm dist      # build the installers for your system into dist/
 
 A dependency shipped in the app must allow use in an Apache-2.0 product: MIT, ISC, BSD, Apache-2.0 and similar. No
 GPL or AGPL. Check the license before you add one (`pnpm licenses list --prod`) and ask in the issue first for any
-other license. [`docs/adr/0008-apache-2-license.md`](docs/adr/0008-apache-2-license.md) explains why.
+other license, such as LGPL, MPL, source-available or proprietary.
+[`docs/adr/0008-apache-2-license.md`](docs/adr/0008-apache-2-license.md) explains why.
+
+Versions are exact: `pnpm add` writes them so, and refuses a version less than three days old (`pnpm-workspace.yaml`).
+GitHub Actions are pinned to a commit, with the version in a comment. Dependabot proposes the updates every week.
 
 Code or assets copied from another project keep their own license: put the license file next to them and say where
 they come from.
 
 ## License of your contributions
 
-Renshi is licensed under the [Apache License 2.0](LICENSE). By sending a contribution you license it under the same
-terms (section 5 of the license). There is no CLA to sign and no sign-off to add.
+Renshi is licensed under the [Apache License 2.0](LICENSE). Unless you explicitly state otherwise, any contribution you
+send for inclusion in Renshi is under the same terms (section 5 of the license). There is no CLA to sign and no
+sign-off to add.
 
 Send only work you have the right to contribute: your own, or code under a compatible license whose origin you name in
 the pull request.

@@ -25,7 +25,7 @@ import { enterFullScreen, leaveFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import type { BrowserId, ChatId } from '../../../../shared/core/ids'
 import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath } from '../views/app-views'
-import { appPageAdded, appPagePill, appPages, appPageSeen, appPageState, appPageUnseen, dropAppPage, openAppPages, shownAppPage } from './app-pages'
+import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAppPages, shownAppPage } from './app-pages'
 
 const view = (id: string, path: string): AppView => ({ id, name: id, place: 'sessions', path })
 const installation = (id: string, app: string, views: AppView[] = [], keyValues?: Record<string, string>): AppInstallation => ({ id, app, name: id, createdAt: 0, views, keyValues })
@@ -74,7 +74,6 @@ describe('opening app pages', () => {
     openAppPages(s, ['/issues/ENG-1', '/issues/ENG-2', '/issues/ENG-3'].map((path) => ({ installationId: 'linear', path })), 'user')
     const keys = appPages(s).map((p) => appPagePill(p.id))
     expect(readPills(s)).toMatchObject({ order: keys, shown: keys[0], hidden: false })
-    expect(keys.some((key) => appPageUnseen(s, key))).toBe(false)
   })
 
   it('shows an item already open, whoever opened it and whatever its query, never twice', () => {
@@ -130,25 +129,19 @@ describe('opening app pages', () => {
     expect(readPills(s)).toMatchObject({ shown: appPagePill(last().id), hidden: false })
   })
 
-  it('by the agent while the user hid the workspace: it stays hidden, the new pills with a dot until seen', () => {
+  it('by the agent while the user hid the workspace: it stays hidden, the new pill there when it shows', () => {
     open('/issues/ENG-1')
     dispatchPills(s, { type: 'hide' })
     open('/issues/ENG-2', 'agent')
-    const key = appPagePill(last().id)
-    expect(readPills(s)).toMatchObject({ shown: key, hidden: true, userHid: true })
-    expect(appPages(s).map((p) => appPageUnseen(s, appPagePill(p.id)))).toEqual([false, true])
-    appPageSeen(s, key)
-    expect(appPageUnseen(s, key)).toBe(false)
+    expect(readPills(s)).toMatchObject({ order: appPages(s).map((p) => appPagePill(p.id)), shown: appPagePill(last().id), hidden: true, userHid: true })
   })
 
-  it('by the agent in the browser’s full screen: it joins the pills, with a dot', () => {
+  it('by the agent in the browser’s full screen: it joins the pills, not shown', () => {
     dispatchPills(s, { type: 'open', key: 'browser:b1' })
     enterFullScreen({ sessionId: s, browserId: 'b1' as BrowserId, chatId: 'c1' as ChatId })
     open('/issues/ENG-1', 'agent')
     leaveFullScreen()
-    const key = appPagePill(last().id)
-    expect(readPills(s)).toMatchObject({ order: ['browser:b1', key], shown: 'browser:b1', hidden: false })
-    expect(appPageUnseen(s, key)).toBe(true)
+    expect(readPills(s)).toMatchObject({ order: ['browser:b1', appPagePill(last().id)], shown: 'browser:b1', hidden: false })
   })
 })
 

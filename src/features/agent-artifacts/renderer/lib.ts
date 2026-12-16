@@ -1,28 +1,12 @@
-import type { AgentArtifact, ArtifactComment, ArtifactRef, CommentAnchor } from '../shared'
-import { agentArtifactFileUrl } from '@/lib/artifacts'
+import type { AgentArtifact, ArtifactComment, ArtifactRef } from '../shared'
+
+export { anchorLabel, isPending, isUnresolved } from '../../files/shared'
 
 /** The agent changed it since the user last looked. */
 export const isUnread = (a: AgentArtifact) => a.updatedBy === 'agent' && a.updatedAt > (a.seenAt ?? 0)
 
 /** The comments on one artifact (every file of a folder). */
 export const commentsOf = (comments: ArtifactComment[], artifactId: string) => comments.filter((c) => c.artifactId === artifactId)
-
-/** Saved but not sent yet. */
-export const isPending = (c: ArtifactComment) => c.status === 'open'
-
-export const isUnresolved = (c: ArtifactComment) => c.status !== 'resolved'
-
-/** What a comment points at, in one line. */
-export function anchorLabel(c: { anchor: CommentAnchor; file?: string }): string {
-  switch (c.anchor.type) {
-    case 'text':
-      return c.anchor.quote.replace(/\s+/g, ' ').trim()
-    case 'line':
-      return `L${c.anchor.line} · ${c.anchor.text.trim()}`
-    case 'file':
-      return c.file ? `Whole file · ${c.file}` : 'Whole document'
-  }
-}
 
 /** The last thing that happened to an artifact: its write, the user's save or a comment. */
 export function artifactActivity(a: AgentArtifact, comments: ArtifactComment[]): number {
@@ -49,33 +33,8 @@ export function refFor(attached: ArtifactRef[], artifactId: string, file?: strin
   return attached.find((r) => r.artifactId === artifactId && (r.file ?? '') === (file ?? ''))
 }
 
-/**
- * The one gate for what a markdown artifact loads by itself (images, video, audio, posters): where `src` loads from, or
- * "" when it must not. An allow list: a path relative to the file, inside its artifact, comes over renshi-artifact://
- * (`documentId` and "" for a top-level document, whose folder is the artifacts folder), and an image written into the
- * file (`data:image/…`) as written. Never the web: the agent may have been made to write an address that carries the
- * user's data, and opening the document would send it.
- */
-export function artifactMediaSrc(sessionId: string, artifactId: string, file: string, src: string): string {
-  const address = src.trim()
-  if (/^data:image\//i.test(address)) return address
-  if (/^[a-z][a-z\d+.-]*:/i.test(address) || /^[/\\]/.test(address)) return ''
-  const parts = file.split('/').slice(0, -1)
-  for (const written of address.split(/[?#]/)[0].split('/')) {
-    const segment = safeDecode(written)
-    if (segment === '' || segment === '.') continue
-    // An encoded separator would make a path of its own out of one name.
-    if (/[/\\]/.test(segment)) return ''
-    if (segment !== '..') parts.push(segment)
-    else if (!parts.pop()) return ''
-  }
-  return parts.length ? agentArtifactFileUrl(sessionId, artifactId, parts.join('/')) : ''
-}
-
-function safeDecode(segment: string): string {
-  try {
-    return decodeURIComponent(segment)
-  } catch {
-    return segment
-  }
+/** `path` once `from` (a file or folder of a folder artifact) is renamed `to`: itself, or what is under it; undefined when neither. */
+export function renamedPath(path: string, from: string, to: string): string | undefined {
+  if (path === from) return to
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : undefined
 }

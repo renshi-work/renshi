@@ -31,7 +31,7 @@ A message the user sent while the agent worked; it goes out when the **Turn** en
 What the agent receives for one user message: **Catch-up notes**, the user's words with each **Attachment** marked in place, then each **Attachment**'s section.
 
 **Catch-up note**:
-A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
+What the agent is told, with the user's next message, of what changed since it was last told: the environment, variables, instructions, branch, other chats, connectors, browsers given or taken. A short fact is a sentence, a long one its new text. The start of a conversation is never rewritten (docs/adr/0010).
 
 **Target branch**:
 The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from (in the project folder, the remote branch of the branch checked out, else the repository's default branch), unless the user picks another. A pull request keeps its own base.
@@ -86,12 +86,16 @@ An **Attachable** that points at something kept elsewhere (an **Agent artifact**
 A file or folder of the **Session**'s folder, attached by its path, never copied.
 
 **Agent artifact**:
-A document or folder the agent writes for the user to read, edit and comment on.
+A document, file or folder the agent writes for the user to read, edit and comment on.
 _Avoid_: Artifact (on its own)
 
 **Artifact comment**:
 The user's remark on a passage, line or file of an **Agent artifact**, answered by the agent and resolved by the user.
 _Avoid_: comment (on its own), **Element comment** (that is a **Capture**)
+
+**File comment**:
+The same remark on a **Project file**, by its path: kept with the **Session**, never in the project, also while the file is not there.
+_Avoid_: comment (on its own), code comment
 
 **Finding**:
 A check or a bug the agent recorded, for the session's report.

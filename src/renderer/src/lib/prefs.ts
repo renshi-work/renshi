@@ -13,13 +13,19 @@ export const PREFS = {
   settledOpen: 'renshi:sidebar-settled-open',
   /** The chat / workspace split as dragged, JSON `{ chat, workspace }` in percent (SessionView). */
   sessionSplit: 'renshi:session-split',
-  /** The Artifacts and Uploads lists' layout, 'tree' or 'strip' (use-list-layout). */
+  /** Where the Artifacts and Uploads lists sit, 'tree', with ':hidden' while hidden (an earlier 'strip' reads as 'tree') (list-tab/list-layout). */
   listLayout: 'renshi:list-layout',
+  /** The Files list is hidden ('true'). */
+  filesListHidden: 'renshi:files-list-hidden',
   /** The command palette's last picks, a JSON list of row ids, the latest first (palette/recent.ts). */
   paletteRecent: 'renshi:palette-recent',
   /** A list tab's rail as dragged, in px; lists with their own toolbar keep theirs apart (ListDetail). */
   listRail: 'renshi:list-rail',
-  listRailWide: 'renshi:list-rail-wide'
+  listRailWide: 'renshi:list-rail-wide',
+  /** The Comments panel beside a file's text as dragged, in px (files' use-comments-size). */
+  commentsWidth: 'renshi:comments-width',
+  /** The Comments panel under a file's text as dragged, in % of the pane (files' use-comments-size). */
+  commentsHeight: 'renshi:comments-height'
 } as const
 
 export type PrefKey = (typeof PREFS)[keyof typeof PREFS]

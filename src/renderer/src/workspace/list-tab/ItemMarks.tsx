@@ -2,7 +2,7 @@ import { MessageSquareTextIcon, PaperclipIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * The trailing marks of a row of ItemTree or a pill of ItemStrip: unresolved comments, the
+ * The trailing marks of a row of ItemTree: unresolved comments, the
  * paperclip while it goes out with the next message, and the agent's dot (writing / changed since
  * the user looked). Nothing when there is none.
  */
@@ -10,7 +10,7 @@ export function ItemMarks({ comments = 0, attached, dot }: { comments?: number; 
   return (
     <>
       {comments > 0 && (
-        <span className="flex shrink-0 items-center gap-0.5 font-normal text-muted-foreground tabular-nums">
+        <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-muted-foreground tabular-nums">
           <MessageSquareTextIcon aria-hidden className="size-3" />
           {comments}
           <span className="sr-only"> unresolved comment{comments === 1 ? '' : 's'}</span>

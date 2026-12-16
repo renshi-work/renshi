@@ -15,10 +15,13 @@ for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) proc
 
 /**
  * A test's stand-in for the agent's process: it records what it was sent and how it was stopped, and ends a turn only
- * when the test says so (`finish`), as a real agent reports the end of its turn through `host.turnEnded`.
+ * when the test says so (`finish`), as a real agent reports the end of its turn through `host.turnEnded`. Like one, it
+ * reads the briefing when it starts and says when a conversation began with it.
  */
 export interface FakeRunner extends Runner {
   readonly host: RunnerHost
+  /** The briefing it read at its start (its system prompt, or what its conversation's first message began with). */
+  briefing?: string
   /** Each message, as `send` got it. */
   readonly sent: Array<{ text: string; images?: string[] }>
   /** Each change `update` got (a `live` one only). */
@@ -36,6 +39,8 @@ export interface FakeRunnerOptions {
   takesChange?: () => Promise<void>
   /** `interrupt` ends the turn at once, with the error the agent reports for a cut (default true). */
   endOnInterrupt?: boolean
+  /** Runs when a message reaches the agent, before it has it (a test makes it throw). */
+  onSend?: () => void
 }
 
 export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): FakeRunner {
@@ -46,6 +51,16 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
     interrupts: 0,
     disposed: false,
     async send(text, images) {
+      const begins = !host.chat.providerSessionId
+      if (runner.briefing === undefined) {
+        host.prepareContext()
+        runner.briefing = host.briefing()
+      }
+      options.onSend?.()
+      if (begins) {
+        host.setProviderSessionId('conversation-1')
+        host.briefingDelivered()
+      }
       runner.sent.push(images?.length ? { text, images } : { text })
     },
     async interrupt() {
@@ -92,6 +107,8 @@ export interface FakeChatHostOptions {
   writes?: FolderWrites
   /** Runs inside the session's `beforeSend` (a test makes it throw). */
   beforeSend?: (ids: string[]) => void
+  /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
+  sliceNotes?: () => string
 }
 
 /** One call the host saw, in order: `[name, argument]` (`emit.item` for an event, `ledger.markSent`, `app.notify`…). */
@@ -190,6 +207,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         call('session.beforeSend', list.map((a) => a.id))
         options.beforeSend?.(list.map((a) => a.id))
       },
+      sliceNotes: () => options.sliceNotes?.() ?? '',
       turnEnded: () => call('session.turnEnded'),
       activity: (what) => call('session.activity', what),
       briefingsChanged: (scope) => call('session.briefingsChanged', scope),

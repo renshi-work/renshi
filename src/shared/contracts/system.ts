@@ -27,6 +27,14 @@ export interface SystemCalls {
   editHistory(action: 'undo' | 'redo'): void
   /** Whether a find target other than a browser is on screen (a document, Notes, Settings' search): the menu's find items follow it. */
   setFindAvailable(available: boolean): void
+  /** Whether a file saved by hand is on screen: File › Save, and its key, follow it. */
+  setSaveAvailable(available: boolean): void
+  /** Whether files have unsaved edits: main then asks (`leaving`) before the window closes, the app quits or restarts. */
+  setUnsaved(unsaved: boolean): void
+  /** The page has the question `leaving` put, and shows it. */
+  leavingHeard(id: number): void
+  /** Its answer, once everything is saved or dropped (true), or the user stays. */
+  leavingAnswer(id: number, may: boolean): void
   /** A usage event from the interface (onboarding, setup); main sends only the names and values `UiEvent` allows. */
   track(event: UiEvent): Promise<void>
   /** What this build sends to the Renshi team (the onboarding line and Settings → General's row say it). */
@@ -40,6 +48,8 @@ export interface SystemEvents {
   providers: { providers: ProviderStatus[] }
   /** A menu item, shortcut or banner the renderer acts on (find, zoom, undo, open a session or a notification…). */
   command: { command: AppCommand }
+  /** The window is about to go, with files that have unsaved edits: answered with `leavingHeard`, then `leavingAnswer`. */
+  leaving: { id: number }
 }
 
 export const systemContract = defineContract<SystemCalls, SystemEvents>('system', {
@@ -54,9 +64,13 @@ export const systemContract = defineContract<SystemCalls, SystemEvents>('system'
     zoomApp: 'send',
     editHistory: 'send',
     setFindAvailable: 'send',
+    setSaveAvailable: 'send',
+    setUnsaved: 'send',
+    leavingHeard: 'send',
+    leavingAnswer: 'send',
     track: 'invoke',
     telemetry: 'invoke',
     logError: 'send'
   },
-  events: { command: true, providers: true }
+  events: { command: true, leaving: true, providers: true }
 })

@@ -6,6 +6,7 @@
  * over the state; `feedback-store.ts` keeps that state in localStorage.
  */
 
+import type { LinearIssue, LinearLabelGroup, LinearTicket } from '../shared'
 import { componentChain, type ComponentRef } from './react-components'
 import type { FeedbackScreen } from './screen-context'
 
@@ -42,14 +43,16 @@ export type FeedbackNote = {
 }
 
 /**
- * A group of notes handed over as one prompt. A batch collects notes until
- * its prompt is copied or saved; from then on new notes go to the next batch.
+ * A group of notes handed over as one prompt or one ticket. A batch collects
+ * notes until it is copied, saved or pushed; new notes then go to the next one.
  */
 export type FeedbackBatch = {
   id: string
   number: number
-  /** ISO time the prompt was first copied or saved. Absent while collecting. */
+  /** ISO time the batch was first copied, saved or pushed. Absent while collecting. */
   sentAt?: string
+  /** The Linear ticket it was pushed as. */
+  ticket?: LinearIssue
 }
 
 export type FeedbackState = {
@@ -182,6 +185,12 @@ export function markSent(state: FeedbackState, batchId: string, now: string): Fe
   }
 }
 
+/** Keeps the Linear ticket a batch was pushed as: the batch is then sent. */
+export function setTicket(state: FeedbackState, batchId: string, ticket: LinearIssue, now: string): FeedbackState {
+  const sent = markSent(state, batchId, now)
+  return { ...sent, batches: sent.batches.map((batch) => (batch.id === batchId ? { ...batch, ticket } : batch)) }
+}
+
 export function setNoteDone(state: FeedbackState, noteId: string, done: boolean): FeedbackState {
   return {
     ...state,
@@ -247,7 +256,8 @@ function componentLines(components: ComponentRef[]): string[] {
   ]
 }
 
-function noteLines(note: FeedbackNote, number: number): string[] {
+/** Where the note points: components, files, element, selector, context. */
+function placeLines(note: FeedbackNote): string[] {
   const { target } = note
   const element = target
     ? [
@@ -258,11 +268,14 @@ function noteLines(note: FeedbackNote, number: number): string[] {
         `   Selector: ${target.selector}`
       ]
     : ['   Element: the whole screen']
+  return [...element, `   Context: ${note.context}`]
+}
+
+function noteLines(note: FeedbackNote, number: number): string[] {
   // The feedback leads; the lines under it say where in the code to make it.
   return [
     `${number}. ${note.feedback.trim().replace(/\n+/g, '\n   ')}`,
-    ...element,
-    `   Context: ${note.context}`,
+    ...placeLines(note),
     ...(note.screenshot ? [`   Screenshot: ${note.screenshot}`] : [])
   ]
 }
@@ -290,6 +303,29 @@ export function buildPrompt(batch: FeedbackBatch, notes: FeedbackNote[]): string
     ].join(' '),
     ...sections
   ].join('\n\n')
+}
+
+/** One batch as a Linear ticket, with a title to start from: its first note. The batch's id is the ticket's: pushed twice, it stays one ticket. */
+export function buildTicket(batch: FeedbackBatch, notes: FeedbackNote[]): Pick<LinearTicket, 'id' | 'title' | 'notes'> {
+  const ordered = orderNotes(notes)
+  const more = ordered.length - 1
+  return {
+    id: batch.id,
+    title: `${clip(ordered[0]?.feedback.trim().split('\n')[0] ?? '', 100)}${more ? ` (+${more} ${more === 1 ? 'note' : 'notes'})` : ''}`,
+    notes: ordered.map((note) => ({
+      feedback: note.feedback.trim(),
+      details: [`Screen: ${note.screen.label}`, ...(note.screen.details ? [note.screen.details] : []), ...placeLines(note).map((line) => line.trim())],
+      ...(note.screenshot ? { screenshot: note.screenshot } : {})
+    }))
+  }
+}
+
+/** Picks a label or takes it out; picking one of a pick-one group takes the group's other one out. */
+export function toggleLabel(groups: LinearLabelGroup[], picked: string[], id: string): string[] {
+  if (picked.includes(id)) return picked.filter((one) => one !== id)
+  const group = groups.find(({ labels }) => labels.some((label) => label.id === id))
+  const replaced = group?.single ? group.labels.map((label) => label.id) : []
+  return [...picked.filter((one) => !replaced.includes(one)), id]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

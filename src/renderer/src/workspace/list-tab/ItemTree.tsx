@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from 'lucide-react'
 import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { FolderListing } from './use-folder-listings'
+import { FoundName } from './FoundName'
+import type { FoundItem } from './item-found'
 import { baseName, buildTree, type TreeItem, type TreeNode } from './item-tree'
+import { TreeMenu } from './TreeMenu'
+import { RowTooltip, TREE_ICON, TreeFolderIcon, treeIndent, TreeRow, type ItemDrag } from './TreeRow'
+import { useTreeKeys } from './use-tree-keys'
 import { cn } from '@/lib/utils'
-
-/** How long typed letters keep adding up to one name (type-ahead). */
-const TYPEAHEAD_MS = 600
 
 interface Row {
   key: string
@@ -28,12 +28,8 @@ interface Row {
   parent: string | null
   /** A note telling why the folder's files are missing. */
   failed?: boolean
-}
-
-/** What a row drags to the composer. */
-export interface ItemDrag {
-  type: string
-  data: string
+  /** A search hit: where it is (`FoundItem.where`). */
+  where?: string
 }
 
 const itemKey = (id: string) => `a:${id}`
@@ -44,8 +40,9 @@ const entryKey = (id: string, path: string) => `f:${id}/${path}`
  * where the items are the first level and a folder item unfolds its files in place, every row the
  * same height at every depth. A folder (the item or one inside it) opens like a file, showing what
  * it holds and attaching on its own; clicking it again, or its chevron, folds it. The selected folder
- * unfolds; inner folders start open. One tab stop (roving tabindex): arrows move and fold, Home /
- * End, type-ahead, ↵ / Space open, F2 renames (where `onRename` is given).
+ * unfolds; inner folders start open. Its keys are every tree's (`useTreeKeys`); F2 renames (where
+ * `onRename` is given). While the list is searched (`found`), the hits replace the tree as flat rows, with the same keys,
+ * marks, drag and menu; once the search is cleared the tree comes back unfolded on what is open.
  */
 export function ItemTree({
   label,
@@ -55,9 +52,11 @@ export function ItemTree({
   listingOf,
   marks,
   drag,
+  menu,
   onSelect,
   onOpen,
-  onRename
+  onRename,
+  found
 }: {
   /** The tree's accessible name ("Artifacts", "Uploads"). */
   label: string
@@ -72,11 +71,16 @@ export function ItemTree({
   marks?: (id: string, path: string) => ReactNode
   /** What a row drags to the composer (an item: `path` ""); null when it does not drag. */
   drag?: (id: string, path: string) => ItemDrag | null
+  /** A row's right-click menu (an item: `path` ""). */
+  menu?: (id: string, path: string) => ReactNode
   /** Opens an item that is not a folder. */
   onSelect: (id: string) => void
   /** Opens a folder item (`path` "") or a file or folder inside it. */
   onOpen: (id: string, path: string) => void
-  onRename?: (id: string) => void
+  /** F2 on a row: the item (`path` undefined), or a file or folder inside it. */
+  onRename?: (id: string, path?: string) => void
+  /** The hits of a search (`findItems`), shown instead of the tree; `none` is the note when there is none. */
+  found?: { hits: FoundItem[]; query: string; none: string } | null
 }) {
   const selectedItem = items.find((a) => a.id === selected)
   // The folder items unfolded; the selected one unfolds whenever it becomes selected.
@@ -88,12 +92,27 @@ export function ItemTree({
   }
   // Inner folders the user folded (entry keys).
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
-  const [focusKey, setFocusKey] = useState<string | null>(null)
-  const elements = useRef(new Map<string, HTMLDivElement>())
-  const typed = useRef({ text: '', at: 0 })
+  // The search cleared: the tree comes back unfolded on what is open.
+  const [searched, setSearched] = useState(!!found)
+  if (searched !== !!found) {
+    setSearched(!!found)
+    const open = !found && selectedItem?.folder ? openOf(selected) : null
+    if (open !== null && selectedItem) {
+      if (!unfolded.has(selected)) setUnfolded(new Set(unfolded).add(selected))
+      const parents = open.split('/').slice(0, -1).map((_, i, parts) => entryKey(selected, parts.slice(0, i + 1).join('/')))
+      if (parents.some((k) => closed.has(k))) setClosed(new Set([...closed].filter((k) => !parents.includes(k))))
+    }
+  }
 
   const rows: Row[] = []
-  for (const a of items) {
+  const byId = new Map(items.map((a) => [a.id, a]))
+  for (const hit of found?.hits ?? []) {
+    const item = byId.get(hit.id)
+    if (!item) continue
+    rows.push({ key: hit.key, level: 1, kind: hit.path === undefined ? 'item' : 'file', item, path: hit.path ?? '', name: hit.name, parent: null, where: hit.where })
+  }
+  if (found && !rows.length) rows.push({ key: 'found:note', level: 1, kind: 'note', item: items[0], path: '', name: found.none, parent: null })
+  for (const a of found ? [] : items) {
     const key = itemKey(a.id)
     const open = a.folder && unfolded.has(a.id)
     rows.push({ key, level: 1, kind: 'item', item: a, path: '', name: a.title, expanded: a.folder ? open : undefined, parent: null })
@@ -128,13 +147,6 @@ export function ItemTree({
   const openPath = selectedItem?.folder ? openOf(selectedItem.id) : null
   const openRow = openPath ? entryKey(selected, openPath) : null
   const activeKey = openRow && rows.some((r) => r.key === openRow) ? openRow : itemKey(selected)
-  const navigable = rows.filter((r) => r.kind !== 'note')
-  const tabStop = focusKey && navigable.some((r) => r.key === focusKey) ? focusKey : activeKey
-
-  // The row on screen stays in view, whatever opened it (a row, a chat attachment, the palette).
-  useEffect(() => {
-    elements.current.get(activeKey)?.scrollIntoView({ block: 'nearest' })
-  }, [activeKey])
 
   const setExpanded = (row: Row, open: boolean) => {
     if (row.kind === 'item') {
@@ -153,6 +165,7 @@ export function ItemTree({
   const activate = (row: Row) => {
     if (row.kind === 'note') return
     if (row.kind === 'item' && !row.item.folder) return onSelect(row.item.id)
+    if (found) return onOpen(row.item.id, row.path)
     if (row.kind === 'file') return onOpen(row.item.id, row.path)
     // A folder on screen folds and unfolds; any other opens, unfolding.
     if (row.key === activeKey) return setExpanded(row, !row.expanded)
@@ -160,189 +173,88 @@ export function ItemTree({
     if (!row.expanded) setExpanded(row, true)
   }
 
-  const register = (key: string, el: HTMLDivElement | null) => {
-    if (el) elements.current.set(key, el)
-    else elements.current.delete(key)
-  }
-
-  const focus = (row: Row | undefined) => {
-    if (!row) return
-    setFocusKey(row.key)
-    elements.current.get(row.key)?.focus()
-  }
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const index = navigable.findIndex((r) => r.key === (e.target as HTMLElement).dataset.key)
-    const row = navigable[index]
-    if (!row) return
-    let handled = true
-    switch (e.key) {
-      case 'ArrowDown':
-        focus(navigable[index + 1])
-        break
-      case 'ArrowUp':
-        focus(navigable[index - 1])
-        break
-      case 'Home':
-        focus(navigable[0])
-        break
-      case 'End':
-        focus(navigable.at(-1))
-        break
-      case 'ArrowRight':
-        if (row.expanded === false) setExpanded(row, true)
-        else if (row.expanded && navigable[index + 1]?.parent === row.key) focus(navigable[index + 1])
-        break
-      case 'ArrowLeft':
-        if (row.expanded) setExpanded(row, false)
-        else focus(navigable.find((r) => r.key === row.parent))
-        break
-      case 'Enter':
-      case ' ':
-        activate(row)
-        break
-      case 'F2':
-        if (row.kind === 'item' && onRename) onRename(row.item.id)
-        else handled = false
-        break
-      default:
-        handled = false
-        if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          // Type-ahead: the next row whose name starts with what was typed.
-          const now = e.timeStamp
-          const text = (now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : '') + e.key.toLowerCase()
-          typed.current = { text, at: now }
-          const from = text.length === 1 ? index + 1 : index
-          const order = [...navigable.slice(from), ...navigable.slice(0, from)]
-          focus(order.find((r) => r.name.toLowerCase().startsWith(text)))
-          handled = true
-        }
+  const rowOf = (key: string) => rows.find((r) => r.key === key)
+  const keys = useTreeKeys({
+    rows: rows.filter((r) => r.kind !== 'note'),
+    activeKey,
+    onFold: (key, open) => {
+      const row = rowOf(key)
+      if (row) setExpanded(row, open)
+    },
+    onActivate: (key) => {
+      const row = rowOf(key)
+      if (row) activate(row)
+    },
+    onKey: (key, rowKey) => {
+      const row = rowOf(rowKey)
+      if (key !== 'F2' || !row || row.kind === 'note' || !onRename) return false
+      onRename(row.item.id, row.path || undefined)
+      return true
     }
-    if (handled) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-  }
+  })
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      {/* ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate. */}
-      <div role="tree" aria-label={label} className="flex flex-col py-1 contain-inline-size" onKeyDown={onKeyDown}>
-        {rows.map((row) => (
-          <TreeRow
-            key={row.key}
-            row={row}
-            active={row.key === activeKey}
-            tabStop={row.key === tabStop}
-            marks={row.kind === 'note' ? null : marks?.(row.item.id, row.path)}
-            drag={row.kind === 'note' ? null : (drag?.(row.item.id, row.path) ?? null)}
-            register={register}
-            onClick={() => {
-              setFocusKey(row.key)
-              activate(row)
-            }}
-            onToggle={() => {
-              setFocusKey(row.key)
-              setExpanded(row, !row.expanded)
-            }}
-            onFocus={() => setFocusKey(row.key)}
-          />
-        ))}
+      <TreeMenu
+        menuOf={(key) => {
+          const row = rowOf(key)
+          return row && row.kind !== 'note' ? menu?.(row.item.id, row.path) : null
+        }}
+      >
+        {(openKey) => (
+      // ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate.
+      <div role="tree" aria-label={label} className="flex flex-col py-1 contain-inline-size" onKeyDown={keys.onKeyDown}>
+        {rows.map((row) =>
+          row.kind === 'note' ? (
+            <div
+              key={row.key}
+              role="treeitem"
+              aria-level={row.level}
+              aria-disabled
+              className="flex h-7 shrink-0 items-center gap-1.5 pr-2.5 text-xs text-muted-foreground"
+              style={treeIndent(row.level)}
+            >
+              <span className="size-3 shrink-0" />
+              {row.name ? <span className={cn('min-w-0 truncate', row.failed && 'text-destructive')}>{row.name}</span> : <Spinner className="size-3" />}
+            </div>
+          ) : (
+            <RowTooltip key={row.key} path={row.where ? `${row.where}/${row.name}` : row.path || row.item.title}>
+            <TreeRow
+              ref={(el) => keys.register(row.key, el)}
+              rowKey={row.key}
+              level={row.level}
+              expanded={row.expanded}
+              active={row.key === activeKey}
+              tabStop={row.key === keys.tabStop}
+              icon={
+                row.kind === 'file' ? (
+                  <FileTypeIcon file={row.path} className={TREE_ICON} />
+                ) : row.kind === 'dir' || row.item.folder ? (
+                  <TreeFolderIcon open={row.expanded} className={TREE_ICON} />
+                ) : (
+                  row.item.icon(TREE_ICON)
+                )
+              }
+              name={found ? <FoundName path={row.name} query={found.query} where={row.where} /> : row.name}
+              marks={marks?.(row.item.id, row.path)}
+              drag={drag?.(row.item.id, row.path) ?? null}
+              outlined={openKey === row.key}
+              onClick={() => {
+                keys.setFocusKey(row.key)
+                activate(row)
+              }}
+              onToggle={() => {
+                keys.setFocusKey(row.key)
+                setExpanded(row, !row.expanded)
+              }}
+              onFocus={() => keys.setFocusKey(row.key)}
+            />
+            </RowTooltip>
+          )
+        )}
       </div>
+        )}
+      </TreeMenu>
     </ScrollArea>
-  )
-}
-
-function TreeRow({
-  row,
-  active,
-  tabStop,
-  marks,
-  drag,
-  register,
-  onClick,
-  onToggle,
-  onFocus
-}: {
-  row: Row
-  active: boolean
-  tabStop: boolean
-  marks: ReactNode
-  drag: ItemDrag | null
-  register: (key: string, el: HTMLDivElement | null) => void
-  onClick: () => void
-  /** The chevron: folds or unfolds without opening. */
-  onToggle: () => void
-  onFocus: () => void
-}) {
-  const [dragging, setDragging] = useState(false)
-  const indent = { paddingLeft: 8 + (row.level - 1) * 12 }
-  if (row.kind === 'note') {
-    return (
-      <div role="treeitem" aria-level={row.level} aria-disabled className="flex h-7 shrink-0 items-center gap-1.5 pr-2 text-xs text-muted-foreground" style={indent}>
-        <span className="size-3 shrink-0" />
-        {row.name ? <span className={cn('min-w-0 truncate', row.failed && 'text-destructive')}>{row.name}</span> : <Spinner className="size-3" />}
-      </div>
-    )
-  }
-  const { item } = row
-  const FolderMark = row.expanded ? FolderOpenIcon : FolderIcon
-  const iconClass = 'size-3.5 shrink-0 text-muted-foreground'
-  const icon =
-    row.kind === 'file' ? (
-      <FileTypeIcon file={row.path} className={iconClass} />
-    ) : row.kind === 'dir' || item.folder ? (
-      <FolderMark className={iconClass} />
-    ) : (
-      item.icon(iconClass)
-    )
-
-  return (
-    <div
-      ref={(el) => register(row.key, el)}
-      role="treeitem"
-      data-key={row.key}
-      aria-level={row.level}
-      aria-expanded={row.expanded}
-      aria-selected={active}
-      tabIndex={tabStop ? 0 : -1}
-      draggable={!!drag}
-      onDragStart={
-        drag
-          ? (e) => {
-              e.dataTransfer.setData(drag.type, drag.data)
-              e.dataTransfer.effectAllowed = 'copy'
-              setDragging(true)
-            }
-          : undefined
-      }
-      onDragEnd={() => setDragging(false)}
-      onClick={onClick}
-      onFocus={onFocus}
-      className={cn(
-        'flex h-7 shrink-0 cursor-default items-center gap-1.5 pr-2 text-xs outline-none select-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
-        active && 'bg-muted hover:bg-muted',
-        dragging && 'opacity-50'
-      )}
-      // Indentation depends on depth, which classes cannot express.
-      style={indent}
-    >
-      {row.expanded === undefined ? (
-        <span className="size-3 shrink-0" />
-      ) : (
-        // Folds without opening (pointer only: the keyboard folds with ← →).
-        <ChevronRightIcon
-          aria-hidden
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggle()
-          }}
-          className={cn('size-3 shrink-0 text-muted-foreground transition-transform', row.expanded && 'rotate-90')}
-        />
-      )}
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{row.name}</span>
-      {marks}
-    </div>
   )
 }

@@ -39,7 +39,7 @@ no row to show a refusal is `saveSettings(action)`.
   listens to main once and fetches chats opened after the session loaded (a failed one again after 1, 2 and 4 s, then
   a toast); read it through `hooks.ts`. A session that cannot open gives a toast and the home screen.
 - `s.open` is a new object on every streamed item, so App, SessionView and WorkspacePanel read narrow parts
-  (`hooks.ts` over `select.ts`'s selectors; `useWaitingElsewhere` / `useChatPermissions` from a primitive key;
+  (`hooks.ts` over `select.ts`'s selectors; `useWaitingElsewhere` from a primitive key;
   handlers read `readOpenSession()` at call time). A chat's items are read by its `TranscriptView` only, the rest by
   `useChatPart`; the workspace's derivations are strings (`workspace-keys.ts`). Screens' meta and list come from
   `shareMeta` (unchanged objects kept, no context usage).
@@ -66,28 +66,28 @@ fails typecheck. Features import the entry types, never `workspace/tabs` or `set
 
 ## Components
 
-`components/` holds what more than one area uses or what encodes a product concept; an area's own components live in
-its folder. One component per file, named export, PascalCase file name. `ActivityIcon` is a chat's or session's state
+`components/` holds what more than one area uses or what encodes a product concept; an area's own live in its folder.
+One component per file, named export, PascalCase file name. `CodeLines` shows code,
+`CodeEditor` edits it (`components/code-editor/CLAUDE.md`). `ActivityIcon` is a chat's or session's state
 (a spinner, or a mark per state: approval, question, error, queue paused, done; `chatActivity` / `sessionActivity` in
 `shared/chats.ts`, the card's `cardStatus` in `lib/session-card.ts`). New chats and sessions start on `startingModel`
 (agents feature). `ErrorBoundary` wraps the app, each workspace tab and an artifact's body: what throws while
-rendering shows its error in place instead of blanking the window.
+rendering shows there.
 
 ## Session bar
 
 - `SessionBar` spans both panes above the split: the chats over the chat pane (`--chat-pane`, `chat/CLAUDE.md`), then
-  the workspace's slot (its pills and +, also while it is hidden: `workspace/CLAUDE.md`), `OpenInButton`
-  (`src/features/open-in/CLAUDE.md`), `TitleBarSpacer`.
+  the workspace's tabs and + (also while hidden: `workspace/CLAUDE.md`), `OpenInButton`, the toggle hiding it,
+  `TitleBarSpacer`.
 - `project › branch · environment` (the branch is git's, polled every 3 s) and `BranchStatus` (PR, CI, the one action:
   `src/features/changes/CLAUDE.md`) sit under each chat's message box (`PlaceLine`, `chat/CLAUDE.md`). `SessionView`
   polls git and passes the status to it and to `WorkspacePanel`.
-- No hover tooltips on the bar or its pills (`aria-label`s only).
+- No tooltips on the bar or its pills (`aria-label`s only).
 
 ## File previews
 
-`FilePreview` (`src/features/files/`, shared by Downloads, Uploads and Artifacts) and the tabs' "No preview" show the
-format's full-colour icon, a folder's folder, else a plain page, never a question mark. Formats are one table,
-`FORMATS` in `lib/file-formats.ts`, which `fileType`, `FileTypeIcon` and `fileTypeArt` all read. The art is vscode-icons'
+An open file shows on `FilePage` (`src/features/files/CLAUDE.md`). "No preview" shows the format's full-colour icon, a folder's folder, else a plain page, never a question mark. Formats are one table,
+`FORMATS` in `lib/file-formats.ts` (`fileType`, `FileTypeIcon`, `fileTypeArt` read it). The art is vscode-icons'
 SVGs (MIT, `assets/file-types/`), each its own file (`?no-inline`), fetched when shown.
 
 ## The embedded browser

@@ -1,5 +1,6 @@
 // pnpm smoke: launches the built app (pnpm build first) on a throwaway data folder, calls each contract once, then walks
-// the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, the
+// the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, a
+// project file edited, saved and closed with unsaved edits, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
 // sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
@@ -14,6 +15,7 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
   // The page the walk's private browser loads (file://: no network).
   const page = path.join(project, 'page.html')
   fs.writeFileSync(page, '<!doctype html><title>Smoke page</title><h1>Smoke</h1>')
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   const errors = []
   const app = await launchApp(data, fakeAgents(data))
   // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
@@ -53,6 +55,28 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
         const meta = await window.api.sessions.quickStart({ project: p.path })
         await window.api.projectFiles.list(meta.id, '')
         return window.api.projectFiles.search(meta.chats[0].id, 'playwright')
+      },
+      // A file of the same session: read, saved (its own save is not told), refused against another version, its picture address served.
+      'projectFiles.write': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        const file = await window.api.projectFiles.readText(meta.id, 'playwright.config.ts')
+        await window.api.projectFiles.watch(meta.id, [{ path: 'playwright.config.ts', version: file.version }])
+        const heard = []
+        const off = window.api.projectFiles.on('fileChanged', (e) => heard.push(e))
+        const saved = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', `${file.text}// smoke\n`, file.version)
+        const stale = await window.api.projectFiles.write(meta.id, 'playwright.config.ts', 'x', 'another version')
+        const image = await new Promise((done) => {
+          const img = new Image()
+          img.onload = () => done(img.naturalWidth)
+          img.onerror = () => done(0)
+          img.src = `renshi-artifact://project/${meta.id}/dot.png`
+        })
+        await new Promise((done) => setTimeout(done, 1200))
+        off()
+        await window.api.projectFiles.watch(meta.id, [])
+        if (!saved.ok || stale.ok || stale.disk.version !== saved.version || image !== 1 || heard.length) throw new Error(JSON.stringify({ saved, stale, image, heard }))
+        return saved
       },
       // The same blank session (quickStart gives it again): its folder's git status, null outside git.
       'changes.status': async () => {
@@ -190,6 +214,31 @@ async function walk(app, win, errors, page) {
       if ((await (await find(tab, `the ${label} pill`)).getAttribute('aria-selected')) !== 'true') throw new Error(`not selected ${label}`)
     })
   }
+  // Files: edits saved with the menu's Save, then others dropped as the tab closes.
+  await step('files edit, save, close unsaved', async () => {
+    const file = path.join(path.dirname(page), 'playwright.config.ts')
+    const pill = win.getByRole('tab', { name: /^Files/ })
+    await (await find(pill, 'the Files pill')).click()
+    // The row's name is a MiddleText: its full text is a hidden copy, so the click goes to its parent.
+    await (await find(win.getByRole('tree').getByText('playwright.config.ts', { exact: true }).locator('..'), 'the file in the tree')).click()
+    const text = await find(win.getByRole('textbox', { name: 'playwright.config.ts' }), 'the file open')
+    const save = win.getByRole('button', { name: 'Save', exact: true })
+    const type = async (words) => {
+      await text.click()
+      await win.keyboard.type(words)
+      await find(save, 'Save after an edit')
+    }
+    await type('/*saved*/')
+    await menu('Save', 'File')
+    await gone(save, 'Save, once saved')
+    if (!fs.readFileSync(file, 'utf8').includes('/*saved*/')) throw new Error('not on disk')
+    await type('/*dropped*/')
+    await win.locator('[aria-label="Close Files"]').click()
+    const dialog = win.getByRole('alertdialog')
+    await (await find(dialog.getByRole('button', { name: 'Don’t save' }), 'the question about unsaved edits')).click()
+    await gone(pill, 'the Files pill')
+    if (fs.readFileSync(file, 'utf8').includes('dropped')) throw new Error('dropped edits are on disk')
+  })
   // The toggle at the end of the bar hides the workspace (the pills stay) and shows it again.
   await step('workspace toggle', async () => {
     await (await find(win.getByRole('button', { name: 'Hide the workspace' }), 'the workspace toggle')).click()

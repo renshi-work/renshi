@@ -9,8 +9,8 @@ export interface UpdatesCalls {
   get(): Promise<UpdateState>
   /** Checks now (Settings → General); a download in progress or a ready update is left as it is. Resolves with the state after the check. */
   check(): Promise<UpdateState>
-  /** Quits, installs the downloaded update and relaunches; does nothing until one is `ready`. */
-  install(): Promise<void>
+  /** Quits, installs the downloaded update and relaunches; does nothing until one is `ready`. False when the user stays (unsaved files, or the password dialog closed); rejects when it could not be installed. */
+  install(): Promise<boolean>
 }
 
 export interface UpdatesEvents {

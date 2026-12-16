@@ -9,10 +9,10 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
 the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
-connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Module reads on purpose:
-settings, telemetry, the briefing and context builders (driven for real by its tests) and `getProject`.
+connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
+the briefing and `getProject` are read from their modules on purpose.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
-Restarts: `needsNewProcess()`, one `restartAgent()`. A call ends through `toolEnded`. `Chat.mcp`: MCP.
+A call ends through `toolEnded`. `Chat.mcp`: MCP.
 
 ## Running the project's code
 
@@ -25,15 +25,16 @@ ones until the app quits. Auto and Full access never ask.
 ## Outgoing message
 
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
-`resumeNote`, `folderNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
-keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep) and the notes' memory. A throw
-before that item gives the message back: a queued one goes first again (the error pauses the queue), a direct
-one rejects with its attachments, so the composer keeps the draft.
+`resumeNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
+keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep). Notes: what changed
+(below), then the session slices' (`SessionSlice.note`); after the words when they start with a command, none with
+the CLI's own (`/compact`…). A throw before that item gives the message back: a queued one
+goes first again (the error pauses the queue), a direct one rejects, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
 a page's title, element, steps and errors, a download's name and addresses, and those titles in "[Attachment n: …]"
-(`MainKind.titleBy`). `UNTRUSTED_RULE` goes once, before the first fence. Only the prompt changes: the chat
-does not. A fence marks data and enforces nothing: the tools' gating does.
+(`MainKind.titleBy`). `UNTRUSTED_RULE` goes once, before the first fence. A fence
+enforces nothing, the tools' gating does.
 
 ## What the sidebar reads
 
@@ -55,21 +56,26 @@ do. Settling, the 14-day rule and the pull request read at turn end: `Session.se
   ids). Others, or a failed fork, get a hand-over file in the context folder (`handoverFile`, `handover.ts`). The first message
   carries `branchNote` once: files may have changed since.
 
-## Briefing changes and restarts
+## What the agent knows
 
-Any change to a project's settings, the global variables or the skills it gets marks its open chats' briefings stale
-(`SessionManager.projectSettingsChanged`). When the variables differ from the ones the agent process started with
-(`Chat.runnerVariables`), the next message restarts it (resume), so its shell and secrets are current, and is
-prefixed "Set since your last message: NAME". `Chat.continueWithVariables`: that turn, opened by a `resumed` notice.
+docs/adr/0010: a conversation's start is never rewritten; a change goes with the next message.
+
+- `StoredChat.knowledge` (each field: `host.ts`): `Chat.deliver` tells `briefingChanges(known, now)`, saves, rewrites
+  `chat-<slot>.md`. A failed send, or a turn ended with no sign of the agent, puts the former back, its sections
+  `unsure`. After a compaction the notes count from `left`. Older chats: `ChatMeta.briefingHash`, else
+  `newBriefingNote`.
+- Secret values are in no note, `knowledge` or `Chat.context()` (the Context tab; its `context` event says to read it
+  again). A new value is told by name (`variablesSetNote`).
+- A new process (`needsNewProcess()`) is only for what a process takes: variables, connectors, skills, the app
+  repository, the connection. A connector that waits for background work is told once a process has it. `Chat.continueWithVariables`: the turn after the user enters variables (`resumeNote`).
 
 ## Agent profiles
 
-A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`:
-`instructions`, placeholder, quick prompts). Rules in
-`src/shared/profiles.ts`, settings actions in `src/main/settings/profiles.ts`.
+What a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`). Rules in `src/shared/profiles.ts`, settings
+actions in `src/main/settings/profiles.ts`.
 
-- None is built in: every profile lives in `Settings.profiles`, editable and deletable. A new install starts with
-  `STARTER_PROFILES` (QA, General, Functional Analyst; the ids `builtin:qa` / `builtin:general` are historical).
+- None is built in: every profile lives in `Settings.profiles`. A new install starts with
+  `STARTER_PROFILES` (the ids `builtin:qa` / `builtin:general` are historical).
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
 - "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):
@@ -81,22 +87,20 @@ A profile ("Profile" in the UI) is what a chat's agent is for: `AgentProfile` (`
   falls back to the default, then "No profile". A new chat takes `lastProjectProfile` (the newest chat of the
   project's sessions, "No profile" included, else the default).
 - A chat keeps the profile it started with: `Chat.freezeProfile` copies it into `ChatMeta.profileSnapshot` at the first
-  message, and `chatProfile` returns that copy, else `ChatMeta.profile` as Settings define it (unset = QA). Editing or deleting a profile reaches only unstarted chats; `chats.configure { profile }` is
-  refused once started.
+  message, and `chatProfile` returns that copy, else `ChatMeta.profile` as Settings define it (unset = QA). An edited
+  or deleted profile reaches only unstarted chats; `chats.configure { profile }` is refused once started.
 - A profile never restricts the app's tools: every chat with one gets all of the app's servers (`chatMcpServers`,
   `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
   older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
   before its first message lets go of its browsers (`Chat.syncProfile`).
-- `profiles` and `defaultProfile` are user-only for the agent: they decide its instructions, and whether it has the app's tools. Settings → Profiles saves
-  explicitly, like Skills. Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
+- `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
 
 Skills (the library, built-in ones, the `renshi` plugin, the skill tools): `src/features/skills/CLAUDE.md`.
 
 ## Commands and skills in the "/" menu
 
-`/` at the start of a message (`$` for Codex: exec mode has no slash commands; `COMMAND_PREFIX`) opens the composer's
-command menu, fed by `chats.commands` → `commands.ts`: a disk scan cached 15 s, merged with what a running agent
-reports (Claude's `supportedCommands()` / `commands_changed`, Copilot's `skills.list()`). The text goes as-is.
+`/` at the start of a message (`$` for Codex; `COMMAND_PREFIX`) opens the composer's command menu, fed by
+`chats.commands` → `commands.ts`: a disk scan cached 15 s, merged with what a running agent reports (Claude's `supportedCommands()` / `commands_changed`, Copilot's `skills.list()`). The text goes as-is.
 
 - Claude: builtins, `.claude/skills`, `.claude/commands` (user folder, project folders up to the repository root) and
   enabled plugins; inserted as `/name `.

@@ -64,6 +64,8 @@ export type AppCommand =
   /** Starts recording in the browser looked at last (showing it), or stops the recording (to the chat it started for). */
   | { type: 'toggle-recording' }
   | { type: 'new-browser-tab' }
+  /** File › Save: the open file on screen, where files are saved by hand (features/files `saveOpenFile`). */
+  | { type: 'save-file' }
   /**
    * Find, Find and Replace, Find Next / Previous, Use Selection for Find: the browser on screen's find, else the
    * document on screen's (an artifact's page or file, Notes; features/find), else the Settings search.

@@ -5,6 +5,7 @@ import { SetUpProjectDialog } from '../../../features/onboarding/renderer'
 import { CloneRepoDialog } from '@/sidebar/CloneRepoDialog'
 import { DeleteSessionDialog } from '@/sidebar/DeleteSessionDialog'
 import { RemoveProjectDialog } from '@/sidebar/RemoveProjectDialog'
+import { UnsavedQuestion } from '../../../features/files/renderer'
 import { ErrorDialog } from '@/screens/ErrorDialog'
 import type { SessionStarter } from '@/sessions/start'
 
@@ -59,7 +60,8 @@ export function AppDialogs({
   starter,
   onDeleteSession,
   onRemoveProject,
-  onProjectAdded
+  onProjectAdded,
+  onShowFile
 }: {
   dialogs: AppDialogsHandle
   sessions: SessionMeta[]
@@ -68,6 +70,8 @@ export function AppDialogs({
   onDeleteSession: (id: string) => void
   onRemoveProject: (path: string) => void
   onProjectAdded: (project: Project) => void
+  /** A session's file, in its tab ("files", "artifacts"). */
+  onShowFile: (tab: string, sessionId: string, id: string) => void
 }) {
   const { state, set } = dialogs
   return (
@@ -98,6 +102,7 @@ export function AppDialogs({
         onRemove={onRemoveProject}
         onClose={() => set({ removingProject: null })}
       />
+      <UnsavedQuestion sessions={sessions} onShow={onShowFile} />
       <ErrorDialog title="Could not change where the session works" error={state.placeError} onClose={() => set({ placeError: '' })} />
       <ErrorDialog title="Could not add the project" error={state.addError} onClose={() => set({ addError: '' })} />
     </>

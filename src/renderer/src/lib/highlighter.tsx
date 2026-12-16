@@ -6,7 +6,11 @@ import {
 } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 
-// Add the languages you need. Each one loads the first time it is used.
+// A token's colors are variables on its own style, so the theme switches live.
+export const TOKEN_CLASS = 'text-(--shiki-light) dark:text-(--shiki-dark)'
+
+// Add the languages you need, and where each comes from to highlighter-LICENSE.md. Each one loads the first time it is
+// used.
 const languages = {
   bash: () => import('shiki/langs/shellscript.mjs'),
   css: () => import('shiki/langs/css.mjs'),
@@ -79,24 +83,43 @@ export async function loadHighlighter(language: string) {
     await shiki.loadLanguage(languages[lang])
   }
 
+  // One list of tokens per line.
+  const tokenize = (code: string, state?: GrammarState) => {
+    const tokenizeText = (text: string) =>
+      shiki.codeToTokens(text, {
+        lang,
+        themes: { light: 'github-light', dark: 'github-dark' },
+        defaultColor: false,
+        grammarState: state,
+      }).tokens
+
+    // ANSI has no grammar state, so each line is tokenized on its own and
+    // gets the same colors whether it arrives in one piece or streams.
+    return lang === 'ansi'
+      ? code.split('\n').flatMap((line) => tokenizeText(line))
+      : tokenizeText(code)
+  }
+
   return {
+    // One line as pieces of text with their style (both themes' colors, as
+    // variables), and the grammar state after it: for the code editor, which
+    // draws its own lines.
+    tokenizeLine(line: string, state?: GrammarState) {
+      const tokens = tokenize(line, state)
+
+      return {
+        pieces: tokens[0].map((token) => ({
+          length: token.content.length,
+          style: token.htmlStyle as Record<string, string>,
+        })),
+        state: shiki.getLastGrammarState(tokens),
+      }
+    },
+
     // Returns one React node per line, and the grammar state after the last
     // line. Pass that state back to continue where the code left off.
     highlight(code: string, state?: GrammarState) {
-      const tokenize = (text: string) =>
-        shiki.codeToTokens(text, {
-          lang,
-          themes: { light: 'github-light', dark: 'github-dark' },
-          defaultColor: false,
-          grammarState: state,
-        }).tokens
-
-      // ANSI has no grammar state, so each line is tokenized on its own and
-      // gets the same colors whether it arrives in one piece or streams.
-      const tokens =
-        lang === 'ansi'
-          ? code.split('\n').flatMap((line) => tokenize(line))
-          : tokenize(code)
+      const tokens = tokenize(code, state)
 
       return {
         lines: tokens.map((line) =>
@@ -104,7 +127,7 @@ export async function loadHighlighter(language: string) {
             <span
               key={index}
               style={token.htmlStyle as React.CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
+              className={TOKEN_CLASS}
             >
               {token.content}
             </span>
@@ -114,4 +137,24 @@ export async function loadHighlighter(language: string) {
       }
     },
   }
+}
+
+export type CodeHighlighter = NonNullable<
+  Awaited<ReturnType<typeof loadHighlighter>>
+>
+
+// Whether what follows two states is highlighted the same way. The stack of
+// grammar rules does not depend on the theme, so one theme's is enough.
+export function sameGrammarState(
+  a: GrammarState | undefined,
+  b: GrammarState | undefined
+) {
+  if (!a || !b) {
+    return a === b
+  }
+
+  const stack = a.getInternalStack('github-light')
+  const other = b.getInternalStack('github-light')
+
+  return !!stack && !!other && stack.equals(other as never)
 }

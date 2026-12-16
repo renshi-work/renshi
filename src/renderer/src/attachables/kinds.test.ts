@@ -14,10 +14,13 @@ import {
   openAction,
   paperclipGroup,
   paperclipGroups,
+  pendingComments,
   refersTo,
+  rendererKind,
   wholeRefs,
   withholds
 } from '.'
+import type { CommentedSession } from './kind'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { FIXTURE_KINDS, FIXTURES } from '../../../shared/attachables/test-fixtures'
 import { SHARED_KINDS, type Attachable, type AttachableKind } from '../../../shared/attachables'
@@ -103,6 +106,22 @@ describe('renderer kind questions (K1)', () => {
   it('inline text', () => expect(eachAll(hasInlineText)).toMatchSnapshot())
   it('refers to', () => expect(eachAll((a) => refersTo(a) ?? null)).toMatchSnapshot())
   it('whole refs', () => expect([...wholeRefs(ALL)]).toMatchSnapshot())
+  it('pending comments: the unsent ones on a whole artifact, and on a file of the session\'s folder', () => {
+    const comments = [{ artifactId: 'doc', status: 'open' }, { artifactId: 'doc', status: 'sent' }, { artifactId: 'app', status: 'open' }]
+    const fileComments = [{ path: 'src/pay.ts', status: 'open' }, { path: 'src/pay.ts', status: 'open' }, { path: 'src/pay.ts', status: 'resolved' }, { path: 'src', status: 'open' }]
+    const session = { meta: { cwd: '/repo' }, comments, fileComments } as unknown as CommentedSession
+    const counts = (s: CommentedSession) => Object.fromEntries(Object.entries(eachAll((a) => pendingComments(a, s))).filter(([, n]) => n))
+    expect(counts(session)).toEqual({ ref: 1, src: 2 })
+    // The same name in the app repository is another file.
+    expect(counts({ ...session, meta: { cwd: '/other' } } as CommentedSession)).toEqual({ ref: 1 })
+  })
+  it('a comment count: what went with the message, else what would go', () => {
+    const count = (id: string, pending: number) => {
+      const a = ALL.find((x) => x.id === id)!
+      return rendererKind(a).pill.count!(a, pending)
+    }
+    expect([count('src', 2), count('src', 0), count('src-commented', 0), count('ref', 5)]).toEqual([2, 0, 2, 1])
+  })
   it('withheld (the struck-through pill)', () => {
     expect(ALL.filter(withholds).map((a) => a.kind)).toEqual(['upload', 'upload', 'upload', 'upload'])
     expect(eachAll((a) => attachableWithheld(a) ?? null)['up-big']).toBe('too large')

@@ -12,7 +12,22 @@ import type { ChatApp, ChatConnector } from '../../features/apps/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
+import type { Briefing, SectionId } from '../sessions/briefing-changes'
 import type { FolderWrites } from './folder-writes'
+
+/** What a chat's agent knows of its briefing (docs/adr/0010): never a secret's value. Replaced whole, never changed in place. */
+export interface ChatKnowledge {
+  /** Each section as the agent last heard of it. */
+  known: Briefing
+  /** The briefing its conversation started with, once it was told anything since. Null: unknown (a chat from before). */
+  start?: Briefing | null
+  /** Every section told since `start`: a copy of the conversation cut earlier may hold any of their versions. */
+  told?: SectionId[]
+  /** Sections it may have heard otherwise than `known` says (a message cut short, a branch): the next message says them whole. */
+  unsure?: SectionId[]
+  /** Its conversation was compacted since the last message: what it still has, which that message's changes are counted from. No section: nothing. */
+  left?: Briefing
+}
 
 /** A chat's transcript and what goes out with its next message: its own file (`sessions/<id>/chats/<chatId>.json`, the session store). */
 export interface StoredChat {
@@ -23,6 +38,8 @@ export interface StoredChat {
   queue?: QueuedMessage[]
   /** The queue no longer goes out on its own (Stop, an error, a closed chat, a quit) until Resume. */
   queuePaused?: true
+  /** Unset before the first message, and in a chat from before Renshi kept it until its next one. */
+  knowledge?: ChatKnowledge
 }
 
 /** What a chat reads and changes of its session. */
@@ -48,6 +65,8 @@ export interface ChatSessionHost {
   beforeFirstSend(): Promise<void>
   /** A message is about to go out with these attachables: the session's slices fill and check them. */
   beforeSend(attachables: Attachable[]): void
+  /** The session's slices' Catch-up notes for the message going out (each told once), "" for none. */
+  sliceNotes(): string
   /** The chat's turn ended: the session's slices react (the artifacts folder is scanned again). */
   turnEnded(): void
   /**
@@ -56,7 +75,7 @@ export interface ChatSessionHost {
    * with the chat's next touch, which the caller makes.
    */
   activity(what: 'sent' | 'stopped' | 'asked'): void
-  /** Something every open chat's briefing may show changed: `others` leaves this chat's alone. */
+  /** Something the open chats' briefings may show changed: their Context tab reads again. `others` leaves this chat's alone. */
   briefingsChanged(scope: 'all' | 'others'): void
   /**
    * The session's folder now: what is checked out and, in the project folder, the other sessions with an agent working
@@ -81,7 +100,7 @@ export interface ChatAppHost {
   notify(kind: 'finish' | 'approval', text: string): void
   /** The user is looking at this chat: its session is on screen and it is that session's active chat. */
   onScreen(): boolean
-  /** An agent started or stopped working (the keep-awake follows). */
+  /** An agent started or stopped working: the keep-awake follows, and the other sessions in its folder are told of it. */
   activityChanged(): void
 }
 

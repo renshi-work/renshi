@@ -13,7 +13,7 @@ state, not a step towards registration.
   Attachable kinds. The IPC resolvers and `Chat` also need typed members (`session.uploads`, `session.tests`), which a
   registry would hand back as casts.
 - **Splitting the constructor into files** (one builder per slice): moves lines without making anything testable or
-  smaller to understand (grill C20).
+  smaller to understand.
 - **A `SessionManager` interface for Session to depend on**: the part of the manager Session calls is narrow; an
   interface would be a third copy of it. Tests give a small typed fake object instead.
 

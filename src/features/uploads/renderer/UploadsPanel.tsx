@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemFileStrip, ItemMarks, ItemStrip, ItemTree, type ListLayout, openPathOf, type TreeItem, useFolderListings } from '@/workspace/list-tab'
+import { ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -23,7 +23,7 @@ const isFolder = (u: Upload) => u.source === 'folder' && !!u.file
  * The Uploads tab: the files, folders and pasted texts the user gave the session's agents (paste,
  * drop, "Upload from computer…"), newest first, laid out like the Artifacts tab (`listLayout`): a
  * lone file on its own; the tree on the side (a folder unfolding its sub-folders and files in
- * place); or the strip on top (one pill per upload, then the open folder's files). A folder, and
+ * place), which can be hidden; or the strip on top (one pill per upload, then the open folder's files). A folder, and
  * every folder inside it, opens like a file (what it holds). Every file and sub-folder of a folder
  * attaches to a message on its own (an UploadRef), from the header or by dragging its row.
  */
@@ -54,7 +54,7 @@ export function UploadsPanel({
   /** A file of a folder upload to open (an attachment was clicked); a new object per request. */
   openRequest: { id: string; file: string } | null
   /** From `listLayout` (WorkspacePanel knows the width). */
-  shape: 'single' | ListLayout
+  shape: ListShape
 }) {
   const [deleting, setDeleting] = useState<Upload | null>(null)
   const [error, setError] = useState('')
@@ -71,6 +71,10 @@ export function UploadsPanel({
   // A copy never changes: each folder is listed once.
   const folders = useMemo(() => uploads.filter(isFolder).map((u) => ({ id: u.id, version: u.createdAt })), [uploads])
   const listingOf = useFolderListings(sessionId, folders, listEntries)
+  // The list's search: kept here, so the side and the stacked list (two React trees) share it.
+  const [query, setQuery] = useState('')
+  const found = useItemSearch(query, items, listingOf, 'No uploads found')
+  const rail = useRef<HTMLDivElement>(null)
   // What is open in each folder ("" = the folder itself), kept across layouts and uploads.
   const [openPaths, setOpenPaths] = useState<Record<string, string>>({})
   const [handledRequest, setHandledRequest] = useState(openRequest)
@@ -78,7 +82,6 @@ export function UploadsPanel({
     setHandledRequest(openRequest)
     if (openRequest) setOpenPaths({ ...openPaths, [openRequest.id]: openRequest.file })
   }
-  const root = useRef<HTMLDivElement>(null)
 
   const current = sorted.find((u) => u.id === selected) ?? sorted[0]
   if (!current) {
@@ -110,7 +113,7 @@ export function UploadsPanel({
     const problem = byId(id)?.problem
     return (
       <>
-        {problem && <span className="shrink-0 font-normal text-destructive">{UPLOAD_PROBLEMS[problem]}</span>}
+        {problem && <span className="shrink-0 text-xs font-normal text-destructive">{UPLOAD_PROBLEMS[problem]}</span>}
         <ItemMarks attached={attached.includes(id)} />
       </>
     )
@@ -118,9 +121,8 @@ export function UploadsPanel({
   // The upload drags as itself; a file or folder inside a folder as a part of it.
   const drag = (id: string, path = '') =>
     path ? { type: UPLOAD_PART_DRAG_TYPE, data: JSON.stringify({ id, file: path }) } : { type: ARTIFACT_DRAG_TYPE, data: id }
-  const focusRow = (selector: string) => root.current?.querySelector<HTMLElement>(`${selector} [tabindex="0"]`)?.focus()
 
-  const view = (u: Upload, onBack?: () => void, inTree?: boolean) => {
+  const view = (u: Upload, onBack?: () => void) => {
     const path = openOf(u.id)
     return (
       <UploadView
@@ -134,7 +136,8 @@ export function UploadsPanel({
         fileRef={path ? refFor(u.id, path) : undefined}
         sent={sent.has(u.id)}
         onBack={onBack}
-        inTree={inTree}
+        leading={shape === 'hidden' && <ShowListButton list="items" />}
+        onOpen={(file) => open(u.id, file)}
         onDelete={() => setDeleting(u)}
       />
     )
@@ -142,24 +145,7 @@ export function UploadsPanel({
   const errorLine = error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>
 
   let content
-  if (shape === 'strip') {
-    content = (
-      <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ItemStrip label="Uploads" items={items} selected={current.id} marks={marks} drag={drag} onSelect={onSelect} onDown={() => focusRow('[data-item-files]')} />
-        {isFolder(current) && (
-          <ItemFileStrip
-            title={uploadTitle(current)}
-            listing={listingOf(current.id)}
-            open={openOf(current.id)}
-            onOpen={(path) => open(current.id, path)}
-            onUp={() => focusRow('[data-item-strip]')}
-          />
-        )}
-        {errorLine}
-        {view(current)}
-      </div>
-    )
-  } else if (shape === 'tree') {
+  if (shape === 'tree' || shape === 'hidden') {
     content = (
       <ListDetail
         items={sorted}
@@ -167,20 +153,37 @@ export function UploadsPanel({
         selected={selected}
         onSelect={onSelect}
         error={error}
-        renderList={() => (
-          <ItemTree
-            label="Uploads"
-            items={items}
-            selected={current.id}
-            openOf={openOf}
-            listingOf={listingOf}
-            marks={marks}
-            drag={drag}
-            onSelect={onSelect}
-            onOpen={open}
-          />
+        listHidden={shape === 'hidden'}
+        renderList={({ stacked }) => (
+          <div ref={rail} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
+              <ListSearch
+                value={query}
+                onChange={setQuery}
+                placeholder="Search uploads"
+                onDown={() => rail.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
+                onEnter={() => {
+                  const hit = found?.hits[0]
+                  if (hit) open(hit.id, hit.path ?? '')
+                }}
+              />
+              {!stacked && <ListLayoutMenu list="items" />}
+            </div>
+            <ItemTree
+              label="Uploads"
+              items={items}
+              selected={current.id}
+              openOf={openOf}
+              listingOf={listingOf}
+              marks={marks}
+              drag={drag}
+              onSelect={onSelect}
+              onOpen={open}
+              found={found}
+            />
+          </div>
         )}
-        renderDetail={(u, { onBack }) => view(u, onBack, true)}
+        renderDetail={(u, { onBack }) => view(u, onBack)}
       />
     )
   } else {

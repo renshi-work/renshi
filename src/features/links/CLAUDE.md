@@ -25,8 +25,9 @@ read (the site's icon), where a click opens them, and the card on a link.
   most), Open in ‹app› for each app that knows it (the installation's name after it where the app has several), Open in
   ‹default browser› (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in
   Renshi's browser (⌘-click), Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy
-  link, and Edit where the owner gives `onEdit`. The first row is the plain click: it alone says Click, and takes the
-  keyboard. Up and down arrows walk the rows.
+  link. The first row is the plain click: it alone says Click, and takes the keyboard. Up and down arrows walk the rows.
+- Where the owner gives them, Edit link (`field` is what it puts in the card's place) and Remove link follow, and Save image here (`onSave`) for media of the web. A link to a
+  file (`onOpenFile`) has Open alone before Copy link.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
   `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
   an action, an outside click or Esc and holds the overlay (`useOverlayHold`).
@@ -58,8 +59,10 @@ read (the site's icon), where a click opens them, and the card on a link.
   then SVG, then page order), else `/favicon.ico`, asked of the site itself without cookies, at most 256 KB of HTML and
   200 KB of icon, type from the header else the first bytes (`sniffImage`), returned as a data URL (so a site's icon
   never loads straight into the window, though the CSP still allows `https:` images), cached for the launch (the 500 origins asked last), a miss for 5 min. `main/electron.ts`
-  builds `favicon` on Electron's `net.request` (its `net.fetch` rejects a manual redirect): the only file importing
+  builds `favicon` and `webGet` on Electron's `net.request` (its `net.fetch` rejects a manual redirect): the only file importing
   Electron.
+- `webGet(url, { headers, signal })`: a GET for another feature (media added to a document, injected by core's
+  `index.ts`), null when the site leads where it may not. Both go through `checkedGet` (`main/web-get.ts`).
 - The site asked may be anything (a dev server on localhost gets its icon), but no redirect (5 at most, followed by
   hand) or declared icon may take a public site's answer to a loopback, private or link-local host (`isPrivateHost`).
   Only the address as written is checked: DNS rebinding is not covered (accepted).

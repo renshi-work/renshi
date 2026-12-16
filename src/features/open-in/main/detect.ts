@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, realpath, rm } from 'node:fs/promises'
+import { readFile, realpath, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isWebUrl } from '../../../shared/core/links'
 import { fileManagerName, findOnPath, isMac, isWindows, launchDetached } from '../../../main/platform'
 import { FINDER_APP_ID, type OpenInApp } from '../shared'
@@ -67,16 +67,17 @@ export async function openUrlIn(url: string, appId: string): Promise<void> {
   await launch(target, url, homedir())
 }
 
-/** Opens `dir` in the app with id `appId`. */
-export async function openIn(dir: string, appId: string): Promise<void> {
+/** Opens `path` (a folder, or a file in an editor) in the app with id `appId`. */
+export async function openIn(path: string, appId: string): Promise<void> {
   if (appId === FINDER_APP_ID) {
-    const error = await electronOs.openPath(dir)
+    const error = await electronOs.openPath(path)
     if (error) throw new Error(error)
     return
   }
   const target = (await detect()).find((a) => a.id === appId)
   if (!target) throw new Error('That app is not installed.')
-  await launch(target, dir, dir)
+  const folder = (await stat(path).catch(() => null))?.isDirectory() !== false
+  await launch(target, path, folder ? path : dirname(path))
 }
 
 /** Opens `arg` (a folder or a URL) with `target`: `open -a` on macOS, its own `open` or `<path> <arg>` elsewhere. */
