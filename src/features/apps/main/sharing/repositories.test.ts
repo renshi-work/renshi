@@ -79,6 +79,15 @@ describe('a license file', () => {
     expect((await readApps(address.id)).map((a) => a.licenseFile)).toEqual([true])
   })
 
+  it('in an app’s own folder of a repository of several apps is that app’s', async () => {
+    const address = emptyRepository()
+    const branch = await fetchRepository(address)
+    await pushVersion(address, branch, { slug: 'ado', version: '1.0.0', files: withLicense(), news: 'First version', title: 'Share ADO', user: 'Test' })
+    await fetchRepository(address)
+    expect(tree(address)).toEqual(['ado'])
+    expect((await readApps(address.id)).map((a) => [a.slug, a.licenseFile])).toEqual([['ado', true]])
+  })
+
   it('at the root of a repository of several apps is not in any app’s folder', async () => {
     const address = emptyRepository()
     await publish(address, 'ado')
