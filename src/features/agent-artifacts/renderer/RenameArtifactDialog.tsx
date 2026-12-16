@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
 import { Input } from '@renshi/design/components/input'
@@ -37,6 +37,8 @@ function RenameForm({ request, onClose }: { request: RenameRequest; onClose: () 
   const [value, setValue] = useState(request.initial)
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
+  /** The user typed: the focus no longer selects the name. */
+  const typed = useRef(false)
   const invalid = request.validate?.(value) ?? null
   const error = invalid || failed
   const submit = async () => {
@@ -71,12 +73,15 @@ function RenameForm({ request, onClose }: { request: RenameRequest; onClose: () 
             aria-describedby={error ? 'rename-error' : undefined}
             value={value}
             onChange={(e) => {
+              typed.current = true
               setValue(e.target.value)
               setFailed('')
             }}
             onFocus={(e) => {
-              const [start, end] = request.select ?? [0, e.currentTarget.value.length]
-              e.currentTarget.setSelectionRange(start, end)
+              if (typed.current) return
+              const field = e.currentTarget
+              // After the dialog's focus trap, which selects it all whenever it gives the focus back.
+              requestAnimationFrame(() => !typed.current && field.setSelectionRange(...(request.select ?? [0, field.value.length])))
             }}
           />
           {error && (

@@ -21,7 +21,8 @@ export function CommentsPanel({
   onPick,
   resolvedOnly,
   onResolvedOnly,
-  topLine
+  topLine,
+  short = false
 }: {
   /** In the order of the page. */
   comments: PageComment[]
@@ -35,6 +36,8 @@ export function CommentsPanel({
   onResolvedOnly: (resolvedOnly: boolean) => void
   /** A line on top: beside the text, under the file's header, or under the text with no edge to drag. */
   topLine: boolean
+  /** A short block under the text: the empty state on one line. */
+  short?: boolean
 }) {
   const resolved = comments.filter((c) => c.status === 'resolved')
   const shown = shownComments(comments, resolvedOnly)
@@ -48,9 +51,9 @@ export function CommentsPanel({
         </Toggle>
       </div>
       {shown.length === 0 ? (
-        <Empty className="border-none">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
+        <Empty className={cn('border-none', short && 'p-0')}>
+          <EmptyHeader className={cn(short && 'flex-row')}>
+            <EmptyMedia variant="icon" className={cn(short && 'mb-0')}>
               <MessageSquareTextIcon />
             </EmptyMedia>
             <EmptyTitle>{resolvedOnly ? 'No resolved comments' : 'No comments yet'}</EmptyTitle>

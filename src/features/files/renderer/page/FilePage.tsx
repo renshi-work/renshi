@@ -296,7 +296,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   const beside = layout === 'beside'
   const commentsSize = useCommentsSize(beside)
   const commentsPanel = (
-    <CommentsPanel comments={threads.ordered} active={threads.open ?? threads.flash} renderThread={thread} onPick={pick} resolvedOnly={resolvedOnly} onResolvedOnly={setResolvedOnly} topLine={layout !== 'under'} />
+    <CommentsPanel comments={threads.ordered} active={threads.open ?? threads.flash} renderThread={thread} onPick={pick} resolvedOnly={resolvedOnly} onResolvedOnly={setResolvedOnly} topLine={layout !== 'under'} short={layout === 'under-empty'} />
   )
   const add = (body: string, chat?: ChatId | null) => {
     const { draft } = threads
