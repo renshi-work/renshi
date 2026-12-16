@@ -12,6 +12,7 @@ import {
   type AppSource,
   type AppSqlRequest,
   type AppSqlResult,
+  type PreviewLook,
   appKey,
   previewHolderId,
   previewInstallation,
@@ -404,6 +405,21 @@ export async function settledReport(source: AppSource, since: number, timeoutMs:
     })
   }
   return reports.get(key)
+}
+
+/**
+ * Shows a preview as `look` while `during` runs (check_app's render and picture), then as the user had it again. Told to
+ * the window before the preview itself is shown, so the page lays out once.
+ */
+export async function withPreviewLook<T>(source: AppSource, look: PreviewLook, during: () => Promise<T>): Promise<T> {
+  if (!look.width && !look.theme) return during()
+  const key = appKey(source)
+  appsHost().previewLook({ key, look })
+  try {
+    return await during()
+  } finally {
+    appsHost().previewLook({ key, look: null })
+  }
 }
 
 /** A picture of the app where it shows in the app window. */

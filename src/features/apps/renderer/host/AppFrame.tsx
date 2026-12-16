@@ -22,6 +22,7 @@ import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
 import { MissingCover } from './MissingCover'
+import { usePreviewLook } from './preview-look'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
@@ -125,11 +126,14 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const views = (source.kind === 'installation' && settings.apps.find((a) => a.id === source.installationId)?.views) || NO_VIEWS
   const chats = useAttachableChats()
   const chatOnScreen = useChatOnScreen() !== null
-  const theme = useRenshiTheme()
+  const renshiTheme = useRenshiTheme()
+  // check_app's picture of a preview: its own width and theme for a moment.
+  const look = usePreviewLook(key)
+  const theme = look?.theme ?? renshiTheme
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
   const [text, setText] = useState<FrameText>()
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, theme, text }
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, theme, text, opaque: theme !== renshiTheme }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
@@ -271,6 +275,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     // One frame per app (AppHost keys AppFrame by it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useLayoutEffect(() => mount.current?.place.setWidth(look?.width), [look?.width])
 
   // ---- the build (main keeps it: the frame's app.js is the one the window got). Asked also for a prepared spare:
   // the same code keeps its address (frame-builds.ts), so the running page goes on; changed code replaces it.

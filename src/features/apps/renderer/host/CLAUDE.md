@@ -45,6 +45,10 @@
   keys both ways (Renshi's when no Renshi overlay is open and focus is not in the page; the page's unprevented ones on the
   iframe, or a hidden field when typed in a field), focus asked of Renshi, `<html data-pointer>` shared. A page's popup
   holds `useOverlayHold`. In a Renshi scroller (`inScroller`, Settings' tab) P takes the page's height.
+- `preview-look.ts`: `check_app`'s `width` and `theme`, for the length of one picture (`withPreviewLook` in main sends
+  `previewLook`, then `null`). The page is laid out that wide and scaled into its place (`FramePlace.setWidth`,
+  `sizedFrame`): its container queries see the width, `md:` / `lg:` still the window's, as in a real pane. The page paints
+  its own background meanwhile (`FrameState.opaque`): Renshi's, behind it, is in the other theme.
 - `user-acts.ts` (`UserActs`, fed by `FramePlace`): whether the user, not the page, acted in a frame. Renshi sees only
   traces: the frame took the focus (from the user, or asked by the page: `grantFocus`), the window's activation (5 s,
   a press on Renshi gives it too; Renshi's own presses and keys are timed). It gates a page's drag out, its keys to Renshi

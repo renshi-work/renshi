@@ -70,7 +70,11 @@ describe('the library', () => {
     expect(isBuiltinSkill('own')).toBe(false)
     const files = Object.keys(builtin('build-app').files ?? {})
     expect(files).toContain('references/api.md')
-    expect(files).toContain('references/shadcn/shadcn.md')
+    expect(files).toContain('references/shadcn/rules/forms.md')
+    expect(files).toContain('references/shadcn/LICENSE')
+    // Every reference the skill and its files name is shipped with it.
+    const text = [builtin('build-app').body, ...Object.entries(builtin('build-app').files ?? {}).filter(([name]) => !name.includes('shadcn')).map(([, file]) => file)].join('\n')
+    for (const [, name] of text.matchAll(/`(?:references\/)?((?:page-)?[a-z]+\.md)`/g)) expect(files).toContain(`references/${name}`)
     expect(builtin('build-app').body.length).toBeGreaterThan(100)
   })
 })

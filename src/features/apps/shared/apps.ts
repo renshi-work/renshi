@@ -357,6 +357,12 @@ export interface AppNoKey {
   noKey: string
 }
 
+/** How check_app shows a preview for its picture, instead of as the user has it: the page's width in CSS px, its theme. */
+export interface PreviewLook {
+  width?: number
+  theme?: 'light' | 'dark'
+}
+
 /** What a rendered app reported last: for the agent's `check_app`. */
 export interface AppReport {
   at: number

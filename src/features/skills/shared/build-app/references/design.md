@@ -1,5 +1,7 @@
 # Making an app belong in Renshi
 
+How an app looks. What its pages do and in which order is `ux.md`. An app always looks like Renshi, also when the user names another style: say so in a word and give them what their request is about (the content, the layout, the density).
+
 Renshi is plain and quiet: neutral greys, colour only where it means something, no decoration. An app should look like a screen Renshi always had.
 
 ## Two rows, then the page
@@ -17,6 +19,7 @@ Renshi is plain and quiet: neutral greys, colour only where it means something, 
 - Under the toolbar: `ViewLayout` with the content in `ViewLayoutContent` (padded), a sidebar in `ViewLayoutSidebar`. Never put content straight in the page: it would touch the pane's edges.
 - Use the width the user has. A list with filters: sidebar + list. Many columns of data: a table. Stages: a board of columns. Do not center a narrow column in a wide pane, and do not cap the width unless it is a long text (`max-w-prose`, a detail page's `max-w-3xl`).
 - Design for a pane from about 600 px to 2000 px: let rows truncate, keep the toolbar to one row (a search narrows, labels drop to icons with `aria-label`), give boards a horizontal scroll (`overflow-x-auto` with fixed-width columns, `w-72 shrink-0`).
+- **The pane's width, never the window's**: `sm:`, `md:`, `lg:` follow Renshi's whole window, so in a narrow pane they give the wide layout. Put `@container` on a parent and use `@lg:` (512 px), `@3xl:` (768 px), `@5xl:` (1024 px), `@7xl:` (1280 px) on its children. Never measure the page in JavaScript to choose a layout: the choice changes what was measured, and the page can switch back and forth forever.
 
 ## Colour and type
 - Only Renshi's tokens: `text-foreground`, `text-muted-foreground`, `bg-muted`, `bg-card`, `border`, `text-destructive`, `text-success`, `text-warning`, `bg-accent`. Never a palette colour (`bg-blue-500`), a hex value, `bg-white` / `text-black`, a `dark:` override, inline `style`, or a font.
@@ -41,7 +44,7 @@ Every page has all four, and you check each one:
 - Missing settings (a `setup` app): an `Empty` naming what to fill.
 
 ## Interaction
-- Every item: Start (`startSession`) and Open (`openUrl`) as ghost `size="sm"` buttons at the row's end; more actions in a ⋯ `DropdownMenu` with `AttachToChatMenuItem`. The row drags to a chat (`draggable`).
+- Every item: Start (`startSession`) as a ghost `size="sm"` button at the row's end; Open (`openUrl`) and the rest in a ⋯ `DropdownMenu` with `AttachToChatMenuItem`. In a reading list (`page-reader.md`) they are on the open item instead. The row drags to a chat (`draggable`).
 - A row opens its item's page on click (push); its buttons stop the click from reaching the row (`e.stopPropagation()`).
 - Keyboard shortcuts of a page (j / k, Esc) only when no field has the focus and no menu or dialog is open.
-- Hover and focus states come with the components; do not add your own.
+- Hover and focus states come with the components; do not add your own (a whole row made of one `button` has none: `page-reader.md` gives its classes).
