@@ -63,7 +63,6 @@ export function DocumentView({
   onAddToChat,
   judges,
   findSlot,
-  onFindBottom,
   imageSrc,
   mediaVersion,
   addMedia,
@@ -102,7 +101,6 @@ export function DocumentView({
   }, [])
   const findTarget = useMemo(() => (editor ? editorFindTarget(editor, () => scroller) : null), [editor, scroller])
   const find = useFind({ target: findTarget, scroller, replace: readOnly ? 'disabled' : 'enabled' })
-  useEffect(() => onFindBottom(find.bottom), [onFindBottom, find.bottom])
 
   // ---- the text ------------------------------------------------------------------------------
 
