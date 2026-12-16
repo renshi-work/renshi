@@ -1,4 +1,4 @@
-import { USER_PUBLISHER, type AppListing } from '../../shared'
+import { USER_PUBLISHER, type AppListing, type AppManifest } from '../../shared'
 
 /**
  * The three facts shown before an app is taken (the card, About, Install, Make my own copy): where it comes from,
@@ -38,4 +38,15 @@ export function appLicense(app: Pick<AppListing, 'manifest' | 'licenseFile'>): s
 export function appFactLine(app: Pick<AppListing, 'id' | 'included' | 'repository' | 'author' | 'manifest' | 'licenseFile'>): string[] {
   if (isOwnUnshared(app)) return ['You · not shared', appLicense(app)]
   return [appPublisher(app) ?? 'Unknown publisher', appSource(app).text, appLicense(app)]
+}
+
+/**
+ * What Install shows the facts of: the app's listing, or for the user's own app not listed yet (the Install of a
+ * folder artifact, just copied) one made from its manifest. Nothing for any other app Renshi does not list.
+ */
+export function installListing(appId: string, apps: AppListing[], manifest: AppManifest | null): AppListing | undefined {
+  const listed = apps.find((a) => a.id === appId)
+  if (listed) return listed
+  if (!manifest || !isOwnUnshared({ id: appId })) return undefined
+  return { id: appId, manifest, included: false, owner: true, history: [] }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppListing } from '../../shared'
-import { appFactLine, appLicense, appPublisher, appSource } from './app-facts'
+import { appFactLine, appLicense, appPublisher, appSource, installListing } from './app-facts'
 
 const listing = (app: Partial<AppListing> & { id: string }): AppListing => ({ manifest: { name: 'App' }, included: false, owner: false, history: [], ...app })
 const acme = { id: 'acme', name: 'acme/renshi-apps', url: 'https://github.com/acme/renshi-apps' }
@@ -48,5 +48,18 @@ describe('the facts of an app', () => {
     const app = listing({ id: 'gone/flaky-tests', author: 'Mara Keller' })
     expect(appSource(app)).toEqual({ kind: 'repository', text: 'Git repository' })
     expect(appFactLine(app)).toEqual(['Mara Keller', 'Git repository', 'No license'])
+  })
+})
+
+describe('installListing', () => {
+  const linear = listing({ id: 'vqa/linear', included: true })
+  it('takes the app’s listing', () => {
+    expect(installListing('vqa/linear', [linear], { name: 'Linear' })).toBe(linear)
+  })
+
+  it('makes one for the user’s own app not listed yet, and none for any other', () => {
+    expect(installListing('you/notes', [linear], { name: 'Notes', license: 'MIT' })).toEqual({ id: 'you/notes', manifest: { name: 'Notes', license: 'MIT' }, included: false, owner: true, history: [] })
+    expect(installListing('you/notes', [linear], null)).toBeUndefined()
+    expect(installListing('acme/flaky', [linear], { name: 'Flaky' })).toBeUndefined()
   })
 })
