@@ -860,9 +860,9 @@ app.whenReady().then(async () => {
   onSettingsChange((settings) => events.settings.changed({ settings }))
   onProjectsChange((projects) => events.projects.changed({ projects }))
   onHistoryChange(() => manager?.events.browsers.history({}))
-  // The development-only UI feedback widget (screenshots, saved batches). The constant
+  // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
   // condition drops the module from production builds.
-  if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc()
+  if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc(secretStore('dev-feedback-secrets.json'))
   const serveArtifact = (request: Request) =>
     new URL(request.url).host === 'project'
       ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))

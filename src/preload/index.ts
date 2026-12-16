@@ -32,7 +32,10 @@ if (import.meta.env.DEV) {
     capture: (rect) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.capture, rect),
     saveImage: (name, png) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.saveImage, name, png),
     saveBatch: (number, markdown) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.saveBatch, number, markdown),
-    copy: (text) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.copy, text)
+    copy: (text) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.copy, text),
+    linearOptions: () => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.linearOptions),
+    linearConnect: (key) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.linearConnect, key),
+    linearPush: (ticket) => ipcRenderer.invoke(DEV_FEEDBACK_CHANNELS.linearPush, ticket)
   }
   contextBridge.exposeInMainWorld('devFeedback', devFeedback)
 }
