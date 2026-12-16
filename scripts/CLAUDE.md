@@ -59,3 +59,13 @@ real model: the CLIs get the mock as their proxy, which refuses (and lists) any 
 - `.github/workflows/nightly-agents.yml` runs it every night on the latest npm versions, a job per agent. A failure opens
   the issue "Latest … breaks Renshi", or updates the open one; close it once fixed. Those jobs run third-party code:
   keep them without secrets, cache or a token that writes.
+
+## The real Playwright: `pnpm check:playwright`
+
+`pnpm check:playwright` (not part of `pnpm check`) runs Playwright on a tiny project through the app's own code: the
+list, a pass with the session's variables, a failure with its screenshot, video and trace, a stopped batch that leaves
+nothing running. The check is `src/features/tests/main/testing/check-playwright.ts`.
+
+- `@playwright/test` and its headless Chromium (about 100 MB, once) are downloaded into
+  `<temporary folder>/renshi-check-playwright-<version>`, kept for the next run; nothing is added to the app.
+- `RENSHI_PLAYWRIGHT_VERSION` tries another version, `PLAYWRIGHT_BROWSERS_PATH` uses browsers already on the computer.

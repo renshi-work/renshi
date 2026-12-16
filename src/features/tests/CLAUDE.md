@@ -15,7 +15,6 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
   `--reporter=list,<renshi-reporter.cjs>` (our CommonJS reporter, written to `userData/playwright`, appends NDJSON events
   to `$RENSHI_TEST_EVENTS`; main polls the file), `--output=<batch dir>/output`, `--trace=retain-on-failure`.
 - A selection runs as anchored `^<abs file>$:<line>` filters; results of unselected tests sharing a line are dropped.
-- On Windows the `.cmd` shim's script runs with node directly (no cmd.exe quoting, no line limit).
 
 ## Seams
 
@@ -27,15 +26,17 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
   runs).
 - `main/SessionTests`: one per `Session` (`session.tests`), a session slice. The session provides `TestsHost`:
   `attachables` (the ledger seen through `test-batch` and `test-cases`, with `folder` for a new batch or selection), `cwd`, `config` (`pickConfig` of the project's
-  configs and the settings choice), `env` (the session's variables), `environment` (its name, shown on the batch),
+  configs and the settings choice), `environment` (its name, shown on the batch),
   `reporterDir` and `runner`. Its constructor marks batches still running at quit
   stopped ("The app quit while this batch was running.", unfinished runs did-not-run); its `deleted` hook stops a
   running batch that is deleted, `dispose` the running one. One batch at a time; one listing at a time, kept per config.
-- `main/playwright.ts`: the only file starting processes (`nodePlaywright`: list, start, show-trace; each in its own process
-  group, `groupSpawn`; `TestProcess.stop` sends SIGINT to the group, as Ctrl-C would, then SIGKILL after 5 s, or ends
-  the process tree on Windows; a `webServer` Playwright put in its own group survives only a runner that ignored
-  SIGINT for 5 s, unverified on Linux). The batch reads the events file from where it left off, `log` only its tail. `BatchProcess` (`batch.ts`) and the slice
-  take a `PlaywrightRunner`, so the tests run against a fake process writing reporter events.
+- `main/playwright.ts`: `nodePlaywright(session.jobs)` runs Playwright (list, start, show-trace) as the session's jobs
+  (`src/main/jobs/CLAUDE.md`: variables, process group, stop, the end of the session), all `'allowed'`: the tools ask
+  first. A `webServer` Playwright put in its own group survives only a runner that ignored SIGINT for 5 s, unverified on
+  Linux. The trace viewer is `detached`. The batch reads the events file from where it left off, `log` only its tail.
+- `BatchProcess` (`batch.ts`) and the slice take a `PlaywrightRunner`, so the tests run against a fake process writing
+  reporter events. `pnpm check:playwright` runs the real one (`main/testing/check-playwright.ts`, `scripts/CLAUDE.md`): run it
+  after changing how batches run.
 - `main/catalog.ts`: `detectTests` (app-wide: core's projects.ts calls it), `pickConfig`, `catalogOf` (a `--list`
   report to a catalog), `testCaseId`, `findTestCases`.
 - `main/registerTestTools`: `list_test_cases` (query = words of the title path, file or @tags), `run_tests` (case ids

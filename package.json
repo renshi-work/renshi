@@ -18,6 +18,7 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm typecheck:apps && pnpm lint && pnpm test",
     "check:agents": "node --disable-warning=CLAUDE_SDK_CAN_USE_TOOL_SHADOWED scripts/check-agents.mjs",
+    "check:playwright": "node scripts/check-playwright.mjs",
     "dist": "node scripts/dist.mjs --publish never",
     "dist:mac": "pnpm build && electron-builder --mac --publish never",
     "dist:win": "pnpm build && electron-builder --win --publish never",
