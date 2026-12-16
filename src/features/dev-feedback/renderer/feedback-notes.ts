@@ -305,7 +305,7 @@ export function buildPrompt(batch: FeedbackBatch, notes: FeedbackNote[]): string
   ].join('\n\n')
 }
 
-/** One batch as a Linear ticket, named after its first note. The batch's id is the ticket's: pushed twice, it stays one ticket. */
+/** One batch as a Linear ticket, with a title to start from: its first note. The batch's id is the ticket's: pushed twice, it stays one ticket. */
 export function buildTicket(batch: FeedbackBatch, notes: FeedbackNote[]): Pick<LinearTicket, 'id' | 'title' | 'notes'> {
   const ordered = orderNotes(notes)
   const more = ordered.length - 1

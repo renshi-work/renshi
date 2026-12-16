@@ -30,11 +30,12 @@ function setup(patch: Partial<UpdaterHost> = {}) {
 }
 
 describe('updateAvailability', () => {
-  it('updates packaged builds, on Linux only the AppImage', () => {
-    expect(updateAvailability({ packaged: false, linux: false, appImage: false })).toBe('dev')
-    expect(updateAvailability({ packaged: true, linux: false, appImage: false })).toBe('yes')
-    expect(updateAvailability({ packaged: true, linux: true, appImage: true })).toBe('yes')
-    expect(updateAvailability({ packaged: true, linux: true, appImage: false })).toBe('package')
+  it('updates packaged builds, on Linux the AppImage, and the .deb with a password', () => {
+    expect(updateAvailability({ packaged: false, linux: false, appImage: false, deb: false })).toBe('dev')
+    expect(updateAvailability({ packaged: true, linux: false, appImage: false, deb: false })).toBe('yes')
+    expect(updateAvailability({ packaged: true, linux: true, appImage: true, deb: false })).toBe('yes')
+    expect(updateAvailability({ packaged: true, linux: true, appImage: false, deb: true })).toBe('password')
+    expect(updateAvailability({ packaged: true, linux: true, appImage: false, deb: false })).toBe('package')
   })
 })
 
@@ -115,6 +116,57 @@ describe('createUpdater', () => {
     await updater.install()
     expect(host.track).toHaveBeenCalledWith('update_installed', { from: '1.2.0', to: '1.3.0' })
     expect(order).toEqual(['flush', 'install'])
+  })
+
+  describe('a .deb', () => {
+    /** A ready update whose install waits for `password`. */
+    function ready() {
+      let password!: { resolve: (typed: boolean) => void; reject: (error: Error) => void }
+      const installFirst = vi.fn(() => new Promise<boolean>((resolve, reject) => void (password = { resolve, reject })))
+      const all = setup({ availability: 'password' })
+      Object.assign(all.source, { installFirst })
+      all.updater.start()
+      all.feed().downloaded('1.3.0')
+      return { ...all, installFirst, password: () => password }
+    }
+
+    it('installs before quitting, and says the password is asked', async () => {
+      const { updater, host, source, installFirst, password } = ready()
+      expect(updater.state()).toEqual({ current: '1.2.0', status: 'ready', version: '1.3.0', password: true })
+      const done = updater.install()
+      await vi.waitFor(() => expect(installFirst).toHaveBeenCalled())
+      expect(source.quitAndInstall).not.toHaveBeenCalled()
+      expect(host.track).not.toHaveBeenCalled()
+      password().resolve(true)
+      expect(await done).toBe(true)
+      expect(source.quitAndInstall).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays open and keeps the update offered after a cancelled or failed install', async () => {
+      const { updater, host, source, installFirst, password } = ready()
+      const cancelled = updater.install()
+      await vi.waitFor(() => expect(installFirst).toHaveBeenCalledTimes(1))
+      password().resolve(false)
+      expect(await cancelled).toBe(false)
+
+      const failed = updater.install()
+      await vi.waitFor(() => expect(installFirst).toHaveBeenCalledTimes(2))
+      password().reject(new Error('no lock'))
+      await expect(failed).rejects.toThrow('no lock')
+      expect(updater.state().status).toBe('ready')
+      expect(source.quitAndInstall).not.toHaveBeenCalled()
+      expect(host.track).not.toHaveBeenCalled()
+    })
+
+    it('asks for one password at a time', async () => {
+      const { updater, installFirst, password } = ready()
+      const first = updater.install()
+      await vi.waitFor(() => expect(installFirst).toHaveBeenCalled())
+      expect(await updater.install()).toBe(false)
+      expect(installFirst).toHaveBeenCalledTimes(1)
+      password().resolve(true)
+      expect(await first).toBe(true)
+    })
   })
 
   it('answers the updates contract', async () => {

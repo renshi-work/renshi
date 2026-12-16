@@ -1,24 +1,21 @@
-import { useState } from 'react'
 import { RefreshCwIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
 import { updatesClient } from './client'
+import { useInstallUpdate } from './use-install-update'
 import { useUpdateState } from './use-update-state'
 import { report } from '@/lib/report'
 
 /** Looks for a new Renshi, then (once downloaded) quits, installs it and relaunches. */
 export function UpdateRenshiButton() {
   const update = useUpdateState()
-  const [installing, setInstalling] = useState(false)
+  const { installing, install } = useInstallUpdate()
   const busy = update?.status === 'checking' || update?.status === 'downloading'
   return update?.status === 'ready' ? (
     <Button
       size="sm"
       disabled={installing}
-      onClick={() => {
-        setInstalling(true)
-        void updatesClient.install().then(setInstalling, () => setInstalling(false))
-      }}
+      onClick={install}
     >
       {installing && <Spinner data-icon="inline-start" />}
       Update and restart

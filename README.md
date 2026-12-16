@@ -62,8 +62,8 @@ Download the latest installer for your system (all versions are on the [releases
 | Linux, x64 | [Renshi-x86_64.AppImage](https://github.com/renshi-work/renshi/releases/latest/download/Renshi-x86_64.AppImage), [Renshi-amd64.deb](https://github.com/renshi-work/renshi/releases/latest/download/Renshi-amd64.deb) |
 | Linux, arm64 | [Renshi-arm64.AppImage](https://github.com/renshi-work/renshi/releases/latest/download/Renshi-arm64.AppImage), [Renshi-arm64.deb](https://github.com/renshi-work/renshi/releases/latest/download/Renshi-arm64.deb) |
 
-Renshi updates itself from the same releases (on Linux, the AppImage does; a `.deb` is updated by installing the
-next one). The Windows installer needs no administrator rights.
+Renshi updates itself from the same releases (a `.deb` asks for your password to install an update). The Windows
+installer needs no administrator rights.
 
 Renshi is developed on macOS. The Windows and Linux builds are produced by CI but have not yet been tested on real
 machines: please [open an issue](https://github.com/renshi-work/renshi/issues) for anything that breaks there.

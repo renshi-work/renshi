@@ -31,7 +31,7 @@ import { askScreenAccess, openScreenRecordingSettings, screenAccess } from './sh
 import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
-import { createUpdater, electronUpdateSource, updateAvailability, updatesHandlers } from '../features/updates/main'
+import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
@@ -431,10 +431,16 @@ const vqaImport = createVqaImport(
 )
 
 /** The app's own updates (features/updates): started once the app is ready. */
+const updates = updateAvailability({
+  packaged: app.isPackaged,
+  linux: isLinux,
+  appImage: Boolean(process.env.APPIMAGE),
+  deb: isLinux && installedFromDeb(process.resourcesPath)
+})
 const updater = createUpdater({
   version: app.getVersion(),
-  availability: updateAvailability({ packaged: app.isPackaged, linux: isLinux, appImage: Boolean(process.env.APPIMAGE) }),
-  source: electronUpdateSource,
+  availability: updates,
+  source: () => electronUpdateSource({ deb: updates === 'password' }),
   changed: (update) => events.updates.changed({ update }),
   track,
   mayQuit,

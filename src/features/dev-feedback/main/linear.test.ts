@@ -201,7 +201,7 @@ describe('linearPush', () => {
 })
 
 describe('ticketDescription', () => {
-  it('leads with the notes, and folds the rest for the agent', () => {
+  it('folds under each note what the agent needs to find it', () => {
     const text = ticketDescription(
       [
         { feedback: 'First', details: ['Component: A'], image: 'https://x/1.png' },
@@ -213,9 +213,12 @@ describe('ticketDescription', () => {
       [
         '**1.** First',
         '![Screenshot 1](https://x/1.png)',
+        '>>> Details for the agent',
+        '```text\nComponent: A\nSeen on rc at 1a2b3c4\n```',
+        '>>>',
         '**2.** Second',
         '>>> Details for the agent',
-        "```text\nNote 1\nComponent: A\n\nNote 2\nElement: <pre> \"'''\"\n\nSeen on rc at 1a2b3c4\n```",
+        "```text\nElement: <pre> \"'''\"\nSeen on rc at 1a2b3c4\n```",
         '>>>'
       ].join('\n\n')
     )
