@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameRules, schemeOrigin, type FrameKind, type FrameNavigation } from './frame-kinds'
+import { frameRules, schemeOrigin, type FrameKind, type FrameNavigation, type FrameNode, type PermissionAsk } from './frame-kinds'
 
 // Two made-up kinds: one registration each, and the rules below hold between them.
 const notes: FrameKind = {
@@ -17,7 +17,11 @@ const guest: FrameKind = {
   permissions: new Set(),
   movesWithinOrigin: false
 }
-const rules = frameRules([notes, guest])
+/** One that may hold frames of sites. */
+const holder: FrameKind = { ...guest, scheme: 'test-holder', framesSites: true }
+const rules = frameRules([notes, guest, holder])
+const allowed = (permission: string, url: string | undefined, ask: Partial<PermissionAsk> = {}) =>
+  rules.permissionAllowed({ permission, url, isMainFrame: false, frames: () => [], ...ask })
 const nav = (n: Partial<FrameNavigation>) => rules.navigationAllowed({ url: '', isMainFrame: false, byMainFrame: false, ...n })
 /** A page at `from` sending its own frame to `url`. */
 const moves = (from: string, url: string) => nav({ url, frameUrl: from, initiatorUrl: from })
@@ -80,6 +84,19 @@ describe('frameRules: navigations', () => {
     }
   })
 
+  it("takes a frame inside a kind's page nowhere, whoever asks, unless the kind frames sites: then to https only", () => {
+    const H1 = 'test-holder://h1/page'
+    const inside = (around: string, url: string, frameUrl = 'about:blank') =>
+      [around, frameUrl, undefined].map((initiatorUrl) => nav({ url, frameUrl, initiatorUrl, ancestorUrls: [around, 'file:///app/index.html'] }))
+    const places = ['https://example.com/', 'http://localhost:3000/', 'file:///etc/passwd', ARTIFACT, 'about:blank', ...PAGES]
+    for (const page of PAGES) for (const to of places) expect(inside(page, to), `${page} holds ${to}`).toEqual([false, false, false])
+    for (const to of places) expect(inside(H1, to), to).toEqual(Array(3).fill(to.startsWith('https:')))
+    expect(inside(H1, 'https://example.com/2', 'https://example.com/')).toEqual([true, true, true])
+    // Two levels down, still the page's.
+    expect(nav({ url: ARTIFACT, initiatorUrl: 'https://example.com/', ancestorUrls: ['https://example.com/', H1, 'file:///app/index.html'] })).toBe(false)
+    expect(moves(H1, 'https://example.com/')).toBe(false)
+  })
+
   it('leaves the frames of no kind and the main frame as they are', () => {
     expect(moves(ARTIFACT, 'renshi-artifact://file/s/a/other.html')).toBe(true)
     expect(moves(ARTIFACT, 'https://example.com/')).toBe(true)
@@ -90,28 +107,71 @@ describe('frameRules: navigations', () => {
 
 describe('frameRules: permissions', () => {
   it('gives a page what its kind names and nothing else', () => {
-    expect(rules.permissionAllowed('fullscreen', 'test-notes://n1/', N1)).toBe(true)
-    for (const p of ['media', 'notifications', 'openExternal', 'a-permission-of-tomorrow']) expect(rules.permissionAllowed(p, N1), p).toBe(false)
-    expect(rules.permissionAllowed('fullscreen', G1)).toBe(false)
+    expect(allowed('fullscreen', N1, { origin: 'test-notes://n1/' })).toBe(true)
+    for (const p of ['media', 'notifications', 'openExternal', 'a-permission-of-tomorrow']) expect(allowed(p, N1), p).toBe(false)
+    expect(allowed('fullscreen', G1)).toBe(false)
   })
 
   it('gives an address its kind does not know nothing, in either place', () => {
     for (const url of UNKNOWN) {
-      expect(rules.permissionAllowed('fullscreen', url), url).toBe(false)
-      expect(rules.permissionAllowed('fullscreen', 'file:///', url), url).toBe(false)
+      expect(allowed('fullscreen', url), url).toBe(false)
+      expect(allowed('fullscreen', url, { origin: 'file:///' }), url).toBe(false)
     }
   })
 
   it('needs every kind named by a request to allow it', () => {
-    expect(rules.permissionAllowed('fullscreen', 'null', N1)).toBe(true)
-    expect(rules.permissionAllowed('fullscreen', N1, G1)).toBe(false)
+    expect(allowed('fullscreen', N1, { origin: 'null' })).toBe(true)
+    expect(allowed('fullscreen', G1, { origin: N1 })).toBe(false)
   })
 
   it("leaves everyone else Electron's own answers", () => {
     for (const url of ['file:///app/index.html', ARTIFACT, undefined]) {
-      expect(rules.permissionAllowed('media', url)).toBe(true)
-      expect(rules.permissionAllowed('deprecated-sync-clipboard-read', url)).toBe(false)
+      for (const isMainFrame of [true, false]) {
+        expect(allowed('media', url, { isMainFrame })).toBe(true)
+        expect(allowed('deprecated-sync-clipboard-read', url, { isMainFrame })).toBe(false)
+      }
     }
+  })
+})
+
+describe('frameRules: permissions of the frames a page makes', () => {
+  const root: FrameNode = { url: 'file:///app/index.html', parent: null }
+  const artifact: FrameNode = { url: ARTIFACT, parent: root }
+  const page: FrameNode = { url: N1, parent: root }
+  const child = (url: string, parent: FrameNode): FrameNode => ({ url, parent })
+  const asks = (url: string | undefined, frames: FrameNode[], more: Partial<PermissionAsk> = {}) =>
+    allowed('notifications', url, { frames: () => [root, ...frames], ...more })
+
+  it("grants nothing to about:blank, srcdoc or a site inside a kind's page, at any depth, whatever the kind may have", () => {
+    for (const url of ['about:blank', 'about:srcdoc', 'https://example.com/a', 'data:text/html,x']) {
+      const inner = child(url, page)
+      expect(asks(url, [page, inner]), url).toBe(false)
+      const deeper = child(url, child('https://between.example/', page))
+      expect(asks(url, [page, deeper.parent!, deeper]), url).toBe(false)
+      expect(allowed('fullscreen', url, { frames: () => [root, page, inner] })).toBe(false)
+    }
+  })
+
+  it("leaves an artifact's own frames what they have today", () => {
+    expect(asks('about:blank', [artifact, child('about:blank', artifact)])).toBe(true)
+    expect(asks('about:blank', [page, artifact, child('about:blank', artifact)])).toBe(true)
+    expect(asks(ARTIFACT, [page, artifact])).toBe(true)
+  })
+
+  it('refuses an address that a frame of each shares: Electron does not say which one asks', () => {
+    expect(asks('about:blank', [page, child('about:blank', page), artifact, child('about:blank', artifact)])).toBe(false)
+  })
+
+  it("refuses a frame already gone while a kind's page is open, so one cannot ask and leave", () => {
+    expect(asks('about:blank', [page])).toBe(false)
+    expect(asks('about:blank', [artifact])).toBe(true)
+  })
+
+  it('finds who asks by its origin when no document does (a worker), and reads the frame around it', () => {
+    const site = child('https://example.com/a', page)
+    expect(asks(undefined, [page, site], { origin: 'https://example.com/' })).toBe(false)
+    expect(asks(undefined, [page, artifact], { origin: 'renshi-artifact://file/' })).toBe(true)
+    expect(asks('https://example.com/a', [], { embedder: 'test-notes://n1/' })).toBe(false)
   })
 })
 
