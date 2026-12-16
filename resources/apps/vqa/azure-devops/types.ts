@@ -140,6 +140,17 @@ export type Column = 'priority' | 'severity' | 'sessions' | 'tags' | 'state' | '
 export type StateColumn = `state:${string}`
 /** What a board's cards show besides their type, id and title. */
 export type CardField = 'priority' | 'severity' | 'effort' | 'assignee' | 'tags' | 'state' | 'sessions' | 'changed'
+/**
+ * What a card edits of its work item, by its type: the values its priority and severity may take (empty: Azure DevOps'
+ * usual ones), its effort field (story points, effort or size). Each absent when the type has no such field.
+ */
+export interface CardEdits {
+  priority?: string[]
+  severity?: string[]
+  effort?: { ref: string; name: string }
+}
+export const PRIORITY = 'Microsoft.VSTS.Common.Priority'
+export const SEVERITY = 'Microsoft.VSTS.Common.Severity'
 /** A card's field as `View.hidden` names it. */
 export type HiddenCard = `card:${CardField}`
 /** What orders the cards of a board's column: Azure DevOps' board order, a date, a field. */
@@ -392,6 +403,8 @@ export interface AdoData {
   setState(item: WorkItem, state: string): Promise<void>
   assign(item: WorkItem, person: Person | null): Promise<void>
   setTags(item: WorkItem, tags: string[]): Promise<void>
+  /** What a board's card may edit of it: its type's priority, severity and effort fields. */
+  cardEdits(item: WorkItem): Promise<CardEdits>
   /** Sets fields, by reference name; null empties one. `markdown`: the rich text fields written in Markdown. */
   update(item: WorkItem, values: Record<string, FieldInput>, markdown?: string[]): Promise<void>
   /** Under another parent, or none. */

@@ -10,7 +10,7 @@ import { Picker, PersonMark, PRIORITIES, PriorityMark, sayRefused, SEVERITIES, S
 import { useListSearch } from './list-search'
 import { useApp } from './shared'
 import { StateButton, useLoaded } from './states'
-import { AdoError, PATH_KINDS, type FieldInput, type FieldValue, type ItemDetail, type PathKind, type Person } from './types'
+import { AdoError, PATH_KINDS, PRIORITY, SEVERITY, type FieldInput, type FieldValue, type ItemDetail, type PathKind, type Person } from './types'
 import { Button } from './ui'
 
 /**
@@ -18,8 +18,6 @@ import { Button } from './ui'
  * typed text by itself (edit.tsx); neither says so, only a refusal is said, on a toast.
  */
 
-const PRIORITY = 'Microsoft.VSTS.Common.Priority'
-const SEVERITY = 'Microsoft.VSTS.Common.Severity'
 /** The row of a menu that empties the field. */
 const NONE = '\u0000none'
 
@@ -69,7 +67,7 @@ export function useWrite(item: ItemDetail, reload: () => void) {
 const withField = (item: ItemDetail, ref: string, value: Partial<FieldValue>) => item.fields.map((f) => (f.ref === ref ? { ...f, ...value } : f))
 
 /** Typed text as a number of the field, or why not. Blank empties it. */
-function numberOf(text: string, name: string, integer: boolean): number | null {
+export function numberOf(text: string, name: string, integer: boolean): number | null {
   if (!text.trim()) return null
   const n = Number(text.trim().replace(',', '.'))
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) throw new AdoError('other', `${name} takes ${integer ? 'a whole number' : 'a number'}`)
@@ -284,8 +282,23 @@ function Assignee({ write }: { write: Write }) {
   )
 }
 
-/** A person of the project, or no one: me first, then who it is now (both while they match what was typed), then Azure DevOps' answer. */
-function PersonValue({ project, person, empty, onPick }: { project: string; person: Person | null; empty: string; onPick: (person: Person | null) => void }) {
+/**
+ * A person of the project, or no one: me first, then who it is now (both while they match what was typed), then Azure
+ * DevOps' answer. `children`: what opens it, else their name as a value of the sidebar.
+ */
+export function PersonValue({
+  project,
+  person,
+  empty,
+  onPick,
+  children
+}: {
+  project: string
+  person: Person | null
+  empty: string
+  onPick: (person: Person | null) => void
+  children?: ReactNode
+}) {
   const { me, scope = [] } = useApp()
   const show = usePersonName()
   const { found, error, search } = useListSearch(`people:${project}:${JSON.stringify(scope)}`, (ask) => ado.people(project, scope, ask), { lazy: true })
@@ -308,12 +321,14 @@ function PersonValue({ project, person, empty, onPick }: { project: string; pers
       error={error}
       placeholder="Pick someone…"
     >
-      <Button size="sm" variant="ghost" className={VALUE}>
-        <PersonMark person={person} />
-        <span className={person ? 'truncate' : 'truncate text-muted-foreground'} title={person?.name}>
-          {person ? show(person) : empty}
-        </span>
-      </Button>
+      {children ?? (
+        <Button size="sm" variant="ghost" className={VALUE}>
+          <PersonMark person={person} />
+          <span className={person ? 'truncate' : 'truncate text-muted-foreground'} title={person?.name}>
+            {person ? show(person) : empty}
+          </span>
+        </Button>
+      )}
     </Picker>
   )
 }
