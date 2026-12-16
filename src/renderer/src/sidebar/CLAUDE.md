@@ -27,7 +27,7 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
 - The chip's menu: search line, All projects and the projects (scrolling), then "No project" last (only while a
   session is there: no gear, pin or right-click; `showsNoProject`), then Open / Clone in a footer that stays. Cards
   and the chip name a session's place with `placeName` and show `NoProjectMark` (through `ProjectAvatar`) for it.
-  Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen); the cards take the tint on hover, and the open one is a raised card (`card` surface, `sidebar-border` ring, `shadow-xs`).
+  Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen); the cards take the tint on hover, and the open one is a raised card (`card` surface, inset `sidebar-border` ring, `shadow-xs`).
 - The project chosen in the chip is App's (`PREFS.sidebarProject`): New session preselects it. `SidebarToggle`, in a
   screen's title bar while the sidebar is hidden, shows a dot while a session needs the user (`needsYou`).
 - The edge (`SidebarResizeHandle`, rendered once by App for the sessions and Settings sidebars alike): drag it between

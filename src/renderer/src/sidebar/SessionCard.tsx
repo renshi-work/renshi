@@ -99,9 +99,10 @@ export function SessionCard({
 
   const look = cn(
     'flex w-full min-w-0 flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-sidebar-foreground outline-hidden',
-    // The open one is a raised card (a surface, never tinted); the others are lit by the whole item's hover, so it stays
-    // lit while the pointer is on Settle (a sibling over the card).
-    active ? 'bg-card shadow-xs ring-1 ring-sidebar-border' : 'group-hover/menu-item:bg-foreground/8',
+    // The open one is a raised card (a surface, never tinted), its ring inset: the list's scroll area cuts an outer one off
+    // at its top edge. The others are lit by the whole item's hover, so they stay lit while the pointer is on Settle (a
+    // sibling over the card).
+    active ? 'bg-card shadow-xs ring-1 ring-sidebar-border ring-inset' : 'group-hover/menu-item:bg-foreground/8',
     deleting && 'opacity-50'
   )
 
