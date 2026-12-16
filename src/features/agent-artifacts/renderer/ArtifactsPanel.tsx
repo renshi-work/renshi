@@ -114,8 +114,6 @@ export function ArtifactsPanel({
   const [query, setQuery] = useState('')
   const found = useItemSearch(query, items, listingOf, 'No artifacts found')
   const rail = useRef<HTMLDivElement>(null)
-  /** The row a rename just named, which has the keyboard once the dialog closes. */
-  const renamedRow = useRef<string | null>(null)
   /** What a rename just opened in a folder, by artifact, until the folder is listed again under the new names. */
   const [renamedOpen, setRenamedOpen] = useState<Record<string, string>>({})
   // Unresolved comments per artifact, and per `artifactId/file`.
@@ -268,6 +266,7 @@ export function ArtifactsPanel({
   const renameArtifact = (a: AgentArtifact) =>
     setRenaming({
       key: a.id,
+      row: `a:${a.id}`,
       title: 'Rename artifact',
       description: (
         <>
@@ -287,6 +286,7 @@ export function ArtifactsPanel({
     const dot = name.lastIndexOf('.')
     setRenaming({
       key: `${a.id}/${path}`,
+      row: `f:${a.id}/${path}`,
       title: entry.type === 'dir' ? 'Rename folder' : 'Rename file',
       label: 'Name',
       initial: name,
@@ -310,7 +310,7 @@ export function ArtifactsPanel({
           const moved = shown?.startsWith(`${a.id}/`) && renamedPath(shown.slice(a.id.length + 1), path, to)
           return moved ? artifactFileId(a.id, moved) : shown
         })
-        renamedRow.current = `f:${a.id}/${to}`
+        return `f:${a.id}/${to}`
       }
     })
   }
@@ -538,12 +538,12 @@ export function ArtifactsPanel({
       {sharing && <ShareAppDialog app={sharing.app} open={sharing.open} onOpenChange={(open) => setSharing({ ...sharing, open })} />}
       <RenameArtifactDialog
         request={renaming}
-        onClose={() => {
-          setRenaming(null)
-          // The keyboard goes back to the renamed row, under its new name.
-          const row = renamedRow.current
-          renamedRow.current = null
-          if (row) requestAnimationFrame(() => rail.current?.querySelector<HTMLElement>(`[role="treeitem"][data-key="${CSS.escape(row)}"]`)?.focus())
+        onClose={() => setRenaming(null)}
+        returnFocus={(row) => {
+          // The keyboard goes back to the row, under its new name once the folder is listed again; not to a hidden list.
+          if (!rail.current?.querySelector('[role="treeitem"]')) return false
+          focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
+          return true
         }}
       />
       <DeleteAgentArtifactDialog
@@ -557,4 +557,23 @@ export function ArtifactsPanel({
       />
     </>
   )
+}
+
+/** Focuses what `selector` finds under `root` as soon as it is drawn there, for up to 2 s (a list waiting on main). */
+function focusWhenShown(root: Element | null, selector: string) {
+  if (!root) return
+  const found = () => {
+    const element = root.querySelector<HTMLElement>(selector)
+    if (!element) return false
+    element.focus()
+    return true
+  }
+  if (found()) return
+  const observer = new MutationObserver(() => found() && stop())
+  const timer = setTimeout(() => stop(), 2000)
+  const stop = () => {
+    observer.disconnect()
+    clearTimeout(timer)
+  }
+  observer.observe(root, { childList: true, subtree: true })
 }

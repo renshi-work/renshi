@@ -20,32 +20,39 @@ export interface RenameRequest {
    * out: anything goes.
    */
   validate?: (value: string) => string | null
-  /** Renames; a rejection stays in the dialog, under the field. */
+  /** The list row of what it renames, which gets the keyboard back as the dialog closes. */
+  row?: string
+  /** Renames; a rejection stays in the dialog, under the field. A string: the row's key under the new name. */
   submit: (value: string) => Promise<unknown> | void
 }
 
-/** Renames what `request` says, inside the pane it concerns; closes once that worked. */
-export function RenameArtifactDialog({ request, onClose }: { request: RenameRequest | null; onClose: () => void }) {
+/**
+ * Renames what `request` says, inside the pane it concerns; closes once that worked. `returnFocus`: as it closes, gives
+ * the keyboard to the request's row (under its new key once renamed); false leaves it where the dialog puts it.
+ */
+export function RenameArtifactDialog({ request, onClose, returnFocus }: { request: RenameRequest | null; onClose: () => void; returnFocus?: (row: string) => boolean }) {
   return (
     <Dialog open={!!request} onOpenChange={(open) => !open && onClose()}>
-      {request && <RenameForm key={request.key} request={request} onClose={onClose} />}
+      {request && <RenameForm key={request.key} request={request} onClose={onClose} returnFocus={returnFocus} />}
     </Dialog>
   )
 }
 
-function RenameForm({ request, onClose }: { request: RenameRequest; onClose: () => void }) {
+function RenameForm({ request, onClose, returnFocus }: { request: RenameRequest; onClose: () => void; returnFocus?: (row: string) => boolean }) {
   const [value, setValue] = useState(request.initial)
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
   /** The user typed: the focus no longer selects the name. */
   const typed = useRef(false)
+  const row = useRef(request.row)
   const invalid = request.validate?.(value) ?? null
   const error = invalid || failed
   const submit = async () => {
     if (invalid !== null || busy) return
     setBusy(true)
     try {
-      await request.submit(request.validate ? value : value.trim())
+      const done = await request.submit(request.validate ? value : value.trim())
+      if (typeof done === 'string' && row.current) row.current = done
       onClose()
     } catch (err) {
       setFailed(errorMessage(err))
@@ -53,7 +60,7 @@ function RenameForm({ request, onClose }: { request: RenameRequest; onClose: () 
     }
   }
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="sm:max-w-md" onCloseAutoFocus={(e) => row.current && returnFocus?.(row.current) && e.preventDefault()}>
       <DialogHeader>
         <DialogTitle>{request.title}</DialogTitle>
         {request.description ? <DialogDescription>{request.description}</DialogDescription> : <DialogDescription className="sr-only">{request.label}</DialogDescription>}
