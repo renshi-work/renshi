@@ -131,14 +131,14 @@ export function Board({
     }
   }
   const laneHead = (lane: ItemGroup, folding?: { folded: boolean; fold: () => void }) => (
-    <div className="flex h-8 max-w-xl min-w-0 items-center gap-2 font-medium whitespace-nowrap text-muted-foreground">
+    <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 font-medium text-muted-foreground">
       {folding && (
         <Button size="icon-xs" variant="ghost" aria-label={folding.folded ? 'Show lane' : 'Fold lane'} aria-expanded={!folding.folded} onClick={folding.fold}>
           <ChevronRightIcon className={cn('transition-transform', !folding.folded && 'rotate-90')} />
         </Button>
       )}
       {typeof lane.parent === 'number' && <Ancestors id={lane.parent} parentOf={parentOf} onOpen={open} />}
-      <GroupLabel group={lane} parentOf={parentOf} onOpen={open} />
+      <GroupLabel group={lane} parentOf={parentOf} onOpen={open} whole />
       <span className="font-normal tabular-nums">{lane.items.length}</span>
     </div>
   )
@@ -241,7 +241,7 @@ export function Board({
           const folded = !!folds[id]
           return (
             <section key={lane.key} className="flex flex-col pb-2">
-              <div className="sticky left-3 w-fit max-w-xl">{laneHead(lane, { folded, fold: () => setFolds({ ...folds, [id]: !folded }) })}</div>
+              <div className="sticky left-3 w-fit max-w-xl lg:max-w-4xl xl:max-w-6xl">{laneHead(lane, { folded, fold: () => setFolds({ ...folds, [id]: !folded }) })}</div>
               {!folded && (
                 <div className="flex gap-2">
                   {all.map((column) => {

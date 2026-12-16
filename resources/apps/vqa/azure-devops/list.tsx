@@ -185,11 +185,11 @@ export function GroupedList({ view, name, items, group, hierarchy, foot, hidden,
   return <ItemList name={name} sections={sections} state={group !== 'state'} hidden={hidden} narrow={narrow} />
 }
 
-/** A work item's ancestors, the topmost first, each opening it: what a parent's group or lane is part of. */
+/** A work item's ancestors, the topmost first, each opening it: what a parent's lane is part of. Titles whole, wrapping. */
 export function Ancestors({ id, parentOf, onOpen }: { id: number; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void }) {
   return ancestorsOf(id, parentOf).map((a) => (
     <Fragment key={a.id}>
-      <button type="button" title={`Open ${a.type.name} ${a.id}`} className="max-w-40 truncate rounded-sm font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onOpen(a.id)}>
+      <button type="button" title={`Open ${a.type.name} ${a.id}`} className="rounded-sm text-left font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onOpen(a.id)}>
         {a.title}
       </button>
       <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
@@ -197,8 +197,11 @@ export function Ancestors({ id, parentOf, onOpen }: { id: number; parentOf: (id:
   ))
 }
 
-/** What a group's heading says: its state, its parent (whose title opens it), its type, or its person. */
-export function GroupLabel({ group, parentOf, onOpen }: { group: ItemGroup; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void }) {
+/**
+ * What a group's heading says: its state, its parent (whose title opens it), its type, or its person. `whole`: the
+ * parent's title wraps instead of being cut (a board's lane).
+ */
+export function GroupLabel({ group, parentOf, onOpen, whole }: { group: ItemGroup; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void; whole?: boolean }) {
   const show = usePersonName()
   if (group.state)
     return (
@@ -232,7 +235,7 @@ export function GroupLabel({ group, parentOf, onOpen }: { group: ItemGroup; pare
       <span className="font-mono font-normal tabular-nums">{id}</span>
       <button
         type="button"
-        className="min-w-0 truncate rounded-sm text-left text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn('min-w-0 rounded-sm text-left text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', !whole && 'truncate')}
         title={parent ? `Open ${parent.type.name} ${id}` : undefined}
         onClick={(e) => {
           e.stopPropagation()
