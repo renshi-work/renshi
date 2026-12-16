@@ -93,6 +93,6 @@ export interface RoutineCenter extends RunSessions {
   disallow(id: string, allowance: RoutineAllowance): void
   /** The project is removed from Renshi: its routines go with its sessions. */
   forgetProject(project: string): void
-  /** A routine has a run to come: closing the window leaves Renshi running. */
+  /** A routine has a run to come, or one that goes: closing the window leaves Renshi running. */
   waiting(): boolean
 }

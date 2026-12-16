@@ -11,6 +11,8 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { CodeBlock, CodeBlockContent } from '@renshi/design/components/code-block'
 import { FieldGroup } from '@renshi/design/components/field'
 import { AppKeyFields, useAppKeys, keyRefusedLine, keyWithArticle, keyHostsLine, appsClient } from '../../../../features/apps/renderer'
+import { isRoutineAsk } from '../../../../features/routines/shared'
+import { RoutineAskBody } from '../../../../features/routines/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
 import { isPermission, isTextField, permissionKey, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { askFocusAfter, askFocusTake, type AskFocus } from './ask-focus'
@@ -37,9 +39,12 @@ export function AskCard({
   onRespond,
   onAnswer,
   onLeave,
-  focusKey = 0
+  focusKey = 0,
+  ofRoutine = false
 }: {
   requests: PermissionRequest[]
+  /** The session is a routine's run: what is allowed for good is allowed for the routine's later runs. */
+  ofRoutine?: boolean
   takeFocus: boolean
   /** Bumped to give the card the keyboard (Review from the browser's full screen), once the chat is shown. */
   focusKey?: number
@@ -125,8 +130,10 @@ export function AskCard({
         <KeyBody key={request.id} requestId={request.id} ask={request.appKey} count={count} leaveLater={leaveLater} />
       ) : request.questions ? (
         <QuestionsBody key={request.id} questions={request.questions} count={count} onAnswer={(answers) => thenLeave(() => onAnswer(request, answers))} />
+      ) : isRoutineAsk(request.input) ? (
+        <RoutineAskBody ask={request.input} count={count} onRespond={(d) => thenLeave(() => onRespond(request, d))} />
       ) : (
-        <PermissionBody request={request} count={count} onRespond={(d) => thenLeave(() => onRespond(request, d))} />
+        <PermissionBody request={request} count={count} ofRoutine={ofRoutine} onRespond={(d) => thenLeave(() => onRespond(request, d))} />
       )}
     </div>
   )
@@ -147,7 +154,17 @@ function CardTitle({ icon, title, count, action }: { icon: keyof typeof TITLE_IC
   )
 }
 
-function PermissionBody({ request, count, onRespond }: { request: PermissionRequest; count?: string; onRespond: (decision: 'allow' | 'always' | 'deny') => void }) {
+function PermissionBody({
+  request,
+  count,
+  ofRoutine,
+  onRespond
+}: {
+  request: PermissionRequest
+  count?: string
+  ofRoutine: boolean
+  onRespond: (decision: 'allow' | 'always' | 'deny') => void
+}) {
   const { tool, args } = permissionDetail(request)
   return (
     <>
@@ -165,7 +182,7 @@ function PermissionBody({ request, count, onRespond }: { request: PermissionRequ
         </Button>
         {request.canAlwaysAllow && (
           <Button variant="secondary" size="sm" onClick={() => onRespond('always')}>
-            Allow for this chat <Kbd>{shortcutLabel('mod+enter')}</Kbd>
+            {ofRoutine ? 'Allow for this routine' : 'Allow for this chat'} <Kbd>{shortcutLabel('mod+enter')}</Kbd>
           </Button>
         )}
         <Button size="sm" data-ask-default onClick={() => onRespond('allow')}>

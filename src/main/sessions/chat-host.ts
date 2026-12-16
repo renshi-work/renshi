@@ -48,7 +48,11 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
     app: {
       notify: (kind, text) => manager.notify(session, chat, kind, text),
       onScreen: () => manager.chatOnScreen(session, chat.id),
-      activityChanged: () => manager.agentActivity(session)
+      activityChanged: () => manager.agentActivity(session),
+      allowed: (toolName, input) => !!session.meta.routine && manager.routines.allowed(session.meta.id, toolName, input),
+      allow: (toolName, input) => {
+        if (session.meta.routine) manager.routines.allow(session.meta.id, toolName, input)
+      }
     },
     agent: {
       createRunner,

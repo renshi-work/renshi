@@ -86,6 +86,10 @@ The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.
 
 ## Typography
 
+A run's first chat has "Routine, today at 09:00" above its first message (features/routines' `RoutineRunLine`). A
+`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only (apps share that
+component and have no routines): a card alone in its block, rows for a list of them, a chip in a sentence.
+
 Assistant markdown is styled by the `chat-prose` utility of `@renshi/design`'s `theme.css` (no typography plugin; apps
 use it too); fenced code is `MarkdownContent`'s shadcn `CodeBlock` + shiki (`use-highlighted-code`). Links in the
 thread: `src/features/links/CLAUDE.md`.

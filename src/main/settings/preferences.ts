@@ -45,6 +45,15 @@ export const PREFERENCES = {
   notifyOnApproval: pref({ label: 'Banner when a session needs the user', page: 'notifications', row: 'notify-approval', schema: z.boolean(), values: 'true | false', show: onOff }),
   soundOnApproval: pref({ label: 'Sound when a session needs the user', page: 'notifications', row: 'notify-approval', schema: z.boolean(), values: 'true | false', show: onOff }),
   notificationSound: pref({ label: 'Sound of every notification', page: 'notifications', row: 'notification-sound', schema: z.enum(SOUNDS), values: SOUNDS.map((s) => `"${s}"`).join(' | ') }),
+  openAtLogin: pref({ label: 'Open Renshi when you log in', page: 'general', row: 'open-at-login', schema: z.boolean(), values: 'true | false', show: onOff }),
+  keepRunning: pref({
+    label: 'Keep running when the window is closed',
+    page: 'general',
+    row: 'keep-running',
+    schema: z.boolean(),
+    values: 'true | false (Windows and Linux; macOS always does while a routine has a run to come)',
+    show: onOff
+  }),
   keepAwake: pref({ label: 'Keep the computer awake while agents run', page: 'general', row: 'keep-awake', schema: z.boolean(), values: 'true | false', show: onOff }),
   expandToolCalls: pref({ label: 'Expand tool calls', page: 'general', row: 'expand-tools', schema: z.boolean(), values: 'true | false', show: onOff }),
   theme: pref({ label: 'Theme', page: 'appearance', row: 'theme', schema: z.enum(['dark', 'light', 'system']), values: '"dark" | "light" | "system"' }),

@@ -964,14 +964,19 @@ export class Chat implements RunnerHost {
     this.host.app.notify('finish', error ? `Stopped with an error: ${error}` : summarize(this.meta.counts))
   }
 
-  requestPermission(
+  /** What could be allowed for good is not asked again in a routine's run once the user allowed it for the routine. */
+  async requestPermission(
     toolName: string,
     input: unknown,
     canAlwaysAllow: boolean,
     signal: AbortSignal
   ): Promise<'allow' | 'always' | 'deny'> {
+    if (canAlwaysAllow && this.host.app.allowed(toolName, input)) return 'always'
     const request: PermissionRequest = { id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input, canAlwaysAllow }
-    return this.ask(request, signal, `Needs your approval to use ${toolName}.`).then((r) => (typeof r === 'string' ? r : 'deny'))
+    const answer = await this.ask(request, signal, `Needs your approval to use ${toolName}.`)
+    if (typeof answer !== 'string') return 'deny'
+    if (canAlwaysAllow && answer === 'always') this.host.app.allow(toolName, input)
+    return answer
   }
 
   async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null> {

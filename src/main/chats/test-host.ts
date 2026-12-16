@@ -89,6 +89,8 @@ export interface FakeChatHostOptions {
   attachables?: Attachable[]
   /** The chat is on screen (default false). */
   onScreen?: boolean
+  /** What the session's routine was allowed (`ChatAppHost.allowed`). Nothing by default. */
+  allowed?: (toolName: string, input: unknown) => boolean
   /** The runners `createRunner` gives. */
   runner?: FakeRunnerOptions
   /** What the first message waits for (the setup script); resolves at once by default. */
@@ -229,7 +231,9 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
     app: {
       notify: (kind, text) => call('app.notify', { kind, text }),
       onScreen: () => onScreen,
-      activityChanged: () => call('app.activityChanged')
+      activityChanged: () => call('app.activityChanged'),
+      allowed: (toolName, input) => options.allowed?.(toolName, input) ?? false,
+      allow: (toolName, input) => call('app.allow', { toolName, input })
     },
     agent: {
       createRunner: (provider, runnerHost) => {

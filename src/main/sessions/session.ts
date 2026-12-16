@@ -327,6 +327,11 @@ export class Session {
     return this.data.meta
   }
 
+  /** The app's routines, for its agents' routine tools. */
+  get routines() {
+    return this.manager.routines
+  }
+
   /** Deleted: whatever still finishes in the background (the setup script) leaves it alone. */
   disposed = false
   /** Stops the setup script when the session is deleted (its folder goes with it). */
@@ -505,9 +510,14 @@ export class Session {
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
-  /** The slices' Catch-up notes for a chat's message going out (the renames inside artifact folders), one paragraph. */
+  /**
+   * The Catch-up notes for a chat's message going out: what a run is told (its session's first chat, once), then the
+   * slices' (the renames inside artifact folders).
+   */
   sliceNotes(chatId: ChatId): string {
     const notes: string[] = []
+    const run = this.meta.routine && this.meta.chats[0]?.id === chatId ? this.routines.note(this.meta.id) : undefined
+    if (run) notes.push(run)
     this.eachSlice('note', (slice) => {
       const note = slice.note?.(chatId)
       if (note) notes.push(note)

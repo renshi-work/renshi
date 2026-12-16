@@ -514,8 +514,43 @@ describe('approvals', () => {
     const mark = t.calls.length
     t.chat.permissions.get(request.request.id)!.resolve('always')
     expect(await answer).toBe('always')
-    expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch'])
+    expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch', 'app.allow'])
     expect(t.meta.waiting).toBe(false)
+  })
+
+  describe('in a routine’s run', () => {
+    const signal = new AbortController().signal
+    const answer = (t: ReturnType<typeof open>, decision: 'allow' | 'always' | 'deny') => {
+      for (const pending of t.chat.permissions.values()) pending.resolve(decision)
+    }
+
+    it('what the routine was allowed is not asked again, nor told of', async () => {
+      const t = open({ allowed: (tool, input) => tool === 'Bash' && (input as { command: string }).command === 'ls' })
+      expect(await t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('always')
+      expect([t.callsOf('emit.permission'), t.callsOf('app.notify')]).toEqual([[], []])
+      const other = t.chat.requestPermission('Bash', { command: 'rm a' }, true, signal)
+      answer(t, 'deny')
+      expect(await other).toBe('deny')
+    })
+
+    it('what can only be allowed once is always asked', async () => {
+      const t = open({ allowed: () => true })
+      const asked = t.chat.requestPermission('create_routine', {}, false, signal)
+      expect(t.callsOf('emit.permission')).toHaveLength(1)
+      answer(t, 'always')
+      expect(await asked).toBe('always')
+      expect(t.callsOf('app.allow')).toEqual([])
+    })
+
+    it('only "always" is kept for the routine', async () => {
+      const t = open()
+      for (const decision of ['allow', 'deny', 'always'] as const) {
+        const asked = t.chat.requestPermission('Bash', { command: decision }, true, signal)
+        answer(t, decision)
+        expect(await asked).toBe(decision)
+      }
+      expect(t.callsOf('app.allow')).toEqual([{ toolName: 'Bash', input: { command: 'always' } }])
+    })
   })
 
   it('an aborted request is a denial', async () => {

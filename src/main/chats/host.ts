@@ -102,6 +102,10 @@ export interface ChatAppHost {
   onScreen(): boolean
   /** An agent started or stopped working: the keep-awake follows, and the other sessions in its folder are told of it. */
   activityChanged(): void
+  /** The user allowed this for the session's routine: the agent is not asked. False in any other session. */
+  allowed(toolName: string, input: unknown): boolean
+  /** "Allow for this routine": later runs are not asked either. Nothing in any other session. */
+  allow(toolName: string, input: unknown): void
 }
 
 /** How a chat's agent runs and reaches the app's tools. */
