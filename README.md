@@ -130,4 +130,7 @@ Renshi's source code is licensed under the [Apache License 2.0](LICENSE). Copyri
 The Renshi name, logo and app icons are not covered by that license. If you publish a fork, give it your own name and
 logo: see [`TRADEMARK.md`](TRADEMARK.md).
 
-Contact: [hello@renshi.work](mailto:hello@renshi.work).
+## Contact
+
+- Help with Renshi: [support@renshi.work](mailto:support@renshi.work)
+- Anything else: [hello@renshi.work](mailto:hello@renshi.work)
