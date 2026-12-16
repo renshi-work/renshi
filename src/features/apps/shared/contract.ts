@@ -27,8 +27,10 @@ import type {
   AppSqlResult,
   AppUpdateResult,
   AppSettingChoice,
-  KeysDescription
+  KeysDescription,
+  SourceSkills
 } from './apps'
+import type { AppSkill } from '../../skills/shared'
 import type { AppInstallation } from './types'
 
 /**
@@ -93,6 +95,12 @@ export interface AppsCalls {
   status(sessionId: string, artifactId: string): Promise<AppInstallStatus>
   /** One more installation of an app (the install dialog). */
   createInstallation(appId: string, options: AppInstallOptions): Promise<AppInstallation>
+  /** Why a new installation cannot have this name (its short name is taken, or a skill's would be); null when it can. `staged`: a download, looked at where it waits. */
+  nameProblem(appId: string, name: string, staged?: string): Promise<string | null>
+  /** The skills the installed apps bring, with their logos, the first to come first (Settings → Skills). */
+  skills(): Promise<AppSkill[]>
+  /** An app's skills for its Skills tab: an installation's, or a preview's. */
+  sourceSkills(source: AppSource): Promise<SourceSkills>
   /**
    * "Edit with the agent": the app's latest published version (its installed files when it is not shared) as a folder
    * artifact of a session, its preview on a copy of the installation's data. Only for its owner (`AppListing.owner`).
@@ -193,6 +201,9 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     install: 'invoke',
     status: 'invoke',
     createInstallation: 'invoke',
+    nameProblem: 'invoke',
+    skills: 'invoke',
+    sourceSkills: 'invoke',
     edit: 'invoke',
     copy: 'invoke',
     uninstall: 'invoke',

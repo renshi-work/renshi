@@ -19,8 +19,6 @@ import {
   choicesOf,
   cleanView,
   connectorsToSave,
-  knownSkillNames,
-  nameProblem,
   previewHolderId,
   previewInstallation,
   savedConnectors,
@@ -42,6 +40,7 @@ import { callServer, forgetRefusals, loadedServer, loadServer, previewRefusals, 
 import { appDir, downloadDir, keepVersion, promoteDownload } from './sharing/folders'
 import { readFiles } from './sharing/repositories'
 import { artifactApp, artifactOfApp, installationsOf } from './sharing/sources'
+import { installNameProblem, noteAppSkills } from './skills'
 import { errorMessage } from '../../../shared/core/errors'
 import { isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
 
@@ -264,7 +263,7 @@ export function appItemOrigin(source: AppSource): AppItemOrigin {
 export async function createInstallation(appId: string, options: AppInstallOptions): Promise<AppInstallation> {
   const manifest = options.staged ? readManifest(downloadDir(appId, options.staged)) : appManifest(appId)
   const name = options.name.trim() || manifest.name
-  const problem = installProblem(appId, name, manifest)
+  const problem = installProblem(appId, name, manifest, options.staged ? downloadDir(appId, options.staged) : appDir(appId))
   if (problem) throw new Error(problem)
   const view = options.show && firstView(manifest, name, options.show)
   // A `single` app takes back what its last installation left.
@@ -309,6 +308,7 @@ export async function createInstallation(appId: string, options: AppInstallOptio
   if (kept) rmSync(keptFile(id), { force: true })
   // The preview now runs as the installation: its own keys and servers go (the keychain keeps one copy).
   if (previewId) forgetPreview(previewId, true)
+  noteAppSkills()
   // Its servers' tools, listed once (the install toast says what the agent may do with them); a server
   // that does not answer leaves the installation as it is: its tab says so.
   await refreshConnector(id)
@@ -316,10 +316,9 @@ export async function createInstallation(appId: string, options: AppInstallOptio
 }
 
 /** Why an app cannot be installed under a name: the dialog says it first, main holds to it. */
-function installProblem(appId: string, name: string, manifest: AppManifest): string | undefined {
-  const installed = getSettings().apps
-  if (manifest.single && installed.some((a) => a.app === appId)) return `${manifest.name} is installed already.`
-  return nameProblem(name, appId, installed, knownSkillNames)
+function installProblem(appId: string, name: string, manifest: AppManifest, dir: string): string | undefined {
+  if (manifest.single && getSettings().apps.some((a) => a.app === appId)) return `${manifest.name} is installed already.`
+  return installNameProblem(name, dir)
 }
 
 /** The view an install makes: the first one the app brings, else its home under the installation's name. */

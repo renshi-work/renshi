@@ -66,6 +66,7 @@ import {
   guardAppFrames,
   installPreinstalledApps,
   noteClaudeServers,
+  noteAppSkills,
   onPreviewSourcesChange,
   previewAlertSettings,
   previewNotificationSources,
@@ -419,6 +420,8 @@ configureApps({
   // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
   sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
+  folderArtifacts: (sessionId) => manager?.find(sessionId)?.agentArtifacts.store.list.filter((a) => a.type === 'folder').map((a) => a.id) ?? [],
+  skills: getSettings,
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
   sessionFolders(sessionId, make) {
@@ -875,6 +878,7 @@ app.whenReady().then(async () => {
   checkContracts()
   try {
     recoverApps()
+    noteAppSkills()
   } catch (err) {
     console.warn('Apps:', err)
   }

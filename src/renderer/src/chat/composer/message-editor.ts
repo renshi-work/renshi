@@ -594,6 +594,12 @@ export function unfoldPill(editor: Editor, pos: number, text: string) {
   editor.view.dispatch(tr.scrollIntoView())
 }
 
+/** Puts `text` before what is written (a skill an app calls), unless it starts with it already, as one undo step; the caret goes to the end. */
+export function prependText(editor: Editor, text: string) {
+  if (editor.isDestroyed || plainText(editor.state.doc).startsWith(text.trimEnd())) return
+  editor.view.dispatch(closeHistory(editor.state.tr.replace(1, 1, textSlice(editor.state.schema, text))))
+}
+
 /** Replaces the words with `text` (a quick prompt, text from the palette), keeping the pills after it. */
 export function replaceText(editor: Editor, text: string) {
   if (editor.isDestroyed) return

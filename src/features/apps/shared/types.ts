@@ -51,6 +51,8 @@ export interface AppInstallation {
    */
   slug?: string
   createdAt: number
+  /** When each skill it brings first came, by name: of two skills the agents would mix up, the first keeps its name. */
+  skillsSince?: Record<string, number>
   /** The folder artifact the app was installed from: "Edit with the agent" goes back there. */
   builtIn?: { sessionId: string; artifactId: string }
   /** When its app's files were last installed or updated: the places showing it compile it again. */

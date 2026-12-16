@@ -69,7 +69,7 @@ vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(awa
 const { briefingOf, chatBriefing } = await import('./briefing')
 const { briefingChanges, changesNote, withChanges } = await import('./briefing-changes')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => settings } as unknown as AppsHost)
+configureApps({ settings: () => settings, folderArtifacts: () => [], projects: () => [] } as unknown as AppsHost)
 
 /** The installed apps' connectors the chat's agent gets (ChatHost.agent.connectors). */
 const connectors = [{ installationId: 'i1', server: 'default', label: 'Linear · Acme', name: 'linear_acme', url: '' }]

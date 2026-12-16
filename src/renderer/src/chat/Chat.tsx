@@ -103,6 +103,7 @@ import {
   partsToDoc,
   pillBeforeCaret,
   pillsToText,
+  prependText,
   replaceText,
   resetDraft,
   settleFolded,
@@ -206,7 +207,7 @@ function ChatView({
   /** The user's comments on the project's files, counted the same. */
   fileComments: ProjectFileComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
-  compose?: { text: string; append?: true; n: number } | null
+  compose?: { text: string; append?: true; before?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
@@ -495,6 +496,7 @@ function ChatView({
     const editor = editorRef.current
     if (!compose || !editor) return
     if (compose.append && !editor.isEmpty) editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(compose.text).content ?? [])
+    else if (compose.before) prependText(editor, compose.text)
     else replaceText(editor, compose.text)
     editor.commands.focus('end')
   }, [compose])

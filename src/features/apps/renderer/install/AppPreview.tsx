@@ -10,12 +10,14 @@ import { ChangeAppKeyDialog } from './ChangeAppKeyDialog'
 import { NO_PLACE, PreviewAlerts, PreviewNotifications, PreviewRefresh, type PreviewNotificationsPlace } from './PreviewNotifications'
 import { onPreviewTabRequest, takePreviewTabRequest } from './preview-tab-requests'
 import { viewHistory } from '../views/app-views'
+import { AppSkills } from '../skills/AppSkills'
+import { useSourceSkills } from '../skills/use-source-skills'
 import { usePreviewApp } from './use-preview-app'
 import { useSettings } from '@/hooks/use-settings'
 import { appKeyState } from '../apps'
 import { agentArtifactsClient, appsClient } from '../client'
 
-type PreviewTab = 'preview' | 'notifications' | 'alerts' | 'settings' | 'tools'
+type PreviewTab = 'preview' | 'notifications' | 'alerts' | 'settings' | 'tools' | 'skills'
 /** The tab each app being built showed last; none yet: an app with `setup` opens on Settings, as an installation does. */
 const TAB_KEY = (source: AppSource) => `renshi:preview-tab:${appKey(source)}`
 /** The Tools tab was called Connector. */
@@ -28,7 +30,8 @@ const lastTab = (source: AppSource) => {
  * An app being built, running in its session's Artifacts tab. Like the installed app's page, it gets a tab row when it
  * has more than pages: Preview · Notifications and Alerts (when its server.ts reports notifications: the list its check
  * brings, and what each kind would do; `PreviewNotifications`) · Settings (the fields Renshi draws, the preview's own, or its `/settings` on the preview's data) ·
- * Tools (its MCP servers, signed in with the key entered while building: their tools and the Allow / Ask / Off of each). Once installed ("Install" in the artifact's header), it runs as the installation made from it, and its row
+ * Tools (its MCP servers, signed in with the key entered while building: their tools and the Allow / Ask / Off of each) ·
+ * Skills (what it brings, which this session's chats have already; one opened fills the pane). Once installed ("Install" in the artifact's header), it runs as the installation made from it, and its row
  * offers Add as view.
  */
 export function AppPreview({ sessionId, artifactId, version }: { sessionId: string; artifactId: string; version: number | string }) {
@@ -37,6 +40,8 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
   const installed = previewInstallation(settings, source)
   const preview = usePreviewApp(sessionId, artifactId, version)
   const manifest = preview?.manifest
+  const brought = useSourceSkills(source, version)
+  const [skill, setSkill] = useState<string | null>(null)
   const [tab, setTab] = useState<PreviewTab | null>(() => takePreviewTabRequest(artifactId) ?? lastTab(source))
   const [adding, setAdding] = useState(false)
   const [place, setPlace] = useState<PreviewNotificationsPlace>(NO_PLACE)
@@ -94,7 +99,8 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
     'preview',
     ...(reports ? (['notifications', 'alerts'] as const) : []),
     ...(manifest?.settings || manifest?.fields?.length ? (['settings'] as const) : []),
-    ...(runningServers(manifest ?? undefined).length ? (['tools'] as const) : [])
+    ...(runningServers(manifest ?? undefined).length ? (['tools'] as const) : []),
+    ...(brought ? (['skills'] as const) : [])
   ]
   if (!preview || !manifest || tabs.length < 2) return host
   const shown: PreviewTab = tab && tabs.includes(tab) ? tab : !tab && manifest.setup && tabs.includes('settings') ? 'settings' : 'preview'
@@ -117,6 +123,7 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
           {tabs.includes('alerts') && <TabsTrigger value="alerts">Alerts</TabsTrigger>}
           {tabs.includes('settings') && <TabsTrigger value="settings">Settings</TabsTrigger>}
           {tabs.includes('tools') && <TabsTrigger value="tools">Tools</TabsTrigger>}
+          {brought && <TabsTrigger value="skills">Skills</TabsTrigger>}
         </TabsList>
         {shown === 'notifications' && !appKeyState(manifest.keys ?? [], preview.holder).missing && (
           <div className="ml-auto">
@@ -162,6 +169,14 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
         <TabsContent value="tools" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl p-4">
             <AppToolsTab holder={preview.holder} manifest={manifest} onAddKey={() => setAdding(true)} />
+          </div>
+        </TabsContent>
+      )}
+      {brought && (
+        <TabsContent value="skills" className="min-h-0 flex-1 overflow-y-auto">
+          {/* One opened covers the artifact's header too (the pane is ArtifactsPanel's `relative`). */}
+          <div className={skill ? 'absolute inset-0 z-10 overflow-y-auto bg-background' : 'mx-auto w-full max-w-3xl p-4'}>
+            <AppSkills found={brought} open={skill} onOpen={setSkill} back={installed?.name ?? manifest.name} preview />
           </div>
         </TabsContent>
       )}

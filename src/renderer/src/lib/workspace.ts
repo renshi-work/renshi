@@ -72,12 +72,12 @@ export type WorkspaceRequest =
   | { kind: 'browser-full-screen' }
 
 /**
- * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there), another
- * of the session's chats on screen, a chat command (the menu's, the palette's), or the caret at the end of a chat's
- * composer once it is on screen (an app's Attach to chat).
+ * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there,
+ * `before`: before it), another of the session's chats on screen, a chat command (the menu's, the palette's), or the caret
+ * at the end of a chat's composer once it is on screen (an app's Attach to chat).
  */
 export type ChatPaneRequest =
-  | { kind: 'compose'; text: string; append?: true }
+  | { kind: 'compose'; text: string; append?: true; before?: true }
   | { kind: 'show-chat'; chatId: ChatId }
   | { kind: 'chat'; command: ChatCommand }
   | { kind: 'focus-chat'; chat: ChatId }

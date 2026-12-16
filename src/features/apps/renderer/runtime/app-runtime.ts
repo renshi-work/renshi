@@ -4,7 +4,8 @@ import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
 import type { RenshiSession } from '../../frame/runtime/page-link'
-import { applySettings } from '@/hooks/use-settings'
+import { composeSkill, type ComposeChat } from '../skills/compose-skill'
+import { applySettings, readSettings } from '@/hooks/use-settings'
 import { appViewActions } from '../views/app-views'
 import { appsClient, changesClient } from '../client'
 import { sessionChannel } from '@/commands/session-channel'
@@ -26,6 +27,9 @@ export interface ViewActions {
    */
   start(objects: AppObject[], options: StartSessionOptions): Promise<string | undefined>
   open(sessionId: string): void
+  /** The chat on screen, and the way into its message box, before what is typed there (`composeSkill`). */
+  chat(): ComposeChat | null
+  write(chat: ChatId, text: string): void
   /** Into a chat: the one given, else the one on screen. */
   attach(object: AppObject, chat?: ChatId): void
 }
@@ -143,6 +147,18 @@ export function appActions(source: AppSource, sessionId?: string) {
     report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       actions?.start(item ? [appObject(item, source, sessionId)] : [], options) ?? Promise.resolve(undefined),
+    composeSkill: (skill: string, text?: string) =>
+      composeSkill(
+        {
+          chat: () => actions?.chat() ?? null,
+          sourceSkills: (of) => appsClient.sourceSkills(of),
+          settings: readSettings,
+          write: (chat, words) => actions?.write(chat, words)
+        },
+        source,
+        skill,
+        text
+      ),
     openSession: (id: string) => actions?.open(id),
     attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source, sessionId), chat as ChatId | undefined),
     /** `path`: the page it shows moved (its app's link to it changed with its name). */

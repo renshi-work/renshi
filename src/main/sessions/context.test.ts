@@ -1,3 +1,4 @@
+import type { AppsHost } from '../../features/apps/main'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -27,6 +28,10 @@ vi.mock('../projects/projects', () => ({ getProject: () => undefined }))
 
 const { writeSharedContext, writeChatBriefing, writeVariables, sessionContext } = await import('./context')
 const { briefingOf, chatBriefing, skillsPluginDir } = await import('./briefing')
+const { configureApps } = await import('../../features/apps/main')
+/** The sessions building an app: the folder of its artifact. */
+const building: Record<string, string> = {}
+configureApps({ settings: () => settings, folderArtifacts: (id: string) => (building[id] ? ['app'] : []), artifactFolder: (id: string) => building[id] } as unknown as AppsHost)
 
 const chat: ChatMeta = {
   id: 's1-c1' as ChatId,
@@ -77,6 +82,26 @@ describe('writeSharedContext', () => {
     const first = skillsPluginDir(meta())
     cwd = join(root, 'elsewhere')
     expect(skillsPluginDir(meta())).not.toBe(first)
+  })
+
+  it('gives the skills of an app being built to its own session only, from a folder of its own', () => {
+    const app = join(root, 'being-built')
+    mkdirSync(join(app, 'skills', 'set-up'), { recursive: true })
+    writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'testing', renshi: { name: 'Testing' } }))
+    writeFileSync(join(app, 'skills', 'set-up', 'SKILL.md'), '---\nname: set-up\ndescription: Set up tests\n---\n\nRun {{mcp.default}}.\n')
+    building.s1 = app
+    try {
+      const other = { ...meta(), id: 's2' }
+      const [mine, theirs] = [writeSharedContext(meta()).plugin!, writeSharedContext(other).plugin!]
+      expect(mine).not.toBe(theirs)
+      const file = readFileSync(join(mine, 'skills', 'testing-set-up', 'SKILL.md'), 'utf8')
+      expect(file).toContain('name: testing:set-up\n')
+      expect(file).toContain('Run testing.')
+      expect(readFileSync(join(mine, 'plain', 'skills', 'testing-set-up', 'SKILL.md'), 'utf8')).toContain('name: testing-set-up\n')
+      expect(existsSync(join(theirs, 'skills', 'testing-set-up'))).toBe(false)
+    } finally {
+      delete building.s1
+    }
   })
 
   it('removes the plugin an earlier version left in the working folder', () => {

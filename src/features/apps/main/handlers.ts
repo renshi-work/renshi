@@ -32,7 +32,8 @@ import {
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
 import type { SessionAppItems } from './session-items'
-import { appDir, discardDownload } from './sharing/folders'
+import { appDir, discardDownload, downloadDir } from './sharing/folders'
+import { appSkills, installNameProblem, sourceSkills } from './skills'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
@@ -70,6 +71,9 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     install: (sessionId, artifactId) => installAppFiles(sessionId, artifactId),
     status: (sessionId, artifactId) => appInstallStatus(sessionId, artifactId),
     createInstallation: (appId, options) => createInstallation(appId, options),
+    nameProblem: async (appId, name, staged) => installNameProblem(name, staged ? downloadDir(appId, staged) : appDir(appId)) ?? null,
+    skills: async () => appSkills(undefined, { icons: true }),
+    sourceSkills: async (source) => sourceSkills(source),
     edit: (installationId, sessionId) => editAppInSession(installationId, sessionId),
     copy: (appId) => copyApp(appId),
     uninstall: (installationId) => uninstallApp(installationId),

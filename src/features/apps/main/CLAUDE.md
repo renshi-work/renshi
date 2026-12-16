@@ -11,17 +11,18 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
 - Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the apps' tools allowed, the server-down notices,
   the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
-- `tools.ts` (building apps) and `page-tools.ts`: rows of core's `TOOL_GROUPS`. `handlers.ts`: the contract.
-  `notification-sources.ts`: the notifications' hosts (installations, and previews whose pane is up).
+- `skills.ts`: the skills apps bring (`src/features/skills/CLAUDE.md`). `tools.ts` (building apps), `page-tools.ts`: rows
+  of core's `TOOL_GROUPS`. `handlers.ts`: the contract. `notification-sources.ts`: the notifications' hosts
+  (installations, and previews whose pane is up).
 
 ## Where an app lives
 
 - Included apps: `includedAppsDir` (read-only). The user's: git repositories under `~/renshi/apps/<publisher>/<name>/`
   (`userAppsDir`; `RENSHI_APPS_DIR` in tests).
 - "Install" / "Update app" on a folder artifact (`installAppFiles`): copies it to `~/renshi/apps/you/<slug>/` (all but
-  `.git` replaced), gives `package.json` its id and, unless the agent raised it, the next patch version, commits (as
+  `.git` replaced), gives `package.json` its id and, unless raised, the next patch version, commits (as
   Renshi when git has no identity) and bumps every installation's `updatedAt`. It refuses an app whose tables check_app
-  did not check or whose migrations fail.
+  did not check, whose migrations fail or whose skills are wrong.
 - Data: `<userData>/app-data/<installation id>/`, or `preview-<session>--<artifact>/` for a preview: `data.sqlite`,
   `files/` (server.ts's `dataDir`), `backups/`. A preview made from an installed app gets a copy of its data.
 - `createInstallation` fixes the slug (a taken one is refused) and makes the app's first view where the dialog said; the
@@ -62,9 +63,9 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   else false: it then runs as its preview did. Publish carries true only.
 - Inside, `server/host-entry.ts` (bundled with Drizzle by `server/host-bundle.ts` into app-server-host.cjs next to main's
   index.js, unpacked from the asar) loads the module (Drizzle and date-fns are its own: a confined child reads none of
-  Renshi's node_modules), answers calls by path (`server/remote.ts`: functions cross as `{ $fn: path }`) and asks main for
+  Renshi's node_modules), answers calls by path (`server/remote.ts`) and asks main for
   fetch and notifications; `server/guards.ts` keeps `node:sqlite` writing in the data folder, ATTACH off, sockets
-  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24+ (CI;
+  off Renshi's ports (every tier), .asar archives closed (below `system`). Process tests: Node 24+ (CI;
   locally `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`).
 - Every request an app makes, page or server.ts, goes out from main with the holder's keys filled in (`appFetch`,
   `server/fetch.ts`; `keys/CLAUDE.md`), never to Renshi's own ports, nor a confined preview's (`pageFetchScope`) to this

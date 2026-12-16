@@ -63,8 +63,8 @@ export type SectionFacts = {
   variables: { variables: ContextVariable[]; rules: VariableRules }
   /** The file holding the chat's briefing: a branch has its own, its conversation names the source's. */
   context: { file: string }
-  /** `content`: a hash of the files the agent reads. */
-  skills: { skills: (ContextSkill & { content: string })[] }
+  /** `content`: a hash of the files the agent reads. `dir`: where they are, for a session with a folder of its own (`skillsPluginDir`). */
+  skills: { skills: (ContextSkill & { content: string })[]; dir?: string }
   appRepository: { path: string }
   instructions: { text: string }
 }
@@ -366,10 +366,11 @@ const skills: Rule<SectionFacts['skills']> = (known, now) => {
     return described || was.content !== s.content ? [{ ...s, described }] : []
   })
   const all = [...added, ...changed, ...removed]
-  if (!all.length) return undefined
   // The agents that cannot load skills themselves read them at the paths their briefing lists.
   const listed = !!now?.text
-  const list = listed && (added.length > 0 || removed.length > 0 || changed.some((s) => s.described))
+  const moved = listed && !!known && known.facts.dir !== now.facts.dir
+  if (!all.length && !moved) return undefined
+  const list = listed && (moved || added.length > 0 || removed.length > 0 || changed.some((s) => s.described))
   const notes = [
     list && newText('Project skills', known, now),
     ...(list ? [] : added.map((s) => `The skill ${s.invoke} was added: ${oneLine(s.description)}`)),
@@ -380,7 +381,7 @@ const skills: Rule<SectionFacts['skills']> = (known, now) => {
     ),
     ...(list ? [] : removed.map((s) => `The skill ${s.invoke} was removed: it is not available any more.`))
   ]
-  return { note: notes.filter(Boolean).join('\n'), pending: [pend('Skills', [...new Set(all.map((s) => s.name))].join(', '))], line: 'skills' }
+  return { note: notes.filter(Boolean).join('\n'), ...(all.length ? { pending: [pend('Skills', [...new Set(all.map((s) => s.name))].join(', '))], line: 'skills' } : { pending: [] }) }
 }
 
 /** Its file moves with a branch only: nothing for the Context tab to list. */

@@ -33,7 +33,7 @@ function SettingsLinkState({ href, send }: { href: string; send: (href: string, 
   const target = useSettingsLinkTarget()
   const settings = useSettings()
   const link = parseSettingsLink(href)
-  const look = target && link ? settingsLinkLook(link, settings, target.project) : null
+  const look = target && link ? settingsLinkLook(link, settings, target) : null
   const state: FrameLinkState | null = !look
     ? null
     : look.kind === 'variable'
@@ -67,7 +67,7 @@ export function useOpenFrameLink(): { open(href: string): void; dialog: React.Re
       return
     }
     const link = parseSettingsLink(href)
-    const look = target && link && settingsLinkLook(link, settings, target.project)
+    const look = target && link && settingsLinkLook(link, settings, target)
     if (!target || !look) return
     if (look.kind === 'variable') setVariable((before) => ({ link: { kind: 'variable', key: look.key, scope: look.scope }, open: true, n: (before?.n ?? 0) + 1 }))
     else target.openSettings(look.page, look.row)

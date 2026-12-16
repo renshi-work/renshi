@@ -130,6 +130,10 @@ _Avoid_: view (that one is saved and placed by the user), app tab
 An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own.
 _Avoid_: connector (in the interface; the code keeps it for a vendor's own server)
 
+**App's skill**:
+A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
+_Avoid_: plugin skill
+
 ### Browsers
 
 **Session browser**:

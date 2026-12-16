@@ -18,6 +18,8 @@ import { AppHistoryTab } from './AppHistoryTab'
 import { AppInstallationName } from './AppInstallationName'
 import { AppPageMenu } from './AppPageMenu'
 import { AppViewsTab } from './AppViewsTab'
+import { AppSkills } from '../skills/AppSkills'
+import { useSourceSkills } from '../skills/use-source-skills'
 import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
@@ -30,7 +32,7 @@ import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-
 import { cn } from '@/lib/utils'
 import { BringOverFromVqa, useEnterAgain } from '../../../vqa-import/renderer'
 
-const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', tools: 'Tools', history: 'Version history' }
+const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', tools: 'Tools', skills: 'Skills', history: 'Version history' }
 type AppTab = keyof typeof TAB_LABELS
 /** The tab each installation's page showed last. */
 const TAB_KEY = (id: string) => `renshi:app-tab:${id}`
@@ -49,7 +51,7 @@ function targetTab(target?: string): AppTab | undefined {
 /**
  * An app's page in Settings → Apps, the same before and after it is installed. Installed (`installationId`): its name
  * (renames in place), what its key is connected to, Update when there is one, Edit with the agent for its owner, Open
- * and ⋯, then About · Views · Settings · Tools · Version history (those it has). Not installed (`appId`): Install,
+ * and ⋯, then About · Views · Settings · Tools · Skills · Version history (those it has). Not installed (`appId`): Install,
  * and the tabs that need no installation. From a card it opens on About, from the sidebar on the tab it showed last.
  */
 export function AppPage({
@@ -68,6 +70,8 @@ export function AppPage({
   const apps = useApps()
   const installation = settings.apps.find((a) => a.id === installationId)
   const app = apps?.find((a) => a.id === (installation?.app ?? appId))
+  const brought = useSourceSkills(installation ? { kind: 'installation', installationId: installation.id } : null, installation?.updatedAt)
+  const [skill, setSkill] = useState<string | null>(null)
   const { update, dialog: updateDialog } = useAppUpdate(app)
   const [installing, setInstalling] = useState(false)
   const [changing, setChanging] = useState(false)
@@ -78,7 +82,10 @@ export function AppPage({
   if (target && target.nonce !== seenTarget) {
     setSeenTarget(target.nonce)
     const next = targetTab(target.id)
-    if (next) setTab(next)
+    if (next) {
+      setTab(next)
+      setSkill(null)
+    }
   }
 
   // Uninstalled, or its repository removed, while it shows: away. (Just installed, the settings may not have arrived yet.)
@@ -111,6 +118,7 @@ export function AppPage({
     ...(installation ? (['views'] as const) : []),
     ...(installation && (app?.manifest.settings || app?.manifest.fields?.length) ? (['settings'] as const) : []),
     ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
+    ...(brought ? (['skills'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
   ]
   const shown = tabs.includes(tab) ? tab : tabs[0]
@@ -119,6 +127,9 @@ export function AppPage({
     if (installation) localStorage.setItem(TAB_KEY(installation.id), next)
   }
   const open = () => installation && appViewActions()?.open(installation.id, undefined, appPage(installation.id))
+  // One of its skills, in place of the page.
+  const openSkill = brought && skill !== null && <AppSkills found={brought} open={skill} onOpen={setSkill} back={installation?.name ?? name} />
+  if (openSkill && shown === 'skills') return openSkill
   const fromMarketplace = !installation || target?.id === FROM_MARKETPLACE
 
   return (
@@ -234,6 +245,7 @@ export function AppPage({
             <TabsContent value="tools">
               {app && holder && <AppToolsTab holder={holder} manifest={app.manifest} agents onAddKey={() => setChanging(true)} />}
             </TabsContent>
+            <TabsContent value="skills">{brought && <AppSkills found={brought} open={null} onOpen={setSkill} back={installation.name} />}</TabsContent>
           </>
         )}
         {app && (

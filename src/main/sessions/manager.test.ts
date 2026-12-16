@@ -59,7 +59,7 @@ vi.mock('./store', async (importOriginal) => ({
 const { SessionManager } = await import('./manager')
 const { Session } = await import('./session')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => DEFAULT_SETTINGS } as unknown as Parameters<typeof configureApps>[0])
+configureApps({ settings: () => DEFAULT_SETTINGS, folderArtifacts: () => [] } as unknown as Parameters<typeof configureApps>[0])
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 it('a reloaded window has no session, browser or find target on screen; its sessions stay open', () => {

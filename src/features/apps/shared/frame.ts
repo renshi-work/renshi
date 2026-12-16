@@ -105,6 +105,8 @@ export const FRAME_OPS = {
     options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
   }),
   openSession: z.object({ session: text(200) }),
+  /** One of the app's own skills, called in the message box of the chat on screen (only on the user's press). */
+  composeSkill: z.object({ skill: text(64), text: text(100_000).optional() }),
   attach: z.object({ item, chat: text(200).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
@@ -208,6 +210,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'readFile',
   'openFile',
   'showInFolder',
+  'composeSkill',
   'renameView',
   'removeView',
   'focus',

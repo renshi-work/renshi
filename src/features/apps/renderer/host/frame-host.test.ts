@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatId } from '../../../../shared/core/ids'
 import type { FrameBuild, FrameStart, FrameState } from '../../shared/frame'
+import type { ComposeChat } from '../skills/compose-skill'
 
 /** The window's events the parent hears (core's clients), by `client:event`. */
 const heard = vi.hoisted(() => new Map<string, Set<(e: unknown) => void>>())
@@ -22,9 +24,10 @@ const apps = vi.hoisted(() => ({
   readFile: vi.fn(async () => 'log'),
   locateFile: vi.fn(async (_place: unknown, path: string) => ({ path, folder: path === 'src' })),
   showInFolder: vi.fn(async () => {}),
+  sourceSkills: vi.fn(async () => ({ skills: [{ id: 'app:linear-1:triage', name: 'linear:triage', description: 'd', body: 'b' }], problems: [] })),
   on: vi.fn(hear('apps'))
 }))
-const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
+const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn(), chat: vi.fn((): ComposeChat | null => null), write: vi.fn() }))
 vi.mock('../client', () => ({ appsClient: apps, agentArtifactsClient: { on: () => () => {} }, changesClient: {} }))
 vi.mock('@/lib/clients', () => ({
   settingsClient: { get: async () => ({ projects: {}, apps: [] }), on: hear('settings') },
@@ -177,6 +180,19 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     const { raw: previewPage } = await frame(preview, { userActed: () => true })
     await rawAsk(previewPage, { ...start, id: 96 })
     expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+  })
+
+  it("writes a skill's call in the message box only on the user's press, as the frame's app", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    actions.chat.mockReturnValue({ id: 'c1' as ChatId, provider: 'claude', project: '/p', skills: true })
+    const ask = { op: 'composeSkill', skill: 'triage', text: 'Start with ACM-1', source: jira }
+    expect(await rawAsk(raw, { ...ask, id: 97 })).toMatchObject({ ok: false, error: expect.stringMatching(/press/) })
+    expect(actions.write).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { ...ask, id: 98 })).toMatchObject({ ok: true, value: 'written' })
+    expect(apps.sourceSkills).toHaveBeenLastCalledWith(linear)
+    expect(actions.write).toHaveBeenCalledWith('c1', '/renshi:linear:triage Start with ACM-1 ')
   })
 
   it('refuses an op the table does not name, and a payload that does not match', async () => {

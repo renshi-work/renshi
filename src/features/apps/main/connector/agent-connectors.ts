@@ -21,6 +21,7 @@ import {
 } from '../../shared'
 import { isNoProfile } from '../../../../shared/core/no-profile'
 import type { ProviderId } from '../../../../shared/core/agents'
+import { APP_SERVER_NAME_MAX, appServerName } from '../../../../shared/core/app-server-name'
 import { codexTomlServers } from '../../../../shared/core/codex-config'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { agentEnv, getSettings } from '../host'
@@ -251,8 +252,6 @@ const RESERVED = new Set(['playwright', 'qa', 'settings'])
 
 /** Copilot cuts `server-tool` at 64 characters, Codex past it: a server's name and a tool's stay within this, together. */
 const NAMES_MAX = 55
-/** The longest a server's name gets, its tools' names allowing. */
-const SERVER_NAME_MAX = 40
 /** What always stays of the installation's part. */
 const SLUG_MIN = 8
 
@@ -267,13 +266,10 @@ export const toolNameMax = (server: string): number => NAMES_MAX - SLUG_MIN - ow
  * so that the longest of `tools` fits.
  */
 export function connectorServerName(slug: string, server: string, tools: string[], taken: Set<string>): string {
-  const own = ownPart(server)
   const longest = Math.max(0, ...tools.map((tool) => tool.length).filter((length) => length <= toolNameMax(server)))
-  const max = Math.min(SERVER_NAME_MAX, NAMES_MAX - longest)
-  const base = slug.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+/, '') || 'app'
-  const named = (end: string) => `${base.slice(0, max - own.length - end.length).replace(/_+$/, '')}${own}${end}`
-  let name = named('')
-  for (let n = 2; RESERVED.has(name) || taken.has(name); n++) name = named(`_${n}`)
+  const max = Math.min(APP_SERVER_NAME_MAX, NAMES_MAX - longest)
+  let name = appServerName(slug, server, max)
+  for (let n = 2; RESERVED.has(name) || taken.has(name); n++) name = appServerName(slug, server, max, `_${n}`)
   return name
 }
 

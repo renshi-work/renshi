@@ -91,7 +91,7 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
   another.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
   start (`writeSharedContext`): `env.md`, `downloads.md`, `playwright/`; `chat-<slot>.md` is what that chat's agent knows.
-  The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
+  The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions (but one building an app with skills), lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
   only when changed (no agent start pulls one from under another); others are the user's.
 - Variables: the prompt lists names and descriptions, non-secret values only (`EnvVar.secret` is true unless `false`).

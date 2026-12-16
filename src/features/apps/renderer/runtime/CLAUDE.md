@@ -30,5 +30,7 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   "api.<name> is not available to apps", into the page's report. Never add a member that writes or reads files.
 - The other host modules (`react`, `react/jsx-runtime`, `react-router` and its old name `react-router-dom`,
   `lucide-react`, recharts, date-fns) are the renderer's own copies.
+- `composeSkill` (`../skills/compose-skill.ts`): the call of one of the app's own skills before what is typed in the chat on
+  screen, never sent; only right after the user's press in that frame.
 - A preview starts sessions in the project of the session it is built in; `send` creates the session with its prompt
   sent.

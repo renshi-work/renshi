@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { allSkills } from '../../../features/skills/shared'
 import { appAlerts } from '../../../features/notifications/shared'
-import { appSettingLines } from '../../../features/apps/main'
+import { appSettingLines, appSkills } from '../../../features/apps/main'
 import { viewProjects, type AppInstallation, type AppView } from '../../../features/apps/shared'
 import { isNoProject } from '../../../shared/core/no-project'
 import type { Settings } from '../../../shared/app-settings'
@@ -167,7 +167,7 @@ async function settingsMarkdown(only?: string, project?: string): Promise<string
   agents.agents.forEach((line) => add('agents', line))
 
   add('environment', `Variables for every project: see get_project_settings (scope global); declare_variable with scope "global" adds one. ${settingsLink({ kind: 'page', page: 'environment', row: 'env' })}`)
-  const skills = allSkills(settings)
+  const skills = allSkills({ ...settings, appSkills: appSkills() })
   add('skills', `${skills.length} skills (${skills.filter((s) => (settings.disabledSkills ?? []).includes(s.id)).length} off): list_skills. ${settingsLink({ kind: 'page', page: 'skills', row: 'skills' })}`)
 
   const onOff = (on: boolean) => (on ? 'on' : 'off')

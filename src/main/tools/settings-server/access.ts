@@ -164,6 +164,7 @@ export const APP_INSTALLATION_ACCESS = {
   settings: tools('set_app_setting'),
   connector: APP_TOOL_RULES,
   connectors: APP_TOOL_RULES,
+  skillsSince: { internal: 'When its skills first came.' },
   system: { userOnly: 'Whether an app’s code may run programs: only the user allows it.' }
 } as const satisfies Record<keyof AppInstallation, AgentAccess>
 
@@ -215,7 +216,8 @@ export const SKILL_ACCESS = {
   projects: tools('create_skill', 'edit_skill'),
   parameters: tools('create_skill', 'edit_skill'),
   builtin: { internal: 'Set on the skills shipped with the app.' },
-  files: { internal: 'Reference files shipped with a built-in skill.' }
+  app: { internal: 'Set on the skills an app brings.' },
+  files: { internal: 'Files a built-in skill or an app’s brings; edit_skill keeps them in your copy.' }
 } as const satisfies Record<keyof AppSkill, AgentAccess>
 
 export const AGENT_CONNECTION_ACCESS = {

@@ -21,6 +21,7 @@ import {
   pillBeforeCaret,
   pillIds,
   pillsToText,
+  prependText,
   plainText,
   settleFolded,
   settlePasted,
@@ -217,6 +218,19 @@ describe('a long paste folds into a pill (design 6f9yMfDJ: paste again or undo u
     expect(e.text()).toBe(`Look: ${LONG}`)
     e.run(undo)
     expect(e.text()).toBe('Look: ')
+  })
+
+  it('a skill an app calls goes before what is typed, once, as one undo step', () => {
+    const e = fakeEditor('the basket')
+    prependText(e.editor, '/renshi:testing:set-up ')
+    expect(e.text()).toBe('/renshi:testing:set-up the basket')
+    prependText(e.editor, '/renshi:testing:set-up ')
+    expect(e.text()).toBe('/renshi:testing:set-up the basket')
+    undo(e.editor.state, e.editor.view.dispatch)
+    expect(e.text()).toBe('the basket')
+    const empty = fakeEditor('')
+    prependText(empty.editor, '$testing:set-up ')
+    expect(empty.text()).toBe('$testing:set-up ')
   })
 
   it('pills become words where they are, as one edit, the caret in its place', () => {

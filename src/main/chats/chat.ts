@@ -7,13 +7,14 @@ import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
+import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, ChatApps } from '../../features/apps/main'
@@ -945,7 +946,7 @@ export class Chat implements RunnerHost {
     const { session, meta } = this
     const live = REPORTS_COMMANDS[meta.provider] ? this.liveCommands : undefined
     const env = agentEnv(session.project, session.environment?.id, session.cwd)
-    return listCommands(meta.provider, session.cwd, session.project, env, live, !isNoProfile(this.profile))
+    return listCommands(meta.provider, session.cwd, session.project, env, live, isNoProfile(this.profile) ? undefined : sessionSkills(session, { icons: true }))
   }
 
   /** A failed turn's error, with what its agent's version may have to do with it (`ChatAgentHost.errorNote`). */
@@ -1204,7 +1205,8 @@ export class Chat implements RunnerHost {
       this.meta.lastActiveAt = Date.now()
       // Shows the session's new activity (and a settled one back in the list).
       this.touch()
-      const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], getSettings().skills)
+      const skills = sessionSkills(this.session)
+      const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], skills)
       if (skill) track('skill_used', { skill, agent: this.meta.provider })
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
@@ -1221,7 +1223,7 @@ export class Chat implements RunnerHost {
       const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes, command: !!command })
       reachedAgent = true
-      await this.runner.send(prompt, images)
+      await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {
       const message = errorMessage(err)
       if (!opened && !queued) {

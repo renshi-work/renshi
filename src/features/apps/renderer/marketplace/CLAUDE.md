@@ -13,7 +13,8 @@ id>`). Also from ⌘K ("Marketplace", each installation by name).
 - `AppPage` is the same before and after install: the name (renames in place), the key's state, Update, Edit with the
   agent, Open, ⋯ (Change key, Share…, Make my own copy, Add another, Uninstall…), then the tabs it has: About (its
   README, source, publisher, license, version, what it needs) · Views (their projects changed in place) · Settings (the
-  fields Renshi draws, or the app's `/settings` without Renshi's row; `setup: true` makes an installation open there first) · Tools · Version history.
+  fields Renshi draws, or the app's `/settings` without Renshi's row; `setup: true` makes an installation open there first) · Tools · Skills
+  (`../skills/AppSkills.tsx`: each with its switch, opening as a page; `src/features/skills/CLAUDE.md`) · Version history.
 - An app in sessions only has no Open; a `single` one no Add another.
 - The tab is kept per app (`renshi:app-tab:<id>`, targets `tab:<id>` and `setting:<field>`, a row of Settings' search); from a card it opens on About
   (`FROM_MARKETPLACE`).

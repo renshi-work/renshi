@@ -95,6 +95,7 @@ declare module '@renshi/app' {
   /** @deprecated Use the other members; `api` is not part of SDK 2. */
   export const api: AppModule['api']
   export const attachToChat: AppModule['attachToChat']
+  export const composeSkill: AppModule['composeSkill']
   export const currentProject: AppModule['currentProject']
   export const db: AppModule['db']
   export const draggable: AppModule['draggable']

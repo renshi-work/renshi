@@ -7,7 +7,7 @@ The keys' model is `main/keys/CLAUDE.md`.
   sessions only its tab). It reads "Update app"
   when the agent changed it, else "Installed".
 - `InstallAppDialog` always opens, the first time too (mounted with a `key` per opening): "Install ‹app›", or "Add
-  another ‹app›" with the name "‹app› 2" selected. Name (refused when its short form is another's, `nameProblem`), one
+  another ‹app›" with the name "‹app› 2" selected. Name (refused when its short form is another's, `nameProblem`, or at the press a skill's, main's `installNameProblem`), one
   password field per key with Get a key (its `link`), then where its first view shows (`PlaceField`).
 - Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
   field, else creates the installation with the checks. `useAppKeys` (also Change key and the composer's card) asks the
@@ -17,7 +17,7 @@ The keys' model is `main/keys/CLAUDE.md`.
   applies (`AppFactsBlock`, as Make my own copy).
 - With servers the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
   brings a server shows its twin.
-- The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Tools, the row only when there is
+- The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Tools · Skills, the row only when there is
   more than Preview (`setup: true` opens on Settings the first time). Notifications and Alerts when its server.ts
   reports notifications (`PreviewNotifications.tsx`): the
   real list with the key entered while building (`NotificationsPane`), Add key without one, Refresh in the row, Show

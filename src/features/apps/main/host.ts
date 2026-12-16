@@ -1,4 +1,5 @@
 import type { ServerSession } from '@renshi/app-sdk'
+import type { StoredSkills } from '../../skills/shared'
 import type { Project } from '../../../shared/core/projects'
 import { appKey, settingValues, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
 import type { SessionFolders } from './files/app-files'
@@ -26,6 +27,10 @@ export interface AppsHost {
   sessions(): ServerSession[]
   /** A session's folder artifact, by ids. */
   artifactFolder(sessionId: string, artifactId: string): string
+  /** The ids of a session's folder artifacts (an app being built is one); none for a session that is not there. */
+  folderArtifacts(sessionId: string): string[]
+  /** The user's own skills: one may replace an app's, or have the folder an app's would take. */
+  skills(): Pick<StoredSkills, 'skills'>
   /** A folder copied into a session's artifacts; the new artifact's id. */
   importArtifact(sessionId: string, from: string, name: string, title: string): string
   /** A session's context folder, which its agents read. */

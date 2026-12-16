@@ -46,45 +46,29 @@ export function withSlugs(apps: AppInstallation[]): AppInstallation[] {
   return apps.map((a) => (a.slug ? a : { ...a, slug: given.get(a.id) }))
 }
 
-/** The names of the skills an app brings (`skills/<name>/`), by its id. */
-export type AppSkillNames = (appId: string) => readonly string[]
-/** None until apps bring skills. */
-export const knownSkillNames: AppSkillNames = () => []
+type Named = Pick<AppInstallation, 'app' | 'name' | 'slug'>
 
 /**
- * Why an app cannot be installed under a name, in the dialog's words; undefined when it can. Its short form is another
- * installation's, or one of its skills would be called as another's where names take no colon: `globex-triage` of "Linear"
- * and `triage` of "Linear Globex" are both `linear-globex-triage` (`builtIn`: the names of Renshi's own skills).
+ * Why an app cannot be installed under a name, in the dialog's words as it is typed; undefined when it can: its short
+ * form is another installation's. Main also refuses one that would mix up its skills with others' (`installNameProblem`).
  */
-export function nameProblem(
-  name: string,
-  appId: string,
-  installed: readonly Pick<AppInstallation, 'app' | 'name' | 'slug'>[],
-  skillsOf: AppSkillNames = knownSkillNames,
-  builtIn: readonly string[] = []
-): string | undefined {
+export function nameProblem(name: string, installed: readonly Named[]): string | undefined {
   if (!name.trim()) return undefined
   const slug = slugOfName(name)
-  const names = new Set(skillsOf(appId).map((skill) => `${slug}-${skill}`))
-  const taken = installed.find((a) => {
-    const other = installationSlug(a)
-    return other === slug || (names.size > 0 && skillsOf(a.app).some((skill) => names.has(`${other}-${skill}`)))
-  })
-  if (taken) return `${taken.name} is already installed. Choose another name.`
-  const own = builtIn.find((skill) => names.has(skill))
-  return own && `Renshi has a skill named ${own} already. Choose another name.`
+  const taken = installed.find((a) => installationSlug(a) === slug)
+  return taken && `${taken.name} is already installed. Choose another name.`
 }
 
 /** The name the Install dialog starts with: the app's, or "Linear 2" when it is installed already (the first one free). */
-export function freeName(name: string, appId: string, installed: readonly Pick<AppInstallation, 'app' | 'name' | 'slug'>[], skillsOf?: AppSkillNames, builtIn?: readonly string[]): string {
+export function freeName(name: string, appId: string, installed: readonly Named[]): string {
   // Another app's installation of that name is the dialog's to say: the user may not expect it.
-  return installed.some((a) => a.app === appId) ? numberedName(name, appId, installed, skillsOf, builtIn) : name
+  return installed.some((a) => a.app === appId) ? numberedName(name, (next) => !nameProblem(next, installed), installed.length) : name
 }
 
-/** "Linear 2", or the first number free after it. */
-export function numberedName(name: string, appId: string, installed: readonly Pick<AppInstallation, 'app' | 'name' | 'slug'>[], skillsOf?: AppSkillNames, builtIn?: readonly string[]): string {
+/** "Linear 2", or the first number after it that `free` takes. Past a length the number no longer shows in the short form: the dialog then asks for another name. */
+export function numberedName(name: string, free: (name: string) => boolean, installed: number): string {
   for (let n = 2; ; n++) {
     const next = `${name} ${n}`
-    if (!nameProblem(next, appId, installed, skillsOf, builtIn)) return next
+    if (free(next) || n > installed + 2) return next
   }
 }

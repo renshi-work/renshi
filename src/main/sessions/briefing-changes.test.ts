@@ -210,6 +210,13 @@ describe('briefingChanges', () => {
       expect(pending(skills(skill), skills(skill, other))).toEqual([{ label: 'Skills', detail: 'pay' }])
     })
 
+    it('moved to a folder of the session (an app built in it brings some): the list again, nothing for the Context tab', () => {
+      const moved: Sections = { skills: { skills: [skill], dir: '/plugins/own' } }
+      expect(note(skills(skill), moved)).toContain('<section>\n# skills\nNew text.\n</section>')
+      expect(pending(skills(skill), moved)).toEqual([])
+      expect(loaded(skills(skill), moved)).toBeUndefined()
+    })
+
     it("what the agent never sees, and an update of Renshi's own skills, are no change", () => {
       expect(tell(skills(skill), skills({ ...skill, id: 'x' }))).toEqual([])
       const own = { ...skill, id: BUILTIN_SKILLS[0].id }

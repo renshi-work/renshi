@@ -11,7 +11,7 @@ import { useAskVariables } from '@/settings/ask-variables-context'
 import type { VariableLink } from '@/settings/asked-variables'
 import { VariablesDialog } from '@/settings/VariablesDialog'
 import { useSettings } from '@/hooks/use-settings'
-import { useSettingsLinkTarget } from '@/settings/settings-link-context'
+import { useSettingsLinkTarget, type SettingsLinkTarget } from '@/settings/settings-link-context'
 import { projectPage, settingsPage, type SettingsPageId } from '@/settings/page-ids'
 
 /** Where a settings link leads, and what its chip shows: a variable's status, or a page's row and current name. */
@@ -19,8 +19,8 @@ export type SettingsLinkLook =
   | { kind: 'variable'; key: string; scope: VariableScope; set: boolean }
   | { kind: 'page'; label?: string; page: SettingsPageId; row?: string }
 
-/** What a settings link in `project` shows and opens, with these settings; null when it names no page Renshi has. */
-export function settingsLinkLook(link: SettingsLink, settings: Settings, project: string): SettingsLinkLook | null {
+/** What a settings link of the session in `target` shows and opens, with these settings; null when it names no page Renshi has. */
+export function settingsLinkLook(link: SettingsLink, settings: Settings, { project, appSkills }: Pick<SettingsLinkTarget, 'project' | 'appSkills'>): SettingsLinkLook | null {
   // No project has no project settings page, environments or project variables: such links stay text.
   if (isNoProject(project) && (link.kind === 'environment' || link.kind === 'project' || (link.kind === 'variable' && link.scope !== 'global'))) return null
   if (link.kind === 'variable') {
@@ -33,7 +33,7 @@ export function settingsLinkLook(link: SettingsLink, settings: Settings, project
     return { kind: 'page', label: projectEnvironments(own).find((e) => e.id === link.id)?.name, page: projectPage(project), row: 'project-environments' }
   }
   if (link.kind === 'project') return { kind: 'page', page: projectPage(project), row: link.row }
-  if (link.kind === 'skill') return { kind: 'page', label: allSkills(settings).find((s) => s.id === link.id)?.name, page: 'skills', row: `skill:${link.id}` }
+  if (link.kind === 'skill') return { kind: 'page', label: allSkills({ ...settings, appSkills }).find((s) => s.id === link.id)?.name, page: 'skills', row: `skill:${link.id}` }
   const known = settingsPage(link.page)
   return known ? { kind: 'page', page: known, row: link.row } : null
 }
@@ -49,7 +49,7 @@ export function SettingsLinkChip({ link, children }: { link: SettingsLink; child
   // Outside a session (no project to resolve against): plain text.
   if (!target) return <>{children}</>
   const { project, openSettings } = target
-  const look = settingsLinkLook(link, settings, project)
+  const look = settingsLinkLook(link, settings, target)
   if (!look) return <>{children}</>
   if (look.kind === 'variable') return <VariableChip project={project} variable={{ kind: 'variable', key: look.key, scope: look.scope }} set={look.set} />
   return (

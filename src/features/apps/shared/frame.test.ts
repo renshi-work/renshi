@@ -44,6 +44,7 @@ describe('parseFrameOp', () => {
       report: { report: { at: 1, settled: true, errors: [], requests: [{ method: 'GET', url: 'u', status: 200, ms: 3 }] } },
       startSession: { item: null, options: { prompt: 'hi' } },
       openSession: { session: 's1' },
+      composeSkill: { skill: 'set-up', text: 'Start with the basket' },
       attach: { item: { title: 't', text: 'x' }, chat: 'c1' },
       addView: { view: { name: 'Mine', path: '/issues', place: 'sidebar' } },
       renameView: { view: 'v', name: 'n' },

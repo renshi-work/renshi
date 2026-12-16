@@ -370,6 +370,7 @@
       "addAppView",
       "api",
       "attachToChat",
+      "composeSkill",
       "currentProject",
       "db",
       "draggable",

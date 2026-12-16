@@ -21,6 +21,8 @@ export interface MockModel {
   callOnce(marker: string, calls: MockCall[]): void
   /** The MCP servers whose tools the agent listed, by the last part of their path. */
   listed: Set<string>
+  /** The requests made to the model, as they came. */
+  asked: string[]
   /** One line per request, and per connection refused to anywhere else. */
   log: string[]
   close(): void
@@ -57,6 +59,7 @@ function offered({ tools = [], input }: ModelRequest): Map<string, string | unde
 export async function startMockModel(): Promise<MockModel> {
   const log: string[] = []
   const listed = new Set<string>()
+  const asked: string[] = []
   let planned: { marker: string; calls: MockCall[] } | undefined
   let count = 0
 
@@ -87,6 +90,7 @@ export async function startMockModel(): Promise<MockModel> {
     }
     if (req.method !== 'POST') return json(res, 404, { error: { type: 'not_found_error', message: 'Not on the mock model.' } })
     if (path.endsWith('/count_tokens')) return json(res, 200, { input_tokens: 10 })
+    asked.push(text)
     const request = JSON.parse(text || '{}') as ModelRequest
     const id = `mock_${++count}`
     if (path.endsWith('/messages')) return anthropic(res, id, request, callFor(text, request))
@@ -105,6 +109,7 @@ export async function startMockModel(): Promise<MockModel> {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     callOnce: (marker, calls) => (planned = { marker, calls }),
     listed,
+    asked,
     log,
     close() {
       server.close()

@@ -40,6 +40,7 @@ vi.mock('../../../features/notifications/main', async () => await import('../../
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
+configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [], folderArtifacts: () => [], skills: () => ({ skills: [] }) } as unknown as AppsHost)
 
 const PROJECT = '/work/shop'
 
@@ -414,7 +415,6 @@ describe('set_app_setting', () => {
 
   beforeEach(() => {
     vi.stubEnv('RENSHI_APPS_DIR', join(import.meta.dirname, '../../../features/apps/main/fixtures'))
-    configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [] } as unknown as AppsHost)
     store.settings = { ...store.settings, apps: [desk] }
     return () => vi.unstubAllEnvs()
   })

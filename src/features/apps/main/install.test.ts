@@ -60,7 +60,9 @@ beforeEach(() => {
     sessions: () => [],
     changed: () => {},
     dataChanged: () => {},
-    ownPorts: () => []
+    ownPorts: () => [],
+    folderArtifacts: () => [],
+    skills: () => ({ skills: [] })
   } as unknown as AppsHost)
 })
 

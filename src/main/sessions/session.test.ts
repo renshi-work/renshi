@@ -46,7 +46,7 @@ const { nodeGit } = await import('../../features/changes/main')
 const { flushSessions } = await import('./store')
 const { notesFiles } = await import('../../features/notes/main')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => DEFAULT_SETTINGS } as unknown as Parameters<typeof configureApps>[0])
+configureApps({ settings: () => DEFAULT_SETTINGS, folderArtifacts: () => [] } as unknown as Parameters<typeof configureApps>[0])
 
 /** What Session calls on its manager: events are recorded by name, the rest does nothing. */
 function fakeManager() {

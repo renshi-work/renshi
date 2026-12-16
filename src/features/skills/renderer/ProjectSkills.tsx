@@ -6,7 +6,8 @@ import { Button } from '@renshi/design/components/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@renshi/design/components/card'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldTitle } from '@renshi/design/components/field'
 import { DraftInput } from '@/settings/DraftInput'
-import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { saveSettings } from '@/hooks/use-settings'
+import { useSkillSettings } from './use-skill-settings'
 
 /**
  * The skills that apply to one project, with the project's values for their `{{placeholders}}`.
@@ -22,7 +23,7 @@ export function ProjectSkills({
   /** Opens Settings → Skills. */
   onManage: () => void
 }) {
-  const settings = useSettings()
+  const settings = useSkillSettings()
   const skills = projectSkills(settings, cwd)
   const values = project.skillValues ?? {}
 

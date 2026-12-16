@@ -15,6 +15,7 @@ import { appFetch } from './server/fetch'
 import { forgetRefusals } from './server/server'
 import { previewNotificationLines } from './notification-sources'
 import { isReadOnlyCall } from './server/read-only'
+import { skillLines } from './skills'
 import { errorMessage } from '../../../shared/core/errors'
 
 /** The session's agent artifacts as the app tools see them: an app being built is a folder artifact. */
@@ -50,7 +51,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
 
   tool(
     'check_app',
-    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
+    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, what is wrong in its skills/, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
     {
       path: z.string().describe("The app's folder: absolute, or relative to the artifacts folder"),
       page: z.string().optional().describe('The page to render: a route path with its query, e.g. /issues/ENG-12 or /issues?tab=created. Default: where the preview is.'),
@@ -110,7 +111,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
       allowing.push(...asked.lines)
       if (asked.allowed) rendered = await render()
       const { since, report, notifications } = rendered
-      const lines = [`"${build.name}" compiles.`, ...database, ...setup, ...allowing, ...notifications]
+      const lines = [`"${build.name}" compiles.`, ...database, ...setup, ...allowing, ...notifications, ...skillLines(source)]
       const include = await finishInclude(source, merged)
       if (include?.left.length) {
         lines.push(

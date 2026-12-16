@@ -1,6 +1,7 @@
 import type { AppItemData } from '../../../shared/core/app-items'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { Rect } from '../../../shared/core/workspace'
+import type { AppSkill } from '../../skills/shared'
 import type { AppAlertSettings } from '../../notifications/shared'
 import type { AppPageDef } from './pages'
 import type { AppSettingValues } from './setting-values'
@@ -548,6 +549,15 @@ export interface AppInstallStatus {
    * last checked it, `fails` = not with the data of `installation`.
    */
   data?: { state: 'works' } | { state: 'unchecked' } | { state: 'fails'; installation: string }
+}
+
+/** A skill in its app's Skills tab; `left`: why the agents do not get it. */
+export type SourceSkill = AppSkill & { left?: string }
+
+/** An app's skills, and what is wrong in its files (those skills are left out). */
+export interface SourceSkills {
+  skills: SourceSkill[]
+  problems: string[]
 }
 
 /** What the install dialog fills in. */

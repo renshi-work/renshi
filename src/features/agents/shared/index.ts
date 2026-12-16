@@ -15,6 +15,8 @@ export {
   BETA_AGENTS,
   NODE_DOWNLOAD,
   agentList,
+  PLAIN_SKILL_NAMES,
+  plainSkillNames,
   skillCommandName,
   skillInvocation
 } from './agents'

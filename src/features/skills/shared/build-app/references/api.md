@@ -8,6 +8,7 @@
 | `icon.svg` / `icon.png` | the app's logo, named by the manifest's `icon` (below) |
 | `schema.ts`, `drizzle/` | only when the app has tables of its own: the tables (Drizzle), and the migrations Renshi writes from them (below) |
 | `server.ts` | only for code that must run in Node, and the tables' queries (below) |
+| `skills/<name>/SKILL.md` | only for skills the app brings to the agents (below) |
 
 ## package.json
 
@@ -239,6 +240,7 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
   - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
   - `attachToChat(item)`: the same from code.
   - An item may bring `files` (up to 10 of 50 MB, 100 MB in all) and `image` (its picture on the pill, 8 MB): paths of the app's files as above, copied when it is attached; the agent is told where the copies are. A file that cannot come is left out, and the user and the agent are told.
+  - `composeSkill(name, { text }?)`: writes the call of one of the app's own skills (below), then `text`, in the message box of the chat on screen, before what is typed; the user sends it. Only from a press (`onClick`), else it throws. → a promise of `'written'`, `'off'` (the user turned the skill off: say so, and that Settings → Skills turns it on) or `undefined` (no chat on screen).
   - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
 
 ## Renshi
@@ -250,6 +252,23 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `openAppSettings()`: the installation's page in Settings, where the user changes its keys (for a "Change token" button on a refused request). Nothing in a preview.
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.
+
+## Skills the app brings
+A skill is a method the agents follow: `skills/set-up/SKILL.md`, with text files beside it (`practices.md`) that it tells them to read. Once the app is installed every chat has it, as `<app>:set-up` (`testing:set-up` for an installation named Testing); while you build, this session's chats have it after `check_app`.
+
+```md
+---
+name: set-up
+description: Sets up end-to-end tests in a project (config, sign-in, first test). Use when the user asks to add or set up tests.
+---
+
+Read practices.md next to this file first. Then…
+```
+
+- `name` is the folder's: lowercase letters, digits and hyphens; Renshi adds the app's. `description`: what it does and when to use it, the agent decides from it alone (1,024 characters at most).
+- Text files only, 256 KB each; no links to other files of the computer. `check_app` says what is wrong, and Install waits until it is right.
+- Name a tool of the app's connector by its server: `{{mcp.default}}` is the name the agents know it by in this installation. Never a key: `{{LINEAR_API_KEY}}` is filled in requests only.
+- Give a button of a page to a skill with `composeSkill`.
 
 ## The app's own data
 Each installation has its own SQLite database, kept by Renshi: what the app knows that the service does not hold (the project picked for a ticket, a triage note, a checklist, its settings), keyed by the item's key and joined with the fetched items when rendering. The preview has its own; the first installation made from the artifact starts with a copy of it.

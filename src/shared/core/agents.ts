@@ -39,6 +39,8 @@ export interface AgentCommand {
   kind: 'command' | 'skill'
   /** Where it comes from: the agent itself, the user's own folder, the project, a plugin, or something the agent reported (MCP prompts…). */
   source: 'builtin' | 'user' | 'project' | 'plugin' | 'other'
+  /** The app that brings the skill, and its logo (a data URL). */
+  app?: { name: string; icon?: string }
   /** Text put in the composer to call it, e.g. "/review " (Claude) or "$imagegen " (Codex). */
   insert: string
 }

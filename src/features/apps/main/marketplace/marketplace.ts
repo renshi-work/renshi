@@ -65,6 +65,7 @@ import {
   ROOT_APP
 } from '../sharing/repositories'
 import { appOfFiles, artifactApp, installationsOf, isLastEdited, moveArtifacts, setArtifactApp } from '../sharing/sources'
+import { noteAppSkills, readAppSkills } from '../skills'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -428,6 +429,7 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
     const found = installation(id)
     if (found) applySettingsAction({ type: 'app.save', installation: { ...found, updatedAt: now } })
   }
+  noteAppSkills()
   return connectNew(installations.map((a) => a.id))
 }
 
@@ -495,6 +497,8 @@ async function assertReady(dir: string, installations: AppInstallation[], of?: A
   } catch (err) {
     throw new Refused(`${errorMessage(err)}\nAsk the agent to fix it.`)
   }
+  const { problems } = readAppSkills(dir)
+  if (problems.length) throw new Refused(`Its skills need fixing:\n${problems.map((p) => `- ${p}`).join('\n')}\nAsk the agent to fix them.`)
   const next = await nextMigration(dir).catch((err) => {
     console.warn(`Tables of ${dir}:`, err)
     throw new Refused('Its schema.ts does not work. Ask the agent to check it again.')
@@ -650,6 +654,7 @@ export async function installAppFiles(sessionId: string, artifactId: string): Pr
   for (const { system: _was, ...other } of installed) {
     applySettingsAction({ type: 'app.save', installation: { ...other, updatedAt: now, ...(allowed && { system: true as const }) } })
   }
+  noteAppSkills()
   changed()
   return { ok: true, app: appId, connectorAdded: await connectNew(installed.map((a) => a.id)) }
 }

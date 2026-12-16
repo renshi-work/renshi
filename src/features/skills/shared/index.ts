@@ -1,16 +1,28 @@
 export type * from './types'
 export {
+  MAX_SKILL_NAME,
+  OWN_SKILL_NAME,
   SKILLS_PLUGIN,
   SKILL_NAME,
   allSkills,
+  appSkillId,
+  hasOwnSkill,
+  isAppSkillId,
   projectSkills,
   renderSkill,
+  replacedSkill,
   replacingSkill,
   skillAppliesTo,
+  skillClash,
+  skillClashReason,
   skillEnabled,
+  skillFolder,
   skillMarkdown,
+  skillNameProblem,
   skillParameters,
   skillPlaceholders,
-  skillSlug
+  skillPrefix,
+  skillSlug,
+  withServerNames
 } from './skills'
 export { BUILTIN_SKILLS, isBuiltinSkill } from './builtin-skills'

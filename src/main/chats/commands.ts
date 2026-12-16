@@ -4,9 +4,9 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { COMMAND_PREFIX, skillCommandName } from '../../features/agents/shared'
 import { deepseekHome, type ReportedCommand } from '../../features/agents/main'
-import { projectSkills, SKILLS_PLUGIN } from '../../features/skills/shared'
+import { parseFrontMatter } from '../../features/skills/main'
+import { projectSkills, skillFolder, SKILLS_PLUGIN, type SkillSettings } from '../../features/skills/shared'
 import type { AgentCommand, ProviderId } from '../../shared/core/agents'
-import { getSettings } from '../settings'
 
 /**
  * Finds the slash commands and skills an agent can run, for the composer's "/" menu.
@@ -27,31 +27,6 @@ import { getSettings } from '../settings'
  * mentioning "/name" in the message. A running agent reports the session's own list
  * (`session.rpc.skills.list()`), which adds what only it knows.
  */
-
-interface Frontmatter {
-  [key: string]: string
-}
-
-/** Reads the simple `key: value` frontmatter of a SKILL.md or command file. */
-function parseFrontmatter(text: string): { data: Frontmatter; body: string } {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
-  if (!match) return { data: {}, body: text }
-  const data: Frontmatter = {}
-  const lines = match[1].split(/\r?\n/)
-  for (let i = 0; i < lines.length; i++) {
-    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(lines[i])
-    if (!kv) continue
-    let value = kv[2].trim()
-    // Block scalars (`|`, `>`) and values continued on indented lines.
-    if (!value || /^[|>][+-]?$/.test(value)) {
-      const parts: string[] = []
-      while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) parts.push(lines[++i].trim())
-      value = parts.join(' ')
-    }
-    data[kv[1]] = value.replace(/^(["'])([\s\S]*)\1$/, '$2')
-  }
-  return { data, body: text.slice(match[0].length) }
-}
 
 function firstLine(body: string): string | undefined {
   const line = body
@@ -96,7 +71,7 @@ async function scanSkills(root: string, source: AgentCommand['source'], prefix =
       if (depth === 0) found.push(...(await scanSkills(dir, source, prefix, 1)))
       continue
     }
-    const { data } = parseFrontmatter(text)
+    const { data } = parseFrontMatter(text)
     if (data['user-invocable'] === 'false') continue
     found.push({
       name: prefix + (data.name || basename(dir)),
@@ -126,7 +101,7 @@ async function scanCommands(root: string, source: AgentCommand['source'], prefix
       } else if (e.name.endsWith('.md')) {
         const text = await readText(path)
         if (text === null) continue
-        const { data, body } = parseFrontmatter(text)
+        const { data, body } = parseFrontMatter(text)
         const name = relative(root, path).slice(0, -3).split(sep).join(':')
         found.push({
           name: prefix + name,
@@ -338,8 +313,8 @@ export async function listCommands(
   project: string,
   env: Record<string, string>,
   live?: Found[],
-  /** The app's skills: not for a chat without an agent, whose CLI gets none of them. */
-  appSkills = true
+  /** Renshi's skills for the session, its apps' included: not for a chat without an agent, whose CLI gets none of them. */
+  skills?: SkillSettings
 ): Promise<AgentCommand[]> {
   const key = `${provider}\0${cwd}`
   let entry = cache.get(key)
@@ -351,17 +326,22 @@ export async function listCommands(
   const disk = await entry.commands
   // The app's skills (Settings → Skills), written into the `renshi` plugin when the agent starts: `/renshi:<name>` (a Claude
   // plugin), `$<name>` (Codex) or `/<name>` (Copilot, DeepSeek). None for a chat without a profile.
-  const app: Found[] = (appSkills ? projectSkills(getSettings(), project) : []).map((s) => ({
+  const given = skills ? projectSkills(skills, project) : []
+  const app: Found[] = given.map((s) => ({
     name: skillCommandName(provider, s.name, SKILLS_PLUGIN),
     description: s.description.trim() || undefined,
     kind: 'skill',
-    source: 'project'
+    source: 'project',
+    ...(s.app && { app: { name: s.app.name, icon: s.app.icon } })
   }))
+  // An app's skill has a colon here, whatever its folder or its file's name makes of it in the agent's own list.
+  const hyphened = new Set(given.filter((s) => s.name.includes(':')).map((s) => skillCommandName(provider, skillFolder(s.name), SKILLS_PLUGIN)))
   const seen = new Map<string, Found>()
   for (const c of app) seen.set(c.name, c)
   // Disk entries know their source; the agent's own list adds what only it knows (MCP prompts, new builtins).
   for (const c of disk) if (!seen.has(c.name)) seen.set(c.name, c)
   for (const c of live ?? []) {
+    if (hyphened.has(c.name)) continue
     const known = seen.get(c.name)
     seen.set(c.name, known ? { ...known, description: known.description ?? c.description } : c)
   }

@@ -19,19 +19,8 @@ describe('short names', () => {
   })
 
   it('stay when the app is renamed, so a new app may not take them', () => {
-    expect(nameProblem('Linear', 'acme/x', [app('a', 'Tickets', { slug: 'linear' })])).toBe('Tickets is already installed. Choose another name.')
-    expect(nameProblem('Tickets', 'acme/x', [app('a', 'Tickets', { slug: 'linear' })])).toBeUndefined()
-  })
-})
-
-describe("the second clash: two apps' skills of one name", () => {
-  const skills = (id: string) => (id === 'acme/linear' ? ['globex-triage'] : id === 'acme/desk' ? ['triage'] : [])
-
-  it('is refused, with Renshi’s own skills too', () => {
-    const installed = [app('linear', 'Linear', { slug: 'linear' })]
-    expect(nameProblem('Linear Globex', 'acme/desk', installed, skills)).toBe('Linear is already installed. Choose another name.')
-    expect(nameProblem('Globex', 'acme/desk', installed, skills)).toBeUndefined()
-    expect(nameProblem('Auto', 'acme/desk', [], skills, ['auto-triage'])).toBe('Renshi has a skill named auto-triage already. Choose another name.')
+    expect(nameProblem('Linear', [app('a', 'Tickets', { slug: 'linear' })])).toBe('Tickets is already installed. Choose another name.')
+    expect(nameProblem('Tickets', [app('a', 'Tickets', { slug: 'linear' })])).toBeUndefined()
   })
 })
 
@@ -41,5 +30,10 @@ describe('the name the dialog starts with', () => {
     expect(freeName('Linear', 'acme/a', [app('a', 'Linear'), app('b', 'Linear 2')])).toBe('Linear 3')
     // Another app's: said under the field rather than worked around.
     expect(freeName('Linear', 'acme/z', [app('a', 'Linear')])).toBe('Linear')
+  })
+
+  it('stops where the number no longer fits in the short form', () => {
+    const name = 'L'.repeat(80)
+    expect(freeName(name, 'acme/a', [app('a', name)])).toContain(name)
   })
 })

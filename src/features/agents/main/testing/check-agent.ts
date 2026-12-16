@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -11,7 +11,7 @@ import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk'
 import { isLinux, setToolOverrides, spawnable } from '../../../../main/platform'
 import type { ProviderId } from '../../../../shared/core/agents'
 import { errorMessage } from '../../../../shared/core/errors'
-import { AGENT_NAMES, normalizeAgents, normalizeConnections } from '../../shared'
+import { AGENT_NAMES, normalizeAgents, normalizeConnections, plainSkillNames, skillInvocation } from '../../shared'
 import type { AcpRunner } from '../acp'
 import { optionOf, selectChoices } from '../acp-tools'
 import { claudeModels, codexModels, type AgentList } from '../catalog/lists'
@@ -62,7 +62,15 @@ interface AgentTrial {
   write(file: string, outside: boolean): MockCall[]
   /** When it asks the chat in Ask first: for every write, for one outside its folder, or never (its sandbox refuses). */
   asks: 'always' | 'outside' | 'never'
+  /**
+   * How a skill an app brings reaches its model: the call loads its text, the CLI lists it under its name, or the call is
+   * only passed on (Codex: Renshi's briefing lists the files).
+   */
+  skills: 'loaded' | 'listed' | 'passed on'
 }
+
+/** A skill an app brings: the colon is what a CLI may refuse. */
+const APP_SKILL = { name: 'testing:set-up', description: 'Use when the user asks to set up the basket tests.', body: 'Read the practices of the basket first.' }
 
 /** A Claude Agent SDK message's type, or `system/subtype`. */
 type ClaudeEvent = SDKMessage extends infer M ? (M extends { type: 'system'; subtype: infer S extends string } ? `system/${S}` : M extends { type: infer T } ? T : never) : never
@@ -111,7 +119,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       }
     },
     write: (file) => [{ tool: 'Write', input: { file_path: file, content: 'written' } }],
-    asks: 'always'
+    asks: 'always',
+    skills: 'loaded'
   },
   codex: {
     async models({ path, env }) {
@@ -153,7 +162,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
         { tool: 'shell_command', input: { command } }
       ]
     },
-    asks: 'never'
+    asks: 'never',
+    skills: 'passed on'
   },
   copilot: {
     // Renshi runs Copilot on its sign-in only: here its sessions get the mock as a provider of their own, on top of what the runner asks for.
@@ -165,7 +175,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       }
     },
     write: (file) => [{ tool: 'create', input: { path: file, file_text: 'written' } }],
-    asks: 'always'
+    asks: 'always',
+    skills: 'listed'
   },
   deepseek: {
     async models({ runner }) {
@@ -186,7 +197,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
     write: (file, outside) => [
       { tool: 'write', input: { file_path: file, content: 'written', ...(outside && { sandbox_permissions: 'danger-full-access', justification: 'The check asks for it.' }) } }
     ],
-    asks: 'outside'
+    asks: 'outside',
+    skills: 'listed'
   }
 }
 
@@ -286,6 +298,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     env: () => ({ ...env }),
     skillsPluginDir: () => folder('plugin'),
     briefing: () => 'You are being checked.',
+    prepareContext: () => ({ plugin: folder('plugin') }),
     notice: (level, text) => void (level === 'error' && problems.push(text)),
     setProviderSessionId(providerSessionId) {
       chat = { ...chat, providerSessionId }
@@ -301,6 +314,11 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
       asked++
       return decision
     }
+  }
+  // As features/skills' plugin.ts writes them: the second copy is for the agents that take no colon.
+  writeFileSync(join(folder('plugin/.claude-plugin'), 'plugin.json'), JSON.stringify({ name: 'renshi', description: 'The skills of the check' }))
+  for (const [skills, name] of [['skills', APP_SKILL.name], ['plain/skills', 'testing-set-up']]) {
+    writeFileSync(join(folder(`plugin/${skills}/testing-set-up`), 'SKILL.md'), `---\nname: ${name}\ndescription: ${JSON.stringify(APP_SKILL.description)}\n---\n\n${APP_SKILL.body}\n`)
   }
   const runner = createRunner(id, host)
   const trial: Trial = { runner, path, env, url: mock.url, unknown: new Set() }
@@ -346,6 +364,18 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
       async () => {
         const missing = ['browser', 'report', 'settings'].filter((server) => !mock.listed.has(server))
         if (missing.length) throw new Error(`it never listed the tools of ${missing.join(', ')}`)
+      }
+    ],
+    [
+      "takes an app's skill",
+      async () => {
+        const before = mock.asked.length
+        const call = plainSkillNames(id, skillInvocation(id, APP_SKILL.name, 'renshi'), [APP_SKILL.name])
+        await send(`${call} for the basket.`)
+        await ended.promise
+        const reached = { loaded: APP_SKILL.body, listed: APP_SKILL.description, 'passed on': call }[agent.skills]
+        if (!mock.asked.slice(before).some((request) => request.includes(reached))) throw new Error(`${call}: the skill was not ${agent.skills}`)
+        return `${call}, ${agent.skills}`
       }
     ],
     [

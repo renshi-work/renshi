@@ -309,6 +309,10 @@ export class AppFrameHost {
       }
       case 'openSession':
         return calls.openSession(op.session)
+      case 'composeSkill':
+        // Writes where the user writes: never of the page's own accord.
+        if (!ui.userActed?.()) throw new Error('composeSkill works from the user’s press only: call it in a button’s onClick.')
+        return calls.composeSkill(op.skill, op.text)
       case 'attach':
         return calls.attach(op.item, op.chat)
       case 'addView':

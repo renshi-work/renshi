@@ -222,10 +222,10 @@ chosen there only, not in the bar as well. Without a choice it is the one neares
   (`connectorServerName`), with `-` for `_`. Both parts fit in 64 characters, checked by `check_app`.
 - On disk the folder is `testing-set-up`, since a colon is not valid in a Windows folder name, and `SKILL.md` says
   `name: testing:set-up`. Tried on Claude Code 2.1.346: `/renshi:testing:set-up` loads it, and the model is told
-  `renshi:testing-set-up (renshi:testing:set-up)`. Codex reads the name from our briefing, so any form works (not tried). Copilot
-  and DeepSeek are not tried: the Agent Skills rules allow only letters, digits and hyphens, so they get `testing-set-up` in the
-  file, and Renshi turns the colon into a hyphen when the message is sent. The chat and the "/" menu show the colon for all.
-  To check for each agent with `pnpm check:agents`.
+  `renshi:testing-set-up (renshi:testing:set-up)`. Codex 0.175 passes the name on as written and reads the files our briefing
+  lists. Copilot takes the colon too (the runtime of its SDK 2.0.1). DeepSeek is not tried: the Agent Skills rules allow only
+  letters, digits and hyphens, so it gets `testing-set-up` in the file, and Renshi turns the colon into a hyphen when the message
+  is sent. The chat and the "/" menu show the colon for all. `pnpm check:agents` checks it for each.
 - `SKILL_NAME` allows no colon today: the check and the editor accept one app's short name before it, else "Duplicate to
   customize" could not save `testing:set-up`.
 - The first part is fixed at install (`AppInstallation.slug`; those of today get theirs at the next launch) and no longer follows

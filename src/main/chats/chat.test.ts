@@ -45,7 +45,7 @@ vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(awa
 
 const { Chat, freezeChatProfile } = await import('./chat')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => settings } as unknown as AppsHost)
+configureApps({ settings: () => settings, folderArtifacts: () => [], projects: () => [] } as unknown as AppsHost)
 
 /** Lets the chat's promises run (a queued message goes out from a turn's end without being awaited). */
 const flush = async () => {

@@ -94,6 +94,12 @@ export interface AppModule {
   /** A new session, its first message the item's pill then `prompt`; resolves to its id (undefined when none started). */
   startSession(item: AppItemData | null, options?: StartSessionOptions): Promise<string | undefined>
   openSession(id: string): void
+  /**
+   * SDK 1.3: writes the call of one of the app's own skills (`skills/<name>/`), then `text`, in the message box of the
+   * chat on screen, before what is typed there. Never sent: the user does. Only from the user's press. `'off'` when the
+   * chat's agent does not get the skill (turned off in Settings); undefined without a chat on screen.
+   */
+  composeSkill(name: string, options?: { text?: string }): Promise<'written' | 'off' | undefined>
   /** `<div {...draggable(issue)}>`. */
   draggable(item: AppItemData): DraggableProps
   /** Into the chat on screen, or the one given. */

@@ -74,7 +74,7 @@ vi.mock('../../features/apps/main/apps', async (importOriginal) => ({
 }))
 
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => state.settings, ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
+configureApps({ settings: () => state.settings, folderArtifacts: () => [], ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
 const { setHistoryRoot } = await import('../../features/browsers/main')
 setHistoryRoot(join(root, 'history'))
 const { fakeRunner } = await import('../chats/test-host')

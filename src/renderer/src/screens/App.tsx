@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
+import { chatProfile, hasAppTools } from '../../../shared/profiles'
 import type { BrowserId } from '../../../shared/core/ids'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
@@ -50,7 +51,7 @@ import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
-import { skillCommand } from '../../../features/skills/renderer'
+import { skillCommand, useSkillSettings } from '../../../features/skills/renderer'
 import { Toaster } from '@renshi/design/components/sonner'
 import { AppViewScreens } from '@/screens/AppViewScreen'
 import { AppScreen } from '@/screens/AppScreen'
@@ -109,6 +110,7 @@ export function App() {
   )
   const sidebarWidth = useSidebarWidth()
   const settings = useSettings()
+  const { appSkills } = useSkillSettings()
   // The project the sidebar's chip shows (null: All projects); one removed since counts as All, and so does No
   // project once no session is there.
   const [chosenProject, setChosenProject] = useState(() => readPref(PREFS.sidebarProject, (raw) => raw, null))
@@ -267,6 +269,14 @@ export function App() {
     setViewActions({
       start: starter.startFromApp,
       open: (id) => void open(id),
+      chat: () => {
+        const chat = chatOnScreenId && openMeta ? activeChat(openMeta) : null
+        return chat && openMeta ? { id: chat.id, provider: chat.provider, project: openMeta.project, skills: hasAppTools(chatProfile(settings, chat)) } : null
+      },
+      // The chat may have left the screen since: its message box is then not the one to write in.
+      write: (chat, text) => {
+        if (chat === chatOnScreenId && openMeta) sessionChannel.post(openMeta.id, { kind: 'compose', text, before: true })
+      },
       attach: (object, target) => void starter.attachObject(object, target),
     })
   })
@@ -665,6 +675,7 @@ export function App() {
           <SettingsLinkContext.Provider
             value={{
               project: openMeta.project,
+              appSkills,
               openSettings: (page, target) => showSettings(page, target, true),
             }}
           >

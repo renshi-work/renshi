@@ -28,7 +28,7 @@ import { ignore } from '@/lib/report'
  * app asks for, in its words, with "Get a key" when it gives a link, then where its first view shows (Add view's
  * control). The keys are this installation's own: nothing here knows about keys entered elsewhere in Renshi, except the first Install of an app being built, where a key entered in its
  * preview shows as its line ("Connected to globex as Ada") with "Use another", and goes with it. Install tries
- * what is typed with the app's own check first; a refusal shows under its field. Mounted with a `key` per
+ * what is typed with the app's own check first; a refusal shows under its field, as does a name that would mix up its skills with others'. Mounted with a `key` per
  * app opened, so each opening starts blank. The first Install says the app's source, publisher and license above the name. A shared app is downloaded at the first press, apart from the apps
  * (`staged`): the installation takes it, and closing without one drops it, so a refused or cancelled Install leaves nothing.
  */
@@ -54,6 +54,7 @@ export function InstallAppDialog({
   const [where, setWhere] = useState<Where | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [nameError, setNameError] = useState('')
   const others = (settings.apps ?? []).filter((a) => a.app === appId)
   // The first Install of an app being built: the keys its preview holds (checked when entered).
   const previewId = builtIn && !others.length ? previewHolderId(builtIn.sessionId, builtIn.artifactId) : undefined
@@ -93,7 +94,7 @@ export function InstallAppDialog({
   const shownName = name ?? (manifest && appId ? freeName(manifest.name, appId, settings.apps) : '')
   // Its short form would be another's: the skills and tools of both would have the same names. Not said while it installs
   // or closes: the name is then this one's own.
-  const taken = appId && open && !busy ? nameProblem(shownName, appId, settings.apps) : undefined
+  const taken = appId && open && !busy ? nameProblem(shownName, settings.apps) : undefined
   const show: Where = where ?? { place: appPlaces(manifest ?? undefined)[0] }
   const ready = !!manifest && !!shownName.trim() && !taken && (held || form.ready)
 
@@ -101,10 +102,13 @@ export function InstallAppDialog({
     if (!appId || !manifest || !ready) return
     setBusy(true)
     setError('')
+    setNameError('')
     try {
       // A shared app's code comes only now, staged apart; its own check tries the keys there.
       if (!another && !staged.current) staged.current = await appsClient.download(appId)
       const download = staged.current
+      const problem = await appsClient.nameProblem(appId, shownName.trim(), download)
+      if (problem) return setNameError(problem)
       const typed = held ? {} : form.typed
       const checks = held || !keys.length ? {} : await appsClient.checkKeys(appId, typed, previewId, download)
       const refused = refusedKeys(checks)
@@ -153,18 +157,21 @@ export function InstallAppDialog({
             <fieldset disabled={busy} className="contents">
             <FieldGroup>
               {listing && <AppFactsBlock app={listing} />}
-              <Field>
+              <Field data-invalid={!!nameError || undefined}>
                 <FieldLabel htmlFor="install-app-name">Name</FieldLabel>
                 <Input
                   id="install-app-name"
                   // A second one: the name is what to type first ("Linear · Globex"); the first: the key (unless the preview holds them all).
                   autoFocus={another || held || !keys.length}
+                  aria-invalid={!!(taken ?? nameError)}
                   value={shownName}
                   onFocus={(e) => e.currentTarget.select()}
-                  aria-invalid={!!taken}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setNameError('')
+                  }}
                 />
-                {taken && <FieldError>{taken}</FieldError>}
+                {(taken ?? nameError) && <FieldError>{taken ?? nameError}</FieldError>}
               </Field>
               {held ? (
                 <Field>

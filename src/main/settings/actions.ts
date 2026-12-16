@@ -1,12 +1,13 @@
 import type { Settings, SettingsAction } from '../../shared/app-settings'
 import { NO_PROJECT } from '../../shared/core/no-project'
 import { appSettingsPatch } from '../../features/apps/main'
+import { previewInstallation, previewSource } from '../../features/apps/shared'
 import { preferencePatch } from './preferences'
 import { editSignIn, forgetProject, projectAvatarPatch, projectFields, projectPinned, projectWorktrees, removeEnvironment, removeSignIn, saveEnvironment, saveSignIn } from './project'
 import { declareProjectVariable, deleteProjectVariable, editVariable, importProjectVariables, removeVariable, setVariable } from './variables'
 import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } from './general'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
-import { deleteSkill, enableSkill, saveSkill, skillValues } from '../../features/skills/main'
+import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
@@ -36,7 +37,7 @@ const HANDLERS: Handlers = {
   'skill.values': (s, a) => skillValues(s, a.id, a.project, a.values),
   'app.save': appSettingsPatch,
   'app.rename': appSettingsPatch,
-  'app.remove': appSettingsPatch,
+  'app.remove': (s, a) => ({ ...appSettingsPatch(s, a), ...moveAppSkills(s, a.id) }),
   'app.view.save': appSettingsPatch,
   'app.view.remove': appSettingsPatch,
   'app.view.order': appSettingsPatch,
@@ -46,7 +47,12 @@ const HANDLERS: Handlers = {
   'app.connector.agent': appSettingsPatch,
   'app.connector.off': appSettingsPatch,
   'app.connector.seen': appSettingsPatch,
-  'app.preview.save': appSettingsPatch,
+  // A preview's first Install takes along what the user chose for its skills; one that is gone takes it away.
+  'app.preview.save': (s, a) => {
+    const source = previewSource(a.id)
+    const installed = source && previewInstallation(s, source)
+    return { ...appSettingsPatch(s, a), ...((installed || !a.preview) && moveAppSkills(s, a.id, installed?.id)) }
+  },
   'app.preview.alerts': appSettingsPatch,
   'app.move': appSettingsPatch,
   'app.repository.save': appSettingsPatch,

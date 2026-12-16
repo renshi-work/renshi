@@ -50,7 +50,7 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 
 `pnpm check:agents [claude codex copilot deepseek]` (not part of `pnpm check`) drives each installed CLI with the app's
 real runner against a mock model on 127.0.0.1, in a throwaway home: it starts, its models are read (not Copilot's: they
-need a sign-in), a message is answered, Renshi's MCP servers connect, a tool runs, a refused one reads as failed.
+need a sign-in), a message is answered, Renshi's MCP servers connect, a skill an app brings (`testing:set-up`) reaches the model, a tool runs, a refused one reads as failed.
 `RENSHI_<AGENT>_PATH` picks another install; DeepSeek needs the script run with Node.js 24.22.3 or later. No account and no
 real model: the CLIs get the mock as their proxy, which refuses (and lists) any other address.
 

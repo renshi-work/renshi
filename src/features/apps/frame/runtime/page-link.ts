@@ -55,6 +55,7 @@ export interface PageLink {
   report(report: AppReport): void
   startSession(item: AppItemData | null, options: StartSessionOptions): Promise<string | undefined>
   openSession(id: string): void
+  composeSkill(skill: string, text?: string): Promise<'written' | 'off' | undefined>
   attach(item: AppItemData, chat?: string): void
   addView(view: ViewDraft): void
   renameView(id: string, name: string, path?: string): Promise<void>
