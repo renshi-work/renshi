@@ -12,6 +12,9 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
 - The groups and their order are `sidebarSessions` (`lib/sessions.ts`): waiting sessions pinned on top, then by
   `activityAt`, which does not move while an agent writes. ⌘1–9 and previous / next follow `orderedSessions` (the
   list then Working, of the chip's project); the palette finds every session but the one on screen, settled ones after the others at equal match.
+- The session on screen always has its card (`sidebarCards`): its one card under a closed Working or Settled, an open
+  Settled stretched to reach it, one more card when it is another project's (no number, the chip unchanged); not while
+  searching. The sidebar scrolls to it once when it opens. A session being renamed shows the same way.
 - `SessionCard`: two lines (`lib/session-card.ts`): avatar, project and the time on line 1, the title on line 2 (bold
   when it is the user's turn). No status icon or word: the word is the slot's tooltip; while working, a pulsing dot
   and the turn's length. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard
