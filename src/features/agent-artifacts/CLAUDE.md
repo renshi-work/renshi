@@ -28,6 +28,10 @@ it does.
   (`gone`, "(deleted)") while it has a copy of unsaved edits (`keepUnsaved`, as Files': `unsavedDir`) or a "Your unsaved
   edits" version, until the user closes or deletes it; a file of a folder keeps its versions and its row (`entries`).
   Text for one forgotten a moment ago (`GONE_MS`) brings it back. That version is made whatever the file became (binary, too large).
+- `addMedia` (`src/features/files/CLAUDE.md`, Adding media) copies right beside a document at the top, in `media/` beside a
+  folder's. What the user adds is never the agent's work: `adding` covers it until its mtime is recorded, so no `writing`
+  and no `artifact_created`. At the top it stays off the list while the app runs (`addedMedia`), shown or not, unless the
+  agent writes over it; at the next start the rule above applies.
 - `restore` keeps what was there as its own version, never merged into the user's last one.
 - What the agent writes is read by patterns in main (`top-level.ts`): none may look to the end of the text from each
   start, and only a file's first part is read.

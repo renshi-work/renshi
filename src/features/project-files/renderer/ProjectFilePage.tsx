@@ -16,6 +16,7 @@ import type { ProjectFileComment } from '../shared'
 import { projectFilesClient as client } from './client'
 import { openFileLink } from './file-links'
 import { filesKey, sessionFiles, useMediaVersion } from './session-files'
+import { listFoldersAgain } from './use-folders'
 
 /** A file of the session's folder on the shared page (features/files `FilePage`): saved with ⌘S, with its comments. Keyed by its path. */
 export function ProjectFilePage({
@@ -129,6 +130,11 @@ export function ProjectFilePage({
       // Deleted: no address, so it says so.
       mediaUrl={version === null ? '' : projectFileUrl(sessionId, path, version)}
       documentMedia={useCallback((src: string) => documentMediaSrc(path, src, (at) => projectFileUrl(sessionId, at)), [sessionId, path])}
+      addMedia={async (added) => {
+        const copy = await client.addMedia(sessionId, path, added)
+        listFoldersAgain()
+        return copy
+      }}
       onOpenFile={(href) => void openFileLink({ sessionId, cwd, from: folder, href, show: onOpen })}
       comments={{
         list,

@@ -3,6 +3,7 @@ import { extname } from 'node:path'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import { realTarget } from '../../../main/platform'
+import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
 import type { SessionProjectFiles } from './slice'
@@ -19,6 +20,8 @@ export interface ProjectFilesHandlersDeps {
   fileManager: string
   /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
+  /** Downloads a picture the user adds to a document by its address (features/links `webGet`). */
+  webGet: WebGet
   /** For telemetry: where a comment's file went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   track(event: 'file_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
@@ -34,6 +37,7 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     read: (sessionId, path) => deps.files(sessionId).read(path),
     readText: (sessionId, path) => deps.files(sessionId).readText(path),
     write: (sessionId, path, text, base) => deps.files(sessionId).write(path, text, base),
+    addMedia: (sessionId, path, media) => deps.files(sessionId).addMedia(path, media, deps.webGet),
     async keepUnsaved(sessionId, path, edits) {
       deps.files(sessionId).keepUnsaved(path, edits)
     },

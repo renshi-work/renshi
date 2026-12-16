@@ -7,7 +7,7 @@ const CHAT = 'chat-1' as ChatId
 const OTHER = 'chat-9' as ChatId
 
 function setup() {
-  const store = { entries: vi.fn(() => []), threads: { reply: vi.fn() }, markSeen: vi.fn() }
+  const store = { entries: vi.fn(() => []), addMedia: vi.fn(async () => ({ src: 'a.png' })), threads: { reply: vi.fn() }, markSeen: vi.fn() }
   const mine = {
     store,
     attach: vi.fn(() => ({ id: 'r1' })),
@@ -22,6 +22,7 @@ function setup() {
     showInFolder: vi.fn(),
     openPath: vi.fn(async () => ''),
     fileManager: 'Finder',
+    webGet: vi.fn(async () => null),
     captureTarget: vi.fn(() => 'on_screen' as const),
     track: vi.fn()
   }
@@ -36,6 +37,13 @@ describe('agentArtifactsHandlers', () => {
     expect(store.entries).toHaveBeenCalledWith('a1')
     expect(await handlers.attach(CHAT, 'a1', 'suite/a.spec.ts')).toBe('r1')
     expect(mine.attach).toHaveBeenCalledWith(CHAT, 'a1', 'suite/a.spec.ts')
+  })
+
+  it('adds media to a document, with the way to download it', async () => {
+    const { handlers, deps, store } = setup()
+    const media = { url: 'https://example.com/a.png' }
+    expect(await handlers.addMedia('s1', 'a1', '', media)).toEqual({ src: 'a.png' })
+    expect(store.addMedia).toHaveBeenCalledWith('a1', '', media, deps.webGet)
   })
 
   it('opens a document or data with the default app, never a program', async () => {

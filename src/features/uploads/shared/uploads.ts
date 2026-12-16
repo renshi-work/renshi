@@ -1,6 +1,8 @@
 import { fileExtension } from '../../files/shared'
 import type { Upload, UploadProblem, UploadRef } from './types'
 
+export { screenshotName } from '../../files/shared'
+
 /** A file larger than this is kept as a struck-through chip and left out of the message. */
 export const UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 /**
@@ -52,12 +54,6 @@ export const lineCount = (text: string) => (text ? text.split(/\r\n|\r|\n/).leng
 /** Whether pasting `text` makes a "Pasted text" chip rather than going into the message box. */
 export function isLongPaste(text: string): boolean {
   return text.length > LONG_PASTE_CHARS || lineCount(text) > LONG_PASTE_LINES
-}
-
-/** "Screenshot 2026-11-23 at 09.14.png", in local time, like the OS names screenshots. */
-export function screenshotName(at: Date, ext = 'png'): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `Screenshot ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${pad(at.getHours())}.${pad(at.getMinutes())}.${ext}`
 }
 
 /** "png" for "image/png", "jpg" for "image/jpeg"; empty when unknown. */

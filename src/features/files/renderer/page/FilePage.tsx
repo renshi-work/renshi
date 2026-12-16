@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CopyIcon, EyeIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react'
-import type { PageComment } from '../../shared'
+import type { AddedMedia, MediaToAdd, PageComment } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
@@ -55,6 +55,8 @@ export interface FilePageProps {
   documentMedia: (src: string) => string
   /** Changes when the files beside a document may have: the missing ones are tried again. */
   mediaVersion?: string | number
+  /** Copies a picture, video or sound beside the document, for what is pasted, dropped or saved from the web. Left out: nothing is added. */
+  addMedia?: (media: MediaToAdd) => Promise<AddedMedia>
   /** A link of a document to another file was clicked (`linkedPaths`); left out, they lead nowhere. */
   onOpenFile?: (href: string) => void
   /** Left out: no comments here. */
@@ -124,7 +126,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -207,6 +209,8 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
   const [comparing, setComparing] = useState(false)
   /** Where Compare puts its "1 of 3", in the strip. */
   const [compareSlot, setCompareSlot] = useState<HTMLElement | null>(null)
+  /** Where a document says what it could not add or left on the web, under the strip. */
+  const [mediaSlot, setMediaSlot] = useState<HTMLElement | null>(null)
   const { theirs } = file
   const compared = comparing && theirs?.disk.kind === 'text' && text && !file.writing ? { base: disk.text, theirs: theirs.disk.text, by: theirs.by, at: theirs.at } : null
   if (comparing && !theirs) setComparing(false)
@@ -321,7 +325,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       {disk.kind === 'missing' ? `This ${noun} is no longer there` : `Not a text file · ${formatSize(disk.size)}`}
     </NotText>
   ) : other === 'markdown' && !source ? (
-    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
+    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={readOnly ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenInApp={openInBrowser} onOpenFile={onOpenFile} />
   ) : other === 'csv' && !source ? (
     <TableView name={name} text={shownText} findSlot={findSlot} onFindBottom={setFindBottom} />
   ) : (
@@ -372,6 +376,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
           {compared && <span ref={setCompareSlot} className="flex items-center" />}
         </StateStrip>
       )}
+      {addMedia && other === 'markdown' && <div ref={setMediaSlot} className={cn('shrink-0', shownStrip && 'not-empty:-mt-px')} />}
       {(failed || tabError || file.error?.doing === 'read') && <ErrorLine>{failed || tabError || file.error!.message}</ErrorLine>}
       {/* A container, so the page's margins and the Comments panel follow this pane's width, not the window's. */}
       <div ref={pane} className="@container relative flex min-h-0 min-w-0 flex-1">

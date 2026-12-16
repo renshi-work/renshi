@@ -39,7 +39,7 @@ import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
 import { guardClose, Leaving } from './shell/leaving'
 import { installMenu } from './shell/menu'
-import { favicon, linksHandlers } from '../features/links/main'
+import { favicon, linksHandlers, webGet } from '../features/links/main'
 import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
@@ -732,6 +732,7 @@ function registerIpc() {
       openPath: (path) => shell.openPath(path),
       fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
+      webGet,
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track
     })
@@ -817,6 +818,7 @@ function registerIpc() {
       openPath: (path) => shell.openPath(path),
       fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
+      webGet,
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track
     })

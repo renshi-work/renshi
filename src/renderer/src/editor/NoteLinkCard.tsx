@@ -7,8 +7,9 @@ import { LinkCardPopover, openLink, useLinkCard } from '../../../features/links/
 import { AppLinksContext } from '@/lib/app-links'
 import { linkAddress } from './link-address'
 import { LinkField } from './LinkField'
-import { MEDIA_LINK } from './media-view'
+import { MEDIA_LINK, type ResolveSrc } from './media-view'
 import { linkAt, linkFrom, setLinkApps } from './note-links'
+import { webMedia, type WebMedia } from './web-media'
 
 /** A web link of the page, as the pointer or the caret found it. */
 interface PageLink {
@@ -19,18 +20,23 @@ interface PageLink {
   file?: boolean
   /** Its place in the text, for Edit; absent when it has no words to edit. */
   range?: { from: number; to: number }
+  /** All of it, what it holds besides words included. */
+  whole: { from: number; to: number }
 }
 
 /** The web link drawn by `a`, or null for a link that leads nowhere. */
 function pageLink(view: EditorView, a: Element, files: boolean): PageLink | null {
   // An image of the web: its address, under its description.
-  if (a.classList.contains(MEDIA_LINK)) return { element: a, href: a.getAttribute('href') ?? '', words: a.querySelector('.note-link')?.textContent ?? '' }
-  const link = linkFrom(view.state, view.posAtDOM(a, 0), files)
-  return link && { element: a, href: link.href, words: link.words, file: link.file, range: link.words ? { from: link.from, to: link.to } : undefined }
+  const at = view.posAtDOM(a, 0)
+  if (a.classList.contains(MEDIA_LINK)) return { element: a, whole: { from: at, to: at + 1 }, href: a.getAttribute('href') ?? '', words: a.querySelector('.note-link')?.textContent ?? '' }
+  const link = linkFrom(view.state, at, files)
+  return link && { element: a, whole: { from: link.from, to: link.to }, href: link.href, words: link.words, file: link.file, range: link.words ? { from: link.from, to: link.to } : undefined }
 }
 
 /** The link under the pointer; a player inside one keeps its own clicks. */
 const anchorOf = (target: EventTarget | null) => (target instanceof Element && !(target instanceof HTMLMediaElement) ? target.closest('a') : null)
+
+const SAVE = { image: 'Save image here', video: 'Save video here', audio: 'Save sound here' }
 
 /** How far the pointer moves before a press is a drag. */
 const DRAG_PX = 4
@@ -51,7 +57,9 @@ export function NoteLinkCard({
   editable,
   claimsClick,
   onOpenInApp,
-  onOpenFile
+  onOpenFile,
+  imageSrc,
+  onSaveMedia
 }: {
   editor: Editor
   editable: boolean
@@ -60,6 +68,10 @@ export function NoteLinkCard({
   onOpenInApp: (href: string) => void
   /** A link to a file was clicked; left out, such links lead nowhere. */
   onOpenFile?: (href: string) => void
+  /** The document's gate, which says what it shows as a link. */
+  imageSrc?: ResolveSrc
+  /** Saves media of the web that a link stands for beside the document. */
+  onSaveMedia?: (web: WebMedia[]) => void
 }) {
   const card = useLinkCard<PageLink>()
   /** The link whose address is being edited, in its card. */
@@ -176,6 +188,7 @@ export function NoteLinkCard({
   if (!link || !anchor) return null
 
   const { range } = link
+  const web = editable && onSaveMedia && imageSrc ? webMedia(editor.state.doc, imageSrc, link.whole) : []
   /** Another address for the link's words, "" to take the link off; the caret goes on after them. */
   const relink = (typed: string) => {
     if (!range) return
@@ -202,6 +215,8 @@ export function NoteLinkCard({
           : undefined
       }
       onRemove={editable && range ? () => relink('') : undefined}
+      onSave={web.length ? () => onSaveMedia?.(web) : undefined}
+      saveLabel={web.length ? SAVE[web[0].kind] : undefined}
       field={editing === link && range ? <LinkField address={link.href} onApply={relink} onRemove={() => relink('')} /> : undefined}
       onEscaped={() => {
         if (editor.isEditable) editor.view.focus()
