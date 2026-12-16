@@ -205,13 +205,17 @@ export function NoteEditor({
     []
   )
 
+  // Hidden by an <Activity> (an app's page kept while another shows), the effects stop and TipTap destroys the editor;
+  // shown again, they run once more with that one before the next render brings a new one. Every effect on `editor`
+  // here and in the menus skips a destroyed one.
   useEffect(() => {
+    if (editor.isDestroyed) return
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
     if (editable) settleMedia(editor.view)
   }, [editor, editable])
 
   useEffect(() => {
-    callbacks.current.onReady?.(editor)
+    if (!editor.isDestroyed) callbacks.current.onReady?.(editor)
   }, [editor])
 
   const onTableBusy = useCallback(

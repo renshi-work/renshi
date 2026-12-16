@@ -82,9 +82,13 @@ export function NoteLinkCard({
   useEffect(() => {
     callbacks.current = { claimsClick, onOpenInApp, onOpenFile, apps }
   })
-  useEffect(() => setLinkApps(editor.view, apps), [editor, apps])
+  // Shown again after an <Activity> hid it, the editor is destroyed until the next render (`NoteEditor`).
+  useEffect(() => {
+    if (!editor.isDestroyed) setLinkApps(editor.view, apps)
+  }, [editor, apps])
 
   useEffect(() => {
+    if (editor.isDestroyed) return
     const view = editor.view
     const dom = view.dom
     let hovered: Element | null = null
