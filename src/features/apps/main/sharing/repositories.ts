@@ -7,6 +7,7 @@ import { APP_ENTRIES, APP_MANIFEST, type AppManifest, type AppRepository, type A
 import { git, githubUser, toolBinary } from '../../../../main/platform/git'
 import { adoptUserPath, spawnable } from '../../../../main/platform'
 import { iconUrl, parseManifest } from '../build/compile'
+import { isLicenseFile } from '../marketplace/facts'
 import { publishable } from './folders'
 import { errorMessage } from '../../../../shared/core/errors'
 
@@ -217,6 +218,8 @@ export interface PublishedApp {
   icon?: string
   about?: string
   author?: string
+  /** A license file at the root of the app's folder (`isLicenseFile`). */
+  licenseFile?: boolean
   history: AppVersion[]
   /** The last change of the branch: `version` unless it was pushed by hand, without one. */
   changed: { by: string; at: number; version?: string }
@@ -330,6 +333,7 @@ async function readApp(dir: string, slug: string, root: boolean, history: AppVer
   const manifest = text && parseManifest(text.toString('utf8'))
   if (!manifest) return undefined
   const [icon] = await readBlobs(dir, [blob(manifest.icon)])
+  const licenseFile = files.some((f) => !f.path.includes('/') && isLicenseFile(f.path))
   const [by, at] = (await gitText(dir, ['log', '-1', '--format=%an%x00%at', HEAD, '--', ...(folder ? [folder] : [])])).split('\0')
   return {
     slug,
@@ -339,6 +343,7 @@ async function readApp(dir: string, slug: string, root: boolean, history: AppVer
     ...(icon && manifest.icon && { icon: iconUrl(manifest.icon, icon) }),
     ...(about && { about: about.toString('utf8') }),
     author: manifest.author ?? history.at(-1)?.by ?? by,
+    ...(licenseFile && { licenseFile }),
     history,
     changed:
       history[0] && (await revision(dir, `${ref}:${folder}`)) === (await revision(dir, `${HEAD}:${folder}`))

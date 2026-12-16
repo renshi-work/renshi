@@ -29,7 +29,7 @@ export function CopyAppDialog({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const author = app.author ?? (app.included ? 'Renshi' : undefined)
+  const author = app.included ? 'Renshi' : app.author
   const change = (next: boolean) => {
     setError('')
     onOpenChange(next)

@@ -42,6 +42,8 @@ the files under them. The dialogs are in `renderer/sharing/`.
   installation's on its page). A new repository (`renshi-app-<name>`) is the app itself (`ROOT_APP`, files at its root,
   id `<repository id>/app`), so it is not offered for the next share (`oneApp`); the others get a folder. The user's
   own app moves to its shared id, its old folder to `~/renshi/apps/.archive/`.
+  A push (Share, Publish) records that the user publishes to the repository (`canPublish`), so its apps are not "Not
+  reviewed by Renshi" (`main/marketplace/facts.ts`); GitHub's answer still wins at the next fetch.
 - Tests never use the user's `gh` sign-in: with it, Enter in the Share dialog creates a real repository. Give them an
   empty `GH_CONFIG_DIR`.
 
