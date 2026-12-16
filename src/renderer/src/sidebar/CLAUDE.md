@@ -12,6 +12,9 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
 - The groups and their order are `sidebarSessions` (`lib/sessions.ts`): waiting sessions pinned on top, then by
   `activityAt`, which does not move while an agent writes. ⌘1–9 and previous / next follow `orderedSessions` (the
   list then Working, of the chip's project); the palette finds every session but the one on screen, settled ones after the others at equal match.
+- The session on screen always has its card (`sidebarCards`): its one card under a closed Working or Settled, an open
+  Settled stretched to reach it, one more card when it is another project's (no number, the chip unchanged); not while
+  searching. The sidebar scrolls to it once when it opens. A session being renamed shows the same way.
 - `SessionCard`: two lines (`lib/session-card.ts`): avatar, project and the time on line 1, the title on line 2 (bold
   when it is the user's turn). No status icon or word: the word is the slot's tooltip; while working, a pulsing dot
   and the turn's length. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard
@@ -24,6 +27,10 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
 - The chip's menu: search line, All projects and the projects (scrolling), then "No project" last (only while a
   session is there: no gear, pin or right-click; `showsNoProject`), then Open / Clone in a footer that stays. Cards
   and the chip name a session's place with `placeName` and show `NoProjectMark` (through `ProjectAvatar`) for it.
-  Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen), and so do the cards.
+  Icon buttons here use the `sidebar` Button variant (a `foreground` tint, 8% hover, 12% on screen); the cards take the tint on hover, and the open one is a raised card (`card` surface, `sidebar-border` ring, `shadow-xs`).
 - The project chosen in the chip is App's (`PREFS.sidebarProject`): New session preselects it. `SidebarToggle`, in a
   screen's title bar while the sidebar is hidden, shows a dot while a session needs the user (`needsYou`).
+- The edge (`SidebarResizeHandle`, rendered once by App for the sessions and Settings sidebars alike): drag it between
+  200 and 400 px (256 by default, `sidebar-width.ts`), double-click or Enter for 256, ← → by 16, Home / End. App keeps
+  the width (`useSidebarWidth`, `PREFS.sidebarWidth`); a drag sets `--sidebar-width` on the wrapper once a frame with
+  `data-resizing` (no slide) and saves on release. It is `app-no-drag` so it wins over the title bar's drag region.

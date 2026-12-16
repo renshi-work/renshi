@@ -19,7 +19,7 @@ import { SessionCard } from '@/sidebar/SessionCard'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
 import { SidebarFooterBar } from '@/sidebar/SidebarFooterBar'
 import { SidebarViewsRow } from '@/sidebar/SidebarViewsRow'
-import { matchesQuery, placeName, sessionShortcuts, sidebarSessions } from '@/lib/sessions'
+import { matchesQuery, placeName, sessionShortcuts, sidebarCards } from '@/lib/sessions'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -141,15 +141,21 @@ export function AppSidebar({
   // ⌘1…⌘9 while ⌘ (Ctrl) is held; not over search results, whose order is not the keys'.
   const keyHints = useKeyHints() && !searching
   const shortcuts = sessionShortcuts(sessions, project)
-  // A session being renamed always shows, whatever the chip, the search or the groups' state hide.
-  const renamed = renaming ? sessions.find((s) => s.id === renaming) : undefined
-  let groups = sidebarSessions(sessions, projects, { project, query })
-  if (renamed && ![groups.list, groups.working, groups.settled].some((g) => g.includes(renamed)))
-    groups = sidebarSessions(sessions, projects, { project: null, query: '' })
-  const { list, working, settled } = groups
-  const showWorking = workingOpen || (!!renamed && working.includes(renamed))
-  const showSettled = settledOpen || (!!renamed && settled.includes(renamed))
-  const settledLimit = Math.max(settledShown, renamed ? settled.indexOf(renamed) + 1 : 0)
+  // The session on screen and one being renamed always have their card, even under a closed group (`sidebarCards`).
+  const { list, working, settled, workingCount, settledCount, settledMore } = sidebarCards(sessions, projects, {
+    project,
+    query,
+    activeId,
+    renaming,
+    workingOpen,
+    settledOpen,
+    settledShown
+  })
+
+  // The card of a session just opened comes into view, once: `nearest` leaves a visible card where it is.
+  useEffect(() => {
+    if (activeId) content.current?.querySelector(`[data-session="${CSS.escape(activeId)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [activeId])
 
   const places: Place[] = searching
     ? [
@@ -234,7 +240,7 @@ export function AppSidebar({
       ))}
     </SidebarMenu>
   )
-  const inScope = list.length + working.length + settled.length
+  const inScope = list.length + workingCount + settledCount
   const chosenName = project ? placeName(project, projects) : undefined
 
   return (
@@ -355,7 +361,7 @@ export function AppSidebar({
                   New session
                 </Button>
               </ListEmpty>
-            ) : list.length === 0 && working.length === 0 ? (
+            ) : list.length === 0 && workingCount === 0 ? (
               <ListEmpty
                 icon={<CheckIcon />}
                 title="All settled"
@@ -367,32 +373,28 @@ export function AppSidebar({
           </div>
         </div>
 
-        {!searching && (working.length > 0 || settled.length > 0) && (
+        {!searching && (workingCount > 0 || settledCount > 0) && (
           // Under the list, at the bottom of the area: Working, then Settled. It scrolls on its own past half the height.
           <div className={cn('scrollbar-none flex max-h-1/2 shrink-0 flex-col overflow-y-auto px-2 pb-1', overflows && 'border-t border-sidebar-border pt-1')}>
-            {working.length > 0 && (
+            {workingCount > 0 && (
               <>
-                <GroupHeader label="Working" count={working.length} open={showWorking} onOpenChange={setWorkingOpen} />
-                {showWorking && cards(working, 'working')}
+                <GroupHeader label="Working" count={workingCount} open={workingOpen} onOpenChange={setWorkingOpen} />
+                {working.length > 0 && cards(working, 'working')}
               </>
             )}
-            {settled.length > 0 && (
+            {settledCount > 0 && (
               <>
-                <GroupHeader label="Settled" count={settled.length} open={showSettled} onOpenChange={setSettledOpen} />
-                {showSettled && (
-                  <>
-                    {cards(settled.slice(0, settledLimit), 'settled')}
-                    {settled.length > settledLimit && (
-                      <button
-                        type="button"
-                        data-nav=""
-                        className="flex h-7 shrink-0 items-center rounded-md px-2.5 text-left text-xs text-muted-foreground outline-hidden hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
-                        onClick={() => setSettledShown(settledLimit + SETTLED_PAGE)}
-                      >
-                        Show {Math.min(SETTLED_PAGE, settled.length - settledLimit)} more
-                      </button>
-                    )}
-                  </>
+                <GroupHeader label="Settled" count={settledCount} open={settledOpen} onOpenChange={setSettledOpen} />
+                {settled.length > 0 && cards(settled, 'settled')}
+                {settledOpen && settledMore > 0 && (
+                  <button
+                    type="button"
+                    data-nav=""
+                    className="flex h-7 shrink-0 items-center rounded-md px-2.5 text-left text-xs text-muted-foreground outline-hidden hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
+                    onClick={() => setSettledShown(settled.length + SETTLED_PAGE)}
+                  >
+                    Show {Math.min(SETTLED_PAGE, settledMore)} more
+                  </button>
                 )}
               </>
             )}
