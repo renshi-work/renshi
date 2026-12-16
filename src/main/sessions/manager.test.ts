@@ -233,7 +233,7 @@ describe('a run of a routine', () => {
 
   /** The manager with the run's session, nothing sent in it. */
   async function started(routines: Partial<RoutineCenter> = {}) {
-    const manager = new SessionManager(win, hooks({ sessionChanged: () => {}, notify: () => true, note: () => undefined, allowed: () => false, ...routines }))
+    const manager = new SessionManager(win, hooks({ sessionChanged: () => {}, notify: () => true, note: () => undefined, allowance: () => 'possible', ...routines }))
     const meta = await manager.create({ project: NO_PROJECT, title: 'Other' }, run)
     return { manager, session: manager.find(meta.id)! }
   }
@@ -298,12 +298,12 @@ describe('a run of a routine', () => {
 
   it('asks and keeps what its routine allows; any other session asks no routine', async () => {
     const allow = vi.fn()
-    const { manager, session } = await started({ allowed: (_, tool) => tool === 'Bash', allow })
+    const { manager, session } = await started({ allowance: (_, tool) => (tool === 'Bash' ? 'given' : 'possible'), allow })
     const signal = new AbortController().signal
-    expect(await session.active.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('always')
+    expect(await session.active.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('allow')
     const edit = session.active.requestPermission('Edit', { file: 'a' }, true, signal)
     for (const pending of session.active.permissions.values()) pending.resolve('always')
-    expect(await edit).toBe('always')
+    expect(await edit).toBe('allow')
     expect(allow).toHaveBeenCalledExactlyOnceWith(session.meta.id, 'Edit', { file: 'a' })
     const own = manager.find('s1')!.active
     void own.requestPermission('Bash', { command: 'ls' }, true, signal)

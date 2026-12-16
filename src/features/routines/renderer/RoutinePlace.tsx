@@ -67,6 +67,7 @@ export function RoutinePlace({ routine, onSettings }: { routine: RoutineState; o
 function ProjectPicker({ routine, project }: { routine: RoutineState; project?: Project }) {
   const projects = useProjects()
   const sessions = useSessionList()
+  const settings = useSettings()
   const [open, setOpen] = useState(false)
   const name = placeName(routine.project, projects)
   if (project && projects.length < 2) {
@@ -87,14 +88,15 @@ function ProjectPicker({ routine, project }: { routine: RoutineState; project?: 
           <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-60 gap-0 p-0" aria-label="Start session in" onOpenAutoFocus={focusPicker}>
+      <PopoverContent align="start" className="w-60 gap-0 p-0" aria-label="Run in" onOpenAutoFocus={focusPicker}>
         <StartSessionPicker
+          title="Run in"
           projects={project ? [project, ...others] : others}
           onPick={(choice) => {
             // "Add project": only with none to choose, and then this picker is not shown.
             if (typeof choice === 'string') return
             setOpen(false)
-            if (choice.path !== routine.project) changeRoutine(routine.id, { project: choice.path, environment: null })
+            if (choice.path !== routine.project) changeRoutine(routine.id, { project: choice.path, environment: null, worktree: !!choice.git && settings.projects[choice.path]?.worktrees !== false })
           }}
         />
       </PopoverContent>

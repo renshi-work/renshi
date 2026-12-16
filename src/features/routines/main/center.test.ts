@@ -26,6 +26,7 @@ const DRAFT: RoutineDraft = {
 interface FakeSession {
   meta: SessionMeta
   onScreen: boolean
+  background?: boolean
 }
 
 const dirs: string[] = []
@@ -104,6 +105,7 @@ function setup({ now = NOW, ready = true, file }: { now?: number; ready?: boolea
     fake,
     log,
     sessions,
+    outcomes,
     path,
     saved: () => JSON.parse(readFileSync(path, 'utf8')) as { version: number; routines: Routine[]; runs: RoutineRun[] },
     timers: () => timers.length,
@@ -338,9 +340,11 @@ describe('how a run ends', () => {
     expect(s.log.banners).toEqual(['New tickets | 6 new tickets, none urgent'])
     expect(s.log.sounds).toEqual(['finish'])
     expect(s.log.settled).toEqual([])
-    // From here on it is a session like any other.
+    // Its agent may begin again by itself; once the user writes there it is a session like any other.
+    expect(s.center.running('s1')?.id).toBe(s.routine.id)
+    s.outcomes.set('s1', { state: 'done', followed: true })
     expect(s.center.running('s1')).toBeUndefined()
-    expect(await s.finish('s1', 'More')).toBe(false)
+    expect(s.center.notify('s1', 'finish', 'Finished')).toBe(false)
   })
 
   it.each([
@@ -519,6 +523,7 @@ describe('Renshi starts again', () => {
     const s = setup({ now: NINE + MINUTE, file: before.saved() })
     s.center.start()
     expect(s.center.state().runs).toMatchObject([{ state: 'failed', error: 'Renshi was closed before it finished', endedAt: NINE + MINUTE }])
+    expect(s.log.banners).toEqual([`${before.routine.name} | Failed: Renshi was closed before it finished`])
   })
 
   it('its sessions are read again: only a run that is not at work any more failed', async () => {
@@ -659,29 +664,77 @@ describe('saving one', () => {
   })
 })
 
+describe('an agent that begins again by itself', () => {
+  it('is still at its run: the last words are the result, told the routine’s way', async () => {
+    const s = withRoutine({ tell: 'finds' })
+    await s.until(NINE)
+    s.sessions.get('s1')!.background = true
+    await s.finish('s1', 'Nothing to report yet: the tests run')
+    expect(s.runs()).toMatchObject([{ state: 'done', quiet: true }])
+    // It may still ask: it stays in the list.
+    expect(s.log.settled).toEqual([])
+    expect(s.center.running('s1')?.id).toBe(s.routine.id)
+    s.sessions.get('s1')!.background = false
+    expect(await s.finish('s1', '2 tests failed')).toBe(true)
+    expect(s.runs()).toMatchObject([{ state: 'done', result: '2 tests failed' }])
+    expect(s.runs()[0].quiet).toBeUndefined()
+    expect(s.log.banners).toEqual([`${s.routine.name} | 2 tests failed`])
+    expect(s.log.tracked.filter(([event]) => event === 'routine_run')).toHaveLength(1)
+  })
+
+  it('waits for the user like any run', async () => {
+    const s = withRoutine({ tell: 'stuck' })
+    await s.until(NINE)
+    s.sessions.get('s1')!.background = true
+    await s.finish('s1')
+    expect(s.ask('s1', 'Needs your approval to use Bash.')).toBe(true)
+    expect(s.runs()).toMatchObject([{ state: 'waiting' }])
+    expect(s.log.banners).toHaveLength(1)
+    s.answer('s1')
+    await s.finish('s1', 'Done now')
+    expect(s.runs()).toMatchObject([{ state: 'done', result: 'Done now' }])
+  })
+
+  it('no longer once the user wrote there', async () => {
+    const s = withRoutine()
+    await s.until(NINE)
+    await s.finish('s1', 'First')
+    s.outcomes.set('s1', { state: 'done', text: 'First', followed: true })
+    expect(s.center.running('s1')).toBeUndefined()
+    expect(s.center.notify('s1', 'finish', 'Finished')).toBe(false)
+    expect(s.log.banners).toHaveLength(1)
+  })
+})
+
 describe('"Allow for this routine"', () => {
+  it('cannot be given to what nothing narrow enough would keep', async () => {
+    const s = withRoutine()
+    await s.until(NINE)
+    expect(s.center.allowance('s1', 'Edit', { file_path: '.claude/settings.json' })).toBe('never')
+  })
+
   it('lasts for the later runs, and after the run in its session', async () => {
     const s = withRoutine()
     await s.until(NINE)
     const input = { command: 'npm test' }
-    expect(s.center.allowed('s1', 'Bash', input)).toBe(false)
+    expect(s.center.allowance('s1', 'Bash', input)).toBe('possible')
     s.center.allow('s1', 'Bash', input)
     s.center.allow('s1', 'Bash', input)
     expect(s.center.get(s.routine.id)?.allowed).toEqual([{ tool: 'Bash', what: 'npm test' }])
     await s.finish('s1')
-    expect(s.center.allowed('s1', 'Bash', input)).toBe(true)
+    expect(s.center.allowance('s1', 'Bash', input)).toBe('given')
     await s.until(NINE + 24 * HOUR)
-    expect(s.center.allowed('s2', 'Shell', input)).toBe(true)
-    expect(s.center.allowed('s2', 'Bash', { command: 'npm test -- -u' })).toBe(false)
+    expect(s.center.allowance('s2', 'Shell', input)).toBe('given')
+    expect(s.center.allowance('s2', 'Bash', { command: 'npm test -- -u' })).toBe('possible')
     s.center.disallow(s.routine.id, { tool: 'Bash', what: 'npm test' })
-    expect(s.center.allowed('s2', 'Bash', input)).toBe(false)
+    expect(s.center.allowance('s2', 'Bash', input)).toBe('possible')
   })
 
   it('is nothing to a session of no routine', () => {
     const s = withRoutine()
     s.sessions.set('mine', { meta: { id: 'mine', cwd: '/shop', chats: [] as ChatMeta[] } as SessionMeta, onScreen: false })
     s.center.allow('mine', 'Bash', { command: 'ls' })
-    expect(s.center.allowed('mine', 'Bash', { command: 'ls' })).toBe(false)
+    expect(s.center.allowance('mine', 'Bash', { command: 'ls' })).toBeUndefined()
   })
 })
 

@@ -13,8 +13,12 @@ export function autostartFile(env: NodeJS.ProcessEnv, home: string): string {
   return join(config && isAbsolute(config) ? config : join(home, '.config'), 'autostart', 'renshi.desktop')
 }
 
-/** What to start: the AppImage itself, not the program in the folder it is mounted on for this run only. */
-export const autostartProgram = (env: NodeJS.ProcessEnv, execPath: string): string => env.APPIMAGE || execPath
+/**
+ * What to start: the AppImage itself, not the program in the folder it is mounted on (`APPDIR`) for this run only. A
+ * Renshi started from another app's AppImage (an editor's terminal) is given that one's: not its own.
+ */
+export const autostartProgram = (env: NodeJS.ProcessEnv, execPath: string): string =>
+  env.APPIMAGE && env.APPDIR && execPath.startsWith(`${env.APPDIR}/`) ? env.APPIMAGE : execPath
 
 /** A path as the Exec key takes it: quoted, its special characters escaped, then the escapes every value of the file has. */
 const execPath = (path: string) => `"${path.replace(/[\\"`$]/g, '\\$&').replaceAll('\\', '\\\\').replaceAll('%', '%%')}"`

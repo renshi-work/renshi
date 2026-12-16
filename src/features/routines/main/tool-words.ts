@@ -89,8 +89,11 @@ export function createAsk(names: RoutineNames, draft: RoutineSetup & Pick<Routin
   return { routineAsk: true, title: 'Create this routine?', confirm: 'Create', rows }
 }
 
-/** Only what changes, before and after; no rows when nothing does. */
-export function changeAsk(names: RoutineNames, before: Routine, after: Routine, now: number): RoutineAsk {
+/**
+ * Only what changes, before and after; no rows when nothing does. `widens`: the chat that asks may do less than the
+ * routine, so the card also says what its runs may do.
+ */
+export function changeAsk(names: RoutineNames, before: Routine, after: Routine, now: number, widens = false): RoutineAsk {
   const rows = (
     [
       ['Name', before.name, after.name],
@@ -101,6 +104,7 @@ export function changeAsk(names: RoutineNames, before: Routine, after: Routine, 
       ['If missed', MISSED[before.missed], MISSED[after.missed]]
     ] as const
   ).flatMap(([label, was, value]): Row[] => (was === value ? [] : [{ label, value, before: was }]))
+  if (widens && rows.length && !rows.some((row) => row.label === 'Runs in')) rows.push({ label: 'Runs in', value: runsIn(names, after) })
   return { routineAsk: true, title: `Change “${before.name}”?`, confirm: 'Change', rows }
 }
 

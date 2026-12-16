@@ -195,6 +195,9 @@ describe('the queue', () => {
     t.runner().finish()
     await flush()
     expect(t.sent()).toEqual([['First', 'Urgent', 'Later']])
+    // No banner between two turns, but a routine whose run it was hears of it.
+    expect(t.callsOf('app.wentOn')).toHaveLength(2)
+    expect(t.callsOf('app.notify')).toEqual([])
   })
 
   it('Stop pauses the queue and Resume sends it', async () => {
@@ -514,7 +517,7 @@ describe('approvals', () => {
     const mark = t.calls.length
     t.chat.permissions.get(request.request.id)!.resolve('always')
     expect(await answer).toBe('always')
-    expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch', 'app.allow'])
+    expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch'])
     expect(t.meta.waiting).toBe(false)
   })
 
@@ -525,8 +528,8 @@ describe('approvals', () => {
     }
 
     it('what the routine was allowed is not asked again, nor told of', async () => {
-      const t = open({ allowed: (tool, input) => tool === 'Bash' && (input as { command: string }).command === 'ls' })
-      expect(await t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('always')
+      const t = open({ allowance: (tool, input) => (tool === 'Bash' && (input as { command: string }).command === 'ls' ? 'given' : 'possible') })
+      expect(await t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('allow')
       expect([t.callsOf('emit.permission'), t.callsOf('app.notify')]).toEqual([[], []])
       const other = t.chat.requestPermission('Bash', { command: 'rm a' }, true, signal)
       answer(t, 'deny')
@@ -534,7 +537,7 @@ describe('approvals', () => {
     })
 
     it('what can only be allowed once is always asked', async () => {
-      const t = open({ allowed: () => true })
+      const t = open({ allowance: () => 'given' })
       const asked = t.chat.requestPermission('create_routine', {}, false, signal)
       expect(t.callsOf('emit.permission')).toHaveLength(1)
       answer(t, 'always')
@@ -542,12 +545,18 @@ describe('approvals', () => {
       expect(t.callsOf('app.allow')).toEqual([])
     })
 
-    it('only "always" is kept for the routine', async () => {
-      const t = open()
+    it('what could not be kept for the routine is not offered for good', () => {
+      const t = open({ allowance: () => 'never' })
+      void t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)
+      expect(t.callsOf('emit.permission')).toMatchObject([{ request: { canAlwaysAllow: false } }])
+    })
+
+    it('only "always" is kept for the routine, and the agent, whose own is wider, hears "once"', async () => {
+      const t = open({ allowance: () => 'possible' })
       for (const decision of ['allow', 'deny', 'always'] as const) {
         const asked = t.chat.requestPermission('Bash', { command: decision }, true, signal)
         answer(t, decision)
-        expect(await asked).toBe(decision)
+        expect(await asked).toBe(decision === 'deny' ? 'deny' : 'allow')
       }
       expect(t.callsOf('app.allow')).toEqual([{ toolName: 'Bash', input: { command: 'always' } }])
     })
@@ -688,6 +697,20 @@ describe("running the project's code (Renshi's test and setup tools)", () => {
     expect(await second).toBe(true)
     expect(asked(a)).toHaveLength(2)
     expect(asked(b)).toHaveLength(0)
+  })
+
+  it("what a routine's runs may do covers their own agent's changes, not another chat's", async () => {
+    const writes = new FolderWrites()
+    const run = open({ writes, allowance: () => 'given' })
+    const other = open({ writes, chat: { id: 's2-c1' as ChatId, sessionId: 's2' }, session: { id: 's2' } })
+    called(run, 'Edit')
+    expect(await ask(run)).toBe(true)
+    expect(asked(run)).toHaveLength(0)
+    called(other, 'Edit')
+    const second = ask(run)
+    await answer(run, 'deny')
+    expect(await second).toBe(false)
+    expect(asked(run)).toHaveLength(1)
   })
 
   it('a change made while the user is asked is not covered by that answer', async () => {

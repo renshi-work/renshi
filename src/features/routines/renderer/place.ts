@@ -16,16 +16,22 @@ export const useRoutinesPlace = (): RoutinesPlace => useStore(place, (s) => s)
 /** Opens a routine in the screen; null: the list alone, in a narrow window. */
 export const selectRoutine = (selected: string | null) => place.set((s) => (s.selected === selected && !s.renaming ? s : { selected, renaming: false }))
 
-/** Before the screen is shown: on routine `id`, or where it was. */
-export const openRoutines = (id?: string) => id !== undefined && selectRoutine(id)
+/** Before the screen is shown: on routine `id`, or where it was, no name being changed. */
+export const openRoutines = (id?: string) => selectRoutine(id ?? place.get().selected)
 
 export const renameRoutine = (id: string) => place.set({ selected: id, renaming: true })
 export const endRename = () => place.set((s) => ({ ...s, renaming: false }))
 
-/** The messages changed and not saved yet, by routine: going to another routine or screen loses none. */
-const drafts = createStore<Record<string, string | undefined>>({})
+interface MessageDraft {
+  text: string
+  /** The message it was begun from: an agent may have changed it since. */
+  from: string
+}
 
-export const useMessageDraft = (id: string): string | undefined => useStore(drafts, (s) => s[id])
-export const messageDraft = (id: string): string | undefined => drafts.get()[id]
-/** Undefined: none is kept. */
-export const keepDraft = (id: string, text: string | undefined) => drafts.set((s) => ({ ...s, [id]: text }))
+/** The messages changed and not saved yet, by routine: going to another routine or screen loses none. */
+const drafts = createStore<Record<string, MessageDraft | undefined>>({})
+
+export const useMessageDraft = (id: string): MessageDraft | undefined => useStore(drafts, (s) => s[id])
+export const messageDraft = (id: string): string | undefined => drafts.get()[id]?.text
+export const keepDraft = (id: string, text: string, saved: string) => drafts.set((s) => ({ ...s, [id]: { text, from: s[id]?.from ?? saved } }))
+export const dropDraft = (id: string) => drafts.set((s) => ({ ...s, [id]: undefined }))

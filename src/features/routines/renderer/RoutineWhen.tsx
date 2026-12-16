@@ -36,7 +36,7 @@ export function RoutineWhen({ schedule, onChange }: { schedule: RoutineSchedule;
       {schedule.kind === 'hourly' && <Hours schedule={schedule} onChange={onChange} />}
       {schedule.kind === 'weekly' && <WeekDays schedule={schedule} onChange={onChange} />}
       {schedule.kind === 'monthly' && <MonthDay schedule={schedule} onChange={onChange} />}
-      {time !== undefined && <TimeField value={time} onChange={(next) => onChange(withTime(schedule, next))} />}
+      {time !== undefined && <TimeField value={time} onChange={(next) => onChange(withTime(schedule, next, Date.now()))} />}
     </>
   )
 }
@@ -68,7 +68,7 @@ function OnceDay({ schedule, onChange }: { schedule: Of<'once'>; onChange: Chang
           selected={day}
           onSelect={(next) => {
             setOpen(false)
-            onChange(withDay(schedule, next))
+            onChange(withDay(schedule, next, Date.now()))
           }}
         />
       </PopoverContent>

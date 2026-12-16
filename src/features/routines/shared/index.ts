@@ -2,7 +2,7 @@ import { defineContract } from '../../../shared/ipc-contract'
 import type { Routine, RoutineAllowance, RoutinePatch, RoutineRun, RoutinesState } from './routines'
 
 export type * from './routines'
-export { isRoutineAsk, NO_ROUTINES, routineLink, routineOfLink, runActive } from './routines'
+export { isRoutineAsk, LONGEST_NAME, NO_ROUTINES, routineLink, routineOfLink, runActive } from './routines'
 export * from './schedule'
 
 /** What the Routines screen asks of main: `window.api.routines`. Creating one is the agent's `create_routine` only. */

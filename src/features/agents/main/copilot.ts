@@ -195,7 +195,7 @@ export function copilotTurnFailure(err: unknown, aborted: boolean): { error: str
 }
 
 /** A permission request as the prompt shows it: a familiar tool name and input. */
-function permissionPrompt(request: PermissionRequest): { name: string; input: unknown; canAlwaysAllow: boolean } {
+export function permissionPrompt(request: PermissionRequest): { name: string; input: unknown; canAlwaysAllow: boolean } {
   switch (request.kind) {
     case 'shell':
       return {
@@ -203,12 +203,15 @@ function permissionPrompt(request: PermissionRequest): { name: string; input: un
         input: { command: request.fullCommandText, description: request.intention },
         canAlwaysAllow: request.canOfferSessionApproval
       }
-    case 'write':
+    case 'write': {
+      const others = [...new Set(writtenPaths(request))].filter((path) => path && path !== request.fileName)
       return {
         name: 'Edit',
-        input: { file_path: request.fileName, diff: request.diff, description: request.intention },
+        // `changes`: every other file it writes, for what judges the request by its files (a routine's allowances).
+        input: { file_path: request.fileName, diff: request.diff, description: request.intention, ...(others.length && { changes: others.map((path) => ({ path })) }) },
         canAlwaysAllow: request.canOfferSessionApproval
       }
+    }
     case 'read':
       return { name: 'Read', input: { file_path: request.path, description: request.intention }, canAlwaysAllow: false }
     case 'url':

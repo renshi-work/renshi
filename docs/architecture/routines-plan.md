@@ -36,15 +36,18 @@ How it works:
    time found more than 2 minutes late was missed.
 10. **One run of a routine at a time.** A time that comes while the run before it still goes or waits is a "busy"
     missed run. Sessions are started one after the other: git makes one worktree at a time.
-11. **A run ends with the first turn** of its session. What the user writes there later is a session like any other:
-    ordinary banners, no more routine rules but the allowances.
+11. **A run ends with the first turn** of its session, and takes in the turns its agent begins by itself afterwards
+    (background work that ended): the last words are the result. From the user's first message on it is a session like
+    any other: ordinary banners, no more routine rules but the allowances.
 12. **What a run is told** goes with its message as a note, never shown as the user's words: nobody typed it, its last
     run, how to end. The first line of the last message is the result; "Nothing to report" at its start means quiet.
     No extra tool: it works with any agent and without a profile.
 13. **An allowance is as narrow as what was shown**: the exact command, a site, a file outside the folder; a connector's
     tool, or edits inside the session's folder. Never what Renshi would not offer to allow for a chat (an agent's own config).
+    The agent is told "once" each time: its own "always" can be wider.
 14. During its own run an agent reads and pauses routines, and cannot create, change, delete or start one.
-15. An agent never gives a routine Full access unless its own chat has it; the user does, on the routine's page.
+15. An agent never gives a routine Full access unless its own chat has it; the user does, on the routine's page. A chat
+    without it that changes such a routine shows "Full access" on the approval card.
 
 ## Parts
 

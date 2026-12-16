@@ -7,6 +7,7 @@ import {
   clock,
   dayWords,
   lastMissed,
+  LONGEST_NAME,
   momentWords,
   nextTime,
   runActive,
@@ -35,7 +36,6 @@ const LOOK = 30_000
 /** A time found later than this was missed. */
 const LATE = 2 * 60_000
 const HOUR = 3600_000
-const LONGEST_NAME = 80
 const CLOSED = 'Renshi was closed before it finished'
 
 const SETUP = ['worktree', 'provider', 'model', 'effort', 'fast', 'permissionMode', 'profile', 'tell', 'missed', 'schedule'] as const
@@ -120,7 +120,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     const problem = scheduleProblem(r.schedule)
     if (problem) throw new Error(problem)
     if (newTimes && nextTime(r.schedule, host.now()) === undefined) throw new Error('That date and time has passed: choose one to come.')
-    const refused = host.problem({ project: r.project, environment: r.environment, provider: r.provider })
+    const refused = host.problem({ project: r.project })
     if (refused) throw new Error(refused)
   }
 
@@ -398,9 +398,11 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
   // ---- a run's end -----------------------------------------------------------------------------------
 
   function end(run: RoutineRun, outcome: 'done' | 'stopped' | 'failed', more: Pick<RoutineRun, 'result' | 'error' | 'quiet'> = {}) {
+    // Ended before, and its agent began again by itself.
+    const again = !runActive(run)
+    for (const key of ['waits', 'result', 'error', 'quiet'] as const) delete run[key]
     Object.assign(run, { state: outcome, endedAt: host.now() }, more)
-    delete run.waits
-    host.track('routine_run', { by: run.by, outcome, late: !!run.late, quiet: !!run.quiet })
+    if (!again) host.track('routine_run', { by: run.by, outcome, late: !!run.late, quiet: !!run.quiet })
   }
 
   function banner(run: RoutineRun, body: string) {
@@ -411,6 +413,15 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
   function tellFailed(run: RoutineRun) {
     banner(run, `Failed: ${run.error}`)
     host.sound('finish')
+  }
+
+  /** Runs that were going when Renshi, or its window, closed. */
+  function cutOff(cut: RoutineRun[]) {
+    if (!cut.length) return
+    for (const run of cut) end(run, 'failed', { error: CLOSED })
+    changed()
+    // Their sessions are not read yet when Renshi starts: the banner is all there is to tell.
+    for (const run of cut) banner(run, `Failed: ${CLOSED}`)
   }
 
   /** "6 new tickets. Ran at 11:42: Renshi was closed at 09:00". */
@@ -430,6 +441,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
       changed()
       return tellFailed(run)
     }
+    const { onScreen, background } = host.session(sessionId) ?? {}
     const result = resultLine(text)
     const quiet = outcome === 'done' && routine.tell !== 'always' && saysNothing(result)
     end(run, outcome, { ...(result && { result }), ...(quiet && { quiet }) })
@@ -439,9 +451,10 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     if (!quiet && routine.tell !== 'stuck') {
       banner(run, finishedWords(run))
       host.sound('finish')
-    } else if (!host.session(sessionId)?.onScreen) {
+    } else if (!onScreen) {
       host.markRead(sessionId)
-      host.settle(sessionId)
+      // With work still going its agent may begin again, and ask: out of the list nobody would see it.
+      if (!background) host.settle(sessionId)
     }
   }
 
@@ -457,6 +470,17 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     return run
   }
 
+  /**
+   * The run whose agent goes on in this session: at its first turn, or begun again by itself when its background work
+   * ended. Once the user wrote there, what goes on is theirs.
+   */
+  function goingOn(sessionId: string): RoutineRun | undefined {
+    const active = runOf(sessionId)
+    if (active) return active
+    const run = runs.find((r) => r.sessionId === sessionId && r.state === 'done')
+    return run && host.session(sessionId) && !host.outcome(sessionId).followed ? run : undefined
+  }
+
   function routineOf(sessionId: string): { routine: StoredRoutine; cwd: string } | undefined {
     const meta = host.session(sessionId)?.meta
     const routine = meta?.routine && find(meta.routine.id)
@@ -464,7 +488,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
   }
 
   function notify(sessionId: string, kind: 'finish' | 'approval', text: string): boolean {
-    const run = runOf(sessionId)
+    const run = goingOn(sessionId)
     if (!run) return false
     // Renshi is quitting, which ends every turn: the next start says what became of the run.
     if (!going) return true
@@ -479,6 +503,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     const words = oneLine(text)
     run.waits = { for: chat?.waitingFor ?? 'approval', text: words, since: run.waits?.since ?? host.now() }
     run.state = 'waiting'
+    delete run.endedAt
     changed()
     banner(run, `Waits for you: ${words}`)
     host.sound('approval')
@@ -498,9 +523,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
       const now = host.now()
       closedUntil = now
       ;({ routines, runs } = readRoutines(host.file(), now))
-      const cut = runs.filter(runActive)
-      for (const run of cut) end(run, 'failed', { error: CLOSED })
-      if (cut.length) changed()
+      cutOff(runs.filter(runActive))
       if (!listening) host.onResume(look)
       listening = true
       look()
@@ -513,8 +536,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     sessionsReady() {
       if (!going) return
       const cut = runs.filter((run) => runActive(run) && !starting.has(run.id) && !atWork(run.sessionId ? host.session(run.sessionId)?.meta : undefined))
-      for (const run of cut) end(run, 'failed', { error: CLOSED })
-      if (cut.length) changed()
+      cutOff(cut)
       look()
     },
     state,
@@ -528,7 +550,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
       return routine && next(routine)
     },
     running(sessionId) {
-      const run = runOf(sessionId)
+      const run = goingOn(sessionId)
       const routine = run && find(run.routineId)
       return routine && shown(routine)
     },
@@ -564,11 +586,12 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
         now: host.now()
       })
     },
-    allowed(sessionId, toolName, input) {
+    allowance(sessionId, toolName, input) {
       const of = routineOf(sessionId)
-      if (!of?.routine.allowed.length) return false
+      if (!of) return undefined
       const asked = allowanceOf(toolName, input, of.cwd)
-      return !!asked && of.routine.allowed.some((a) => sameAllowance(a, asked))
+      if (!asked) return 'never'
+      return of.routine.allowed.some((a) => sameAllowance(a, asked)) ? 'given' : 'possible'
     },
     allow(sessionId, toolName, input) {
       const of = routineOf(sessionId)

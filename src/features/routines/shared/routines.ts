@@ -38,6 +38,8 @@ export interface RoutineSetup {
   profile?: string
 }
 
+export const LONGEST_NAME = 80
+
 /** A message Renshi sends by itself at its times, each time in a new session (GLOSSARY.md, Routine). */
 export interface Routine extends RoutineSetup {
   id: string

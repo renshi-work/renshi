@@ -204,12 +204,12 @@ export function registerRoutineTools(server: McpServer, ctx: RoutineToolsContext
         ...(new_branch !== undefined ? { worktree: branchOf(project, new_branch) } : moved && { worktree: newBranchIn(project) })
       }
       const after = routines.patched(before.id, patch)
-      const ask = changeAsk(ctx, before, after, Date.now())
+      const ask = changeAsk(ctx, before, after, Date.now(), after.permissionMode === 'bypass' && ctx.chat.permissionMode !== 'bypass')
       if (!ask.rows.length) return text(`Nothing to change: ${linked(before)} is already so.`)
       await confirm('change_routine', ask)
       const changed = routines.change(before.id, patch)
       const now = Date.now()
-      return text(`Changed ${linked(changed)} (${ask.rows.map((row) => row.label.toLowerCase()).join(', ')}): ${whenWords(changed.schedule, now)}. ${nextWords(stateOf(changed.id), now)}. ${LINK}`)
+      return text(`Changed ${linked(changed)} (${ask.rows.flatMap((row) => (row.before === undefined ? [] : row.label.toLowerCase())).join(', ')}): ${whenWords(changed.schedule, now)}. ${nextWords(stateOf(changed.id), now)}. ${LINK}`)
     }
   )
 

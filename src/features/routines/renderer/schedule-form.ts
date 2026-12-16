@@ -26,9 +26,15 @@ export function scheduleTime(schedule: RoutineSchedule): ClockTime | undefined {
   return schedule.kind === 'once' ? schedule.at.slice(11) : schedule.time
 }
 
-export function withTime(schedule: RoutineSchedule, time: ClockTime): RoutineSchedule {
+const passed = (at: string, now: number) => (localMoment(at) ?? 0) <= now
+
+/** Day and time are saved one after the other, so a "Once" whose date passed takes the next day that has this time. */
+export function withTime(schedule: RoutineSchedule, time: ClockTime, now: number): RoutineSchedule {
   if (schedule.kind === 'hourly') return schedule
-  return schedule.kind === 'once' ? { kind: 'once', at: `${schedule.at.slice(0, 10)}T${time}` } : { ...schedule, time }
+  if (schedule.kind !== 'once') return { ...schedule, time }
+  const at = `${schedule.at.slice(0, 10)}T${time}`
+  const next = passed(at, now) && passed(schedule.at, now) ? nextTime({ kind: 'daily', time }, now) : undefined
+  return { kind: 'once', at: next === undefined ? at : localDateTime(next) }
 }
 
 /** Another kind, keeping what the two have in common: the time, and the day it would have run next. */
@@ -57,10 +63,13 @@ export function onceDay(schedule: Extract<RoutineSchedule, { kind: 'once' }>): D
   return at === undefined ? undefined : new Date(at)
 }
 
-export const withDay = (schedule: Extract<RoutineSchedule, { kind: 'once' }>, day: Date): RoutineSchedule => ({
-  kind: 'once',
-  at: `${localDateTime(day.getTime()).slice(0, 10)}T${schedule.at.slice(11)}`
-})
+const HALF_HOUR = 30 * 60_000
+
+/** Today, at a time that passed: the next half hour, for the time to be changed from there. */
+export function withDay(schedule: Extract<RoutineSchedule, { kind: 'once' }>, day: Date, now: number): RoutineSchedule {
+  const at = `${localDateTime(day.getTime()).slice(0, 10)}T${schedule.at.slice(11)}`
+  return { kind: 'once', at: passed(at, now) ? localDateTime((Math.floor(now / HALF_HOUR) + 1) * HALF_HOUR) : at }
+}
 
 // ---- the time field --------------------------------------------------------------------------------------
 

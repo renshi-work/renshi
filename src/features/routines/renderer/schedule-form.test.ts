@@ -22,9 +22,19 @@ describe('withKind keeps the time, and a day to come', () => {
 
 it('the day and the time of a "Once" change apart', () => {
   const once = { kind: 'once', at: '2026-12-18T17:00' } as const
-  expect(withTime(once, '08:30')).toEqual({ kind: 'once', at: '2026-12-18T08:30' })
-  expect(withDay(once, new Date(2027, 0, 4))).toEqual({ kind: 'once', at: '2027-01-04T17:00' })
+  expect(withTime(once, '08:30', NOW)).toEqual({ kind: 'once', at: '2026-12-18T08:30' })
+  expect(withDay(once, new Date(2027, 0, 4), NOW)).toEqual({ kind: 'once', at: '2027-01-04T17:00' })
   expect(localDateTime(onceDay(once)?.getTime() ?? 0)).toBe('2026-12-18T17:00')
+})
+
+it('a "Once" whose date passed can be moved to later today, the day or the time first', () => {
+  const over = { kind: 'once', at: '2026-12-15T09:00' } as const
+  expect(withTime(over, '18:00', NOW)).toEqual({ kind: 'once', at: '2026-12-16T18:00' })
+  expect(withTime(over, '08:00', NOW)).toEqual({ kind: 'once', at: '2026-12-17T08:00' })
+  expect(withDay(over, new Date(2026, 11, 16), NOW)).toEqual({ kind: 'once', at: '2026-12-16T10:30' })
+  expect(withDay({ kind: 'once', at: '2026-12-17T18:00' }, new Date(2026, 11, 16), NOW)).toEqual({ kind: 'once', at: '2026-12-16T18:00' })
+  // One still to come keeps its day: main refuses a time that passed.
+  expect(withTime({ kind: 'once', at: '2026-12-16T18:00' }, '08:00', NOW)).toEqual({ kind: 'once', at: '2026-12-16T08:00' })
 })
 
 describe('the time field', () => {

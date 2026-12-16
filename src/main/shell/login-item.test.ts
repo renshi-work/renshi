@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const os = vi.hoisted(() => ({ isMac: false, isWindows: false, isLinux: false }))
@@ -48,7 +48,9 @@ describe('the Linux autostart file', () => {
   })
 
   it('starts the AppImage, or the installed program', () => {
-    expect(autostartProgram({ APPIMAGE: '/home/ann/Renshi.AppImage' }, '/tmp/.mount_x/renshi')).toBe('/home/ann/Renshi.AppImage')
+    expect(autostartProgram({ APPIMAGE: '/home/ann/Renshi.AppImage', APPDIR: '/tmp/.mount_x' }, '/tmp/.mount_x/renshi')).toBe('/home/ann/Renshi.AppImage')
+    // Started from the terminal of another app's AppImage.
+    expect(autostartProgram({ APPIMAGE: '/home/ann/Editor.AppImage', APPDIR: '/tmp/.mount_e' }, '/opt/Renshi/renshi')).toBe('/opt/Renshi/renshi')
     expect(autostartProgram({}, '/opt/Renshi/renshi')).toBe('/opt/Renshi/renshi')
   })
 
@@ -65,6 +67,7 @@ describe('the Linux autostart file', () => {
     os.isLinux = true
     vi.stubEnv('XDG_CONFIG_HOME', root)
     vi.stubEnv('APPIMAGE', '/home/ann/Renshi.AppImage')
+    vi.stubEnv('APPDIR', dirname(process.execPath))
     const file = autostartFile(process.env, '/')
     const set = follow(false)
     expect(() => readFileSync(file)).toThrow()
@@ -75,6 +78,7 @@ describe('the Linux autostart file', () => {
     follow(true)
     expect(readFileSync(file, 'utf8')).toBe(disabled)
     vi.stubEnv('APPIMAGE', '/opt/Renshi.AppImage')
+    vi.stubEnv('APPDIR', dirname(process.execPath))
     follow(true)
     expect(readFileSync(file, 'utf8')).toBe(autostartEntry('/opt/Renshi.AppImage'))
     set(false)

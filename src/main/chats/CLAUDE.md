@@ -13,7 +13,7 @@ connectors, for the runner and the briefing…) and `emit`. The real one is `ses
 the briefing and `getProject` are read from their modules on purpose.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`).
 `Chat.mcp`: MCP. In a routine's run `Chat.requestPermission` skips what
-`ChatAppHost.allowed` names, and tells `ChatAppHost.allow` an "always".
+`ChatAppHost.allowance` says was given, and answers the agent "once".
 
 ## Running the project's code
 

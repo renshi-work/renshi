@@ -9,7 +9,7 @@ import { TitleBarSpacer } from '@/components/TitleBarSpacer'
 import { useNow } from '@/hooks/use-now'
 import { cn } from '@/lib/utils'
 import type { SettingsPageId } from '@/settings/page-ids'
-import { runActive, type RoutineMissed, type RoutineRun, type RoutineState, type RoutineTell } from '../shared'
+import { LONGEST_NAME, runActive, type RoutineMissed, type RoutineRun, type RoutineState, type RoutineTell } from '../shared'
 import { changeRoutine, pauseRoutine, runRoutine } from './actions'
 import { HintSelect, type HintOptions } from './HintSelect'
 import { endRename, renameRoutine } from './place'
@@ -77,6 +77,7 @@ export function RoutinePage({
             <RenameField
               value={routine.name}
               label="Routine name"
+              maxLength={LONGEST_NAME}
               className="w-80 font-semibold app-no-drag"
               onDone={(name) => {
                 endRename()

@@ -49,7 +49,10 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       notify: (kind, text) => manager.notify(session, chat, kind, text),
       onScreen: () => manager.chatOnScreen(session, chat.id),
       activityChanged: () => manager.agentActivity(session),
-      allowed: (toolName, input) => !!session.meta.routine && manager.routines.allowed(session.meta.id, toolName, input),
+      wentOn: (text) => {
+        if (session.meta.routine && session.meta.chats[0]?.id === chat.id) manager.routines.notify(session.meta.id, 'finish', text)
+      },
+      allowance: (toolName, input) => (session.meta.routine ? manager.routines.allowance(session.meta.id, toolName, input) : undefined),
       allow: (toolName, input) => {
         if (session.meta.routine) manager.routines.allow(session.meta.id, toolName, input)
       }

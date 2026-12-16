@@ -85,6 +85,8 @@ describe('headLine', () => {
     ['Next run Mon 21 Dec at 08:00', routine({ nextAt: at('2026-12-21T08:00') }), []],
     ['Running now', routine(), [run({ state: 'running' })]],
     ['Paused. No run is planned.', routine({ paused: true, nextAt: undefined }), []],
+    ['Paused until 14:00', routine({ paused: true, pausedUntil: at('2026-12-16T14:00') }), []],
+    ['Paused until Thu 17 Dec at 14:00', routine({ paused: true, pausedUntil: at('2026-12-17T14:00') }), []],
     ['Paused until Mon 4 Jan 2027', routine({ paused: true, pausedUntil: at('2027-01-04T00:00') }), []],
     ['Done. It ran yesterday at 17:00', once(), [run({ startedAt: at('2026-12-15T17:00') })]],
     ['Missed. It was planned yesterday at 17:00', once(), [run({ state: 'missed', due: at('2026-12-15T17:00'), startedAt: undefined })]]

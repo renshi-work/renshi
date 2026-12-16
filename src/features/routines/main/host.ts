@@ -6,6 +6,8 @@ export interface RunOutcome {
   state: 'done' | 'stopped' | 'failed'
   /** The agent's last message (`done`), or the error's text (`failed`). */
   text?: string
+  /** The user wrote since: what goes on in the session is theirs. */
+  followed?: true
 }
 
 /** A run's session as the center looks at it. */
@@ -13,6 +15,8 @@ export interface RunSession {
   meta: SessionMeta
   /** It is the one on screen, in a focused window. */
   onScreen: boolean
+  /** The run's agent left work going in the background: it may begin again by itself. */
+  background?: boolean
 }
 
 /** What the routines need of the app (src/main/index.ts implements it over the session manager). */
@@ -23,12 +27,12 @@ export interface RoutineCenterHost {
   ready(): boolean
   /**
    * Starts a run's session: its place and agent, named after the routine, its message sent, `SessionMeta.routine` set.
-   * Resolves with its id once it exists; rejects when it cannot be made (project or environment gone, git's refusal).
+   * Resolves with its id once it exists; rejects when it cannot be made (project gone, git's refusal).
    */
   start(routine: Routine, run: RoutineRun): Promise<string>
   /** A session, or undefined once it is deleted. */
   session(id: string): RunSession | undefined
-  /** How the first turn of a run's session ended. */
+  /** How a run's agent ended: its turns up to the user's next message (it begins again by itself when its background work ends). */
   outcome(sessionId: string): RunOutcome
   /** Marks a session read; settles it (never throws: one that cannot be settled stays). */
   markRead(sessionId: string): void
@@ -39,8 +43,8 @@ export interface RoutineCenterHost {
   sound(kind: 'finish' | 'approval'): void
   /** The session is really on screen in front of the user: no banner. */
   watching(sessionId: string): boolean
-  /** Why a routine cannot use this project, environment or agent, in words; undefined when it can. Checked when one is saved. */
-  problem(setup: Pick<Routine, 'project' | 'environment' | 'provider'>): string | undefined
+  /** Why a routine cannot use this project, in words; undefined when it can. Checked when one is saved. */
+  problem(setup: Pick<Routine, 'project'>): string | undefined
   /** The computer is back from sleep. */
   onResume(listener: () => void): void
   changed(state: RoutinesState): void
@@ -54,8 +58,11 @@ export interface RoutineCenterHost {
 export interface RunSessions {
   /** Told with a run's first message, once: that nobody typed it, its last run, how to end. */
   note(sessionId: string): string | undefined
-  /** The user allowed this for the routine: the agent is not asked. Only for a request that could be allowed for good (`canAlwaysAllow`). */
-  allowed(sessionId: string, toolName: string, input: unknown): boolean
+  /**
+   * Only for a request that could be allowed for good (`canAlwaysAllow`): the user allowed it for the routine (`given`,
+   * the agent is not asked), could (`possible`), or nothing narrow enough could be kept (`never`).
+   */
+  allowance(sessionId: string, toolName: string, input: unknown): 'given' | 'possible' | 'never' | undefined
   /** "Allow for this routine". */
   allow(sessionId: string, toolName: string, input: unknown): void
   /** A chat's turn ended or it waits for the user. True: the routine told the user its own way, the ordinary banner and sound stay out. */
@@ -76,7 +83,7 @@ export interface RoutineCenter extends RunSessions {
   /** Newest first. */
   runsOf(id: string): RoutineRun[]
   nextAt(id: string): number | undefined
-  /** The routine whose run this session is, while its first turn goes on or waits; undefined afterwards and for any other session. */
+  /** The routine whose run this session is, until the user writes there; undefined afterwards and for any other session. */
   running(sessionId: string): Routine | undefined
   /** Throws in plain words when the draft cannot be used. */
   check(draft: RoutineDraft): void

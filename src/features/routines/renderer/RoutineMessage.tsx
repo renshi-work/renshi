@@ -10,7 +10,7 @@ import { AgentPicker, ModelPicker, pickAgent, PermissionsMenu, tellDropped, useC
 import { chatModel, chatPermission, sessionDefaults, type ModelValue } from '../../agents/shared'
 import type { RoutineState } from '../shared'
 import { changeRoutine, saveMessage } from './actions'
-import { keepDraft, useMessageDraft } from './place'
+import { dropDraft, keepDraft, useMessageDraft } from './place'
 
 /**
  * What the routine sends, in a box like the composer's: the message, changed in place (Cancel and Save come with the
@@ -18,11 +18,12 @@ import { keepDraft, useMessageDraft } from './place'
  */
 export function RoutineMessage({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId) => void }) {
   const draft = useMessageDraft(routine.id)
-  const text = draft ?? routine.message
+  const text = draft?.text ?? routine.message
   const changed = draft !== undefined
+  const outdated = changed && draft.from !== routine.message && text !== routine.message
   const box = useRef<HTMLTextAreaElement>(null)
   const cancel = () => {
-    keepDraft(routine.id, undefined)
+    dropDraft(routine.id)
     box.current?.focus()
   }
   const save = () => {
@@ -42,18 +43,24 @@ export function RoutineMessage({ routine, onSettings }: { routine: RoutineState;
         value={text}
         placeholder="What the agent should do"
         className="field-sizing-content max-h-64 min-h-12 resize-none bg-transparent px-4 pt-3 pb-1 text-sm/5.5 outline-none placeholder:text-muted-foreground"
-        onChange={(e) => keepDraft(routine.id, e.target.value === routine.message ? undefined : e.target.value)}
+        onChange={(e) => (e.target.value === routine.message ? dropDraft(routine.id) : keepDraft(routine.id, e.target.value, routine.message))}
         onKeyDown={(e) => {
           if (!changed || e.nativeEvent.isComposing) return
           if (e.key === 'Escape') {
+            // Out of the box, the words kept: Cancel is what drops them.
             e.preventDefault()
-            cancel()
+            e.currentTarget.blur()
           } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault()
             save()
           }
         }}
       />
+      {outdated && (
+        <p role="status" className="px-4 pb-1 text-xs text-muted-foreground">
+          The message was changed while you were editing. Save replaces it, Cancel shows it.
+        </p>
+      )}
       <div className="flex items-end gap-2 px-2 pb-2">
         <div className="flex min-w-6 flex-1 items-center gap-0.5 @lg:min-w-16">
           <ProfilePicker value={routine.profile} onChange={(profile) => changeRoutine(routine.id, { profile })} onManage={() => onSettings('profiles')} />

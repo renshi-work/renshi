@@ -1,4 +1,5 @@
 import { clock, dayWords, momentLabel, momentWords, runActive, runLength, scheduleWords, type RoutineRun, type RoutineState } from '../shared'
+import { pauseEndWords } from './status'
 
 /** What a routine's card in an answer says besides its name. */
 export interface LinkStatus {
@@ -13,7 +14,7 @@ const shortDay = (at: number, now: number) => dayWords(at, at - now > 300 * 24 *
 
 /** Why no run comes, or when the next one does. */
 function nextLabel(routine: RoutineState, last: RoutineRun | undefined, now: number): string {
-  if (routine.paused) return routine.pausedUntil === undefined ? 'Paused' : `Paused until ${shortDay(routine.pausedUntil, now)}`
+  if (routine.paused) return routine.pausedUntil === undefined ? 'Paused' : `Paused until ${pauseEndWords(routine.pausedUntil, now, shortDay(routine.pausedUntil, now))}`
   if (routine.nextAt !== undefined) return momentLabel(routine.nextAt, now)
   return last?.state === 'failed' ? 'Failed' : last?.state === 'missed' ? 'Missed' : 'Done'
 }
@@ -32,7 +33,8 @@ export function linkStatus(routine: RoutineState, runs: RoutineRun[], now: numbe
   // A time missed since does not say that the failure is over.
   const ran = runs.find((run) => run.state !== 'missed')
   const next = nextLabel(routine, last, now)
-  if (look === 'card' && ran?.state === 'failed') {
+  // Changed since: the answer is about the change.
+  if (look === 'card' && ran?.state === 'failed' && routine.updatedAt <= (ran.endedAt ?? ran.due)) {
     const length = ran.startedAt !== undefined && ran.endedAt !== undefined ? runLength(ran.endedAt - ran.startedAt) : undefined
     return { line: `Failed ${momentWords(ran.due, now).replace(/^on /, '')}`, side: routine.paused ? next : (length ?? next) }
   }

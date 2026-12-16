@@ -49,6 +49,12 @@ export function Routines({ onSettings }: { onSettings: (page: SettingsPageId, ta
   const chosen = rows.find((r) => r.id === place.selected)
   const open = chosen ?? (narrow ? undefined : rows[0])
 
+  // Beside the list one is always open, and stays so: the list's order changes with its times and while it is edited.
+  const beside = narrow ? undefined : open?.id
+  useEffect(() => {
+    if (beside && beside !== place.selected) selectRoutine(beside)
+  }, [beside, place.selected])
+
   const ask = (routine: RoutineState) => {
     const started = new Set((runsOf.get(routine.id) ?? NO_RUNS).flatMap((run) => (run.sessionId && there.has(run.sessionId) ? [run.sessionId] : [])))
     setAsked({ routine, sessions: started.size })

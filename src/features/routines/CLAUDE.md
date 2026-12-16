@@ -12,8 +12,10 @@ this way: `docs/adr/0011-routines-run-on-this-computer.md`; every decision: `doc
   error the user sees at once.
 - `Routine.missed`: a time found more than 2 minutes late gives one run (`run`) or a missed line (`skip`). A time that
   comes while the run before it goes or waits is missed too (`busy`), one line however many.
-- A run ends with its session's first turn. Later messages there are an ordinary session's, but for the allowances,
-  which last as long as the routine. The next run settles the earlier ones that are read and at rest.
+- A run ends with its session's first turn; a turn its agent then begins by itself (background work that ended) is still
+  the run's, and its words replace the result. From the user's first message there (`RunOutcome.followed`) it is an
+  ordinary session, but for the allowances, which last as long as the routine. The next run settles the earlier ones
+  that are read and at rest.
 - Deleting a routine keeps its sessions; removing a project deletes its routines.
 
 ## Main
@@ -32,8 +34,9 @@ this way: `docs/adr/0011-routines-run-on-this-computer.md`; every decision: `doc
   nobody typed it, why it is late, the last run's result (fenced), how to end. `main/result-line.ts` reads the result
   back: the first line of the last message; "Nothing to report" at its start is quiet.
 - `main/allowances.ts`: what "Allow for this routine" keeps. The exact command, the site, the file, edits inside the
-  session's folder, a connector's tool; when in doubt none, and never an agent's own configuration. Any change here
-  needs a test that the next wider thing still asks.
+  session's folder, a connector's tool; when in doubt none (the button is not offered), and never an agent's own
+  configuration. The agent hears "once" each time (`Chat.requestPermission`): its own "always" is wider. Any change
+  here needs a test that the next wider thing still asks.
 
 ## The agent's tools
 
@@ -43,13 +46,15 @@ this way: `docs/adr/0011-routines-run-on-this-computer.md`; every decision: `doc
 - Create, change and delete ask with a `RoutineAsk` (`RoutineAskBody` draws it), not in Full access. The draft is
   checked before the question, so the user never approves one that is refused.
 - In a routine's own run only the first two and pausing work (`RoutineCenter.running`): no routine makes others.
-- Full access is refused unless the chat has it; the user gives it on the page.
+- Full access is refused unless the chat has it; the user gives it on the page. The card of a change to a routine that
+  has it says so when the chat has not.
 - Answers carry `renshi://routine/<id>` links (`routineLink`), drawn in the transcript as `RoutineLinkCard`, live.
 
 ## Renderer
 
 - `Routines` (the screen) over `useRoutines`, a `createStore` store kept live by the contract's `changed` event. Every
   control saves at once; the message is a draft until Save, kept by `renderer/place.ts` with the routine opened last.
+  Beside the list the open routine is always the selected one: the list's order changes while it is edited.
 - Pure parts, tested: `status.ts` (the list's groups and lines), `run-words.ts`, `schedule-form.ts` (the When control's
   fields from a schedule and back), `allowance-words.ts`, `link-status.ts`, `ask-change.ts`.
 - In core: `RoutinesBarButton` (the sidebar), `RoutineRunLine` (above a run's first message), `RoutineAskBody` (the

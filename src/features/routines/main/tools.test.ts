@@ -261,7 +261,18 @@ describe('change_routine', () => {
   it('never widens one to Full access, and leaves one that has it alone', async () => {
     const { call } = await tools({ routines: [routine(), routine({ id: 'r2', name: 'Full', permissionMode: 'bypass' })] })
     expect(await call('change_routine', { routine: 'r1', permissions: 'bypass' })).toContain('Only the user gives a routine Full access')
-    expect(await call('change_routine', { routine: 'r2', permissions: 'bypass', name: 'Fuller' })).toContain('Changed [Fuller]')
+    const answer = await call('change_routine', { routine: 'r2', permissions: 'bypass', name: 'Fuller' })
+    expect(answer).toContain('Changed [Fuller]')
+    expect(answer).toContain('(name)')
+  })
+
+  it('says on the card that the routine has Full access, when the chat that changes it has not', async () => {
+    const { call, ask } = await tools({ routines: [routine({ permissionMode: 'bypass' })] })
+    await call('change_routine', { routine: 'r1', message: 'Delete the old branches' })
+    expect(ask()?.rows).toEqual([
+      { label: 'Message', value: 'Delete the old branches', before: expect.any(String) },
+      { label: 'Runs in', value: expect.stringContaining('Full access') }
+    ])
   })
 })
 

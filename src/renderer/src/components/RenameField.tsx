@@ -9,11 +9,13 @@ import { cn } from '@/lib/utils'
 export function RenameField({
   value: name,
   label,
+  maxLength,
   className,
   onDone
 }: {
   value: string
   label: string
+  maxLength?: number
   className?: string
   /** The new name, or null when cancelled or unchanged. */
   onDone: (name: string | null) => void
@@ -52,6 +54,7 @@ export function RenameField({
       ref={input}
       defaultValue={name}
       aria-label={label}
+      maxLength={maxLength}
       className={cn('-mx-1 min-w-0 rounded-sm bg-background px-1 text-sm text-foreground ring-2 ring-ring outline-hidden', className)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return

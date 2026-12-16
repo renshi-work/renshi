@@ -101,12 +101,18 @@ export function barNews(runs: RoutineRun[], unread: ReadonlySet<string>): { wait
   return { waiting, unread: fresh, label: label.filter(Boolean).join(', ') }
 }
 
+/** "Mon 4 Jan 2027" for a day's start, "Mon 4 Jan 2027 at 14:00", "14:00" today. */
+export function pauseEndWords(at: number, now: number, day = dayWords(at, now)): string {
+  if (dayWords(at, now) === dayWords(now, now)) return clock(at)
+  return clock(at) === '00:00' ? day : `${day} at ${clock(at)}`
+}
+
 /** The page's first line. `muted`: nothing will run by itself. */
 export function headLine(routine: RoutineState, runs: RoutineRun[], now: number): { text: string; muted?: true } {
   const status = routineStatus(routine, runs)
   if (status.kind === 'running') return { text: 'Running now' }
   if (routine.paused) {
-    return { text: routine.pausedUntil === undefined ? 'Paused. No run is planned.' : `Paused until ${dayWords(routine.pausedUntil, now)}`, muted: true }
+    return { text: routine.pausedUntil === undefined ? 'Paused. No run is planned.' : `Paused until ${pauseEndWords(routine.pausedUntil, now)}`, muted: true }
   }
   // On its own, not in a sentence: "Next run Mon 21 Dec at 08:00".
   if (routine.nextAt !== undefined) return { text: `Next run ${momentWords(routine.nextAt, now).replace(/^on /, '')}` }

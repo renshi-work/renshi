@@ -15,7 +15,8 @@ describe('how a run ended', () => {
   it.each<[string, Parameters<typeof runOutcome>, ReturnType<typeof runOutcome>]>([
     ['done, with the last words', ['idle', [user, says('Looking'), says('6 new tickets'), says(' '), end()]], { state: 'done', text: '6 new tickets' }],
     ['done without a word', ['idle', [user, end()]], { state: 'done', text: undefined }],
-    ['never the words of a turn before', ['idle', [user, says('First'), end(), user, end()]], { state: 'done', text: undefined }],
+    ['with what it said when it began again by itself', ['idle', [user, says('Wait'), end(), says('All pass'), end()]], { state: 'done', text: 'All pass' }],
+    ['never with what the user asked next', ['error', [user, says('First'), end(), user, says('Second'), error('No'), end()]], { state: 'done', text: 'First', followed: true }],
     ['stopped, whatever was said', ['idle', [user, says('Looking'), end(true)]], { state: 'stopped' }],
     ['failed, with the last error', ['error', [user, error('Retrying'), error('Not signed in'), end()]], { state: 'failed', text: 'Not signed in' }]
   ])('%s', (_name, args, expected) => expect(runOutcome(...args)).toEqual(expected))
@@ -25,6 +26,10 @@ function setup({ session = {}, ...app }: Partial<RoutinesApp> & { session?: obje
   const found = {
     meta: { id: 's1', chats: [{ id: 'c1' as ChatId, status: 'idle' }, { id: 'c2' as ChatId, status: 'error' }] },
     data: { chats: { c1: { items: [user, says('All good'), end()] }, c2: { items: [error('Other')] } } },
+    chats: new Map([
+      ['c1', { background: [{ id: 'server' }] }],
+      ['c2', { background: [] }]
+    ]),
     setUnread: vi.fn(),
     setSettled: vi.fn(),
     ...session
@@ -63,6 +68,18 @@ describe('the routines’ host', () => {
     })
   })
 
+  it('says when the run’s agent left work in the background', () => {
+    expect(setup().host.session('s1')).toMatchObject({ background: true })
+    expect(setup({ session: { chats: new Map() } }).host.session('s1')).toMatchObject({ background: false })
+  })
+
+  it('a run takes the project’s default environment once its own is deleted', async () => {
+    const { host, create } = setup()
+    await host.start({ ...routine, environment: 'gone' }, run)
+    await host.start({ ...routine, environment: 'default' }, run)
+    expect(create.mock.calls.map(([options]: unknown[]) => (options as { environment?: string }).environment)).toEqual([undefined, 'default'])
+  })
+
   it('without a window there is nothing to start in', async () => {
     const { host } = setup({ manager: () => null })
     expect(host.ready()).toBe(false)
@@ -99,9 +116,8 @@ describe('the routines’ host', () => {
 
   it('says why a place cannot be used', () => {
     const { host } = setup()
-    const at = (project: string, environment?: string) => host.problem({ project, environment, provider: 'claude' })
-    expect([at(NO_PROJECT), at('/work/shop'), at('/work/shop', 'default')]).toEqual([undefined, undefined, undefined])
+    const at = (project: string) => host.problem({ project })
+    expect([at(NO_PROJECT), at('/work/shop')]).toEqual([undefined, undefined])
     expect(at('/work/gone')).toMatch(/project/)
-    expect(at('/work/shop', 'staging')).toMatch(/environment/)
   })
 })
