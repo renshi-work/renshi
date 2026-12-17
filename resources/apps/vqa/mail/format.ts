@@ -1,5 +1,5 @@
 import { format, isSameDay, isSameYear } from 'date-fns'
-import { personName, type MessageView, type Person } from './types'
+import { FIRST_ACCOUNT, personName, type AccountId, type AccountView, type Action, type Box, type MessageView, type Person, type Place, type Prefs } from './types'
 
 /**
  * How the pages write times, sizes and people. Pure (date-fns only), so the tests read it: every function takes `now`
@@ -74,4 +74,105 @@ export function replyAllUseful(m: Pick<MessageView, 'from' | 'to' | 'cc' | 'repl
   others.delete(answered)
   others.delete(m.from.address.toLowerCase())
   return others.size > 0
+}
+
+// ---- several mailboxes: places, names, initials
+
+/** A page's place from its path's parts (`app.tsx`): `/m/<account>/…` names a mailbox, else every one (v1: the first). */
+export function placeFromParams(params: { account?: string; box?: string; folder?: string }): Place {
+  const account = params.account !== undefined ? { account: params.account } : {}
+  return params.folder != null ? { folder: params.folder, ...account } : { box: (params.box ?? 'inbox') as Box, ...account }
+}
+
+/** "a", "a and b", "a, b and c". */
+export function andList(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? ''
+  return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
+}
+
+/** A mailbox's initial: its address's domain's first letter ("sam@harbourline.example": H). */
+export function mailboxInitial(address: string): string {
+  const domain = address.split('@')[1] ?? address
+  return (domain.match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase()
+}
+
+/** What Renshi says of an installation's account (`useAccounts`), never a secret. */
+export interface AccountInfo {
+  id: AccountId
+  label?: string
+  values: Record<string, string>
+  state: AccountView['state']
+  line?: string
+}
+
+/**
+ * The mailboxes as the pages show them, from Renshi's accounts alone: until (or where) server.ts's `accountsView`
+ * answers. Each keeps its place's colour; the default is the first.
+ */
+export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signature' | 'accounts' | 'defaultAccount'>): AccountView[] {
+  const fallback = prefs?.defaultAccount && infos.some((a) => a.id === prefs.defaultAccount) ? prefs.defaultAccount : infos[0]?.id
+  return infos.map((a, i) => {
+    const own = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, signature: prefs.signature } : prefs?.accounts?.[a.id]
+    return {
+      id: a.id,
+      address: a.label ?? a.values.MAIL_ADDRESS ?? '',
+      name: own?.name ?? '',
+      signature: own?.signature ?? '',
+      state: a.state,
+      ...(a.line !== undefined && { line: a.line }),
+      ...(a.values.IMAP_SERVER && { imap: a.values.IMAP_SERVER }),
+      ...(a.values.SMTP_SERVER && { smtp: a.values.SMTP_SERVER }),
+      default: a.id === fallback,
+      color: i % 8
+    }
+  })
+}
+
+/**
+ * What `setPrefs` takes to change one mailbox's name or signature: the first mailbox's are the top fields (v1's), the
+ * others' their entry in `accounts`, the rest of it kept.
+ */
+export function mailboxPatch(prefs: Pick<Prefs, 'name' | 'signature' | 'accounts'>, account: AccountId, change: { name?: string; signature?: string }): Partial<Prefs> {
+  if (account === FIRST_ACCOUNT) return { ...change }
+  const was = prefs.accounts?.[account] ?? { name: '', signature: '' }
+  return { accounts: { ...prefs.accounts, [account]: { ...was, ...change } } }
+}
+
+/**
+ * Where a list looks, in words: the place's name ("Inbox", "Customers"), "All inboxes" for every mailbox's Inbox,
+ * with the mailbox's address when several are shown (`scope`: "Inbox · sam@harbourline.example", "All mailboxes").
+ */
+export function scopeOf(place: Place, placeName: string, accounts: Pick<AccountView, 'id' | 'address'>[]): string {
+  if (accounts.length < 2) return placeName
+  if (place.account === undefined) return 'box' in place && place.box === 'inbox' ? 'All mailboxes' : `${placeName} · All mailboxes`
+  const address = accounts.find((a) => a.id === place.account)?.address
+  return address ? `${placeName} · ${address}` : placeName
+}
+
+/** What a run of `bulk` is doing, for its progress: "Archiving", "Moving to Customers". */
+export function actionVerb(action: Action, folderName?: string): string {
+  switch (action.kind) {
+    case 'archive':
+      return 'Archiving'
+    case 'delete':
+      return 'Moving to Trash'
+    case 'deleteForGood':
+      return 'Deleting for good'
+    case 'spam':
+      return 'Reporting spam'
+    case 'notSpam':
+    case 'inbox':
+      return 'Moving to Inbox'
+    case 'move':
+      return `Moving to ${folderName ?? action.folder}`
+    case 'read':
+      return action.read ? 'Marking as read' : 'Marking as unread'
+    case 'star':
+      return action.star ? 'Starring' : 'Removing stars'
+  }
+}
+
+/** A count with its thousands: "2,480". */
+export function countText(n: number): string {
+  return n.toLocaleString('en-US')
 }

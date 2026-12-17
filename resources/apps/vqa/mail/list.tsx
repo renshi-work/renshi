@@ -1,16 +1,10 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { useLocation, useNavigationType, useSearchParams } from 'react-router'
 import {
   AppToolbar,
   AppToolbarSpacer,
   Button,
   cn,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -26,40 +20,22 @@ import {
   TabsList,
   TabsTrigger
 } from '@renshi/ui'
-import { AttachToChatButton, attachToChat, openAppSettings, setTitle, useCommands, useQuery } from '@renshi/app'
-import {
-  ArchiveIcon,
-  CheckIcon,
-  CircleAlertIcon,
-  FolderIcon,
-  FolderInputIcon,
-  InboxIcon,
-  ListChecksIcon,
-  MailIcon,
-  MailOpenIcon,
-  MoreHorizontalIcon,
-  PenSquareIcon,
-  SearchIcon,
-  StarIcon,
-  Trash2Icon,
-  WifiOffIcon,
-  XIcon,
-  type LucideIcon
-} from 'lucide-react'
-import { mail } from './calls'
+import { openAppSettings, setTitle } from '@renshi/app'
+import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, FolderIcon, ListChecksIcon, MailOpenIcon, PenSquareIcon, SearchIcon, SparklesIcon, WifiOffIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { useCompose } from './compose/compose'
 import { FolderSelect } from './folders'
-import { copyTime } from './format'
-import { selectionItem } from './items'
-import { BOX_ICONS, ForGoodDialog, MoveMenu, ProblemAlert, Tip } from './parts'
+import { copyTime, countText } from './format'
+import { BOX_ICONS, ProblemAlert, Tip } from './parts'
 import { MailRow } from './row'
+import * as sel from './selection'
 import { useMail } from './shell'
-import type { Action, ListRow } from './types'
+import type { ListRow } from './types'
 
 /**
- * The list column: its toolbar (the folder select under 1152 px, All / Unread, Select, New) or the selection's bar, the
- * search, what is wrong with the server, the rows and "More". Its query is the page's (`?tab=unread`, `?q=`, `?all=1`),
- * written with a replace.
+ * The list column: its toolbar (the folder select under 1152 px, All / Unread, Select, New), or "Only the selected" while
+ * the selection's bar shows only those; the search, what is wrong with the server, the rows and "More". Its query is
+ * the page's (`?tab=unread`, `?q=`, `?all=1`), written with a replace. The selection's bar floats over it
+ * (`selection-bar.tsx`).
  */
 export function ListColumn() {
   const m = useMail()
@@ -76,23 +52,14 @@ export function ListColumn() {
     if (shown) document.querySelector(`[data-thread="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [shown])
 
-  // A click opens; ⌘ (Ctrl) or ⇧ with it, or select mode, selects.
-  const anchor = useRef<string>(undefined)
+  // A click opens; ⇧ with it selects or clears the range from the anchor; ⌘ (Ctrl), or once one is ticked, toggles.
+  const order = m.rows.map((r) => r.thread)
+  const tick = (row: ListRow, e: MouseEvent) => m.setSelection(e.shiftKey ? sel.rangeTo(m.selection, order, row.thread) : sel.toggle(m.selection, row.thread))
   const press = (row: ListRow, e: MouseEvent) => {
-    if (e.shiftKey && anchor.current) {
-      const ids = m.rows.map((r) => r.thread)
-      const [a, b] = [ids.indexOf(anchor.current), ids.indexOf(row.thread)].sort((x, y) => x - y)
-      if (a >= 0) {
-        m.setSelection([...new Set([...m.selection, ...ids.slice(a, b + 1)])])
-        return
-      }
-    }
     if (e.shiftKey || e.metaKey || e.ctrlKey || m.selecting) {
-      anchor.current = row.thread
-      m.setSelection(m.selection.includes(row.thread) ? m.selection.filter((t) => t !== row.thread) : [...m.selection, row.thread])
+      tick(row, e)
       return
     }
-    anchor.current = row.thread
     m.setFocus(row.thread)
     m.open(row.thread)
   }
@@ -108,9 +75,9 @@ export function ListColumn() {
 
   return (
     <section aria-label="Conversations" className={cn('flex min-h-0 min-w-0 flex-col', narrow ? 'flex-1' : 'w-88 shrink-0 border-r')}>
-      {m.selection.length ? <SelectionBar /> : <ListToolbar setList={setList} />}
+      {m.onlySelected ? <OnlyToolbar /> : <ListToolbar setList={setList} />}
       <SearchBox setList={setList} />
-      <ListBody press={press} setList={setList} />
+      <ListBody press={press} tick={tick} setList={setList} />
     </section>
   )
 }
@@ -138,10 +105,7 @@ function ListToolbar({ setList }: { setList: SetList }) {
             variant={m.selecting ? 'secondary' : 'ghost'}
             aria-label="Select"
             aria-pressed={m.selecting}
-            onClick={() => {
-              m.setSelecting(!m.selecting)
-              if (m.selecting) m.setSelection([])
-            }}
+            onClick={() => (m.selecting ? m.clearSelection() : m.setSelecting(true))}
           >
             <ListChecksIcon />
           </Button>
@@ -159,184 +123,36 @@ function ListToolbar({ setList }: { setList: SetList }) {
   )
 }
 
-/** What a selection can have done to it, shared by its bar and the pane beside the list. */
-export function useSelection() {
+/** "Show only selected": the ticked rows alone, one unticked since staying dimmed until Show all. */
+function OnlyToolbar() {
   const m = useMail()
-  const rows = m.rows.filter((r) => m.selection.includes(r.thread))
-  const trash = 'box' in m.place && m.place.box === 'trash'
-  const spam = 'box' in m.place && m.place.box === 'spam'
-  const key = m.selection.join(',')
-  // The agent gets each conversation's messages; past ten, their rows' words (each would fetch its bodies).
-  const texts = useQuery(
-    () => (m.selection.length <= 10 ? Promise.all(m.selection.map((t) => mail.conversationText(t, m.place).catch(() => undefined))) : Promise.resolve([])),
-    [key, JSON.stringify(m.place)]
+  return (
+    <AppToolbar className="gap-2 bg-muted pr-2 pl-4">
+      <ListChecksIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="truncate text-sm font-medium">Only the selected</span>
+      <AppToolbarSpacer />
+      <Button size="sm" variant="outline" onClick={() => m.setOnlySelected(false)}>
+        Show all
+      </Button>
+    </AppToolbar>
   )
-  const done = () => {
-    m.setSelection([])
-    m.setSelecting(false)
-  }
-  const act = (action: Action) => {
-    const threads = m.selection
-    if (action.kind !== 'read' && action.kind !== 'star') done()
-    void m.act(threads, action)
-  }
-  const item = selectionItem(rows, rows.map((r) => texts.data?.[m.selection.indexOf(r.thread)]), m.placeName, m.pathOf())
-  const unread = rows.some((r) => r.unread)
-  const starred = rows.length > 0 && rows.every((r) => r.starred)
-  return { m, rows, trash, spam, act, done, item, unread, starred, count: m.selection.length }
 }
 
-/** The selection's bar, in the toolbar's place: "3 selected", Archive, Delete, Move to, Mark as read, ⋯. */
-function SelectionBar() {
-  const s = useSelection()
-  const { m } = s
-  const narrow = m.width === 'narrow'
-  const [moving, setMoving] = useState(false)
-  const [forGood, setForGood] = useState(false)
-  const remove = () => (s.trash ? setForGood(true) : s.act({ kind: 'delete' }))
-
-  useCommands([
-    {
-      title: s.count === 1 ? '1 conversation' : `${s.count} conversations`,
-      commands: [
-        ...(s.trash
-          ? [{ id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => s.act({ kind: 'inbox' }) }]
-          : [{ id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: () => s.act({ kind: 'archive' }) }]),
-        { id: 'delete', label: s.trash ? 'Delete for good' : 'Delete', icon: 'trash-2', keys: '#', run: remove },
-        { id: 'move', label: 'Move to…', icon: 'folder-input', keys: 'v', run: () => setMoving(true) },
-        { id: 'attach', label: 'Attach to chat…', icon: 'paperclip', run: () => attachToChat(s.item) },
-        { id: 'read', label: 'Mark as read', icon: 'mail-open', keys: 'shift+i', run: () => s.act({ kind: 'read', read: true }) },
-        { id: 'unread', label: 'Mark as unread', icon: 'mail', keys: 'shift+u', run: () => s.act({ kind: 'read', read: false }) },
-        { id: 'star', label: s.starred ? 'Remove star' : 'Star', icon: 'star', keys: 's', run: () => s.act({ kind: 'star', star: !s.starred }) },
-        s.spam
-          ? { id: 'not-spam', label: 'Not spam', icon: 'inbox', run: () => s.act({ kind: 'notSpam' }) }
-          : { id: 'spam', label: 'Report spam', icon: 'circle-alert', keys: '!', run: () => s.act({ kind: 'spam' }) },
-        { id: 'clear-selection', label: 'Clear selection', icon: 'x', keys: 'esc', run: s.done }
-      ]
-    }
-  ])
-
+/**
+ * Over the list of a set the agent handed over (`/set/:set`, built with M4's page): "From the agent: 8 conversations",
+ * as of when, and the way back to the Inbox.
+ */
+export function AgentSetBar({ count, at, onBack, back = 'Inbox' }: { count: number; at?: string; onBack: () => void; back?: string }) {
   return (
-    <div className={cn('flex h-10 shrink-0 items-center border-b bg-muted pr-2 pl-1.5', narrow ? 'gap-0.5' : 'gap-1')}>
-      <Tip label="Clear selection" keys="Esc">
-        <Button size="icon-sm" variant="ghost" aria-label="Clear selection" onClick={s.done}>
-          <XIcon />
-        </Button>
-      </Tip>
-      <span className="pr-2 text-sm font-medium whitespace-nowrap">{s.count} selected</span>
-      <span className="flex-1" />
-      {s.trash ? (
-        <Tip label="Move to Inbox">
-          <Button size={narrow ? 'icon-sm' : 'sm'} variant="outline" aria-label="Move to Inbox" onClick={() => s.act({ kind: 'inbox' })}>
-            <InboxIcon data-icon={narrow ? undefined : 'inline-start'} />
-            {!narrow && 'Move to Inbox'}
-          </Button>
-        </Tip>
-      ) : (
-        <Tip label="Archive" keys="E">
-          <Button size={narrow ? 'icon-sm' : 'sm'} variant="outline" aria-label="Archive" onClick={() => s.act({ kind: 'archive' })}>
-            <ArchiveIcon data-icon={narrow ? undefined : 'inline-start'} />
-            {!narrow && 'Archive'}
-          </Button>
-        </Tip>
-      )}
-      <Tip label={s.trash ? 'Delete for good' : 'Delete'} keys="#">
-        <Button size="icon-sm" variant="ghost" aria-label={s.trash ? 'Delete for good' : 'Delete'} onClick={remove}>
-          <Trash2Icon />
-        </Button>
-      </Tip>
-      <MoveMenu open={moving} onOpenChange={setMoving} onMove={s.act} align="end">
-        <Button size="icon-sm" variant="ghost" aria-label="Move to">
-          <FolderInputIcon />
-        </Button>
-      </MoveMenu>
-      <Tip label="Mark as read" keys="⇧ I">
-        <Button size="icon-sm" variant="ghost" aria-label="Mark as read" onClick={() => s.act({ kind: 'read', read: true })}>
-          <MailOpenIcon />
-        </Button>
-      </Tip>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="ghost" aria-label="More">
-            <MoreHorizontalIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-58">
-          <DropdownMenuItem onSelect={() => s.act({ kind: 'read', read: false })}>
-            <MailIcon />
-            Mark as unread
-            <DropdownMenuShortcut>⇧U</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => s.act({ kind: 'star', star: !s.starred })}>
-            <StarIcon />
-            {s.starred ? 'Remove star' : 'Star'}
-            <DropdownMenuShortcut>S</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          {s.spam ? (
-            <DropdownMenuItem onSelect={() => s.act({ kind: 'notSpam' })}>
-              <InboxIcon />
-              Not spam
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onSelect={() => s.act({ kind: 'spam' })}>
-              <CircleAlertIcon />
-              Report spam
-              <DropdownMenuShortcut>!</DropdownMenuShortcut>
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => m.setSelection(m.rows.map((r) => r.thread))}>
-            <ListChecksIcon />
-            Select all {m.rows.length}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <ForGoodDialog open={forGood} onOpenChange={setForGood} what={s.count === 1 ? 'this conversation' : `${s.count} conversations`} onConfirm={() => s.act({ kind: 'deleteForGood' })} />
+    <div className="flex min-h-10 shrink-0 items-center gap-2 border-b bg-accent pr-2 pl-3">
+      <SparklesIcon className="size-4 shrink-0 text-agent-text" />
+      <span className="text-2sm font-semibold whitespace-nowrap">From the agent: {count === 1 ? '1 conversation' : `${countText(count)} conversations`}</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground-strong">{at && `as of ${at}`}</span>
+      <Button size="sm" variant="outline" onClick={onBack}>
+        <ArrowLeftIcon data-icon="inline-start" />
+        Back to {back}
+      </Button>
     </div>
-  )
-}
-
-/** Beside the list, while several are selected: how many, and what to do with them (`Selected`). */
-export function SelectionPane() {
-  const s = useSelection()
-  const [moving, setMoving] = useState(false)
-  const [forGood, setForGood] = useState(false)
-  return (
-    <section aria-label="Selection" className="flex min-w-0 flex-1 flex-col items-center justify-center">
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ListChecksIcon />
-          </EmptyMedia>
-          <EmptyTitle>{s.count === 1 ? '1 conversation selected' : `${s.count} conversations selected`}</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-          {s.trash ? (
-            <Button variant="outline" onClick={() => s.act({ kind: 'inbox' })}>
-              <InboxIcon data-icon="inline-start" />
-              Move to Inbox
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => s.act({ kind: 'archive' })}>
-              <ArchiveIcon data-icon="inline-start" />
-              Archive
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => (s.trash ? setForGood(true) : s.act({ kind: 'delete' }))}>
-            <Trash2Icon data-icon="inline-start" />
-            {s.trash ? 'Delete for good' : 'Delete'}
-          </Button>
-          <MoveMenu open={moving} onOpenChange={setMoving} onMove={s.act}>
-            <Button variant="outline">
-              <FolderInputIcon data-icon="inline-start" />
-              Move to
-            </Button>
-          </MoveMenu>
-          <AttachToChatButton item={s.item} variant="outline" size="default" />
-        </EmptyContent>
-      </Empty>
-      <ForGoodDialog open={forGood} onOpenChange={setForGood} what={s.count === 1 ? 'this conversation' : `${s.count} conversations`} onConfirm={() => s.act({ kind: 'deleteForGood' })} />
-    </section>
   )
 }
 
@@ -370,7 +186,7 @@ function SearchBox({ setList }: { setList: SetList }) {
         <InputGroupInput
           id="mail-search"
           aria-label="Search"
-          placeholder={`Search ${m.everywhere ? 'all folders' : m.placeName || 'mail'}`}
+          placeholder={`Search ${m.everywhere ? 'all folders' : m.several && m.place.account === undefined && 'box' in m.place && m.place.box === 'inbox' ? 'all mailboxes' : m.placeName || 'mail'}`}
           value={text}
           onChange={(e) => write(e.target.value)}
           onKeyDown={(e) => {
@@ -427,14 +243,14 @@ function Nothing({ icon: Icon, title, children }: { icon: LucideIcon; title: str
   )
 }
 
-function ListBody({ press, setList }: { press: (row: ListRow, e: MouseEvent) => void; setList: SetList }) {
+function ListBody({ press, tick, setList }: { press: (row: ListRow, e: MouseEvent) => void; tick: (row: ListRow, e: MouseEvent) => void; setList: SetList }) {
   const m = useMail()
   const { list, rows, problem, folders } = m
   const [loadingMore, setLoadingMore] = useState(false)
   const copy = folders?.syncedAt ? ` This is the copy from ${copyTime(folders.syncedAt)}.` : ''
   const first = !!folders?.first
   const searching = !!list.q.trim()
-  const where = m.everywhere ? 'all folders' : m.placeName
+  const where = m.everywhere ? 'all folders' : m.scope
   const allFolders = (on: boolean) => setList((p) => (on ? p.set('all', '1') : p.delete('all')))
 
   const notes: ReactNode[] = []
@@ -480,8 +296,7 @@ function ListBody({ press, setList }: { press: (row: ListRow, e: MouseEvent) => 
         }
       >
         <span className="flex items-center gap-2">
-          {rows.length}
-          {list.page?.more ? '+' : ''} in {where}
+          {m.matches !== undefined ? countText(m.matches) : `${rows.length}${list.page?.more ? '+' : ''}`} in {where}
           {list.searching && <Spinner className="size-3" />}
         </span>
       </Note>
@@ -533,7 +348,7 @@ function ListBody({ press, setList }: { press: (row: ListRow, e: MouseEvent) => 
     body = (
       <>
         {rows.map((row) => (
-          <MailRow key={row.thread} row={row} onPress={press} />
+          <MailRow key={row.thread} row={row} onPress={press} onTick={tick} />
         ))}
         {first && (
           <>
@@ -566,7 +381,7 @@ function ListBody({ press, setList }: { press: (row: ListRow, e: MouseEvent) => 
   return (
     <>
       {notes}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{body}</div>
+      <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', m.count > 0 && 'pb-32')}>{body}</div>
       {first && !problem && (
         <div role="status" className="flex h-9 shrink-0 items-center gap-2 border-t px-4 text-xs text-muted-foreground">
           <Spinner className="size-3.5" />

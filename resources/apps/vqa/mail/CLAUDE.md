@@ -28,16 +28,27 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 
 ## Pages
 
-- `app.tsx`: the paths. `shell.tsx` (`useMail`): the place, the list with actions shown before the server answers,
-  selection, the width (folders from 1152 px, one column under 720), the server's news each minute. `calls.ts`: server.ts
-  typed for the pages.
-- `settings.tsx` (`/settings`, in Settings, Apps): name, signature and remote images saved as typed (`setPrefs`, after a
-  400 ms pause and as the page goes), the servers from `account()`, Change key = `openAppSettings()` (Renshi's dialog).
-- `folders.tsx` (the column, else a select in the list's toolbar), `list.tsx` (toolbar or the selection's bar, search,
-  notes over the rows, states, "More"; the selection's ⌘K group), `row.tsx`, `conversation.tsx` (toolbar, head, the
-  messages: closed runs of five or more fold, the newest and the unread open; "This conversation"), `message.tsx`,
+- `app.tsx`: the paths. `/inbox`… are every mailbox's (`/inbox` is All inboxes), `/m/<account>/…` one mailbox's;
+  v1's `/folder/<path>` opens in the first mailbox that has it. With one mailbox the paths, the sidebar and the rows are
+  v1's. `shell.tsx` (`useMail`): the mailboxes (`useMailboxes`: `accountsView`, else Renshi's `useAccounts`), the
+  place, the list with actions shown before the server answers, the selection, the width (folders from 1152 px, one
+  column under 720), the server's news each minute, and what is on screen for the agent (`useScreenContext`: the
+  selection, else the open conversation, else a search). `calls.ts`: server.ts typed for the pages.
+- Selecting: `selection.ts` (pure: by ids with an anchor, or `all` that match but `except`); a row's lead is a check box
+  when hovered, then every row's; ⇧-click ranges, X, ⇧J/⇧K, Esc. `selection-bar.tsx`: the bar floating over list and
+  reader (two lines when narrow): Select all N that match (`matchCount`), Show only selected (unticked rows stay,
+  dimmed), Clear, the actions (past the loaded rows `bulk`, its progress and one Undo in a toast), Ask agent
+  (`askAgent` with the set item); the pane beside the list. A ticked row drags the whole selection.
+- `settings.tsx` (`/settings`, in Settings, Apps): the mailboxes (state, Default, ⋯ and Add mailbox open Renshi's
+  `openAccountDialog`), a mailbox's name and signature (the first one's are v1's fields, `mailboxPatch`) and remote
+  images saved as typed (`setPrefs`, after a 400 ms pause and as the page goes), the servers, the writing help's agent.
+- `folders.tsx` (the column: All inboxes, then each mailbox with its folders; else a select in the list's toolbar),
+  `list.tsx` (toolbar, search, notes over the rows, states, "More"; `AgentSetBar` for M4's `/set/:set`), `row.tsx` (a
+  mailbox's coloured initial before the time in All inboxes), `conversation.tsx` (toolbar with Ask agent, head naming
+  its mailbox, the messages: closed runs of five or more fold, the newest and the unread open), `message.tsx`,
   `attachments.tsx` (bytes from `attachment`, kept while open), `keys.tsx` (the "Mail" group, mounted first so it
-  comes last), `parts.tsx` (tooltips with keys, session dots, Move to, Delete for good), `items.ts` (what a chat gets).
+  comes last), `parts.tsx` (tooltips with keys, session dots, Move to, Delete for good, `MailboxMark`), `items.ts`
+  (what a chat gets: a conversation, or a set: the first 50 rows, the ids, `list_conversations` for the rest).
 - A stranger's HTML (`reading.tsx`): parsed inert by DOMParser, cleaned by `safe-html.ts` (pure: no script, frame,
   plugin, form, `on*`, `javascript:`; remote pictures, CSS `url()` and `@import` dropped until shown; no rule on
   `:host`), shown in a shadow root in a box with `contain: content` that clips; links go to `openUrl` or a new
@@ -60,11 +71,12 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
   data and the live set, action and drafts (`agentSet`, `agentAction`, `draftOf`), never running the tool again. Their
   buttons are the page-only tools (`agent/tools.ts`); each tells the agent where it stands with `chat.setContext`
   (`agent/data.ts`). Open in Mail leaves the frame for `/set/<id>` (404 once expired).
-- `types.ts` is the contract between both sides; `text.ts`, `format.ts`, `safe-html.ts` and `compose/people.ts` are pure.
+- `types.ts` is the contract between both sides; `text.ts`, `format.ts`, `selection.ts`, `items.ts`, `safe-html.ts` and
+  `compose/people.ts` are pure.
 
 ## Tests
 
 `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
 `RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-pages.test.ts` and `mail-compose.test.ts` the pages' pure
-parts (the sanitiser on a tree of its own, times, people, the writing help's context, From);
-`mail-agent-pages.test.ts` the chat pages' logic (`agent/data.ts`, `agent/diff.ts`).
+parts (the sanitiser on a tree of its own, times, people, places, the selection, the set item, the writing help's
+context, From); `mail-agent-pages.test.ts` the chat pages' logic (`agent/data.ts`, `agent/diff.ts`).

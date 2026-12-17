@@ -45,10 +45,10 @@ export interface ListQuery {
 }
 
 /**
- * The conversations ticked in a list (`selection.ts`): some by their thread ids (`anchor`: the last one ticked, where
- * ⇧-click extends from), or all those a query matches but `except`, `count` of them when it was taken.
+ * The conversations ticked in a list (`selection.ts`): some by their thread ids, or all those a query matches but
+ * `except`, `count` of them when it was taken (`anchor`: the last one ticked, where ⇧-click extends from).
  */
-export type MailSelection = { mode: 'ids'; ids: string[]; anchor?: string } | { mode: 'all'; query: ListQuery; count: number; except: string[] }
+export type MailSelection = { mode: 'ids'; ids: string[]; anchor?: string } | { mode: 'all'; query: ListQuery; count: number; except: string[]; anchor?: string }
 
 export interface Person {
   name?: string
