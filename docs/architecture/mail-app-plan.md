@@ -63,9 +63,9 @@ once and stays readable offline. Archive and the rest show at once and go back i
   message's own are in its ⋯. Reply, the only filled button, is under the last message and opens in that place. Reply
   all shows only with someone else to answer.
 - A reply (and reply all, forward) opens under the message, as in Gmail. Its arrow at the top right pops it out into the
-  docked window. Opening another email while it has text moves it to a bar at the bottom middle; an empty one just
+  docked window. Opening another email while it has text moves it to a bar at the bottom right; an empty one just
   closes. Esc or × keeps it as a draft, back under the message when the conversation is opened.
-- New message (and its drafts) is a window docked at the bottom middle: the list and the conversation stay usable
+- New message (and its drafts) is a window docked at the bottom right: the list and the conversation stay usable
   behind it. Minimised, it is a bar there, several side by side. In a session's pane it takes the pane's width.
 - Archive, delete, move and discard act at once with Undo. Only "Delete for good", in Trash, asks.
 - A notification, a chip in a chat and a linked session are about the conversation, not one message.
