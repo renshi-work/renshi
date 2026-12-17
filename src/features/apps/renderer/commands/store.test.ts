@@ -19,7 +19,10 @@ const mail: DeclaredGroup[] = [
 
 beforeEach(() => {
   saved.clear()
-  for (const place of ['a', 'b', 'c']) closePlace(place)
+  for (const place of ['a', 'b', 'c']) {
+    closePlace(place)
+    store.setScreen(place, null)
+  }
   hideShortcuts()
 })
 

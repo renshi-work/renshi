@@ -84,7 +84,8 @@ export function updatePlace(place: string, patch: Partial<Pick<AppPlace, 'name' 
 /** The place is gone or hidden: nothing of it is listed. */
 export function closePlace(place: string) {
   live.delete(place)
-  screens.delete(place)
+  // What its page shows stays until the page says otherwise or its AppFrame goes (`setScreen(place, null)`): the place
+  // opens again on the same page when its session changes.
   shownPlaces.delete(place)
   if (sheet === place) sheet = null
   if (places.delete(place)) changed()

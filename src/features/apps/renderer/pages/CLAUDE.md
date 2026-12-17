@@ -22,3 +22,5 @@ Nothing of it is saved: to keep one, the user adds it as a view. The design: doc
   once the app has one installation again (`pageInstallation`).
 - `useShownAppPage` tells main which app page is on screen (`apps:pageShown`), so the agent knows what "this one" is;
   null for any other pill, a hidden workspace or a missing item.
+- With it goes what the page says it shows (`ShownAppPage.screen`, from `screenFor`): a search, a selection or an item,
+  so the agent hears "these".

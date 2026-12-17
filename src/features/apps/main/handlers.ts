@@ -1,6 +1,5 @@
 import type { ChatId } from '../../../shared/core/ids'
-import type { MessagePart } from '../../../shared/core/transcript'
-import { askAgent } from './ask'
+import { askAgent, type OwnPart } from './ask'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
 import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
@@ -56,7 +55,7 @@ export interface AppsHandlersHost {
   /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
   attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
   /** SDK 1.6: a message of its own in that chat (`Chat.sendOwn`): queued while the agent works, the draft left alone. */
-  sendOwn(chatId: ChatId, parts: MessagePart[]): Promise<void>
+  sendOwn(chatId: ChatId, parts: OwnPart[]): Promise<void>
 }
 
 /** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */

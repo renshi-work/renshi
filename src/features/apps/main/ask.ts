@@ -1,12 +1,14 @@
 import type { ChatId } from '../../../shared/core/ids'
-import type { MessagePart } from '../../../shared/core/transcript'
 import type { AppObject } from '../shared'
 import type { SessionAppItems } from './session-items'
+
+/** A part of a message as core's `MessagePart` (a feature does not import core's transcript, which reaches other features). */
+export type OwnPart = { text: string } | { artifactId: string }
 
 /** What Ask agent needs of the sessions (`AppsHandlersHost`'s). */
 export interface AskHost {
   sessionApps(chatId: ChatId): Pick<SessionAppItems, 'attach'>
-  sendOwn(chatId: ChatId, parts: MessagePart[]): Promise<void>
+  sendOwn(chatId: ChatId, parts: OwnPart[]): Promise<void>
 }
 
 /**

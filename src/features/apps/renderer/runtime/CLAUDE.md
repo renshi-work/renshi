@@ -48,3 +48,5 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
   `shared/frame.ts`. Until each wave-1 task lands they are stubs, marked `// wave 1: <task>` in `app-runtime.ts`,
   `frame-host.ts` and `main/handlers.ts`.
+- `useScreenContext` and `askAgent` (B): `frame/screen.ts`; Ask agent opens only on the user's press (or ⌘J) in the
+  page, as `askAgent`'s promise says where it went (null when closed).

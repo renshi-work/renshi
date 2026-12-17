@@ -63,7 +63,7 @@ describe("what a page shows (useScreenContext's frame side)", () => {
     expect(declaredScreen({ ...conversation, kind: 'nonsense' as never })).toBeNull()
   })
 
-  it("makes the item when Renshi asks, its set cut to 50 rows, and says why it could not", async () => {
+  it('makes the item when Renshi asks, its set cut to 50 rows, and says why it could not', async () => {
     const { screen, replies, flush } = page()
     await screen.answer(1)
     expect(replies).toEqual([{ request: 1, item: null }])
