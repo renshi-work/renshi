@@ -1,15 +1,18 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
+import type { AppMcp } from './session'
 import type {
   AppFile,
   AppItemData,
   AttachToChatButtonProps,
   AppViewInfo,
   LinkedSession,
+  PageSession,
   PageCommandGroup,
   ProjectInfo,
   QueryOptions,
   QueryState,
   RunResult,
+  SettingValue,
   SqlParams,
   StartSessionOptions,
   ViewDraft,
@@ -96,6 +99,12 @@ export interface AppModule {
   /** A new session, its first message the item's pill then `prompt`; resolves to its id (undefined when none started). */
   startSession(item: AppItemData | null, options?: StartSessionOptions): Promise<string | undefined>
   openSession(id: string): void
+  /**
+   * SDK 1.5: writes the call of one of the app's own skills (`skills/<name>/`), then `text`, in the message box of the
+   * chat on screen, before what is typed there. Never sent: the user does. Only from the user's press. `'off'` when the
+   * chat's agent does not get the skill (turned off in Settings); undefined without a chat on screen.
+   */
+  composeSkill(name: string, options?: { text?: string }): Promise<'written' | 'off' | undefined>
   /** `<div {...draggable(issue)}>`. */
   draggable(item: AppItemData): DraggableProps
   /**
@@ -128,8 +137,30 @@ export interface AppModule {
   removeAppView(id: string): Promise<void>
   /** The installation's page in Settings, where its key is changed: its Change key dialog open (SDK 1.4). */
   openAppSettings(): void
+  /**
+   * SDK 1.5, from a press in a session's tab (`"session": true`): Renshi's dialog where the user enters these variables'
+   * values, for an environment of the project (its id), else the session's own. The page never sees a value.
+   */
+  openVariables(names: string[], environment?: string): void
+  /** SDK 1.5, from a press in a session's tab (`"session": true`): the project's environments, in Settings. */
+  openEnvironments(): void
   /** In the computer's browser. */
   openUrl(url: string): void
+  /**
+   * The address of one of the app's pictures, videos or sounds (SDK 1.5), for an `<img>` or a `<video>`. `path`: the
+   * absolute one server.ts has (`dataDir`, a session's `filesDir`), or one relative to `dataDir`, the kind to store. Ask
+   * for it while rendering and never keep it: it ends with the page. Other kinds of file are not served.
+   */
+  fileUrl(path: string): string
+  /** One of the app's text files (SDK 1.5), up to 1 MB: a log. `path` as for `fileUrl`. */
+  readFile(path: string): Promise<string>
+  /**
+   * Opens a file or folder of the session the page shows in, in its Files tab (SDK 1.5). `path`: absolute, or relative to
+   * the session's folder. On the user's press only; rejects outside a session and for a path that is not in it.
+   */
+  showInFiles(path: string, options?: { line?: number }): Promise<void>
+  /** Shows one of the app's files, or one of its session's, in the file manager (SDK 1.5). On the user's press only. */
+  showInFolder(path: string): Promise<void>
   /**
    * Saves a file where the user picks, in Renshi's Save dialog (SDK 1.4): false when they cancel. Call it from a press,
    * with the file, or a promise of it when its bytes must be fetched first (taken within 2 minutes).
@@ -149,6 +180,8 @@ export interface AppModule {
   /** The page's title: the name a view of this page starts with. */
   setTitle(title: string | undefined): void
   useProjects(): ProjectInfo[]
+  /** SDK 1.5: the session whose tab shows the page, for an app with `"session": true`; undefined anywhere else (the sidebar). */
+  useSession(): PageSession | undefined
   /** The project the app is being built in (its preview), else undefined. */
   readonly currentProject: string | undefined
   useSessions(): ViewSession[]
@@ -160,6 +193,16 @@ export interface AppModule {
   /** Like useState, kept in the app's database and shared by its pages: [value, set, loaded]. */
   useStored<T>(name: string, initial: T): [T, (value: T) => void, boolean]
   readonly server: AppServerCalls
+  /**
+   * SDK 1.5: the tools of the app's own servers (`renshi.mcp`), as the agents have them: `await mcp.tests.run_tests({ all:
+   * true })` gives what `run` returns. Renshi checks the input first; a page's call never asks the user.
+   */
+  readonly mcp: AppMcp
+  /**
+   * SDK 1.5: one of the app's settings Renshi draws (`renshi.settings`), following its changes: undefined while nothing is
+   * chosen (a switch: false). A field kept `"per": "project"` is the project's of the session the page shows in.
+   */
+  useSetting<T extends SettingValue = SettingValue>(id: string): T | undefined
   /**
    * Renshi's own screens' calls (projects, sessions, git, settings…), untyped here.
    * @deprecated Use the members above; `api` is not part of SDK 2.

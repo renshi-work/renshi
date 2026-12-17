@@ -1,9 +1,9 @@
 import { HouseIcon, PencilLineIcon, PlusIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
 import type { AppInstallation, AppView } from '../../shared'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@renshi/design/components/dropdown-menu'
-import { useProjects } from '@/hooks/use-projects'
 import { saveSettings } from '@/hooks/use-settings'
-import { appViewActions, openAddView, placeLabel, startRenaming, useViewPath } from './app-views'
+import { appViewActions, openAddView, PLACE_NAMES, startRenaming, useViewPath } from './app-views'
+import { removeView } from './removed-views'
 
 /**
  * ⋯ in Renshi's row. In a view: Use this page as homepage (only while away from
@@ -15,6 +15,7 @@ export function AppViewMenuItems({
   installation,
   view,
   slot,
+  sessionId,
   create = true
 }: {
   installation: AppInstallation
@@ -22,11 +23,13 @@ export function AppViewMenuItems({
   view?: AppView
   /** The host's slot: whose Add view dialog "Create a new view from this page…" opens. */
   slot: string
+  /** The session whose tab the view shows in. */
+  sessionId?: string
   create?: boolean
 }) {
   return (
     <>
-      {view && <HomepageItems installation={installation} view={view} />}
+      {view && <HomepageItems installation={installation} view={view} slot={slot} />}
       {create && (
         <>
           <DropdownMenuItem onSelect={() => openAddView(slot)}>
@@ -36,7 +39,7 @@ export function AppViewMenuItems({
           <DropdownMenuSeparator />
         </>
       )}
-      {view && <ViewItems installation={installation} view={view} />}
+      {view && <ViewItems installation={installation} view={view} sessionId={sessionId} />}
       <DropdownMenuItem onSelect={() => appViewActions()?.settings(installation.id)}>
         <SettingsIcon />
         App settings
@@ -46,8 +49,8 @@ export function AppViewMenuItems({
 }
 
 /** Away from the view's homepage (the bar's Home goes back to it): make the page on screen its homepage. */
-function HomepageItems({ installation, view }: { installation: AppInstallation; view: AppView }) {
-  const path = useViewPath(view)
+function HomepageItems({ installation, view, slot }: { installation: AppInstallation; view: AppView; slot: string }) {
+  const path = useViewPath(slot, view)
   if (!path || path === view.path) return null
   return (
     <>
@@ -59,17 +62,16 @@ function HomepageItems({ installation, view }: { installation: AppInstallation; 
   )
 }
 
-function ViewItems({ installation, view }: { installation: AppInstallation; view: AppView }) {
-  const projects = useProjects()
+function ViewItems({ installation, view, sessionId }: { installation: AppInstallation; view: AppView; sessionId?: string }) {
   return (
     <>
       <DropdownMenuItem onSelect={() => startRenaming(view.id)}>
         <PencilLineIcon />
         Rename
       </DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onSelect={() => saveSettings({ type: 'app.view.remove', installation: installation.id, view: view.id })}>
+      <DropdownMenuItem variant="destructive" onSelect={() => removeView(installation, view, sessionId)}>
         <Trash2Icon />
-        Remove from {placeLabel(view, projects)}
+        Remove from {PLACE_NAMES[view.place]}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>

@@ -31,7 +31,7 @@
   `AppHostBar.hidden`: no row (an app's settings page inside Settings).
 - Every app menu is `w-56`: shadcn's menu otherwise takes its trigger's width.
 - The bar has two forms. Opened from Settings or the Marketplace (`from`): an "Add as view" button, and ⋯ holds App
-  settings only. Elsewhere: no button, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
+  settings only. Elsewhere: a view's gear when its app has settings, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
   this page…, Rename / Remove from ‹place› (in a view), App settings (no Edit with agent).
 - After a failed migration `AppUpdateNotice` ("The update failed…", Fix with the agent) shows over the last version
   that opened.
@@ -67,3 +67,9 @@
   frames, the answers kept for the next page.
 - `refreshApp(installationId)` (`frame-host.ts`): the kept answers go stale and every frame of the installation gets
   `refresh`. Run on `connectorUsed` with `wrote`, at most every 300 ms (an agent's calls in a row).
+- `frame-session.ts`: the session a page of an app with `"session": true` reads (`useSession()`), as core's `SessionView`
+  tells it (`noteAppSession`: place, branch, and the Changes poll's git status, whose every change moves `changed`; git
+  ignores what it ignores). None in a draft. Its `openVariables` / `openEnvironments` (`frame-links.tsx`, from a press)
+  open today's `VariablesDialog` on an environment of the session's project, and its environments in Settings.
+- A page's server.ts calls carry the frame's id and the session of its tab (`AppPageCall`): main ends them when the frame
+  goes (`pageClosed`).

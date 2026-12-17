@@ -43,7 +43,7 @@ import { NamedIcon } from '@/components/NamedIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { FILE_MANAGER } from '@/lib/platform'
 import { placeName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib/sessions'
-import { SETTINGS_PAGES, allSettingRows, pageLabel } from '@/settings/pages'
+import { SETTINGS_PAGES, allSettingRows, pageLabel, rowPage } from '@/settings/pages'
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
 import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
@@ -62,6 +62,8 @@ export interface PaletteRow extends Rankable {
   project?: string
   /** `detail` says which one it is, not only its kind: shown in every group too. */
   named?: boolean
+  /** Why it cannot run here ("Needs a Git repository"): greyed, this said in place of its keys, never picked. */
+  unavailable?: string
   command: PaletteCommand
 }
 
@@ -143,16 +145,7 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
       case 'tab':
         return tabRow(item.tab)
       case 'app':
-        return commandRow({
-          id: `view:${item.view.value}`,
-          area: 'workspace',
-          label: `Open ${item.view.name}`,
-          keywords: [item.view.app, 'show', 'view'],
-          detail: item.view.app,
-          named: true,
-          icon,
-          command: { type: 'open-view', value: item.view.value }
-        })
+        return viewRow(item.view, icon)
       case 'terminal':
         return commandRow({ id: 'view:terminal', area: 'terminal', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
       case 'run':
@@ -160,6 +153,28 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
     }
   })
 }
+
+/**
+ * "Open ‹view›": found by its name, its app's and what its app does. The app's name is its grey word, unless the view
+ * has that name. One that cannot open in this session (`unavailable`) says why, greyed.
+ */
+function viewRow(view: DynamicWorkspaceTab, icon: ReactNode): PaletteRow {
+  const named = view.name !== view.app
+  return commandRow({
+    id: `view:${view.value}`,
+    area: 'workspace',
+    label: `Open ${view.name}`,
+    keywords: [view.app, ...(view.description ? [view.description] : []), 'show', 'view'],
+    ...(named ? { detail: view.app, named: true } : { detail: '' }),
+    ...(view.unavailable && { unavailable: view.unavailable }),
+    icon,
+    command: { type: 'open-view', value: view.value }
+  })
+}
+
+/** The views placed in this session's project that its app cannot show here: found by name, greyed, saying why. */
+const unavailableViewRows = ({ active, views }: Pick<RowSources, 'active' | 'views'>): PaletteRow[] =>
+  active ? views.filter((view) => view.unavailable).map((view) => viewRow(view, view.icon())) : []
 
 /** A page's row ids: by its installation (a preview's by its app's name) and group, stable for the recent picks. */
 const pageRowId = (page: AppPlace, group: string, id: string) => `app-command:${page.installation ?? page.name}:${group}:${id}`
@@ -374,7 +389,7 @@ function settingRows({ settings, projects }: RowSources): PaletteRow[] {
           label: e.label,
           keywords: e.keywords ? [e.keywords] : undefined,
           icon: icons.get(e.page) ?? <LayoutDashboardIcon />,
-          detail: `Settings › ${pageLabel(e.page)}`,
+          detail: `Settings › ${rowPage(e)}`,
           named: true,
           command: { type: 'settings', page: e.page, target: e.id }
         })
@@ -434,6 +449,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   return [
     ...pageGroups(src.page).flatMap((g) => g.rows),
     ...openRows(src),
+    ...unavailableViewRows(src),
     // Held back by the + menu until they hold something, yet found by name.
     ...(active ? WORKSPACE_TABS.filter((tab) => src.unoffered.includes(tab) && !src.absent.includes(tab)).map(tabRow) : []),
     ...commands,

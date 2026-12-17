@@ -1,11 +1,14 @@
 # App items to chats
 
-An item (`AppItemData`: title, key, kind, meta, text = its content as the app has it, url, path = its page in the app)
+An item (`AppItemData`: title, key, kind, meta, text = its content as the app has it, url, path = its page in the app,
+files and image = what is copied with it, `main/files/CLAUDE.md`)
 is one shape for anything an app hands over. `toObject` adds the app's `source` and it becomes an app-item pill in the
 message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 
 - Its pill in a message or the transcript opens the item in its app, a tab of that chat's session
-  (`pages/CLAUDE.md`); an item without a path opens the app, and once the app is uninstalled, its `url` in the browser.
+  (`pages/CLAUDE.md`); an item without a path opens the app. Once the app is uninstalled: a tab saying so, with Install;
+  an item with only a `url`, that page in the browser.
+- `problems` (SDK 1.5: a batch's failed tests) gives its pill the red dot, as a core kind's problems do.
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
   by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
 - Attach to chat (`frame/runtime/AttachToChat.tsx`, on `FrameState.chats`: the chats in progress, the one on screen
@@ -28,6 +31,6 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   item, from anywhere, or a message carrying one goes out.
 - An item that is a file (`AppItemData.file`, SDK 1.4: an email's attachment): attach, Start session and a drag hand
   its name, type and bytes (base64, 50 MB at most: `shared/files.ts`) to main's `attachItem`, which makes it an Upload
-  of the session from the bytes alone (`appFileUpload` in `main/files.ts`, the uploads' own limits): the chat gets
+  of the session from the bytes alone (`appFileUpload` in `main/files/handed-files.ts`, the uploads' own limits): the chat gets
   the file, not an app-item pill. Never a path or a source from the page. Attach and Start session with a file need the
   user's press in the frame (`AppFrameHost`), as a drag out does.

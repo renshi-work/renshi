@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Duplex } from 'node:stream'
-import type { ProjectInfo, RunResult, ServerNotifications, ServerSession, SqlParams } from './types'
+import type { ToolMaker } from './session'
+import type { ProjectInfo, RunResult, ServerNotifications, ServerSession, SettingChoice, SettingValue, SqlParams } from './types'
 
 /**
  * `@renshi/server`: what an app's server.ts gets from Renshi (it runs in Renshi's main process). Apart from the pages' modules
@@ -71,6 +72,13 @@ export interface ServerModule {
   readonly notifications: ServerNotifications
   projects(): ProjectInfo[]
   sessions(): ServerSession[]
+  /**
+   * SDK 1.5: one of the app's settings Renshi draws (`renshi.settings`), as it is now: undefined while nothing is chosen (a
+   * switch: false). `project` (its path) for a field kept `"per": "project"`.
+   */
+  setting(id: string, project?: string): SettingValue | undefined
+  /** SDK 1.5: a tool of the app's own server (`renshi.mcp.<name>.tools`), exported by name from that module. */
+  tool: ToolMaker
   /** The app's own folder (its source). */
   readonly dir: string
   /** A folder for the files the installation keeps (created on first use). */
@@ -84,3 +92,9 @@ export interface ServerModule {
   /** Where the mailbox of `address` is served, from a known provider, its domain's DNS, or a guess (SDK 1.4). */
   mailServers(address: string): Promise<MailServers>
 }
+
+/** SDK 1.5: `export function settingChoices(id, project?)` of a server.ts, for a field with `"choices": "server"`. */
+export type SettingChoices = (id: string, project?: string) => SettingChoice[] | string[] | Promise<SettingChoice[] | string[]>
+
+export type { SettingChoice, SettingValue }
+export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, OldTestBatch, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef, ToolMaker } from './session'

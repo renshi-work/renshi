@@ -9,30 +9,51 @@ import {
   type AppItemData,
   type AppItemOrigin,
   type AppReport,
+  type AppManifest,
+  type AppSettingChoice,
   type AppSource,
   type AppSqlRequest,
   type AppSqlResult,
+  type AppView,
   type PreviewLook,
   appKey,
+  choicesOf,
+  cleanView,
+  connectorsToSave,
+  isOwnServer,
+  runningServers,
+  localPrograms,
   previewHolderId,
   previewInstallation,
-  USER_PUBLISHER
+  savedConnectors,
+  slugOfName,
+  startingSettings,
+  TESTING_APP,
+  USER_PUBLISHER,
+  viewProblem
 } from '../shared'
-import { appFingerprint, buildApp as compileApp, buildServer, readManifest } from './build/compile'
+import { appFingerprint, buildApp as compileApp, buildKey, buildServer, readManifest } from './build/compile'
+import type { ToolListing, ToolOutcome } from './server/remote'
 import { appPackages, runPackageScripts, scriptsToRun } from './build/packages'
 import { refreshConnector, resetConnector } from './connector/connector'
-import { DB_FILE, appDb, closeAppDb, dataChanged, runSql } from './data/data'
+import { setOwnTools } from './connector/own-source'
+import { DB_FILE, appDb, closeAppDb, runSql } from './data/data'
 import { copyDatabase, isPending, keepBackup, migrateApp, migrationNames, nextMigration, releasedNames, tryMigrations, type Renames } from './data/migrations'
-import { applySettingsAction, appsHost, getSettings } from './host'
-import { appDataDir, appFolder, appManifest, fetchScope, holder, installation, keyStore } from './keys/holders'
-import { keepKeys, keysOver, withChecks } from './keys/keys'
+import { applySettingsAction, appsHost, getSettings, knownProject, noteData } from './host'
+import { appDataDir, appDataRoot, appFolder, appManifest, fetchScope, holder, holderManifest, installation, keyStore } from './keys/holders'
+import { keepKeys, keysOver, withChecks, withScratchData } from './keys/keys'
 import { namedNeeds, needLines } from './server/needs'
 import { appUses } from './server/powers'
-import { callServer, forgetRefusals, loadedServer, loadServer, previewRefusals, trustedCode, unloadServer, type ServerSession } from './server/server'
+import { JOBS_FILE, type AppCall } from './server/app-jobs'
+import { dropHolderLinks, dropSessionLinks, sessionLink } from './server/session-links'
+import { appSessionFilesDir } from './files/page-files'
+import { callServer, callTool, forgetJobs, loadedTools, withFreshServer, forgetRefusals, hasSessions, loadedServer, loadServer, previewRefusals, setServerJobs, trustedCode, unloadServer, wantsSession, type ServerSession } from './server/server'
 import { appDir, downloadDir, keepVersion, promoteDownload } from './sharing/folders'
 import { readFiles } from './sharing/repositories'
 import { artifactApp, artifactOfApp, installationsOf } from './sharing/sources'
+import { installNameProblem, noteAppSkills } from './skills'
 import { errorMessage } from '../../../shared/core/errors'
+import { isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
 
 /** An app at work: the version it runs, its build, its server.ts and database, installing and removing it, and what its pages report. */
 
@@ -108,10 +129,19 @@ export async function buildApp(source: AppSource): Promise<AppBuild> {
   }
 }
 
-/** Tells the app's pages when what just ran changed its database. */
-function noteData(source: AppSource, always = false) {
-  if (dataChanged(appDataDir(source)) || always) appsHost().dataChanged(appKey(source))
-}
+// What an app with `"session": true` works with (`server/CLAUDE.md`): a draft gives no session, and its folder in a
+// session's files is reached through a link.
+setServerJobs((source, data) => ({
+  key: appKey(source),
+  data,
+  session: (id) => {
+    const found = appsHost().session(id)
+    return found === 'draft' ? undefined : found
+  },
+  filesDir: (session) => sessionLink(data, session, appSessionFilesDir(session, source), appsHost().sessionFolders(session)!.files),
+  look: () => noteData(source, data),
+  tookOverTests: () => source.kind === 'installation' && installation(source.installationId)?.app === TESTING_APP
+}))
 
 /** The app's server.ts, built first if it was not yet (or `again`: its files may have changed); undefined when it has none. */
 export async function appServer(source: AppSource, again = false) {
@@ -122,15 +152,103 @@ export async function appServer(source: AppSource, again = false) {
   return server && loadServer(source, appDataDir(source), server, fetchScope(source))
 }
 
-/** A function of the app's server.ts. */
-export async function callAppServer(source: AppSource, name: string, args: unknown[]): Promise<unknown> {
+/**
+ * A function of the app's server.ts. `from`: who calls, and from which session (a page: `callFromPage`; an agent's tool: its
+ * chat, with how its user is asked); it gets it as its last argument, a `ToolContext`. Its `session` is there only for an
+ * app with `"session": true`, and a page's call of any other app brings its own arguments alone, as before.
+ */
+export async function callAppServer(source: AppSource, name: string, args: unknown[], from?: AppCall): Promise<unknown> {
   const exports = await appServer(source)
   if (!exports) throw new Error('This app has no server.ts.')
+  // A draft gives no session yet (`AppsHost.session`): the call comes as from the sidebar.
+  const call: AppCall | undefined = from?.session !== undefined && appsHost().session(from.session) === 'draft' ? { ...from, session: undefined } : from
+  const context = call && (call.caller.kind === 'agent' || hasSessions(source)) ? { ...call, holder: source } : undefined
   try {
-    return await callServer(exports, name, args)
+    return await callServer(exports, name, args, context)
   } finally {
-    noteData(source)
+    noteData(source, appDataDir(source))
   }
+}
+
+// ---- the tools of an app's own servers ----------------------------------------------------------
+
+/** What each holder's program listed of its own servers' tools, with the build it was made of. */
+const listings = new Map<string, Promise<{ build: string; servers: Record<string, ToolListing> }>>()
+/** Kept in the holder's data folder, so a launch does not start its program to list them. */
+const LISTING_FILE = '.tools.json'
+
+/**
+ * The tools of the app's own servers, by server, kept with its build: from its program when it runs, else from what was
+ * kept for the same files, else from a throwaway child (`withFreshServer`, as its own would run it). A chat that starts
+ * never starts the app's program: its first call does. Throws what keeps the program from building or loading.
+ */
+export async function appToolListing(source: AppSource): Promise<Record<string, ToolListing>> {
+  const { dir } = await runnableApp(source)
+  const build = buildKey(dir)
+  const data = appDataDir(source)
+  const file = join(data, LISTING_FILE)
+  const running = loadedServer(appKey(source)) && (await loadedTools(source).catch(() => undefined))
+  if (running && build) {
+    keepListing(source, file, build, running)
+    return running
+  }
+  const key = appKey(source)
+  const known = listings.get(key)
+  if (known && build && (await known.catch(() => undefined))?.build === build) return (await known).servers
+  const saved = readJson<{ build?: string; servers?: Record<string, ToolListing> }>(file, { fallback: {}, guard: isRecord })
+  if (build && saved.build === build && saved.servers) return saved.servers
+  const made = (async () => {
+    const server = await buildServer(dir)
+    if (!server) return { build: build ?? '', servers: {} }
+    const servers = await withScratchData((scratch) => withFreshServer(scratch, server, undefined, (_exports, host) => host.tools(), source))
+    return { build: build ?? '', servers }
+  })()
+  listings.set(key, made)
+  try {
+    const { servers } = await made
+    if (build) keepListing(source, file, build, servers)
+    return servers
+  } catch (err) {
+    if (listings.get(key) === made) listings.delete(key)
+    throw err
+  }
+}
+
+function keepListing(source: AppSource, file: string, build: string, servers: Record<string, ToolListing>) {
+  listings.set(appKey(source), Promise.resolve({ build, servers }))
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, { build, servers })
+  } catch {
+    // Listed again at the next launch.
+  }
+}
+
+/**
+ * A tool of the app's own server `server`: its input checked against the tool's `input` in the app's program, then `run`.
+ * A page gets what `run` gave; an agent the answer (`forAgent`'s), its files checked to be the app's.
+ */
+export async function callAppTool(source: AppSource, server: string, name: string, input: unknown, from: AppCall): Promise<ToolOutcome> {
+  if (!runningServers(readManifest(appFolder(source))).some((s) => s.name === server && isOwnServer(s.def))) throw new Error(`This app has no server "${server}" of its own.`)
+  await appServer(source)
+  // A draft gives no session yet (`AppsHost.session`): the call comes as from the sidebar.
+  const call: AppCall = from.session !== undefined && appsHost().session(from.session) === 'draft' ? { ...from, session: undefined } : from
+  try {
+    return await callTool(source, server, name, input, call)
+  } finally {
+    noteData(source, appDataDir(source))
+  }
+}
+
+setOwnTools({ listing: appToolListing, call: callAppTool })
+
+/** The choices of one of an app's settings whose list its server.ts gives (`"choices": "server"`), for a project when the setting is kept per project. */
+export async function settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]> {
+  const field = readManifest(appFolder(source)).fields?.find((f) => f.id === id)
+  if (field?.type !== 'choice' || !field.choices) throw new Error(`This app has no such choice: "${id}".`)
+  if (field.choices !== 'server') return field.choices
+  if (field.per === 'project' && !(project && knownProject(project))) throw new Error(`"${field.label}" is set for a project.`)
+  return choicesOf(await callAppServer(source, 'settingChoices', field.per === 'project' ? [id, project] : [id]))
 }
 
 /**
@@ -145,12 +263,26 @@ export async function tellAppOfSession(source: AppSource, item: AppItemData, ses
   }
 }
 
+/** A session was deleted: each installed app that worked in sessions drops what it kept for it (`onSessionDeleted(id)` of its server.ts). */
+export async function tellAppsSessionDeleted(sessionId: string) {
+  dropSessionLinks(appDataRoot(), sessionId)
+  for (const { id } of getSettings().apps) {
+    if (!holderManifest(id)?.session) continue
+    const source: AppSource = { kind: 'installation', installationId: id }
+    try {
+      if (typeof (await appServer(source))?.onSessionDeleted === 'function') await callAppServer(source, 'onSessionDeleted', [sessionId])
+    } catch (err) {
+      console.warn(`onSessionDeleted of ${appKey(source)}:`, err)
+    }
+  }
+}
+
 export function appSql(source: AppSource, req: AppSqlRequest): AppSqlResult {
   try {
     return runSql(appDb(appDataDir(source)), req)
   } finally {
     // A table created changes no row, yet a query may have waited for it.
-    noteData(source, req.op === 'exec')
+    noteData(source, appDataDir(source), req.op === 'exec')
   }
 }
 
@@ -222,7 +354,7 @@ export async function startPreviewData(artifact: { sessionId: string; artifactId
 function copyData(from: string, to: string) {
   if (!existsSync(from) || existsSync(join(to, DB_FILE))) return
   mkdirSync(to, { recursive: true })
-  for (const entry of readdirSync(from)) cpSync(join(from, entry), join(to, entry), { recursive: true })
+  for (const entry of readdirSync(from)) if (entry !== JOBS_FILE) cpSync(join(from, entry), join(to, entry), { recursive: true })
 }
 
 /**
@@ -237,13 +369,19 @@ export function appItemOrigin(source: AppSource): AppItemOrigin {
 }
 
 /**
- * One installation of an app (the install dialog): its name and its keys (keychain), checked by the
- * dialog first. No view yet: the app opens full screen at its home, with Add as view. A shared app's download
- * (`options.staged`) becomes the app's folder here, and only here.
+ * One installation of an app (the install dialog): its name, whose short form is its for good (`slug`), its keys
+ * (keychain), checked by the dialog first, and its first view where the dialog says (`options.show`). A shared app's
+ * download (`options.staged`) becomes the app's folder here, and only here.
  */
 export async function createInstallation(appId: string, options: AppInstallOptions): Promise<AppInstallation> {
   const manifest = options.staged ? readManifest(downloadDir(appId, options.staged)) : appManifest(appId)
-  const id = randomUUID()
+  const name = options.name.trim() || manifest.name
+  const problem = installProblem(appId, name, manifest, options.staged ? downloadDir(appId, options.staged) : appDir(appId))
+  if (problem) throw new Error(problem)
+  const view = options.show && firstView(manifest, name, options.show)
+  // A `single` app takes back what its last installation left.
+  const kept = manifest.single ? keptData(appId) : undefined
+  const id = kept ?? randomUUID()
   const builtIn = options.builtIn ?? (appId.startsWith(`${USER_PUBLISHER}/`) ? artifactOfApp(appId) : undefined)
   const first = !getSettings().apps.some((a) => a.app === appId)
   // The first installation made from an artifact takes what its preview held: the keys entered while building
@@ -259,30 +397,73 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     (!options.keys[name]?.trim() && preview?.keyHosts?.[name]) || (defs.find((def) => def.name === name)?.hosts ?? [])
   )
   const keyChecks = withChecks(preview?.keyChecks, options.checks ?? {})
+  const servers = savedConnectors(preview)
+  // An included app that took over a setting of Renshi's starts with what the user chose there.
+  const settings = preview?.settings ?? startingSettings(appId, getSettings().projects ?? {})
   const added: AppInstallation = {
     id,
     app: appId,
-    name: options.name.trim() || manifest.name,
+    name,
+    slug: slugOfName(name),
     createdAt: Date.now(),
     updatedAt: Date.now(),
     ...(builtIn && { builtIn }),
     ...(own.keys?.length && own),
     ...(Object.keys(keyChecks).length && { keyChecks }),
-    ...(preview?.connector && { connector: { ...preview.connector, seenAt: Date.now() } }),
+    ...(servers && connectorsToSave(Object.fromEntries(Object.entries(servers).map(([name, state]) => [name, { ...state, seenAt: Date.now() }])))),
     ...(preview?.allowed && { system: true as const }),
-    views: []
+    ...(settings && { settings }),
+    views: view ? [view] : []
   }
   // The first installation made from an artifact starts with what its preview saved.
   if (builtIn && first) {
     copyData(appDataDir({ kind: 'artifact', ...builtIn }), appDataDir({ kind: 'installation', installationId: id }))
   }
   applySettingsAction({ type: 'app.save', installation: added })
-  // The preview now runs as the installation: its own key and connector go (the keychain keeps one copy).
+  if (kept) rmSync(keptFile(id), { force: true })
+  // The preview now runs as the installation: its own keys and servers go (the keychain keeps one copy).
   if (previewId) forgetPreview(previewId, true)
-  // Its connector's tools, listed once (the install toast says what the agent may do with them); a connector
+  noteAppSkills()
+  // Its servers' tools, listed once (the install toast says what the agent may do with them); a server
   // that does not answer leaves the installation as it is: its tab says so.
   await refreshConnector(id)
   return installation(id) ?? added
+}
+
+/** Why an app cannot be installed under a name: the dialog says it first, main holds to it. */
+function installProblem(appId: string, name: string, manifest: AppManifest, dir: string): string | undefined {
+  if (manifest.single && getSettings().apps.some((a) => a.app === appId)) return `${manifest.name} is installed already.`
+  return installNameProblem(name, dir)
+}
+
+/** The view an install makes: the first one the app brings, else its home under the installation's name. */
+function firstView(manifest: AppManifest, name: string, show: Pick<AppView, 'place' | 'projects'>): AppView {
+  const [def] = manifest.views ?? []
+  const view: AppView = { id: randomUUID(), name: def?.name ?? name, place: show.place, ...(show.projects && { projects: show.projects }), path: def?.path ?? '/' }
+  const problem = viewProblem(view, undefined, manifest)
+  if (problem) throw new Error(problem)
+  return cleanView(view)
+}
+
+/** Says whose data a folder of an uninstalled `single` app holds. */
+const keptFile = (installationId: string) => join(appDataDir({ kind: 'installation', installationId }), 'uninstalled.json')
+
+/**
+ * The data an uninstalled `single` app left, by the id of the installation it was: the next one takes it under the same
+ * id, so that what names it (an item in an old message) finds it again.
+ */
+function keptData(appId: string): string | undefined {
+  const root = dirname(appDataDir({ kind: 'installation', installationId: 'any' }))
+  if (!existsSync(root)) return undefined
+  const used = new Set(getSettings().apps.map((a) => a.id))
+  return readdirSync(root, { withFileTypes: true }).find(
+    (entry) =>
+      entry.isDirectory() &&
+      /^[\w-]+$/.test(entry.name) &&
+      !used.has(entry.name) &&
+      existsSync(keptFile(entry.name)) &&
+      readJson<Record<string, unknown>>(keptFile(entry.name), { fallback: {}, guard: isRecord, cache: true }).app === appId
+  )?.name
 }
 
 /** An app's server host stopped (the next call starts it again): resolves once it is gone, its database free. */
@@ -297,11 +478,11 @@ export function restartApp(source: AppSource): Promise<void> {
 }
 
 /**
- * A preview's own keys and connector, gone: moved by its first Install (`installed`: its Alerts tab's switches and what
+ * A preview's own keys and servers, gone: moved by its first Install (`installed`: its Alerts tab's switches and what
  * the user allowed or declined its server.ts stay the preview's), or its artifact was deleted (everything goes).
  */
 export function forgetPreview(previewId: string, installed = false) {
-  resetConnector(previewId)
+  void resetConnector(previewId)
   keyStore.prune((id) => !id.startsWith(`${previewId}:`))
   const preview = getSettings().appPreviews?.[previewId]
   if (!preview) return
@@ -316,17 +497,22 @@ export function forgetPreview(previewId: string, installed = false) {
   applySettingsAction({ type: 'app.preview.save', id: previewId, preview: kept || null })
 }
 
-/** Uninstall: the installation, its views, its database and files, its keys. The app's own folder stays. */
+/**
+ * Uninstall: the installation, its views, its database and files, its keys. The app's own folder stays, and so do the
+ * database and files of an app installed once at most (`single`): what it saved is there when it is installed again.
+ */
 export async function uninstallApp(installationId: string) {
   const source: AppSource = { kind: 'installation', installationId }
-  const stopped = unloadServer(appKey(source))
-  resetConnector(installationId)
-  // Its server host lets go of the files first (Windows keeps an open one).
-  await stopped
+  // Its server host and its programs let go of the files first (Windows keeps an open one).
+  await Promise.all([unloadServer(appKey(source)), resetConnector(installationId)])
+  await forgetJobs(source)
   const data = appDataDir(source)
   closeAppDb(data)
+  dropHolderLinks(data)
   running.delete(appKey(source))
-  rmSync(data, { recursive: true, force: true })
+  const found = installation(installationId)
+  if (found && holderManifest(installationId)?.single && existsSync(data)) writeJsonAtomic(keptFile(installationId), { app: found.app })
+  else rmSync(data, { recursive: true, force: true })
   keyStore.prune((id) => !id.startsWith(`${installationId}:`))
   applySettingsAction({ type: 'app.remove', id: installationId })
 }
@@ -337,18 +523,20 @@ export async function uninstallApp(installationId: string) {
 export const isAllowed = (source: AppSource): boolean => source.kind === 'artifact' && getSettings().appPreviews?.[appKey(source)]?.allowed === true
 
 /**
- * What a preview's server.ts needs beyond its confinement, in words for the user and the agent: what its confinement
- * refused since it was last asked, what its code and packages name beyond files (commands, native code…: Install keeps
- * it confined without the Allow), and its packages' install scripts that did not run. None once allowed, or with no
- * server.ts (pages need no script: they are bundled).
+ * What a preview needs beyond its confinement, in words for the user and the agent: the programs its manifest runs, what
+ * its server.ts's confinement refused since it was last asked, the commands it runs in its session (`"session": true`), what its code and packages name beyond files (commands,
+ * native code…: Install keeps it confined without the Allow), and its packages' install scripts that did not run. None
+ * once allowed; the packages of an app with neither server.ts nor program need nothing (pages are bundled).
  */
 export async function previewNeeds(source: AppSource): Promise<string[]> {
   if (source.kind !== 'artifact' || isAllowed(source)) return []
-  const server = await buildServer(appFolder(source)).catch(() => undefined)
-  const packages = server?.packages && dirname(server.packages.manifest)
-  const scripts = packages ? scriptsToRun(packages) : []
-  const named = server ? namedNeeds(appUses(server.code, packages)) : []
-  return needLines([...previewRefusals(source), ...named], scripts, homedir())
+  const folder = appFolder(source)
+  const programs = localPrograms(holderManifest(appKey(source)))
+  const server = await buildServer(folder).catch(() => undefined)
+  const packages = server?.packages ?? (programs.length ? await appPackages(folder).catch(() => undefined) : undefined)
+  const root = packages && dirname(packages.manifest)
+  const named = server ? namedNeeds(appUses(server.code, root)) : []
+  return needLines([...previewRefusals(source), ...named], root ? scriptsToRun(root) : [], homedir(), programs, !!server && wantsSession(folder))
 }
 
 /** The kinds of need the user declined a preview ("run commands"): kept with it, so asked again only for another. */

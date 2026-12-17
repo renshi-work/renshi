@@ -1,5 +1,5 @@
-import type { StartSessionOptions } from '@renshi/app-sdk'
-import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
+import type { PageSession, StartSessionOptions } from '@renshi/app-sdk'
+import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { FrameAttached, FrameChat } from '../../shared/frame'
 import type { PageCommands } from '../commands'
@@ -46,23 +46,38 @@ export interface PageLink {
   useChats(): FrameChat[]
   /** The project of the session a preview is built in. */
   currentProject(): string | undefined
+  /** A setting Renshi draws: its value here (a switch: on or off), undefined while nothing is set. */
+  useSetting(id: string): AppSettingValue | undefined
+  /** The session whose tab shows the page, for an app with `"session": true`. */
+  useSession(): PageSession | undefined
 
   // ---- calls, made as the app
   fetch(request: AppFetchRequest): Promise<AppFetchResponse>
   fetchDataUrl(request: AppFetchRequest): Promise<string>
   sql(request: AppSqlRequest): Promise<unknown>
   call(name: string, args: unknown[]): Promise<unknown>
+  /** A tool of one of the app's own servers. */
+  tool(server: string, name: string, input: unknown): Promise<unknown>
   report(report: AppReport): void
   startSession(item: AppItemData | null, options: StartSessionOptions): Promise<string | undefined>
   /** `chat`: that chat of it, activated. */
   openSession(id: string, chat?: string): void
   /** Into the chat named, else the one on screen; `'new'` or neither starts a session. The chat it went into, else null. */
   attach(item: AppItemData, chat?: string): Promise<FrameAttached | null>
+  composeSkill(skill: string, text?: string): Promise<'written' | 'off' | undefined>
   addView(view: ViewDraft): void
   renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>
   openAppSettings(): void
+  openVariables(names: string[], environment?: string): void
+  openEnvironments(): void
   openUrl(url: string): void
+  /** Where the page finds one of the app's files, in its own origin. */
+  fileUrl(path: string): string
+  readFile(path: string): Promise<string>
+  /** A file or folder of the session, in its Files tab. */
+  showInFiles(path: string, line?: number): Promise<void>
+  showInFolder(path: string): Promise<void>
   /** SDK 1.4's files: saved where the user picks, or opened in the computer's app (each on the user's press). */
   /** The user's press taken now for a file the page is still fetching: a grant the file op then names. */
   filePress(): Promise<string>

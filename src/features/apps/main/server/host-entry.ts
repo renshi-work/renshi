@@ -7,8 +7,10 @@ import { Duplex } from 'node:stream'
 import * as drizzle from 'drizzle-orm'
 import * as drizzleSqlite from 'drizzle-orm/node-sqlite'
 import * as drizzleSqliteCore from 'drizzle-orm/sqlite-core'
-import type { MailConnectionOptions, MailServers, ServerModule as ServerApi } from '@renshi/app-sdk/server'
+import * as zod from 'zod'
+import type { AppSession, JobEnd, MailConnectionOptions, MailServers, ServerModule as ServerApi, SessionJob, ToolContext } from '@renshi/app-sdk/server'
 import type { AppFetchResponse } from '../../shared'
+import { settingValue } from '../../shared/setting-values'
 import { DB_FILE, dbView, noAttach, type AppDb } from '../data/data'
 import { closeAsar, guardSockets, guardSqlite, reportRefusals } from './guards'
 import {
@@ -18,13 +20,19 @@ import {
   exportAt,
   fetchResponse,
   fromWireError,
+  MCP_EXPORT,
+  TOOL_CALL,
   toWireError,
   type FromHost,
   type HostConfig,
   type Refusal,
   type ServerLists,
-  type ToHost
+  type ToHost,
+  type ToolListing,
+  type ToolOutcome,
+  type WireContext
 } from './remote'
+import { listTools, ownTool, runTool, type Tools } from './tools-entry'
 
 /**
  * The server host: one app's server.ts in a Node child of its own (process.ts forks it with ELECTRON_RUN_AS_NODE and
@@ -46,6 +54,9 @@ const PROVIDED: Record<string, unknown> = {
   'drizzle-orm': drizzle,
   'drizzle-orm/node-sqlite': drizzleSqlite,
   'drizzle-orm/sqlite-core': drizzleSqliteCore,
+  // The tools' `input` (an app's own servers): the zod Renshi checks it with and makes its JSON Schema with.
+  zod,
+  'zod/v4': zod,
   get 'date-fns'() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('date-fns') as unknown
@@ -65,6 +76,8 @@ const PROVIDED: Record<string, unknown> = {
 }
 
 let exports: unknown
+/** The tools of the app's own servers, by server and name. */
+let tools: Tools = new Map()
 let lists: ServerLists = { projects: [], sessions: [] }
 let ports: number[] = []
 let nextFetch = 0
@@ -78,6 +91,45 @@ function fetchInMain(input: string | URL, init?: RequestInit): Promise<Response>
     fetching.set(id, { resolve, reject })
     send({ type: 'fetch', id, req: appFetchRequest(input, init) })
   }).then(fetchResponse)
+}
+
+// ---- the session a call comes from (an app with `"session": true`) ----
+
+let nextAsk = 0
+/** What sessions' objects asked main, waiting. */
+const asking = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>()
+/** The jobs still running, by id: what resolves their `done`. */
+const jobs = new Map<string, (end: JobEnd) => void>()
+/** The running calls' signals. */
+const signals = new Map<number, AbortController>()
+
+function startedJob(id: string): SessionJob {
+  return { id, done: new Promise((done) => jobs.set(id, done)), stop: () => void send({ type: 'stop-job', job: id }) }
+}
+
+/** The session as server.ts has it: every method asks main, which knows the session by its `grant` alone. */
+function sessionOf({ grant, ...session }: NonNullable<WireContext['session']>): AppSession {
+  const ask = <T>(ask: Record<string, unknown>) => {
+    const id = ++nextAsk
+    return new Promise<unknown>((resolve, reject) => {
+      asking.set(id, { resolve, reject })
+      send({ type: 'session', id, grant, ask: asJson(ask) })
+    }) as Promise<T>
+  }
+  return {
+    ...session,
+    run: (command) => ask({ op: 'run', command }),
+    variables: (environment) => ask({ op: 'variables', environment }),
+    mark: () => ask({ op: 'mark' }),
+    changedSince: (mark) => ask({ op: 'changedSince', mark }),
+    oldTestBatches: (output) => ask({ op: 'oldTestBatches', output })
+  }
+}
+
+function contextOf(id: number, { caller, session }: WireContext): ToolContext {
+  const controller = new AbortController()
+  signals.set(id, controller)
+  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal }
 }
 
 /** Mail connections main signed in to, by this child's id for them (`mailConnection`). */
@@ -183,7 +235,7 @@ function mailServers(address: string): Promise<MailServers> {
   })
 }
 
-function load(config: HostConfig): unknown {
+function load(config: HostConfig): { exports: unknown; tools: Record<string, ToolListing> } {
   if (config.tier !== 'system' && !process.permission) {
     throw new Error(`Renshi did not start this app's server: it must run confined (${config.tier}) and Node's permission model is off.`)
   }
@@ -228,6 +280,8 @@ function load(config: HostConfig): unknown {
     },
     projects: () => lists.projects,
     sessions: () => lists.sessions,
+    setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
+    tool: ownTool,
     dir,
     get dataDir() {
       mkdirSync(dataDir, { recursive: true })
@@ -253,30 +307,64 @@ function load(config: HostConfig): unknown {
   const module = { exports: {} as Record<string, unknown> }
   // The bundle is CommonJS for Node; it gets the require above instead of the file system's.
   new Function('module', 'exports', 'require', config.code)(module, module.exports, require)
-  exports = module.exports
-  return describeExports(exports)
+  // The own servers' modules are no function of server.ts: a page reaches their tools only through `mcp`, checked.
+  const { [MCP_EXPORT]: servers, ...rest } = module.exports
+  exports = rest
+  const listed = listTools(servers)
+  tools = listed.tools
+  return { exports: describeExports(exports), tools: listed.listing }
 }
 
-async function call(path: (string | number)[], args: unknown[]): Promise<unknown> {
+async function call(path: (string | number)[], args: unknown[], context: ToolContext | undefined): Promise<unknown> {
+  if (path[0] === TOOL_CALL) {
+    if (!context) throw new Error('A tool is called with its context.')
+    return asJson((await runTool(tools, String(path[1]), String(path[2]), args[0], context)) satisfies ToolOutcome)
+  }
   const { fn, self } = exportAt(exports, path)
   if (typeof fn !== 'function') throw new Error(`server.ts exports no function "${path.join('.')}".`)
-  return asJson(await (fn as (...a: unknown[]) => unknown).apply(self, args))
+  // The context is the last argument: after those the caller left out, when the function names them.
+  const given = context ? [...args, ...Array<undefined>(Math.max(0, fn.length - 1 - args.length)), context] : args
+  return asJson(await (fn as (...a: unknown[]) => unknown).apply(self, given))
 }
 
 function onMessage(message: ToHost) {
   switch (message.type) {
     case 'load':
       try {
-        send({ type: 'loaded', exports: load(message.config) })
+        const { exports: described, tools: listing } = load(message.config)
+        send({ type: 'loaded', exports: described, tools: listing })
       } catch (err) {
         send({ type: 'load-failed', error: toWireError(err) })
       }
       return
-    case 'call':
-      calling.run(message.id, () => call(message.path, message.args)).then(
-        (value) => send({ type: 'result', id: message.id, value }),
-        (err: unknown) => send({ type: 'failed', id: message.id, error: toWireError(err) })
-      )
+    case 'call': {
+      const { id, context } = message
+      calling
+        .run(id, () => call(message.path, message.args, context && contextOf(id, context)))
+        .finally(() => signals.delete(id))
+        .then(
+          (value) => send({ type: 'result', id, value }),
+          (err: unknown) => send({ type: 'failed', id, error: toWireError(err) })
+        )
+      return
+    }
+    case 'abort':
+      signals.get(message.id)?.abort()
+      return
+    case 'answered': {
+      const waiting = asking.get(message.id)
+      asking.delete(message.id)
+      if (message.error) waiting?.reject(fromWireError(message.error))
+      // Known here before anything else is read: its end may be the next message.
+      else waiting?.resolve(message.job === undefined ? message.value : startedJob(message.job))
+      return
+    }
+    case 'job-ended':
+      jobs.get(message.job)?.(message.end)
+      jobs.delete(message.job)
+      return
+    case 'ping':
+      send({ type: 'pong' })
       return
     case 'fetched': {
       const waiting = fetching.get(message.id)

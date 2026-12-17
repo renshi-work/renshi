@@ -20,7 +20,7 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   (re-run on Reload; with `key`, SDK 1.1, the answer is the installation's in `query-cache.ts`: per `appKey` and
   build, shown at once to every page asking, asked again quietly, Reload marks it stale), `useViewState`, `db` /
   `useSql` / `useStored` (a write reaches the same app's other running pages at once, relayed by `AppFrameHost`
-  between frames), `server` (a Proxy calling server.ts), sessions, projects, items (`items/CLAUDE.md`), views and `useCommands` (SDK 1.3: what the page can do, `renderer/commands/CLAUDE.md`). SQL
+  between frames), `server` (a Proxy calling server.ts), `mcp` (the app's own tools, op `tool`), sessions, projects, items (`items/CLAUDE.md`), views and `useCommands` (SDK 1.3: what the page can do, `renderer/commands/CLAUDE.md`). SQL
   and server calls go in the page's report. Its `api` is a getter that warns once that it is deprecated.
 - `api` = `frame/runtime/legacy-api.ts` (kept for installed apps that still use it): every name it
   had in 0.6.0 (`LEGACY_API_NAMES`, frozen), but only reads answer, over the port (the parent's `legacyApi`; events
@@ -30,11 +30,13 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   "api.<name> is not available to apps", into the page's report. Never add a member that writes or reads files.
 - The other host modules (`react`, `react/jsx-runtime`, `react-router` and its old name `react-router-dom`,
   `lucide-react`, recharts, date-fns) are the renderer's own copies.
+- `composeSkill` (`../skills/compose-skill.ts`): the call of one of the app's own skills before what is typed in the chat on
+  screen, never sent; only right after the user's press in that frame.
 - A preview starts sessions in the project of the session it is built in; `send` creates the session with its prompt
   sent.
 - Files (SDK 1.4, `AppFile`: name, type, base64 bytes): `saveFile`, `saveFiles`, `openFile` go up as frame ops
   (`shared/frame.ts`, checked by `appFileSchema`), run by `AppFrameHost` only on the user's press in the frame
-  (`host/user-acts.ts`), then `apps.saveFile` / `saveFiles` / `openFile` to main (`main/files.ts`, Electron's dialogs
+  (`host/user-acts.ts`), then `apps.saveFile` / `saveFiles` / `openFile` to main (`main/files/handed-files.ts`, Electron's dialogs
   and `shell.openPath` in `main/electron.ts`). Names go through `safeAppFileName`; 50 MB a file, `saveFiles` 100
   files and 200 MB. `saveFile`: Renshi's Save dialog, the name proposed in Downloads. `saveFiles`: a folder picked,
   each file created there (`wx`), a name taken numbered ("report 2.pdf"), never written over nor through a link.

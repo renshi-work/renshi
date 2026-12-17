@@ -331,6 +331,16 @@ export function cmdShimTarget(path: string): string | undefined {
 }
 
 /**
+ * What to spawn to run the program file at `path` with `args`. On Windows an npm shim's own script runs with node
+ * directly (no cmd.exe quoting, no 8191-character line limit), else it goes through cmd.exe (`spawnable`).
+ */
+export async function programSpawn(path: string, args: readonly string[]): Promise<Spawnable> {
+  const script = cmdShimTarget(path)
+  const node = script && /\.[cm]?js$/i.test(script) ? await findOnPath('node') : undefined
+  return script && node ? { command: node, args: [script, ...args] } : spawnable(path, args)
+}
+
+/**
  * Stops a process and everything it started. Windows has no signals: the tree is ended with
  * `taskkill /T /F` (a `.cmd` shim's cmd.exe would otherwise leave its node child running).
  */
@@ -363,6 +373,30 @@ export function killGroup(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM
     // No group left (or not ours): the leader alone, if it still runs.
     killTree(child, signal)
   }
+}
+
+/** Whether anything of a `groupSpawn` child's group still runs, its leader or not (Windows: the child itself). */
+export function groupRuns(child: ChildProcess): boolean {
+  if (isWindows || !child.pid) return child.exitCode === null && child.signalCode === null
+  try {
+    process.kill(-child.pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * SIGKILL to what is left of a `groupSpawn` child's group after `seconds`, from a small process of its own: it happens
+ * also when this one is gone by then (the app quits). It ends as soon as the group has. Nothing on Windows, where
+ * `killGroup` ends the tree at once.
+ */
+export function killGroupLater(child: ChildProcess, seconds: number): void {
+  if (isWindows || !child.pid || !groupRuns(child)) return
+  const script = 'n=0; while [ "$n" -lt "$2" ]; do sleep 1; kill -s 0 -- "-$1" 2>/dev/null || exit 0; n=$((n+1)); done; kill -s KILL -- "-$1" 2>/dev/null'
+  const watcher = spawn('/bin/sh', ['-c', script, 'sh', String(child.pid), String(seconds)], { detached: true, stdio: 'ignore' })
+  watcher.on('error', () => {})
+  watcher.unref()
 }
 
 // ---- Shells ----------------------------------------------------------------------

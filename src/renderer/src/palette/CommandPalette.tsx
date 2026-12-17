@@ -208,7 +208,7 @@ function PaletteBody({
         {groups.map((group) => (
           <CommandGroup key={group.id} heading={group.heading || undefined}>
             {group.rows.map((row) => (
-              <CommandItem key={row.id} value={`${group.id} ${row.id}`} onSelect={() => run(row, group)}>
+              <CommandItem key={row.id} value={`${group.id} ${row.id}`} disabled={!!row.unavailable} onSelect={() => run(row, group)}>
                 <PaletteRowContent row={row} detail={group.mixed || row.named} />
               </CommandItem>
             ))}
@@ -219,7 +219,7 @@ function PaletteBody({
   )
 }
 
-/** Its name, which gives way first when it is long, its grey words, then its key, never cut. */
+/** Its name, which gives way first when it is long, its grey words, then its key, never cut (or why it cannot run). */
 function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean }) {
   return (
     <>
@@ -231,7 +231,8 @@ function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean 
           <span className="truncate">{row.detail}</span>
         </span>
       )}
-      {row.keys && (
+      {row.unavailable && <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">{row.unavailable}</span>}
+      {row.keys && !row.unavailable && (
         <CommandShortcut className="shrink-0 pl-2">
           <span aria-hidden>{shortcutLabel(row.keys)}</span>
           <span className="sr-only">{spokenShortcut(row.keys)}</span>

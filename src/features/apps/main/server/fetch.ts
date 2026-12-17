@@ -1,7 +1,7 @@
 import dns from 'node:dns'
 import { isIP, type LookupFunction } from 'node:net'
 import { Agent, buildConnector } from 'undici'
-import { type AppFetchRequest, type AppFetchResponse, hostAllowed, keyHostsText } from '../../shared'
+import { type AppFetchRequest, type AppFetchResponse, hostAllowed, keyHostsText, programPattern } from '../../shared'
 import { isLocalAddress, isPrivateAddress } from './guards'
 
 /**
@@ -151,8 +151,29 @@ export function filledRequest(url: string, headers: Record<string, string> | und
   return { url: out.url, headers: out.headers }
 }
 
+/**
+ * The variables of an npm package's server (`AppPackageServerDef.env`) with the scope's keys in. A secret goes only to a
+ * program it was entered for (`programPattern` among its hosts). `secrets`: what was filled in, for `redact`.
+ */
+export function filledEnv(env: Record<string, string> | undefined, npmPackage: string, scope: FetchScope): { env: Record<string, string>; secrets: Filled['secrets'] } {
+  const secrets: Filled['secrets'] = []
+  const filledIn = Object.entries(env ?? {}).map(([variable, text]) => {
+    for (const [all, ...names] of text.matchAll(PLACEHOLDER)) {
+      const value = fillKeys(all, scope)
+      const secret = names.filter((name): name is string => !!name && (scope.secret?.(name) ?? true))
+      for (const name of secret) {
+        if (!scope.hosts?.(name).includes(programPattern(npmPackage))) throw new Error(`${name} was not entered for ${npmPackage}: give it again with Change key.`)
+        secrets.push([fillKeys(`{{${name}}}`, scope), `{{${name}}}`])
+      }
+      if (secret.length) secrets.push([value, all])
+    }
+    return [variable, fillKeys(text, scope)]
+  })
+  return { env: Object.fromEntries(filledIn), secrets: secrets.filter(([value]) => value) }
+}
+
 /** Puts `{{NAME}}` back where a response echoes a key filled into the request: the longest first. */
-function redact(text: string, secrets: Filled['secrets']): string {
+export function redact(text: string, secrets: Filled['secrets']): string {
   let out = text
   for (const [value, placeholder] of [...secrets].sort((a, b) => b[0].length - a[0].length)) out = out.split(value).join(placeholder)
   return out

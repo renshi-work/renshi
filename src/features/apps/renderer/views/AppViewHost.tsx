@@ -4,17 +4,19 @@ import { AddAsViewButton } from './AddAsViewButton'
 import { AppHost } from '../host/AppHost'
 import { AppViewMenuItems } from './AppViewMenuItems'
 import { useSettings } from '@/hooks/use-settings'
-import { installationLabel, setPageMissing } from './app-views'
+import { AppSettingsGear } from '../app-settings/AppSettingsGear'
+import { installationLabel, setPageMissing, viewSlot } from './app-views'
 
 /**
  * A view of an installation in its place (its sidebar page, a session's tab): the app on the view's history, Renshi's
  * row named after the view (`named`, off in a session's tab: its pill names it), Home back to the view's saved page, no view
- * button, and the view's ⋯ (whose "Create a new view from this page…" opens Add view).
+ * button, the gear of its app's settings, and the view's ⋯ (whose "Create a new view from this page…" opens Add view).
+ * In sessions, each session has the view on its own page (`viewSlot`).
  */
 export function AppViewHost({
   installation,
   view,
-  project,
+  session,
   leading,
   trailing,
   chrome,
@@ -22,8 +24,8 @@ export function AppViewHost({
 }: {
   installation: AppInstallation
   view: AppView
-  /** The session's project, when it shows in a session. */
-  project?: string
+  /** The session it shows in, and that one's project. */
+  session?: { id: string; project: string }
   /** Full screen: the row is the window's title bar (sidebar toggle before, window controls' room after). */
   leading?: ReactNode
   trailing?: ReactNode
@@ -32,20 +34,28 @@ export function AppViewHost({
   named?: boolean
 }) {
   const settings = useSettings()
+  const slot = viewSlot(view, session?.id)
   return (
     <AppHost
-      key={view.id}
+      key={slot}
       source={{ kind: 'installation', installationId: installation.id }}
       version={installation.updatedAt ?? 0}
       path={view.path}
-      slot={view.id}
-      onMissing={(missing) => setPageMissing(view.id, missing)}
+      slot={slot}
+      sessionId={session?.id}
+      project={session?.project}
+      onMissing={(missing) => setPageMissing(slot, missing)}
       bar={{
         title: view.name,
         subtitle: installationLabel(settings, installation),
         home: view.path,
-        actions: <AddAsViewButton installation={installation} slot={view.id} project={project} button={false} />,
-        menu: <AppViewMenuItems installation={installation} view={view} slot={view.id} />,
+        actions: (
+          <>
+            <AddAsViewButton installation={installation} slot={slot} project={session?.project} button={false} />
+            <AppSettingsGear installation={installation} slot={slot} project={session?.project} />
+          </>
+        ),
+        menu: <AppViewMenuItems installation={installation} view={view} slot={slot} sessionId={session?.id} />,
         leading,
         trailing,
         chrome,

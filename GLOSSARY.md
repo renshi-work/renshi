@@ -45,6 +45,14 @@ _Avoid_: archived, done (Done is a **Chat** whose **Turn** ended while the user 
 To make a **Session** **Settled**; never while one of its agents works, it needs the user (an approval, an answer, an error) or a queue holds messages. Its opposite is Unsettle.
 _Avoid_: archive, delete (Delete removes the folder and the files)
 
+**Job**:
+A command Renshi runs for a **Session**, in its folder and with its variables (a **Test batch**'s Playwright, or an app's own command); it stops when the **Session** is deleted or Renshi quits. On another environment than the **Session**'s, an agent's job always asks first.
+_Avoid_: run (a **Test run** is a verdict), task, process
+
+**Mark**:
+A **Session**'s folder as it was at one moment, kept to tell later which files changed since.
+_Avoid_: snapshot, checkpoint
+
 **Session request**:
 Something the app asks one **Session**'s screen to do (show a tab or a browser, put words in the message box); it waits for that screen and is dropped when the user leaves the **Session**.
 _Avoid_: command (a command comes from the menu, a shortcut or the palette; it may become a **Session request**)
@@ -112,9 +120,29 @@ _Avoid_: execution, job; **Test run** (a test's verdict)
 
 ### Apps
 
+**App setting**:
+A choice an app declares and Renshi draws (behind the gear of its **View**, on its page in Settings), kept for the app or for each project.
+_Avoid_: preference, option
+
+**View**:
+A page of an installed app the user placed in the sidebar, or in the **Sessions** of all or some projects.
+_Avoid_: app tab, widget
+
+**Short name**:
+What an installed app's tools and skills are called after, made from its name when it is installed and fixed from then on. No two apps have the same one.
+_Avoid_: slug (in the UI), alias
+
 **App page**:
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
+
+**App server**:
+An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own. One is at its vendor, a program on this computer (an npm package of the app), or the app's own **tools**, written in it and run in its own process, which its pages call too.
+_Avoid_: connector (in the interface; the code keeps it for a vendor's own server)
+
+**App's skill**:
+A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
+_Avoid_: plugin skill
 
 ### Interactive results
 
@@ -147,3 +175,10 @@ One execution of a selection of **Test cases**; itself an **Attachable**.
 
 **Test run**:
 One **Test case**'s verdict inside a **Test batch**.
+
+**Testing**:
+The included app that took over the Playwright tabs: its cases and batches in one view of a **Session**, its tools for
+the agents, its skills `testing:set-up` and `testing:write-tests`. A batch there runs on one environment, may wait its turn
+(two that start the project's web server never run together), and keeps every try of each test with its steps. The
+batches run before it stay Renshi's, read-only, and Testing shows them; where it is installed and cannot start, the old
+Test Cases and Test Results tabs and test tools **stand in** for it.

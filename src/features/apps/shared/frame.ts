@@ -1,9 +1,12 @@
 import { z } from 'zod'
+import type { PageSession } from '@renshi/app-sdk'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
+import { VARIABLE_NAME } from '../../../shared/variables'
 import { commandKeys } from './commands'
 import { APP_FILE_MAX_BYTES, APP_FILES_MAX, APP_FILES_MAX_BYTES } from './files'
 import type { SettingsWithVariables } from './settings-for-apps'
+import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
 
 /**
@@ -53,6 +56,10 @@ const item = z.object({
   text: text(1_000_000),
   url: text(8_000).optional(),
   path: text(8_000).optional(),
+  /** Files of the app (main checks where they are, how many and how big: `main/files/item-files.ts`). */
+  files: z.array(text(8_000)).max(100).optional(),
+  image: text(8_000).optional(),
+  problems: z.number().int().min(0).max(1_000_000).optional(),
   /** An item that is a file (SDK 1.4): it goes into the chat as an upload of the session, never with a path. */
   file: appFileSchema.optional()
 })
@@ -143,6 +150,8 @@ export const FRAME_OPS = {
   fetchDataUrl: z.object({ url: text(64_000), headers: z.record(z.string(), z.string()).optional() }),
   sql: z.object({ request: sqlRequest }),
   call: z.object({ name: text(200), args: z.array(json) }),
+  /** A tool of one of the app's own servers (`mcp.<server>.<tool>(input)`): the app's servers only, never a vendor's. */
+  tool: z.object({ server: text(20), name: text(200), input: json }),
   /** One of `@renshi/app`'s deprecated `api` reads (legacy-api.ts decides which answer). */
   legacyApi: z.object({ name: text(100), args: z.array(json) }),
   /** The page listens to `api.onEvent` (`on`), or no longer does: Renshi sends its events (`legacyEvent`) meanwhile. */
@@ -152,6 +161,8 @@ export const FRAME_OPS = {
     item: item.nullable(),
     options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
   }),
+  /** One of the app's own skills, called in the message box of the chat on screen (only on the user's press). */
+  composeSkill: z.object({ skill: text(64), text: text(100_000).optional() }),
   /** `chat`: that chat of it, activated (the Open of `AttachToChatButton`'s toast). */
   openSession: z.object({ session: text(200), chat: text(200).optional() }),
   /**
@@ -163,7 +174,16 @@ export const FRAME_OPS = {
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
+  /** Renshi's dialog to enter these variables' values, in an environment of the session's project (the session's own without). */
+  openVariables: z.object({ names: z.array(text(200).regex(VARIABLE_NAME)).min(1).max(50), environment: text(200).optional() }),
+  /** The session's project's environments, in Settings. */
+  openEnvironments: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
+  // ---- the app's files, and its session's (main checks every path: main/files/app-files.ts)
+  readFile: z.object({ path: text(8_000) }),
+  /** The session's Files tab; on the user's press only, as `showInFolder`. */
+  showInFiles: z.object({ path: text(8_000), line: z.number().int().positive().optional() }),
+  showInFolder: z.object({ path: text(8_000) }),
   /**
    * SDK 1.4's files, each on the user's press in the frame: saved where they pick (Renshi's Save dialog; a folder for
    * several, no file written over), or opened in the computer's app for its kind (documents and pictures only).
@@ -264,8 +284,13 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'fetchDataUrl',
   'sql',
   'call',
+  'tool',
   'legacyApi',
   'startSession',
+  'readFile',
+  'showInFiles',
+  'showInFolder',
+  'composeSkill',
   'attach',
   'filePress',
   'saveFile',
@@ -345,6 +370,10 @@ export interface FrameState {
   chatOnScreen: boolean
   /** The project of the session a preview is built in. */
   currentProject?: string
+  /** The values of the settings Renshi draws (`settingsFor`), for the project of the session the page shows in. */
+  settings: Record<string, AppSettingValue>
+  /** The session whose tab shows the page, for an app with `"session": true`. */
+  session?: PageSession
   theme: 'dark' | 'light'
   /** The page paints its theme's background: it is not Renshi's theme (check_app's picture), which would show through. */
   opaque?: boolean
@@ -395,6 +424,8 @@ export interface FrameStart extends FrameBuild {
   geometry: FrameGeometry
   /** Renshi's input modality at the start. */
   pointer: boolean
+  /** The frame's own token in its files' addresses (`fileUrl`): main knows the app and the session by it. */
+  files: string
   /** `api.homeDir` (SDK 1). */
   homeDir: string
 }

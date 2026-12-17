@@ -1,5 +1,5 @@
 {
-  "sdk": "1.4.0",
+  "sdk": "1.5.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },
@@ -371,15 +371,21 @@
       "addAppView",
       "api",
       "attachToChat",
+      "composeSkill",
       "currentProject",
       "db",
       "draggable",
       "fetch",
       "fetchDataUrl",
+      "fileUrl",
+      "mcp",
       "openAppSettings",
+      "openEnvironments",
       "openFile",
       "openSession",
       "openUrl",
+      "openVariables",
+      "readFile",
       "removeAppView",
       "renameAppView",
       "saveFile",
@@ -387,6 +393,8 @@
       "server",
       "setCount",
       "setTitle",
+      "showInFiles",
+      "showInFolder",
       "startSession",
       "useAppViews",
       "useChatOnScreen",
@@ -397,7 +405,9 @@
       "useProjects",
       "useQuery",
       "useRefresh",
+      "useSession",
       "useSessions",
+      "useSetting",
       "useSql",
       "useStored",
       "useViewState"
@@ -412,7 +422,9 @@
       "notifications",
       "projects",
       "sessions",
-      "sqlite"
+      "setting",
+      "sqlite",
+      "tool"
     ]
   }
 }

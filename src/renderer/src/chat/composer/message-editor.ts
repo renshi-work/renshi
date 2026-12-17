@@ -5,6 +5,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Tran
 import { closeHistory } from '@tiptap/pm/history'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { StarterKit } from '@tiptap/starter-kit'
+import { isUnknownPart } from '../../../../shared/core/newer'
 import type { MessagePart } from '../../../../shared/core/transcript'
 import { linkIcon, linkify, originOf, releaseLinkIcon } from '../../../../features/links/renderer'
 
@@ -340,6 +341,8 @@ export function partsToDoc(parts: Array<{ text: string } | { artifactId: string 
       paragraphs.at(-1)!.content!.push({ type: ATTACHMENT_NODE, attrs: { id: part.artifactId, pending: null, title: title(part.artifactId) } })
       continue
     }
+    // Not for the editor: main keeps it with the message (`Chat.editQueued`).
+    if (isUnknownPart(part)) continue
     part.text.split(/\r\n|\r|\n/).forEach((line, i) => {
       if (i > 0) paragraphs.push({ type: 'paragraph', content: [] })
       if (line) paragraphs.at(-1)!.content!.push({ type: 'text', text: line })
@@ -589,6 +592,12 @@ export function unfoldPill(editor: Editor, pos: number, text: string) {
   if (editor.isDestroyed) return
   const tr = closeHistory(editor.state.tr.replace(pos, pos + 1, textSlice(editor.state.schema, text)))
   editor.view.dispatch(tr.scrollIntoView())
+}
+
+/** Puts `text` before what is written (a skill an app calls), unless it starts with it already, as one undo step; the caret goes to the end. */
+export function prependText(editor: Editor, text: string) {
+  if (editor.isDestroyed || plainText(editor.state.doc).startsWith(text.trimEnd())) return
+  editor.view.dispatch(closeHistory(editor.state.tr.replace(1, 1, textSlice(editor.state.schema, text))))
 }
 
 /** Replaces the words with `text` (a quick prompt, text from the palette), keeping the pills after it. */

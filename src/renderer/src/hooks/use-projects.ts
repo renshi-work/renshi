@@ -15,6 +15,9 @@ export function projectsLoaded(): Promise<void> {
   return loaded!
 }
 
+/** The projects now, outside React (a click's handler). */
+export const readProjects = (): Project[] => store.get()
+
 export function useProjects(): Project[] {
   return useStore(store, (s) => s)
 }

@@ -107,6 +107,20 @@ describe('typing', () => {
     expect(search('downloads')[0]).toBe('Open downloads')
     expect(search('downloads', { src: sources({ absent: ['downloads'] }) })).not.toContain('Open downloads')
   })
+  it('a view by what its app does; named after its app, no grey word', () => {
+    const testing = { ...view('Testing', 'Testing'), description: 'List, run and set up the Playwright tests of a project' } as DynamicWorkspaceTab
+    const src = sources({ views: [testing] })
+    expect(search('playwright', { src })).toContain('Open Testing')
+    const row = paletteRows(src).find((r) => r.label === 'Open Testing')
+    expect([row?.detail, row?.named, row?.unavailable]).toEqual(['', undefined, undefined])
+  })
+  it('a view its app cannot show in this project: found greyed, saying why, never in the Open group', () => {
+    const off = { ...view('Testing', 'Testing'), value: 'app:off:t', unavailable: 'Needs a Git repository' } as DynamicWorkspaceTab
+    const src = sources({ views: [off] })
+    expect(paletteRows(src).find((r) => r.label === 'Open Testing')?.unavailable).toBe('Needs a Git repository')
+    expect(search('testing', { src })[0]).toBe('Open Testing')
+    expect(openRows(src).map((r) => r.label)).not.toContain('Open Testing')
+  })
   it('“sales”: the view, then the session', () => {
     expect(search('sales').slice(0, 2)).toEqual(['Open Sales dashboard', 'Sales export times out'])
   })

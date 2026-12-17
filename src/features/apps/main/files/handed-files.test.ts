@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NOT_OPENABLE } from '../shared'
-import { appFileUpload, decodeAppFile, OPENED_KEPT_MS, openAppFile, saveAppFile, saveAppFiles, type PageFilesHost } from './files'
+import { NOT_OPENABLE } from '../../shared'
+import { appFileUpload, decodeAppFile, OPENED_KEPT_MS, openAppFile, saveAppFile, saveAppFiles, type PageFilesHost } from './handed-files'
 
 const b64 = (text: string) => Buffer.from(text).toString('base64')
 

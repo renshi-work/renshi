@@ -75,6 +75,10 @@ export interface AppFrameHostUi {
   onLink?(href: string, watch: boolean): void
   /** Its chip was pressed (`rect` in the frame's coordinates). */
   onOpenLink?(href: string, rect: Rect): void
+  /** The user pressed for these variables' values, in an environment (by id) of the session's project. */
+  onOpenVariables?(names: string[], environment?: string): void
+  /** The user pressed for the project's environments settings. */
+  onOpenEnvironments?(): void
   /** The page's commands now (`useCommands`), without their runs: `command` runs one. */
   onCommands?(groups: DeclaredGroup[]): void
   /** `?` on a page with commands: Renshi's sheet of its keys. */
@@ -152,15 +156,21 @@ export class AppFrameHost {
   /** `api.onEvent`'s subscription, while the page listens. */
   private legacyEvents: (() => void) | undefined
   private closed = false
+  /** What this frame's file addresses carry (`fileUrl`), known to main while it runs. */
+  private files = crypto.randomUUID()
+  /** The page as main knows it: its server.ts calls end with it. */
+  private page = crypto.randomUUID()
+  private called = false
 
   constructor(
     private source: AppSource,
     private port: ParentPort,
     private ui: AppFrameHostUi = {},
-    builtIn?: string
+    /** The session whose workspace shows the page (a preview's: the one it is built in): its server.ts calls are made there. */
+    private sessionId?: string
   ) {
     this.key = appKey(source)
-    this.calls = appActions(source, builtIn)
+    this.calls = appActions(source, sessionId, this.page)
     port.onmessage = (event) => void this.receive(event.data)
   }
 
@@ -180,6 +190,8 @@ export class AppFrameHost {
         })
       )
     }
+    // Main knows the frame before the page asks for its first file.
+    appsClient.frameFiles(this.files, { source, ...(this.sessionId && { sessionId: this.sessionId }) })
     this.post({
       type: 'start',
       ...init.build,
@@ -190,6 +202,7 @@ export class AppFrameHost {
       queries: this.share.snapshot(),
       geometry: init.geometry,
       pointer: init.pointer,
+      files: this.files,
       homeDir: homeDir()
     })
   }
@@ -224,6 +237,8 @@ export class AppFrameHost {
 
   dispose() {
     this.closed = true
+    appsClient.frameFiles(this.files, null)
+    if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
     for (const off of this.offs.splice(0)) off()
     this.share?.drop(this)
@@ -295,7 +310,11 @@ export class AppFrameHost {
       case 'sql':
         return calls.sql(op.request)
       case 'call':
+        this.called = true
         return calls.call(op.name, op.args)
+      case 'tool':
+        this.called = true
+        return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
       case 'legacyEvents':
@@ -316,6 +335,10 @@ export class AppFrameHost {
       }
       case 'openSession':
         return calls.openSession(op.session, op.chat)
+      case 'composeSkill':
+        // Writes where the user writes: never of the page's own accord.
+        if (!ui.userActed?.()) throw new Error('composeSkill works from the user’s press only: call it in a button’s onClick.')
+        return calls.composeSkill(op.skill, op.text)
       case 'attach':
         // A file is written into the session: only on the user's press, as a drag out.
         if (op.item.file) this.pressed('attachToChat with a file')
@@ -329,8 +352,23 @@ export class AppFrameHost {
         return calls.removeView(op.view)
       case 'openAppSettings':
         return calls.openAppSettings()
+      // Only on the user's press: a page on its own never opens a dialog or leaves the session.
+      case 'openVariables':
+        if (ui.userActed?.()) ui.onOpenVariables?.(op.names, op.environment)
+        return
+      case 'openEnvironments':
+        if (ui.userActed?.()) ui.onOpenEnvironments?.()
+        return
       case 'openUrl':
         return calls.openUrl(op.url)
+      case 'readFile':
+        return calls.readFile(op.path)
+      case 'showInFiles':
+        this.needPress('showInFiles')
+        return calls.showInFiles(op.path, op.line)
+      case 'showInFolder':
+        this.needPress('showInFolder')
+        return calls.showInFolder(op.path)
       case 'filePress':
         return this.grantPress()
       case 'saveFile':
@@ -401,7 +439,7 @@ export class AppFrameHost {
       case 'openLink':
         return ui.onOpenLink?.(op.href, op.rect)
       case 'dragStart':
-        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source) }), data: op.data, allowed: op.allowed })
+        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source, this.sessionId) }), data: op.data, allowed: op.allowed })
       case 'dragOver':
       case 'drop':
         return ui.onDrag?.({ op: op.op, x: op.x, y: op.y })
@@ -413,6 +451,11 @@ export class AppFrameHost {
       default:
         return op satisfies never
     }
+  }
+
+  /** What moves the user elsewhere happens on their press in this page, never on the page's own. */
+  private needPress(name: string) {
+    if (!this.ui.userActed?.()) throw new Error(`${name}() works only when the user presses something in the page.`)
   }
 
   /**

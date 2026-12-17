@@ -67,51 +67,52 @@ Rules:
 - Leave out what you do not know rather than inventing it; list open questions in a final \`## Open questions\` section.
 
 ## After writing
-Stop and tell the user the document is ready for review in the Artifacts tab, with a one-line summary (number of cases, what is not covered). Do not write automated tests or run the cases unless asked.
+Stop and tell the user the document is ready for review in the Artifacts tab, with a one-line summary (number of cases, what is not covered). Do not write automated tests or run the cases unless asked. Automated tests are the Testing app's: when the user asks for them, use its skill (\`testing:write-tests\`, or \`testing:set-up\` in a project without Playwright tests) and its tools (\`run_tests\`, \`read_test_result\`); without Testing, say it is in the Marketplace.
 
 When the user's comments arrive, edit the same file (re-read it first: the user may have edited it), then answer each comment with \`reply_to_comment\` (what you changed, or a question); the user resolves them.`
 
-const SET_UP_PROJECT = `Set this project up so the user can test it in Renshi: on their computer, and in the app's settings, which you write yourself with the tools of the "settings" server. The user may not be a developer: plain words, one step at a time, explain each tool in a few words the first time ("Node.js, which runs JavaScript tools").
+const SET_UP_PROJECT = `Set this project up so it runs: on the user's computer, and in every session Renshi starts for it. That is the whole goal: the project's code installs, its variables are set and it starts. Tests are not part of it: never assume the user wants tests, and leave them out unless the user asks. The settings are Renshi's, which you write yourself with the tools of the "settings" server. The user may not be a developer: plain words, one step at a time, explain each tool in a few words the first time ("Node.js, which runs JavaScript tools").
 
 ## Rules
 The rules of your instructions' "Renshi's settings" section apply (one change per call, approved by the user; no secrets; links from the tools). In particular:
 - You never see or set a variable's value. Declare the variable (name, a short description, secret or not) with \`declare_variable\`, then give its settings link as a markdown link, \`[API_KEY](renshi://settings/…)\`: the user enters the value there or from the link's chip in the chat, which shows the value's status.
 - When values were entered, the user's next message starts with "Set since your last message: NAME, …" (names only). "done" is then enough: check and carry on.
-- Ask when unsure rather than guessing: several environments? which branch? a local dev server or a deployed site? which test accounts?
+- Ask when unsure rather than guessing: several environments? which branch? a local dev server or a deployed site?
 
-## 1. Read what the project needs
-Start with \`get_project_settings\` (what is already set). Then read, without changing anything (skip this when the folder is empty):
-- README, CONTRIBUTING, docs/ and any "getting started" notes.
-- Runtime and package manager: package.json (\`engines\`, \`packageManager\`, \`scripts\`), the lockfile, .nvmrc, .node-version, .tool-versions; other ecosystems if present (pyproject.toml, Gemfile, go.mod, docker-compose.yml…).
-- Configuration: .env.example or similar (which variables the app and the tests need), playwright.config.*, the dev server command, seed or test-account scripts, deployed URLs (staging, preview) mentioned in the docs or CI files.
-- What a fresh copy of the repository lacks: get_project_settings lists the git-ignored files of the main checkout (.env, .env.local, local config). Your own folder is such a fresh copy, so they are not in it.
+## 1. Look at the folder
+Start with \`get_project_settings\` (what is already set), then list the folder.
+- **Empty, or nothing to run yet** (no code, no package or build file, only a README or a few notes): there is nothing to set up. Configure nothing: no environment, variable, script or command. Say so in one line, then ask "What do you want to do next?" and stop there.
+- Otherwise read, without changing anything:
+  - README, CONTRIBUTING, docs/ and any "getting started" notes.
+  - Runtime and package manager: package.json (\`engines\`, \`packageManager\`, \`scripts\`), the lockfile, .nvmrc, .node-version, .tool-versions; other ecosystems if present (pyproject.toml, Gemfile, go.mod, docker-compose.yml…).
+  - The variables it needs: .env.example, .env.sample, .env.template or similar, the docs, and the code that reads them (\`process.env.X\`, \`os.environ\`…).
+  - How it starts: the dev server command, code generation, seed scripts, deployed URLs (staging, preview) mentioned in the docs or CI files.
+  - What a fresh copy of the repository lacks: get_project_settings lists the git-ignored files of the main checkout (.env, .env.local, local config). Your own folder is such a fresh copy, so they are not in it.
 
-## 2. Check this computer (repositories only)
-Run version checks in the shell named under "This computer" in your instructions (\`node -v\`, \`pnpm -v\`…) and compare with what the project needs. Do not install system software yourself, and never run commands that need an administrator password: give the exact install command for this operating system; the user runs it (in the session's terminal or their own) and tells you. Browsers for Playwright are installed once per computer (\`npx playwright install\`): you may run it after asking once. Do not install the project's packages by hand: the setup script does it (step 3), unless \`run_setup_script\` says sessions work in the project folder itself (then install them after asking once).
+## 2. Check this computer
+Run version checks in the shell named under "This computer" in your instructions (\`node -v\`, \`pnpm -v\`…) and compare with what the project needs. Do not install system software yourself, and never run commands that need an administrator password: give the exact install command for this operating system; the user runs it (in the session's terminal or their own) and tells you. Do not install the project's packages by hand: the setup script does it (step 3), unless \`run_setup_script\` says sessions work in the project folder itself (then install them after asking once).
 
 ## 3. Configure Renshi, one step at a time
-1. **Environments** (\`set_environment\`): where the app under test runs, its URL, and for repositories the branch sessions start from. One per place the user tests (Local, Staging…); ask which one is the default.
-2. **HTTP sign-in** (\`set_http_sign_in\`): only when the site shows the browser's own sign-in pop-up (Basic Auth). Credentials are variable names.
-3. **Variables** (\`declare_variable\`): what the app, the setup script and the tests need, at the narrowest right scope: one environment, the whole project, or every project. Test accounts are variables too (e.g. \`TEST_USER_EMAIL\` not secret, \`TEST_USER_PASSWORD\` secret).
-4. **Setup script** (\`set_setup_script\`, git repositories): every session works in a fresh copy of the repository (this one too): no installed packages, none of the git-ignored files. The script makes it ready, in this computer's shell (PowerShell on Windows). Work it out from what you read in step 1:
+Only what this project needs: skip a step that does not apply, and say nothing about it.
+1. **Variables** (\`declare_variable\`): every variable the project needs to run (step 1), at the narrowest right scope: one environment, the whole project, or every project. A value already in a git-ignored file of the main checkout (.env) is copied by the setup script instead: declare only the ones nothing provides.
+2. **Setup script** (\`set_setup_script\`, git repositories): every session works in a fresh copy of the repository (this one too): no installed packages, none of the git-ignored files. The script makes it ready, in this computer's shell (PowerShell on Windows). Work it out from what you read in step 1:
    - Install the packages with the lockfile's package manager, without changing the lockfile: \`pnpm install --frozen-lockfile\`, \`npm ci\`, \`yarn install --immutable\`, \`bun install --frozen-lockfile\`, \`pip install -r requirements.txt\`…
-   - Copy the git-ignored files the app or the tests need from the main checkout, only when they exist: \`if [ -f "$RENSHI_ROOT_PATH/.env" ]; then cp "$RENSHI_ROOT_PATH/.env" .; fi\`. A value the user has to provide becomes a variable instead (\`declare_variable\`), never a line in the script.
-   - Steps the app needs before it starts: code generation (\`prisma generate\`), building the repository's other packages, \`git submodule update --init\`.
+   - Copy the git-ignored files the project needs from the main checkout, only when they exist: \`if [ -f "$RENSHI_ROOT_PATH/.env" ]; then cp "$RENSHI_ROOT_PATH/.env" .; fi\`. A value the user has to provide becomes a variable instead (\`declare_variable\`), never a line in the script.
+   - Steps the project needs before it starts: code generation (\`prisma generate\`), building the repository's other packages, \`git submodule update --init\`.
    - Not in it: starting the dev server (that is the run command), migrations or seeds on a shared database (ask first), anything installed once per computer.
    - It runs at the start of every session: keep it fast, never waiting for input, and safe to run twice.
    Then run it with \`run_setup_script\`, which runs it in this session's folder exactly as a new session would. If it fails, fix it (\`set_setup_script\`) and run it again until it passes. When the project already has a script, run it first and only change it if it fails or misses something.
-5. **Run command** (\`set_run_command\`): the command that starts the app locally, when they test a local server.
-6. **Playwright config** (\`set_test_config\`): only when the project has several.
-7. **App repository** (\`set_app_repository\`): when this project only holds tests and the app's code is elsewhere on the computer.
-8. **Project instructions** (\`set_project_instructions\`): test accounts (by variable name), important flows, things to avoid. Keep what is already there.
-9. **Browser identities** (\`set_browser_identity\`): one per role the testers sign in as (an admin, a customer…), from what you found: a name ("Admin") and what it is ("Ops admin with every permission"; the same text in every project that has it). An identity of that name already on this computer is reused. The user signs in once in a browser opened on it (the + of the workspace): say so, and give the link.
-10. **Bookmarks** (\`set_bookmark\`): a few pages people of this project go to that the environments do not cover (the test mailbox, the admin back office, the sprint board, feature flags), each with a description saying what it is for. A bookmark belongs to the browser identity that opens that page (the admin back office to Admin), or to the Private browsers, and shows in every project: skip pages an identity already has. Propose them as one short list; add only the ones the user accepts.
+3. **Run command** (\`set_run_command\`): the command that starts the project locally.
+4. **Environments** (\`set_environment\`): where the app runs once started (the local server's URL), and the deployed ones the docs name (Staging…), each with its URL, and for repositories the branch sessions start from. Ask which one is the default.
+5. **HTTP sign-in** (\`set_http_sign_in\`): only when the site shows the browser's own sign-in pop-up (Basic Auth). Credentials are variable names.
+6. **App repository** (\`set_app_repository\`): only when the app's code is elsewhere on the computer.
+7. **Project instructions** (\`set_project_instructions\`): how to run it, things to avoid. Keep what is already there.
 
-## 4. Check it works
-When values are in, check again: the environment's URL opens in the browser, the variables you declared are set (\`get_project_settings\`), and for repositories the setup script passed (\`run_setup_script\`), the dev server starts, and \`npx playwright test --list\` when there are tests.
+## 4. Check it runs
+When values are in, check: the variables you declared are set (\`get_project_settings\`); for repositories the setup script passed (\`run_setup_script\`); the run command starts the project without an error, and its URL opens in the browser when it has one. A failure is yours to fix (a missing package, variable or step) before you finish.
 
 ## 5. Finish
-A short summary: what is set, what is still missing (each with its link), and one line: ready, or the next step. Then offer a first task: explore the app, or draft test cases for a ticket.`
+A short summary: what is set, what is still missing (each with its link). Then ask "What do you want to do next?" and nothing more: no list of suggestions.`
 
 const WRITE_SKILL = `Write or improve a Renshi skill: instructions the agents of this app load when a situation calls for them. Skills live in Renshi (Settings → Skills), not in files: you save them with the "settings" server (\`create_skill\`, \`edit_skill\`), the user approves each save, and they reach every chat of the projects they apply to from its next message.
 
@@ -177,7 +178,7 @@ export const BUILTIN_SKILLS: AppSkill[] = [
     id: 'builtin:set-up-project',
     name: 'set-up-project',
     description:
-      "Use when the user asks to set up, configure or change this project in Renshi (environments and their URLs, variables, test accounts, HTTP sign-in, setup script, run command, Playwright config, browser identities), or to get it running on their computer, or when tests or the dev server fail because a tool, package or variable is missing. Writes the app's settings with the settings tools (the user approves each change) and links the user to the fields only they can fill.",
+      "Use when the user asks to set up, configure or change this project in Renshi (variables, setup script, run command, environments and their URLs, HTTP sign-in), or to get it running on their computer, or when the project fails to install or start because a tool, package or variable is missing. Makes the project run; does nothing in an empty folder. Writes the app's settings with the settings tools (the user approves each change) and links the user to the fields only they can fill.",
     body: SET_UP_PROJECT,
     builtin: true
   },

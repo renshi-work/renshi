@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { containedPath } from '../../../main/platform'
+import { containedPath } from '../../../../main/platform'
 import {
   APP_FILE_MAX_BYTES,
   APP_FILES_MAX,
@@ -12,7 +12,7 @@ import {
   openableAppFile,
   safeAppFileName,
   type AppFile
-} from '../shared'
+} from '../../shared'
 
 /**
  * SDK 1.4's files from a page (`saveFile`, `saveFiles`, `openFile`) and an item's file going into a chat. The page gives a

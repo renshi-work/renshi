@@ -1,13 +1,13 @@
 # MCP servers
 
 The list of a chat's MCP servers, opened from an icon in the message box: Renshi's own (Browser, Renshi tools,
-Settings), the installed apps' connectors and the user's own. Each row says how its server is and leads to the place
+Settings), the installed apps' servers and the user's own. Each row says how its server is and leads to the place
 where it is set up or fixed. Nothing is configured in the list.
 
 ## Rules
 
 - A status is only what Renshi or the agent knows, else the row is bare (`unknown`). Renshi's own servers and the
-  connectors are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
+  apps' are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
   Codex's own servers read "Used" or "Failed" after a call, never connected (`codexCallSays`: a refused or cancelled call says nothing); DeepSeek's are not seen (`unseen`).
 - `mcpRows` (`main/rows.ts`) is the only place that builds what the window gets, from named fields. An address is cut to
   its host, a command to its name, an error goes through `cleanError`. Never send a `ReportedServer`, log one or put one
@@ -29,7 +29,10 @@ where it is set up or fixed. Nothing is configured in the list.
 - `main/chat-mcp-servers.ts` `ChatMcpServers`: one per chat (`Chat.mcp`), in memory for the life of the agent's
   process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
   servers' part of the files.
-- `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
+- `chatApps` (apps feature): the installed apps' servers, and the agent's own server to the same service. One of an app's
+  several has the app's name in grey (`McpServerRow.app`); one of an app that comes with Renshi says so (`where`).
+- The order: problems, the apps (an app's servers together, in its order), the user's own by name, Renshi's. A server not
+  used goes right after the one used instead, unless its app has several.
 - `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet), `McpServerList`, `McpServerCard`,
   and `view.ts`, the pure part: order, words, what a row's click does, the card's place. Opening the list only reads, and never starts an agent again;
   "Check again", and the window getting the focus while the list is open, reconnect what the agent says is not connected.

@@ -24,6 +24,18 @@ export interface AppItemData {
   url?: string
   /** Its page in the app (a route of its router): a click on the pill opens it there. */
   path?: string
+  /**
+   * Files that go with it (SDK 1.5), as paths in `dataDir` or the app's folder of the session (`filesDir`), up to 10 of
+   * 50 MB, 100 MB in all: copied as they are then, and the agent gets where the copies are.
+   */
+  files?: string[]
+  /** Its picture (SDK 1.5: png, jpeg, gif, webp, up to 8 MB), shown on the pill: a path as in `files`. */
+  image?: string
+  /**
+   * How many things went wrong in it (SDK 1.5: a batch's failed tests): above 0, its pill has a red dot. As it is when
+   * handed over: the pill does not follow the app afterwards.
+   */
+  problems?: number
   /** An item that is a file (an email's attachment, SDK 1.4): it goes into the chat as the file itself, an upload. */
   file?: AppFile
 }
@@ -136,6 +148,35 @@ export interface ServerSession {
   id: string
   title: string
   project: string
+}
+
+/** An environment of the session's project: a name whose variables a command may run with. */
+export interface SessionEnvironment {
+  id: string
+  name: string
+  /** The one the session runs against. */
+  session?: boolean
+}
+
+/** SDK 1.5: the session a page shows in (`useSession`), or a call comes from. */
+export interface SessionInfo {
+  id: string
+  title: string
+  /** Absolute path of the project. */
+  project: string
+  /** Its git branch, when it is in a repository. */
+  branch?: string
+  /** The project's environments; empty when it has none. */
+  environments: SessionEnvironment[]
+}
+
+/** SDK 1.5: what `useSession()` gives a page: its session, followed as it changes. */
+export interface PageSession extends SessionInfo {
+  /**
+   * Moves on when files of the session's folder changed (those git ignores do not count), as Renshi's Changes sees them
+   * every few seconds while the session is on screen: put it in a query's deps to ask again. 0 outside a git repository.
+   */
+  changed: number
 }
 
 /** A notification as server.ts hands it over, and gets it back in `onNotification` and the actions. */
@@ -263,6 +304,18 @@ export interface RichTextEditorHandle {
   /** HTML (whatever the editor's format) put where the caret is, the editor focused. */
   insert(html: string): void
   focus(): void
+}
+
+/** SDK 1.5: what one of the app's settings Renshi draws holds: a switch's, or a text's or choice's. */
+export type SettingValue = string | boolean
+
+/** SDK 1.5: one choice of a setting, as server.ts's `settingChoices` gives it. */
+export interface SettingChoice {
+  value: string
+  /** What it is called; its value without. */
+  label?: string
+  /** A quiet word after it: "14 tests". */
+  hint?: string
 }
 
 /**

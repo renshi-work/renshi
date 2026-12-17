@@ -9,6 +9,9 @@
 - A build reads only the app's folder and its packages' (N1): the `appBoundary` plugin's `load`, on all three bundles
   (page, server.ts, schema.ts), refuses any module whose real path is outside them (an absolute import, a `?.css` id, a
   link leading out), and the folder walk refuses a link leading out ("… is outside the app's folder").
+- server.ts and the modules of the app's own tools (`mcp.<name>.tools`) are one Node program: `serverProgram` makes its
+  entry (server.ts's exports, the modules under `__renshiMcp`), so an app with only `mcp/` needs no server.ts. Bare
+  imports stay external: the child gives Drizzle, date-fns and zod (`server/CLAUDE.md`).
 - Builds are kept (`cache.ts`: the last 16, keyed by folder and `appFingerprint`, each source or icon file's path, size
   and time, and the SDK) while the files stay the same, so a page mount, check_app and the install button reuse one; a failed build is tried again. A key's
   check builds only server.ts (`buildServer`). `nextMigration` and the install button's `triedMigrations` are kept the

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import { ChevronDownIcon, ChevronUpIcon, PencilIcon, XIcon } from 'lucide-react'
+import { isUnknownPart, NEEDS_NEWER } from '../../../../shared/core/newer'
 import type { MessagePart, QueuedMessage } from '../../../../shared/core/transcript'
 import { Button } from '@renshi/design/components/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
@@ -137,6 +138,8 @@ function QueuedRow({
         {message.parts.map((part, i) =>
           'text' in part ? (
             <span key={i}>{part.text.replace(/\s*\n\s*/g, ' ')}</span>
+          ) : isUnknownPart(part) ? (
+            <span key={i} className="text-muted-foreground">[{NEEDS_NEWER}]</span>
           ) : (
             <span key={i} className="mx-px">
               <AttachmentPill

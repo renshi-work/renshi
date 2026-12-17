@@ -80,7 +80,7 @@ export function saveAppKeys(holderId: string, defs: AppKeyDef[], typed: Record<s
   const before = found.keyHosts || !found.keys?.length || !manifest ? found : { ...found, keyHosts: manifestKeyHosts(manifest) }
   const hostsOf = (name: string) => hostDefs.find((def) => def.name === name)?.hosts ?? []
   saveHolder(holderId, { ...keepKeys(holderId, defs, keysOver(defs, found, typed), before, hostsOf), keyChecks: withChecks(found.keyChecks, checks) })
-  // Its connector signs in with them from now on.
+  // Its servers sign in with them from now on.
   void refreshConnector(holderId)
 }
 

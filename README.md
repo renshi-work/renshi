@@ -39,7 +39,7 @@ writes, your project's tests and its git changes. You see everything the agent d
   or quote part of the chat. Each goes into your next message.
 - **Review what it writes.** Documents the agent writes open in the Artifacts tab, where you edit them and leave
   comments it answers.
-- **Test.** Run your Playwright suite from the Test Cases and Test Results tabs. The checks and bugs the agent records
+- **Test.** Run your Playwright suite from the Testing app, in each session; the agent runs and reads it too. The checks and bugs the agent records
   export as a Markdown report.
 - **Ship.** See the changes, commit and open the pull request (with the GitHub CLI), from the session.
 - **Shape it to your work.** Profiles (instructions and tools per chat), skills, environments with their URLs,

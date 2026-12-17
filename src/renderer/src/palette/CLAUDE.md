@@ -20,3 +20,5 @@ groups; from the first letter, one ranked list without groups. Everything it lis
   the app's logo, name › title. Picked, a page's command runs once the palette closed (`onCloseAutoFocus`), its frame
   given the keyboard first: a cross-origin frame's `focus()` works only while it has it.
 - A command's name starts with what it does ("Open changes"), as in the menus and Settings → Keyboard shortcuts.
+- A row that cannot run here (`unavailable`: an app's view outside a repository) is found by typing only, greyed, saying
+  why in place of its keys.

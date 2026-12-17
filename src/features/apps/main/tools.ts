@@ -2,18 +2,20 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentQuestion, PermissionMode } from '../../../shared/core/agents'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
-import { APP_MANIFEST, isOptionalKey, isSecretKey, keyHostsText, refusedKeys, type AppKeyCheck, type AppSource } from '../shared'
+import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, isOptionalKey, isOwnServer, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, type AppKeyCheck, type AppSource } from '../shared'
 import { askToAllow } from './allow'
 import { renderLines, withUntrustedRule } from './check-report'
-import { appServer, appSql, buildApp, captureApp, checkAppDatabase, settledReport, withPreviewLook } from './apps'
+import { appServer, appSql, appToolListing, buildApp, captureApp, checkAppDatabase, settledReport, withPreviewLook } from './apps'
 import type { ChatApps } from './connector/chat-apps'
-import { holderConnectorDef, refreshConnector } from './connector/connector'
+import { toolNameMax } from './connector/agent-connectors'
+import { holderServers, refreshConnector } from './connector/connector'
 import { appKeys, fetchScope, holder, holderManifest, installationNamed, keyRules, sourceHolder } from './keys/holders'
 import { editAppInSession, finishInclude, isShared, noteNews } from './marketplace/marketplace'
 import { appFetch } from './server/fetch'
 import { forgetRefusals } from './server/server'
 import { previewNotificationLines } from './notification-sources'
 import { isReadOnlyCall } from './server/read-only'
+import { skillLines } from './skills'
 import { errorMessage } from '../../../shared/core/errors'
 
 /** The session's agent artifacts as the app tools see them: an app being built is a folder artifact. */
@@ -49,7 +51,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
 
   tool(
     'check_app',
-    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given, and for the screenshot at \`width\` and in \`theme\`. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
+    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, what is wrong in its skills/, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given, and for the screenshot at \`width\` and in \`theme\`. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts, an npm package of \`mcp\`), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
     {
       path: z.string().describe("The app's folder: absolute, or relative to the artifacts folder"),
       page: z.string().optional().describe('The page to render: a route path with its query, e.g. /issues/ENG-12 or /issues?tab=created. Default: where the preview is.'),
@@ -96,6 +98,12 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
         if (asked.allowed) build = await buildApp(source)
         if (build.error) return text([...database, ...allowing, `Does not compile: ${build.error}`].join('\n'))
       }
+      // A program its manifest runs is asked about before it starts, so before its server is listed.
+      if (localPrograms(holderManifest(appKey(source))).length) {
+        const asked = await askToAllow(ctx, source, build.name, signal)
+        allowing.push(...asked.lines)
+        if (asked.allowed) build = await buildApp(source)
+      }
       // Keys and connector first, so the render below runs with them.
       const setup = await appSetupLines(ctx, source, signal)
       const look = { width, theme }
@@ -120,7 +128,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
       allowing.push(...asked.lines)
       if (asked.allowed) rendered = await render()
       const { since, report, notifications, png } = rendered
-      const lines = [`"${build.name}" compiles.`, ...database, ...setup, ...allowing, ...notifications]
+      const lines = [`"${build.name}" compiles.`, ...database, ...setup, ...new Set(allowing), ...notifications, ...skillLines(source)]
       const include = await finishInclude(source, merged)
       if (include?.left.length) {
         lines.push(
@@ -229,8 +237,8 @@ async function askToDelete(target: AppToolsContext, names: string[], signal: Abo
 
 /**
  * check_app's lines on what the app needs from the user: each key of its manifest (a missing one is asked in the
- * composer's card, once per key and chat; the agent never sees a value), then its connector, connected now with
- * those keys. A connector listed for the first time reaches the session's chats from their next message.
+ * composer's card, once per key and chat; the agent never sees a value), then its servers, listed now with
+ * those keys. A server listed for the first time reaches the session's chats from their next message.
  */
 async function appSetupLines(target: AppToolsContext, source: AppSource, signal: AbortSignal): Promise<string[]> {
   const found = sourceHolder(source)
@@ -265,25 +273,37 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
     // Where it may go, so the agent writes its requests (and the manifest's `hosts`) right the first time.
     if (isSecretKey(def) && lines.length > before) lines[lines.length - 1] += ` It goes only to ${keyHostsText(rules.hosts(def.name), (n) => found.keyValues?.[n])}.`
   }
-  if (holderConnectorDef(found.id)) {
-    const lacking = defs.filter((def) => !isOptionalKey(def)).map((def) => def.name).filter((name) => !saved.includes(name))
-    if (lacking.length) lines.push(`Connector: not connected, it needs ${lacking.join(', ')}.`)
-    else {
-      const before = holder(found.id)?.connector
-      await refreshConnector(found.id)
-      const after = holder(found.id)?.connector
-      if (after?.error) {
-        const why = after.error === 'refused' ? 'refused the key (check the headers of `mcp` in the manifest)' : after.error === 'unreachable' ? `unreachable (check the url of \`mcp\`)` : after.error === 'missing' ? 'no MCP server at this address (check the url of `mcp`)' : after.error
-        lines.push(`Connector: ${why}.`)
-      } else if (after?.tools) {
-        const reads = after.tools.filter((t) => t.readOnly).length
-        lines.push(`Connector: connected, ${after.tools.length} tools (${reads} read-only). The user sees them in the app's Connector tab.`)
-        if (!before?.tools || before.error) {
-          lines.push("This session's chats get its tools from the user's next message.")
-          target.apps.toolsChanged()
-        }
-      }
+  const before = holder(found.id)
+  await refreshConnector(found.id)
+  const after = holder(found.id)
+  const servers = holderServers(found.id)
+  let added = false
+  for (const { name, def } of servers) {
+    const server = serverLabel(manifest, name) ? `Server ${name}` : 'Server'
+    const field = name === DEFAULT_SERVER ? '`mcp`' : `\`mcp.${name}\``
+    const lacking = serverKeys(def, defs).map((key) => key.name).filter((key) => !saved.includes(key))
+    const state = connectorOf(after, name)
+    if (lacking.length) lines.push(`${server}: not connected, it needs ${lacking.join(', ')}.`)
+    else if (state?.off) lines.push(`${server}: the user turned it off.`)
+    else if (state?.error) {
+      const why: Record<string, string> = { refused: `refused the key (check the headers of ${field} in the manifest)`, unreachable: `unreachable (check the url of ${field})`, missing: `no MCP server at this address (check the url of ${field})` }
+      lines.push(`${server}: ${isPackageServer(def) ? `could not start. ${state.error}` : isOwnServer(def) ? `${state.error.replace(/\.$/, '')} (${def.tools})` : (why[state.error] ?? state.error)}.`)
+    } else if (state?.tools) {
+      const reads = state.tools.filter((t) => t.readOnly).length
+      const own = isOwnServer(def)
+      lines.push(`${server}: ${own ? 'built' : 'connected'}, ${state.tools.length} tools (${reads} read-only). The user sees them in the app's Tools tab.`)
+      // What is wrong in the module of its own tools: an export the agents do not get, an input that is no object.
+      if (own) for (const problem of (await appToolListing(source).catch(() => undefined))?.[name]?.problems ?? []) lines.push(`${server} (${def.tools}): ${problem}`)
+      const max = toolNameMax(name)
+      const unfit = state.tools.filter((t) => t.name.length > max || !/^[\w-]+$/.test(t.name)).map((t) => t.name)
+      if (unfit.length) lines.push(`${server}: the agents cannot call ${unfit.join(', ')}: a tool's name here takes at most ${max} characters, of a-z, 0-9 and _.`)
+      const listed = connectorOf(before, name)
+      added ||= !listed?.tools || !!listed.error
     }
+  }
+  if (added) {
+    lines.push("This session's chats get their tools from the user's next message.")
+    target.apps.toolsChanged()
   }
   return lines
 }

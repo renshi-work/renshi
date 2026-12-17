@@ -14,6 +14,7 @@ import { emitter } from '../ipc/contract'
 import { closedChats, openChats, sessionMovable, shouldAutoSettle } from '../../shared/chats'
 import { defaultEnvironment, findEnvironment } from '../../shared/core/environments'
 import { contextDir, filesDir } from './briefing'
+import { endSessionServers } from '../../features/apps/main'
 import { capturesContract } from '../../features/captures/shared'
 import { clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
 import { browsersContract } from '../../features/browsers/shared'
@@ -47,6 +48,8 @@ const SETTLE_CHECK_MS = 60 * 60 * 1000
 export interface SessionManagerHooks {
   /** Closes a deleted session's terminals; resolves once their shells exited (2 s at most), before its folder goes. */
   closeTerminals(sessionId: string): Promise<void>
+  /** A session was deleted, its commands ended. */
+  deleted?(sessionId: string): void
   /** The routines: asked about the sessions they started, and what the agents' routine tools act on. */
   routines: RoutineCenter
   /** A chat closed, was deleted or went with its session: the pages its servers shipped stop being served. */
@@ -548,6 +551,7 @@ export class SessionManager {
     if (!s) return
     const terminalsClosed = this.hooks.closeTerminals(id)
     this.tools.closeSession(id)
+    endSessionServers(id)
     s.dispose()
     for (const chatId of s.chats.keys()) this.unregister(chatId)
     this.sessions.delete(id)
@@ -562,8 +566,9 @@ export class SessionManager {
       ...s.browsers.list().filter((b) => b.meta.kind === 'private').map((b) => b.partition)
     ]
     for (const partition of new Set(partitions)) await clearPartition(partition).catch(() => {})
-    // A shell still in the folder would keep Windows from removing it.
-    await terminalsClosed
+    // A shell or a command still in the folder would write in it again, and keep Windows from removing it.
+    await Promise.all([terminalsClosed, s.jobs.ended()])
+    this.hooks.deleted?.(id)
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
     // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
     else if (isNoProject(s.meta.project)) {

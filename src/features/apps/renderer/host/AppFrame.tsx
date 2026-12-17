@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
-import { appKey, type AppSource, type AppView } from '../../shared'
+import { appKey, settingsFor, settingValues, type AppSource, type AppView } from '../../shared'
 import { FRAME_CONNECT, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Skeleton } from '@renshi/design/components/skeleton'
@@ -22,6 +22,7 @@ import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
 import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
+import { useFrameSession } from './frame-session'
 import { MissingCover } from './MissingCover'
 import { usePreviewLook } from './preview-look'
 import { placeStep } from './side-buttons'
@@ -50,7 +51,7 @@ function inheritedText(place: HTMLElement): FrameText {
 type Build = FrameBuildInfo
 
 const sameBuild = (a: Build | null, b: Build) =>
-  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error
+  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error && a.session === b.session && JSON.stringify(a.fields) === JSON.stringify(b.fields)
 
 interface Mounted {
   place: FramePlace
@@ -76,8 +77,8 @@ function whenRemoved(node: Node, gone: () => void): () => void {
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
-function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; builtIn?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
-  const host = new AppFrameHost(start.source, port, start.ui, start.builtIn)
+function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; sessionId?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
+  const host = new AppFrameHost(start.source, port, start.ui, start.sessionId)
   shown.place.host = host
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
@@ -97,10 +98,11 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
+  const inSession = builtIn ?? sessionId
   const embedded = !!onLeave
   const row = embedded ? { hidden: true } : bar
   const [own] = useState(() => new ViewHistory(path))
@@ -135,19 +137,23 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const look = usePreviewLook(key)
   const theme = look?.theme ?? renshiTheme
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
+  const session = useFrameSession(inSession, settings)
   const [text, setText] = useState<FrameText>()
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, theme, text, opaque: theme !== renshiTheme }
+  /** The app's settings as a build declares them, here. */
+  const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, build })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, build }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
-  const startState = (place: HTMLElement) => {
-    const now = { ...latest.current.state, text: inheritedText(place) }
+  const startState = (place: HTMLElement, build: Build) => {
+    const { state, settingsOf, session } = latest.current
+    const now = { ...state, settings: settingsOf(build), text: inheritedText(place), session: build.session ? session : undefined }
     pushed.current = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, JSON.stringify(v)]))
     return now
   }
@@ -191,6 +197,15 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       onLink: (href, watch) => setLinks((before) => (watch ? (before.includes(href) ? before : [...before, href]) : before.filter((h) => h !== href))),
       onOpenLink: (href) => {
         if (mount.current) latest.current.opener.open(href)
+      },
+      // Only an app with `"session": true`, in a session's tab.
+      onOpenVariables: (names, environment) => {
+        const { build: made, session: shown, opener: open } = latest.current
+        if (made?.session && shown) open.openVariables(names, environment, shown)
+      },
+      onOpenEnvironments: () => {
+        const { build: made, session: shown, opener: open } = latest.current
+        if (made?.session && shown) open.openEnvironments()
       }
     }),
     [history, placeId]
@@ -203,7 +218,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
    */
   const start = (shown: Mounted, port: MessagePort, build: Build) => {
     sent.current = build.built
-    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, builtIn, build, history, embedded, state: startState(shown.place.place) })
+    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, state: startState(shown.place.place, build) })
     setStarted(true)
     if (shown.unwatchLoads) return
     const { element } = shown.frame
@@ -360,7 +375,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     }
     // `connect` reads the latest build and start; these say when to connect again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [build, history, sourceKey, builtIn, embedded, ui])
+  }, [build, history, sourceKey, inSession, embedded, ui])
 
   // Renshi's state as it changes (each field only when it did).
   useEffect(() => {

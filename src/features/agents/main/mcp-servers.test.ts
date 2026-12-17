@@ -56,6 +56,16 @@ describe("the app's MCP servers", () => {
     expect(claude.linear).not.toHaveProperty('alwaysLoad')
   })
 
+  // An app's own server that says `always` (Testing's): its tools are on hand from the start, not behind a search.
+  it("load an app's server that says always up front, in the agents that can (Codex and DeepSeek cannot say it per server)", () => {
+    const always = { servers: [...connectors.servers, { name: 'testing_tests', url: 'http://x/apps/2/tests', always: true }], exclude: [] }
+    expect(claudeMcpServers(servers, always).testing_tests).toMatchObject({ alwaysLoad: true, timeout: CONNECTOR_TIMEOUT_S * 1000 })
+    expect(claudeMcpServers(servers, always).linear).not.toHaveProperty('alwaysLoad')
+    expect(copilotMcpServers(servers, always).testing_tests).toMatchObject({ deferTools: 'never' })
+    expect(copilotMcpServers(servers, always).linear).not.toHaveProperty('deferTools')
+    expect(codexMcpServers(servers, always, '').testing_tests).toMatchObject({ url: 'http://x/apps/2/tests' })
+  })
+
   // The qa server's tools that ask the user (call_app_api, check_app's keys, an Ask identity) wait as long as the settings ones.
   it('keep the waits the tools need: qa, settings and connectors 900 s, the browser the agent default', () => {
     expect(APP_SERVER_TIMEOUT_S).toEqual({ playwright: undefined, qa: 900, settings: 900 })

@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
-import { isTestBatch, type TestBatch, type TestCase, type TestCaseSelection, type TestCatalog } from '../shared'
+import { isTestBatch, type TestAttachment, type TestBatch, type TestCase, type TestCaseSelection, type TestCatalog } from '../shared'
 import { BatchProcess, batchFile } from './batch'
 import type { AttachablesView } from '../../../main/attachables/kind'
 import type { PlaywrightRunner } from './playwright'
@@ -16,13 +16,11 @@ export interface TestsHost {
   cwd(): string
   /** The project's Playwright config, relative to `cwd` (the one chosen in Project settings, else the shallowest); unset without one. */
   config(): string | undefined
-  /** The session's variables (global < project < environment, and Renshi's own), as Playwright's environment. */
-  env(): Record<string, string>
   /** The name of the environment the session runs against. */
   environment(): string | undefined
   /** Where our Playwright reporter is written (once per launch, shared by the sessions). */
   reporterDir: string
-  /** Starts Playwright (`nodePlaywright` in the app, a fake in the tests). */
+  /** Runs Playwright with the session's variables (`nodePlaywright` in the app, a fake in the tests). */
   runner: PlaywrightRunner
 }
 
@@ -31,6 +29,12 @@ export interface TestsHost {
  * others); `folder` = <session files folder>/<test-batches|test-cases>/<time>-<id>.
  */
 export type TestsLedger = Pick<AttachablesView<TestBatch | TestCaseSelection>, 'list' | 'add' | 'changed' | 'folder'>
+
+/**
+ * A batch as the Testing app reads it, once it took the tests over (`AppSession.oldTestBatches` of the app SDK): the
+ * same, read-only, its files' paths absolute and the chat that started it left out.
+ */
+export type KeptTestBatch = Omit<TestBatch, 'kind' | 'startedBy' | 'byAgent' | 'log'> & { startedBy: 'person' | 'agent'; output?: string }
 
 /** Batches send their progress to the renderer at most this often. */
 const UPDATE_MS = 300
@@ -83,7 +87,7 @@ export class SessionTests {
     if (!refresh && this.catalog?.config === config) return this.catalog
     if (!this.listing) {
       this.listing = this.host.runner
-        .list(this.host.cwd(), config, this.host.env())
+        .list(this.host.cwd(), config)
         .then((catalog) => (this.catalog = catalog))
         .finally(() => (this.listing = null))
     }
@@ -112,7 +116,6 @@ export class SessionTests {
       selected: caseIds.length > 0,
       number: Math.max(0, ...this.batches.map((b) => b.number)) + 1,
       environment: this.host.environment(),
-      env: this.host.env(),
       reporterDir: this.host.reporterDir,
       runner: this.host.runner,
       // Results arrive in bursts: send them at most a few times a second.
@@ -198,6 +201,34 @@ export class SessionTests {
     } finally {
       await file.close()
     }
+  }
+
+  /**
+   * The batches, as the Testing app reads them once it took the tests over: nothing changes in them. `output`: the number
+   * of the one whose output (`log`) comes too. A file whose path leaves its batch's folder is left out.
+   */
+  async kept(output?: number): Promise<KeptTestBatch[]> {
+    return Promise.all(
+      this.batches.map(async (whole) => {
+        const { kind: _kind, startedBy: _chat, byAgent, log: _log, runs, ...batch } = whole
+        const moved = (a: TestAttachment): TestAttachment[] => {
+          try {
+            return [{ ...a, path: batchFile(whole, a.path) }]
+          } catch {
+            return []
+          }
+        }
+        return {
+          ...batch,
+          startedBy: byAgent ? ('agent' as const) : ('person' as const),
+          runs: runs.map((run) => ({
+            ...run,
+            results: run.results.map((r) => ({ ...r, attachments: r.attachments.flatMap(moved) }))
+          })),
+          ...(batch.number === output && { output: await this.log(batch.id) })
+        }
+      })
+    )
   }
 
   /** Opens a trace of a batch (`file` relative to its folder) in Playwright's viewer. */

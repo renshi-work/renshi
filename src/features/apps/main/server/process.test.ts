@@ -31,6 +31,12 @@ describe('flags and env per tier', () => {
     expect(hostFlags('system', paths)).toEqual([])
   })
 
+  it("with sessions: both may read and write in the folder of its links to its folders in sessions' files", () => {
+    const sessions = { ...paths, sessions: '/data/.sessions/1' }
+    expect(hostFlags('confined', sessions)).toEqual(expect.arrayContaining(['--allow-fs-read=/data/.sessions/1/*', '--allow-fs-write=/data/.sessions/1/*']))
+    expect(hostFlags('files', sessions)).toEqual(['--permission', '--allow-fs-read=*', '--allow-fs-write=/data/1', '--allow-fs-write=/data/.sessions/1/*', ...NET_FLAGS])
+  })
+
   it("keeps only the locale's variables below system, and never Electron's", () => {
     const env = { LANG: 'fr_BE.UTF-8', LC_ALL: 'C', TZ: 'UTC', HOME: '/u', PATH: '/bin', ELECTRON_ENABLE_LOGGING: '1', NODE_OPTIONS: '--require x', API_KEY: 'k' }
     expect(hostEnv('confined', env)).toEqual({ LANG: 'fr_BE.UTF-8', LC_ALL: 'C', TZ: 'UTC', ELECTRON_RUN_AS_NODE: '1' })

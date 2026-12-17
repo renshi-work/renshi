@@ -32,7 +32,7 @@ vi.mock('../build/packages', async (original) => ({
 }))
 
 const { bundleServerHost } = await import('./host-bundle')
-const { callServer, forgetRefusals, loadServer, loadedServer, pageFetchScope, previewRefusals, setServerAllowed, setServerLists, setServerNotifications, unloadServer, withFreshServer } =
+const { callServer, forgetRefusals, loadServer, loadedServer, pageFetchScope, previewRefusals, setServerAllowed, pushServerLists, setServerLists, setServerNotifications, setServerSettings, unloadServer, withFreshServer } =
   await import('./server')
 const { closeAppDb, dataChanged } = await import('../data/data')
 
@@ -142,6 +142,27 @@ describe.skipIf(!NODE)("an app's server.ts runs in its holder's server host", { 
     expect(await callServer(exports, 'sessions', [])).toEqual(['s1'])
     sessions = [...sessions, { id: 's2', title: 'Two', project: '/p' }]
     expect(await callServer(exports, 'sessions', [])).toEqual(['s1', 's2'])
+  })
+
+  it('reads the settings Renshi draws for its app, and a change while it runs', async () => {
+    const from = source('a') as AppSource & { kind: 'installation' }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'probe', renshi: { name: 'Probe', settings: [{ id: 'line', label: 'Line', type: 'text', per: 'project' }] } }))
+    let line = 'one'
+    setServerSettings((of) => (of === from || (of.kind === 'installation' && of.installationId === 'a') ? { projects: { '/p': { line } } } : undefined))
+    try {
+      const exports = await load(from, `${SERVER}
+exports.line = (project) => renshi.setting('line', project) ?? null
+exports.changed = async () => { for (let n = 0; n < 200 && renshi.setting('line', '/p') === 'one'; n++) await new Promise((r) => setTimeout(r, 20)); return renshi.setting('line', '/p') }`)
+      expect(await callServer(exports, 'line', ['/p'])).toBe('one')
+      expect(await callServer(exports, 'line', [])).toBeNull()
+      const waiting = callServer(exports, 'changed', [])
+      line = 'two'
+      pushServerLists()
+      expect(await waiting).toBe('two')
+    } finally {
+      setServerSettings(() => undefined)
+      writeFileSync(join(dir, 'package.json'), '{"name":"probe"}')
+    }
   })
 
   it("tells main's view of the database what the child wrote", async () => {

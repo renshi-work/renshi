@@ -1,7 +1,7 @@
-import type { ServerSession } from '@renshi/app-sdk'
-import type { MailConnectionOptions, MailServers } from '@renshi/app-sdk/server'
+import type { ServerSession, SessionInfo } from '@renshi/app-sdk'
+import type { JobEnd, MailConnectionOptions, MailServers, ToolCaller } from '@renshi/app-sdk/server'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
-import type { AppFetchRequest, AppFetchResponse } from '../../shared'
+import type { AppFetchRequest, AppFetchResponse, AppSettingDef, AppSettingValues } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 
 /**
@@ -21,8 +21,10 @@ export interface FnRef {
 /** How much the child may do beyond Node itself: see process.ts `hostFlags`. */
 export type ServerTier = 'confined' | 'files' | 'system'
 
-/** What server.ts reads with `projects()` and `sessions()`: main pushes them on change. */
+/** What server.ts reads with `projects()`, `sessions()` and `setting()`: main pushes them on change. */
 export interface ServerLists {
+  /** The settings Renshi draws for the app: what it declares, and what was chosen (`setting()`). */
+  settings?: { fields: AppSettingDef[]; values?: AppSettingValues }
   projects: Project[]
   sessions: ServerSession[]
 }
@@ -67,10 +69,49 @@ export interface WireError {
   resource?: string
 }
 
+/** Who called, and from which session: the host makes server.ts's `ToolContext` of it. */
+export interface WireContext {
+  caller: ToolCaller
+  /** `grant`: how the child names this session back to main, which alone knows what it stands for (`app-jobs.ts`). */
+  session?: SessionInfo & { grant: string; folder: string; filesDir: string }
+}
+
+/** The path of a call that runs a tool of the app's own servers: `[TOOL_CALL, server, name]`, its input the one argument. */
+export const TOOL_CALL = '$tool'
+/** The export of the bundle that holds the modules of the app's own servers, by server (`build/compile.ts` writes it). */
+export const MCP_EXPORT = '__renshiMcp'
+
+/** One tool of an app's own server, as the child lists it: what the agents see of it. */
+export interface ListedTool {
+  name: string
+  title?: string
+  description: string
+  readOnly?: boolean
+  asks: 'never' | 'each' | 'command'
+  /** Its `input` as JSON Schema. */
+  inputSchema: Record<string, unknown>
+}
+
+/** An own server's tools, and what is wrong in its module (check_app says it). */
+export interface ToolListing {
+  tools: ListedTool[]
+  problems: string[]
+}
+
+/** What a tool's call gives: the data to a page, the answer to an agent. */
+export type ToolOutcome = { data: unknown } | { answer: unknown }
+
 /** Main to the host. */
 export type ToHost =
   | { type: 'load'; config: HostConfig }
-  | { type: 'call'; id: number; path: ExportPath; args: unknown[] }
+  | { type: 'call'; id: number; path: ExportPath; args: unknown[]; context?: WireContext }
+  /** The call's `signal` fires. */
+  | { type: 'abort'; id: number }
+  /** To `session`: its value, or the id of the job it started. */
+  | { type: 'answered'; id: number; value?: unknown; job?: string; error?: WireError }
+  | { type: 'job-ended'; job: string; end: JobEnd }
+  /** Does it still answer? */
+  | { type: 'ping' }
   | { type: 'fetched'; id: number; res?: AppFetchResponse; error?: WireError }
   | { type: 'lists'; lists: ServerLists }
   | { type: 'ports'; ports: number[] }
@@ -85,11 +126,16 @@ export type ToHost =
 export type FromHost =
   /** Started; `confined` = Node's permission model is on. */
   | { type: 'ready'; confined: boolean }
-  | { type: 'loaded'; exports: unknown }
+  /** `tools`: the app's own servers' tools, by server. */
+  | { type: 'loaded'; exports: unknown; tools: Record<string, ToolListing> }
   | { type: 'load-failed'; error: WireError }
   | { type: 'result'; id: number; value: unknown }
   | { type: 'failed'; id: number; error: WireError }
   | { type: 'fetch'; id: number; req: AppFetchRequest }
+  /** A method of a session's object (`ask`, checked in main: `SESSION_ASK`), for the session its `grant` stands for. */
+  | { type: 'session'; id: number; grant: string; ask: unknown }
+  | { type: 'stop-job'; job: string }
+  | { type: 'pong' }
   /** `call`: the call it was sent during (main runs it in that call's async context, as when server.ts ran there). */
   | { type: 'notify'; method: 'sync' | 'send'; value: unknown; call?: number }
   /** Its confinement refused something (`HostConfig.reportRefusals`), whether or not server.ts caught the error. */

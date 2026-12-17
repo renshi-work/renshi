@@ -1,14 +1,15 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, callAppServer, createInstallation, setAppReport, uninstallApp } from './apps'
+import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
+import { locateSessionFile, readPageFile, setFrameFiles, showPageFile } from './files/page-files'
 import { applySettingsAction } from './host'
 import { appDataDir, appFolder, fetchScope } from './keys/holders'
 import { join } from 'node:path'
-import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files'
+import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files/handed-files'
 import { pageFiles } from './electron'
 import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
 import {
@@ -33,8 +34,11 @@ import {
 } from './marketplace/marketplace'
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
+import { callFromPage, pageClosed, toolFromPage } from './page-calls'
+import { testsRunEvent } from './testing'
 import type { SessionAppItems } from './session-items'
-import { appDir, discardDownload } from './sharing/folders'
+import { appDir, discardDownload, downloadDir } from './sharing/folders'
+import { appSkills, installNameProblem, sourceSkills } from './skills'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
@@ -45,6 +49,8 @@ export interface AppsHandlersHost {
   pendingKeys(requestId: string): { request: AppKeyRequest; resolve(saved: boolean): void } | undefined
   /** The app items of the session the chat belongs to. */
   sessionApps(chatId: ChatId): SessionAppItems
+  /** Usage the built-in feature sent before an included app took it over: counts only (`testsRunEvent`). */
+  track(event: 'tests_run', properties: { cases: number }): void
   /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
   attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
 }
@@ -64,14 +70,29 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
   return {
     build: async (source) => rememberBuild(source, await buildApp(source)),
     frameUrl: async (source, theme) => appFrameUrl(source, theme),
+    frameFiles: (token, place) => setFrameFiles(token, place),
+    readFile: (place, path) => readPageFile(place, path),
+    locateFile: async (place, path) => locateSessionFile(place, path),
+    showInFolder: async (place, path) => showPageFile(place, path),
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),
-    call: (source, name, args) => callAppServer(source, name, args),
+    call: async (source, name, args, from) => {
+      const result = await callFromPage(source, name, args, from)
+      const run = testsRunEvent(source, name, args)
+      if (run) host.track('tests_run', run)
+      return result
+    },
+    tool: (source, server, name, input, from) => toolFromPage(source, server, name, input, from),
+    pageClosed: (page) => pageClosed(page),
+    settingChoices: (source, id, project) => settingChoices(source, id, project),
     report: (key, report) => setAppReport(key, report),
     install: (sessionId, artifactId) => installAppFiles(sessionId, artifactId),
     status: (sessionId, artifactId) => appInstallStatus(sessionId, artifactId),
     createInstallation: (appId, options) => createInstallation(appId, options),
+    nameProblem: async (appId, name, staged) => installNameProblem(name, staged ? downloadDir(appId, staged) : appDir(appId)) ?? null,
+    skills: async () => appSkills(undefined, { icons: true }),
+    sourceSkills: async (source) => sourceSkills(source),
     edit: (installationId, sessionId) => editAppInSession(installationId, sessionId),
     copy: (appId) => copyApp(appId),
     uninstall: (installationId) => uninstallApp(installationId),
@@ -96,7 +117,7 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     changeKeys: (app, holderId, typed) => changeAppKeys(app, holderId, typed),
     answerKeys: (requestId, typed) => answerKeys(host, requestId, typed),
     removeView: async (installation, view) => applySettingsAction({ type: 'app.view.remove', installation, view }),
-    refreshConnector: (holderId) => refreshConnector(holderId),
+    refreshConnector: (holderId, server) => refreshConnector(holderId, server),
     agentConnectors: (holderId) => agentConnectors(holderId),
     watchPreviewNotifications: (holderId, version, showing) => watchPreviewNotifications(holderId, version, showing),
     // An item that is a file goes in as the file itself: an upload, made from its bytes alone.

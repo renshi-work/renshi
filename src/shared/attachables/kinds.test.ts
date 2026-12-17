@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { attachableKey, attachablePageUrl, attachableProblems, attachableTitle, attachableWithheld, isChatBound, isSingleUse, movesWithSession, recordsChat, SHARED_KINDS, type AttachableKind } from '.'
-import { FIXTURE_KINDS, FIXTURES } from './test-fixtures'
+import { FIXTURE_KINDS, FIXTURES, FROM_NEWER } from './test-fixtures'
 
 /** The snapshots were taken from the per-kind switches this registry replaced (`artifactTitle`, the renderer's `artifactUrl` and `artifactProblems`). */
 const each = <T>(f: (a: (typeof FIXTURES)[number]) => T) => Object.fromEntries(FIXTURES.map((a) => [a.id, f(a)]))
@@ -34,5 +34,16 @@ describe('shared Attachable kinds', () => {
   it('moves with its session: only apps\' items', () => {
     expect(kinds((k) => SHARED_KINDS[k].movesWithSession)).toEqual(['app-item'])
     expect(FIXTURES.filter(movesWithSession).map((a) => a.id)).toEqual(['issue'])
+  })
+})
+
+describe('an Attachable only a newer Renshi knows', () => {
+  it('has a name and is never swept, withheld or moved', () => {
+    expect(attachableTitle(FROM_NEWER)).toBe('Needs a newer Renshi')
+    expect([isSingleUse(FROM_NEWER), isChatBound(FROM_NEWER), recordsChat(FROM_NEWER), movesWithSession(FROM_NEWER)]).toEqual([false, false, false, false])
+    expect([attachableWithheld(FROM_NEWER), attachableKey(FROM_NEWER), attachableProblems(FROM_NEWER), attachablePageUrl(FROM_NEWER)]).toEqual([undefined, undefined, 0, ''])
+  })
+  it('a kind named as a member of every object is unknown too', () => {
+    expect(attachableTitle({ ...FROM_NEWER, kind: 'constructor' } as never)).toBe('Needs a newer Renshi')
   })
 })

@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { FolderOpenIcon, FolderSearchIcon, GitBranchIcon, GitBranchPlusIcon, RefreshCwIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { FolderOpenIcon, FolderSearchIcon, GitBranchIcon, GitBranchPlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { defaultEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import type { ProjectSettings, ProjectTextField } from '../../../shared/core/projects'
 import { envScope, resolveVariable, scopeVars, variableTable, type VariableScope } from '../../../shared/variables'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { Switch } from '@renshi/design/components/switch'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
@@ -25,7 +24,6 @@ import { projectName } from '@/lib/sessions'
 import { initials, PROJECT_COLOR_NAMES, projectAvatar } from '@/lib/project-avatar'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
-import { testsClient } from '../../../features/tests/renderer'
 import { projectsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -100,10 +98,6 @@ export function ProjectSettingsPage({
   }
   const avatarLetters = projectAvatar(info?.name ?? projectName(cwd), cwd, project.avatar).letters
   const git = !!info?.git
-  const tests = info?.tests
-  // The one sessions use: the saved choice while it still exists, else the shallowest.
-  const testConfig = project.testConfig && tests?.configs.includes(project.testConfig) ? project.testConfig : tests?.configs[0]
-  const [detecting, setDetecting] = useState(false)
   const pickAppRepository = async () => {
     const folder = await systemClient.pickFolder()
     if (folder) save({ appRepository: folder })
@@ -259,45 +253,6 @@ export function ProjectSettingsPage({
                 />
               </SettingRow>
             )}
-            <SettingRow
-              id="project-tests"
-              label="Playwright tests"
-              description={
-                info?.tests
-                  ? 'Found in this project: sessions get Test Cases and Batches tabs to list the tests, run a selection and hand the results to the agent.'
-                  : 'No playwright.config file was found in this project. Once there is one, sessions get Test Cases and Batches tabs.'
-              }
-            >
-              <div className="flex items-center gap-2">
-                {tests && tests.configs.length > 1 && (
-                  <Select value={testConfig} onValueChange={(testConfig) => save({ testConfig })}>
-                    <SelectTrigger className="w-56">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {tests.configs.map((config) => (
-                        <SelectItem key={config} value={config}>
-                          <span className="font-mono text-xs">{config}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {tests?.configs.length === 1 && <code className="font-mono text-xs text-muted-foreground">{tests.configs[0]}</code>}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={detecting}
-                  onClick={() => {
-                    setDetecting(true)
-                    report(testsClient.detect(cwd).finally(() => setDetecting(false)), 'Could not detect the tests')
-                  }}
-                >
-                  <RefreshCwIcon data-icon="inline-start" />
-                  Detect again
-                </Button>
-              </div>
-            </SettingRow>
             <SettingRow
               id="project-run"
               label="Run command"

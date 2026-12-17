@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, protocol, shell } from 'electron'
-import type { PageFilesHost } from './files'
+import type { PageFilesHost } from './files/handed-files'
 import { HOST_BUNDLE, SCHEMA_BUNDLE } from './server/host-bundle'
 import { unpackedPath } from './server/process'
 import { APP_FRAME_SCHEME, FRAME_DEV_URL_ENV } from './frame-protocol'
@@ -44,7 +44,7 @@ export const frameDevServer = () => (app.isPackaged ? undefined : process.env[FR
 /** Serves `renshi-app://` on the window's session only (as `renshi-artifact`). */
 export const handleAppFrames = (serve: (request: Request) => Promise<Response>) => protocol.handle(APP_FRAME_SCHEME, serve)
 
-// ---- SDK 1.4's files (files.ts) ----
+// ---- SDK 1.4's files (files/handed-files.ts) ----
 
 /** The window the user just pressed in, else Renshi's: the dialogs sit on it. */
 const dialogWindow = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? null

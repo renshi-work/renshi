@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { AgentCommand, ProviderId } from '../../../../shared/core/agents'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@renshi/design/components/command'
+import { AppLogo } from '../../../../features/apps/renderer'
 import { Spinner } from '@renshi/design/components/spinner'
 
 /** What each agent's list holds: Claude Code has commands and skills, the others only skills. */
@@ -13,7 +14,7 @@ const LIST_TEXT: Record<ProviderId, { heading: string; empty: string }> = {
 
 /**
  * The list of commands and skills above the composer while a "/word" is typed: name, argument
- * hint and description only (no kind or source decoration). Drawn inline (no portal), so the
+ * hint and description only (no kind or source decoration but an app's logo on its skills). Drawn inline (no portal), so the
  * textarea keeps focus and the native browser view stays up.
  */
 export function SlashCommandMenu({
@@ -66,6 +67,7 @@ export function SlashCommandMenu({
             <CommandGroup heading={LIST_TEXT[provider].heading}>
               {items.map((c) => (
                 <CommandItem key={itemValue(c)} value={itemValue(c)} onSelect={() => onSelect(c)}>
+                  {c.app && <AppLogo icon={c.app.icon} name={c.app.name} />}
                   <span className="shrink-0 font-medium">{c.insert.trim()}</span>
                   {c.argumentHint && <span className="shrink-0 text-muted-foreground">{c.argumentHint}</span>}
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.description}</span>

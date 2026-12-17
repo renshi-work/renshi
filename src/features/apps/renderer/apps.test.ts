@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AppItem, AppKeyDef } from '../shared'
+import type { AppItem, AppKeyDef, AppManifest } from '../shared'
 
 // apps.ts reaches window and localStorage through the modules it loads.
 vi.stubGlobal('window', { api: new Proxy({}, { get: () => () => undefined }), addEventListener: () => undefined })
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined })
-const { appItemInstallationLabel, keyConnectedLine, keyRefusedLine } = await import('./apps')
+const { agentsLine, appItemInstallationLabel, connectorInstalledLine, keyConnectedLine, keyRefusedLine, serverPlace } = await import('./apps')
 
 const item = (app: string, installation?: string) => ({ app: { id: app, name: 'Linear' }, installation: installation && { id: installation, name: installation } }) as unknown as AppItem
 const installation = (id: string, app: string) => ({ id, app, name: id, createdAt: 0, views: [] })
@@ -40,5 +40,45 @@ describe('key lines', () => {
     expect(keyRefusedLine(token, false, [site, email, token])).toBe('Jira did not accept this email and token. The token may have expired.')
     expect(keyRefusedLine(token, true, [site, email, token])).toBe('Jira no longer accepts this token')
     expect(keyRefusedLine(email, false, [site, email, token])).toBe('Jira did not accept this email.')
+  })
+})
+
+describe("an app's tools", () => {
+  it('says which server each agent uses', () => {
+    const own = (...names: string[]) => (p: string) => names.includes(p)
+    expect(agentsLine(['claude', 'codex', 'copilot'], own())).toBe('Every agent uses this one')
+    expect(agentsLine(['claude', 'codex', 'copilot'], own('claude'))).toBe('Claude Code uses its own · Codex and Copilot use this one')
+    expect(agentsLine(['claude', 'codex'], own('claude', 'codex'))).toBe('Claude Code and Codex use their own')
+    expect(agentsLine(['claude'], own())).toBe('Claude Code uses this one')
+  })
+
+  it('says where a server is', () => {
+    expect(serverPlace({ url: 'https://mcp.linear.app/mcp' })).toBe('mcp.linear.app')
+    expect(serverPlace({ url: '{{SITE}}/mcp' }, { SITE: 'https://acme.odoo.com' })).toBe('acme.odoo.com')
+    expect(serverPlace({ url: '{{SITE}}/mcp' })).toBeUndefined()
+    expect(serverPlace({ package: 'pg-mcp' })).toBe('On this computer')
+    expect(serverPlace({ tools: 'mcp/releases.ts' })).toBeUndefined()
+  })
+
+  const read = { name: 'list', readOnly: true }
+  const write = { name: 'save' }
+  const url = 'https://mcp.example.com/mcp'
+  const one: AppManifest = { name: 'Linear', mcp: { default: { url } } }
+  const several: AppManifest = { name: 'Release desk', mcp: { linear: { url }, sentry: { url }, docs: { url } } }
+  const ownLinear = { name: 'claude.ai Linear', from: 'claude.ai' }
+
+  it('are summed up once installed, or said to be the agents’ own', () => {
+    const linear = { ...installation('i1', 'vqa/linear'), connector: { tools: [read, write] } }
+    expect(connectorInstalledLine(linear, one, ['claude', 'codex'], {})).toBe('The agent reads freely · asks before 1 change')
+    expect(connectorInstalledLine(linear, one, ['claude'], { default: { claude: ownLinear } })).toBe('Claude Code keeps its own Linear tools')
+    expect(connectorInstalledLine(installation('i1', 'vqa/linear'), one, ['claude'], {})).toBeUndefined()
+  })
+
+  it('are summed up over the servers the agents use, tools of the same name apart', () => {
+    const connectors = { linear: { tools: [read, write] }, sentry: { tools: [read, write], access: { save: 'off' as const } }, docs: { tools: [write], off: true as const } }
+    const desk = { ...installation('i1', 'you/desk'), connectors }
+    expect(connectorInstalledLine(desk, several, ['claude'], {})).toBe('The agent reads freely · asks before 1 change · 1 off')
+    expect(connectorInstalledLine(desk, several, ['claude'], { linear: { claude: ownLinear } })).toBe('The agent reads freely · 1 off')
+    expect(connectorInstalledLine(desk, several, ['claude'], { linear: { claude: ownLinear }, sentry: { claude: ownLinear } })).toBe('Claude Code keeps its own Linear and Sentry tools')
   })
 })

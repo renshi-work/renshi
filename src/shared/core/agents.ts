@@ -4,6 +4,18 @@
 
 export type ProviderId = 'claude' | 'codex' | 'copilot' | 'deepseek'
 
+/** What an app's own tool gave the person alone (`AgentAnswer.files`, `open`): whole paths, checked to be the app's files. */
+export interface ForPerson {
+  files?: { path: string; name?: string }[]
+  /** A page of the app, in the session: its button's label and the page's path. */
+  open?: { label: string; path: string }
+}
+
+/** On the chat's row of an agent's call of an app's own tool: what it gave the person, and whose it is (a holder). */
+export interface AppToolRow extends ForPerson {
+  holder: string
+}
+
 /** Command-line tools the app runs and whose executable can be overridden in Settings. */
 export type ToolId = ProviderId | 'git'
 
@@ -39,6 +51,8 @@ export interface AgentCommand {
   kind: 'command' | 'skill'
   /** Where it comes from: the agent itself, the user's own folder, the project, a plugin, or something the agent reported (MCP prompts…). */
   source: 'builtin' | 'user' | 'project' | 'plugin' | 'other'
+  /** The app that brings the skill, and its logo (a data URL). */
+  app?: { name: string; icon?: string }
   /** Text put in the composer to call it, e.g. "/review " (Claude) or "$imagegen " (Codex). */
   insert: string
 }
@@ -103,6 +117,8 @@ export type AgentItem =
       parent?: string
       /** A shell command or subagent left running in the background when its call returned. */
       background?: true
+      /** A call of an app's own tool: the files it shows the person and the page its button opens (`AgentAnswer`). Set by main. */
+      app?: AppToolRow
     }
   | {
       id: string

@@ -8,6 +8,7 @@
 | `icon.svg` / `icon.png` | the app's logo, named by the manifest's `icon` (below) |
 | `schema.ts`, `drizzle/` | only when the app has tables of its own: the tables (Drizzle), and the migrations Renshi writes from them (below) |
 | `server.ts` | only for code that must run in Node, and the tables' queries (below) |
+| `skills/<name>/SKILL.md` | only for skills the app brings to the agents (below) |
 
 ## package.json
 
@@ -50,13 +51,34 @@
 fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{basic:JIRA_EMAIL:JIRA_TOKEN}}' } })
 ```
 
-  - A secret goes only to its **hosts**, over https (http only to this computer): `"hosts": ["https://api.sentry.io", "https://*.example.com", "{{JIRA_SITE}}"]` (origins without a path; `*.` covers subdomains only, with at least two labels after it; `{{SITE_KEY}}` is the value of a `format: "site"` key; `http://localhost` with no port is any port). Without `hosts`: the `link`'s host (without `www.`) and its subdomains, the `mcp` url's origin and every site key. Declared `hosts` replace that default. A request elsewhere fails before it leaves ("SENTRY_TOKEN only goes to sentry.io and its subdomains, not https://api.other.com"); `check_app` says where each key goes, and the user sees it under the key's field. A redirect to another origin drops the headers that held a key, and a value the service echoes back reads `{{NAME}}` again.
+  - A secret goes only to its **hosts**, over https (http only to this computer): `"hosts": ["https://api.sentry.io", "https://*.example.com", "{{JIRA_SITE}}"]` (origins without a path; `*.` covers subdomains only, with at least two labels after it; `{{SITE_KEY}}` is the value of a `format: "site"` key; `http://localhost` with no port is any port). Without `hosts`: the `link`'s host (without `www.`) and its subdomains, the origin of the `mcp` server that uses the key and every site key. Declared `hosts` replace that default. A request elsewhere fails before it leaves ("SENTRY_TOKEN only goes to sentry.io and its subdomains, not https://api.other.com"); `check_app` says where each key goes, and the user sees it under the key's field. A redirect to another origin drops the headers that held a key, and a value the service echoes back reads `{{NAME}}` again.
   - `"optional": true` (plain keys only): the field may stay empty; `{{NAME}}` then fills as `""`, and a header it leaves empty is not sent.
   - `"inBody": true`: Renshi also fills that key's `{{NAME}}` in a string body (JSON-RPC sends the key, database and login in its JSON). Only such keys are filled in a body, a secret only toward its hosts as in a header. Any other text you put in a body (titles, notes, search words) must not be able to carry `{{`: escape it (in JSON, write `{` as `\u007b`).
   - Checking the keys is optional: export `checkKey`, or `checkKeys` when there are several, from `server.ts` (below). `describeKeys` shapes the fields from the site typed (below).
+- `settings` as a list: the app's settings, drawn by Renshi behind the gear of its views and on its page in Settings. Prefer it to a page of your own for a few simple choices; the agent can change them too when the user asks:
+
+```json
+"settings": [
+  { "id": "branch", "label": "Release branch", "type": "choice", "choices": "server", "per": "project", "empty": "Found automatically" },
+  { "id": "notes", "label": "Notes", "type": "choice", "choices": [{ "value": "short", "label": "Short" }, { "value": "full", "label": "Full" }] },
+  { "id": "greeting", "label": "First line", "type": "text", "description": "Starts every note" },
+  { "id": "drafts", "label": "Show drafts", "type": "switch" }
+]
+```
+
+  - `per: "project"`: one value per project, else one for the app. `empty`: what shows while nothing is chosen; the app then decides.
+  - A page reads `useSetting('notes')` (its session's project for a `per: "project"` one), `server.ts` `setting('branch', projectPath)`; both follow a change. Nothing chosen = `undefined`, a switch = `false`.
+  - `"choices": "server"`: `server.ts` exports `settingChoices(id, project)` and returns the values, or `{ value, label, hint }`.
 - `settings: true`: the app has a `/settings` route. Renshi shows it as the Settings tab of the preview while you build (on the preview's database, which the first installation starts from) and on the installation's page in Settings → Apps, without Renshi's row (no Back / Forward there), so it is a plain form saving with `useStored`. Secrets go in `keys`, not there.
 - `setup: true`: `/settings` must be filled before the app works; a new installation (and the preview, the first time) opens there. The other pages show an `Empty` with a link to `/settings` while it is not filled.
-- `mcp` (optional): the service's own MCP server, its **connector**: `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`. For a service whose address differs per installation (a self-hosted one, such as Odoo), the url may be `{{SITE_KEY}}/mcp`, a `format: "site"` key and a path, nothing else. Renshi signs in to it with the app's keys (placeholders as in `fetch`, filled in main) as soon as `check_app` has them, already while you build it: the report says "Connector: connected, n tools" or why not (a refused key means the headers are wrong, unreachable the url). The preview's Connector tab lists the tools, and this session's chats get them from the user's next message; use them only to try what the user asked, never to change their data on your own. Once installed, every chat gets them, which the user allows tool by tool on the installation's Connector tab. Declare it only when the service publishes a Streamable HTTP MCP server that accepts the same key; never write tools of your own for it. Agents that already have a connector to the service keep theirs unless the user picks the app's.
+- `mcp` (optional): the service's own MCP server: `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`. For a service whose address differs per installation (a self-hosted one, such as Odoo), the url may be `{{SITE_KEY}}/mcp`, a `format: "site"` key and a path, nothing else. Renshi signs in to it with the app's keys (placeholders as in `fetch`, filled in main) as soon as `check_app` has them, already while you build it: the report says "Server: connected, n tools" or why not (a refused key means the headers are wrong, unreachable the url). The preview's Tools tab lists the tools, and this session's chats get them from the user's next message; use them only to try what the user asked, never to change their data on your own. Once installed, every chat gets them, which the user allows tool by tool on the installation's Tools tab. Declare it only when the service publishes a Streamable HTTP MCP server that accepts the same key; never write tools of your own for it. Agents that already have a server to the service keep theirs unless the user picks the app's.
+  - An app that uses several services names each: `"mcp": { "linear": { "url": …, "headers": … }, "sentry": { … } }` (a name is a-z, 0-9 and _, at most 20 characters). Each has its own card in the Tools tab, where the user can turn it off, and its own line in the report; one whose key is missing waits for it alone. The agents know it as `<app>_<name>`, and the server named `default`, or written alone, by the app's name. Renaming one loses the choices made for its tools.
+  - A service with no server of its own at an address, but one on npm: `{ "package": "@acme/mcp", "args": ["--read-only"], "env": { "ACME_TOKEN": "{{ACME_TOKEN}}" } }`, the package listed in `dependencies`, `"bin"` naming its program when it has several (Node programs only). Renshi runs it on the user's computer, one per session that uses it, stopped after 5 idle minutes; write files by relative paths, its folder is the app's data. `check_app` asks the user once before it starts, and says "could not start" with its last error. It gets only `PATH`, `HOME` and the like plus `env`: keys go there, never in `args`. A secret key written there needs `"local": true` in `keys` (the user then reads that a program on this computer gets it); one entered before that is asked again with Change key. Prefer the service's own server by `url` when there is one.
+  - Tools of the app's own, for what only the app knows (its batches, its runs): `"tests": { "tools": "mcp/tests.ts", "about": "One line on when to use them", "always": true }`, written as below ("Tools for the agents"). `about` goes in the agents' briefing; `always` keeps them on hand from the start of a chat instead of behind the agent's tool search (Claude Code, Copilot): only for an app the user wants used often.
+  - `"about"` (300 characters): what the server is for, when its name does not say it. The agents read it at the start of every chat.
+- `views`: the views the app brings, `[{ "name": "Releases", "path": "/", "icon": "rocket" }]` (`icon`: a lucide icon for its tab; none = the app's logo). Installing it adds the first one where the user says; without `views`, its home.
+- `places`: where its views may be, `["sessions"]` or `["sidebar"]`; missing = both. An app in sessions only opens as a tab beside the chat, and its tools are only in the projects it shows in. `repository: true`: made for Git repositories, so "All projects" leaves out the others; the user may still add it to one. `single: true`: installed once at most (what it saved is kept if it is uninstalled).
+- `session: true` (SDK 1.5): the app works in sessions, on their folder (tests, a build, a linter): its pages get `useSession()` and its server.ts functions the session they are called from ("The session a call comes from", below). It needs a session's tab: give it `places: ["sessions"]` (from the sidebar there is no session). Ask for it only to run or read the session's code: what the app runs gets the session's variables.
 - `pages`: the app's pages that show one item, so that a link to the item in a chat opens in the app, and the agent can open it when the user asks to see it. Every app that shows items declares them; add them to one that has none when you change it. One entry per kind of item:
 
 ```json
@@ -149,6 +171,7 @@ if (item === null && asked === key && !loading) throw new Response(null, { statu
 | `date-fns` | dates: `formatDistanceToNow`, `differenceInDays`… |
 | `./file` | your own files in the app's folder (.ts, .tsx, .json, .css) |
 | `drizzle-orm`, `drizzle-orm/sqlite-core`, `drizzle-orm/node-sqlite` | the app's own tables, in `schema.ts` and `server.ts` only (below) |
+| `zod` | a tool's `input`, in `mcp/` and `server.ts` only ("Tools for the agents", below) |
 | any npm package | listed in the app's `package.json` `dependencies` at a registry version (`"^7.0.0"`, `"latest"`; never a git, file or URL spec: refused); Renshi installs it with npm at the next `check_app` (never run npm in the folder). Browser packages in the pages, Node packages in `server.ts`. Never a UI kit, a router or a second React. |
 
 # `@renshi/app`
@@ -235,11 +258,22 @@ useCommands([
 - `useSessions()` → every session: `{ id, title, status, unread, project, createdAt }`.
 - `openSession(id)`: shows that session.
 - `openUrl(url)`: opens a page in the user's browser.
+- With `session: true` (SDK 1.5), in a session's tab:
+  - `useSession()` → `{ id, title, project, branch?, environments: { id, name, session? }[], changed }`, followed as it changes; `undefined` in the sidebar and before the session's first message. `changed` moves when the session's files change (not those git ignores): put it in a query's `deps` to ask again ("3 files changed since").
+  - `openVariables(names, environment?)` → Renshi's dialog where the user enters these variables' values, for an environment's id (else the session's own). `openEnvironments()` → the project's environments in Settings ("Edit environments…"). Both only from a press. The page never sees a value.
+- The app's files (SDK 1.5). A path is the absolute one server.ts has (`dataDir`, a session's `filesDir`) or one relative to `dataDir`: store the relative one, it stays right in every copy of the app.
+  - `fileUrl(path)` → an address for `<img>`, `<video>` or `<audio>` (png, jpeg, gif, webp, mp4, webm, mp3, m4a, wav, ogg; a video seeks). Call it while rendering and never store it: it ends with the page. HTML, SVG and PDF are not served.
+  - `readFile(path)` → the text of a file, 1 MB at most (a log); for a bigger one, return the part you need from server.ts.
+  - `showInFiles(path, { line }?)` → a file or folder of the session in its Files tab, `path` absolute or relative to the session's folder. Only from a press, in a page shown in a session: it rejects with the reason otherwise, so show that (`toast.error`).
+  - `showInFolder(path)` → one of these files in the file manager, from a press.
 - Into a chat:
   - `draggable(item)`: props for an element the user drags onto a chat's message box: `<div {...draggable(issueItem(issue))}>`. The pill lands where it is dropped. Not on a `Link` or `<a>`: a link drags its own address too. A draggable row opens with `onClick={() => navigate(…)}`.
   - `<AttachToChatButton item={item} size? variant? iconOnly? />` (SDK 1.3, `"sdk": "^1.3"`): "Attach to chat" with a paperclip, for an item's page or toolbar and for a selection. With no chat in progress its press starts a session with the item (its tooltip says "Start a session with this ‹kind›"); when the only chat in progress is the one on screen it goes there; otherwise it shows a chevron and its press lists "New session", then "Chats in progress", each with its status dot and its project, the one on screen first. Into a chat not on screen the page stays and a toast "Attached" names the chat, with Open. `size`: `'xs'`, `'sm'` (default) or `'default'`; `variant`: `'ghost'` (default, in a toolbar) or `'outline'` (beside outlined buttons); `iconOnly`: the paperclip alone, for a narrow toolbar. The pill lands at the end of the message. Prefer it to your own button: the choice and the chats are Renshi's.
   - `<AttachToChatMenuItem object={item} />`: the same choice inside a `DropdownMenuContent` (an item's ⋯): one item when its press has one place to go, else a submenu of "New session" and the chats in progress. Only in a `DropdownMenu`. Use it where the item has a ⋯ menu and no room for the button.
   - `attachToChat(item, chat?)`: the same from code: into the chat given (an id), else the one on screen; with none on screen, or `'new'` (SDK 1.3), a new session starts with it.
+  - An item may bring `files` (up to 10 of 50 MB, 100 MB in all) and `image` (its picture on the pill, 8 MB): paths of the app's files as above, copied when it is attached; the agent is told where the copies are. A file that cannot come is left out, and the user and the agent are told.
+  - `problems` (SDK 1.5): how many things went wrong in it (a batch's failed tests); above 0 its pill has a red dot. Set it as it is when handed over: the pill keeps it.
+  - `composeSkill(name, { text }?)`: writes the call of one of the app's own skills (below), then `text`, in the message box of the chat on screen, before what is typed; the user sends it. Only from a press (`onClick`), else it throws. → a promise of `'written'`, `'off'` (the user turned the skill off: say so, and that Settings → Skills turns it on) or `undefined` (no chat on screen).
   - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` goes into one rather than starting a session.
 
 ## Renshi
@@ -258,6 +292,23 @@ A file is `{ name, type?, data }`: its name (Renshi makes it safe: no folder, no
 - An item that is a file: `file` on the item (above).
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.
+
+## Skills the app brings
+A skill is a method the agents follow: `skills/set-up/SKILL.md`, with text files beside it (`skills/set-up/practices.md`) that it tells them to read. Once the app is installed every chat has it, as `<app>:set-up` (`testing:set-up` for an installation named Testing); while you build, this session's chats have it after `check_app`.
+
+```md
+---
+name: set-up
+description: Sets up end-to-end tests in a project (config, sign-in, first test). Use when the user asks to add or set up tests.
+---
+
+Read practices.md next to this file first. Then…
+```
+
+- `name` is the folder's: lowercase letters, digits and hyphens; Renshi adds the app's. `description`: what it does and when to use it, the agent decides from it alone (1,024 characters at most).
+- Text files only, 256 KB each; no links to other files of the computer. `check_app` says what is wrong, and Install waits until it is right.
+- Name a tool of the app's connector by its server: `{{mcp.default}}` is the name the agents know it by in this installation. Never a key: `{{LINEAR_API_KEY}}` is filled in requests only.
+- Give a button of a page to a skill with `composeSkill`.
 
 ## The app's own data
 Each installation has its own SQLite database, kept by Renshi: what the app knows that the service does not hold (the project picked for a ticket, a triage note, a checklist, its settings), keyed by the item's key and joined with the fetched items when rendering. The preview has its own; the first installation made from the artifact starts with a copy of it.
@@ -326,6 +377,7 @@ const { data } = useQuery(() => server.branches(project), [project])
 - `db`: the same database as the pages', synchronous here (`db.query(sql, params)` returns the rows).
 - `fetch(url, init)`: like the pages', with the installation's `{{NAME}}` keys.
 - `sqlite`: its connection, for Drizzle.
+- `setting(id, project?)`: a setting of the manifest's list (above).
 - `projects()`: the user's projects; `sessions()`: Renshi's sessions (`{ id, title, project }`).
 - `notifications`: what the app reports to the user ("Background checks and notifications", below).
 - `dir`: the app's folder; `dataDir`: a folder for files the installation keeps.
@@ -345,6 +397,38 @@ export const onSession = async (item, session) => {
 ```
 
 The pages read the links with `useData` and their titles and status live with `useSessions()`. When nothing needs saving, `useLinkedSessions()` is enough.
+
+### The session a call comes from (SDK 1.5)
+With `session: true` in the manifest, each exported function gets one more argument after its own: `{ session, caller, signal }`. `caller` is `{ kind: 'page' }` or `{ kind: 'agent', chat }`; `signal` fires when the page closes, the agent's turn stops, or the call runs over its time. `session` is the session whose tab called (undefined from the sidebar): its `id`, `title`, `project`, `branch`, `environments`, and
+- `folder`: its folder (a worktree, or the project's own); `filesDir`: the app's own folder in the session's files, deleted with it, readable by its agents, shown by `fileUrl`. Write results there; keep paths relative to it.
+- `run({ command, args, env, environment, cwd, log, key, title })` → `{ id, done, stop() }`: Renshi runs the program in the session's folder with the session's variables (or `environment`'s), its output into `log` (a file of `dataDir` or `filesDir`). Never `node:child_process`: this one is stopped with the session, asks the user when an agent's call runs code after it changed files, and keeps the variables out of the app. A second job of the same `key` in the session is refused. `done` gives `{ code, stopped?, error? }`. `title` is what the user's card says ("Run 3 tests").
+- `variables(environment?)` → `{ name, set }[]`: the names a command gets, never a value. `mark()` → a mark of the folder now; `changedSince(mark)` → the files changed since, with their lines.
+- While a job runs, the pages' `useData` follow what server.ts saves. If the app's process ends, its jobs stop: export `onJobsLost(jobs)` (`{ id, session, key?, title? }[]`) to mark them stopped when it starts again; `onSessionDeleted(id)` to drop what it kept for a session.
+While you build it, `run` and `variables` need the user's yes, which `check_app` asks once. An app that only runs its commands this way needs no `node:child_process` and keeps to its own folders.
+
+### Tools for the agents (SDK 1.5)
+An app gives the agents tools of its own with a module per server of `mcp` (`"tools": "mcp/tests.ts"`): each export made with `tool()` is a tool, named by its export (a-z, 0-9, `_`). It runs in the same Node process as `server.ts`, so both share their state; an app with only `mcp/` needs no `server.ts`.
+
+```ts
+// mcp/tests.ts
+import { tool } from '@renshi/server'
+import { z } from 'zod'
+
+export const run_tests = tool({
+  title: 'Run tests',
+  description: 'Run the tests the user names, then wait for their results.', // the agent reads it to know when to call it
+  input: z.object({ all: z.boolean().optional().describe('Every test') }),
+  asks: 'command',
+  async run({ all }, { session, caller, signal }) { /* … */ return batch },
+  forAgent: (batch) => ({ text: summary(batch), images: [batch.picture], files: [{ path: batch.video }], open: { label: 'Show in Testing', path: `/batches/${batch.number}` } })
+})
+```
+
+- Renshi checks the input against `input` (a `z.object`) before `run`; a call that does not fit fails with zod's words. Its second argument is the call's context, as above (`session` with `session: true`).
+- `forAgent` is what the agent reads: `text`, and `images` (paths of the app's files). Without it the agent reads the result as JSON. `files` and `open` are for the person only: the chat's row shows the files (pictures and videos small) and a button opening `open.path` in the app beside the chat. Every path must be the app's own (`dataDir`, `filesDir`); another is left out.
+- `asks`: `never` (a `readOnly: true` tool's default), `each` call (any other's), or `command` for a tool that runs the project's code with `session.run`: then the user is asked as for the agent's commands, once after it changed files. The user changes it per tool in the Tools tab. A page's call never asks.
+- A page calls them as `await mcp.tests.run_tests({ all: true })` (`mcp` of `@renshi/app`; the result is `run`'s, not `forAgent`'s), with no time limit while it is open. Typed when the app says so once: `declare module '@renshi/app-sdk' { interface AppMcpServers { tests: typeof import('./mcp/tests') } }`.
+- `check_app` builds them, says "Server tests: built, n tools" and what is wrong (an export not made with `tool()`, an input that is no object); this session's chats get them from the user's next message, to try what the user asked.
 
 ### Checking a key (optional)
 `server.ts` may export `checkKey(name: string, value: string)`, returning `{ ok: false }` or `{ ok: true, account?: string, user?: string }`. Its `value` is the key's placeholder (`{{LINEAR_API_KEY}}`), never the secret: send it as is through `fetch` from `@renshi/server` (`Authorization: value`), which fills it toward the key's hosts. Renshi runs it when the user enters the key while you build the app, at install, when the user changes the key, and when Renshi starts.

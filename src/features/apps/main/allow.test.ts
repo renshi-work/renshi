@@ -57,6 +57,22 @@ describe("check_app's one question about a preview's server.ts (E1)", () => {
     expect(asked).toHaveLength(1)
   })
 
+  it('says that a program runs, not only its server.ts, and asks again when one is added', async () => {
+    state.needs = ['load native code']
+    const { ctx, asked } = chat('acceptEdits', false)
+    await askToAllow(ctx, source, 'Release desk', signal)
+    state.needs = ['run a program on this computer (pg-mcp)', 'load native code']
+    const { lines } = await askToAllow(ctx, source, 'Release desk', signal)
+    expect(asked[1]).toEqual([
+      'mcp__qa__check_app',
+      {
+        change: 'Let “Release desk” run a program on this computer',
+        detail: "It needs to run a program on this computer (pg-mcp); load native code. A program can read and change what you can, and the app's own code then runs with all of Node."
+      }
+    ])
+    expect(lines[0]).toContain('its package servers do not start')
+  })
+
   it('does not ask in Full access: allowed as the agent’s own commands are', async () => {
     state.needs = ["run its packages' install scripts (sharp)"]
     const { ctx, asked } = chat('bypass')

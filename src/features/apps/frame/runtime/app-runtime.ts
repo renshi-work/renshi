@@ -1,6 +1,6 @@
 import type { AppFile, AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
-import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
+import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
 import { toast } from 'sonner'
 import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
@@ -425,9 +425,37 @@ function moduleOf(runtime: AppRuntime) {
     }
   })
 
+  /** The tools of the app's own servers: `await mcp.tests.run_tests({ all: true })` runs it in the app's program, input checked there. */
+  const mcp = new Proxy({} as Record<string, Record<string, (input?: object) => Promise<unknown>>>, {
+    get: (_s, server) => {
+      if (typeof server !== 'string' || server === 'then') return undefined
+      return new Proxy({}, {
+        get: (_t, name) => {
+          if (typeof name !== 'string' || name === 'then') return undefined
+          return async (input: object = {}) => {
+            const entry: RequestLog = { method: 'CALL', url: `mcp.${server}.${name}` }
+            self.log(entry)
+            const started = performance.now()
+            try {
+              const result = await link.tool(server, name, input)
+              entry.status = 200
+              return result
+            } catch (err) {
+              entry.error = errorMessage(err)
+              throw new Error(`mcp.${server}.${name}: ${entry.error}`, { cause: err })
+            } finally {
+              entry.ms = Math.round(performance.now() - started)
+              self.done()
+            }
+          }
+        }
+      })
+    }
+  })
+
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path, file } = item
+    const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
     return {
       title,
       text,
@@ -437,6 +465,10 @@ function moduleOf(runtime: AppRuntime) {
       ...(meta && { meta }),
       ...(url && { url }),
       ...(path && { path }),
+      ...(files?.length && { files: [...files] }),
+      ...(image && { image }),
+      // Checked by the parent (`frame.ts`): a count.
+      ...(typeof problems === 'number' && problems > 0 && { problems }),
       ...(file && { file: fileOf(file) })
     }
   }
@@ -519,6 +551,8 @@ function moduleOf(runtime: AppRuntime) {
       return link.startSession(item ? itemOf(item) : null, options)
     },
     openSession: (id: string) => link.openSession(id),
+    /** The call of one of the app's own skills, in the message box of the chat on screen: the user sends it. */
+    composeSkill: (name: string, options: { text?: string } = {}) => link.composeSkill(name, options.text),
     /** Props that make an element draggable onto a chat's message box: `<div {...draggable(issue)}>`. */
     draggable: (item: AppItemData) => ({
       draggable: true,
@@ -543,7 +577,16 @@ function moduleOf(runtime: AppRuntime) {
     removeAppView: (id: string) => link.removeView(id),
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
+    openVariables: (names: string[], environment?: string) => link.openVariables(names, environment),
+    openEnvironments: () => link.openEnvironments(),
     openUrl: (url: string) => link.openUrl(url),
+    /** The address of one of the app's pictures, videos or sounds. Asked while rendering, never kept: it ends with the page. */
+    fileUrl: (path: string) => link.fileUrl(path),
+    /** One of the app's text files, up to 1 MB. */
+    readFile: (path: string) => link.readFile(path),
+    /** A file of the session the page shows in, in its Files tab, at a line. */
+    showInFiles: (path: string, options?: { line?: number }) => link.showInFiles(path, options?.line),
+    showInFolder: (path: string) => link.showInFolder(path),
     /** SDK 1.4: Renshi's Save dialog, the name proposed; false when the user cancels. From a press, the bytes at hand. */
     saveFile: (file: Later<AppFile>) => withPress(file, (got, grant) => link.saveFile(fileOf(got), grant)),
     /** SDK 1.4: a folder the user picks, each file under a free name. */
@@ -563,12 +606,16 @@ function moduleOf(runtime: AppRuntime) {
     get currentProject() {
       return link.currentProject()
     },
+    useSession: () => link.useSession(),
     useSessions: (): ViewSession[] => viewSessionList(link.useSessions()),
+    /** A setting of the app Renshi draws (manifest `settings` as a list), followed: for the project of the session the page shows in. */
+    useSetting: <T extends AppSettingValue>(id: string) => link.useSetting(id) as T | undefined,
     db,
     useData,
     useSql,
     useStored,
     server,
+    mcp,
     /**
      * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
      */

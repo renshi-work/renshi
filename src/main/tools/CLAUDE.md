@@ -39,7 +39,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `app.ts`: `get_settings` (page by page as the sidebar, values, accepted values, links, USER ONLY ones with their
   reason straight from `access.ts`, agent connections without secrets),
   `change_setting` (every `PREFERENCES` entry), `set_app_notifications` (an installed app's list, banner and sound), `set_view_order`
-  (the apps' views), `set_default_models` (the loadout: models the connection
+  (the apps' views), `set_app_setting` (what an installed app declares: features/apps), `set_default_models` (the loadout: models the connection
   offers, each with its effort and Fast), `set_agent_connection` (method + non-secret fields; secrets, URLs, endpoints and Azure resources are
   `userOnlyField` and refused), `set_agent_models` (a gateway's or cloud's model ids).
 - Skills: `list_skills`, `read_skill`, `create_skill`, `edit_skill`, `set_skill_enabled`, `set_skill_values`
@@ -47,7 +47,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `project.ts` (not registered in a No-project session, whose skill tools refuse the "this project" scope): `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,
   `remove_environment` (never the last); `declare_variable` (never a value; scope `global` is app-wide);
   `set_http_sign_in`, `remove_http_sign_in`; `set_setup_script`, `set_run_command`, `set_project_instructions`,
-  `set_app_repository`, `set_test_config`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);
+  `set_app_repository`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);
   `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass

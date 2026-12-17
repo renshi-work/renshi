@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
+import type { PageSession } from '@renshi/app-sdk'
 import { appKey, parsePreviewTabLink } from '../../shared'
 import type { FrameLinkState } from '../../shared/frame'
 import { parseSettingsLink } from '../../../../shared/core/settings-links'
+import { envScope, type VariableScope } from '../../../../shared/variables'
 import { usePreviewNotifications } from '../../../notifications/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { useArtifactReveal } from '@/lib/artifact-reveal'
 import type { VariableLink } from '@/settings/asked-variables'
 import { settingsLinkLook } from '@/settings/SettingsLinkChip'
 import { useSettingsLinkTarget } from '@/settings/settings-link-context'
+import { projectPage } from '@/settings/page-ids'
 import { VariablesDialog } from '@/settings/VariablesDialog'
 import { requestPreviewTab } from '../install/preview-tab-requests'
 
@@ -33,7 +36,7 @@ function SettingsLinkState({ href, send }: { href: string; send: (href: string, 
   const target = useSettingsLinkTarget()
   const settings = useSettings()
   const link = parseSettingsLink(href)
-  const look = target && link ? settingsLinkLook(link, settings, target.project) : null
+  const look = target && link ? settingsLinkLook(link, settings, target) : null
   const state: FrameLinkState | null = !look
     ? null
     : look.kind === 'variable'
@@ -52,12 +55,21 @@ function PreviewLinkState({ href, send }: { href: string; send: (href: string, s
   return null
 }
 
-/** What pressing a link's chip in the page opens (a variable's: its value's `dialog`, over the page's pane). */
-export function useOpenFrameLink(): { open(href: string): void; dialog: React.ReactNode } {
+/**
+ * What pressing a link's chip in the page opens (a variable's: its value's `dialog`, over the page's pane), and what a page
+ * of an app with `"session": true` opens from the user's press: the variables' dialog, the project's environments.
+ */
+export function useOpenFrameLink(): {
+  open(href: string): void
+  openVariables(names: string[], environment: string | undefined, session: PageSession): void
+  openEnvironments(): void
+  dialog: React.ReactNode
+} {
   const target = useSettingsLinkTarget()
   const reveal = useArtifactReveal()
   const settings = useSettings()
-  const [variable, setVariable] = useState<{ link: VariableLink; open: boolean; n: number } | null>(null)
+  const [variables, setVariables] = useState<{ links: VariableLink[]; open: boolean; n: number } | null>(null)
+  const ask = (links: VariableLink[]) => setVariables((before) => ({ links, open: true, n: (before?.n ?? 0) + 1 }))
   const open = (href: string) => {
     const preview = parsePreviewTabLink(href)
     if (preview) {
@@ -67,21 +79,31 @@ export function useOpenFrameLink(): { open(href: string): void; dialog: React.Re
       return
     }
     const link = parseSettingsLink(href)
-    const look = target && link && settingsLinkLook(link, settings, target.project)
+    const look = target && link && settingsLinkLook(link, settings, target)
     if (!target || !look) return
-    if (look.kind === 'variable') setVariable((before) => ({ link: { kind: 'variable', key: look.key, scope: look.scope }, open: true, n: (before?.n ?? 0) + 1 }))
+    if (look.kind === 'variable') ask([{ kind: 'variable', key: look.key, scope: look.scope }])
     else target.openSettings(look.page, look.row)
   }
+  /** In the environment named when the session's project has it, else the session's own; the project's without any. */
+  const openVariables = (names: string[], environment: string | undefined, session: PageSession) => {
+    if (!target || target.project !== session.project || !names.length) return
+    const env = session.environments.find((e) => e.id === environment) ?? session.environments.find((e) => e.session)
+    const scope: VariableScope = env ? envScope(env.id) : 'project'
+    ask(names.map((key) => ({ kind: 'variable', key, scope })))
+  }
+  const openEnvironments = () => {
+    if (target) target.openSettings(projectPage(target.project), 'project-environments')
+  }
   const dialog =
-    variable && target ? (
+    variables && target ? (
       <VariablesDialog
-        key={variable.n}
-        open={variable.open}
-        onClose={() => setVariable((before) => before && { ...before, open: false })}
+        key={variables.n}
+        open={variables.open}
+        onClose={() => setVariables((before) => before && { ...before, open: false })}
         project={target.project}
-        variables={[variable.link]}
-        clicked={variable.link}
+        variables={variables.links}
+        clicked={variables.links[0]}
       />
     ) : null
-  return { open, dialog }
+  return { open, openVariables, openEnvironments, dialog }
 }
