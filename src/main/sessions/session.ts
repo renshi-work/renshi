@@ -74,12 +74,15 @@ import { messageSentProperties } from '../../shared/contracts/chats'
 /** The words of a new chat's first message. */
 const firstWords = (opts: ChatOptions) => opts.prompt?.trim() || undefined
 
-/** A new chat's first message, once its folder exists; counted (`first_message`) once the chat accepts it. */
-export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions) {
+/**
+ * A new chat's first message, once its folder exists; counted (`first_message`) once the chat accepts it, unless
+ * `byRenshi` (a routine's run, which `routine_run` counts: no person sent it).
+ */
+export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions, byRenshi = false) {
   const prompt = firstWords(opts)
   if (!prompt) return
   await chat.send([{ text: prompt }])
-  track('message_sent', messageSentProperties('first_message'))
+  if (!byRenshi) track('message_sent', messageSentProperties('first_message'))
 }
 
 /** "Login checks 2" for a branch of "Login checks" (the next number no chat of the session has). */

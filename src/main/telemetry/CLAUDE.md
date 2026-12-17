@@ -46,7 +46,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
 - `message_sent` is counted once the chat accepts the message, with its `source` (`MessageSource`: composer,
   first_message, app_start, branch_action, app_share; `messageSentProperties`), by the `chats.send` handler and by
-  `sendFirstMessage`; a queued message counts once, when queued. Events with none (older versions): "unknown".
+  `sendFirstMessage` (not a routine's run: `routine_run`); a queued message counts once, when queued. Events with none (older versions): "unknown".
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
   `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`

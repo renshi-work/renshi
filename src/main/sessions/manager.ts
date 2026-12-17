@@ -438,7 +438,7 @@ export class SessionManager {
     if (meta.worktree && script) session.runSetup(script, first)
     // Errors end up in the transcript as a notice.
     // The worktree exists now: what was attached before the session existed goes with the first message.
-    void sendFirstMessage(first, opts).catch((err: unknown) => {
+    void sendFirstMessage(first, opts, !!routine).catch((err: unknown) => {
       first.notice('error', errorMessage(err))
       if (!routine) return
       // No turn began, so none will end: the run hears it here.

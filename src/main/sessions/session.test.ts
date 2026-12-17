@@ -151,6 +151,10 @@ describe('a new chat\'s first message', () => {
     send.mockRejectedValueOnce(new Error('Write a message or attach something first.'))
     await expect(sendFirstMessage({ send }, { prompt: 'Hi' })).rejects.toThrow('Write a message')
     expect(track).not.toHaveBeenCalled()
+    // A routine's run: sent by Renshi, counted by routine_run only.
+    await sendFirstMessage({ send }, { prompt: 'Daily triage' }, true)
+    expect(send).toHaveBeenLastCalledWith([{ text: 'Daily triage' }])
+    expect(track).not.toHaveBeenCalled()
   })
 })
 
