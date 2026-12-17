@@ -127,6 +127,6 @@ export const turnOnFilesItem = (): AppItemData => ({
   title: 'Pictures and videos of failures',
   kind: 'Ask the agent',
   meta: 'Keep a screenshot, a video and a trace when a test fails',
-  text: 'The Playwright config keeps no picture or video when a test fails. Set `screenshot: \'only-on-failure\'`, `video: \'retain-on-failure\'` and `trace: \'retain-on-failure\'` in its `use`, the way this project writes its config, and say what you changed.',
+  text: 'The Playwright config keeps no picture or video when a test fails. Set `screenshot: \'only-on-failure\'`, `video: \'on\'` and `trace: \'retain-on-failure\'` in its `use`, the way this project writes its config, and say what you changed.',
   path: '/cases'
 })

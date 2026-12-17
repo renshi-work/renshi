@@ -118,7 +118,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // Renshi sets CI=1 for its runs too: retries only in a real CI.
   retries: process.env.CI && !process.env.RENSHI_WORKSPACE_PATH ? 2 : 0,
-  use: { baseURL: address, trace: 'retain-on-failure', video: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: { baseURL: address, trace: 'retain-on-failure', video: 'on', screenshot: 'only-on-failure' },
   projects: [
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'], storageState: signedIn }, dependencies: ['setup'] }
@@ -128,7 +128,8 @@ export default defineConfig({
 })
 ```
 
-- Trace, video and picture are kept on failure: they are what the person sees of a failure in Renshi.
+- Every test is filmed (`video: 'on'`): in Renshi each step leads to its moment in the video, passed or failed. Trace and
+  picture are kept on failure (Testing records a trace of every test itself).
 - Retries only in a real CI: on this computer, and in Renshi (which sets `CI=1` too), a test that fails once should be
   seen failing.
 - `webServer.command` is the project's own (its `dev` or `start` script), on the port of the address. `stdout: 'pipe'`

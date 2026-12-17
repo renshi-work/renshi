@@ -61,6 +61,9 @@ The tests are code to keep: they belong in a Git repository, and Renshi's new se
 As `practices.md` shows: `playwright.config.ts`, `tests/fixtures.ts`, a page object per page the flow goes through,
 `tests/auth.setup.ts` when the app has a sign-in.
 
+- `video: 'on'` in the config's `use`, so every test is filmed and its result in Testing plays it step by step, passed or
+  failed. A config already there with another `video` setting: propose the change in one line, and make it when the user
+  agrees.
 - `webServer` only for a local address, with the project's own command and the port of the address.
 - Pick **one important flow** with the user (the one that loses money or users when it breaks: sign-up, checkout,
   search) and write **three tests** of it, each alone, each step named in the app's words.
