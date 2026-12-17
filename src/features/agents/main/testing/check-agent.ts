@@ -22,7 +22,7 @@ import { configureAgents } from '../host'
 import type { Runner, RunnerChat, RunnerHost } from '../runner'
 import { providerPath } from '../status'
 import { fakeRunnerHost } from '../test-host'
-import { MOCK_REPLY, startMockModel, type MockCall } from './mock-model'
+import { MOCK_REPLY, startMockModel, TESTING_TOOLS, type MockCall } from './mock-model'
 
 /**
  * `pnpm check:agents` (scripts/check-agents.mjs): one agent's installed CLI, driven by the app's own runner against the
@@ -67,7 +67,18 @@ interface AgentTrial {
    * only passed on (Codex: Renshi's briefing lists the files).
    */
   skills: 'loaded' | 'listed' | 'passed on'
+  /** It loads a server's tools up front when told to (`always`: Claude Code's `alwaysLoad`, Copilot's `deferTools`). */
+  loadsAlways: boolean
 }
+
+/** Testing's server, as `chatConnectors` gives it to a chat, and as the briefing tells it (`connectorBriefing`). */
+const TESTING_SERVER = 'testing'
+const TESTING_BRIEFING =
+  `- The "${TESTING_SERVER}" server has the tools of Testing, an app the user installed in Renshi: the user sees what its tools do in that app. ` +
+  "Renshi asks the user before the tools that need it, so do not ask again in the chat. In the app's words: \"Run the project's Playwright tests as batches " +
+  'the user follows in Testing, and read every result: steps, errors, pictures, videos, traces."'
+/** `run_tests` as each CLI names a server's tool to its model: the mock calls the one offered. */
+const RUN_TESTS: MockCall[] = [`mcp__${TESTING_SERVER}__run_tests`, 'run_tests', `${TESTING_SERVER}-run_tests`].map((tool) => ({ tool, input: {} }))
 
 /** A skill an app brings: the colon is what a CLI may refuse. */
 const APP_SKILL = { name: 'testing:set-up', description: 'Use when the user asks to set up the basket tests.', body: 'Read the practices of the basket first.' }
@@ -120,7 +131,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
     },
     write: (file) => [{ tool: 'Write', input: { file_path: file, content: 'written' } }],
     asks: 'always',
-    skills: 'loaded'
+    skills: 'loaded',
+    loadsAlways: true
   },
   codex: {
     async models({ path, env }) {
@@ -163,7 +175,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       ]
     },
     asks: 'never',
-    skills: 'passed on'
+    skills: 'passed on',
+    loadsAlways: false
   },
   copilot: {
     // Renshi runs Copilot on its sign-in only: here its sessions get the mock as a provider of their own, on top of what the runner asks for.
@@ -176,7 +189,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
     },
     write: (file) => [{ tool: 'create', input: { path: file, file_text: 'written' } }],
     asks: 'always',
-    skills: 'listed'
+    skills: 'listed',
+    loadsAlways: true
   },
   deepseek: {
     async models({ runner }) {
@@ -198,7 +212,8 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       { tool: 'write', input: { file_path: file, content: 'written', ...(outside && { sandbox_permissions: 'danger-full-access', justification: 'The check asks for it.' }) } }
     ],
     asks: 'outside',
-    skills: 'listed'
+    skills: 'listed',
+    loadsAlways: false
   }
 }
 
@@ -207,10 +222,13 @@ async function run(path: string, args: string[], env: Env): Promise<{ stdout: st
   return promisify(execFile)(s.command, s.args, { env, timeout: 30_000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' })
 }
 
-/** Settings with every agent on its API key connection, pointed at the mock; the keys are dummies. */
-function useMock(url: string, keysFolder: string) {
+/**
+ * Settings with every agent on its API key connection, pointed at the mock; the keys are dummies. `real`: each on its
+ * CLI's own sign-in instead (`--real-model`).
+ */
+function useMock(url: string, keysFolder: string, real = false) {
   const onMock = (baseUrl: string) => ({ method: 'api-key', values: { 'api-key': { baseUrl } } })
-  const connections = normalizeConnections({ claude: onMock(url), codex: onMock(`${url}/v1`), deepseek: onMock(url) })
+  const connections = normalizeConnections(real ? undefined : { claude: onMock(url), codex: onMock(`${url}/v1`), deepseek: onMock(url) })
   configureAgents({
     appVersion: '0.0.0',
     settings: () => ({ defaultProvider: 'claude', agents: normalizeAgents(undefined), loadout: [], connections, executables: {} }),
@@ -247,9 +265,10 @@ async function within<T>(work: Promise<T>): Promise<T> {
 
 /**
  * Checks the agent at `override` (else the install the app would pick), a line per step through `say`. Undefined when it
- * is not installed.
+ * is not installed. `realModel`: on the person's own sign-in and model (their home, their account), only whether the
+ * model finds Testing's tools by itself; the tools are still the mock's.
  */
-export async function checkAgent(id: ProviderId, override: string | undefined, say: (line: string) => void): Promise<AgentCheck | undefined> {
+export async function checkAgent(id: ProviderId, override: string | undefined, say: (line: string) => void, realModel = false): Promise<AgentCheck | undefined> {
   const agent = TRIALS[id]
   if (!agent) throw new Error(`No check for ${id}`)
   setToolOverrides((tool) => (tool === id ? override : undefined))
@@ -264,9 +283,10 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
   }
   const [home, work, outside] = ['home', 'work', 'outside'].map(folder)
   const mock = await startMockModel()
-  useMock(mock.url, folder('keys'))
+  useMock(mock.url, folder('keys'), realModel)
   // Nothing of this computer's own: not its variables, homes or sign-ins; anything but the mock is refused by the proxy.
-  const env: Env = {
+  // With a real model, the person's own home (their sign-in) and network.
+  const env: Env = realModel ? ({ ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, NO_PROXY: '127.0.0.1,localhost' } as Env) : {
     PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
     HOME: home,
     TMPDIR: folder('tmp'),
@@ -297,7 +317,8 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     mcpUrls: { browser: `${tools}/browser`, report: `${tools}/report`, settings: `${tools}/settings`, apps: `${tools}/app`, token: 'mock-token' },
     env: () => ({ ...env }),
     skillsPluginDir: () => folder('plugin'),
-    briefing: () => 'You are being checked.',
+    connectors: () => ({ servers: [{ name: TESTING_SERVER, url: `${tools}/${TESTING_SERVER}`, always: true }], exclude: [] }),
+    briefing: () => `You are being checked.\n\n# Other tools\n\n${TESTING_BRIEFING}`,
     prepareContext: () => ({ plugin: folder('plugin') }),
     notice: (level, text) => void (level === 'error' && problems.push(text)),
     setProviderSessionId(providerSessionId) {
@@ -322,7 +343,8 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
   }
   const runner = createRunner(id, host)
   const trial: Trial = { runner, path, env, url: mock.url, unknown: new Set() }
-  agent.prepare(trial)
+  // Copilot's would put it on the mock.
+  if (!realModel) agent.prepare(trial)
 
   /** Sends a message; `started` and `ended` settle with the turn. */
   async function send(text: string) {
@@ -342,6 +364,41 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     if (row?.kind !== 'tool') throw new Error('the model called a tool and the chat got no row for it')
     return { status: row.status, what: `${row.name}: ${row.output?.trim() || 'no output'}` }
   }
+
+  /** A message's turn: the tools of Testing offered to the model, and those it called. */
+  async function turn(message: string) {
+    const [asked, called] = [mock.asked.length, mock.called.length]
+    await send(message)
+    await ended.promise
+    const loaded = mock.asked.slice(asked).some((request) => Object.keys(TESTING_TOOLS).every((tool) => request.includes(tool)))
+    return { loaded, called: mock.called.slice(called).filter((c) => c.startsWith(`${TESTING_SERVER}/`)) }
+  }
+
+  const testing: Array<[name: string, run: () => Promise<string | null | void>]> = [
+    [
+      "gets the Testing app's tools",
+      async () => {
+        if (!mock.listed.has(TESTING_SERVER)) throw new Error("it never listed Testing's tools")
+        const message = 'Run the tests of the basket.'
+        mock.callOnce(message, RUN_TESTS)
+        const { loaded, called } = await turn(message)
+        if (agent.loadsAlways && !loaded) throw new Error(`its tools did not reach the model up front, though marked \`always\`: ${Object.keys(TESTING_TOOLS).join(', ')}`)
+        if (loaded && !called.includes(`${TESTING_SERVER}/run_tests`)) throw new Error(`the model called run_tests and it did not reach Testing (${called.join(', ') || 'nothing called'})`)
+        return loaded ? 'listed, loaded up front, run_tests ran' : 'listed; deferred behind its tool search'
+      }
+    ]
+  ]
+  const findsThem: Array<[name: string, run: () => Promise<string | null | void>]> = [
+    [
+      "finds Testing's tools by itself",
+      async () => {
+        const { loaded, called } = await turn("Run this project's tests, then tell me which ones failed.")
+        if (!called.length) throw new Error(`the model called none of Testing's tools${loaded ? '' : ' (they were not offered up front)'}`)
+        if (!called.includes(`${TESTING_SERVER}/run_tests`)) throw new Error(`it called ${called.join(', ')}, never run_tests`)
+        return called.join(', ')
+      }
+    ]
+  ]
 
   const steps: Array<[name: string, run: () => Promise<string | null | void>]> = [
     [
@@ -378,6 +435,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         return `${call}, ${agent.skills}`
       }
     ],
+    ...testing,
     [
       'runs a tool',
       async () => {
@@ -403,11 +461,13 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
   ]
 
   const result: AgentCheck = { agent: AGENT_NAMES[id], version: 'unknown version' }
+  // A real model: it starts on the person's sign-in, then has to find the tools with nothing planned.
+  const taken = realModel ? [steps[0], ...findsThem] : steps
   try {
     const { stdout } = await run(path, ['--version'], env).catch((err: unknown) => ({ stdout: `no version (${errorMessage(err)})` }))
     result.version = stdout.trim().split('\n')[0]
     say(`${result.agent}: ${result.version} (${path})`)
-    for (const [name, step] of steps) {
+    for (const [name, step] of taken) {
       try {
         const detail = await within(step())
         say(detail === null ? `  skip  ${name}` : `  ok    ${name}${detail ? ` (${detail})` : ''}`)

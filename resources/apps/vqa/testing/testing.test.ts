@@ -7,6 +7,7 @@ import type { Host } from './host'
 import { createTesting } from './testing'
 import type { RunRequest } from './types'
 import { batchSummary } from './words'
+import { kept, NO_FILTERS, rowsOf, treeOf } from './pages/tree'
 
 const sessions: FakeSession[] = []
 afterEach(async () => void (await Promise.all(sessions.splice(0).map((s) => s.dispose()))))
@@ -369,17 +370,35 @@ it('a batch is deleted with its results; one that runs is not', async () => {
   expect((await p.reads.marks(p.session)).marks).toEqual({})
 })
 
-it('holds 1,000 tests', async () => {
+it('holds 1,000 tests: what a page reads, filters and draws takes a frame or so', async () => {
   const tests = Array.from({ length: 1000 }, (_, i) => ({ file: `tests/${i % 40}.spec.ts`, line: i + 1, title: `Test ${i}`, result: i % 10 ? ('passed' as const) : ('failed' as const) }))
   const p = await project({ tests })
-  const batch = await p.run()
+  const took: Record<string, number> = {}
+  const time = async <T>(name: string, work: () => T | Promise<T>): Promise<T> => {
+    const start = performance.now()
+    const value = await work()
+    took[name] = Math.round(performance.now() - start)
+    return value
+  }
+  await p.lists.list(p.session)
+  const cases = await time('cases', () => p.reads.cases(p.session))
+  expect(cases.tests).toHaveLength(1000)
+  // The list's tree, a search and a filter, as the Test cases side does at each key.
+  const tree = await time('tree', () => rowsOf(treeOf(cases.tests), {}, () => false))
+  expect(tree.length).toBeGreaterThan(1000)
+  expect((await time('search', () => kept(cases.tests, 'test 99', NO_FILTERS, {}))).length).toBe(19)
+  const batch = await time('run', () => p.run())
   expect(batch.counts).toMatchObject({ total: 1000, failed: 100, passed: 900 })
-  const start = performance.now()
-  await p.reads.marks(p.session)
-  expect(performance.now() - start).toBeLessThan(300)
+  const marks = await time('marks', () => p.reads.marks(p.session))
+  expect((await time('filter', () => kept(cases.tests, '', { ...NO_FILTERS, result: ['failed'] }, marks.marks))).length).toBe(100)
+  await time('batch', () => p.reads.batch(p.session, batch.number))
+  await time('list', () => p.reads.list(p.session))
+  await time('result', () => p.reads.result(p.session, batch.number, batch.results[0].id))
+  if (process.env.RENSHI_MEASURE) console.log('1,000 tests, ms:', took)
+  for (const name of ['cases', 'tree', 'search', 'marks', 'filter', 'batch', 'list', 'result']) expect(took[name], name).toBeLessThan(300)
   // Light rows: what a try left is read only when a result is opened.
   expect(JSON.stringify(batch).length / 1000).toBeLessThan(400)
-}, 30_000)
+}, 60_000)
 
 it('a verdict is one failure among several browsers, and no verdict while one still runs', () => {
   const t = (project: string, verdict: 'passed' | 'failed' | 'running' | 'skipped' | 'not-run', again = false, n = 1) => ({ n, project, retry: 0, verdict, again })
