@@ -24,6 +24,11 @@ export function openChats(meta: SessionMeta): ChatMeta[] {
   return meta.chats.filter((c) => !c.closedAt).sort((a, b) => a.slot - b.slot)
 }
 
+/** A chat named for a list of every session's chats: the session's title, "Session › Chat" when it has several open. */
+export function chatTargetName(meta: SessionMeta, chat: Pick<ChatMeta, 'name'>): string {
+  return meta.chats.filter((c) => !c.closedAt).length > 1 ? `${meta.title} › ${chat.name}` : meta.title
+}
+
 /**
  * Two or more open chats each drive one of the session's browsers: only then do the chat badges need their
  * colours, to tell at a glance which chat works in which browser. Otherwise every badge is neutral.

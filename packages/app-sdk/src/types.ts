@@ -26,6 +26,18 @@ export interface AppItemData {
   path?: string
 }
 
+/** `AttachToChatButton`'s props (SDK 1.3). */
+export interface AttachToChatButtonProps {
+  /** What goes into the chat (or the new session). */
+  item: AppItemData
+  /** The button's size, as `Button`'s: `sm` by default. */
+  size?: 'xs' | 'sm' | 'default'
+  /** `ghost` (a toolbar, the default) or `outline` (beside other outlined buttons). */
+  variant?: 'ghost' | 'outline'
+  /** The paperclip alone (and the chevron when it lists chats), named by its tooltip: for a narrow toolbar. */
+  iconOnly?: boolean
+}
+
 /** A Renshi session on an item (`useLinkedSessions`). */
 export interface LinkedSession {
   id: string
@@ -170,6 +182,8 @@ export interface KeysDescription {
   hints?: Record<string, string>
   /** One quiet line under the fields: "Odoo 19". */
   line?: string
+  /** SDK 1.3: numbered steps above the line, for a key that must be fetched from the service (at most 6). */
+  steps?: string[]
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }
@@ -234,4 +248,30 @@ export interface RichTextEditorHandle {
   /** HTML (whatever the editor's format) put where the caret is, the editor focused. */
   insert(html: string): void
   focus(): void
+}
+
+/**
+ * SDK 1.3: one thing the page can do now, for `useCommands`: Renshi lists it in ⌘K, runs its keys on the page, shows it on
+ * the `?` sheet and in Settings → Shortcuts.
+ */
+export interface PageCommand {
+  /** Stable for the same action, across groups and screens ("archive"): Renshi remembers the user's recent picks by it. */
+  id: string
+  /** What it does, starting with the verb: "Archive", "Go to Inbox", "Mark as unread". */
+  label: string
+  /** A lucide icon's name, in kebab case: "archive", "reply-all". */
+  icon?: string
+  /**
+   * Its key on the page, or several ("enter" or "o"): one key with shift or not ("e", "shift+u", "#", "?", "enter",
+   * "esc", "up", "/"), or two in a row ("g i"). Never mod, ctrl or alt: those are Renshi's, and such a key is dropped.
+   */
+  keys?: string | string[]
+  /** Runs it: from ⌘K, or its key. */
+  run(): void | Promise<void>
+}
+
+/** A titled group of commands: "This conversation", "Mail". */
+export interface PageCommandGroup {
+  title: string
+  commands: PageCommand[]
 }

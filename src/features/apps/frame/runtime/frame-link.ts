@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { StartSessionOptions } from '@renshi/app-sdk'
 import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
-import type { FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
@@ -21,7 +22,14 @@ export interface FrameLink extends PageLink {
  * app, renderer/host/frame-host.ts), Renshi's state as the parent pushes it. Nothing here names an app or reads
  * `window.api`.
  */
-export function frameLink(port: FramePort, start: FrameStart): FrameLink {
+export function frameLink(
+  port: FramePort,
+  start: FrameStart,
+  commands = new PageCommands(
+    (groups) => port.tell('commands', { groups }),
+    () => port.tell('shortcuts', {})
+  )
+): FrameLink {
   let state = start.state
   const listeners = new Set<() => void>()
   const viewState = new Map(Object.entries(start.viewState))
@@ -54,6 +62,8 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
   port.on('stale', () => {
     for (const cache of caches.values()) cache.stale()
   })
+  // ⌘K ran one of the page's commands.
+  port.on('command', ({ id, group }) => void commands.run(id, group))
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })
@@ -81,8 +91,8 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,
-    openSession: (session: string) => port.tell('openSession', { session }),
-    attach: (item: AppItemData, chat?: string) => port.tell('attach', { item, ...(chat !== undefined && { chat }) }),
+    openSession: (session: string, chat?: string) => port.tell('openSession', { session, ...(chat !== undefined && { chat }) }),
+    attach: (item: AppItemData, chat?: string) => port.ask('attach', { item, ...(chat !== undefined && { chat }) }) as Promise<FrameAttached | null>,
     addView: (view: ViewDraft) => port.tell('addView', { view }),
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
@@ -98,6 +108,7 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
       data.effectAllowed = 'copy'
     },
     dragEnd: ignore,
+    commands,
 
     // ---- state kept with Renshi
     readViewState: (name: string) => (viewState.has(name) ? { value: viewState.get(name) } : undefined),

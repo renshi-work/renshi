@@ -14,7 +14,11 @@ const MAC: Record<string, string> = {
   pagedown: '⇟',
   enter: '↵',
   esc: 'Esc',
-  backspace: '⌫'
+  backspace: '⌫',
+  delete: '⌦',
+  space: 'Space',
+  home: 'Home',
+  end: 'End'
 }
 const OTHER: Record<string, string> = {
   mod: 'Ctrl',
@@ -30,15 +34,31 @@ const OTHER: Record<string, string> = {
   pagedown: 'PgDn',
   enter: 'Enter',
   esc: 'Esc',
-  backspace: 'Backspace'
+  backspace: 'Backspace',
+  delete: 'Delete',
+  space: 'Space',
+  home: 'Home',
+  end: 'End'
 }
 
 /**
+ * A shortcut's steps: one, or two pressed in a row ("g i", an app's command's keys). Each step is keys joined by `+`
+ * ("mod+shift+e"; "+" alone is the plus key).
+ */
+export const shortcutSteps = (shortcut: string): string[] => shortcut.trim().split(/\s+/)
+const stepKeys = (step: string): string[] => (step === '+' ? ['+'] : step.split('+'))
+
+/**
  * Display form of a menu accelerator (see src/main/shell/menu.ts):
- * "mod+shift+e" -> "⇧⌘E" on macOS, "Ctrl+Shift+E" elsewhere.
+ * "mod+shift+e" -> "⇧⌘E" on macOS, "Ctrl+Shift+E" elsewhere; a sequence "g i" -> "G then I".
  */
 export function shortcutLabel(shortcut: string): string {
-  const keys = shortcut.split('+').map((k) => (isMac ? MAC : OTHER)[k] ?? k.toUpperCase())
+  return shortcutSteps(shortcut).map(stepLabel).join(' then ')
+}
+
+/** One step's keys as drawn: "⇧U" on macOS, "Shift+U" elsewhere. */
+export function stepLabel(step: string): string {
+  const keys = stepKeys(step).map((k) => (isMac ? MAC : OTHER)[k] ?? k.toUpperCase())
   if (!isMac) return keys.join('+')
   // macOS lists modifiers in the order ⌃⌥⇧⌘.
   const order = ['⌃', '⌥', '⇧', '⌘']
@@ -60,16 +80,22 @@ const ARIA: Record<string, string> = {
   pagedown: 'PageDown',
   enter: 'Enter',
   esc: 'Escape',
-  backspace: 'Backspace'
+  backspace: 'Backspace',
+  delete: 'Delete',
+  space: 'Space',
+  home: 'Home',
+  end: 'End'
 }
 
 /**
  * `aria-keyshortcuts` form of a shortcut, for a control that shows its keys as text hidden from screen readers
- * (`ButtonShortcut`): "mod+enter" -> "Meta+Enter" on macOS, "Control+Enter" elsewhere.
+ * (`ButtonShortcut`): "mod+enter" -> "Meta+Enter" on macOS, "Control+Enter" elsewhere. A sequence has none: a space
+ * there separates alternatives.
  */
 export function ariaShortcut(shortcut: string): string {
-  return shortcut
-    .split('+')
+  const steps = shortcutSteps(shortcut)
+  if (steps.length > 1) return ''
+  return stepKeys(steps[0])
     .map((k) => ARIA[k] ?? k.toUpperCase())
     .join('+')
 }
@@ -89,13 +115,24 @@ const SPOKEN: Record<string, string> = {
   enter: 'Enter',
   esc: 'Escape',
   backspace: 'Backspace',
+  delete: 'Delete',
+  space: 'Space',
+  home: 'Home',
+  end: 'End',
   ',': 'Comma',
-  '.': 'Period'
+  '.': 'Period',
+  '/': 'Slash',
+  '?': 'Question mark',
+  '#': 'Number sign',
+  '!': 'Exclamation mark'
 }
 
-/** A shortcut in words, for a screen reader where its keys are drawn: "mod+." -> "Command Period" on macOS. */
+/** A shortcut in words, for a screen reader where its keys are drawn: "mod+." -> "Command Period" on macOS, "g i" -> "G then I". */
 export const spokenShortcut = (shortcut: string): string =>
-  shortcut
-    .split('+')
-    .map((k) => SPOKEN[k] ?? k.toUpperCase())
-    .join(' ')
+  shortcutSteps(shortcut)
+    .map((step) =>
+      stepKeys(step)
+        .map((k) => SPOKEN[k] ?? k.toUpperCase())
+        .join(' ')
+    )
+    .join(' then ')

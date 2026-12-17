@@ -14,6 +14,7 @@ import {
   type LegacyApiEvent,
   type SharedQueryState
 } from '../../shared/frame'
+import type { DeclaredGroup } from '../../shared/commands'
 import { legacyApi } from '../../frame/runtime/legacy-api'
 import type { ViewDraft } from '../../frame/runtime/page-link'
 import { errorMessage } from '@/lib/errors'
@@ -71,6 +72,10 @@ export interface AppFrameHostUi {
   onLink?(href: string, watch: boolean): void
   /** Its chip was pressed (`rect` in the frame's coordinates). */
   onOpenLink?(href: string, rect: Rect): void
+  /** The page's commands now (`useCommands`), without their runs: `command` runs one. */
+  onCommands?(groups: DeclaredGroup[]): void
+  /** `?` on a page with commands: Renshi's sheet of its keys. */
+  onShortcuts?(): void
 }
 
 /** The port's parent end (a `MessagePort`; a test's own). */
@@ -202,6 +207,11 @@ export class AppFrameHost {
     this.post({ type: 'navigate', to, ...(replace && { replace }) })
   }
 
+  /** Runs one of the page's commands (⌘K), by the id it declared, in its group. */
+  command(id: string, group?: string) {
+    this.post({ type: 'command', id, ...(group !== undefined && { group }) })
+  }
+
   /** Reload in Renshi's row: the page remounts and every page of the app asks its keyed queries again. */
   reload() {
     this.share?.stale()
@@ -301,7 +311,7 @@ export class AppFrameHost {
         return calls.startSession(op.item, sends ? { ...options, send } : options)
       }
       case 'openSession':
-        return calls.openSession(op.session)
+        return calls.openSession(op.session, op.chat)
       case 'attach':
         return calls.attach(op.item, op.chat)
       case 'addView':
@@ -319,6 +329,10 @@ export class AppFrameHost {
         return ui.onCount?.(op.count)
       case 'setTitle':
         return ui.onTitle?.(op.title)
+      case 'commands':
+        return ui.onCommands?.(op.groups)
+      case 'shortcuts':
+        return ui.onShortcuts?.()
       case 'stored':
         for (const host of frames.get(this.key) ?? []) if (host !== this) host.post({ type: 'stored', name: op.name, value: op.value })
         return

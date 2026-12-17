@@ -1,8 +1,10 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
 import type {
   AppItemData,
+  AttachToChatButtonProps,
   AppViewInfo,
   LinkedSession,
+  PageCommandGroup,
   ProjectInfo,
   QueryOptions,
   QueryState,
@@ -95,12 +97,25 @@ export interface AppModule {
   openSession(id: string): void
   /** `<div {...draggable(issue)}>`. */
   draggable(item: AppItemData): DraggableProps
-  /** Into the chat on screen, or the one given. */
+  /**
+   * Into the chat given, else the one on screen; with none on screen (or `'new'`, SDK 1.3) a new session starts with it.
+   * Into a chat not on screen the page stays, and a toast names the chat with Open.
+   */
   attachToChat(item: AppItemData, chat?: string): void
-  /** "Attach to chat" for a DropdownMenu. */
+  /** "Attach to chat" for a DropdownMenu: one item, or a submenu of "New session" and the chats in progress. */
   AttachToChatMenuItem: ComponentType<{ object: AppItemData }>
+  /**
+   * "Attach to chat" as a button (SDK 1.3): with no chat in progress it starts a session with the item; with only the chat
+   * on screen it goes there; otherwise its press lists "New session" and the chats in progress.
+   */
+  AttachToChatButton: ComponentType<AttachToChatButtonProps>
   /** Whether a chat is on screen: where `attachToChat` goes. */
   useChatOnScreen(): boolean
+  /**
+   * SDK 1.3: what the page can do now, declared again whenever what it shows changes (the innermost page's groups
+   * first). Renshi lists them in ⌘K, runs their keys on the page and shows them on `?`; unmounted or hidden, they go.
+   */
+  useCommands(groups: PageCommandGroup[]): void
   /** The sessions already on an item. */
   useLinkedSessions(): (item: { key: string }) => LinkedSession[]
   /** The installation's views (none in a preview). */

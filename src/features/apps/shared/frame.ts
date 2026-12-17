@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
+import { commandKeys } from './commands'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppView, SessionAppItem } from './types'
 
@@ -68,6 +69,32 @@ const keyEvent = {
   field: z.boolean().optional()
 }
 
+/**
+ * A page's commands (`useCommands`, SDK 1.3), without their `run`s: the keys checked here, a key with mod, ctrl or alt
+ * dropped (`commandKeys`).
+ */
+const commandGroups = z
+  .array(
+    z.object({
+      title: text(200),
+      commands: z
+        .array(
+          z.object({
+            id: text(200),
+            label: text(200),
+            icon: text(100).optional(),
+            keys: z
+              .array(text(40))
+              .max(8)
+              .transform((keys) => commandKeys(keys))
+              .optional()
+          })
+        )
+        .max(200)
+    })
+  )
+  .max(20)
+
 /** The mouse's side buttons (`MouseEvent.button` 3 and 4): Back (-1) and Forward (1), else null. */
 export function historyStep(button: number): -1 | 1 | null {
   return button === 3 ? -1 : button === 4 ? 1 : null
@@ -100,8 +127,13 @@ export const FRAME_OPS = {
     item: item.nullable(),
     options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
   }),
-  openSession: z.object({ session: text(200) }),
-  attach: z.object({ item, chat: text(200).optional() }),
+  /** `chat`: that chat of it, activated (the Open of `AttachToChatButton`'s toast). */
+  openSession: z.object({ session: text(200), chat: text(200).optional() }),
+  /**
+   * An item into a chat: the one named, else the one on screen; `'new'`, or no chat named and none on screen, starts a
+   * session with it (`startSession`'s way). Answers `FrameAttached` when it went into a chat.
+   */
+  attach: z.object({ item, chat: z.union([z.literal('new'), text(200)]).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
@@ -109,6 +141,10 @@ export const FRAME_OPS = {
   openUrl: z.object({ url: text(64_000) }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
+  /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
+  commands: z.object({ groups: commandGroups }),
+  /** `?` was pressed on a page that declared commands: Renshi shows them on its sheet. */
+  shortcuts: z.object({}),
   // ---- state shared with the app's other pages
   /** A `useStored` write, for the app's other running pages. */
   stored: z.object({ name: text(500), value: json }),
@@ -196,6 +232,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'call',
   'legacyApi',
   'startSession',
+  'attach',
   'renameView',
   'removeView',
   'focus',
@@ -235,14 +272,38 @@ export interface FrameSession {
   unread: boolean
 }
 
+/** A chat in progress a page can attach an item to (`AttachToChatButton`, `AttachToChatMenuItem`). */
+export interface FrameChat {
+  id: string
+  /** The session's title; "Session › Chat" when it has several open chats. */
+  name: string
+  session: string
+  /** Its project's name ("No project" there). */
+  project: string
+  /** As its dot shows it: at work, waiting on the user, stopped with an error, done and not seen yet, at rest. */
+  status: 'running' | 'waiting' | 'error' | 'done' | 'idle'
+  /** The chat on screen, where an attach with no chat named goes. */
+  onScreen: boolean
+}
+
+/** `attach`'s answer when the item went into a chat (null when a session started with it, or nothing happened). */
+export interface FrameAttached {
+  session: string
+  chat: string
+  /** The chat's name, as `FrameChat` has it. */
+  name: string
+  /** It is on screen (the session shows, the chat activated): nothing to open. */
+  shown: boolean
+}
+
 /** What Renshi shows a page and may change while it runs. */
 export interface FrameState {
   sessions: FrameSession[]
   projects: Project[]
   /** The installation's views (none for a preview). */
   views: AppView[]
-  /** The open chats `AttachToChatMenuItem` lists. */
-  chats: { id: string; name: string }[]
+  /** The chats in progress, the one on screen first, then the latest sessions' (at most 12). */
+  chats: FrameChat[]
   chatOnScreen: boolean
   /** The project of the session a preview is built in. */
   currentProject?: string
@@ -362,6 +423,9 @@ export type FrameDown =
   /** A press on Renshi outside the page's open popover or menu: it dismisses as a press outside it did in Renshi's frame. */
   | { type: 'outsidePress' }
   | ({ type: 'key' } & FrameKey)
+  /** Runs one of the page's commands (⌘K): the `id` it declared. */
+  /** Run the page's command `id`, of the group titled `group` (⌘K's row). */
+  | { type: 'command'; id: string; group?: string }
   /**
    * Edit › Undo / Redo with the focus in the frame (the menu takes ⌘Z before the page sees it): the frame dispatches it as
    * the key on its focused element, and sends back `history` when nothing prevented it.

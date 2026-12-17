@@ -156,6 +156,10 @@ describe('describeAppKeys', () => {
     // In manifest order, known keys only, a value only for a plain key; what it got: the site as its origin, no secret.
     expect(answer).toEqual({ show: ['SITE', 'KEY'], fill: { DB: 'acme' }, hints: { DB: 'Odoo 18 and earlier' }, line: 'Odoo 18' })
     expect(keysDescription({ problem: { key: 'SITE', line: 'No Odoo at this address.' } }, defs)).toEqual({ problem: { key: 'SITE', line: 'No Odoo at this address.' } })
+    // Steps: text only, trimmed, at most 6.
+    const steps = ['Open the page', ' ', 'Name it Renshi ', 3, ...Array.from({ length: 8 }, (_, i) => `More ${i}`)]
+    expect(keysDescription({ steps }, defs)).toEqual({ steps: ['Open the page', 'Name it Renshi', 'More 0', 'More 1', 'More 2', 'More 3'] })
+    expect(keysDescription({ steps: 'Open the page' }, defs)).toEqual({})
   })
 
   it('shows the site keys alone before an address is typed, without asking the app', async () => {
@@ -164,6 +168,17 @@ describe('describeAppKeys', () => {
     state.exports = () => ({ describeKeys: async () => ((asked = true), { show: ['KEY'] }) })
     expect(await describeAppKeys(userData, { DB: 'acme' })).toEqual({ show: ['SITE'] })
     expect(asked).toBe(false)
+  })
+
+  it('asks an app without site keys once a plain value is typed, its fetch reaching nowhere', async () => {
+    const mail: AppKeyDef[] = [{ name: 'EMAIL', label: 'Email', secret: false }, { name: 'PASSWORD', label: 'Password' }]
+    state.manifest = { name: 'Mail', keys: mail }
+    let got: Record<string, string> | undefined
+    state.exports = () => ({ describeKeys: async (values: Record<string, string>) => ((got = values), { hints: { PASSWORD: 'App password' }, steps: ['Press Get one'] }) })
+    expect(await describeAppKeys(userData, {})).toEqual({})
+    expect(got).toBeUndefined()
+    expect(await describeAppKeys(userData, { EMAIL: 'sam@gmail.example', PASSWORD: 'secret' })).toEqual({ hints: { PASSWORD: 'App password' }, steps: ['Press Get one'] })
+    expect(got).toEqual({ EMAIL: 'sam@gmail.example' })
   })
 
   it('is null for an app without describeKeys or not on this computer, and {} when it fails', async () => {

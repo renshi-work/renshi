@@ -1,4 +1,5 @@
 import { CHAT_ARROWS, SHORTCUTS } from '../../../shared/core/shortcuts'
+import { AppKeysSettings } from '../../../features/apps/renderer'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { FieldLegend, FieldSet } from '@renshi/design/components/field'
 import { Kbd, KbdGroup } from '@renshi/design/components/kbd'
@@ -141,6 +142,8 @@ export function ShortcutsSettings() {
           ))}
         </FieldSet>
       ))}
+      {/* Each app's, as its pages declared them (useCommands): only on its pages. */}
+      <AppKeysSettings />
     </SettingsPage>
   )
 }

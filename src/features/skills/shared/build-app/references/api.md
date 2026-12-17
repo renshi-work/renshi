@@ -185,8 +185,31 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 
 ## The page
 - `setTitle(title)`: the page's name ("Assigned", "ENG-12 Login fails"). The user's "Add as view" names the new view with it, and an item opened in a session has it on its tab: start an item's with its key, then its title, and give the key alone until it has loaded. Call it in an effect on every page, with what the page shows.
-- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): the keys are the list's.
+- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): `useCommands`' keys do nothing there.
 - `setCount(n)`: the number on a sidebar view's logo in the sidebar's footer bar (and on its row in the bar's ⋯ menu). Count what waits for the user (not everything loaded); `undefined` hides it.
+
+## What the page can do: `useCommands` (SDK 1.3)
+- `useCommands(groups)` (an app using it says `"sdk": "^1.3"`): what the user can do on the page now, as titled groups of `{ id, label, icon?, keys?, run }`. From that one declaration Renshi lists them in ⌘K (the page's groups first, each row with its key), runs their keys on the page, shows them on its `?` sheet, and lists the keys in Settings → Shortcuts. Never listen to keys yourself (`keydown` on `window` or `document`): declare them here.
+  - Call it in each component that owns actions, with what it shows now; it is declared again each render and taken back when the component unmounts. A page's groups come before its layout's: the conversation's "This conversation", then the shell's "Mail".
+  - `title`: what the group acts on, in sentence case ("This conversation", "3 conversations", "Mail"); ⌘K shows it lower case after the app's name when searching ("Mail · this conversation").
+  - `id`: stable for the same action across pages and groups (`'archive'`): Renshi remembers the user's recent picks by it. `label`: starts with the verb, and says the state it leads to ("Mark as unread" on a read item). `icon`: a lucide name in kebab case (`'reply-all'`).
+  - `keys`: one key or a list (`['enter', 'o']`): a key with shift or not (`'e'`, `'shift+u'`, `'#'`, `'?'`, `'/'`, `'enter'`, `'esc'`, `'up'`), or two in a row (`'g i'`, shown "G then I", the second within a second). Letters in lower case; a character that is not a letter is the one typed (`'#'`, not `'shift+3'`). Never `mod`, `ctrl` or `alt`: those are Renshi's, such a key is dropped. A key that starts a sequence (`g`) is no key of its own.
+  - The keys work while the page has the keyboard, never while the user types in a field or a menu or dialog of the page is open, and not in Notifications (`useEmbedded()`). Enter and Space on a focused button press the button. `?` opens Renshi's sheet of the keys unless a command has it.
+  - `run()`: what the command does, the same as the page's button for it. An error it throws goes in the page's report.
+
+```tsx
+useCommands([
+  {
+    title: 'This conversation',
+    commands: [
+      { id: 'reply', label: 'Reply', icon: 'reply', keys: 'r', run: () => setReplying(true) },
+      { id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: archive },
+      { id: 'read', label: unread ? 'Mark as read' : 'Mark as unread', icon: 'mail', keys: unread ? 'shift+i' : 'shift+u', run: toggleRead }
+    ]
+  },
+  { title: 'Mail', commands: [{ id: 'inbox', label: 'Go to Inbox', icon: 'inbox', keys: 'g i', run: () => navigate('/inbox') }] }
+])
+```
 
 ## Sessions and chats
 - An **item** is what the app hands to Renshi, the same shape for an issue, a comment, a test run or anything else:
@@ -213,9 +236,10 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `openUrl(url)`: opens a page in the user's browser.
 - Into a chat:
   - `draggable(item)`: props for an element the user drags onto a chat's message box: `<div {...draggable(issueItem(issue))}>`. The pill lands where it is dropped. Not on a `Link` or `<a>`: a link drags its own address too. A draggable row opens with `onClick={() => navigate(…)}`.
-  - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
-  - `attachToChat(item)`: the same from code.
-  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
+  - `<AttachToChatButton item={item} size? variant? iconOnly? />` (SDK 1.3, `"sdk": "^1.3"`): "Attach to chat" with a paperclip, for an item's page or toolbar and for a selection. With no chat in progress its press starts a session with the item (its tooltip says "Start a session with this ‹kind›"); when the only chat in progress is the one on screen it goes there; otherwise it shows a chevron and its press lists "New session", then "Chats in progress", each with its status dot and its project, the one on screen first. Into a chat not on screen the page stays and a toast "Attached" names the chat, with Open. `size`: `'xs'`, `'sm'` (default) or `'default'`; `variant`: `'ghost'` (default, in a toolbar) or `'outline'` (beside outlined buttons); `iconOnly`: the paperclip alone, for a narrow toolbar. The pill lands at the end of the message. Prefer it to your own button: the choice and the chats are Renshi's.
+  - `<AttachToChatMenuItem object={item} />`: the same choice inside a `DropdownMenuContent` (an item's ⋯): one item when its press has one place to go, else a submenu of "New session" and the chats in progress. Only in a `DropdownMenu`. Use it where the item has a ⋯ menu and no room for the button.
+  - `attachToChat(item, chat?)`: the same from code: into the chat given (an id), else the one on screen; with none on screen, or `'new'` (SDK 1.3), a new session starts with it.
+  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` goes into one rather than starting a session.
 
 ## Renshi
 - `useProjects()` → `Project[]`: the user's local projects (`{ path, name, git, github?, addedAt }`), most recent first. `path` identifies a project everywhere.
@@ -342,10 +366,11 @@ export async function checkKeys() {
 ```
 
 ### Shaping the key fields from the site (optional)
-An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it, debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
+An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it (an app without site keys: once a plain value is typed, its `fetch` reaching nowhere), debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
 - `show`: the keys to show (absent = all); a key not shown is neither required nor saved, so hide only `optional` ones.
 - `fill`: values for plain fields the user has not typed in (a database name); `choices`: a select when several.
 - `hints`: a quiet word after a label (`{ ODOO_LOGIN: 'Odoo 18 and earlier' }`); `line`: one quiet line under the fields ("Odoo 19").
+- `steps` (SDK 1.3): up to 6 numbered steps above the line, for a key the user must fetch from the service ("Press Get one", "Name it Renshi and press Create", "Paste it here").
 - `problem: { key, line }`: said under that field ("No Odoo at this address."); Install stays off.
 If it throws or takes over 15 s, every field shows as it is.
 

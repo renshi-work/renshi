@@ -32,8 +32,8 @@
 - `describeKeys(values)` (`describeAppKeys`, contract `apps.describeKeys`): the forms (`use-app-keys`) call it, debounced,
   once a site key holds an address (before that it answers the site keys alone, without asking the app), with the plain
   values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
-  fields shown (others not required nor saved), fills untyped ones, gives choices, hints, a line, a `problem` that
-  blocks Install. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
+  fields shown (others not required nor saved), fills untyped ones, gives choices, hints, numbered `steps`, a line, a
+  `problem` that blocks Install. An app without a site key is asked once a plain value is typed. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
   plain key is saved ("Change ‹address›" shows the rest).
 - check_app asks for each missing key through the composer's `AskCard` (`PermissionRequest.appKey`,
   `chat.apps.askAppKeys`), once per key and chat. Save runs the check (`SessionManager.pendingAppKeys`); a refusal
