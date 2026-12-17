@@ -1,9 +1,9 @@
 import { db, notifications, sessions } from '@renshi/server'
-import { act as runAction, undo as runUndo } from './actions'
-import { attachmentOf, bodyOf, plainOf } from './body'
+import { actOnMessage, act as runAction, undo as runUndo } from './actions'
+import { attachmentOf, bodyOf, plainOf, sourceOf } from './body'
 import { dropImap, imap, myAddress, problemOf, withFolder } from './imap'
 import { conversationView, foldersView, listPage, pageOf, placeName, type ListOptions } from './lists'
-import { MESSAGE_COLUMNS, allFolders, folderOf, hiddenFolders, marks, placeFolder, setPref, type MessageRecord } from './store'
+import { MESSAGE_COLUMNS, allFolders, folderOf, hiddenFolders, marks, messageRecord, placeFolder, setPref, type MessageRecord } from './store'
 import { copyMessages, syncFolder, syncFolders, syncOlder } from './sync'
 import { personLine, type Account, type Action, type ConversationText, type Place, type Prefs, type Problem } from './types'
 
@@ -30,6 +30,15 @@ export async function conversation(thread: string, place: Place) {
 export const body = (id: number) => bodyOf(id)
 
 export const attachment = (id: number, ref: string) => attachmentOf(id, ref)
+
+/** A message's source, as a file to save ("Download message"): its subject names it. */
+export async function messageSource(id: number): Promise<{ name: string; type: string; data: string }> {
+  const message = messageRecord(id)
+  if (!message) throw new Error('This message is no longer here.')
+  const source = await sourceOf(message.folder, message.uid)
+  const name = (message.subject.trim() || 'message').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'message'
+  return { name: `${name}.eml`, type: 'message/rfc822', data: Buffer.from(source).toString('base64') }
+}
 
 /** What a page shows when the server is not reached, or null. Kept from the last sync. */
 let lastProblem: Problem | null = null
@@ -107,6 +116,9 @@ export async function search(place: Place, q: string, everywhere = false) {
 
 export const act = (place: Place, threads: string[], action: Action) => runAction(place, threads, action)
 export const undo = (token: string) => runUndo(token)
+
+/** One message's ⋯: "Mark as unread from here", "Delete this message". */
+export const actOnOne = (id: number, what: 'unreadFromHere' | 'delete') => actOnMessage(id, what)
 
 /** Opening a conversation reads it. */
 export async function read(place: Place, thread: string) {

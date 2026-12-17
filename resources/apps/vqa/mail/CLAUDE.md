@@ -30,9 +30,19 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 - `app.tsx`: the paths. `shell.tsx` (`useMail`): the place, the list with actions shown before the server answers,
   selection, the width (folders from 1152 px, one column under 720), the server's news each minute. `calls.ts`: server.ts
   typed for the pages.
-- `types.ts` is the contract between both sides; `text.ts` is pure.
+- `folders.tsx` (the column, else a select in the list's toolbar), `list.tsx` (toolbar or the selection's bar, search,
+  notes over the rows, states, "More"; the selection's ⌘K group), `row.tsx`, `conversation.tsx` (toolbar, head, the
+  messages: closed runs of five or more fold, the newest and the unread open; "This conversation"), `message.tsx`,
+  `attachments.tsx` (bytes from `attachment`, kept while open), `keys.tsx` (the "Mail" group, mounted first so it
+  comes last), `parts.tsx` (tooltips with keys, session dots, Move to, Delete for good), `items.ts` (what a chat gets).
+- A stranger's HTML (`reading.tsx`): parsed inert by DOMParser, cleaned by `safe-html.ts` (pure: no script, frame,
+  plugin, form, `on*`, `javascript:`; remote pictures, CSS `url()` and `@import` dropped until shown; no rule on
+  `:host`), shown in a shadow root in a box with `contain: content` that clips; links go to `openUrl` or a new
+  message, never the frame. HTML that sets its own colours or tables shows on white (`isDesigned`).
+- `types.ts` is the contract between both sides; `text.ts`, `format.ts` and `safe-html.ts` are pure.
 
 ## Tests
 
-`src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
+`src/features/apps/main/server/mail-pages.test.ts`: the pages' pure helpers (the sanitiser on a tree of its own,
+times, people). `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
 `RENSHI_DOVECOT` names its ports (skipped otherwise).

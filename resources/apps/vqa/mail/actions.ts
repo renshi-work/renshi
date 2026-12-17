@@ -55,6 +55,22 @@ export async function act(place: Place, threads: string[], action: Action): Prom
   }
 }
 
+/**
+ * One message of a conversation, from its ⋯: "Mark as unread from here" (it and the newer ones of its conversation) or
+ * "Delete this message" (to Trash), with Undo.
+ */
+export async function actOnMessage(id: number, what: 'unreadFromHere' | 'delete'): Promise<Done> {
+  const message = messageRecord(id)
+  if (!message) throw new Error('This message is no longer here.')
+  if (what === 'delete') {
+    const moves = await move([message], await destination({ kind: 'delete' }))
+    return { said: 'Message moved to Trash', undo: keep({ kind: 'move', moves }) }
+  }
+  const later = db.query<{ id: number }>('SELECT id FROM messages WHERE thread = ? AND date >= ?', [message.thread, message.date])
+  const records = later.map((r) => messageRecord(r.id)).filter((m): m is MessageRecord => !!m)
+  return { said: 'Marked as unread', undo: keep(await setFlag(records, '\\Seen', false)) }
+}
+
 /** The newest message of each conversation. */
 function lastOf(messages: MessageRecord[]): MessageRecord[] {
   const newest = new Map<string, MessageRecord>()
