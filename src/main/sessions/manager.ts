@@ -49,6 +49,8 @@ export interface SessionManagerHooks {
   closeTerminals(sessionId: string): Promise<void>
   /** The routines: asked about the sessions they started, and what the agents' routine tools act on. */
   routines: RoutineCenter
+  /** A chat closed, was deleted or went with its session: the pages its servers shipped stop being served. */
+  chatGone?(sessionId: string, chatId: ChatId): void
 }
 
 export class SessionManager {
@@ -198,7 +200,9 @@ export class SessionManager {
   }
 
   unregister(chatId: ChatId) {
+    const chat = this.chatsById.get(chatId)
     this.chatsById.delete(chatId)
+    if (chat) this.hooks.chatGone?.(chat.session.id, chatId)
   }
 
   /** The chat became its session's active one: when that session is on screen, it is read. */

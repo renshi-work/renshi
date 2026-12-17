@@ -13,6 +13,7 @@ import { FieldGroup } from '@renshi/design/components/field'
 import { AppKeyFields, useAppKeys, keyRefusedLine, keyWithArticle, keyHostsLine, appsClient } from '../../../../features/apps/renderer'
 import { isRoutineAsk } from '../../../../features/routines/shared'
 import { RoutineAskBody } from '../../../../features/routines/renderer'
+import { serverName } from '../../../../features/interactive-results/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
 import { isPermission, isTextField, permissionKey, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { askFocusAfter, askFocusTake, type AskFocus } from './ask-focus'
@@ -169,6 +170,7 @@ function PermissionBody({
   return (
     <>
       <CardTitle icon="permission" title={`Allow ${tool}?`} count={count} />
+      {request.page && <p className="-mt-1.5 pl-6 text-xs text-muted-foreground">{`Asked by ${serverName(request.page)}’s page, not by the agent.`}</p>}
       {args && (
         <CodeBlock size="sm">
           <CodeBlockContent wrap className="max-h-40">

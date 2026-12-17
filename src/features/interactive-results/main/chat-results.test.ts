@@ -1,0 +1,147 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ToolPage } from '../../../shared/core/agents'
+import type { ResultResource, ResultSource } from '../shared'
+import { ChatResults, resourcePage } from './chat-results'
+import { ResultStore } from './store'
+
+/** A chat's calls with a page: marked at their start, kept with their input and result, never called again. */
+
+const URI = 'ui://mobbin/search.html'
+const html = (text = '<p>gallery</p>'): ResultResource => ({
+  contents: [{ uri: URI, mimeType: 'text/html;profile=mcp-app', text, _meta: { ui: { csp: { resourceDomains: ['https://mobbin.com'] } } } }]
+})
+
+let dir: string
+let store: ResultStore
+let marks: Array<[string, ToolPage | undefined]>
+let calls: Array<[string, string, Record<string, unknown>]>
+let events: string[]
+
+function source(over: Partial<ResultSource> = {}): ResultSource {
+  return {
+    page: async (tool) => (tool === 'mcp__claude_ai_Mobbin__search_screens' ? { server: 'claude.ai Mobbin', uri: URI } : undefined),
+    read: async () => html(),
+    tools: async () => [{ name: 'search_screens' }, { name: 'save_content', visibility: ['app'] }, { name: 'delete_all', visibility: ['model'] }],
+    call: async (server, tool, args) => (calls.push([server, tool, args]), { content: [{ type: 'text', text: 'saved' }] }),
+    ...over
+  }
+}
+
+const results = (from: ResultSource | null = source()) =>
+  new ChatResults({
+    source: () => from ?? undefined,
+    store: () => store,
+    mark: (callId, page) => marks.push([callId, page]),
+    track: (event) => events.push(event)
+  })
+
+const search = { id: 'toolu_1', name: 'mcp__claude_ai_Mobbin__search_screens', input: { query: 'scheduled tasks' } }
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'renshi-chat-results-'))
+  store = new ResultStore(dir)
+  marks = []
+  calls = []
+  events = []
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('resourcePage', () => {
+  it('takes the HTML of the page and the sites it declares, as text or base64', () => {
+    expect(resourcePage(html(), URI)).toEqual({ html: '<p>gallery</p>', csp: { resourceDomains: ['https://mobbin.com'] } })
+    const blob = { contents: [{ uri: URI, mimeType: 'text/html', blob: Buffer.from('<p>b</p>').toString('base64') }] }
+    expect(resourcePage(blob, URI)).toEqual({ html: '<p>b</p>' })
+  })
+
+  it('takes nothing that is no HTML page', () => {
+    expect(resourcePage({ contents: [{ uri: URI, mimeType: 'text/plain', text: 'hi' }] }, URI)).toBeUndefined()
+    expect(resourcePage({ contents: [{ uri: URI, mimeType: 'text/html', text: '  ' }] }, URI)).toBeUndefined()
+    expect(resourcePage({ contents: [] }, URI)).toBeUndefined()
+    expect(resourcePage(undefined, URI)).toBeUndefined()
+  })
+})
+
+describe('ChatResults', () => {
+  it('marks a call whose server ships a page, keeps the page with the input, then the whole result', async () => {
+    const chat = results()
+    chat.started(search)
+    await chat.ended('toolu_1', { result: { content: [], structuredContent: { screens: 8 } }, error: false })
+    expect(marks).toEqual([['toolu_1', { server: 'claude.ai Mobbin' }]])
+    expect(await chat.load('toolu_1')).toEqual({
+      server: 'claude.ai Mobbin',
+      uri: URI,
+      input: { query: 'scheduled tasks' },
+      result: { content: [], structuredContent: { screens: 8 } },
+      html: '<p>gallery</p>',
+      csp: { resourceDomains: ['https://mobbin.com'] }
+    })
+    expect(events).toEqual(['tool_page_read'])
+  })
+
+  it('says a page is shown again but at the first showing of a call started in this chat', () => {
+    const chat = results()
+    chat.started(search)
+    expect([chat.reopening('toolu_1'), chat.reopening('toolu_1'), chat.reopening('toolu_kept_before')]).toEqual([false, true, true])
+  })
+
+  it('keeps the row’s text as the result when the agent gives no whole one', async () => {
+    const chat = results()
+    chat.started(search)
+    await chat.ended('toolu_1', { output: 'It failed', error: true })
+    expect((await chat.call('toolu_1'))?.result).toEqual({ content: [{ type: 'text', text: 'It failed' }], isError: true })
+  })
+
+  it('leaves alone a call without a page, an agent without pages and a tool that is no MCP tool', async () => {
+    const chat = results()
+    chat.started({ id: 'toolu_2', name: 'mcp__claude_ai_Linear__save_issue', input: {} })
+    chat.started({ id: 'toolu_3', name: 'Bash', input: {} })
+    results(null).started(search)
+    await chat.ended('toolu_2', { output: 'ok', error: false })
+    expect(marks).toEqual([])
+    expect(await chat.load('toolu_2')).toBeUndefined()
+  })
+
+  it('takes the mark off when the page cannot be read: the row shows as any other', async () => {
+    const chat = results(source({ read: async () => Promise.reject(new Error('offline')) }))
+    chat.started(search)
+    expect(await chat.load('toolu_1')).toBeUndefined()
+    expect(marks).toEqual([
+      ['toolu_1', { server: 'claude.ai Mobbin' }],
+      ['toolu_1', undefined]
+    ])
+  })
+
+  it('calls for the page only a tool its server lets pages call, on the call’s own server', async () => {
+    const chat = results()
+    chat.started(search)
+    await chat.load('toolu_1')
+    expect(await chat.callTool('toolu_1', 'save_content', { screen: 'Tempo' })).toEqual({ content: [{ type: 'text', text: 'saved' }] })
+    expect(calls).toEqual([['claude.ai Mobbin', 'save_content', { screen: 'Tempo' }]])
+    await expect(chat.callTool('toolu_1', 'delete_all', {})).rejects.toThrow('not available')
+    await expect(chat.callTool('toolu_9', 'save_content', {})).rejects.toThrow()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('refuses every call of a page while its agent does not run', async () => {
+    const chat = results()
+    chat.started(search)
+    await chat.load('toolu_1')
+    const stopped = new ChatResults({ source: () => undefined, store: () => store, mark: () => {}, track: () => {} })
+    await expect(stopped.callTool('toolu_1', 'save_content', {})).rejects.toThrow('not running')
+    expect(await stopped.load('toolu_1')).toMatchObject({ html: '<p>gallery</p>' })
+  })
+
+  it('reads only `ui://` resources of the call’s server', async () => {
+    const read: string[] = []
+    const chat = results(source({ read: async (server, uri) => (read.push(`${server} ${uri}`), html()) }))
+    chat.started(search)
+    await chat.load('toolu_1')
+    await chat.readResource('toolu_1', 'ui://mobbin/other.html')
+    await expect(chat.readResource('toolu_1', 'https://mobbin.com/')).rejects.toThrow()
+    await expect(chat.readResource('toolu_1', 'file:///etc/passwd')).rejects.toThrow()
+    expect(read).toEqual([`claude.ai Mobbin ${URI}`, 'claude.ai Mobbin ui://mobbin/other.html'])
+  })
+})

@@ -22,6 +22,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       metaChanged: () => manager.events.sessions.meta({ meta: session.meta }),
       saveChat: (data) => session.saveChat(chat.id, data),
       keepToolImages: (images) => session.toolImages.keep(images),
+      results: () => session.toolResults,
       // The provider the chat runs on now (the meta is the chat's own, changed in place).
       adoptTitle: (words) => session.adoptTitle(words, chat.provider),
       get place() {

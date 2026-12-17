@@ -9,6 +9,7 @@ import type { ChatsEvents } from '../../shared/contracts/chats'
 import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
 import type { ChatApp, ChatConnector } from '../../features/apps/main'
+import type { ResultStore } from '../../features/interactive-results/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
@@ -56,6 +57,8 @@ export interface ChatSessionHost {
   saveChat(data: StoredChat): void
   /** Keeps the images a tool returned (base64) in the session's folder: what their row says of each. */
   keepToolImages(images: string[]): ToolImage[]
+  /** The pages MCP servers shipped for the session's calls, and those calls' results (features/interactive-results). */
+  results(): ResultStore
   /** A session still called "New session" is named after its first message. */
   adoptTitle(words: string): void
   /**

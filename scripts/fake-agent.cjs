@@ -7,7 +7,13 @@
 // its next reply, once: an answer with links (the variables it asks for) keeps the message short.
 // A `try-calls.json` there is tool calls Claude Code shows first, once, though none runs: an array of
 // `{ name, input, text, images, parent, ms }`, each ending after `ms` with that text and those images (files' paths),
-// under the subagent's call `parent` (its place in the array).
+// under the subagent's call `parent` (its place in the array); `result`: the whole MCP result Claude Code reports beside it
+// (`tool_use_result`), what a server's page is sent.
+// A `try-pages.json` there (read at each request, kept) gives Claude Code's servers that ship pages (MCP Apps):
+//   servers: statuses as `mcpServerStatus()` reports them, tools with `_meta.ui.resourceUri`; resources: by `ui://` address,
+//   what `readMcpResource` gives (`{ mimeType, text, _meta }`); calls: by tool name, what a page's `mcp_call` returns;
+//   capabilities: what `init` says it does (else all four of MCP Apps). A page's call asks the app first (`can_use_tool`),
+//   and each read and call that ran is a line of `try-page-calls.log` there.
 // The user's own MCP servers come from the JSON file $RENSHI_TRY_MCP, read at each request so a check can change it:
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
 //   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
@@ -105,16 +111,52 @@ function claudeStream() {
       }
       const { claude = [], authUrl, reconnectMs } = mcp()
       if (message.request?.subtype === 'mcp_reconnect' && reconnectMs) await new Promise((done) => setTimeout(done, reconnectMs))
+      const paged = tryPages().servers ?? []
       const given = Object.keys(servers).filter((name) => !claude.some((s) => s.name === name))
-      const mcpServers = [...claude, ...given.map((name) => ({ name, status: 'connected', source: 'dynamic', tools: [] }))]
+      const mcpServers = [...claude, ...paged, ...given.map((name) => ({ name, status: 'connected', source: 'dynamic', tools: [] }))]
+      if (message.request?.subtype === 'mcp_read_resource') return readResource(message)
+      if (message.request?.subtype === 'mcp_call') return void pageCall(message)
       // Initialize: what the SDK checks before it sends a prompt (that the servers, hooks and settings it sent were read).
       const applied = { hooks_applied: true, hook_on_failure_supported: true, plugins_applied: true, managed_settings_applied: true, mcp_servers_applied: true, code_running_mcp_tools_applied: true }
       const response = { ...applied, claude_code_version: '99.0.0', commands: [], agents: [], models: MODELS, mcpServers, ...(authUrl && { authUrl }), account: {}, output_style: 'default', available_output_styles: ['default'] }
       say({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } })
     } else if (message.type === 'user') {
       queue = queue.then(() => answer(message))
+    } else if (message.type === 'control_response') {
+      // The app's answer to a question of ours (a page's call: may it run?).
+      asking.get(message.response?.request_id)?.(message.response)
+      asking.delete(message.response?.request_id)
     }
   })
+
+  /** Questions to the app waiting for its answer, by request id. */
+  const asking = new Map()
+  const fail = (message, error) => say({ type: 'control_response', response: { subtype: 'error', request_id: message.request_id, error } })
+
+  /** `readMcpResource`: the page `try-pages.json` has at that address. */
+  function readResource(message) {
+    const { serverName, uri } = message.request
+    const resource = (tryPages().resources ?? {})[uri]
+    if (!resource) return fail(message, `No resource ${uri} on ${serverName}`)
+    fs.appendFileSync('try-page-calls.log', JSON.stringify({ read: uri }) + '\n')
+    say({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: { contents: [{ uri, ...resource }] } } })
+  }
+
+  /** A page's tool call: asked of the app as the real one does (`check_permissions`), then answered from `try-pages.json`. */
+  async function pageCall(message) {
+    const { tool, arguments: input = {}, check_permissions: check } = message.request
+    if (check) {
+      const request_id = `ask_${randomUUID()}`
+      const answer = new Promise((done) => asking.set(request_id, done))
+      say({ type: 'control_request', request_id, request: { subtype: 'can_use_tool', tool_name: tool, input, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: tool }], behavior: 'allow', destination: 'localSettings' }] } })
+      const reply = await answer
+      if (reply?.subtype !== 'success' || reply.response?.behavior !== 'allow') return fail(message, `The tool did not run: ${reply?.response?.message ?? 'denied'}`)
+    }
+    fs.appendFileSync('try-page-calls.log', JSON.stringify({ tool, input }) + '\n')
+    const name = tool.split('__').at(-1)
+    const result = (tryPages().calls ?? {})[name] ?? { content: [{ type: 'text', text: `Called ${name}` }] }
+    say({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: result } })
+  }
 
   // The mode the SDK started it in (`--permission-mode`), as the real CLI reports it.
   const permissionMode = option('--permission-mode') || 'default'
@@ -124,20 +166,21 @@ function claudeStream() {
     const ids = calls.map(() => `toolu_${randomUUID()}`)
     let stopped = false
     const stop = new Promise((done) => (interrupt = () => done((stopped = true))))
-    for (const [i, { name, input = {}, text, images = [], parent, ms = 0 }] of calls.entries()) {
+    for (const [i, { name, input = {}, text, images = [], parent, ms = 0, result }] of calls.entries()) {
       const under = { session_id: session, parent_tool_use_id: ids[parent] ?? null }
       say({ type: 'assistant', ...under, uuid: randomUUID(), message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'tool_use', id: ids[i], name, input }], stop_reason: 'tool_use' } })
       await Promise.race([stop, new Promise((done) => setTimeout(done, ms))])
       if (stopped) return true
       const content = [...(text ? [{ type: 'text', text }] : []), ...images.map((file) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(file, 'base64') } }))]
-      say({ type: 'user', ...under, uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: ids[i], content }] } })
+      say({ type: 'user', ...under, uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: ids[i], content }] }, ...(result && { tool_use_result: result }) })
     }
   }
 
   async function answer(message) {
     if (!started) {
       started = true
-      say({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model: 'fake', permissionMode, tools: [], mcp_servers: [], slash_commands: [], terminal_slash_commands: [], apiKeySource: 'none' })
+      const capabilities = tryPages().capabilities ?? ['mcp_tool_ui_meta_v1', 'mcp_read_resource_v1', 'mcp_call_check_permissions_v1', 'mcp_call_result_not_for_model_v1']
+      say({ type: 'system', subtype: 'init', session_id: session, uuid: randomUUID(), cwd: process.cwd(), model: 'fake', permissionMode, tools: [], mcp_servers: [], slash_commands: [], terminal_slash_commands: [], apiKeySource: 'none', capabilities })
     }
     const content = message.message?.content
     const text = typeof content === 'string' ? content : (content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
@@ -165,6 +208,15 @@ async function listTools(url, headers) {
     // Refused: the app knows.
   }
   await client.close().catch(() => {})
+}
+
+/** The servers with pages of `try-pages.json` in the folder it works in; nothing without it. */
+function tryPages() {
+  try {
+    return JSON.parse(fs.readFileSync('try-pages.json', 'utf8'))
+  } catch {
+    return {}
+  }
 }
 
 /** A file of the folder it works in, removed as it is read, so it counts for one message; undefined without it. */

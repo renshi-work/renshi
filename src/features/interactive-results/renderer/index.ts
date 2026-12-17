@@ -1,3 +1,5 @@
 /** Interactive results in the window (see ../CLAUDE.md). */
-export { InteractiveResult, type InteractiveResultProps } from './InteractiveResult'
+export { InteractiveResult, ResultLoading, type InteractiveResultProps } from './InteractiveResult'
 export { callableByPage, type ResultActions } from './requests'
+export { callRequests, useCallPage, type CallPage, type CallState } from './use-call-page'
+export { serverName } from './server-name'

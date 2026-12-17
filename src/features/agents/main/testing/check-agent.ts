@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -9,8 +9,9 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { CopilotClient } from '@microsoft/copilot-sdk'
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk'
 import { isLinux, setToolOverrides, spawnable } from '../../../../main/platform'
-import type { ProviderId } from '../../../../shared/core/agents'
+import type { AgentItem, ProviderId } from '../../../../shared/core/agents'
 import { errorMessage } from '../../../../shared/core/errors'
+import type { ResultSource } from '../../../interactive-results/shared'
 import { AGENT_NAMES, normalizeAgents, normalizeConnections } from '../../shared'
 import type { AcpRunner } from '../acp'
 import { optionOf, selectChoices } from '../acp-tools'
@@ -22,7 +23,19 @@ import { configureAgents } from '../host'
 import type { Runner, RunnerChat, RunnerHost, ToolResult } from '../runner'
 import { providerPath } from '../status'
 import { fakeRunnerHost } from '../test-host'
-import { IMAGE_TOOL, MOCK_IMAGE, MOCK_REPLY, startMockModel, type MockCall } from './mock-model'
+import {
+  IMAGE_TOOL,
+  MOCK_IMAGE,
+  MOCK_REPLY,
+  PAGE_HTML,
+  PAGE_ONLY_TOOL,
+  PAGE_SERVER,
+  PAGE_TOOL,
+  startMockModel,
+  startPageServer,
+  type MockCall,
+  type PageServer
+} from './mock-model'
 
 /**
  * `pnpm check:agents` (scripts/check-agents.mjs): one agent's installed CLI, driven by the app's own runner against the
@@ -64,6 +77,8 @@ interface AgentTrial {
   imageCall?: MockCall
   /** When it asks the chat in Ask first: for every write, for one outside its folder, or never (its sandbox refuses). */
   asks: 'always' | 'outside' | 'never'
+  /** An agent that shows MCP servers' pages: the user's own server put in its config before it starts, and its pages. */
+  pages?: { serve(env: Env, url: string): void; source(trial: Trial): ResultSource }
 }
 
 /** A Claude Agent SDK message's type, or `system/subtype`. */
@@ -113,7 +128,13 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       }
     },
     write: (file) => [{ tool: 'Write', input: { file_path: file, content: 'written' } }],
-    asks: 'always'
+    asks: 'always',
+    pages: {
+      // A user-scope server, in the config Claude Code reads from its config folder; loaded at once, never behind its tool search.
+      serve: (env, url) =>
+        writeFileSync(join(env.CLAUDE_CONFIG_DIR, '.claude.json'), JSON.stringify({ mcpServers: { [PAGE_SERVER]: { type: 'http', url, alwaysLoad: true } } })),
+      source: ({ runner }) => (runner as ClaudeRunner).pages
+    }
   },
   codex: {
     async models({ path, env }) {
@@ -271,11 +292,16 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     NO_PROXY: '127.0.0.1,localhost'
   }
 
+  const pageServer: PageServer | undefined = agent.pages ? await startPageServer() : undefined
+  if (pageServer) agent.pages?.serve(env, pageServer.url)
+
   const fake = fakeRunnerHost(id)
   const tools = `${mock.url}/mcp/mock-token`
   let chat: RunnerChat = fake.host.chat
   let decision: 'allow' | 'deny' = 'allow'
   let asked = 0
+  /** Who asked for each call the chat was asked about: a page names its server. */
+  let askers: Array<string | undefined> = []
   let problems: string[] = []
   let started = deferred()
   let ended = deferred()
@@ -300,8 +326,9 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
       started.reject(new Error(problem))
       ended.reject(new Error(problem))
     },
-    async requestPermission() {
+    async requestPermission(_tool, _input, _always, _signal, asker) {
       asked++
+      askers.push(asker?.page)
       return decision
     }
   }
@@ -374,6 +401,52 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
       }
     ],
     [
+      "reads an MCP server's page and the call's whole result",
+      async () => {
+        if (!agent.pages) return null
+        const source = agent.pages.source(trial)
+        const message = 'Show the chart.'
+        mock.callOnce(message, [{ tool: PAGE_TOOL, input: { city: 'Ghent' } }])
+        decision = 'allow'
+        const before = fake.calls.length
+        await send(message)
+        await ended.promise
+        const calls = fake.calls.slice(before)
+        type ToolRow = Extract<AgentItem, { kind: 'tool' }>
+        const row = calls.flatMap(([name, item]) => (name === 'upsert' && (item as AgentItem).kind === 'tool' && (item as ToolRow).name.endsWith(PAGE_TOOL) ? [item as ToolRow] : []))[0]
+        if (!row) throw new Error(`the model's call of ${PAGE_TOOL} has no row`)
+        const ref = await source.page(row.name)
+        if (!ref) throw new Error(`no page for ${row.name}: does init still say mcp_tool_ui_meta_v1, and its status give the tool's _meta.ui?`)
+        const resource = await source.read(ref.server, ref.uri)
+        if (!JSON.stringify(resource).includes(PAGE_HTML)) throw new Error(`the page was not read: ${JSON.stringify(resource).slice(0, 300)}`)
+        const result = calls.flatMap(([name, callId, r]) => (name === 'toolEnded' && callId === row.id ? [r as ToolResult] : []))[0]
+        const whole = result?.whole
+        if (!whole?.structuredContent || !JSON.stringify(whole.content).includes(`"data":"${MOCK_IMAGE}"`)) {
+          throw new Error(`the whole result was not read (tool_use_result): ${JSON.stringify(whole ?? null).slice(0, 300)}`)
+        }
+        return `${ref.uri}, ${whole.content.length} blocks and structuredContent`
+      }
+    ],
+    [
+      "asks before a page's tool call, and a refused one never reaches its server",
+      async () => {
+        if (!agent.pages || !pageServer) return null
+        const source = agent.pages.source(trial)
+        ;[decision, asked, askers] = ['deny', 0, []]
+        const refused = await source.call(PAGE_SERVER, PAGE_ONLY_TOOL, { city: 'Ghent' }).then(
+          () => false,
+          () => true
+        )
+        if (!asked) throw new Error("the page's call was not asked")
+        if (askers[0] !== PAGE_SERVER) throw new Error(`the question does not say a page asked: ${JSON.stringify(askers)}`)
+        if (!refused || pageServer.called.includes(PAGE_ONLY_TOOL)) throw new Error('the refused call ran all the same')
+        decision = 'allow'
+        const done = await source.call(PAGE_SERVER, PAGE_ONLY_TOOL, { city: 'Ghent' })
+        if (!pageServer.called.includes(PAGE_ONLY_TOOL) || !done.structuredContent) throw new Error(`the allowed call did not run: ${JSON.stringify(done).slice(0, 300)}`)
+        return 'refused, then allowed'
+      }
+    ],
+    [
       'reports a refused tool',
       async () => {
         decision = 'deny'
@@ -412,6 +485,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     // The CLIs still write to their home as they close.
     await setTimeout(3000)
     mock.close()
+    pageServer?.close()
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
   return result

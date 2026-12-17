@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolImage } from '../../../../shared/core/agents'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
-import { lostReason, rowImages, thumbnailSize, thumbnails, turnImages, type CallImage } from './tool-images'
+import { lostReason, rowImages, thumbnailSize, thumbnails, turnImages, turnPages, type CallImage } from './tool-images'
 import { groupTurns, turnFolds, type ToolItem } from './transcript'
 
 /** Which images a turn shows above its answer, how a row of thumbnails cuts them, and the size of each before it loads. */
@@ -93,4 +93,25 @@ describe('thumbnailSize', () => {
 it('says why an image was not kept', () => {
   expect(lostReason({ lost: 'too-large', bytes: 38 * 1024 * 1024 })).toBe('too large, 38.0 MB')
   expect(lostReason({ lost: 'unknown-type', bytes: 3 })).toBe('not a PNG, JPEG, GIF or WebP')
+})
+
+describe('turnPages', () => {
+  it('gives each server one frame, its calls in order, and their images no row of their own', () => {
+    const page = (server: string) => ({ page: { server } })
+    const turn = turnOf([
+      call('t1', 'mcp__claude_ai_Mobbin__search_screens', [kept('a')], { input: { query: 'scheduled tasks' }, ...page('claude.ai Mobbin') }),
+      call('t2', 'mcp__figma__frame', undefined, page('figma')),
+      call('t3', 'mcp__claude_ai_Mobbin__search_screens', undefined, { input: { query: 'cron jobs' }, ...page('claude.ai Mobbin') }),
+      call('t4', 'mcp__shots__take', [kept('b')]),
+      call('task', 'Agent'),
+      call('t5', 'mcp__figma__frame', undefined, { parent: 'task', ...page('figma') }),
+      answer,
+      end
+    ])
+    expect(turnPages(turn).map(({ server, calls }) => [server, calls.map((c) => c.id)])).toEqual([
+      ['claude.ai Mobbin', ['t1', 't3']],
+      ['figma', ['t2']]
+    ])
+    expect(turnImages(turn).map(({ name }) => name)).toEqual(['mcp__shots__take'])
+  })
 })

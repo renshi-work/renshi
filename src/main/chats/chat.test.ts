@@ -11,6 +11,11 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
 import { fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ResultSource } from '../../features/interactive-results/shared'
+import { ResultStore } from '../../features/interactive-results/main'
 
 /**
  * The chat on its own: a fake host (session, ledger, app, events) and fake runners, so the queue, Stop, approvals and
@@ -492,6 +497,36 @@ describe('tool results', () => {
     ])
     expect(t.calls.filter(([name]) => name === 'session.keepToolImages')).toEqual([['session.keepToolImages', 2], ['session.keepToolImages', 1]])
     expect(JSON.stringify(t.calls)).not.toContain('aW1n')
+  })
+
+  it('a call whose server ships a page gets it on its row, kept beside the chat with its input and whole result', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'renshi-chat-pages-'))
+    const results = new ResultStore(dir)
+    const pages: ResultSource = {
+      page: async (tool) => (tool === 'mcp__mobbin__search' ? { server: 'mobbin', uri: 'ui://mobbin/search.html' } : undefined),
+      read: async (_server, uri) => ({ contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>gallery</p>' }] }),
+      tools: async () => [],
+      call: async () => ({ content: [] })
+    }
+    const t = open({ results, runner: { pages } })
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__mobbin__search', input: { query: 'tasks' } })
+    t.chat.upsert({ ...bash, id: 't2', name: 'mcp__linear__list' })
+    await flush()
+    t.chat.toolEnded('t1', { status: 'done', output: 'Found 8', whole: { content: [{ type: 'text', text: 'Found 8' }], structuredContent: { n: 8 } } })
+    await flush()
+    expect(t.items('tool').map((i) => i.page)).toEqual([{ server: 'mobbin' }, undefined])
+    expect(await t.chat.results.load('t1')).toMatchObject({ input: { query: 'tasks' }, result: { structuredContent: { n: 8 } }, html: '<p>gallery</p>' })
+    // The row itself holds neither the page nor the whole result.
+    expect(JSON.stringify(t.chat.items)).not.toContain('gallery')
+    expect(JSON.stringify(t.chat.items)).not.toContain('structuredContent')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('a permission a page asked for says so', async () => {
+    const t = open()
+    void t.chat.requestPermission('mcp__mobbin__save', { screen: 'Tempo' }, true, new AbortController().signal, { page: 'mobbin' })
+    expect(t.callsOf('emit.permission')).toMatchObject([{ request: { toolName: 'mcp__mobbin__save', page: 'mobbin' } }])
   })
 
   it('an image file the agent read is not kept: its row reads "[image]"', async () => {

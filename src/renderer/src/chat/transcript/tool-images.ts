@@ -49,7 +49,8 @@ export const rowImages = (tool: ToolItem): CallImage[] => (toolImagePlace(tool) 
 export function turnImages(turn: Turn): ToolImageGroup[] {
   const groups = new Map<string, CallImage[]>()
   for (const tool of timelineTools(turn.body)) {
-    if (!tool.images?.length || toolImagePlace(tool) !== 'thread') continue
+    // A call with a page shows its images there, or in its place when the page cannot show (`ResultFrames`).
+    if (!tool.images?.length || toolImagePlace(tool) !== 'thread' || tool.page) continue
     groups.set(tool.name, [...(groups.get(tool.name) ?? []), ...callImages(tool)])
   }
   return [...groups].map(([name, images]) => ({ name, images }))
@@ -106,4 +107,20 @@ export function lostReason({ lost, bytes }: LostImage): string {
     case 'unsaved':
       return 'could not be saved'
   }
+}
+
+/** The calls of one MCP server in a turn that came with a page: one frame, a tab each. */
+export interface PageGroup {
+  server: string
+  calls: ToolItem[]
+}
+
+/** A turn's calls with a page, by server, in the order each server first answered with one (a subagent's have none). */
+export function turnPages(turn: Turn): PageGroup[] {
+  const groups = new Map<string, ToolItem[]>()
+  for (const tool of timelineTools(turn.body)) {
+    if (!tool.page || tool.parent) continue
+    groups.set(tool.page.server, [...(groups.get(tool.page.server) ?? []), tool])
+  }
+  return [...groups].map(([server, calls]) => ({ server, calls }))
 }

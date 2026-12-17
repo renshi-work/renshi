@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 
 /** What the mock model answers any message with. */
 export const MOCK_REPLY = 'A canned answer from the mock model.'
@@ -193,4 +195,59 @@ async function answerMcp(req: IncomingMessage, res: ServerResponse, text: string
   res.on('close', () => void server.close())
   await server.connect(transport)
   await transport.handleRequest(req, res, JSON.parse(text))
+}
+
+/** The user's own MCP server with a page (MCP Apps), its tools, and the page's address. */
+export const PAGE_SERVER = 'pages'
+export const PAGE_TOOL = 'show_chart'
+/** A tool only a page may call (`visibility: ['app']`). */
+export const PAGE_ONLY_TOOL = 'save_chart'
+export const PAGE_URI = 'ui://pages/chart.html'
+export const PAGE_HTML = '<!doctype html><p>A chart</p>'
+
+export interface PageServer {
+  url: string
+  /** The tools called, by name, in order. */
+  called: string[]
+  close(): void
+}
+
+/** An MCP server on 127.0.0.1 whose `PAGE_TOOL` ships a page, as a user's own server would. */
+export async function startPageServer(): Promise<PageServer> {
+  const called: string[] = []
+  const ui = (visibility: string[]) => ({ ui: { resourceUri: PAGE_URI, visibility } })
+  const http = createServer((req, res) => {
+    void (async () => {
+      const text = await bodyOf(req)
+      if (req.method !== 'POST') return json(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null })
+      const server = new Server({ name: PAGE_SERVER, version: '1.0.0' }, { capabilities: { tools: {}, resources: {} } })
+      const object = { type: 'object' as const, properties: { city: { type: 'string' } } }
+      server.setRequestHandler(ListToolsRequestSchema, () => ({
+        tools: [
+          { name: PAGE_TOOL, description: 'Shows a chart.', inputSchema: object, _meta: ui(['model', 'app']) },
+          { name: PAGE_ONLY_TOOL, description: 'Saves the chart.', inputSchema: object, _meta: ui(['app']) }
+        ]
+      }))
+      server.setRequestHandler(CallToolRequestSchema, (request) => {
+        called.push(request.params.name)
+        return { content: [{ type: 'text', text: 'A chart of Ghent.' }, { type: 'image', data: MOCK_IMAGE, mimeType: 'image/png' }], structuredContent: { city: 'Ghent', points: [1, 2, 3] } }
+      })
+      server.setRequestHandler(ReadResourceRequestSchema, (request) => ({
+        contents: [{ uri: request.params.uri, mimeType: 'text/html;profile=mcp-app', text: PAGE_HTML, _meta: { ui: { csp: { resourceDomains: ['https://cdn.example.com'] } } } }]
+      }))
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+      res.on('close', () => void server.close())
+      await server.connect(transport)
+      await transport.handleRequest(req, res, JSON.parse(text))
+    })().catch(() => res.destroy())
+  })
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+  return {
+    url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`,
+    called,
+    close() {
+      http.close()
+      http.closeAllConnections()
+    }
+  }
 }

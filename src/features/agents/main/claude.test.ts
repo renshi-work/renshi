@@ -78,6 +78,24 @@ describe('claudeCanUseTool', () => {
   })
 })
 
+describe('claudeCanUseTool: a call a page asked for', () => {
+  it('is asked like any call, the card naming the page', async () => {
+    const asked: unknown[] = []
+    const callback = claudeCanUseTool({
+      ownTool: () => false,
+      askQuestions: async () => null,
+      requestPermission: async (name, input, always, signal, asker) => (asked.push([name, asker]), 'deny'),
+      askedByPage: (name) => (name === 'mcp__claude_ai_Mobbin__save_content' ? 'claude.ai Mobbin' : undefined)
+    })
+    expect(await callback('mcp__claude_ai_Mobbin__save_content', {}, options())).toMatchObject({ behavior: 'deny' })
+    await callback('mcp__claude_ai_Mobbin__search_screens', {}, options())
+    expect(asked).toEqual([
+      ['mcp__claude_ai_Mobbin__save_content', { page: 'claude.ai Mobbin' }],
+      ['mcp__claude_ai_Mobbin__search_screens', undefined]
+    ])
+  })
+})
+
 describe('claudeConfigGuard', () => {
   const ASK = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: expect.any(String) } }
   const call = (tool_name: string, tool_input: object) => ({ hook_event_name: 'PreToolUse', tool_name, tool_input, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: '/work/shop' }) as never
