@@ -18,6 +18,7 @@ import { optionOf, selectChoices } from '../acp-tools'
 import { claudeModels, codexModels, type AgentList } from '../catalog/lists'
 import type { ClaudeRunner } from '../claude'
 import type { CodexRunner } from '../codex'
+import type { CopilotRunner } from '../copilot'
 import { createRunner } from '../create-runner'
 import { configureAgents } from '../host'
 import type { Runner, RunnerChat, RunnerHost, ToolResult } from '../runner'
@@ -78,7 +79,7 @@ interface AgentTrial {
   /** When it asks the chat in Ask first: for every write, for one outside its folder, or never (its sandbox refuses). */
   asks: 'always' | 'outside' | 'never'
   /** An agent that shows MCP servers' pages: the user's own server put in its config before it starts, and its pages. */
-  pages?: { serve(env: Env, url: string): void; source(trial: Trial): ResultSource }
+  pages?: { serve(env: Env, url: string): void; source(trial: Trial): ResultSource; call?: MockCall }
   /** The call of the connector's tool, for a CLI that offers MCP tools another way than by name. */
   connectorCall?: MockCall
 }
@@ -189,7 +190,14 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
     },
     imageCall: { tool: 'exec', input: `await tools.mcp__qa__${IMAGE_TOOL}({}); text('shown')` },
     connectorCall: { tool: 'exec', input: `await tools.mcp__${CONNECTOR}__${PAGE_TOOL}({ city: 'Ghent' }); text('shown')` },
-    asks: 'never'
+    asks: 'never',
+    pages: {
+      // A user's own server, in the config.toml of its home, its tools approved there: `codex exec` (approval "never") fails any other's.
+      serve: (env, url) =>
+        writeFileSync(join(env.CODEX_HOME, 'config.toml'), `[mcp_servers.${PAGE_SERVER}]\nurl = ${JSON.stringify(url)}\ndefault_tools_approval_mode = "approve"\n`),
+      source: ({ runner }) => (runner as CodexRunner).pages,
+      call: { tool: 'exec', input: `await tools.mcp__${PAGE_SERVER}__${PAGE_TOOL}({ city: 'Ghent' }); text('shown')` }
+    }
   },
   copilot: {
     // Renshi runs Copilot on its sign-in only: here its sessions get the mock as a provider of their own, on top of what the runner asks for.
@@ -201,7 +209,12 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       }
     },
     write: (file) => [{ tool: 'create', input: { path: file, file_text: 'written' } }],
-    asks: 'always'
+    asks: 'always',
+    pages: {
+      // A user's own server, in the config Copilot reads from its home.
+      serve: (env, url) => writeFileSync(join(env.COPILOT_HOME, 'mcp-config.json'), JSON.stringify({ mcpServers: { [PAGE_SERVER]: { type: 'http', url, tools: ['*'] } } })),
+      source: ({ runner }) => (runner as CopilotRunner).pages
+    }
   },
   deepseek: {
     async models({ runner }) {
@@ -422,7 +435,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         if (!agent.pages) return null
         const source = agent.pages.source(trial)
         const message = 'Show the chart.'
-        mock.callOnce(message, [{ tool: `${PAGE_SERVER}__${PAGE_TOOL}`, input: { city: 'Ghent' } }])
+        mock.callOnce(message, [...(agent.pages.call ? [agent.pages.call] : []), { tool: `${PAGE_SERVER}__${PAGE_TOOL}`, input: { city: 'Ghent' } }, { tool: `${PAGE_SERVER}-${PAGE_TOOL}`, input: { city: 'Ghent' } }])
         decision = 'allow'
         const before = fake.calls.length
         await send(message)
@@ -432,13 +445,13 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         const row = calls.flatMap(([name, item]) => (name === 'upsert' && (item as AgentItem).kind === 'tool' && (item as ToolRow).name.endsWith(PAGE_TOOL) ? [item as ToolRow] : []))[0]
         if (!row) throw new Error(`the model's call of ${PAGE_TOOL} has no row`)
         const ref = await source.page(row.name)
-        if (!ref) throw new Error(`no page for ${row.name}: does init still say mcp_tool_ui_meta_v1, and its status give the tool's _meta.ui?`)
+        if (!ref) throw new Error(`no page for ${row.name}: does the CLI still say it shows pages, and give the tool's _meta.ui?`)
         const resource = await source.read(ref.server, ref.uri)
         if (!JSON.stringify(resource).includes(PAGE_HTML)) throw new Error(`the page was not read: ${JSON.stringify(resource).slice(0, 300)}`)
         const result = calls.flatMap(([name, callId, r]) => (name === 'toolEnded' && callId === row.id ? [r as ToolResult] : []))[0]
         const whole = result?.whole
         if (!whole?.structuredContent || !JSON.stringify(whole.content).includes(`"data":"${MOCK_IMAGE}"`)) {
-          throw new Error(`the whole result was not read (tool_use_result): ${JSON.stringify(whole ?? null).slice(0, 300)}`)
+          throw new Error(`the whole result was not read: ${JSON.stringify(result ?? null).slice(0, 300)}`)
         }
         return `${ref.uri}, ${whole.content.length} blocks and structuredContent`
       }

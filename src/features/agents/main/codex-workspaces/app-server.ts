@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { killTree, spawnable } from '../../../../main/platform'
-import { codexExecutable, withPathDirs } from '../codex'
+import { codexExecutable, withPathDirs } from '../codex-cli'
 import { agentsHost } from '../host'
 
 interface Message {
@@ -22,17 +22,28 @@ export interface CodexAppServer {
   close(): void
 }
 
+/** An app-server for a chat (`codex-pages.ts`): the executable, env, folder and `-c` values its turns run with. */
+export interface CodexAppServerLaunch {
+  executable: string
+  env: Record<string, string>
+  cwd: string
+  /** Before `app-server`: `-c` pairs. */
+  args: string[]
+  /** What it tells it can do on top of the experimental API (`extensions`). */
+  capabilities?: Record<string, unknown>
+}
+
 /**
  * Starts the app-server of the installed Codex, in no project. It starts no conversation, so none of the user's MCP
- * servers or hooks. `signal` ends it.
+ * servers or hooks. `signal` ends it. `launch`: a chat's instead, as its turns run (`path` is then unused).
  */
-export async function openCodexAppServer(path: string, signal: AbortSignal): Promise<CodexAppServer> {
+export async function openCodexAppServer(path: string, signal: AbortSignal, launch?: CodexAppServerLaunch): Promise<CodexAppServer> {
   signal.throwIfAborted()
-  const { executable, pathDirs } = codexExecutable(path)
-  const s = spawnable(executable, ['app-server'])
+  const { executable, pathDirs } = launch ? { executable: launch.executable, pathDirs: [] } : codexExecutable(path)
+  const s = spawnable(executable, [...(launch?.args ?? []), 'app-server'])
   const child = spawn(s.command, s.args, {
-    cwd: tmpdir(),
-    env: withPathDirs(agentsHost().agentEnv('', undefined, undefined), pathDirs),
+    cwd: launch?.cwd ?? tmpdir(),
+    env: launch?.env ?? withPathDirs(agentsHost().agentEnv('', undefined, undefined), pathDirs),
     stdio: ['pipe', 'pipe', 'ignore'],
     windowsHide: true,
     windowsVerbatimArguments: s.windowsVerbatimArguments
@@ -67,8 +78,8 @@ export async function openCodexAppServer(path: string, signal: AbortSignal): Pro
       return
     }
     if (message.method !== undefined) {
-      // A request of Codex's own (it has an id) is about a conversation: none runs here.
-      if (message.id !== undefined) return
+      // A request of Codex's own (it has an id) is about a conversation, or a server's question: refused, so it waits for nothing.
+      if (message.id !== undefined) return send({ id: message.id, error: { code: -32601, message: 'Renshi does not answer this here.' } })
       received.push(message)
       for (const listener of [...listeners]) listener.take(message)
       return
@@ -117,7 +128,8 @@ export async function openCodexAppServer(path: string, signal: AbortSignal): Pro
   }
   try {
     // The account sessions are experimental: refused without this capability.
-    await server.request('initialize', { clientInfo: { name: 'renshi', title: 'Renshi', version: agentsHost().appVersion }, capabilities: { experimentalApi: true } }, 20_000)
+    const capabilities = { experimentalApi: true, ...launch?.capabilities }
+    await server.request('initialize', { clientInfo: { name: 'renshi', title: 'Renshi', version: agentsHost().appVersion }, capabilities }, 20_000)
     send({ method: 'initialized' })
     return server
   } catch (err) {

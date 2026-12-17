@@ -1,6 +1,6 @@
 # Rich tool results: images and MCP Apps in the chat
 
-Status: part 1 (step A) is built; part 2 is proposed, no code written. Investigated on `rc` at 8f34f25, 2026-12-16.
+Status: every step below is built (2026-12-17), each in its own pull request. Investigated on `rc` at 8f34f25, 2026-12-16.
 
 ## Summary
 
@@ -233,12 +233,12 @@ Each step is one PR into `rc`, with its tests and its `CLAUDE.md`.
 
 | | Step | After |
 |---|---|---|
-| A | Images in tool results (part 1). Built | The design |
-| B | Core owns the schemes, permissions and navigation guard. No visible change | Nothing |
-| C | The frame: scheme, CSP, bridge, limits, theme, tested with a page of our own | B |
+| A | Images in tool results (part 1). #87 | The design |
+| B | Core owns the schemes, permissions and navigation guard. No visible change. #88 | Nothing |
+| C | The frame: scheme, CSP, bridge, limits, theme, tested with a page of our own. #91 | B |
 | D | Interactive results with Claude Code, shown in the conversation | A, C |
 | E | Connectors of installed apps, for all agents | D |
-| G | Where links open: the setting, for every link of the chat | The design |
+| G | Where links open: the setting, for every link of the chat. #92 | The design |
 | F | Copilot, then Codex | D |
 
 A and B touch different files, so two subagents can build them at the same time, each in its own worktree. C can start

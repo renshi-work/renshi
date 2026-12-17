@@ -32,13 +32,12 @@ The chat tells what changed, not a runner (`docs/adr/0010-agents-are-told-what-c
 
 ## Keys in the agent's shell
 
-- The session's variables reach the agent's shell whatever their name (for its tests): Codex gets
-  `ignore_default_excludes`. Ours never do: `codexConfig` excludes `CODEX_API_KEY`, `RENSHI_MODEL_PROVIDER_API_KEY`
-  and `MCP_TOKEN_VAR` (the chat's tool token, a `bearer_token_env_var`: `codex exec`'s argv has `bearerUrl`s).
+- The session's variables reach the agent's shell whatever their name (Codex: `ignore_default_excludes`). Ours never
+  do: `codexConfig` excludes `CODEX_API_KEY`, `RENSHI_MODEL_PROVIDER_API_KEY` and `MCP_TOKEN_VAR` (the chat's tool token, a `bearer_token_env_var`: `codex exec`'s argv has `bearerUrl`s).
 - Claude's API key, gateway and OpenRouter keys reach Claude Code through a flag-tier `apiKeyHelper`, never its env:
   `claudeConnection` returns the key, `writeKeyFile` puts it in `<userData>/agent-keys/<pid>-<random>/claude-key`
   (0700 / 0600) for that process only (removed when it ends; a dead pid's swept at launch), the helper prints it
-  (`printFileCommand`: `cat`, cmd's `type` on Windows). A deliberate read stays possible (Claude asks).
+  (`printFileCommand`). A deliberate read stays possible (Claude asks).
 - Accepted: Bedrock's and Foundry's keys stay in Claude Code's env (no helper takes a bearer key; only a local auth
   proxy would).
 
@@ -53,9 +52,8 @@ The chat tells what changed, not a runner (`docs/adr/0010-agents-are-told-what-c
   the project's `.mcp.json` / `.github/mcp.json` once Copilot trusts the folder; `.vscode/mcp.json` is deliberately not
   read. `mcp.servers` = the profile's app servers (timeouts: qa and settings 900 s) and the apps' connectors;
   `skills.directories` = the `renshi` plugin's.
-- Turns are `sendAndWait`. Any rejection but our Stop (`copilotTurnFailure`) is
-  shown; the next message resumes in a new process. At start the model is checked
-  against `listModels()` (a model this account lacks: a notice with its ids); `reasoningEffort` only when supported.
+- Turns are `sendAndWait`. Any rejection but our Stop (`copilotTurnFailure`) is shown; the next message resumes in a new
+  process. The model is checked against `listModels()` (one the account lacks: a notice); `reasoningEffort` if supported.
 - Permissions like Claude: `approvedWithoutAsking` never approves what a managed policy wants a person to answer;
   then the app's own MCP servers, everything in bypass, reads in the session folder, the app repository (any profile)
   or the `renshi` plugin, in acceptEdits writes in the folder or, with a profile, the app repository, never an agent's
@@ -85,6 +83,10 @@ failing after Stop's abort (or `dispose`) ends the turn with no error. `claudeMc
 app server and connector its `timeout` (ms) from the table the others read (`APP_SERVER_TIMEOUT_S`,
 `CONNECTOR_TIMEOUT_S`): else Claude Code drops a silent HTTP call (and its question) after 60 s.
 
+## Servers' pages
+
+`Runner.pages` and `ToolResult.whole`: `../../interactive-results/CLAUDE.md` (In a chat).
+
 ## The vendors' own browsers
 
 Off in every chat ("No profile" too) and its subagents: `--no-chrome`, `ANTHROPIC_BROWSER_SKILLS`,
@@ -94,8 +96,8 @@ Off in every chat ("No profile" too) and its subagents: `--no-chrome`, `ANTHROPI
 
 `tool-rows.ts`, one rule for the SDK agents (ACP's: `toolRow`). Saved transcripts hold these names: they never change.
 The app's own servers' tools go by bare name (`record_check`, `browser_click`), any other server's as
-`mcp__<server>__<tool>`. Copilot's shell, view, edit and create become `Shell`, `Read`, `Edit`, `Write` with
-`file_path`; Codex's are `Shell`, `Edit files`, `Web search`. Their kinds: `shared/tool-kinds.ts`.
+`mcp__<server>__<tool>`. Copilot's shell, view, edit and create are `Shell`, `Read`, `Edit`, `Write` with
+`file_path`; Codex's `Shell`, `Edit files`, `Web search`. Kinds: `shared/tool-kinds.ts`.
 A result's images leave the runner beside its text (`resultContent`: `ToolResult.images`), never in it; ACP's may
 come in an early update only (`AcpRunner.callOutput`).
 
