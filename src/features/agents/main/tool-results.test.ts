@@ -205,13 +205,15 @@ describe('images', () => {
   it('Codex: out of an MCP call’s result', () => {
     const t = codex()
     t.item({ id: 'i', type: 'mcp_tool_call', server: 'shots', tool: 'take', arguments: {}, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }, mcp] } }, true)
-    expect(ends(t)).toEqual([['turn1-i', { status: 'done', output: 'ok', images: [IMAGE], call: { name: 'mcp__shots__take', input: {} } }]])
+    const whole = { content: [{ type: 'text', text: 'ok' }, mcp] }
+    expect(ends(t)).toEqual([['turn1-i', { status: 'done', output: 'ok', images: [IMAGE], whole, call: { name: 'mcp__shots__take', input: {} } }]])
   })
 
   it('Copilot: out of the contents', () => {
     const t = copilot()
     t.event(complete('c1', { success: true, result: { content: 'ok', contents: [mcp] } }))
-    expect(ends(t)).toEqual([['c1', { status: 'done', output: 'ok', images: [IMAGE] }]])
+    // The whole result too, for a page its server may ship.
+    expect(ends(t)).toEqual([['c1', { status: 'done', output: 'ok', images: [IMAGE], whole: { content: [mcp] } }]])
   })
 
   it('never leaves one in text shown as JSON, however deep it is', () => {

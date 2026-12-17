@@ -62,8 +62,14 @@ it to the transcript.
 ## In a chat
 
 - An agent's pages come from its runner's `Runner.pages`, a `ResultSource` (`page(tool)`, `read`, `tools`, `call`): one
-  small source per agent. Only Claude Code has one (`ClaudePages`, features/agents' `main/claude-pages.ts`): what its `init`
-  says it does (`CLAUDE_PAGES`), else rows as before. Codex, Copilot and DeepSeek have none.
+  small source per agent, in features/agents' `main/`, for the user's own servers; else rows as before. DeepSeek has none.
+  - `ClaudePages`: what its `init` says it does (`CLAUDE_PAGES`); Claude Code asks before a page's call itself.
+  - `CopilotPages`: `mcp.enableApps` + `COPILOT_MCP_APPS`, only where the session says `capabilities.ui.mcpApps`. Its
+    CLI runs a page's call unasked: `PageAsking` asks first (as for the agent's own call; Full access runs it).
+  - `CodexPages`: `codex exec` neither tells servers it shows pages nor reads them, so a side `codex app-server`, run as
+    the turns run Codex (`CodexAppServerLaunch`: same config, env, folder), started at a call of a user's server and
+    ended with the process, lists the tools, reads the page and makes a page's call (asked first, `PageAsking`). A
+    server that ships pages only to a host that says it shows them shows none: exec's call never said so.
 - The installed apps' connectors, which Renshi itself is the client of, have their own: features/apps' `ConnectorPages`
   (`chat.apps.pages`, a `ConnectorSource`), whatever the agent. `ChatResults` asks it for its servers' calls (`owns`)
   and the runner's for the rest, so a runner's source never sees a connector's call. A connector's row keeps the whole

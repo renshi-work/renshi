@@ -1,8 +1,8 @@
 // The agent CLIs pnpm try gives the app (scripts/app-launch.cjs `fakeAgents`), so a check never talks to a real agent:
 // `node fake-agent.cjs <claude|codex|copilot|deepseek> ...args`. Each answers `--version` (99.0.0, newer than any real
-// install) and says it is signed in. A message gets a canned reply ($RENSHI_TRY_REPLY, else the line below): Claude Code
-// and Codex speak their SDK's stream, so a chat on them shows the reply and ends its turn; Copilot only answers the
-// sign-in check and DeepSeek prints the reply and exits (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
+// install) and says it is signed in. A message gets a canned reply ($RENSHI_TRY_REPLY, else the line below): Claude Code,
+// Codex and Copilot speak their SDK's protocol, so a chat on them shows the reply and ends its turn; DeepSeek prints the
+// reply and exits (its chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
 // `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned. A `try-reply.md` in the folder it works in is
 // its next reply, once: an answer with links (the variables it asks for) keeps the message short.
 // A `try-calls.json` there is tool calls Claude Code shows first, once, though none runs: an array of
@@ -11,8 +11,10 @@
 // (`tool_use_result`), what a server's page is sent. With `server` (one of the chat's MCP servers, an app's connector) and
 // `tool`, the call runs there, its answer the result: Claude Code sends its id (`_meta['claudecode/toolUseId']`), as the real
 // one; Codex reads `try-calls.json` too, for such calls only, and sends none.
+// Copilot and Codex show that file's MCP calls (`mcp__<server>__<tool>`) too, as calls that ran.
 // The tools each MCP server listed go to `try-listed.log` there, a JSON line `{ server, tools }` per listing.
-// A `try-pages.json` there (read at each request, kept) gives Claude Code's servers that ship pages (MCP Apps):
+// A `try-pages.json` there (read at each request, kept) gives Claude Code's servers that ship pages (MCP Apps), and
+// Copilot's and Codex's (which run a page's calls without asking, as the real ones do):
 //   servers: statuses as `mcpServerStatus()` reports them, tools with `_meta.ui.resourceUri`; resources: by `ui://` address,
 //   what `readMcpResource` gives (`{ mimeType, text, _meta }`); calls: by tool name, what a page's `mcp_call` returns;
 //   capabilities: what `init` says it does (else all four of MCP Apps). A page's call asks the app first (`can_use_tool`),
@@ -21,7 +23,7 @@
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
 //   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
 //   authUrl: the sign-in page both give; reconnectMs: how long Claude Code takes to reconnect one
-// What Claude Code and Codex are sent goes to the file $RENSHI_TRY_PROMPTS names, a JSON line per user message:
+// What Claude Code, Codex and Copilot are sent goes to the file $RENSHI_TRY_PROMPTS names, a JSON line per user message:
 // `{ agent, text, systemAppend? }`, `systemAppend` the text Claude Code's system prompt was given (the question that names
 // a session is left out: it is no chat's).
 const { randomUUID } = require('crypto')
@@ -67,6 +69,8 @@ if (args[0] === '--version') {
   say(mcp().codex ?? [])
 } else if (agent === 'codex' && args[0] === 'mcp' && args[1] === 'login') {
   codexLogin()
+} else if (agent === 'codex' && args[0] === 'app-server') {
+  codexAppServer()
 } else if (agent === 'copilot' && args.includes('--headless')) {
   copilotServer()
 } else {
@@ -305,19 +309,28 @@ function codexExec() {
   const input = []
   process.stdin.on('data', (chunk) => input.push(chunk))
   process.stdin.on('end', async () => {
+    // The SDK runs it where Renshi runs, the session's folder given as `--cd`: `try-*.json` are there.
+    const cd = args.indexOf('--cd')
+    if (cd >= 0) process.chdir(args[cd + 1])
     record(Buffer.concat(input).toString('utf8'))
     say({ type: 'thread.started', thread_id: thread })
     say({ type: 'turn.started' })
+    // `try-calls.json`, read once: calls shown as ran, then those run on a chat's MCP server (with a `server`).
+    const listed = JSON.parse(taken('try-calls.json') ?? '[]')
+    for (const [i, call] of tryCalls(listed).entries()) {
+      const item = { id: `try_${i}`, type: 'mcp_tool_call', server: call.server, tool: call.tool, arguments: call.input }
+      say({ type: 'item.started', item: { ...item, status: 'in_progress' } })
+      await new Promise((done) => setTimeout(done, call.ms))
+      const result = call.result ?? { content: call.content }
+      say({ type: 'item.completed', item: { ...item, status: 'completed', result: { content: result.content ?? [], structured_content: result.structuredContent ?? null, ...(result._meta && { _meta: result._meta }) } } })
+    }
     // The chat's servers come in `--config mcp_servers.<name>…`, their token in a variable.
     const config = args.join('\n')
     const token = process.env[/bearer_token_env_var="([^"]+)"/.exec(config)?.[1]]
     const urls = Object.fromEntries([...config.matchAll(/^mcp_servers\.([\w-]+)\.url="([^"]+)"/gm)].map(([, name, url]) => [name, url]))
     const headers = token && { Authorization: `Bearer ${token}` }
     for (const [name, url] of Object.entries(urls)) await listTools(url, headers, name)
-    // Calls on the chat's MCP servers, as `try-calls.json` in its folder asks (those with a `server` only), once.
-    const path = require('path').join(workDir(), 'try-calls.json')
-    const calls = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')).filter((c) => c.server) : []
-    if (calls.length) fs.rmSync(path)
+    const calls = listed.filter((c) => c.server)
     for (const [i, { server, tool, input = {}, ms = 0 }] of calls.entries()) {
       const item = { id: `mcp_${i}`, type: 'mcp_tool_call', server, tool, arguments: input }
       say({ type: 'item.started', item: { ...item, status: 'in_progress' } })
@@ -328,8 +341,33 @@ function codexExec() {
     ;(mcp().codexCalls ?? []).forEach(({ server, error }, i) =>
       say({ type: 'item.completed', item: { id: `call_${i}`, type: 'mcp_tool_call', server, tool: 'search', arguments: {}, status: error ? 'failed' : 'completed', ...(error ? { error: { message: error } } : { result: { content: [], structured_content: null } }) } })
     )
-    say({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: REPLY } })
+    say({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: taken('try-reply.md') ?? REPLY } })
     say({ type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } })
+  })
+}
+
+/**
+ * `codex app-server` for a chat's servers' pages (agents/main/codex-pages.ts), in the session's folder: the servers,
+ * pages and a page's calls of `try-pages.json`, which it runs without asking, as the real one. Anything else is refused.
+ */
+function codexAppServer() {
+  const answers = {
+    initialize: () => ({ userAgent: 'fake' }),
+    'mcpServerStatus/list': (p) => ({ data: pageServers().filter((s) => !p.serverName || s.name === p.serverName).map((s) => ({ name: s.name, tools: Object.fromEntries((s.tools ?? []).map((t) => [t.name, t])) })), nextCursor: null }),
+    'mcpServer/resource/read': (p) => pageResource(p.uri),
+    'thread/start': () => ({ thread: { id: randomUUID() } }),
+    'mcpServer/tool/call': (p) => pageCalled(p.tool, p.arguments)
+  }
+  readline.createInterface({ input: process.stdin }).on('line', (line) => {
+    const { id, method, params } = JSON.parse(line)
+    if (id === undefined) return
+    try {
+      const answer = answers[method]
+      if (!answer) throw new Error(`The fake Codex of pnpm try has no ${method}`)
+      say({ id, result: answer(params ?? {}) })
+    } catch (err) {
+      say({ id, error: { code: -32600, message: err.message } })
+    }
   })
 }
 
@@ -340,9 +378,74 @@ function codexLogin() {
   setInterval(() => JSON.stringify(mcp()) !== before && process.exit(0), 200)
 }
 
-/** Copilot's JSON-RPC on stdio as its SDK drives it: the handshake and who is signed in; anything else is refused. */
+/**
+ * Copilot's JSON-RPC on stdio as its SDK drives it: the handshake, who is signed in, its models and a session whose
+ * message gets the reply after the MCP calls of `try-calls.json` (the `mcp__<server>__<tool>` ones), their tools'
+ * `_meta.ui` and pages from `try-pages.json` (MCP Apps, when the session asked and COPILOT_MCP_APPS is set). Anything
+ * else is refused.
+ */
 function copilotServer() {
-  const answers = { connect: { ok: true, protocolVersion: 4, version: '99.0.0' }, 'auth.getStatus': { isAuthenticated: true, authType: 'user', login: 'try' } }
+  const MODELS = ['claude-opus-5.5', 'claude-haiku-4.5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6.1-terra'].map((id) => ({
+    id,
+    name: id,
+    capabilities: { supports: { vision: true, reasoningEffort: true }, limits: {} },
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium'
+  }))
+  let apps = false
+  const answers = {
+    connect: () => ({ ok: true, protocolVersion: 4, version: '99.0.0' }),
+    'auth.getStatus': () => ({ isAuthenticated: true, authType: 'user', login: 'try' }),
+    'models.list': () => ({ models: MODELS }),
+    'mcp.discover': () => ({ servers: [] }),
+    'session.create': (p) => opened(p, p.sessionId ?? randomUUID()),
+    'session.resume': (p) => opened(p, p.sessionId),
+    'session.skills.list': () => ({ skills: [] }),
+    'session.mcp.list': () => ({ servers: pageServers().map((s) => ({ name: s.name, status: 'connected', source: 'user' })) }),
+    'session.mcp.listTools': (p) => ({ tools: serverTools(p.serverName) }),
+    'session.mcp.apps.readResource': (p) => (appsOn(), pageResource(p.uri)),
+    'session.mcp.apps.listTools': (p) => (appsOn(), { tools: serverTools(p.serverName).filter((t) => !t._meta?.ui?.visibility || t._meta.ui.visibility.includes('app')) }),
+    'session.mcp.apps.callTool': (p) => (appsOn(), pageCalled(p.toolName, p.arguments)),
+    'session.sendAndWait': (p) => turn(p),
+    'session.abort': () => ({}),
+    'session.disconnect': () => ({}),
+    'session.destroy': () => ({})
+  }
+  const appsOn = () => {
+    if (!apps) throw new Error('MCP Apps are off in this session')
+  }
+  /** A session: the folder it works in is this process's, for `try-*.json`; MCP Apps on when asked and allowed. */
+  function opened(params, sessionId) {
+    if (params.workingDirectory) process.chdir(params.workingDirectory)
+    apps = !!params.mcp?.enableApps && process.env.COPILOT_MCP_APPS === 'true'
+    return { sessionId, workspacePath: process.cwd(), capabilities: { ui: { mcpApps: apps } } }
+  }
+  const send = (message) => {
+    const body = JSON.stringify({ jsonrpc: '2.0', ...message })
+    process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+  }
+  const event = (sessionId, type, data) => send({ method: 'session.event', params: { sessionId, event: { id: randomUUID(), timestamp: new Date().toISOString(), parentId: null, type, data } } })
+  /** A message: its MCP calls, the reply, idle. */
+  async function turn({ sessionId, prompt }) {
+    record(prompt)
+    for (const call of tryCalls()) {
+      const { server, tool } = call
+      const meta = serverTools(server).find((t) => t.name === tool)?._meta
+      const toolCallId = `call_${randomUUID()}`
+      event(sessionId, 'tool.execution_start', { toolCallId, toolName: `${server}-${tool}`, arguments: call.input, mcpServerName: server, mcpToolName: tool, toolDescription: { name: tool, ...(meta && { _meta: meta }) } })
+      await new Promise((done) => setTimeout(done, call.ms))
+      const result = call.result ?? { content: call.content }
+      event(sessionId, 'tool.execution_complete', {
+        toolCallId,
+        success: !result.isError,
+        result: { content: call.text, detailedContent: call.text, contents: result.content ?? [], ...(result.structuredContent && { structuredContent: result.structuredContent }), ...(result._meta && { mcpResultMeta: result._meta }) }
+      })
+    }
+    const reply = taken('try-reply.md') ?? REPLY
+    event(sessionId, 'assistant.message', { messageId: randomUUID(), content: reply })
+    event(sessionId, 'session.idle', {})
+    return {}
+  }
   let input = Buffer.alloc(0)
   process.stdin.on('data', (chunk) => {
     input = Buffer.concat([input, chunk])
@@ -350,13 +453,52 @@ function copilotServer() {
       const head = input.indexOf('\r\n\r\n')
       const length = head >= 0 && Number(/Content-Length: (\d+)/i.exec(input.toString('latin1', 0, head))?.[1])
       if (!length || input.length < head + 4 + length) return
-      const { id, method } = JSON.parse(input.toString('utf8', head + 4, head + 4 + length))
+      const { id, method, params } = JSON.parse(input.toString('utf8', head + 4, head + 4 + length))
       input = input.subarray(head + 4 + length)
       if (id === undefined) continue
-      const result = answers[method]
-      const body = JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: `The fake Copilot of pnpm try has no ${method}` } }) })
-      process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+      const answer = answers[method]
+      if (!answer) {
+        send({ id, error: { code: -32601, message: `The fake Copilot of pnpm try has no ${method}` } })
+        continue
+      }
+      Promise.resolve()
+        .then(() => answer(params ?? {}))
+        .then(
+          (result) => send({ id, result }),
+          (err) => send({ id, error: { code: -32603, message: err.message } })
+        )
     }
   })
   process.stdin.on('end', () => process.exit(0))
+}
+
+/** The servers of `try-pages.json`. */
+const pageServers = () => tryPages().servers ?? []
+/** A server's tools in `try-pages.json`. */
+const serverTools = (server) => pageServers().find((s) => s.name === server)?.tools ?? []
+
+/** The MCP calls of `try-calls.json` (taken: once), by server and tool, each with its MCP result's blocks. */
+/** `try-calls.json`'s calls Copilot and Codex show as calls that ran (not those with a `server`: they run there). */
+function tryCalls(list = JSON.parse(taken('try-calls.json') ?? '[]')) {
+  const names = pageServers().map((s) => s.name)
+  return list.filter((call) => !call.server).flatMap(({ name = '', input = {}, text = '', images = [], ms = 0, result }) => {
+    const server = names.find((n) => name.startsWith(`mcp__${n}__`)) ?? /^mcp__(.+?)__/.exec(name)?.[1]
+    if (!server) return []
+    const content = [...(text ? [{ type: 'text', text }] : []), ...images.map((file) => ({ type: 'image', data: fs.readFileSync(file, 'base64'), mimeType: 'image/png' }))]
+    return [{ server, tool: name.slice(`mcp__${server}__`.length), input, text, ms, content, result }]
+  })
+}
+
+/** A `ui://` resource of `try-pages.json`, its read noted in `try-page-calls.log`. */
+function pageResource(uri) {
+  const resource = (tryPages().resources ?? {})[uri]
+  if (!resource) throw new Error(`No resource ${uri}`)
+  fs.appendFileSync('try-page-calls.log', JSON.stringify({ read: uri }) + '\n')
+  return { contents: [{ uri, ...resource }] }
+}
+
+/** A page's call that ran, noted in `try-page-calls.log`: its result from `try-pages.json`. */
+function pageCalled(tool, input = {}) {
+  fs.appendFileSync('try-page-calls.log', JSON.stringify({ tool, input }) + '\n')
+  return (tryPages().calls ?? {})[tool] ?? { content: [{ type: 'text', text: `Called ${tool}` }] }
 }

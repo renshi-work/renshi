@@ -450,3 +450,24 @@ describe('GitHub’s own browsers', () => {
     runner.dispose()
   })
 })
+
+describe("Copilot's pages", () => {
+  it('are asked for, and a call’s whole result and page reach the chat', async () => {
+    configureAgents({ appVersion: '0', settings: () => ({ connections: DEFAULT_CONNECTIONS }) as unknown as AgentSettings } as unknown as AgentsHost)
+    started.length = 0
+    const fake = fakeRunnerHost('copilot')
+    const runner = new CopilotRunner(fake.host)
+    await runner.send('hi')
+    expect(started[0].mcp?.enableApps).toBe(true)
+    const handle = (event: object) => (runner as unknown as { handle(e: object): void }).handle(event)
+    const ui = { ui: { resourceUri: 'ui://probe/view.html', visibility: ['model', 'app'] } }
+    handle({ type: 'tool.execution_start', data: { toolCallId: 't1', toolName: 'probe-show_chart', arguments: { city: 'Ghent' }, mcpServerName: 'probe', mcpToolName: 'show_chart', toolDescription: { name: 'show_chart', _meta: ui } } })
+    const result = { content: 'Called', contents: [{ type: 'text', text: 'Called' }], structuredContent: { rows: [1] }, mcpResultMeta: { viewUUID: 'abc' } }
+    handle({ type: 'tool.execution_complete', data: { toolCallId: 't1', success: true, result } })
+    const ended = fake.calls.find(([name]) => name === 'toolEnded')
+    expect(ended?.[2]).toMatchObject({ status: 'done', whole: { content: [{ type: 'text', text: 'Called' }], structuredContent: { rows: [1] }, _meta: { viewUUID: 'abc' } } })
+    // This fake session takes no opt-in: no page.
+    expect(await runner.pages.page('mcp__probe__show_chart')).toBeUndefined()
+    runner.dispose()
+  })
+})
