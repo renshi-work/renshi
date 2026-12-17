@@ -269,7 +269,8 @@ export function App() {
     setViewActions({
       start: starter.startFromApp,
       open: (id) => void open(id),
-      attach: (object, target) => void starter.attachObject(object, target),
+      openChat: (chat) => report(starter.showChat(chat), 'Could not open the chat'),
+      attach: starter.attachObject,
     })
   })
 

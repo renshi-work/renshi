@@ -301,7 +301,7 @@ export class AppFrameHost {
         return calls.startSession(op.item, sends ? { ...options, send } : options)
       }
       case 'openSession':
-        return calls.openSession(op.session)
+        return calls.openSession(op.session, op.chat)
       case 'attach':
         return calls.attach(op.item, op.chat)
       case 'addView':

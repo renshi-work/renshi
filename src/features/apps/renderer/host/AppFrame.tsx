@@ -123,8 +123,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const projects = useSyncExternalStore(renshiProjects.subscribe, renshiProjects.get)
   const settings = useSettings()
   const views = (source.kind === 'installation' && settings.apps.find((a) => a.id === source.installationId)?.views) || NO_VIEWS
-  const chats = useAttachableChats()
-  const chatOnScreen = useChatOnScreen() !== null
+  const onScreenChat = useChatOnScreen()
+  const chats = useAttachableChats(onScreenChat)
+  const chatOnScreen = onScreenChat !== null
   const theme = useRenshiTheme()
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
   const [text, setText] = useState<FrameText>()

@@ -20,7 +20,14 @@ const apps = vi.hoisted(() => ({
   report: vi.fn(),
   on: vi.fn(hear('apps'))
 }))
-const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
+const actions = vi.hoisted(() => ({
+  start: vi.fn(async () => 's9'),
+  open: vi.fn(),
+  openChat: vi.fn(),
+  attach: vi.fn(async (_object: unknown, chat?: string): Promise<{ session: string; chat: string; name: string; shown: boolean } | undefined> =>
+    chat === 'new' ? undefined : { session: 's2', chat: chat ?? 's2-c1', name: 'Fix login', shown: false }
+  )
+}))
 vi.mock('../client', () => ({ appsClient: apps, agentArtifactsClient: { on: () => () => {} }, changesClient: {} }))
 vi.mock('@/lib/clients', () => ({
   settingsClient: { get: async () => ({ projects: {}, apps: [] }), on: hear('settings') },
@@ -111,11 +118,25 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
 
   it("hands an item to Renshi with the frame's app as its source", async () => {
     const { raw } = await frame(linear)
-    raw.postMessage({ op: 'attach', item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
-    await tick()
+    await rawAsk(raw, { op: 'attach', id: 97, item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
     expect(actions.attach).toHaveBeenCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'c1')
     await rawAsk(raw, { op: 'startSession', id: 93, item: { title: 'ACM-2', text: 'x', source: jira }, options: { prompt: 'fix it' } })
     expect(actions.start).toHaveBeenCalledWith([{ title: 'ACM-2', text: 'x', source: linear }], { prompt: 'fix it' })
+  })
+
+  it('answers attach with the chat the item went into, null when a session started with it; Open shows that chat', async () => {
+    const { link } = await frame(linear)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 's2-c2')).toEqual({ session: 's2', chat: 's2-c2', name: 'Fix login', shown: false })
+    expect(await link.attach({ title: 'ACM-1', text: 'body' })).toEqual({ session: 's2', chat: 's2-c1', name: 'Fix login', shown: false })
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, undefined)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 'new')).toBeNull()
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'new')
+    link.openSession('s2', 's2-c2')
+    link.openSession('s3')
+    await tick()
+    expect(actions.openChat).toHaveBeenCalledWith('s2-c2')
+    expect(actions.open).toHaveBeenCalledWith('s3')
+    expect(actions.open).not.toHaveBeenCalledWith('s2')
   })
 
   it("sends a session's first message at once only on the user's press in an installed app's page", async () => {
