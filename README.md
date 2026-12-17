@@ -133,8 +133,8 @@ logo: see [`TRADEMARK.md`](TRADEMARK.md).
 
 Some files in this repository come from other projects and keep their own licenses:
 
-- the skills in [`.claude/skills/`](.claude/skills/NOTICE.md) and [`.agents/skills/`](.agents/skills/NOTICE.md), from
-  shadcn-ui/ui, mattpocock/skills and humanlayer/humanlayer
+- the skills in [`.agents/skills/`](.agents/skills/NOTICE.md), from shadcn-ui/ui, mattpocock/skills,
+  emilkowalski/skills, vercel-labs/web-interface-guidelines and humanlayer/humanlayer
 - the agents' marks, from lobehub/lobe-icons ([license](src/features/agents/renderer/marks-LICENSE.md))
 - the file-type icons, from vscode-icons ([license](src/renderer/src/assets/file-types/LICENSE))
 

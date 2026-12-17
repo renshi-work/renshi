@@ -375,6 +375,8 @@ export interface FrameState {
   /** The session whose tab shows the page, for an app with `"session": true`. */
   session?: PageSession
   theme: 'dark' | 'light'
+  /** The page paints its theme's background: it is not Renshi's theme (check_app's picture), which would show through. */
+  opaque?: boolean
   /** The text metrics the page's place inherits in Renshi (a pane's or Settings' smaller text), for the page box. */
   text?: FrameText
   /** An <Activity> hides the page (a sidebar view kept while another shows). */

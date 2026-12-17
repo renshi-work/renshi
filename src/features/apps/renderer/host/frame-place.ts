@@ -1,4 +1,4 @@
-import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGeometry, liftedStyle, OVERLAY_PAD, type Rect } from '../../frame/geometry'
+import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGeometry, liftedStyle, OVERLAY_PAD, sizedFrame, type Rect } from '../../frame/geometry'
 import type { DropEffect, FrameGeometry, FrameOps } from '../../shared/frame'
 import { isTextField, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { overlayOpen } from '@/hooks/use-overlay-open'
@@ -54,6 +54,8 @@ export class FramePlace implements DragPlace {
   /** Renshi is giving the page the focus it asked for (`grantFocus`): not the user's. */
   private asking = false
   private height: number | undefined
+  /** The page's own width while check_app takes its picture (`usePreviewLook`). */
+  private width: number | undefined
   private settle: ReturnType<typeof setTimeout> | undefined
   private frameRequest = 0
   private shown = true
@@ -92,12 +94,12 @@ export class FramePlace implements DragPlace {
     if (!place.width) return
     const win = windowSize()
     // A drag out of the page lifts it over the whole window, as a modal overlay: the drag stays over its own document.
-    const lift = this.dragging ? { modal: true, rects: [] } : this.lift
+    const lift = this.width ? null : this.dragging ? { modal: true, rects: [] } : this.lift
     const shown = lift && shownRect(this.place)
     const clip = lift && shown ? (lift.modal ? 'none' : clipPath([shown, ...lift.rects], OVERLAY_PAD)) : ''
     // The overlays' rectangles only change the clip. Placing the frame again flips the parity, a pixel of the
     // viewport's height: a toast pinned to its bottom would move, be measured again, and shake without end.
-    const placed = JSON.stringify([place, win, !!lift, this.height, shown])
+    const placed = JSON.stringify([place, win, !!lift, this.height, shown, this.width])
     if (placed === this.placed && !force) {
       if (lift) this.frame.style.clipPath = clip
       return
@@ -105,7 +107,11 @@ export class FramePlace implements DragPlace {
     this.placed = placed
     this.parity = this.parity ? 0 : 1
     let geometry: FrameGeometry
-    if (lift && shown) {
+    if (this.width) {
+      const sized = sizedFrame(place, win, this.width, this.parity)
+      geometry = sized.geometry
+      Object.assign(this.frame.style, sized.style)
+    } else if (lift && shown) {
       geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
       Object.assign(this.frame.style, liftedStyle(win, this.parity, clip))
     } else {
@@ -180,6 +186,13 @@ export class FramePlace implements DragPlace {
     this.sync()
   }
 
+  /** The page at a width of its own, whatever its place's (undefined: on its place again). */
+  setWidth(width: number | undefined) {
+    if (width === this.width) return
+    this.width = width
+    this.sync(true)
+  }
+
   /** An <Activity> showed it again: placed at once (the pane may have changed while hidden). */
   show() {
     this.shown = true
@@ -198,7 +211,9 @@ export class FramePlace implements DragPlace {
   /** The page box (in the frame's coordinates) in the window's. */
   windowRect(rect: Rect): Rect {
     const at = this.frame.getBoundingClientRect()
-    return { ...rect, x: rect.x + at.x, y: rect.y + at.y }
+    // Shrunk only at a width of its own (`setWidth`).
+    const scale = this.width ? at.width / this.frame.offsetWidth : 1
+    return { x: rect.x * scale + at.x, y: rect.y * scale + at.y, width: rect.width * scale, height: rect.height * scale }
   }
 
   /** The user picked one of the page's commands (⌘K): the keyboard goes into the frame, as their own act. */

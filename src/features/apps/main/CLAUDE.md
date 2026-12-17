@@ -73,14 +73,14 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
 
 ## The agent's tools
 
-- `check_app` (artifacts tools): compiles, shows the preview in the Artifacts tab (`page` sets its path), waits for a
-  settled report (a page change is a render), returns errors and requests (fenced: `check-report.ts`) and a
-  screenshot. It writes and tries migrations, asks for missing keys, runs the notifications check once in the
+- `check_app` (artifacts tools): compiles, shows the preview (`page`: its path), waits for a
+  settled report (each page change is a render), returns errors, requests (fenced: `check-report.ts`) and a picture
+  (`width`, `theme`: `renderer/host/CLAUDE.md`). It writes and tries migrations, asks for missing keys, runs the notifications check once in the
   previews' center (`previewNotificationLines`) and takes `whats_new` / `merged` (`sharing/CLAUDE.md`).
 - `call_app_api`: a service's API with the keys of the app being built (`path`; an installed app through `edit_app`).
   A read (`server/read-only.ts`: GET/HEAD, or a decoded GraphQL query without mutation/subscription, to the holder's
-  key hosts) runs at once; anything else asks (not in Full access). `app_sql`: the preview's database. `edit_app`: an
-  installed app's latest version in a session.
+  key hosts) runs at once; the rest asks (not in Full access). `app_sql`: the preview's database. `edit_app`: an
+  installed app's latest version.
 - `open_app_page`, `current_app_page` (on `settings` for every chat with a profile): an installation's
   pages, by web link (`renshi.pages`) or path, in tabs of the session's workspace, unasked. A path
   never brings a `{{KEY}}`, however encoded; what the page on screen (`shown-page.ts`) says goes fenced. The briefing

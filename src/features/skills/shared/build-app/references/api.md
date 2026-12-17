@@ -294,7 +294,7 @@ A file is `{ name, type?, data }`: its name (Renshi makes it safe: no folder, no
 - `api` is not available: use the helpers above.
 
 ## Skills the app brings
-A skill is a method the agents follow: `skills/set-up/SKILL.md`, with text files beside it (`practices.md`) that it tells them to read. Once the app is installed every chat has it, as `<app>:set-up` (`testing:set-up` for an installation named Testing); while you build, this session's chats have it after `check_app`.
+A skill is a method the agents follow: `skills/set-up/SKILL.md`, with text files beside it (`skills/set-up/practices.md`) that it tells them to read. Once the app is installed every chat has it, as `<app>:set-up` (`testing:set-up` for an installation named Testing); while you build, this session's chats have it after `check_app`.
 
 ```md
 ---

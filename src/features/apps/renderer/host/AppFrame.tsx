@@ -24,6 +24,7 @@ import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
 import { useFrameSession } from './frame-session'
 import { MissingCover } from './MissingCover'
+import { usePreviewLook } from './preview-look'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
@@ -131,14 +132,17 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const onScreenChat = useChatOnScreen()
   const chats = useAttachableChats(onScreenChat)
   const chatOnScreen = onScreenChat !== null
-  const theme = useRenshiTheme()
+  const renshiTheme = useRenshiTheme()
+  // check_app's picture of a preview: its own width and theme for a moment.
+  const look = usePreviewLook(key)
+  const theme = look?.theme ?? renshiTheme
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
   const session = useFrameSession(inSession, settings)
   const [text, setText] = useState<FrameText>()
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
   /** The app's settings as a build declares them, here. */
   const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined }
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
@@ -298,6 +302,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useLayoutEffect(() => mount.current?.place.setWidth(look?.width), [look?.width])
   // ---- the place in the command store while it shows (hidden by an <Activity>, it is not "the page")
   useEffect(() => {
     if (embedded) return

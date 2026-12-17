@@ -4,21 +4,21 @@ import BUILD_APP_API from './build-app/references/api.md?raw'
 import BUILD_APP_COMPONENTS from './build-app/references/components.md?raw'
 import BUILD_APP_DESIGN from './build-app/references/design.md?raw'
 import BUILD_APP_LAYOUTS from './build-app/references/layouts.md?raw'
-import SHADCN_LICENSE from '../../../../.claude/skills/LICENSE?raw'
+import BUILD_APP_DASHBOARD from './build-app/references/page-dashboard.md?raw'
+import BUILD_APP_FORM from './build-app/references/page-form.md?raw'
+import BUILD_APP_READER from './build-app/references/page-reader.md?raw'
+import BUILD_APP_REVIEW from './build-app/references/review.md?raw'
+import BUILD_APP_UX from './build-app/references/ux.md?raw'
+import SHADCN_LICENSE from '../../../../.agents/skills/shadcn/LICENSE?raw'
 
 /**
- * The shadcn/ui skill this repository uses (`.claude/skills/shadcn`), shipped inside build-app as
- * `references/shadcn/` so the agent building an app has shadcn's own rules. Its SKILL.md becomes `shadcn.md` (a
- * nested SKILL.md could be picked up as a skill of its own); its links between files stay valid.
+ * The rules of the shadcn/ui skill this repository uses (`.agents/skills/shadcn/rules`), shipped inside build-app as
+ * `references/shadcn/rules/` so the agent building an app has shadcn's own. Not its SKILL.md nor the rest, which are about
+ * its CLI and registries: an app has every component already.
  */
-const SHADCN_SKILL = import.meta.glob<string>('../../../../.claude/skills/shadcn/**/*.md', { query: '?raw', import: 'default', eager: true })
+const SHADCN_RULES = import.meta.glob<string>('../../../../.agents/skills/shadcn/rules/*.md', { query: '?raw', import: 'default', eager: true })
 const SHADCN_REFERENCES = {
-  ...Object.fromEntries(
-    Object.entries(SHADCN_SKILL).map(([path, text]) => [
-      `references/shadcn/${path.replace(/^.*\/skills\/shadcn\//, '').replace(/^SKILL\.md$/, 'shadcn.md')}`,
-      text
-    ])
-  ),
+  ...Object.fromEntries(Object.entries(SHADCN_RULES).map(([path, text]) => [`references/shadcn/${path.replace(/^.*\/skills\/shadcn\//, '')}`, text])),
   // shadcn's MIT license goes with its text wherever the skill is written out.
   'references/shadcn/LICENSE': SHADCN_LICENSE
 }
@@ -202,13 +202,18 @@ export const BUILTIN_SKILLS: AppSkill[] = [
     id: 'builtin:build-app',
     name: 'build-app',
     description:
-      "Use when the user asks for an app, a custom view, dashboard or board of their tickets, bugs, test runs or pull requests (Jira, Linear, GitHub, Xray, Zephyr Scale, Azure DevOps), a screen of their own inside Renshi, or to change one. Writes a small React app with Renshi's own components and React Router routes that calls the services' APIs, checks it with check_app, and the user installs it and adds its pages as views.",
+      "Use when the user asks for an app, a custom view, dashboard or board of their tickets, bugs, test runs or pull requests (Jira, Linear, GitHub, Xray, Zephyr Scale, Azure DevOps) or of any service with an API (mail, support, CRM), a screen of their own inside Renshi, or to change one. Writes a small React app with Renshi's own components and React Router routes that calls the services' APIs, checks it with check_app, and the user installs it and adds its pages as views.",
     body: BUILD_APP,
     files: {
       'references/api.md': BUILD_APP_API,
       'references/components.md': BUILD_APP_COMPONENTS,
       'references/layouts.md': BUILD_APP_LAYOUTS,
+      'references/page-reader.md': BUILD_APP_READER,
+      'references/page-form.md': BUILD_APP_FORM,
+      'references/page-dashboard.md': BUILD_APP_DASHBOARD,
+      'references/ux.md': BUILD_APP_UX,
       'references/design.md': BUILD_APP_DESIGN,
+      'references/review.md': BUILD_APP_REVIEW,
       ...SHADCN_REFERENCES
     },
     builtin: true

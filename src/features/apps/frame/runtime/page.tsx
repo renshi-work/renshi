@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/a
 import { TooltipProvider } from '@renshi/design/components/tooltip'
 import type { FrameBuild, FrameStart } from '../../shared/frame'
 import { errorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 import type { PageCommands } from '../commands'
 import type { PageBox } from '../page-box'
 import type { FramePort } from '../port'
@@ -129,7 +130,7 @@ export function FramePage({ port, start, box, commands }: { port: FramePort; sta
           runtime.attach(el)
           box?.observe(el)
         }}
-        className="fixed flex min-h-0 min-w-0 flex-col overflow-clip"
+        className={cn('fixed flex min-h-0 min-w-0 flex-col overflow-clip', state.opaque && 'bg-background text-foreground')}
         // eslint-disable-next-line shadcn/no-inline-styles -- Insets and text styles the window sends, as variables.
         style={state.text ? { ...PAGE_BOX, ...state.text } : PAGE_BOX}
       >

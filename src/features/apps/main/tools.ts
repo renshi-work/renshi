@@ -5,7 +5,7 @@ import { text, toolRegistrar, type ToolResult } from '../../../main/tools/regist
 import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, isOptionalKey, isOwnServer, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, type AppKeyCheck, type AppSource } from '../shared'
 import { askToAllow } from './allow'
 import { renderLines, withUntrustedRule } from './check-report'
-import { appServer, appSql, appToolListing, buildApp, captureApp, checkAppDatabase, settledReport } from './apps'
+import { appServer, appSql, appToolListing, buildApp, captureApp, checkAppDatabase, settledReport, withPreviewLook } from './apps'
 import type { ChatApps } from './connector/chat-apps'
 import { toolNameMax } from './connector/agent-connectors'
 import { holderServers, refreshConnector } from './connector/connector'
@@ -51,10 +51,18 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
 
   tool(
     'check_app',
-    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, what is wrong in its skills/, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts, an npm package of \`mcp\`), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
+    `Compile and render an app you are building (a folder artifact with ${APP_MANIFEST} and app.tsx; see the build-app skill), then report: the migration written when schema.ts changed, what is wrong in its skills/, compile errors, runtime errors, every request it made with its status, and a screenshot. Renshi shows it in the session's Artifacts tab to render it, at \`page\` (a route path with its query) when given, and for the screenshot at \`width\` and in \`theme\`. Its server.ts runs confined while you build it; when it tries more (commands, files outside its folders, native code, its packages' install scripts, an npm package of \`mcp\`), check_app asks the user once. Call it after each change until it is clean, for each page you changed.`,
     {
       path: z.string().describe("The app's folder: absolute, or relative to the artifacts folder"),
       page: z.string().optional().describe('The page to render: a route path with its query, e.g. /issues/ENG-12 or /issues?tab=created. Default: where the preview is.'),
+      width: z
+        .number()
+        .int()
+        .min(320)
+        .max(2400)
+        .optional()
+        .describe("The page's width in CSS px for this check, e.g. 600 (a narrow pane) or 1600 (full screen). Default: the width the user's pane has, which the report says."),
+      theme: z.enum(['light', 'dark']).optional().describe("The theme for this check. Default: the user's."),
       renamed: z
         .record(z.string(), z.string().nullable())
         .optional()
@@ -68,7 +76,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
         .optional()
         .describe("Only when the last check listed files that lack the other side's changes: true once you compared each with theirs and ours is right as it is.")
     },
-    async ({ path, page, renamed, whats_new, merged }) => {
+    async ({ path, page, width, theme, renamed, whats_new, merged }) => {
       artifacts.rescan()
       const artifact = artifacts.byPath(path)
       if (artifact.type !== 'folder') throw new Error('An app is a folder artifact (create_artifact with type "folder").')
@@ -98,7 +106,8 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
       }
       // Keys and connector first, so the render below runs with them.
       const setup = await appSetupLines(ctx, source, signal)
-      const render = async () => {
+      const look = { width, theme }
+      const render = () => withPreviewLook(source, look, async () => {
         const since = Date.now()
         artifacts.show(artifact.id, page)
         // The artifact may reach the renderer's list after the request to show it: ask again once.
@@ -109,14 +118,16 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
         }
         // Its server.ts as just built: the notifications' check runs on it.
         await appServer(source, true).catch(() => undefined)
-        return { since, report, notifications: await previewNotificationLines(source) }
-      }
+        const notifications = await previewNotificationLines(source)
+        const png = report && report.at >= since ? await captureApp(report).catch(() => undefined) : undefined
+        return { since, report, notifications, png }
+      })
       let rendered = await render()
       // What it tried beyond its confinement while it rendered: asked once, then rendered again with all of Node.
       const asked = await askToAllow(ctx, source, build.name, signal)
       allowing.push(...asked.lines)
       if (asked.allowed) rendered = await render()
-      const { since, report, notifications } = rendered
+      const { since, report, notifications, png } = rendered
       const lines = [`"${build.name}" compiles.`, ...database, ...setup, ...new Set(allowing), ...notifications, ...skillLines(source)]
       const include = await finishInclude(source, merged)
       if (include?.left.length) {
@@ -133,9 +144,8 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
         lines.push('It did not render in time (the user may have the workspace collapsed or another tab open). Ask the user to look at it in the Artifacts tab, then check again.', next)
         return text(withUntrustedRule(lines).join('\n'))
       }
-      lines.push(...renderLines(report), next)
+      lines.push(...renderLines(report, look), next)
       const result: ToolResult = text(withUntrustedRule(lines).join('\n'))
-      const png = await captureApp(report).catch(() => undefined)
       if (png) result.content.push({ type: 'image', data: png.toString('base64'), mimeType: 'image/png' })
       return result
     }

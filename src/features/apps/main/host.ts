@@ -57,6 +57,8 @@ export interface AppsHost {
   openPages(request: AppsEvents['openPages']): void
   /** An agent's call through a connector ended (the contract's `connectorUsed` event). */
   connectorUsed(call: AppsEvents['connectorUsed']): void
+  /** check_app shows a preview at a width or in a theme, then gives it back (the contract's `previewLook` event). */
+  previewLook(change: AppsEvents['previewLook']): void
   /** Renshi's own loopback ports now (its MCP tool server, the agent's browser bridge): no app code may reach them. */
   ownPorts(): number[]
   /**
