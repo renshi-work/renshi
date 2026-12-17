@@ -23,7 +23,7 @@ const QUOTE_START =
 const BASE_CSS = `
 :host { display: block; contain: content; overflow-x: auto; overflow-y: hidden; }
 .mail-body { overflow-wrap: anywhere; }
-.mail-body.designed { background: #ffffff; color: #1f2933; color-scheme: light; }
+.mail-body.designed { background: #ffffff; color: #1f2933; color-scheme: light; padding: 16px; }
 .mail-body:not(.designed) a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .mail-body img { max-width: 100%; }
 .mail-body img[data-blocked] { background: #eef1f4; color: #5b6570; font: 12px/16px system-ui, sans-serif; }

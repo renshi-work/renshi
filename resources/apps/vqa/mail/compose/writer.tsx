@@ -207,7 +207,7 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
         <RichTextEditor
           value={draft.html}
           format="html"
-          placeholder={draft.kind === 'forward' ? 'Add a note' : undefined}
+          placeholder={draft.kind === 'forward' ? 'Add a note' : ''}
           blockHandle={false}
           onChange={(html) => w.change(id, { html })}
           onReady={(handle) => {

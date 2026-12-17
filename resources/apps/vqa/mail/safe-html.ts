@@ -107,7 +107,8 @@ function unescapeCss(css: string): string {
 
 /**
  * A style sheet or a `style` attribute: no `@import`, nothing scripted (`expression()`, `behavior`, `-moz-binding`), no
- * `image-set()`, no rule on the shadow root's host, and each `url(…)` kept only as `imageUrl` allows (else `none`).
+ * `image-set()`, no rule on the shadow root's host, nothing fixed or sticky (it would cover the message, as webmail
+ * drops it), and each `url(…)` kept only as `imageUrl` allows (else `none`).
  */
 export function cleanCss(css: string, show: boolean): { css: string; blocked: number } {
   let blocked = 0
@@ -122,6 +123,7 @@ export function cleanCss(css: string, show: boolean): { css: string; blocked: nu
     .replace(/(?:-webkit-)?image-set\s*\(/gi, 'invalid(')
     // The box the message sits in is the page's: a rule on it (`:host`) never matches.
     .replace(/:host(?:-context)?\b/gi, ':not(*)')
+    .replace(/position\s*:\s*(?:-webkit-)?(?:fixed|sticky)\b/gi, 'position: static')
     .replace(/url\(([^)]*)\)?/gi, (_, inner: string) => {
       const r = imageUrl(inner.trim().replace(/^(['"])([\s\S]*)\1$/, '$2').replace(/^['"]/, ''), show)
       if (r.blocked) blocked++

@@ -188,6 +188,10 @@ describe('the addresses', () => {
 })
 
 describe('cleanCss', () => {
+  it('keeps nothing fixed or sticky over the message', () => {
+    expect(cleanCss('div{position:fixed;inset:0} p { position : -webkit-sticky }', false).css).toBe('div{position: static;inset:0} p { position: static }')
+  })
+
   it('sees through escapes, comments and unclosed urls', () => {
     expect(cleanCss('background: \\75 rl(https://t.example/a.png)', false)).toEqual({ css: 'background: none', blocked: 1 })
     expect(cleanCss('background: u/**/rl(https://t.example/a.png)', false).css).toBe('background: none')
@@ -202,7 +206,7 @@ describe('cleanCss', () => {
   })
 
   it('never styles the box the message sits in', () => {
-    expect(cleanCss(':host { position: fixed } :HOST-context(body) p { color: red }', true).css).toBe(':not(*) { position: fixed } :not(*)(body) p { color: red }')
+    expect(cleanCss(':host { position: fixed } :HOST-context(body) p { color: red }', true).css).toBe(':not(*) { position: static } :not(*)(body) p { color: red }')
   })
 
   it('keeps an inline picture and quotes it safely', () => {
