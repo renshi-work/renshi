@@ -1,5 +1,5 @@
 import { protocol, type CustomScheme, type WebContents, type WebFrameMain } from 'electron'
-import { frameRules, type FrameKind } from './frame-kinds'
+import { frameRules, type FrameKind, type FrameNode } from './frame-kinds'
 
 /**
  * Fills Electron's three single slots for the window's frames: the privileged schemes (one call, before `ready`: `schemes`
@@ -11,11 +11,12 @@ export function claimFrameSlots(schemes: CustomScheme[], kinds: FrameKind[]): (c
   const rules = frameRules(kinds)
 
   return (contents) => {
-    contents.session.setPermissionRequestHandler((_contents, permission, callback, details) =>
-      callback(rules.permissionAllowed(permission, details.requestingUrl))
+    const frames = () => frameNodes(contents)
+    contents.session.setPermissionRequestHandler((_contents, permission, callback, { requestingUrl, isMainFrame }) =>
+      callback(rules.permissionAllowed({ permission, url: requestingUrl, isMainFrame, frames }))
     )
-    contents.session.setPermissionCheckHandler((_contents, permission, origin, details) =>
-      rules.permissionAllowed(permission, origin, details.requestingUrl)
+    contents.session.setPermissionCheckHandler((_contents, permission, origin, { requestingUrl, embeddingOrigin, isMainFrame }) =>
+      rules.permissionAllowed({ permission, url: requestingUrl, origin, isMainFrame, embedder: embeddingOrigin, frames })
     )
     const check = (details: { url: string; isMainFrame: boolean; frame: WebFrameMain | null; initiator?: WebFrameMain | null; preventDefault(): void }) => {
       const initiator = details.initiator ?? undefined
@@ -24,7 +25,8 @@ export function claimFrameSlots(schemes: CustomScheme[], kinds: FrameKind[]): (c
         isMainFrame: details.isMainFrame,
         frameUrl: urlOf(details.frame),
         initiatorUrl: urlOf(initiator),
-        byMainFrame: isMain(initiator)
+        byMainFrame: isMain(initiator),
+        ancestorUrls: ancestorUrls(details.frame)
       })
       if (!allowed) details.preventDefault()
     }
@@ -34,6 +36,33 @@ export function claimFrameSlots(schemes: CustomScheme[], kinds: FrameKind[]): (c
 }
 
 // A frame gone meanwhile throws on these.
+
+/** The window's frames, those still there. */
+function frameNodes(contents: WebContents): FrameNode[] {
+  const nodes: FrameNode[] = []
+  const add = (frame: WebFrameMain, parent: FrameNode | null) => {
+    try {
+      const node = { url: frame.url, parent }
+      nodes.push(node)
+      for (const child of frame.frames) add(child, node)
+    } catch {
+      // Gone, its process too.
+    }
+  }
+  if (!contents.isDestroyed()) add(contents.mainFrame, null)
+  return nodes
+}
+
+function ancestorUrls(frame: WebFrameMain | null): string[] {
+  const urls: string[] = []
+  try {
+    for (let above = frame?.parent; above; above = above.parent) urls.push(above.url)
+  } catch {
+    // What was read stands.
+  }
+  return urls
+}
+
 function urlOf(frame: WebFrameMain | null | undefined) {
   try {
     return frame?.url

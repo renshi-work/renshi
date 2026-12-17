@@ -49,6 +49,7 @@ import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
 import { mcpServersHandlers } from '../features/mcp-servers/main'
+import { ResultPages, resultFrameKind, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -177,8 +178,11 @@ const guardFrames = claimFrameSlots(
     // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
     { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
   ],
-  [appFrameKind]
+  [appFrameKind, resultFrameKind]
 )
+
+/** The pages MCP servers ship for a tool's result, served on renshi-result:// (features/interactive-results, docs/adr/0011). */
+const resultPages = new ResultPages()
 
 let manager: SessionManager | null = null
 
@@ -256,6 +260,7 @@ async function createWindow({ hidden = false } = {}) {
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   guardFrames(win.webContents)
+  watchResultPages(win, resultPages, events.interactiveResults)
   // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
   // other request to record the screen (an app's frame, any page) is refused, as with no handler.
   win.webContents.session.setDisplayMediaRequestHandler((request, callback) =>
@@ -333,6 +338,7 @@ async function createWindow({ hidden = false } = {}) {
     windowKept = false
     // Before the agents go: the next launch says what became of the runs that were going.
     if (quitting) routines.stop()
+    resultPages.revokeAll()
     manager?.shutdown()
     manager = null
     if (leaving === own) leaving = null
@@ -340,6 +346,7 @@ async function createWindow({ hidden = false } = {}) {
 
   onWindowReload(win.webContents, () => {
     own.pageGone()
+    resultPages.revokeAll()
     manager?.windowReloaded()
   })
 
@@ -423,6 +430,7 @@ const events = {
   notifications: emitter(CONTRACTS.notifications, sendEvent),
   routines: emitter(CONTRACTS.routines, sendEvent),
   apps: emitter(CONTRACTS.apps, sendEvent),
+  interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
 }
 
@@ -683,6 +691,7 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.updates, updatesHandlers(updater))
+  contracts.implement(CONTRACTS.interactiveResults, {})
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,
@@ -967,6 +976,7 @@ app.whenReady().then(async () => {
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()
+  serveResultPages(resultPages)
   const chatArrows = createChatArrows({
     ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
     send: (command) => events.system.command({ command })

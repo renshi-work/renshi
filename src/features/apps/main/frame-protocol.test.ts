@@ -83,18 +83,21 @@ describe("an app frame's navigations", () => {
 })
 
 describe("an app frame's permissions", () => {
+  const permission = (name: string, url: string, origin?: string) =>
+    rules.permissionAllowed({ permission: name, url, origin, isMainFrame: false, frames: () => [] })
+
   it('gives an app frame only the clipboard and fullscreen', () => {
-    for (const p of ['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']) expect(rules.permissionAllowed(p, `${LINEAR}/`)).toBe(true)
+    for (const p of ['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']) expect(permission(p, `${LINEAR}/`)).toBe(true)
     for (const p of ['media', 'display-capture', 'geolocation', 'notifications', 'midi', 'midiSysex', 'openExternal', 'pointerLock', 'persistent-storage']) {
-      expect(rules.permissionAllowed(p, `${LINEAR}/`, `${LINEAR}/frame.html`), p).toBe(false)
+      expect(permission(p, `${LINEAR}/frame.html`, `${LINEAR}/`), p).toBe(false)
     }
     // Either address Electron has for it.
-    expect(rules.permissionAllowed('notifications', 'file:///', `${LINEAR}/frame.html`)).toBe(false)
+    expect(permission('notifications', `${LINEAR}/frame.html`, 'file:///')).toBe(false)
   })
   it("leaves Renshi's window and artifacts to Electron's default", () => {
-    expect(rules.permissionAllowed('media', 'file:///', 'file:///app/index.html')).toBe(true)
-    expect(rules.permissionAllowed('notifications', 'renshi-artifact://file/')).toBe(true)
-    expect(rules.permissionAllowed('deprecated-sync-clipboard-read', 'file:///')).toBe(false)
+    expect(permission('media', 'file:///app/index.html', 'file:///')).toBe(true)
+    expect(permission('notifications', 'renshi-artifact://file/')).toBe(true)
+    expect(permission('deprecated-sync-clipboard-read', 'file:///')).toBe(false)
   })
 })
 
