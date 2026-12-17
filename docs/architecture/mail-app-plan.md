@@ -1,6 +1,6 @@
 # Mail: an included app for any mailbox
 
-Status: agreed on 2026-12-16, designed (79 screens, "Renshi Mail" on claude.ai), the review's comments applied on 2026-12-17. Ticket: DUC-1467.
+Status: agreed on 2026-12-16, designed (82 screens, "Renshi Mail" on claude.ai), the review's comments applied on 2026-12-17. Ticket: DUC-1467.
 
 ## What it is
 
@@ -62,6 +62,9 @@ once and stays readable offline. Archive and the rest show at once and go back i
 - The open conversation's actions (Archive, Delete, Move to, Mark as unread, Star, Attach to chat, ⋯) are in the row over it; a
   message's own are in its ⋯. Reply, the only filled button, is under the last message and opens in that place. Reply
   all shows only with someone else to answer.
+- A reply (and reply all, forward) opens under the message, as in Gmail. Its arrow at the top right pops it out into the
+  docked window. Opening another email while it has text moves it to a bar at the bottom middle; an empty one just
+  closes. Esc or × keeps it as a draft, back under the message when the conversation is opened.
 - New message (and its drafts) is a window docked at the bottom middle: the list and the conversation stay usable
   behind it. Minimised, it is a bar there, several side by side. In a session's pane it takes the pane's width.
 - Archive, delete, move and discard act at once with Undo. Only "Delete for good", in Trash, asks.
