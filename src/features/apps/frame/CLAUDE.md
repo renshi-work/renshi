@@ -41,9 +41,9 @@ notifications).
   CORS for app origins; per app (`frameHost`, a hash of its `appKey`, made known by `apps.frameUrl`) the page with its
   CSP (no inline script, no `connect-src 'self'`; no WebSocket for a preview the user did not allow: `frameCsp`), `app.js` (the
   build the window last got), `app.css` and the app's own files (`files/`, `fileUrl`: `../main/files/CLAUDE.md`). The page links the window's own stylesheet in CORS mode, so its rules stay readable. The window's CSP frames `renshi-app:`.
-- Main's rules on the window: `will-frame-navigate` / `will-redirect` keep an app's page where Renshi put it and inside its
-  origin (`frameNavigationAllowed`); app frames get only the clipboard and fullscreen (`framePermissionAllowed`), every
-  other page Electron's own answers. No `Origin-Agent-Cluster` header: it crashes Electron 45.
+- Main's rules on the window are core's, for every kind of frame (`src/main/shell/frame-kinds.ts`): `appFrameKind`
+  (`main/frame-protocol.ts`) says what is the apps' own (`stream`: a video plays and seeks). A page stays where Renshi put it and inside its origin, and gets
+  only the clipboard and fullscreen; the kit's host has no frame. No `Origin-Agent-Cluster` header: it crashes Electron 45.
 - The window runs `BlockingFocusWithoutUserActivation`: it applies only to sandboxed frames (or `allow=
   "focus-without-user-activation 'none'"`), so the app iframe must keep its `sandbox`; artifact iframes are not
   concerned (probed on Electron 45).

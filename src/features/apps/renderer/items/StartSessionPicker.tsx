@@ -22,10 +22,12 @@ export function focusPicker(e: Event) {
  * add one. `marked`: the projects holding an unsent message, which read "Draft". Typing goes to the project starting with those letters, or filters a long list.
  */
 export function StartSessionPicker({
+  title = 'Start session in',
   projects,
   marked,
   onPick
 }: {
+  title?: string
   projects: Project[]
   marked?: (path: string) => boolean
   onPick: (choice: Project | AddProjectKind) => void
@@ -49,7 +51,7 @@ export function StartSessionPicker({
   )
   return (
     <Command
-      label="Start session in"
+      label={title}
       value={highlighted}
       onValueChange={setHighlighted}
       onKeyDown={typeAhead}
@@ -59,7 +61,7 @@ export function StartSessionPicker({
       {find && <CommandInput aria-label="Find project" placeholder="Find project" />}
       <CommandList>
         <CommandEmpty>No project found</CommandEmpty>
-        <CommandGroup heading="Start session in">
+        <CommandGroup heading={title}>
           {projects.map((project) => {
             const draft = marked?.(project.path)
             const sameName = projects.some((p) => p !== project && p.name === project.name)

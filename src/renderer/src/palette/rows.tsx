@@ -1,4 +1,6 @@
 import {
+  AlarmClockIcon,
+  AlarmClockPlusIcon,
   BellIcon,
   CopyIcon,
   FolderIcon,
@@ -234,6 +236,22 @@ function sessionRows({ active, openInApps, settings, draft, browserShown }: RowS
 
 const appRows = ({ settings, feedback }: RowSources): PaletteRow[] => [
   commandRow({ id: 'cmd:notifications', area: 'app', label: 'Notifications', keywords: ['inbox', 'mentions', 'unread'], icon: <BellIcon />, command: { type: 'notifications' } }),
+  commandRow({
+    id: 'cmd:routines',
+    area: 'app',
+    label: 'Routines',
+    keywords: ['schedule', 'cron', 'recurring', 'automation'],
+    icon: <AlarmClockIcon />,
+    command: { type: 'routines' }
+  }),
+  commandRow({
+    id: 'cmd:newRoutine',
+    area: 'app',
+    label: 'New routine',
+    keywords: ['schedule', 'cron', 'recurring', 'automation', 'create'],
+    icon: <AlarmClockPlusIcon />,
+    command: { type: 'new-routine' }
+  }),
   commandRow({ id: 'cmd:marketplace', area: 'app', label: 'Marketplace', keywords: ['apps', 'install'], icon: <StoreIcon />, command: { type: 'settings', page: 'apps' } }),
   ...(settings.apps ?? []).map((a) =>
     commandRow({ id: `app:${a.id}`, area: 'app', label: a.name, keywords: ['app', 'open'], icon: <LayoutDashboardIcon />, command: { type: 'open-app', installation: a.id } })

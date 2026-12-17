@@ -68,7 +68,6 @@ export function NoteEditor({
   onAddToChat,
   linkAuthor,
   claimsClick,
-  onOpenInApp,
   onOpenFile,
   media,
   onReady
@@ -103,8 +102,6 @@ export function NoteEditor({
   linkAuthor?: LinkAuthor
   /** With `linkAuthor`: a plain click on a link the owner keeps for itself. */
   claimsClick?: (target: Element) => boolean
-  /** With `linkAuthor`: opens a link in Renshi's browser. */
-  onOpenInApp?: (href: string) => void
   /** With `linkAuthor`: opens a link to a file, which then looks like one (read once when the editor is created). */
   onOpenFile?: (href: string) => void
   /** With `imageSrc`: takes the pictures, videos and sounds pasted and dropped, and saves those of the web. */
@@ -290,7 +287,7 @@ export function NoteEditor({
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
       <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
-      {linkAuthor && onOpenInApp && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenInApp={onOpenInApp} onOpenFile={onOpenFile} imageSrc={imageSrc} onSaveMedia={media?.onSave} />}
+      {linkAuthor && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenFile={onOpenFile} imageSrc={imageSrc} onSaveMedia={media?.onSave} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
       {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>

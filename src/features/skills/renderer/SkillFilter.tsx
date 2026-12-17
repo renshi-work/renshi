@@ -38,16 +38,17 @@ export function SkillFilter({
       ))}
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="font-normal text-muted-foreground">
+          <Button variant="outline" size="sm">
             <PlusIcon data-icon="inline-start" />
-            Filter
+            <span className="font-normal text-muted-foreground">Filter</span>
           </Button>
         </PopoverTrigger>
+        {/* eslint-disable-next-line shadcn/no-restyle -- Two columns side by side, each with its own padding, edge to edge. */}
         <PopoverContent align="start" className="w-104 flex-row gap-0 p-0">
           <div className="flex w-32 shrink-0 flex-col gap-0.5 border-r p-1">
             {SKILL_FILTERS.map((key) => (
-              <Button key={key} variant={key === shown ? 'secondary' : 'ghost'} size="sm" className="justify-start font-normal" aria-pressed={key === shown} onClick={() => setShown(key)}>
-                {SKILL_FILTER_LABELS[key]}
+              <Button key={key} variant={key === shown ? 'secondary' : 'ghost'} size="sm" className="justify-start" aria-pressed={key === shown} onClick={() => setShown(key)}>
+                <span className="font-normal">{SKILL_FILTER_LABELS[key]}</span>
                 {filters[key].length > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{filters[key].length}</span>}
               </Button>
             ))}

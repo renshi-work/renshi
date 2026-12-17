@@ -111,13 +111,17 @@ function ServerTools({
         </div>
       )}
       {off ? (
-        <Card className="gap-0 px-4 py-3 text-sm text-muted-foreground">Off for your agents</Card>
+        <Card size="sm">
+          <p className="px-4 text-muted-foreground">Off for your agents</p>
+        </Card>
       ) : missing ? (
-        <Card className="flex-row items-center gap-2 px-4 py-3 text-sm">
-          <span>Add {keyWithArticle(missing)} to connect</span>
-          <Button variant="outline" size="xs" onClick={onAddKey}>
-            Add key
-          </Button>
+        <Card size="sm">
+          <div className="flex items-center gap-2 px-4">
+            <span>Add {keyWithArticle(missing)} to connect</span>
+            <Button variant="outline" size="xs" onClick={onAddKey}>
+              Add key
+            </Button>
+          </div>
         </Card>
       ) : (
         <AppConnectorTools

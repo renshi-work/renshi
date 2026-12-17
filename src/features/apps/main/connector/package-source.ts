@@ -12,7 +12,7 @@ import { appDataDir, holderFolder, holderScope } from '../keys/holders'
 import { filledEnv, redact } from '../server/fetch'
 import { trustedCode } from '../server/server'
 import { lastWords, Program, programFile } from './program'
-import { CALL_TIMEOUT_MS, CONNECT_TIMEOUT_MS, listTools, SourceError, type ToolSource } from './tool-source'
+import { CALL_TIMEOUT_MS, CONNECT_TIMEOUT_MS, CONNECTOR_CAPABILITIES, listTools, SourceError, type ToolSource } from './tool-source'
 
 /** A session's program with no call for this long ends; its next call starts another. */
 export const PROGRAM_IDLE_MS = 5 * 60_000
@@ -82,7 +82,7 @@ export async function packageSource(holderId: string, def: AppPackageServerDef):
     if (closed) throw stopped()
     mkdirSync(cwd, { recursive: true })
     const program = new Program({ file, args: def.args ?? [], env: { ...getDefaultEnvironment(), ...env }, cwd })
-    const client = new Client({ name: 'Renshi', version: appVersion() })
+    const client = new Client({ name: 'Renshi', version: appVersion() }, { capabilities: CONNECTOR_CAPABILITIES })
     const run: Running = { client, program, calls: 0 }
     open.add(run)
     const onclose = client.onclose
@@ -168,6 +168,15 @@ export async function packageSource(holderId: string, def: AppPackageServerDef):
         throw new SourceError(redact(errorMessage(err), secrets))
       } finally {
         if (!--run.calls && open.has(run)) run.idle = setTimeout(() => end(sessionId), PROGRAM_IDLE_MS)
+      }
+    },
+    // A page of the program's (MCP Apps) is read from the session's program, as its calls run there.
+    async read(uri, sessionId) {
+      const run = await runningFor(sessionId)
+      try {
+        return withoutKeys(await run.client.readResource({ uri }, { timeout: CONNECT_TIMEOUT_MS }), secrets)
+      } catch (err) {
+        throw new SourceError(redact(errorMessage(err), secrets))
       }
     },
     endSession: end,

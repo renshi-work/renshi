@@ -9,7 +9,8 @@ every chat with a profile as the agent's own skills, with per-project values for
   placeholders are filled per project from `ProjectSettings.skillValues[skillId]`, else the parameter's default, else
   kept and flagged in the SKILL.md ("Not set for this project: …"). Dotted names (`{{env.X}}`) are not parameters.
 - Built-in skills: `BUILTIN_SKILLS` (`shared/builtin-skills.ts`, each with the description that says what it does):
-  `draft-test-cases`, `set-up-project` (the onboarding's setup session runs it), `write-skill` and `build-app`. Never
+  `draft-test-cases`, `set-up-project` (the onboarding's setup session runs it), `write-skill`, `create-routine` (+ on
+  the Routines screen writes it in New session's box; its tools are features/routines') and `build-app`. Never
   stored in settings: `allSkills` / `projectSkills(settings, project)` add them unless a user skill has the same name
   (it replaces the built-in). Settings → Skills shows them read-only with "Duplicate to customize", which takes the files
   along.

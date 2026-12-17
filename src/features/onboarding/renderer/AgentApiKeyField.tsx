@@ -48,8 +48,8 @@ export function AgentApiKeyField({ provider, attention }: { provider: ProviderId
       }}
     >
       <Field data-invalid={!!error || undefined}>
-        <FieldLabel htmlFor={id} className="text-xs font-normal text-muted-foreground">
-          Or use an API key
+        <FieldLabel htmlFor={id} variant="option">
+          <span className="text-xs text-muted-foreground">Or use an API key</span>
         </FieldLabel>
         <div className="flex gap-2">
           <Input
@@ -57,7 +57,7 @@ export function AgentApiKeyField({ provider, attention }: { provider: ProviderId
             type="password"
             autoComplete="off"
             autoFocus
-            className="font-mono"
+            variant="mono"
             placeholder={field.placeholder}
             value={key}
             onChange={(e) => setKey(e.target.value)}

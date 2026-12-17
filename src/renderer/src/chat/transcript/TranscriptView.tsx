@@ -1,19 +1,23 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
 import type { ChatId } from '../../../../shared/core/ids'
-import type { ChatBranch } from '../../../../shared/core/sessions'
+import type { ChatBranch, SessionMeta } from '../../../../shared/core/sessions'
 import { MessageActionMenu, MessageActionRow, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { MessageScrollerItem } from '@renshi/design/components/message-scroller'
 import { AppMark } from '@/components/AppMark'
 import { AssistantMessage, Notice, UserMessage } from '@/chat/transcript/TranscriptItems'
+import { TurnImages } from '@/chat/transcript/ToolImages'
+import { turnImages, turnPages } from '@/chat/transcript/tool-images'
+import { ResultFrames } from '@/chat/transcript/ResultFrames'
 import { TurnFold } from '@/chat/transcript/TurnFold'
 import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
 import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
 import { copiedIds, groupTurns, turnFolds, userMessageText, type Turn, type UserItem } from '@/chat/transcript/transcript'
 import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
+import { RoutineRunLine } from '../../../../features/routines/renderer'
 import { openFeedback, useFeedbackAvailable } from '../../../../features/feedback/renderer'
 import { TranscriptPlaceContext } from '@/chat/transcript/transcript-place'
 
@@ -35,7 +39,6 @@ interface BlockContext {
   chatId: ChatId
   sessionId: string
   cwd: string
-  onOpenInApp?: (href: string) => void
   onOpenArtifact: (artifactId: string) => void
   onAction: (action: TranscriptAction) => void
   /** "Report this…" on a failed turn: Send feedback about its error (absent in a build that cannot send it). */
@@ -57,7 +60,6 @@ export const TranscriptView = memo(function TranscriptView({
   cwd,
   running,
   waiting,
-  onOpenInApp,
   onOpenArtifact,
   greeting,
   quickPrompts,
@@ -65,7 +67,8 @@ export const TranscriptView = memo(function TranscriptView({
   onQuickPrompt,
   onAction,
   branch,
-  onShowChat
+  onShowChat,
+  routine
 }: {
   /** The chat whose items this reads (the composer beside it does not). */
   chatId: ChatId
@@ -74,8 +77,6 @@ export const TranscriptView = memo(function TranscriptView({
   running: boolean
   /** The agent waits on the user (an approval or questions): no working line. */
   waiting: boolean
-  /** Opens a link in Renshi's browser (⌘/Ctrl-click); absent for a chat without the browser ("No profile"). Stable. */
-  onOpenInApp?: (href: string) => void
   /** Stable. */
   onOpenArtifact: (artifactId: string) => void
   /** The empty state's title. */
@@ -91,13 +92,15 @@ export const TranscriptView = memo(function TranscriptView({
   branch?: ChatBranch
   /** Shows a chat of the session (the marker's link). Stable. */
   onShowChat: (chatId: ChatId) => void
+  /** The routine that sent the chat's first message (a run's first chat only): a line above it. Stable. */
+  routine?: SessionMeta['routine']
 }) {
   const items = useChatItems(chatId)
   const turns = useMemo(() => groupTurns(items, running), [items, running])
   const canReport = useFeedbackAvailable()
   const ctx = useMemo<BlockContext>(
-    () => ({ chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport: canReport ? reportTurnError : undefined }),
-    [chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, canReport]
+    () => ({ chatId, sessionId, cwd, onOpenArtifact, onAction, onReport: canReport ? reportTurnError : undefined }),
+    [chatId, sessionId, cwd, onOpenArtifact, onAction, canReport]
   )
   // The turns copied from the chat it was branched from: every item among its first `branch.items`.
   const copied = useMemo(() => copiedIds(items, branch), [branch, items])
@@ -107,12 +110,12 @@ export const TranscriptView = memo(function TranscriptView({
     <TranscriptPlaceContext value={place}>
       {turns.length === 0 && (
         <MessageScrollerItem className="my-auto">
-          <Empty className="animate-in border-none p-0 duration-500 fade-in slide-in-from-bottom-2">
+          <Empty className="animate-in p-0 duration-500 fade-in slide-in-from-bottom-2">
             <EmptyHeader>
               <EmptyMedia>
                 <AppMark className="size-8" />
               </EmptyMedia>
-              <EmptyTitle className="text-base">{greeting}</EmptyTitle>
+              <EmptyTitle size="md">{greeting}</EmptyTitle>
               <EmptyDescription>
                 {quickPrompts.length ? 'Describe what you need, or start from one of these.' : 'Describe what you need.'}
                 {browserHint && ' You can use the browser yourself at any time, for example to sign in.'}
@@ -123,7 +126,7 @@ export const TranscriptView = memo(function TranscriptView({
               <EmptyContent>
                 <div className="flex flex-wrap justify-center gap-2">
                   {quickPrompts.map((q) => (
-                    <Button key={q.label} variant="outline" size="sm" className="rounded-full" onClick={() => onQuickPrompt(q.prompt)}>
+                    <Button key={q.label} variant="outline" size="sm" shape="pill" onClick={() => onQuickPrompt(q.prompt)}>
                       {q.label}
                     </Button>
                   ))}
@@ -134,7 +137,7 @@ export const TranscriptView = memo(function TranscriptView({
         </MessageScrollerItem>
       )}
       {turns.flatMap((turn, index) => [
-        ...turnBlocks(turn, ctx).map((block) => (
+        ...turnBlocks(turn, ctx, index === 0 ? routine : undefined).map((block) => (
           <MessageScrollerItem key={block.key} messageId={block.key} scrollAnchor={block.anchor} className={cn(index <= lastCopied && 'opacity-60')}>
             {block.node}
           </MessageScrollerItem>
@@ -185,7 +188,6 @@ function answerHtml(key: string): string | undefined {
 function renderItem(
   sessionId: string,
   item: TranscriptItem,
-  onOpenInApp: ((href: string) => void) | undefined,
   onOpenArtifact: (artifactId: string) => void
 ) {
   switch (item.kind) {
@@ -198,11 +200,10 @@ function renderItem(
           parts={item.parts}
           artifacts={item.artifacts}
           onOpenArtifact={onOpenArtifact}
-          onOpenInApp={onOpenInApp}
         />
       )
     case 'assistant':
-      return <AssistantMessage itemId={item.id} text={item.text} onOpenInApp={onOpenInApp} />
+      return <AssistantMessage itemId={item.id} text={item.text} />
     case 'notice':
       return <Notice level={item.level} text={item.text} note={item.note} />
     // Tool calls are rows of a turn's timeline (`TurnTimeline`); a turn's end is never shown.
@@ -216,16 +217,17 @@ function renderItem(
  * The blocks a turn shows, each its own scroller item: the user's message (or the variables they entered), what Renshi
  * prepared for it (a session's first one: its branch, its setup script and that script's failure), what the agent said before its first call,
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
- * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
+ * turn), the images its MCP tools returned, the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
+ * `routine`: the routine that sent this turn's message.
  */
-function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
-  const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport } = ctx
+function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routine']): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
+  const { chatId, sessionId, cwd, onOpenArtifact, onAction, onReport } = ctx
   const answerKey = `${chatId}:${turn.id}`
   const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
   const pushError = (item: Turn['errors'][number]) => {
     const copyError: MessageAction[] = [{ kind: 'copy', label: 'Copy error', run: () => copyText(item.note ? `${item.text}\n\n${item.note}` : item.text) }]
-    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</MessageActionMenu> })
+    blocks.push({ key: item.id, node: <MessageActionMenu actions={copyError}>{renderItem(sessionId, item, onOpenArtifact)}</MessageActionMenu> })
   }
   const { user, preparation } = turn
   // Its session is still being made: there is no chat to branch from yet.
@@ -240,29 +242,37 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       anchor: true,
       node: (
         <div className="group/message flex flex-col gap-1">
-          <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenInApp, onOpenArtifact)}</MessageActionMenu>
+          {routine && <RoutineRunLine meta={{ routine }} />}
+          <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenArtifact)}</MessageActionMenu>
           <MessageActionRow actions={actions} align="end" />
         </div>
       )
     })
   }
-  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenInApp, onOpenArtifact) })
-  if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenInApp, onOpenArtifact) })
+  if (turn.opening) blocks.push({ key: turn.opening.id, node: renderItem(sessionId, turn.opening, onOpenArtifact) })
+  if (turn.told) blocks.push({ key: turn.told.id, node: renderItem(sessionId, turn.told, onOpenArtifact) })
   if (preparation.length) {
-    blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} /> })
+    blocks.push({ key: `${turn.id}:preparation`, node: <TurnTimeline entries={preparation.map((tool) => ({ kind: 'tool', id: tool.id, tool }))} cwd={cwd} sessionId={sessionId} /> })
   }
   if (turn.preparationError) pushError(turn.preparationError)
-  for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenInApp, onOpenArtifact) })
+  for (const item of turn.lead) blocks.push({ key: item.id, node: renderItem(sessionId, item, onOpenArtifact) })
   if (turn.body.length) {
     blocks.push({
       key: `${turn.id}:work`,
       node: turnFolds(turn) ? (
-        <TurnFold turn={turn} cwd={cwd} onOpenInApp={onOpenInApp} />
+        <TurnFold turn={turn} cwd={cwd} sessionId={sessionId} />
       ) : (
-        <TurnTimeline entries={turn.body} cwd={cwd} onOpenInApp={onOpenInApp} />
+        <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} />
       )
     })
   }
+  // The pages MCP servers shipped, one frame a server, outside the fold (it would load them again at each opening).
+  const pages = turnPages(turn).map((group) => ({ key: `${turn.id}:page:${group.server}`, node: <ResultFrames chatId={chatId} sessionId={sessionId} cwd={cwd} group={group} /> }))
+  blocks.push(...pages)
+  const images = turnImages(turn).length ? { key: `${turn.id}:images`, node: <TurnImages turn={turn} sessionId={sessionId} /> } : undefined
+  if (images) blocks.push(images)
+  // Kept in the same element live and finished, with the actions or without: in another one they would load again.
+  const steady: Array<{ node: ReactNode }> = [...pages, ...(images ? [images] : [])]
   for (const item of turn.errors) if (item !== turn.preparationError) pushError(item)
   const actions = turnActions(turn, answerKey, onAction, onReport)
   const answerActions = actions.filter((a) => a.kind !== 'retry' && a.kind !== 'report')
@@ -271,22 +281,23 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       key: item.id,
       node: (
         <MessageActionMenu actions={answerActions}>
-          <div data-answer={answerKey}>{renderItem(sessionId, item, onOpenInApp, onOpenArtifact)}</div>
+          <div data-answer={answerKey}>{renderItem(sessionId, item, onOpenArtifact)}</div>
         </MessageActionMenu>
       )
     })
   }
   const last = blocks.at(-1)
-  if (last && actions.length && last.key !== user?.id) {
-    last.node = (
-      <div className="group/message flex flex-col gap-1">
-        {last.node}
-        <MessageActionRow actions={actions} />
-      </div>
-    )
-  }
+  if (last && !steady.includes(last) && actions.length && last.key !== user?.id) last.node = withActions(last.node, actions)
+  for (const block of steady) block.node = withActions(block.node, last === block ? actions : [])
   return blocks
 }
+
+const withActions = (node: ReactNode, actions: MessageAction[]) => (
+  <div className="group/message flex flex-col gap-1">
+    {node}
+    {actions.length > 0 && <MessageActionRow actions={actions} />}
+  </div>
+)
 
 /**
  * A finished turn's actions: Retry when it was stopped or failed (its message again, as a new turn; a normal answer

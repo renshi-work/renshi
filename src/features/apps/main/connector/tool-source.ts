@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import type { AgentAnswer } from '@renshi/app-sdk/server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult, ReadResourceResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import type { ForPerson } from '../../shared'
@@ -39,6 +39,11 @@ export interface ToolSource {
    * answers so (`isError`): a call that throws means the source itself is gone, and the next use opens another.
    */
   call(name: string, args: Record<string, unknown>, from: ToolCall): Promise<CallToolResult | AgentAnswer>
+  /**
+   * A resource of the server (a page's `ui://` address, MCP Apps), read for a chat of that session. None for a source
+   * that ships no pages (the app's own tools: the app shows them in its own pages).
+   */
+  read?(uri: string, sessionId: string): Promise<ReadResourceResult>
   /** Resolves once nothing of it runs. */
   close(): void | Promise<void>
   /** A session is over: what runs for it alone ends. */
@@ -57,6 +62,12 @@ export class SourceError extends Error {
     super(message)
   }
 }
+
+/**
+ * What Renshi tells a server it can do besides tools: show the pages a server ships with its tools' results
+ * (MCP Apps, SEP-1865, `io.modelcontextprotocol/ui`). A server may then list tools only a page calls, and give pages.
+ */
+export const CONNECTOR_CAPABILITIES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }
 
 export const CONNECT_TIMEOUT_MS = 20_000
 /** A tool call may wait for a slow service, not forever. */
@@ -78,7 +89,7 @@ export async function listTools(client: Client): Promise<Tool[]> {
 export async function remoteSource(holderId: string, def: AppConnectorDef): Promise<ToolSource> {
   // The keys' own rule: the server's url must be one of the hosts of every secret its headers use.
   const { url, headers } = filledRequest(def.url, def.headers, holderScope(holderId))
-  const client = new Client({ name: 'Renshi', version: appVersion() })
+  const client = new Client({ name: 'Renshi', version: appVersion() }, { capabilities: CONNECTOR_CAPABILITIES })
   const close = () => client.close().catch(() => {})
   try {
     // Said, not left to the SDK's default: a redirect to another origin would take the keyed headers along.
@@ -91,6 +102,7 @@ export async function remoteSource(holderId: string, def: AppConnectorDef): Prom
   return {
     list: () => listTools(client),
     call: async (name, args, { signal }) => (await client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult,
+    read: (uri) => client.readResource({ uri }, { timeout: CONNECT_TIMEOUT_MS }),
     close
   }
 }

@@ -50,7 +50,7 @@ export function PreviewNotifications({
 
   if (missing) {
     return (
-      <Empty className="border-none">
+      <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <BellIcon />
@@ -87,7 +87,7 @@ export function PreviewNotifications({
             <Spinner />
           </div>
         ) : (
-          <Empty className="border-none pt-12">
+          <Empty className="pt-12">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <BellIcon />

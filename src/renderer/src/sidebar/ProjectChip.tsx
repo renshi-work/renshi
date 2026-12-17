@@ -72,11 +72,11 @@ export function ProjectChip({
       {wide && <PopoverAnchor key={String(open)} aria-hidden className="pointer-events-none absolute inset-0" />}
       <PopoverTrigger asChild>
         <Button variant="sidebar" size="icon-sm" className="relative" title={label ?? 'All projects'} aria-label={label ? `Project: ${label}` : 'All projects'}>
-          {noProject ? <NoProjectMark size="md" /> : current ? <ProjectAvatar path={current.path} size="md" /> : projects.length ? <FolderIcon /> : <FolderPlusIcon />}
+          {noProject ? <NoProjectMark size="md" /> : current ? <ProjectAvatar path={current.path} size="md" /> : projects.length ? <FolderIcon className="text-foreground" /> : <FolderPlusIcon className="text-foreground" />}
           {attention && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-warning ring-2 ring-sidebar" />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className={cn('gap-0 p-0', wide ? 'w-(--radix-popover-trigger-width)' : 'w-64')}>
+      <PopoverContent align="start" padding="none" className={wide ? 'w-(--radix-popover-trigger-width)' : 'w-64'}>
         <Command shouldFilter={false} loop defaultValue={value ?? 'all'} className="p-0">
           <CommandInput variant="plain" autoFocus placeholder="Search projects…" value={query} onValueChange={setQuery} />
           {/* The footer sits inside the list (cmdk's arrow keys only reach items there), after the part that scrolls. */}
@@ -134,7 +134,7 @@ export function ProjectChip({
               </CommandGroup>
             </div>
             <CommandSeparator alwaysRender className="mx-0" />
-            <CommandGroup className="p-1">
+            <CommandGroup>
               {/* No shortcut printed: the sidebar shows none (they live in the menus and the palette). */}
               {ADD_PROJECT.map(({ kind, label, icon: Icon }) => (
                 <CommandItem key={kind} value={`add:${kind}`} onSelect={then(() => onAddProject(kind))}>
@@ -161,11 +161,10 @@ function Slot({ className, children }: { className?: string; children: ReactNode
 function RowButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
   return (
     <Button
-      variant="ghost"
+      variant="quiet"
       size="icon-xs"
       title={title}
       aria-label={title}
-      className="text-muted-foreground hover:text-foreground"
       onClick={(e) => {
         e.stopPropagation()
         onClick()

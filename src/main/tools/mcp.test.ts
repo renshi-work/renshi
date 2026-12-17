@@ -63,7 +63,7 @@ function fakeContext(profile: AgentProfile, provider: ProviderId): ChatToolConte
   const fail = async () => {
     throw new Error('not in this test')
   }
-  return { session, chat, profile, signal: new AbortController().signal, approve: fail, askQuestions: fail, approveProjectCode: fail }
+  return { session, chat, profile, routines: {} as ChatToolContext['routines'], signal: new AbortController().signal, approve: fail, askQuestions: fail, approveProjectCode: fail }
 }
 
 /** The tool names the agent lists on `name`, or the 403's message when the profile has no access to it. */

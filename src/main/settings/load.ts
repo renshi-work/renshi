@@ -7,7 +7,7 @@ import { withSlugs, type AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 import { renameLegacyText } from '../../shared/core/legacy-names'
-import { migrateProjectIdentities, type IdentityLastUse } from '../../features/browsers/shared'
+import { migrateProjectIdentities, storedLinksOpenIn, type IdentityLastUse } from '../../features/browsers/shared'
 
 /**
  * settings.json as read: the stored object brought to today's `Settings`. Every migration of an older file runs here,
@@ -36,6 +36,7 @@ export function settingsFromFile(file: Record<string, unknown>, lastUse: Identit
     connections: normalizeConnections(stored.connections),
     notifications: storedNotifications(stored.notifications),
     browserIdentities: identities.browserIdentities,
+    linksOpenIn: storedLinksOpenIn(stored.linksOpenIn, identities.browserIdentities),
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
     defaultPermissionMode: storedPermissionMode(stored),

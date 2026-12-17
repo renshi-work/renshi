@@ -64,6 +64,7 @@ import { cn } from '@/lib/utils'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { NewSession } from './NewSession'
 import { Notifications, openNotifications } from '../../../features/notifications/renderer'
+import { configureRoutines, newRoutineText, openRoutines, Routines } from '../../../features/routines/renderer'
 import { AppDialogs, useAppDialogs } from './AppDialogs'
 import { useAppScreen } from './use-app-screen'
 import { useBoot } from './use-boot'
@@ -87,6 +88,7 @@ export function App() {
     leaveSession,
     showHome,
     showNotifications,
+    showRoutines,
     showAppView,
     showApp,
     showSettings,
@@ -393,6 +395,18 @@ export function App() {
   /** Asks for the project when there are several, the one chosen in the sidebar's chip first. */
   const newSession = (text?: string) => void starter.newSession({ current: chipProject ?? undefined, text })
 
+  // The routines' screen and cards reach App through these (features/routines, its host).
+  useEffect(() =>
+    configureRoutines({
+      show: (id) => {
+        openRoutines(id)
+        showRoutines()
+      },
+      openSession: (id) => void open(id),
+      newSession
+    })
+  )
+
   // What the menu's and the palette's commands read and do (commands/dispatch.ts), rebuilt each render; menu commands
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
@@ -437,6 +451,8 @@ export function App() {
       openNotifications(id)
       showNotifications()
     },
+    showRoutines,
+    newRoutine: () => newSession(newRoutineText(settings, providers)),
     showApp: (installation) => showApp(installation),
     togglePalette: (page) => {
       if (!paletteOpen) setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page))
@@ -579,6 +595,8 @@ export function App() {
             openNotifications()
             showNotifications()
           }}
+          routines={screen.kind === 'routines'}
+          onRoutines={showRoutines}
           appView={screen.kind === 'app-view' ? screen.view : undefined}
           onAppView={showAppView}
           project={chipProject}
@@ -662,6 +680,8 @@ export function App() {
           />
         ) : screen.kind === 'notifications' ? (
           <Notifications onSettings={() => showSettings('notifications')} />
+        ) : screen.kind === 'routines' ? (
+          <Routines onSettings={showSettings} />
         ) : screen.kind === 'app-view' ? null : screen.kind === 'settings' ? (
           <Settings
             page={screen.page}

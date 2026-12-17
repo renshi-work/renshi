@@ -1,9 +1,25 @@
+import type { PermissionMode } from '../../../../shared/core/agents'
+import type { ChatId } from '../../../../shared/core/ids'
+import type { JobAsk } from '../../../../main/jobs/session-jobs'
+import type { CallRow } from '../../../interactive-results/shared'
 import { mainKey, type AppKeyRequest, type AppToolRow } from '../../shared'
+import type { ChatConnector } from './agent-connectors'
+import { ConnectorPages } from './connector-pages'
 
 /** What one chat gives its apps: the user's card (a permission, the keys check_app asks for), a notice, its briefings. */
 export interface ChatAppsHost {
-  /** The composer's card asking leave to use a tool; "always" = Allow for this chat. */
-  requestPermission(toolName: string, input: unknown, canAlwaysAllow: boolean, signal: AbortSignal): Promise<'allow' | 'always' | 'deny'>
+  sessionId(): string
+  chatId(): ChatId
+  /** The composer's card asking leave to use a tool; "always" = Allow for this chat. `page`: the server whose page asked. */
+  requestPermission(toolName: string, input: unknown, canAlwaysAllow: boolean, signal: AbortSignal, page?: string): Promise<'allow' | 'always' | 'deny'>
+  /** The chat's permission mode now (Full access asks nothing). */
+  permissionMode(): PermissionMode
+  /** Before a command an app's own tool runs for the session (`Chat.approveJob`). */
+  approveJob(toolName: string, ask: JobAsk, signal: AbortSignal): Promise<boolean>
+  /** The apps' servers its agent was given, else those it would get now. */
+  connectors(): ChatConnector[]
+  /** Its agent's calls still running, as their rows have them. */
+  running(): CallRow[]
   /** The composer's card asking for the keys of an app being built (`PermissionRequest.appKey`), `title` in the notification; resolves once answered or skipped. */
   askKeys(request: AppKeyRequest, title: string, signal: AbortSignal): Promise<unknown>
   /** A quiet line in the chat. */
@@ -41,12 +57,30 @@ export class ChatApps {
   /** What the apps' own tools gave the person, until the call's row ends (`takeAnswer`): oldest first. */
   private answers: { name: string; input: string; row: AppToolRow; at: number }[] = []
 
-  constructor(private host: ChatAppsHost) {}
+  /** The pages its connectors' servers ship (features/interactive-results' `ConnectorSource`), whatever its agent. */
+  readonly pages: ConnectorPages
 
-  /** Asks before an app's tool set to Ask runs; "Allow for this chat" covers that tool for the rest of the chat. */
-  async approveTool(toolName: string, input: unknown, signal: AbortSignal): Promise<boolean> {
+  constructor(private host: ChatAppsHost) {
+    this.pages = new ConnectorPages({
+      connectors: () => host.connectors(),
+      target: () => ({
+        sessionId: host.sessionId(),
+        chatId: host.chatId(),
+        permissionMode: () => host.permissionMode(),
+        approveJob: (toolName, ask, signal) => host.approveJob(toolName, ask, signal),
+        apps: this
+      }),
+      running: () => host.running()
+    })
+  }
+
+  /**
+   * Asks before an app's tool set to Ask runs; "Allow for this chat" covers that tool for the rest of the chat.
+   * `page`: the server whose page asked for it (the card says so).
+   */
+  async approveTool(toolName: string, input: unknown, signal: AbortSignal, page?: string): Promise<boolean> {
     if (this.allowedTools.has(toolName)) return true
-    const decision = await this.host.requestPermission(toolName, input, true, signal)
+    const decision = await this.host.requestPermission(toolName, input, true, signal, page)
     if (decision === 'always') this.allowedTools.add(toolName)
     return decision !== 'deny'
   }

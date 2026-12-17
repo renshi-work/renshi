@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 /** The card a list of skills is in (Settings → Skills, the Skills tab of an app). */
 export function SkillRows({ children }: { children: ReactNode }) {
-  return <Card className="gap-0 py-0">{children}</Card>
+  return <Card padding="none">{children}</Card>
 }
 
 /** Switches a skill on or off for every session. */

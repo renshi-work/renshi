@@ -15,7 +15,7 @@ export function SkillFiles({ files }: { files?: Record<string, string> }) {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-medium">Files</h2>
-      <Card className="gap-0 py-0">
+      <Card padding="none">
         {paths.map((path) => (
           <button
             key={path}

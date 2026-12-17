@@ -70,3 +70,15 @@ the installation's part is cut, to 8 characters at least. A tool longer than wha
   app is built, its preview's servers go only to that session's chats, each once check_app listed it
   (`ChatConnector.building`; the briefing says to use it only to try what the user asked; the ToolServer refuses it to
   other sessions). They are told with their next message (`ChatApps.toolsChanged` updates their Context tabs).
+
+## Pages
+
+- MCP Apps, SEP-1865: a vendor's or a package's `Client` says it shows them (`CONNECTOR_CAPABILITIES`). A tool its server
+  reserves for its page (`_meta.ui.visibility` without `model`) is never offered to the agent, nor run for it; tools and
+  results keep their `_meta`. `callConnectorTool` is the one call path, the agent's and a page's: a server off or a tool
+  Off refused, Ask asked (the card names the page), as `forAgent` / `forPage` allow. `ToolSource.read` gives a `ui://`
+  page: a package's from the session's program; the app's own tools have none (the app shows them in its own pages).
+- `connector-pages.ts`: `ConnectorPages`, each chat's (`ChatApps.pages`), gives features/interactive-results the pages,
+  `ui://` reads and the page's calls, per server. The proxy notes each call of the agent (`called`) and its answer; a row
+  takes it by the id the agent sent (`CALL_ID_META`: Claude Code, Copilot), else by server, tool and arguments (Codex,
+  DeepSeek): the first running row of them at the call, the first call left at the row's end. `pnpm check:agents` proves each.

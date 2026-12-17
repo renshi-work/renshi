@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { BellIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderPlusIcon, SearchIcon, SquarePenIcon, XIcon } from 'lucide-react'
+import { AlarmClockIcon, BellIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderPlusIcon, SearchIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import type { Project } from '../../../shared/core/projects'
 import type { ProviderStatus } from '../../../features/agents/shared'
 import type { SessionMeta } from '../../../shared/core/sessions'
@@ -27,8 +27,8 @@ import { cn } from '@/lib/utils'
 /** Settled sessions listed at a time; "Show N more" adds as many. */
 const SETTLED_PAGE = 20
 
-/** A full screen the search offers when its name is typed: Notifications, or a view placed in the sidebar. */
-type Place = { kind: 'notifications' } | { kind: 'view'; view: ReturnType<typeof placedViews>[number] }
+/** A full screen the search offers when its name is typed: Notifications, Routines, or a view placed in the sidebar. */
+type Place = { kind: 'notifications' } | { kind: 'routines' } | { kind: 'view'; view: ReturnType<typeof placedViews>[number] }
 
 /** A group's open state, remembered (`PREFS`). */
 function useOpenPref(key: typeof PREFS.workingOpen | typeof PREFS.settledOpen, fallback: boolean) {
@@ -58,11 +58,11 @@ function useOverflows() {
 }
 
 /**
- * The app sidebar, as T3 Code draws it: under the title-bar row, the views row (the Notifications bell and the views
+ * The app sidebar, as T3 Code draws it: under the title-bar row, the views row (Notifications, Routines and the views
  * placed in the sidebar, `SidebarViewsRow`), then one line with the search field, the project chip and New session;
  * then the sessions where it is the user's turn (`sidebarSessions`), Working and Settled at the bottom of the list area,
  * and the footer (Settings, the update button, `SidebarFooterBar`). Typing in the field shows the matching sessions
- * instead (and Notifications or a view by its name). An empty list says why and offers at most one button
+ * instead (and Notifications, Routines or a view by its name). An empty list says why and offers at most one button
  * (`ListEmpty`). ↑ ↓ move card by card through the list, Working and Settled, Enter opens, ← → close or open a group on
  * its header, F2 renames in place, ⌘⌫ / Delete asks to delete.
  */
@@ -75,6 +75,8 @@ export function AppSidebar({
   drafting,
   notifications,
   onNotifications,
+  routines,
+  onRoutines,
   appView,
   onAppView,
   project,
@@ -101,6 +103,9 @@ export function AppSidebar({
   /** The Notifications screen is showing. */
   notifications: boolean
   onNotifications: () => void
+  /** The Routines screen is showing. */
+  routines: boolean
+  onRoutines: () => void
   /** The id of the sidebar view shown full screen. */
   appView?: string
   onAppView: (installation: string, view: string) => void
@@ -160,13 +165,18 @@ export function AppSidebar({
   const places: Place[] = searching
     ? [
         ...(matchesQuery('Notifications', query) ? [{ kind: 'notifications' as const }] : []),
+        ...(matchesQuery('Routines', query) ? [{ kind: 'routines' as const }] : []),
         ...placedViews(settings)
           .filter(({ view }) => matchesQuery(view.name, query))
           .map((view) => ({ kind: 'view' as const, view }))
       ]
     : []
-  const openPlace = (place: Place) =>
-    place.kind === 'notifications' ? onNotifications() : onAppView(place.view.installation.id, place.view.view.id)
+  const openPlace = (place: Place) => {
+    if (place.kind === 'notifications') return onNotifications()
+    if (place.kind === 'routines') return onRoutines()
+    onAppView(place.view.installation.id, place.view.view.id)
+  }
+  const placeShown = (place: Place) => (place.kind === 'view' ? appView === place.view.view.id : place.kind === 'routines' ? routines : notifications)
 
   const navItems = () => [...(content.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])]
 
@@ -250,7 +260,7 @@ export function AppSidebar({
         <SidebarTrigger className="app-no-drag" title="Hide sidebar" />
       </SidebarHeader>
 
-      <SidebarViewsRow notificationsActive={notifications} onNotifications={onNotifications} appView={appView} onAppView={onAppView} />
+      <SidebarViewsRow notificationsActive={notifications} onNotifications={onNotifications} routinesActive={routines} onRoutines={onRoutines} appView={appView} onAppView={onAppView} />
 
       <div className="shrink-0 px-2 pb-2">
         <div className="relative flex items-center gap-0.5">
@@ -307,7 +317,7 @@ export function AppSidebar({
             aria-current={drafting ? 'page' : undefined}
             onClick={onNew}
           >
-            <SquarePenIcon />
+            <SquarePenIcon className="text-foreground" />
           </Button>
         </div>
       </div>
@@ -321,7 +331,7 @@ export function AppSidebar({
                   <PlaceResult
                     key={place.kind === 'view' ? place.view.view.id : place.kind}
                     place={place}
-                    active={place.kind === 'notifications' ? notifications : appView === place.view.view.id}
+                    active={placeShown(place)}
                     onOpen={() => openPlace(place)}
                   />
                 ))}
@@ -432,7 +442,7 @@ function GroupHeader({ label, count, open, onOpenChange }: { label: string; coun
   )
 }
 
-/** Notifications or a view, offered first when the search names it. */
+/** Notifications, Routines or a view, offered first when the search names it. */
 function PlaceResult({ place, active, onOpen }: { place: Place; active: boolean; onOpen: () => void }) {
   return (
     <button
@@ -444,10 +454,12 @@ function PlaceResult({ place, active, onOpen }: { place: Place; active: boolean;
     >
       {place.kind === 'notifications' ? (
         <BellIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      ) : place.kind === 'routines' ? (
+        <AlarmClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       ) : (
         <AppViewLogo installation={place.view.installation} />
       )}
-      <span className="truncate">{place.kind === 'notifications' ? 'Notifications' : place.view.view.name}</span>
+      <span className="truncate">{place.kind === 'view' ? place.view.view.name : place.kind === 'routines' ? 'Routines' : 'Notifications'}</span>
     </button>
   )
 }
@@ -461,11 +473,11 @@ function ListEmpty({ icon, title, description, children }: { icon: ReactNode; ti
   return (
     <Empty className="gap-3 px-4 py-6">
       <EmptyHeader className="gap-1">
-        <EmptyMedia variant="icon" className="size-10 rounded-xl text-muted-foreground [&_svg:not([class*='size-'])]:size-5">
+        <EmptyMedia variant="icon-lg">
           {icon}
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription className="text-xs/relaxed">{description}</EmptyDescription>
+        <EmptyDescription size="sm">{description}</EmptyDescription>
       </EmptyHeader>
       {children && <EmptyContent>{children}</EmptyContent>}
     </Empty>

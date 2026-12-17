@@ -38,7 +38,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
 - With `linkAuthor` (documents `agent`, Notes `user`: who wrote the links, `src/features/links/CLAUDE.md`), http(s) links look
   and open as the chat's. `note-links.ts`: which ones (`webLinks`), their icon and colour as decorations (nothing reaches
   the saved text). `NoteLinkCard`: a click opens the installed app that knows the link (its logo is then the icon:
-  `setLinkApps`) else the default browser, ⌘/Ctrl-click Renshi's (`onOpenInApp`), and the chat's card with Edit link (`LinkField` in the card's place, also the toolbar's) and Remove link, neither while read-only. `linkAddress` makes a typed address. The context-menu key or Shift+F10
+  `setLinkApps`) else the browser chosen, ⌘/Ctrl-click the other, and the chat's card with Edit link (`LinkField` in the card's place, also the toolbar's) and Remove link, neither while read-only. `linkAddress` makes a typed address. The context-menu key or Shift+F10
   opens it from the caret.
 - A drag, a shift-click, a middle click and the second click of a double click open nothing. Every click on an `<a>` is
   cancelled: in a read-only page the browser would follow it too. `claimsClick` lets the owner keep a plain click (a

@@ -164,7 +164,7 @@ export function IdentitySettings({ identity, projects, onBack }: { identity: Bro
         </SettingRow>
         <div className="flex flex-col items-start gap-2 pt-4">
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button variant="ghost" size="sm" className="-ml-2.5 text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
+          <Button variant="ghost-destructive" size="sm" className="-ml-2.5" onClick={() => setDeleting(true)}>
             Delete identity
           </Button>
         </div>
@@ -204,13 +204,15 @@ export function IdentitySettings({ identity, projects, onBack }: { identity: Bro
 }
 
 /** The name, edited in place: Enter or leaving the field saves, Esc gives up (`onCommit` with nothing). */
-export function RenameInput({ name, label = 'Identity name', className, onCommit }: { name: string; label?: string; className?: string; onCommit: (name?: string) => void }) {
+function RenameInput({ name, onCommit }: { name: string; onCommit: (name?: string) => void }) {
   const [draft, setDraft] = useState(name)
   return (
     <Input
       autoFocus
-      aria-label={label}
-      className={className ?? 'h-9 max-w-80 text-2xl font-semibold tracking-tight md:text-2xl'}
+      aria-label="Identity name"
+      variant="title"
+      textSize="2xl"
+      className="h-9 max-w-80"
       spellCheck={false}
       maxLength={40}
       value={draft}

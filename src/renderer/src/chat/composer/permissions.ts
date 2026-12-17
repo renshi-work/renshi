@@ -1,4 +1,5 @@
 import type { PermissionRequest } from '../../../../shared/core/transcript'
+import { isRoutineAsk } from '../../../../features/routines/shared'
 import { toolLabel } from '@/chat/transcript/tool-labels'
 
 /** A permission request as the prompt and the browser-mode bar show it. */
@@ -44,6 +45,17 @@ const projectCodeDetail = (tool: string, change: string, detail = ''): Permissio
 })
 
 export function permissionDetail(request: PermissionRequest): PermissionDetail {
+  // A routine to create, change or delete: its card's rows, "When: Weekdays at 09:00".
+  if (isRoutineAsk(request.input)) {
+    const { title, confirm, rows } = request.input
+    const lines = rows.map(({ label, value, before }) => `${label}: ${before === undefined ? '' : `${before} → `}${value}`)
+    return {
+      tool: toolLabel(request.toolName),
+      summary: `${confirm.toLowerCase()} a routine`,
+      args: [title, ...lines].join('\n'),
+      argsLine: [title, ...lines].join(' ').replace(/\s+/g, ' ')
+    }
+  }
   const input = request.input && typeof request.input === 'object' ? (request.input as Record<string, unknown>) : null
   const command = typeof input?.command === 'string' ? input.command : Array.isArray(input?.command) ? input.command.join(' ') : null
   const base = request.toolName.replace(/^mcp__.+__/, '')

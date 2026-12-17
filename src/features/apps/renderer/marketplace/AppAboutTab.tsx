@@ -50,8 +50,8 @@ export function AppAboutTab({
           <>
             <Fact label="Made by">
               <span className="flex min-w-0 items-center gap-1.5">
-                <Avatar className="size-4" aria-hidden>
-                  <AvatarFallback className="text-xs">R</AvatarFallback>
+                <Avatar size="sm" className="size-4" aria-hidden>
+                  <AvatarFallback>R</AvatarFallback>
                 </Avatar>
                 Renshi
               </span>
@@ -83,7 +83,7 @@ export function AppAboutTab({
               <Fact label="Version">
                 <span className="tabular-nums">{[version, at && versionDay(at)].filter(Boolean).join(' · ')}</span>
                 {installation && app.update && (
-                  <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={onHistory}>
+                  <Button variant="link" size="inline-xs" className="self-start" onClick={onHistory}>
                     <span aria-hidden className="size-1.5 rounded-full bg-info" />
                     {app.update.version} available
                   </Button>
@@ -106,12 +106,12 @@ export function AppAboutTab({
               <Button
                 key={i.id}
                 variant="link"
-                size="sm"
-                className={cn('h-auto max-w-full self-start p-0', i.id !== installation?.id && 'font-normal')}
+                size="inline"
+                className="max-w-full self-start"
                 aria-current={i.id === installation?.id || undefined}
                 onClick={() => i.id !== installation?.id && onInstallation(i)}
               >
-                <span className="truncate">{i.name}</span>
+                <span className={cn('truncate', i.id !== installation?.id && 'font-normal')}>{i.name}</span>
               </Button>
             ))}
             {!app.manifest.single && (

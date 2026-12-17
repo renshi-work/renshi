@@ -9,7 +9,7 @@ import { useAppIcon } from '../use-app-icons'
 
 /** A file of the row, served by main once it checked it is still the app's (`appToolFile`). */
 const fileUrl = (sessionId: string, chatId: string, itemId: string, index: number) =>
-  `renshi-artifact://tool/${[sessionId, chatId, itemId, String(index)].map(encodeURIComponent).join('/')}`
+  `renshi-artifact://app-tool/${[sessionId, chatId, itemId, String(index)].map(encodeURIComponent).join('/')}`
 
 const nameOf = (file: { path: string; name?: string }) => file.name || file.path.split(/[/\\]/).pop() || file.path
 

@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
+import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, ToolImage, ToolPage, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
@@ -20,6 +20,7 @@ import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedComma
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
+import { ChatResults } from '../../features/interactive-results/main'
 import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
 import { briefingChanges, briefingText, changesNote, factsOf, withChanges, withoutSecrets, type Briefing, type BriefingChange, type SectionId } from '../sessions/briefing-changes'
 import { summarize } from '../../features/findings/main'
@@ -189,7 +190,13 @@ export class Chat implements RunnerHost {
 
   /** Its dealings with the apps: their tools allowed for it, their servers down, the keys check_app asked (features/apps). */
   readonly apps = new ChatApps({
-    requestPermission: (toolName, input, canAlwaysAllow, signal) => this.requestPermission(toolName, input, canAlwaysAllow, signal),
+    sessionId: () => this.session.id,
+    chatId: () => this.id,
+    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.requestPermission(toolName, input, canAlwaysAllow, signal, { page }),
+    permissionMode: () => this.meta.permissionMode,
+    approveJob: (toolName, ask, signal) => this.approveJob(toolName, ask, signal),
+    connectors: () => (this.given?.connectors ?? this.connectors()).servers,
+    running: () => this.items.flatMap((i) => (i.kind === 'tool' && i.status === 'running' ? [{ id: i.id, name: i.name, input: i.input }] : [])),
     askKeys: (appKey, title, signal) =>
       this.ask({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName: 'check_app', input: undefined, canAlwaysAllow: false, appKey }, signal, title),
     notice: (text) => this.notice('info', text),
@@ -211,6 +218,15 @@ export class Chat implements RunnerHost {
     background: () => this.background.length > 0,
     secrets: () => [this.mcpUrls.token, ...sessionVariableList(this.session.project, this.session.environment?.id).flatMap((v) => (v.secret && v.value ? [v.value] : []))],
     changed: () => this.host.mcpServersChanged()
+  })
+
+  /** Its calls whose MCP server ships a page: read at their start, kept with their result (features/interactive-results). */
+  readonly results = new ChatResults({
+    source: () => this.runner?.pages,
+    connectors: () => this.apps.pages,
+    store: () => this.host.session.results(),
+    mark: (callId, page) => this.markPage(callId, page),
+    track: (event, properties) => track(event, { agent: this.meta.provider, ...properties })
   })
 
   /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
@@ -687,16 +703,18 @@ export class Chat implements RunnerHost {
    * never ask. False when the user denies.
    */
   approveProjectCode(toolName: string, details: unknown, signal: AbortSignal): Promise<boolean> {
-    return this.askAfterChanges(() => this.requestPermission(toolName, details, true, signal))
+    return this.askAfterChanges((again) => this.requestPermission(toolName, details, true, signal, { again }))
   }
 
-  private async askAfterChanges(ask: () => Promise<Decision>): Promise<boolean> {
+  /** `ask`: the card; `again` when this chat's own agent changed files since (a routine's Allow does not cover them). */
+  private async askAfterChanges(ask: (again: boolean) => Promise<Decision>): Promise<boolean> {
     const mode = this.meta.permissionMode
     if (mode === 'auto' || mode === 'bypass') return true
     const writes = this.host.session.writes()
     const upTo = writes.unallowed(this.projectCodeAllowed ? this.id : undefined)
     if (!upTo) return true
-    const decision = await ask()
+    // What a routine's runs may do covers their own agent's changes: another chat's are asked about.
+    const decision = await ask(writes.unallowed(this.id) > 0)
     if (decision === 'deny') return false
     writes.allowed(upTo)
     if (decision === 'always') this.projectCodeAllowed = true
@@ -715,11 +733,8 @@ export class Chat implements RunnerHost {
    */
   async approveJob(toolName: string, { title, environment }: JobAsk, signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return false
-    const ask = () => {
-      const job = { title, ...(environment && { environment: environment.name }) }
-      const request: PermissionRequest = { id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input: undefined, canAlwaysAllow: true, job }
-      return this.askPermission(request, signal)
-    }
+    const job = { title, ...(environment && { environment: environment.name }) }
+    const ask = (again = false) => this.requestPermission(toolName, undefined, true, signal, { again, job })
     if (!environment) return this.askAfterChanges(ask)
     const mode = this.meta.permissionMode
     if (mode === 'bypass') return true
@@ -737,7 +752,12 @@ export class Chat implements RunnerHost {
   upsert(item: TranscriptItem, opts?: { throttle?: boolean }) {
     const index = this.items.findIndex((i) => i.id === item.id)
     const existing = this.items[index]
-    if (!existing) return this.write(item, opts)
+    if (!existing) {
+      this.write(item, opts)
+      // The agent's own call (a subagent's has no page here): its server may ship one.
+      if (item.kind === 'tool' && item.status === 'running' && !item.parent) this.results.started(item)
+      return
+    }
     if (existing.kind === 'tool' && item.kind === 'tool') {
       // A running call's row again (Codex's output so far), or the chat's own change to it.
       return this.write(this.ended(existing, { status: item.status, output: item.output, call: { name: item.name, input: item.input } }), opts)
@@ -750,17 +770,38 @@ export class Chat implements RunnerHost {
     // A shell command may have written even when it failed; a failed edit wrote nothing.
     const kind = toolKind(result.call?.name || (existing?.kind === 'tool' ? existing.name : ''))
     if (kind === 'shell' || (kind === 'edit' && result.status === 'done')) this.agentWrote()
-    if (existing?.kind === 'tool') return this.write(this.ended(existing, result))
+    void this.results.ended(id, { result: result.whole, output: result.output, error: result.status === 'error' })
+    if (existing?.kind === 'tool') {
+      const kept = this.keptImages(result, { name: result.call?.name || existing.name, parent: existing.parent })
+      return this.write({ ...this.ended(existing, { ...result, ...kept }), ...(kept.images && { images: kept.images }) })
+    }
+    const { output, images } = this.keptImages(result, { name: result.call?.name ?? '', parent: result.parent })
     this.write({
       id,
       kind: 'tool',
       name: result.call?.name ?? '',
       input: result.call?.input,
       status: result.status,
-      ...(result.output !== undefined && { output: result.output }),
+      ...(output !== undefined && { output }),
+      ...(images && { images }),
       ts: Date.now(),
       ...(result.parent && { parent: result.parent })
     })
+  }
+
+  /** A result's output and the images its row keeps; where none shows (a file it read), an empty output says there was one. */
+  private keptImages(result: ToolResult, call: { name: string; parent?: string }): { output?: string; images?: ToolImage[] } {
+    if (!result.images?.length) return { output: result.output }
+    if (toolImagePlace(call) === 'none') return { output: result.output || '[image]' }
+    return { output: result.output, images: this.host.session.keepToolImages(result.images) }
+  }
+
+  /** A call's row gets its page, or loses it. */
+  private markPage(callId: string, page: ToolPage | undefined) {
+    const existing = this.items.find((i) => i.id === callId)
+    if (existing?.kind !== 'tool' || existing.page?.server === page?.server) return
+    const { page: _old, ...row } = existing
+    this.write(page ? { ...row, page } : row)
   }
 
   toolInBackground(id: string) {
@@ -1007,21 +1048,44 @@ export class Chat implements RunnerHost {
     this.host.session.activity('stopped')
     this.setStatus(error ? 'error' : 'idle')
     this.contextChanged()
-    if (next) return this.sendQueued()
-    this.host.app.notify('finish', error ? `Stopped with an error: ${error}` : summarize(this.meta.counts))
+    const said = error ? `Stopped with an error: ${error}` : summarize(this.meta.counts)
+    if (next) {
+      this.host.app.wentOn(said)
+      return this.sendQueued()
+    }
+    this.host.app.notify('finish', said)
   }
 
-  requestPermission(
+  /**
+   * In a routine's run, what the user allowed for the routine is not asked again. The agent hears "once" each time: its
+   * own "always" is wider than what the routine keeps (Copilot's for an edit is every later one, anywhere).
+   * `again`: asked even so.
+   */
+  async requestPermission(
     toolName: string,
     input: unknown,
     canAlwaysAllow: boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
   ): Promise<Decision> {
-    return this.askPermission({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName, input, canAlwaysAllow }, signal)
-  }
-
-  private askPermission(request: PermissionRequest, signal: AbortSignal): Promise<Decision> {
-    return this.ask(request, signal, `Needs your approval to use ${request.toolName}.`).then((r) => (typeof r === 'string' ? r : 'deny'))
+    // A command on another environment acts on another site: what a routine was allowed never covers it.
+    const ofRoutine = canAlwaysAllow && !job?.environment ? this.host.app.allowance(toolName, input) : undefined
+    if (ofRoutine === 'given' && !again) return 'allow'
+    const request: PermissionRequest = {
+      id: randomUUID(),
+      sessionId: this.session.id,
+      chatId: this.id,
+      toolName,
+      input,
+      canAlwaysAllow: canAlwaysAllow && ofRoutine !== 'never',
+      ...(page && { page }),
+      ...(job && { job })
+    }
+    const answer = await this.ask(request, signal, `Needs your approval to use ${toolName}.`)
+    if (typeof answer !== 'string') return 'deny'
+    if (answer !== 'always' || !ofRoutine) return answer
+    this.host.app.allow(toolName, input)
+    return 'allow'
   }
 
   async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null> {

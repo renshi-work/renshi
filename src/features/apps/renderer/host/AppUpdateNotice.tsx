@@ -12,6 +12,7 @@ export function AppUpdateNotice({ installationId, error }: { installationId: str
   const installation = settings.apps.find((a) => a.id === installationId)
   const app = useApp(installation?.app)
   return (
+    // eslint-disable-next-line shadcn/no-restyle -- The one alert that is a bar across its tab, edge to edge.
     <Alert className="shrink-0 rounded-none border-x-0 border-t-0 has-data-[slot=alert-action]:pr-40">
       <TriangleAlertIcon />
       <AlertTitle>The update failed. You are on the previous version, with all your data.</AlertTitle>

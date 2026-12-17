@@ -292,6 +292,7 @@ export function FeedbackWidget() {
     <div ref={rootRef} {...{ [WIDGET_ATTRIBUTE]: '' }} className="pointer-events-auto">
       {picking && (
         // A crosshair over everything, links and buttons included (they set their own cursor).
+        // eslint-disable-next-line shadcn/no-inline-styles -- Only while picking, over the whole page: no element to put a class on.
         <style>{`*:not([${WIDGET_ATTRIBUTE}] *) { cursor: crosshair !important; }`}</style>
       )}
       <div ref={boxRef} hidden className="pointer-events-none fixed z-60 rounded-sm border-2 border-info bg-info/10" />

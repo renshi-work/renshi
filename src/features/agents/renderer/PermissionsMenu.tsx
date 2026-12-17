@@ -56,7 +56,7 @@ export function PermissionsMenu({
     <DropdownMenu>
       <IconOnlyTooltip label={label}>
         <DropdownMenuTrigger asChild>
-          <Button variant="quiet" size="xs" className="@max-lg:w-6 @max-lg:has-data-icon:px-0" disabled={disabled} aria-label={label}>
+          <Button variant="quiet" size="xs-collapsible" disabled={disabled} aria-label={label}>
             <Icon data-icon="inline-start" />
             <span className="hidden @lg:inline">{modeLabel}</span>
             <ChevronDownIcon data-icon="inline-end" className="hidden @lg:block" />

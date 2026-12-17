@@ -17,6 +17,7 @@ import {
   describeIdentity,
   identityUsed,
   moveBookmark,
+  openLinksIn,
   removeBookmark,
   removeIdentity,
   renameIdentity,
@@ -94,6 +95,7 @@ const HANDLERS: Handlers = {
   'identity.use': (s, a) => useIdentity(s, a.project, a.id),
   'identity.remove': (s, a) => removeIdentity(s, a.project, a.id),
   'identity.describe': (s, a) => describeIdentity(s, a.id, a.description),
+  'links.open-in': (s, a) => openLinksIn(s, a.to),
   'bookmark.set': (s, a) => setBookmark(s, a.owner, a.bookmark),
   'bookmark.remove': (s, a) => removeBookmark(s, a.owner, a.id),
   'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side)

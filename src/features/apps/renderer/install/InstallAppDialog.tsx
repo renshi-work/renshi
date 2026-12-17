@@ -179,7 +179,7 @@ export function InstallAppDialog({
                   <div className="flex items-center gap-1.5 text-sm">
                     <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />
                     <span className="min-w-0 truncate">{connected ? keyConnectedLine(connected) : 'Key saved'}</span>
-                    <Button type="button" variant="link" size="xs" className="ml-auto h-auto p-0" onClick={() => setReplacing(true)}>
+                    <Button type="button" variant="link" size="inline-xs" className="ml-auto" onClick={() => setReplacing(true)}>
                       Use another
                     </Button>
                   </div>

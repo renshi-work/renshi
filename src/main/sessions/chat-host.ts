@@ -21,6 +21,8 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       touch: () => session.touch(),
       metaChanged: () => manager.events.sessions.meta({ meta: session.meta }),
       saveChat: (data) => session.saveChat(chat.id, data),
+      keepToolImages: (images) => session.toolImages.keep(images),
+      results: () => session.toolResults,
       // The provider the chat runs on now (the meta is the chat's own, changed in place).
       adoptTitle: (words) => session.adoptTitle(words, chat.provider),
       get place() {
@@ -48,7 +50,14 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
     app: {
       notify: (kind, text) => manager.notify(session, chat, kind, text),
       onScreen: () => manager.chatOnScreen(session, chat.id),
-      activityChanged: () => manager.agentActivity(session)
+      activityChanged: () => manager.agentActivity(session),
+      wentOn: (text) => {
+        if (session.meta.routine && session.meta.chats[0]?.id === chat.id) manager.routines.notify(session.meta.id, 'finish', text)
+      },
+      allowance: (toolName, input) => (session.meta.routine ? manager.routines.allowance(session.meta.id, toolName, input) : undefined),
+      allow: (toolName, input) => {
+        if (session.meta.routine) manager.routines.allow(session.meta.id, toolName, input)
+      }
     },
     agent: {
       createRunner,

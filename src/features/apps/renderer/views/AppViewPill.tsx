@@ -28,6 +28,7 @@ export function AppViewLabel({ installation, view }: { installation: AppInstalla
       <span className={cn('max-w-32 truncate', renaming && 'invisible min-w-24')}>{view.name}</span>
       {renaming && (
         <span className="absolute inset-y-0 right-0 -left-0.5 flex">
+          {/* eslint-disable-next-line shadcn/no-restyle -- Written over the pill's own name, at its size. */}
           <ViewNameInput installation={installation.id} view={view} className="h-5 rounded-sm border-0 bg-background px-0.5 text-xs ring-1 ring-ring focus-visible:ring-1 focus-visible:ring-ring md:text-xs" />
         </span>
       )}

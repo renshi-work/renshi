@@ -18,7 +18,8 @@ export function AppInstallationName({ installation }: { installation: AppInstall
       autoFocus
       aria-label="Name"
       defaultValue={installation.name}
-      className="h-8 text-xl font-semibold tracking-tight"
+      variant="title"
+      textSize="xl"
       onFocus={(e) => e.currentTarget.select()}
       onBlur={(e) => {
         setNaming(false)

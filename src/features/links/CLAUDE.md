@@ -8,26 +8,33 @@ read (the site's icon), where a click opens them, and the card on a link.
 - `ChatLink` is every link of the thread: agent answers through `MarkdownContent`, URLs in the user's own messages
   through `linkify` (`TranscriptItems`); not the composer, chips or `PageLink`. Only http(s) links open (`isWebUrl`);
   other hrefs (mailto, relative) do nothing.
-- Click = the computer's default browser (`system.openExternal`); ⌘/Ctrl-click = Renshi's browser, always a new tab
-  (`browserNewTab`, the agent's tab is left alone), shown in the workspace (`onOpenInApp` from `SessionView`; absent for
-  a chat with "No profile").
+- The user chooses where a click goes (Settings → Browser → Open links in): the main browser (the computer's default,
+  `system.openExternal`) or Renshi's, on Private or an identity. ⌘/Ctrl-click is the other one: with the main browser
+  chosen, a new tab in Renshi's browser at hand (`browserNewTab`). `link-places.ts` decides, for the click and the card.
+- `LinkBrowsersContext` (core's `lib/link-browsers.ts`) gives a link Renshi's browsers, ready to open: `Chat` provides it
+  (no browser for "No profile": the main one, whatever was chosen) and `WorkspacePanel` for documents and Notes. Never
+  import the browsers feature here: the apps' frame bundles these files. Without it (an app's page, the Marketplace)
+  links open in the main browser and the card has no settings.
+- `useOpenChatLink` opens an address as a plain click would, for a link in the chat that is no `ChatLink` (a page shown
+  there asked).
 - A link installed apps know (their manifests' `pages`) opens in the first of them on a plain click, in a tab of the
-  workspace named after the link's words until the page says; ⌘/Ctrl-click stays a browser. `useLinkApps`
+  workspace named after the link's words until the page says; ⌘/Ctrl-click stays the other browser. `useLinkApps`
   (`AppLinksContext` in core's `lib/app-links.ts`) gives them: `SessionView` provides it around its chats
   and its workspace (documents, Notes; `useAppLinks`, apps feature), not to an app's page (its own frame) nor the
-  Marketplace, whose links all open in the browser. `openLink` is the plain click everywhere. `targets` is asked by every
+  Marketplace. `openLink` is the click everywhere. `targets` is asked by every
   link at each render: keep it cached, its object the same until an answer changes.
 
 ## The link card
 
 - Resting on a link 500 ms or right-clicking (Shift+F10 / the context-menu key) opens the same card (LinkCard.tsx:
   `LinkCardPopover`, its timers in `useLinkCard`): the URL when the link's words are not the URL itself (two lines at
-  most), Open in ‹app› for each app that knows it (the installation's name after it where the app has several), Open in
-  ‹default browser› (the name asked of the OS each time a card opens, "default browser" when it does not say), Open in
-  Renshi's browser (⌘-click), Open in ▸ (every installed browser, the default too, in a submenu beside the card), Copy
-  link. The first row is the plain click: it alone says Click, and takes the keyboard. Up and down arrows walk the rows.
+  most), Open in ‹app› for each app that knows it (the installation's name after it where the app has several), the click's
+  browser then ⌘-click's (the default's name asked of the OS each time a card opens; Renshi's with its identity when
+  links open there), Open in ▸ (a submenu: Renshi's Private and identities, then every installed browser), Copy link,
+  and last Link settings…. The first row is the plain click: it says Click, and takes the keyboard. Up and down arrows
+  walk the rows.
 - Where the owner gives them, Edit link (`field` is what it puts in the card's place) and Remove link follow, and Save image here (`onSave`) for media of the web. A link to a
-  file (`onOpenFile`) has Open alone before Copy link.
+  file (`onOpenFile`) has Open alone before Copy link, and no settings.
 - A hover card never takes focus, closes 300 ms after the pointer leaves link and card, and is ignored by
   `useOverlayOpen` like a tooltip (`data-overlay-ignore`, so Renshi's browser stays live). A right-click one stays until
   an action, an outside click or Esc and holds the overlay (`useOverlayHold`).
@@ -66,7 +73,7 @@ read (the site's icon), where a click opens them, and the card on a link.
 - The site asked may be anything (a dev server on localhost gets its icon), but no redirect (5 at most, followed by
   hand) or declared icon may take a public site's answer to a loopback, private or link-local host (`isPrivateHost`).
   Only the address as written is checked: DNS rebinding is not covered (accepted).
-- `renderer/`: `ChatLink`, `LinkCardPopover`, `LinkFavicon`, `useFavicon`, `useWebBrowsers` / `useDefaultBrowser`, `linkify` and
+- `renderer/`: `ChatLink`, `LinkCardPopover`, `openLink`, `useOpenChatLink`, `LinkFavicon`, `useFavicon`, `useWebBrowsers` / `useDefaultBrowser`, `linkify` and
   `originOf` (links.ts), the window-wide icon cache (`favicons.ts`: `loadFavicon`, `knownFavicon`, `FALLBACK_ICON`,
   also read by `linkIcon`), `linksClient`. The apps' frame swaps
   `use-favicon.ts` for its own, so what is not React sits in other files (`favicon-rule.ts`).

@@ -94,7 +94,7 @@ export function SettingsSidebar({
         </Button>
       </SidebarHeader>
       <SidebarHeader className="pt-0">
-        <InputGroup className="bg-background">
+        <InputGroup variant="raised">
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>

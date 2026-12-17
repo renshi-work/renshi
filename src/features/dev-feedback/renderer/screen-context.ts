@@ -7,7 +7,7 @@
  */
 
 export type ReportedScreen = {
-  screen?: 'session' | 'new' | 'app' | 'app-view' | 'notifications' | 'settings' | 'onboarding'
+  screen?: 'session' | 'new' | 'app' | 'app-view' | 'notifications' | 'routines' | 'settings' | 'onboarding'
   /** The settings page id (settings/page-ids.ts), on the settings screen. */
   settingsPage?: string
   /** The state of the "new session" screen: idle, creating or error. */
@@ -68,6 +68,8 @@ export function screenOf(info: ReportedScreen): FeedbackScreen {
       }
     case 'notifications':
       return { key: 'notifications', label: 'Notifications screen (features/notifications)' }
+    case 'routines':
+      return { key: 'routines', label: 'Routines screen (features/routines)' }
     case 'new':
       return { key: 'new', label: `New session screen, ${info.newSession ?? 'idle'} (NewSession.tsx)` }
     default:

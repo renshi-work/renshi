@@ -190,6 +190,25 @@ describe('settingsFromFile', () => {
     })
   })
 
+  describe('where links open', () => {
+    const browserIdentities = [{ id: 'work', name: 'Work', createdAt: 1 }]
+    const linksOpenIn = (saved?: unknown) => settingsFromFile({ browserIdentities, ...(saved !== undefined && { linksOpenIn: saved }) }).linksOpenIn
+
+    it('is the main browser in a file saved before the setting, or one that makes no sense', () => {
+      for (const saved of [undefined, null, 'work', {}, { kind: 'chrome' }, { kind: 'identity' }]) expect(linksOpenIn(saved)).toEqual({ kind: 'main' })
+    })
+
+    it('is kept as chosen', () => {
+      for (const saved of [{ kind: 'main' }, { kind: 'private' }, { kind: 'private', deleted: 'Admin' }, { kind: 'identity', identity: 'work' }]) expect(linksOpenIn(saved)).toEqual(saved)
+    })
+
+    it('is Private when the identity is gone (an older Renshi deleted it), and stays so', () => {
+      const once = linksOpenIn({ kind: 'identity', identity: 'gone' })
+      expect(once).toEqual({ kind: 'private', deleted: '' })
+      expect(linksOpenIn(once)).toEqual(once)
+    })
+  })
+
   describe('browser identities given to projects (Allow / Ask / Never before)', () => {
     const identities = [
       { id: 'admin', name: 'Admin', createdAt: 1 },

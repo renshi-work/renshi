@@ -129,7 +129,7 @@ export function AppConnectorTools({
   }
 
   return (
-    <Card className="gap-0 py-0">
+    <Card padding="none">
       <div className="flex min-h-12 items-center gap-3 px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {status}

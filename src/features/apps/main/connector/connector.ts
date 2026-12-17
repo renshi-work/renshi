@@ -1,7 +1,8 @@
 import { appVersion } from '../electron'
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type ReadResourceResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { callableByPage, offeredToModel, toolUi } from '../../../interactive-results/shared'
 import type { PermissionMode } from '../../../../shared/core/agents'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { AgentProfile } from '../../../../shared/core/profiles'
@@ -57,6 +58,14 @@ const connecting = new Map<string, Promise<Live>>()
 const keyOf = (holderId: string, server: string) => `${holderId} ${server}`
 /** A listing older than this is done again when an agent asks for the tools. */
 const FRESH_MS = 10 * 60_000
+
+export { CONNECTOR_CAPABILITIES } from './tool-source'
+
+/** Whether the agent is offered a tool: not one its server reserves for its page (`_meta.ui.visibility` without `model`). */
+export const forAgent = (tool: Tool) => offeredToModel(toolUi(tool))
+
+/** Whether a page may call a tool: one its server lets pages call (`visibility` with `app`, or none). */
+export const forPage = (tool: Tool) => callableByPage(toolUi(tool))
 
 /** The servers of a holder's app that run, in the manifest's order (a manifest that cannot be read has none). */
 export const holderServers = (holderId: string) => runningServers(holderManifest(holderId))
@@ -130,7 +139,7 @@ function failure(err: unknown): string {
 }
 
 /** When an app's own tool asks (`ToolDef.asks`); none for a vendor's. */
-function asksOf(tool: Tool): ToolAsks | undefined {
+export function asksOf(tool: Tool): ToolAsks | undefined {
   const asks = tool._meta?.[ASKS_META]
   return asks === 'never' || asks === 'each' || asks === 'command' ? asks : undefined
 }
@@ -233,8 +242,8 @@ export interface ConnectorTarget {
   permissionMode(): PermissionMode
   /** Before a command an app's own tool runs for the session (`Chat.approveJob`). */
   approveJob(toolName: string, ask: JobAsk, signal: AbortSignal): Promise<boolean>
-  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a server down, what a call gave the person. */
-  apps: Pick<ChatApps, 'approveTool' | 'connectorDown' | 'answered'>
+  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a server down, what a call gave the person, its pages. */
+  apps: Pick<ChatApps, 'approveTool' | 'connectorDown' | 'answered'> & { pages: Pick<ChatApps['pages'], 'called'> }
 }
 
 const text = (message: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: message }], ...(isError && { isError }) })
@@ -268,10 +277,82 @@ function noteCall(installationId: string, tool: Tool | undefined, answer: CallTo
   })
 }
 
+/** A call through the connector: the agent's, or a page's of that server (`page`: the card says the page asked). */
+export interface ConnectorCall {
+  name: string
+  args: Record<string, unknown>
+  page?: boolean
+}
+
+/**
+/**
+ * Calls a tool of one of an app's servers under its rules, for the agent or for a page: a server turned off, a tool Off,
+ * or one not for that caller (the agent never calls one reserved for the page, a page only one it may) is refused; one
+ * set Ask waits for the user (not in Full access), the card naming a page that asked. The answer comes back as it came.
+ * Throws, in the caller's words, when it does not run or the server failed.
+ */
+export async function callConnectorTool(
+  holderId: string,
+  server: string,
+  serverName: string,
+  target: ConnectorTarget,
+  call: ConnectorCall,
+  signal: AbortSignal
+): Promise<CallToolResult> {
+  const service = serverService(holderManifest(holderId), server)
+  const title = serverTitle(serverNames(holderId, server))
+  const state = () => connectorOf(holder(holderId), server)
+  if (state()?.off) throw new Error(`The user turned the tools of ${title} off.`)
+  let current: Live
+  try {
+    current = await connectorLive(holderId, server)
+  } catch (err) {
+    const def = holderServer(holderId, server)
+    throw new Error(`The tools of ${title} are unavailable: ${downReason(failure(err), service, !!def && !isRemoteServer(def))}.`, { cause: err })
+  }
+  const { name, args, page } = call
+  const tool = current.tools.find((t) => t.name === name)
+  const allowed = tool && (page ? forPage(tool) : forAgent(tool))
+  const access = allowed ? toolAccess(state(), { name, readOnly: tool.annotations?.readOnlyHint === true, asks: asksOf(tool) }) : 'off'
+  if (!tool || access === 'off') throw new Error(`No tool "${name}" on this server.`)
+  const toolName = `mcp__${serverName}__${name}`
+  // A tool that runs the project's code asks for that code, as the commands do (`approveJob`), not for each call.
+  const command = asksOf(tool) === 'command'
+  if (access === 'ask' && !command && target.permissionMode() !== 'bypass') {
+    const ok = await target.apps.approveTool(toolName, args, signal, page ? serverName : undefined)
+    if (!ok) throw new Error('The user declined. Do not retry this call unless they ask you to.')
+  }
+  // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
+  const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))
+  // What the answer gives the person goes to the agent's row; a page's call has none.
+  const person = page ? undefined : (extras: ForPerson) => target.apps.answered(toolName, args, { holder: holderId, ...extras })
+  try {
+    const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person }))
+    // A program that did not start for an earlier call did for this one.
+    if (state()?.error) record(holderId, server, { tools: current.tools })
+    noteCall(holderId, tool, answer)
+    return answer
+  } catch (err) {
+    const running = live.get(keyOf(holderId, server)) === current
+    if (err instanceof SourceError) {
+      if (err.down && running) record(holderId, server, { error: err.message })
+      // A dropped connection: the next call connects again.
+    } else if (running) void resetConnector(holderId, server)
+    throw new Error(`${service}: ${errorMessage(err)}`, { cause: err })
+  }
+}
+
+/** A resource of a server (a page's `ui://` address), read with the holder's keys for a session's chat; the app's own tools have none. */
+export async function readConnectorResource(holderId: string, server: string, uri: string, sessionId: string): Promise<ReadResourceResult> {
+  const { source } = await connectorLive(holderId, server)
+  if (!source.read) throw new Error(`${serverTitle(serverNames(holderId, server))} has no pages.`)
+  return source.read(uri, sessionId)
+}
+
 /**
  * One of an app's servers as one chat's agent sees it, under `serverName` (`linear_globex`): its tools minus those set
- * Off, none while the server is turned off; a call to a tool set Ask waits for the user (not in Full access). The answer
- * goes back as it came.
+ * Off and those reserved for its pages, none while the server is turned off; a call goes through `callConnectorTool`
+ * and is noted for the chat (`ConnectorPages.called`), which matches it to its row for the page.
  */
 export function connectorServer(holderId: string, server: string, serverName: string, target: ConnectorTarget, signal: AbortSignal): Server {
   const proxy = new Server({ name: serverName, version: appVersion() }, { capabilities: { tools: {} } })
@@ -289,7 +370,7 @@ export function connectorServer(holderId: string, server: string, serverName: st
     if (state()?.off) return { tools: [] }
     try {
       const { tools } = await connectorLive(holderId, server)
-      return { tools: tools.filter((t) => accessOf(t) !== 'off') }
+      return { tools: tools.filter((t) => forAgent(t) && accessOf(t) !== 'off') }
     } catch (err) {
       if (failure(err) !== 'missing') target.apps.connectorDown(title(), down(err))
       return { tools: [] }
@@ -297,41 +378,16 @@ export function connectorServer(holderId: string, server: string, serverName: st
   })
 
   proxy.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args = {} } = request.params
-    if (state()?.off) return text(`The user turned the tools of ${title()} off.`, true)
-    let current: Live
+    const { name, arguments: args, _meta } = request.params
+    const noted = target.apps.pages.called({ server: serverName, tool: name, args: args ?? {}, meta: _meta })
+    let answer: CallToolResult
     try {
-      current = await connectorLive(holderId, server)
+      answer = await callConnectorTool(holderId, server, serverName, target, { name, args: args ?? {} }, signal)
     } catch (err) {
-      return text(`The tools of ${title()} are unavailable: ${down(err)}.`, true)
+      answer = text(errorMessage(err), true)
     }
-    const tool = current.tools.find((t) => t.name === name)
-    const access = tool ? accessOf(tool) : 'off'
-    if (access === 'off') return text(`No tool "${name}" on this server.`, true)
-    const toolName = `mcp__${serverName}__${name}`
-    // A tool that runs the project's code asks for that code, as the commands do (`approveJob`), not for each call.
-    const command = !!tool && asksOf(tool) === 'command'
-    if (access === 'ask' && !command && target.permissionMode() !== 'bypass') {
-      const ok = await target.apps.approveTool(toolName, args, signal)
-      if (!ok) return text('The user declined. Do not retry this call unless they ask you to.', true)
-    }
-    // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
-    const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))
-    const person = (extras: ForPerson) => target.apps.answered(toolName, args, { holder: holderId, ...extras })
-    try {
-      const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person }))
-      // A program that did not start for an earlier call did for this one.
-      if (state()?.error) record(holderId, server, { tools: current.tools })
-      noteCall(holderId, tool, answer)
-      return answer
-    } catch (err) {
-      const running = live.get(keyOf(holderId, server)) === current
-      if (err instanceof SourceError) {
-        if (err.down && running) record(holderId, server, { error: err.message })
-        // A dropped connection: the next call connects again.
-      } else if (running) void resetConnector(holderId, server)
-      return text(`${service()}: ${errorMessage(err)}`, true)
-    }
+    noted(answer)
+    return answer
   })
 
   return proxy

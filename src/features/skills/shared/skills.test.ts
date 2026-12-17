@@ -72,6 +72,7 @@ describe('the library', () => {
     expect(files).toContain('references/api.md')
     expect(files).toContain('references/shadcn/shadcn.md')
     expect(builtin('build-app').body.length).toBeGreaterThan(100)
+    expect(isBuiltinSkill('builtin:create-routine')).toBe(true)
   })
 })
 

@@ -1,7 +1,7 @@
 /** The apps feature in main: what the rest of main may use (see ../CLAUDE.md). */
 export { configureApps, type AppsHost, type AppSecrets } from './host'
-export { captureWindow, guardAppFrames } from './electron'
-export { APP_FRAME_PRIVILEGES, APP_FRAME_SCHEME } from './frame-protocol'
+export { captureWindow } from './electron'
+export { appFrameKind } from './frame-protocol'
 export { appSessionFilesDir } from './files/page-files'
 export { serveAppFrames } from './frames'
 export { tellAppsSessionDeleted } from './apps'

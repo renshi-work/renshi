@@ -78,7 +78,7 @@ export function checkedAnswer(raw: unknown, resolve: (path: string) => string): 
 const holderSource = (holderId: string): AppSource => previewSource(holderId) ?? { kind: 'installation', installationId: holderId }
 
 /**
- * A file of a chat's row (`AppToolRow.files`, by its place), for the window's `renshi-artifact://tool/…`: checked again as
+ * A file of a chat's row (`AppToolRow.files`, by its place), for the window's `renshi-artifact://app-tool/…`: checked again as
  * the app's own in that session, as the transcript is a file on disk.
  */
 export function appToolFile(sessionId: string, row: AppToolRow, index: number): string {

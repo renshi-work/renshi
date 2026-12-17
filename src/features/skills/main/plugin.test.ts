@@ -5,7 +5,7 @@ import { skillsPlugin } from './plugin'
 
 const own: AppSkill = { id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.' }
 const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [own], disabledSkills: [], projects: {}, appSkills: [], ...over })
-const allOff = (s: SkillSettings) => ({ ...s, disabledSkills: ['own', 'builtin:draft-test-cases', 'builtin:set-up-project', 'builtin:write-skill', 'builtin:build-app'] })
+const allOff = (s: SkillSettings) => ({ ...s, disabledSkills: ['own', 'builtin:draft-test-cases', 'builtin:set-up-project', 'builtin:write-skill', 'builtin:create-routine', 'builtin:build-app'] })
 
 describe('skillsPlugin', () => {
   it("writes each skill's SKILL.md with the project's values, built-in files beside it, and the manifest", () => {

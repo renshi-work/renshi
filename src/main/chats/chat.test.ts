@@ -11,6 +11,11 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
 import { fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ResultSource } from '../../features/interactive-results/shared'
+import { ResultStore } from '../../features/interactive-results/main'
 
 /**
  * The chat on its own: a fake host (session, ledger, app, events) and fake runners, so the queue, Stop, approvals and
@@ -204,6 +209,9 @@ describe('the queue', () => {
     t.runner().finish()
     await flush()
     expect(t.sent()).toEqual([['First', 'Urgent', 'Later']])
+    // No banner between two turns, but a routine whose run it was hears of it.
+    expect(t.callsOf('app.wentOn')).toHaveLength(2)
+    expect(t.callsOf('app.notify')).toEqual([])
   })
 
   it('Stop pauses the queue and Resume sends it', async () => {
@@ -486,6 +494,59 @@ describe('tool results', () => {
     ])
   })
 
+  it('the row of an MCP call keeps the files and sizes of its images, never their data, and does not say "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__granola__render_ui' })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n', 'aW1nMg=='] })
+    t.chat.toolEnded('t2', { status: 'done', output: 'ok', images: ['aW1n'], parent: 'task1', call: { name: 'mcp__granola__render_ui', input: {} } })
+    expect(t.items('tool')).toMatchObject([
+      { id: 't1', output: '', images: [{ file: 'image-0.png', width: 4, height: 3 }, { file: 'image-1.png', width: 4, height: 3 }] },
+      { id: 't2', output: 'ok', images: [{ file: 'image-0.png', width: 4, height: 3 }] }
+    ])
+    expect(t.calls.filter(([name]) => name === 'session.keepToolImages')).toEqual([['session.keepToolImages', 2], ['session.keepToolImages', 1]])
+    expect(JSON.stringify(t.calls)).not.toContain('aW1n')
+  })
+
+  it('a call whose server ships a page gets it on its row, kept beside the chat with its input and whole result', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'renshi-chat-pages-'))
+    const results = new ResultStore(dir)
+    const pages: ResultSource = {
+      page: async (tool) => (tool === 'mcp__mobbin__search' ? { server: 'mobbin', uri: 'ui://mobbin/search.html' } : undefined),
+      read: async (_server, uri) => ({ contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>gallery</p>' }] }),
+      tools: async () => [],
+      call: async () => ({ content: [] })
+    }
+    const t = open({ results, runner: { pages } })
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__mobbin__search', input: { query: 'tasks' } })
+    t.chat.upsert({ ...bash, id: 't2', name: 'mcp__linear__list' })
+    await flush()
+    t.chat.toolEnded('t1', { status: 'done', output: 'Found 8', whole: { content: [{ type: 'text', text: 'Found 8' }], structuredContent: { n: 8 } } })
+    await flush()
+    expect(t.items('tool').map((i) => i.page)).toEqual([{ server: 'mobbin' }, undefined])
+    expect(await t.chat.results.load('t1')).toMatchObject({ input: { query: 'tasks' }, result: { structuredContent: { n: 8 } }, html: '<p>gallery</p>' })
+    // The row itself holds neither the page nor the whole result.
+    expect(JSON.stringify(t.chat.items)).not.toContain('gallery')
+    expect(JSON.stringify(t.chat.items)).not.toContain('structuredContent')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('a permission a page asked for says so', async () => {
+    const t = open()
+    void t.chat.requestPermission('mcp__mobbin__save', { screen: 'Tempo' }, true, new AbortController().signal, { page: 'mobbin' })
+    expect(t.callsOf('emit.permission')).toMatchObject([{ request: { toolName: 'mcp__mobbin__save', page: 'mobbin' } }])
+  })
+
+  it('an image file the agent read is not kept: its row reads "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'Read', input: { file_path: '/a.png' } })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n'] })
+    expect(t.items('tool')).toEqual([{ ...bash, name: 'Read', input: { file_path: '/a.png' }, status: 'done', output: '[image]' }])
+    expect(t.calls.map(([name]) => name)).not.toContain('session.keepToolImages')
+  })
+
   it('a call cut off by Stop reads as stopped, one that finished does not', async () => {
     const t = open({ runner: { endOnInterrupt: false } })
     await t.chat.send([{ text: 'Go' }])
@@ -525,6 +586,47 @@ describe('approvals', () => {
     expect(await answer).toBe('always')
     expect(t.calls.slice(mark).map(([n]) => n)).toEqual(['emit.permissionResolved', 'session.touch'])
     expect(t.meta.waiting).toBe(false)
+  })
+
+  describe('in a routine’s run', () => {
+    const signal = new AbortController().signal
+    const answer = (t: ReturnType<typeof open>, decision: 'allow' | 'always' | 'deny') => {
+      for (const pending of t.chat.permissions.values()) pending.resolve(decision)
+    }
+
+    it('what the routine was allowed is not asked again, nor told of', async () => {
+      const t = open({ allowance: (tool, input) => (tool === 'Bash' && (input as { command: string }).command === 'ls' ? 'given' : 'possible') })
+      expect(await t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)).toBe('allow')
+      expect([t.callsOf('emit.permission'), t.callsOf('app.notify')]).toEqual([[], []])
+      const other = t.chat.requestPermission('Bash', { command: 'rm a' }, true, signal)
+      answer(t, 'deny')
+      expect(await other).toBe('deny')
+    })
+
+    it('what can only be allowed once is always asked', async () => {
+      const t = open({ allowance: () => 'given' })
+      const asked = t.chat.requestPermission('create_routine', {}, false, signal)
+      expect(t.callsOf('emit.permission')).toHaveLength(1)
+      answer(t, 'always')
+      expect(await asked).toBe('always')
+      expect(t.callsOf('app.allow')).toEqual([])
+    })
+
+    it('what could not be kept for the routine is not offered for good', () => {
+      const t = open({ allowance: () => 'never' })
+      void t.chat.requestPermission('Bash', { command: 'ls' }, true, signal)
+      expect(t.callsOf('emit.permission')).toMatchObject([{ request: { canAlwaysAllow: false } }])
+    })
+
+    it('only "always" is kept for the routine, and the agent, whose own is wider, hears "once"', async () => {
+      const t = open({ allowance: () => 'possible' })
+      for (const decision of ['allow', 'deny', 'always'] as const) {
+        const asked = t.chat.requestPermission('Bash', { command: decision }, true, signal)
+        answer(t, decision)
+        expect(await asked).toBe(decision === 'deny' ? 'deny' : 'allow')
+      }
+      expect(t.callsOf('app.allow')).toEqual([{ toolName: 'Bash', input: { command: 'always' } }])
+    })
   })
 
   it('an aborted request is a denial', async () => {
@@ -744,6 +846,20 @@ describe("running the project's code (Renshi's test and setup tools)", () => {
     expect(await second).toBe(true)
     expect(asked(a)).toHaveLength(2)
     expect(asked(b)).toHaveLength(0)
+  })
+
+  it("what a routine's runs may do covers their own agent's changes, not another chat's", async () => {
+    const writes = new FolderWrites()
+    const run = open({ writes, allowance: () => 'given' })
+    const other = open({ writes, chat: { id: 's2-c1' as ChatId, sessionId: 's2' }, session: { id: 's2' } })
+    called(run, 'Edit')
+    expect(await ask(run)).toBe(true)
+    expect(asked(run)).toHaveLength(0)
+    called(other, 'Edit')
+    const second = ask(run)
+    await answer(run, 'deny')
+    expect(await second).toBe(false)
+    expect(asked(run)).toHaveLength(1)
   })
 
   it('a change made while the user is asked is not covered by that answer', async () => {

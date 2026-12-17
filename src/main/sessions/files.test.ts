@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionProjectFiles } from '../../features/project-files/main'
 import { projectFileUrl } from '../../renderer/src/lib/artifacts'
-import { artifactImage, attachableDir, ensureFilesDir, serveArtifactFile, serveProjectFile } from './files'
+import { artifactImage, attachableDir, ensureFilesDir, serveArtifactFile, serveSessionFile } from './files'
 
 /** The renshi-artifact:// protocol over a temporary session: what it serves, and every way out it refuses. */
 
@@ -106,7 +106,7 @@ describe('serveArtifactFile, media', () => {
   })
 })
 
-describe('serveProjectFile', () => {
+describe('serveSessionFile', () => {
   const cwd = () => join(root, 'copy')
   async function getProject(url: string, headers: Record<string, string> = {}) {
     const files = new SessionProjectFiles({
@@ -121,7 +121,7 @@ describe('serveProjectFile', () => {
       edited: () => {},
       save: () => {}
     })
-    const response = await serveProjectFile(new Request(url, { headers }), (sessionId, file) => {
+    const response = await serveSessionFile(new Request(url, { headers }), (sessionId, file) => {
       if (sessionId !== 's1') throw new Error('This session no longer exists.')
       return files.servedFile(file)
     })

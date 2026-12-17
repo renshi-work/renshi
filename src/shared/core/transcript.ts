@@ -53,4 +53,6 @@ export interface PermissionRequest {
   appKey?: AppKeyRequest
   /** Set when an agent's call runs a command for the session (`Chat.approveJob`), by main only: what the card says instead of `input`. */
   job?: { title: string; /** Another environment than the session's, by name. */ environment?: string }
+  /** A page an MCP server shipped asked for this call, not the agent: that server's name. */
+  page?: string
 }

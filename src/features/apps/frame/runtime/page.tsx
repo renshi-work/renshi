@@ -129,6 +129,7 @@ export function FramePage({ port, start, box }: { port: FramePort; start: FrameS
           box?.observe(el)
         }}
         className="fixed flex min-h-0 min-w-0 flex-col overflow-clip"
+        // eslint-disable-next-line shadcn/no-inline-styles -- Insets and text styles the window sends, as variables.
         style={state.text ? { ...PAGE_BOX, ...state.text } : PAGE_BOX}
       >
         {view.error || !router ? (
@@ -300,7 +301,9 @@ function PageError({ error, unmatched }: { error: unknown; unmatched: boolean })
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertTitle>{nowhere ? 'This page does not exist' : 'The app stopped while rendering'}</AlertTitle>
-        <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{message}</AlertDescription>
+        <AlertDescription>
+          <p className="font-mono text-xs whitespace-pre-wrap">{message}</p>
+        </AlertDescription>
       </Alert>
     </div>
   )
@@ -312,7 +315,9 @@ function Failure({ message }: { message: string }) {
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertTitle>This app does not run</AlertTitle>
-        <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{message}</AlertDescription>
+        <AlertDescription>
+          <p className="font-mono text-xs whitespace-pre-wrap">{message}</p>
+        </AlertDescription>
       </Alert>
     </div>
   )

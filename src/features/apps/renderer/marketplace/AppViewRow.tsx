@@ -8,7 +8,6 @@ import { AppLogo } from '../AppLogo'
 import { ViewNameInput } from '../views/ViewNameInput'
 import { useProjects } from '@/hooks/use-projects'
 import { saveSettings } from '@/hooks/use-settings'
-import { cn } from '@/lib/utils'
 import { PLACE_NAMES, placeIcon, placeLabel, startRenaming, useRenaming } from '../views/app-views'
 import { ProjectsMenu } from '../views/PlaceField'
 
@@ -26,7 +25,7 @@ export function AppViewRow({ installation, manifest, view, icon, onOpen }: { ins
   const place = placeLabel(view, projects)
 
   return (
-    <Item size="sm" className={cn('relative rounded-none', onOpen && 'hover:bg-muted/50 has-focus-visible:bg-muted/50')}>
+    <Item size="sm" variant={onOpen ? 'row-link' : 'row'} className="relative">
       <ItemMedia>
         <AppLogo icon={icon} name={installation.name} />
       </ItemMedia>
@@ -54,7 +53,7 @@ export function AppViewRow({ installation, manifest, view, icon, onOpen }: { ins
             align="end"
             onChange={(projects) => saveSettings({ type: 'app.view.save', installation: installation.id, view: { ...view, project: undefined, projects } })}
           >
-            <Button variant="ghost" size="sm" className="relative max-w-72 font-normal text-muted-foreground">
+            <Button variant="quiet" size="sm" className="relative max-w-72">
               {createElement(placeIcon(view))}
               <span className="min-w-0 truncate">{place}</span>
               <ChevronDownIcon />

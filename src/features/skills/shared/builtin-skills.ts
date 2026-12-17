@@ -141,6 +141,28 @@ When the skill has steps that can be checked (a flow in the browser, a report to
 ## 5. Finish
 One or two lines: the skill's name (with its link from the tool's result), when it will be used, and how to run it by hand (\`/renshi:<name>\` for Claude Code, \`$<name>\` for Codex, \`/<name>\` for Copilot and DeepSeek).`
 
+const CREATE_ROUTINE = `# Create a routine
+
+A routine is a message Renshi sends by itself, once later or again and again, each time in a new session. You create it with \`create_routine\` on the "settings" server; the user approves it on a card that shows when it runs, its message and where, so do not ask "shall I create it?" first.
+
+## Before
+1. Take the time, the project and the task from what the user wrote. Never ask for what they already said. \`list_routines\` says what time it is here and whether there is already one to change instead.
+2. Something missing? Ask for it in one go, two questions at most, with your question tool (AskUserQuestion, ask_user). Called with nothing after it: ask what it should do, and when. Leave the rest at its default and do not ask about it.
+3. Write the message for an agent that has not read this chat: a run starts with nothing else. Put names, versions and links in it, and what to say at the end. "Since your last run" works: each run is told what the last one found.
+4. Check that it can run alone: its connections, its sign-ins, its permissions. Say what would stop it. In a chat on Ask first, ask which permissions the routine should have, since nobody is there to answer: Auto (runs what is safe, blocks what is risky, only for this routine) or Ask first (each run stops at its first command until they answer).
+5. "Keep an eye on", "tell me if": \`tell: "finds"\`, so a run with nothing to report stays quiet.
+
+## After
+Say when it runs first, give its link alone on its line, and offer to run it once now (\`run_routine\`: it runs in its own session, do not wait for it).
+
+## Later
+- Change one: \`read_routine\`, then \`change_routine\` with only what changes. The user sees before and after.
+- Off for a while: \`pause_routine\`, with \`until\` when they said a date. "Pause everything" is the ones that repeat; ask about one that runs once.
+- "Why did it fail?": \`read_routine\` gives each run with its error. Say what happened in a sentence, give its link, and offer what fixes it.
+- \`delete_routine\` only when they say delete: past sessions stay.
+
+Routines run on this computer while Renshi is open; one missed meanwhile runs once when it is back.`
+
 /** Skills shipped with the app: read-only, switched off in Settings → Skills, replaced by a user skill of the same name. */
 export const BUILTIN_SKILLS: AppSkill[] = [
   {
@@ -165,6 +187,14 @@ export const BUILTIN_SKILLS: AppSkill[] = [
     description:
       'Use when the user asks to create, write, save, improve or fix a skill, to turn what was just done into a skill or reusable instructions, or says "remember how to do this" or "next time, do it like this". Writes a Renshi skill (saved with the settings tools, approved by the user) with a description that triggers at the right moment, then offers to try it.',
     body: WRITE_SKILL,
+    builtin: true
+  },
+  {
+    id: 'builtin:create-routine',
+    name: 'create-routine',
+    description:
+      'Use when the user wants something done on its own later or again and again: “every morning”, “each Monday”, “tonight at 2”, “in two hours”, “keep an eye on”.',
+    body: CREATE_ROUTINE,
     builtin: true
   },
   {

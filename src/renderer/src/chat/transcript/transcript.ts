@@ -276,7 +276,8 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
  * turn ends.
  */
 export function turnFolds(turn: Turn): boolean {
-  return turn.size >= 2 || turn.notes > 0
+  // A call whose server shipped a page: its frame is outside the fold, its row inside.
+  return turn.size >= 2 || turn.notes > 0 || timelineTools(turn.body).some((tool) => tool.page)
 }
 
 /**

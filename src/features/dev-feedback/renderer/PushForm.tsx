@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDownIcon, PlusIcon, UserRoundXIcon, XIcon } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@renshi/design/components/avatar'
 import { Button } from '@renshi/design/components/button'
@@ -177,6 +177,7 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
           ref={focusTitle}
           rows={1}
           aria-label="Title"
+          // eslint-disable-next-line shadcn/no-restyle -- One line, as tall as the rows under it, until the title wraps.
           className="min-h-7 min-w-0 flex-1 resize-none py-1"
           value={title ?? ticket.title}
           placeholder={ticket.title}
@@ -274,7 +275,7 @@ function TicketForm({ options, batch, notes, onKeyRefused, onClose }: Props & { 
         </div>
       </div>
       {menu === 'labels' && (
-        <Command label="Labels" filter={byName} className="h-auto border">
+        <Command label="Labels" filter={byName} variant="outline" className="h-auto">
           <CommandInput autoFocus placeholder="Search labels" />
           <CommandList className="max-h-48">
             <CommandEmpty>No label found</CommandEmpty>
@@ -353,7 +354,7 @@ const focusList = (list: HTMLElement | null) => list?.focus()
 /** A list without a search line: it takes the focus itself, for the arrow keys. */
 function Choices({ label, value, children }: { label: string; value: string; children: ReactNode }) {
   return (
-    <Command label={label} defaultValue={value} className="h-auto border" ref={focusList}>
+    <Command label={label} defaultValue={value} variant="outline" className="h-auto" ref={focusList}>
       <CommandList className="max-h-64">{children}</CommandList>
     </Command>
   )
@@ -373,7 +374,9 @@ function AssigneeName({ assignee }: { assignee: LinearAssignee | null }) {
     <span className="flex min-w-0 items-center gap-2 font-normal">
       {assignee ? (
         <Avatar className="size-5">
-          <AvatarFallback className={cn('text-xs uppercase', assignee.agent && 'bg-agent text-agent-foreground')}>{assignee.name.charAt(0)}</AvatarFallback>
+          <AvatarFallback>
+            <span className={cn('flex size-full items-center justify-center rounded-full text-xs uppercase', assignee.agent && 'bg-agent text-agent-foreground')}>{assignee.name.charAt(0)}</span>
+          </AvatarFallback>
         </Avatar>
       ) : (
         <UserRoundXIcon className="mx-0.5 text-muted-foreground" />
@@ -409,7 +412,7 @@ function LabelName({ label }: { label: LinearLabel }) {
   return (
     <>
       {/* The label's color is Linear's data, not one of the app's. */}
-      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--label)" style={{ '--label': label.color } as CSSProperties} />
       <span className="truncate">{label.name}</span>
     </>
   )

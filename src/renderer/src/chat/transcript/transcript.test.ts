@@ -299,6 +299,10 @@ describe('Fold: the rest folds into TurnFold when it holds two items or a note (
     expect(turnFolds(groupTurns([user('u1'), call('t1'), info('i1')], false)[0])).toBe(true)
   })
 
+  it('a call with a page folds alone: its frame is outside', () => {
+    expect(turnFolds(groupTurns([user('u1'), call('t1', 'mcp__m__search', { page: { server: 'm' } }), say('a')], true)[0])).toBe(true)
+  })
+
   it('the same rule live and finished, so the block keeps its shape when the turn ends', () => {
     const items = [user('u1'), call('t1'), say('n1'), call('t2'), say('tail')]
     const live = groupTurns(items, true)[0]

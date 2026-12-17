@@ -473,7 +473,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
               New chat
             </Button>
           ) : (
-            <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground app-no-drag" aria-label="New chat" onClick={() => newChat()}>
+            <Button variant="quiet" size="icon-xs" className="shrink-0 app-no-drag" aria-label="New chat" onClick={() => newChat()}>
               <PlusIcon />
             </Button>
           )}

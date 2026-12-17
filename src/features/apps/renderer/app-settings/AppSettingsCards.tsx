@@ -49,16 +49,18 @@ function SettingCard({ manifest, of, field, asked }: { manifest: Pick<AppManifes
   )
   if (field.per !== 'project') {
     return (
-      <Card ref={card} className="flex-row items-center gap-4 p-4 transition-colors duration-700">
-        {about}
-        <div className={cn('flex min-w-0 justify-end', field.type === 'switch' ? 'shrink-0' : 'w-72')}>
-          <AppSettingControl of={of} field={field} label={field.label} />
+      <Card ref={card} className="transition-colors duration-700">
+        <div className="flex items-center gap-4 px-4">
+          {about}
+          <div className={cn('flex min-w-0 justify-end', field.type === 'switch' ? 'shrink-0' : 'w-72')}>
+            <AppSettingControl of={of} field={field} label={field.label} />
+          </div>
         </div>
       </Card>
     )
   }
   return (
-    <Card ref={card} className="gap-0 py-0 transition-colors duration-700">
+    <Card ref={card} padding="none" className="transition-colors duration-700">
       <div className="p-4">{about}</div>
       {projects.map((project) => (
         <Fragment key={project.path}>

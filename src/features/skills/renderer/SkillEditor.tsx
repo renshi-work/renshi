@@ -75,7 +75,7 @@ export function SkillEditor({
       actions={
         <>
           {skill && (
-            <Button variant="ghost" size="icon-sm" aria-label="Delete skill" className="text-muted-foreground" onClick={() => setDeleting(true)}>
+            <Button variant="quiet" size="icon-sm" aria-label="Delete skill" onClick={() => setDeleting(true)}>
               <Trash2Icon />
             </Button>
           )}
@@ -101,13 +101,15 @@ export function SkillEditor({
               onChange={(e) => edit({ name: e.target.value })}
             />
             {nameError && (
-              <FieldError className="flex flex-wrap items-center gap-x-2">
-                {nameError}
-                {slug && slug !== name && !skillNameProblem(settings.skills, id, slug) && (
-                  <Button variant="link" size="xs" className="h-auto p-0" onClick={() => edit({ name: slug })}>
-                    Use {slug}
-                  </Button>
-                )}
+              <FieldError>
+                <span className="flex flex-wrap items-center gap-x-2">
+                  {nameError}
+                  {slug && slug !== name && !skillNameProblem(settings.skills, id, slug) && (
+                    <Button variant="link" size="inline-xs" onClick={() => edit({ name: slug })}>
+                      Use {slug}
+                    </Button>
+                  )}
+                </span>
               </FieldError>
             )}
           </Field>
@@ -128,7 +130,8 @@ export function SkillEditor({
             id="skill-body"
             rows={8}
             spellCheck={false}
-            className="font-mono text-xs/relaxed"
+            variant="mono"
+            textSize="xs"
             placeholder="1. Open the sign-in page"
             value={draft.body}
             onChange={(e) => edit({ body: e.target.value })}
@@ -172,8 +175,8 @@ function SkillProjects({ projects: chosen, onChange }: { projects: string[]; onC
       <FieldTitle>In the sessions of</FieldTitle>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="max-w-64 justify-between font-normal" aria-label="In the sessions of">
-            <span className="truncate">{chosen.length ? chosen.map(projectName).join(', ') : 'All projects'}</span>
+          <Button variant="outline" size="sm" className="max-w-64 justify-between" aria-label="In the sessions of">
+            <span className="truncate font-normal">{chosen.length ? chosen.map(projectName).join(', ') : 'All projects'}</span>
             <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
@@ -210,18 +213,19 @@ function ParameterRow({
   return (
     <>
       <FieldContent className="min-w-0">
-        <FieldTitle className="truncate font-mono text-xs">{`{{${parameter.name}}}`}</FieldTitle>
+        <FieldTitle className="max-w-full">
+          <span className="truncate font-mono text-xs">{`{{${parameter.name}}}`}</span>
+        </FieldTitle>
       </FieldContent>
       <Input
         aria-label={`Description of ${parameter.name}`}
-        className="text-xs"
         placeholder="What to fill in"
         value={parameter.description ?? ''}
         onChange={(e) => onChange({ description: e.target.value })}
       />
       <Input
         aria-label={`Default of ${parameter.name}`}
-        className="font-mono text-xs"
+        variant="mono"
         placeholder="Optional"
         spellCheck={false}
         value={parameter.default ?? ''}

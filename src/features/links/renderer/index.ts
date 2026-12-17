@@ -1,6 +1,7 @@
 /** The Links feature in the renderer: what the rest of the renderer may use (see ../CLAUDE.md). */
 export { ChatLink } from './ChatLink'
-export { LinkCardPopover, openLink, useLinkCard } from './LinkCard'
+export { LinkCardPopover, useLinkCard } from './LinkCard'
+export { openLink, useOpenChatLink } from './open-link'
 export { appLogoMarkup, linkAppIcon, linkIcon, releaseLinkIcon } from './link-icon'
 export type { LinkAuthor } from './favicon-rule'
 export { linkify, originOf, type LinkifiedSegment } from './links'

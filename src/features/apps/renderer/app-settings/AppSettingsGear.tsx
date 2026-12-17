@@ -27,11 +27,10 @@ export function AppSettingsGear({ installation, slot, project }: { installation:
     const there = path.split('?')[0] === SETTINGS_PATH
     return (
       <Button
-        variant="ghost"
+        variant={there ? 'secondary' : 'ghost'}
         size="icon-xs"
         aria-label="Settings"
         aria-pressed={there}
-        className="aria-pressed:bg-muted"
         onClick={() => (there ? go(-1) : viewHistory(slot).goTo(SETTINGS_PATH))}
       >
         <SettingsIcon />
@@ -72,7 +71,7 @@ function FieldsGear({ installation, fields, project, repository }: { installatio
     // Modal: a press on the app's page, a frame of its own, would not be seen here and leave it open.
     <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{gear}</PopoverTrigger>
-      <PopoverContent align="end" className="w-80 gap-3 p-3">
+      <PopoverContent align="end" className="w-80">
         {perProject.length > 0 && known && (
           <>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -90,7 +89,7 @@ function FieldsGear({ installation, fields, project, repository }: { installatio
           <GearField key={field.id} of={of} field={field} />
         ))}
         <Separator />
-        <Button variant="ghost" size="sm" className="-mx-1 -mb-1 justify-start font-normal" onClick={openInSettings}>
+        <Button variant="quiet" size="sm" className="-mx-1 -mb-1 justify-start" onClick={openInSettings}>
           Open in Settings
         </Button>
       </PopoverContent>
@@ -102,7 +101,7 @@ function GearField({ of, field, project }: { of: AppSettingOf; field: AppSetting
   const id = `gear-${field.id}`
   return (
     <Field orientation={field.type === 'switch' ? 'horizontal' : 'vertical'} className={field.type === 'switch' ? undefined : 'gap-1.5'}>
-      <FieldLabel htmlFor={id} className="font-normal">
+      <FieldLabel htmlFor={id} variant="option">
         {field.label}
       </FieldLabel>
       <AppSettingControl of={of} field={field} project={project} id={id} label={field.label} />

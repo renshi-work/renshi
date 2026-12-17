@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileRef } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import type { ToolImage } from '../../shared/core/agents'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../shared/core/legacy-names'
@@ -381,6 +382,41 @@ describe('deleting a chat', () => {
     await session.deleteChat(meta.chats[1].id)
     expect(meta.chats).toHaveLength(1)
     expect(data.findings).toEqual([finding])
+  })
+
+  it('removes the images its tools returned, less the ones another chat shows: a branch, a closed chat', async () => {
+    const { session, meta } = open({ chats: 2 })
+    const png = (width: number) => {
+      const data = Buffer.alloc(33)
+      Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(data)
+      data.writeUInt32BE(width, 16)
+      data.writeUInt32BE(1, 20)
+      return data.toString('base64')
+    }
+    const [shared, later, closedOne] = session.toolImages.keep([png(1), png(2), png(3)])
+    const shot = (id: string, image: ToolImage) => ({ id, kind: 'tool' as const, name: 'mcp__shots__take', input: {}, status: 'done' as const, images: [image], ts: 1 })
+    const source = session.chats.get(meta.chats[0].id)!
+    const closed = meta.chats[1].id
+    session.data.chats[source.id].items.push(
+      { id: 'u1', kind: 'user', text: 'Screens', ts: 1 },
+      shot('t1', shared),
+      { id: 'e1', kind: 'turn-end', ts: 2 },
+      { id: 'u2', kind: 'user', text: 'More', ts: 3 },
+      shot('t2', later),
+      { id: 'e2', kind: 'turn-end', ts: 4 }
+    )
+    session.data.chats[closed].items.push({ id: 'u3', kind: 'user', text: 'Screens', ts: 1 }, shot('t3', closedOne))
+    const branch = await session.branchChat(source, 'e1', 'after')
+    expect(branch.items.find((i) => i.id === 't1')).toMatchObject({ images: [shared] })
+    await session.closeChat(session.chats.get(closed)!, false)
+
+    const files = () => readdirSync(join(root, 'userData', 'sessions', meta.id, 'tool-images')).sort()
+    const named = (...images: ToolImage[]) => images.map((image) => ('file' in image ? image.file : '')).sort()
+    expect(files()).toEqual(named(shared, later, closedOne))
+    await session.deleteChat(source.id)
+    expect(files()).toEqual(named(shared, closedOne))
+    await session.deleteChat(closed)
+    expect(files()).toEqual(named(shared))
   })
 })
 
@@ -879,5 +915,19 @@ describe('the title', () => {
     session.adoptTitle('Check the cart totals', 'claude')
     expect(meta.title).toBe('Cart')
     expect(titleFromMessage).not.toHaveBeenCalled()
+  })
+})
+
+describe("a run's note", () => {
+  it("goes with its session's first chat only, before the slices'", () => {
+    const { session, meta, manager } = open({ chats: 2 })
+    const note = vi.fn(() => 'Nobody typed this.')
+    ;(manager as unknown as { routines: object }).routines = { note }
+    vi.spyOn(session.agentArtifacts, 'note').mockReturnValue('A file moved.')
+    expect(session.sliceNotes(meta.chats[0].id)).not.toContain('Nobody')
+    meta.routine = { id: 'r1', name: 'Tickets', run: 'run1', at: 1 }
+    expect(session.sliceNotes(meta.chats[0].id)).toMatch(/^Nobody typed this\./)
+    expect(session.sliceNotes(meta.chats[1].id)).not.toContain('Nobody')
+    expect(note).toHaveBeenCalledExactlyOnceWith(meta.id)
   })
 })

@@ -61,6 +61,8 @@ import { applySettingsAction, getSettings, agentEnv, sessionSignIns, sessionVari
 import { findEnvironment } from '../../shared/core/environments'
 import { reportError, track } from '../telemetry'
 import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { ToolImages } from './tool-images'
+import { ResultStore } from '../../features/interactive-results/main'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
@@ -158,6 +160,10 @@ export class Session {
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
+  /** The images its chats' tools returned. */
+  readonly toolImages: ToolImages
+  /** The pages its chats' MCP servers shipped, and those calls' results. */
+  readonly toolResults: ResultStore
   /** Its features' slices, in the order their hooks run (built before the chats load and before the load-time sweep). */
   private readonly slices: SessionSlice[]
 
@@ -186,6 +192,8 @@ export class Session {
         }
       }
     })
+    this.toolImages = new ToolImages(sessionDataDir(data.meta.id))
+    this.toolResults = new ResultStore(sessionDataDir(data.meta.id))
     // Sessions saved before `sent` was set on every message are repaired here.
     this.attachables = new Attachables(data, {
       deleted: (a) => this.attachableDeleted(a),
@@ -339,6 +347,11 @@ export class Session {
 
   get meta() {
     return this.data.meta
+  }
+
+  /** The app's routines, for its agents' routine tools. */
+  get routines() {
+    return this.manager.routines
   }
 
   /** Deleted: whatever still finishes in the background (the setup script) leaves it alone. */
@@ -519,9 +532,14 @@ export class Session {
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
-  /** The slices' Catch-up notes for a chat's message going out (the renames inside artifact folders), one paragraph. */
+  /**
+   * The Catch-up notes for a chat's message going out: what a run is told (its session's first chat, once), then the
+   * slices' (the renames inside artifact folders).
+   */
   sliceNotes(chatId: ChatId): string {
     const notes: string[] = []
+    const run = this.meta.routine && this.meta.chats[0]?.id === chatId ? this.routines.note(this.meta.id) : undefined
+    if (run) notes.push(run)
     this.eachSlice('note', (slice) => {
       const note = slice.note?.(chatId)
       if (note) notes.push(note)
@@ -736,6 +754,8 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    this.toolImages.sweep(Object.values(this.data.chats).map((chat) => chat.items))
+    this.toolResults.sweep(Object.values(this.data.chats).flatMap((chat) => chat.items.flatMap((item) => (item.kind === 'tool' && item.page ? [item.id] : []))))
     // Its hand-over file, not yet read: a later chat on the same slot would find it.
     if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()

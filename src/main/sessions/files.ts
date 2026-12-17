@@ -67,9 +67,10 @@ export function artifactImage(artifact: { dir: string }, file: string): string |
 
 /**
  * Scheme the renderer loads artifact media from: renshi-artifact://file/<sessionId>/<artifactId>/<file>,
- * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts, and
- * renshi-artifact://project/<sessionId>/<path> for the session's folder (`serveProjectFile`), and
- * renshi-artifact://tool/<sessionId>/<chatId>/<itemId>/<n> for a file an app's tool showed on a chat's row.
+ * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts,
+ * renshi-artifact://project/<sessionId>/<path> for the session's folder, renshi-artifact://tool/<sessionId>/<file>
+ * for the images its tools returned, and renshi-artifact://app-tool/<sessionId>/<chatId>/<itemId>/<n> for a file an
+ * app's tool showed on a chat's row (all three `serveSessionFile`).
  */
 export const ARTIFACT_SCHEME = 'renshi-artifact'
 /** Legacy vQA name, kept for data saved before the rename: served as `ARTIFACT_SCHEME` is. */
@@ -112,10 +113,11 @@ export async function serveArtifactFile(
 }
 
 /**
- * The same for a file of the folder a session works in. `find` gives its real path; it throws for an unknown session and
- * for a file that is not served (missing, outside the folder by its name or through a link, git's or Renshi's own).
+ * The same for a file named by its session alone: of the folder it works in, or an image a tool returned. `find` gives its
+ * real path; it throws for an unknown session and for a file that is not served (missing, outside the folder by its name
+ * or through a link, git's or Renshi's own).
  */
-export async function serveProjectFile(request: Request, find: (sessionId: string, file: string) => string): Promise<Response> {
+export async function serveSessionFile(request: Request, find: (sessionId: string, file: string) => string): Promise<Response> {
   let path: string
   try {
     const [sessionId, ...rest] = new URL(request.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)

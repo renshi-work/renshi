@@ -46,8 +46,10 @@ export function PlaceField({ manifest, where, onChange, taken }: { manifest: Rul
       )}
       {where.place === 'sessions' && (
         <ProjectsMenu manifest={manifest} projects={where.projects} onChange={(projects) => onChange({ place: 'sessions', ...(projects && { projects }) })}>
-          <Button type="button" variant="outline" size="sm" aria-labelledby="view-place view-projects" className="w-full justify-between font-normal">
-            <ProjectsValue projects={where.projects} />
+          <Button type="button" variant="outline" size="sm" aria-labelledby="view-place view-projects" className="w-full justify-between">
+            <span className="min-w-0 truncate font-normal">
+              <ProjectsValue projects={where.projects} />
+            </span>
             <ChevronDownIcon className="text-muted-foreground" />
           </Button>
         </ProjectsMenu>

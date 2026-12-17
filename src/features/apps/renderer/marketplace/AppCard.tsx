@@ -41,7 +41,7 @@ export function AppCard({
           {/* Its hit area is the card. */}
           <button
             type="button"
-            className="truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+            className="truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
             onClick={onOpen}
           >
             {app.manifest.name}

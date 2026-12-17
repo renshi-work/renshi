@@ -19,13 +19,18 @@ import { SearchIcon, CheckIcon } from "lucide-react"
 
 function Command({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive>) {
+}: React.ComponentProps<typeof CommandPrimitive> & {
+  /** `outline`: a list inside a form, with the look of a field. */
+  variant?: "default" | "outline"
+}) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(
         "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground",
+        variant === "outline" && "rounded-lg! border bg-transparent",
         className
       )}
       {...props}
@@ -130,12 +135,20 @@ function CommandList({
 
 function CommandEmpty({
   className,
+  size = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+}: React.ComponentProps<typeof CommandPrimitive.Empty> & {
+  /** `sm`: in a popover's short list. */
+  size?: "default" | "sm"
+}) {
   return (
     <CommandPrimitive.Empty
       data-slot="command-empty"
-      className={cn("py-6 text-center text-sm", className)}
+      className={cn(
+        "py-6 text-center text-sm",
+        size === "sm" && "px-4 text-xs text-muted-foreground",
+        className
+      )}
       {...props}
     />
   )

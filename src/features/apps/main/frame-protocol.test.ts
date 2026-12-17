@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { frameRules, type FrameKind, type FrameNavigation } from '../../../main/shell/frame-kinds'
 import {
+  appFrameKind,
   appFrameOrigin,
-  defaultPermission,
   FRAME_CSP,
   frameCsp,
   frameAssets,
   frameHost,
-  frameNavigationAllowed,
   framePage,
-  framePermissionAllowed,
   serveAppFrame,
-  type FrameNavigation,
   type FrameServerHost
 } from './frame-protocol'
 
@@ -18,6 +16,9 @@ const linear = frameHost('installation:linear-1')
 const jira = frameHost('installation:jira-1')
 const LINEAR = `renshi-app://${linear}`
 const JIRA = `renshi-app://${jira}`
+/** As main has them, next to another feature's kind. */
+const other: FrameKind = { ...appFrameKind, scheme: 'renshi-other', isFrameHost: () => true, permissions: new Set(['media']) }
+const rules = frameRules([appFrameKind, other])
 
 describe('frameHost', () => {
   it('names every app by a hash under apps.renshi, the same each time', () => {
@@ -33,8 +34,8 @@ describe('frameHost', () => {
   })
 })
 
-describe('frameNavigationAllowed', () => {
-  const nav = (n: Partial<FrameNavigation>): boolean => frameNavigationAllowed({ url: '', isMainFrame: false, byMainFrame: false, ...n })
+describe("an app frame's navigations", () => {
+  const nav = (n: Partial<FrameNavigation>): boolean => rules.navigationAllowed({ url: '', isMainFrame: false, byMainFrame: false, ...n })
 
   it("lets Renshi's own document load an app's page, and leaves the main frame to will-navigate", () => {
     expect(nav({ url: `${LINEAR}/frame.html`, frameUrl: 'about:blank', byMainFrame: true })).toBe(true)
@@ -62,26 +63,41 @@ describe('frameNavigationAllowed', () => {
     expect(nav({ url: `${LINEAR}/frame.html`, frameUrl: 'about:blank' })).toBe(false)
   })
 
+  it("keeps an app's page and another kind's apart", () => {
+    const page = `${LINEAR}/frame.html`
+    expect(nav({ url: 'renshi-other://x/', frameUrl: page, initiatorUrl: page })).toBe(false)
+    expect(nav({ url: page, frameUrl: 'renshi-other://x/', initiatorUrl: 'renshi-other://x/' })).toBe(false)
+    expect(nav({ url: page, frameUrl: page, initiatorUrl: 'renshi-other://x/' })).toBe(false)
+  })
+
+  it('loads no page off the holders: the kit serves files, and no other host is an app', () => {
+    for (const url of ['renshi-app://kit.apps.renshi/index.html', 'renshi-app://evil.apps.renshi/frame.html']) {
+      expect(nav({ url, frameUrl: 'about:blank', byMainFrame: true }), url).toBe(false)
+    }
+  })
+
   it('leaves artifact frames as they were', () => {
     expect(nav({ url: 'renshi-artifact://file/s/a/b.html', frameUrl: 'renshi-artifact://file/s/a/a.html', initiatorUrl: 'renshi-artifact://file/s/a/a.html' })).toBe(true)
     expect(nav({ url: 'https://example.com/', frameUrl: 'renshi-artifact://file/s/a/a.html', initiatorUrl: 'renshi-artifact://file/s/a/a.html' })).toBe(true)
   })
 })
 
-describe('framePermissionAllowed', () => {
+describe("an app frame's permissions", () => {
+  const permission = (name: string, url: string, origin?: string) =>
+    rules.permissionAllowed({ permission: name, url, origin, isMainFrame: false, frames: () => [] })
+
   it('gives an app frame only the clipboard and fullscreen', () => {
-    for (const p of ['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']) expect(framePermissionAllowed(p, `${LINEAR}/`)).toBe(true)
+    for (const p of ['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']) expect(permission(p, `${LINEAR}/`)).toBe(true)
     for (const p of ['media', 'display-capture', 'geolocation', 'notifications', 'midi', 'midiSysex', 'openExternal', 'pointerLock', 'persistent-storage']) {
-      expect(framePermissionAllowed(p, `${LINEAR}/`, `${LINEAR}/frame.html`), p).toBe(false)
+      expect(permission(p, `${LINEAR}/frame.html`, `${LINEAR}/`), p).toBe(false)
     }
     // Either address Electron has for it.
-    expect(framePermissionAllowed('notifications', 'file:///', `${LINEAR}/frame.html`)).toBe(false)
+    expect(permission('notifications', `${LINEAR}/frame.html`, 'file:///')).toBe(false)
   })
   it("leaves Renshi's window and artifacts to Electron's default", () => {
-    expect(framePermissionAllowed('media', 'file:///', 'file:///app/index.html')).toBeUndefined()
-    expect(framePermissionAllowed('notifications', 'renshi-artifact://file/')).toBeUndefined()
-    expect(defaultPermission('notifications')).toBe(true)
-    expect(defaultPermission('deprecated-sync-clipboard-read')).toBe(false)
+    expect(permission('media', 'file:///app/index.html', 'file:///')).toBe(true)
+    expect(permission('notifications', 'renshi-artifact://file/')).toBe(true)
+    expect(permission('deprecated-sync-clipboard-read', 'file:///')).toBe(false)
   })
 })
 
