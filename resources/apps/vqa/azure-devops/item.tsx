@@ -349,7 +349,8 @@ function Page({
   return (
     <div ref={measured} className="min-h-0 flex-1">
       <div className={cn('flex h-full', wide ? 'flex-row overflow-hidden' : 'scrollbar-none flex-col overflow-y-auto')}>
-        <div className={cn('min-w-0', wide ? 'scrollbar-none flex-1 overflow-y-auto px-7 pt-5 pb-10' : 'p-4')}>
+        {/* Left of the text, room for the rich text editors' block handle, which sits outside it: + and grip, the grip alone when narrow. */}
+        <div className={cn('min-w-0', wide ? 'scrollbar-none flex-1 overflow-y-auto pt-5 pr-7 pb-10 pl-14' : 'py-4 pr-4 pl-8')}>
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {trouble}
             <header className="flex flex-col">
@@ -375,6 +376,7 @@ function Page({
                 text={t.text}
                 markdown={t.format === 'markdown'}
                 placeholder={`Add ${t.name.toLowerCase()}`}
+                narrow={!wide}
                 onSave={async (value) => {
                   const source = t.text && 'markdown' in t.text ? t.text.markdown : { text: '', mentions: [] }
                   const markdown = t.format === 'markdown'

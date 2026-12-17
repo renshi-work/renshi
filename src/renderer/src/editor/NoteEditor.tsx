@@ -64,6 +64,7 @@ export function NoteEditor({
   onChange,
   mentions,
   blockHandle = true,
+  blockAdd = true,
   onComment,
   onAddToChat,
   linkAuthor,
@@ -90,6 +91,8 @@ export function NoteEditor({
   mentions?: NoteMentions
   /** The handle beside the hovered block (drag it, + adds one below); false for a box too small for it. */
   blockHandle?: boolean
+  /** false: the handle without its +, the grip alone (a narrow column). */
+  blockAdd?: boolean
   onChange: (editor: Editor) => void
   /** Adds a Comment action to the selection toolbar (and ⌘⌥C inside the editor). */
   onComment?: (editor: Editor) => void
@@ -172,8 +175,9 @@ export function NoteEditor({
       autofocus,
       editorProps: {
         // A gutter left of the text as wide as the block handle (pulled back so the text stays put): the handle lies
-        // over the editor, which hides it once the pointer leaves the editor on its way to it.
-        attributes: { class: cn('note-prose outline-none', blockHandle && '-ml-14 pl-14', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
+        // over the editor, which hides it once the pointer leaves the editor on its way to it. Narrower for the grip
+        // alone, which the wrapper below says (the editor is created once, `blockAdd` may change).
+        attributes: { class: cn('note-prose outline-none', blockHandle && '-ml-14 pl-14 in-data-grip-only:-ml-8 in-data-grip-only:pl-8', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
           mousedown: (view, event) => collapseCellSelection(view, event),
@@ -256,15 +260,17 @@ export function NoteEditor({
           className="note-drag-handle"
         >
           <div className="flex items-center text-muted-foreground">
-            <button
-              type="button"
-              onClick={addBlock}
-              aria-label="Add a block below"
-              title="Add a block below"
-              className="flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
-            >
-              <PlusIcon className="size-4" />
-            </button>
+            {blockAdd && (
+              <button
+                type="button"
+                onClick={addBlock}
+                aria-label="Add a block below"
+                title="Add a block below"
+                className="flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
+              >
+                <PlusIcon className="size-4" />
+              </button>
+            )}
             <div
               role="button"
               tabIndex={-1}
@@ -282,7 +288,7 @@ export function NoteEditor({
         </DragHandle>
       )}
       {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
-      <div ref={setFrame} className={cn('relative', !compact && 'min-h-full', className)}>
+      <div ref={setFrame} data-grip-only={blockAdd ? undefined : ''} className={cn('relative', !compact && 'min-h-full', className)}>
         <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>

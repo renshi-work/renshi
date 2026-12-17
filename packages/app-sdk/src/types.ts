@@ -201,6 +201,8 @@ export interface RichTextEditorProps {
   mentions?: RichTextMentions
   /** false: no handle beside the hovered block (dragging it, + adding one below), for a box too narrow for it. */
   blockHandle?: boolean
+  /** false: the handle without its + (the grip alone), for a narrow column. */
+  blockAdd?: boolean
   /** The editor, once it shows: to put something where the caret is (a mention picked from a menu). */
   onReady?: (editor: RichTextEditorHandle) => void
   className?: string

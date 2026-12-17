@@ -4,7 +4,7 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
 
 - `NoteEditor` is TipTap v3 (its blocks and marks: `noteBlocks`, note-schema.ts; markdown mode for artifacts): markdown
   shortcuts, `NoteSlashMenu` (the "/" block menu, headings 1 to 3 of 6, the table's actions in a cell; `SlashCommand` in `note-editor.ts`), a
-  drag handle (+ adds a block below with the "/" menu open, `blockHandle={false}` drops it; it hides once the pointer
+  drag handle (+ adds a block below, "/" menu open, `blockAdd={false}` drops the +, `blockHandle={false}` both; it hides once the pointer
   leaves ProseMirror's element, whose left gutter is as wide as the handle) and `NoteBubbleMenu` (marks + link over a
   selection), appended to `body`: the main area's entrance transform would capture `position: fixed`.
 - `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
