@@ -1,7 +1,7 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Rect } from '../../../shared/core/workspace'
-import type { BrowserKind, BrowserState, HistoryDeletion, HistoryPage, HistoryScope, HistoryVisit, ViewportPreset, ZoomDirection } from './types'
+import type { BrowserKind, BrowserState, HistoryDeletion, HistoryPage, HistoryScope, HistoryVisit, LinkBrowser, ViewportPreset, ZoomDirection } from './types'
 
 export type * from './types'
 export {
@@ -28,6 +28,7 @@ export {
   timeZoneLabel,
   timeZones
 } from './identity-settings'
+export { storedLinksOpenIn } from './links-open-in'
 export { hasLegacyProjectIdentities, historyFolderName, lastUseByProject, migrateProjectIdentities, type IdentityLastUse } from './identity-migration'
 
 /** What the find row asks: open it, search `query` (from the first match, or the next / previous one), or close it (null). */
@@ -37,6 +38,11 @@ export type BrowserFindRequest = { query: string; step?: 'next' | 'previous' } |
 export interface BrowsersCalls {
   /** Opens a browser in the session (the user's own, on `url` or the environment's); it goes last among the browsers. */
   open(sessionId: string, options: { kind: BrowserKind; identity?: string; url?: string }): Promise<BrowserId>
+  /**
+   * Opens a link in the session, on Private or an identity (given to the project or not): a new tab of the user's own
+   * browser on it (`prefer` when it is one), else a new browser. Never in one a chat drives. Its id, to show it.
+   */
+  openLink(sessionId: string, url: string, on: LinkBrowser, prefer?: BrowserId): Promise<BrowserId>
   /** Closes a browser: its tabs go; a private one's storage with them. */
   close(browserId: BrowserId): Promise<void>
   /** Names a browser ("" goes back to its number). */
@@ -99,6 +105,7 @@ export interface BrowsersEvents {
 export const browsersContract = defineContract<BrowsersCalls, BrowsersEvents>('browsers', {
   calls: {
     open: 'invoke',
+    openLink: 'invoke',
     close: 'invoke',
     rename: 'invoke',
     setDriver: 'invoke',

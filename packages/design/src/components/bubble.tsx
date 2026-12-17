@@ -63,9 +63,12 @@ function Bubble({
 function BubbleContent({
   asChild = false,
   className,
+  variant = "default",
   ...props
 }: React.ComponentProps<"div"> & {
   asChild?: boolean
+  /** `sent`: the person's own message, rounder, with its corner towards them. */
+  variant?: "default" | "sent"
 }) {
   const Comp = asChild ? Slot.Root : "div"
 
@@ -74,6 +77,7 @@ function BubbleContent({
       data-slot="bubble-content"
       className={cn(
         "w-fit max-w-full min-w-0 overflow-hidden rounded-xl border border-transparent px-3 py-2 text-sm leading-relaxed wrap-break-word group-data-[align=end]/bubble:self-end [button]:text-left [button,a]:transition-colors [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-3 [button,a]:focus-visible:ring-ring/50",
+        variant === "sent" && "rounded-2xl rounded-br-md px-3.5",
         className
       )}
       {...props}

@@ -88,7 +88,7 @@ function Bar({ label, children }: { label: string; children: ReactNode }) {
       data-overlay-ignore
       role="toolbar"
       aria-label={label}
-      style={corner}
+      style={{ right: corner.right, bottom: corner.bottom }}
       className="fixed z-50 flex animate-in items-center gap-2 rounded-xl bg-popover p-1.5 pl-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 fade-in slide-in-from-bottom-2"
     >
       {children}

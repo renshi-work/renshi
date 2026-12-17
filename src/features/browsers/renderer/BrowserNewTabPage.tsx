@@ -77,7 +77,7 @@ export function BrowserNewTabPage({
 
   if (!environments.length && !bookmarks.length && !recent.length) {
     return (
-      <Empty className="border-none">
+      <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <GlobeIcon />

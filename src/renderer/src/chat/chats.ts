@@ -40,3 +40,16 @@ export function onDraftPut(listener: (chatId: ChatId, doc: JSONContent) => void)
   draftListeners.add(listener)
   return () => draftListeners.delete(listener)
 }
+
+const pageDraftListeners = new Set<(chatId: ChatId, text: string, server: string) => void>()
+
+/** A page an MCP server shipped writes a message for the user to send (or not): its chat's composer takes it, never sends it. */
+export function putPageDraft(chatId: ChatId, text: string, server: string) {
+  for (const listener of pageDraftListeners) listener(chatId, text, server)
+}
+
+/** Hears `putPageDraft` (the mounted composers). */
+export function onPageDraft(listener: (chatId: ChatId, text: string, server: string) => void): () => void {
+  pageDraftListeners.add(listener)
+  return () => pageDraftListeners.delete(listener)
+}

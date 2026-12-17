@@ -11,5 +11,6 @@ export { NewBrowserItems, NewBrowserMenu, NewIdentityPopover } from './NewBrowse
 export { WorkspaceBrowserError } from './WorkspaceBrowserError'
 export { identityLastUsed, identityProjects, projectIdentities, type ProjectIdentity } from './identities'
 export { browsersClient } from './client'
+export { useSessionLinkBrowsers } from './link-browsers'
 export { ProjectBrowserIdentities } from './ProjectBrowserIdentities'
 export { browserSettingRows, browserSettingsPage } from './settings'

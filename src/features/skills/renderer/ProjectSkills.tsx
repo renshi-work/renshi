@@ -41,7 +41,7 @@ export function ProjectSkills({
         return (
           <Card key={skill.id} size="sm">
             <CardHeader>
-              <CardTitle className="font-mono">{skill.name}</CardTitle>
+              <CardTitle><span className="block font-mono">{skill.name}</span></CardTitle>
               <CardDescription>{skill.description}</CardDescription>
               <CardAction className="flex items-center gap-1.5">
                 {missing.length > 0 && (
@@ -49,8 +49,8 @@ export function ProjectSkills({
                     {missing.length} {missing.length === 1 ? 'value' : 'values'} not set
                   </Badge>
                 )}
-                <Badge variant="outline" className="font-mono">
-                  /{SKILLS_PLUGIN}:{skill.name}
+                <Badge variant="outline">
+                  <span className="font-mono">/{SKILLS_PLUGIN}:{skill.name}</span>
                 </Badge>
               </CardAction>
             </CardHeader>
@@ -63,7 +63,7 @@ export function ProjectSkills({
                     return (
                       <Field key={p.name} orientation="horizontal" data-invalid={unset || undefined}>
                         <FieldContent>
-                          <FieldTitle className="font-mono text-xs">{`{{${p.name}}}`}</FieldTitle>
+                          <FieldTitle><span className="font-mono text-xs">{`{{${p.name}}}`}</span></FieldTitle>
                           {p.description && <FieldDescription>{p.description}</FieldDescription>}
                         </FieldContent>
                         <div className="flex items-center gap-2">

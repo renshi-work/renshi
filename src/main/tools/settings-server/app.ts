@@ -22,7 +22,8 @@ const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
   profiles: 'profiles',
   defaultProfile: 'profiles',
   apps: 'apps',
-  appRepositories: 'apps'
+  appRepositories: 'apps',
+  linksOpenIn: 'browser'
 }
 
 /** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
@@ -141,8 +142,12 @@ function installedApps(settings: Settings): AppInstallation[] {
   return settings.apps.filter((i) => !seen.has(i.app) && !!seen.add(i.app))
 }
 
-/** A user-only setting's value for get_settings: profiles by name and id (their instructions are long), the rest as JSON. */
+/**
+ * A user-only setting's value for get_settings: profiles by name and id (their instructions are long), the rest as JSON.
+ * Not which identity links open on: one the project does not have is invisible to its agent.
+ */
 function userOnlyValue(settings: Settings, key: keyof Settings): string {
+  if (key === 'linksOpenIn') return { main: 'the main browser', private: "Renshi's browser, Private", identity: "Renshi's browser, on an identity" }[settings.linksOpenIn.kind]
   if (key !== 'profiles') return JSON.stringify(settings[key])
   return settings.profiles.map((p) => `${p.name} (id ${p.id})`).join('; ') || '(none)'
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ArrowUpIcon, SquareIcon } from 'lucide-react'
+import { AppWindowIcon, ArrowUpIcon, SquareIcon, XIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
@@ -46,6 +46,7 @@ import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
+import { useSessionLinkBrowsers } from '../../../features/browsers/renderer'
 import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -55,18 +56,20 @@ import { useSlashCommands } from '@/chat/composer/use-slash-commands'
 import { TranscriptView, type TranscriptAction } from '@/chat/transcript/TranscriptView'
 import { TranscriptQuoteMenu } from '@/chat/transcript/TranscriptQuoteMenu'
 import { RevealContext } from '@/chat/transcript/transcript-quote'
+import { LinkBrowsersContext } from '@/lib/link-browsers'
 import type { TurnCommand } from '@/lib/workspace'
 import { TurnRail } from '@/chat/transcript/TurnRail'
 import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/use-transcript-quotes'
 import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
 import { isQuote } from '../../../features/quotes/shared'
 import { useStableCallback } from '@/hooks/use-stable-callback'
-import { drafts, onDraftPut, putDraft } from '@/chat/chats'
+import { drafts, onDraftPut, onPageDraft, putDraft } from '@/chat/chats'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
 import { McpServersButton } from '../../../features/mcp-servers/renderer'
+import { useRoutine } from '../../../features/routines/renderer'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -219,8 +222,8 @@ function ChatView({
   launcherGap?: 'rail' | 'list' | null
   /** Shown above the composer, in its column (another chat's pending approval). */
   banner?: ReactNode
-  /** Opens a link of the thread in Renshi's browser (⌘/Ctrl-click). Absent: the chat has no browser, links only open in the user's own. */
-  onOpenInApp?: (href: string) => void
+  /** Opens a link of the thread in Renshi's browser at hand (⌘/Ctrl-click while links open in the main browser). */
+  onOpenInApp: (href: string) => void
   /** Shows an artifact in its workspace tab. */
   onOpenArtifact: (artifactId: string) => void
   /** Opens Settings → Agents ("Add agent…" in the agent picker). */
@@ -249,6 +252,8 @@ function ChatView({
   // The queued message being edited in place (↑ in an empty message box asks for the last one).
   const [editingQueued, setEditingQueued] = useState<string | null>(null)
   const [draft] = useState(() => drafts.get(chat.id))
+  /** What a server's page wrote in the message box, until it is sent, emptied or dismissed: its label says so. */
+  const [pageDraft, setPageDraft] = useState<{ server: string; text: string } | null>(null)
   const editorRef = useRef<Editor | null>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   // What the "/" menu and the Send button follow.
@@ -256,6 +261,8 @@ function ChatView({
   const [pillOrder, setPillOrder] = useState(() => jsonPillIds(draft))
   const [error, setError] = useState('')
   const [placePending, setPlacePending] = useState<SessionPlacePending>(null)
+  // The one this session is a run of; none once it is deleted: nothing can be allowed for it any more.
+  const routine = useRoutine(session.routine?.id ?? '')
   const settings = useSettings()
   const { sendWith } = settings
   const projects = useProjects()
@@ -341,8 +348,10 @@ function ChatView({
     })
   }
   const onDraftChange = (doc: JSONContent, change: PillChange) => {
-    if (editorRef.current?.isEmpty) drafts.delete(chat.id)
-    else drafts.set(chat.id, doc)
+    if (editorRef.current?.isEmpty) {
+      drafts.delete(chat.id)
+      setPageDraft(null)
+    } else drafts.set(chat.id, doc)
     if (session.draft && !change.sync) unsent.clearError(session.id)
     setPillOrder(change.ids)
     for (const { id, attach } of changeRequests(change, attachedRef.current, intents.current)) request(id, attach)
@@ -506,8 +515,29 @@ function ChatView({
   })
   // The transcript's callbacks keep their identity (it is memoized) and still call the latest props.
   const focusComposer = useStableCallback(() => editorRef.current?.commands.focus())
-  const openInApp = useStableCallback((href: string) => onOpenInApp?.(href))
+  // "No profile" has no Renshi's browser: its links open in the main one.
+  const linkBrowsers = useSessionLinkBrowsers({ sessionId: session.id, open: hasAppTools(profile) ? onOpenInApp : undefined, onSettings })
   const showChat = useStableCallback((chatId: ChatId) => onShowChat(chatId))
+  // A page in the thread writes a message: in an empty box it is the box's text, else it goes after it. Never sent.
+  useEffect(
+    () =>
+      onPageDraft((chatId, text, server) => {
+        const editor = editorRef.current
+        if (chatId !== chat.id || !editor) return
+        if (editor.isEmpty) replaceText(editor, text)
+        else editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(`\n${text}`).content ?? [])
+        editor.commands.focus('end')
+        setPageDraft({ server, text })
+      }),
+    [chat.id]
+  )
+  const dismissPageDraft = () => {
+    const editor = editorRef.current
+    // Only its own words go with it: what the user wrote stays.
+    if (editor && pageDraft && editor.getText().trim() === pageDraft.text.trim()) resetDraft(editor, textDoc())
+    setPageDraft(null)
+    editor?.commands.focus('end')
+  }
   // Edit's new chat gets its draft from here, mounted or not.
   useEffect(
     () =>
@@ -788,6 +818,7 @@ function ChatView({
     <div ref={paneRef} className={cn('flex min-h-0 flex-1 flex-col', hidden && 'hidden')}>
       <AskVariablesContext.Provider value={askVariables}>
       <RevealContext.Provider value={quotes.revealer}>
+      <LinkBrowsersContext.Provider value={linkBrowsers}>
       <MessageScrollerProvider autoScroll>
         <ScrollOnReveal hidden={hidden} />
         <ScrollerBridge onReady={quotes.setScroller} />
@@ -800,7 +831,6 @@ function ChatView({
                 cwd={session.cwd}
                 running={running}
                 waiting={permissions.length > 0}
-                onOpenInApp={onOpenInApp ? openInApp : undefined}
                 onOpenArtifact={openArtifact}
                 greeting={greeting}
                 quickPrompts={quickPrompts}
@@ -809,6 +839,7 @@ function ChatView({
                 onAction={onTranscriptAction}
                 branch={chat.branch}
                 onShowChat={showChat}
+                routine={session.chats[0]?.id === chat.id ? session.routine : undefined}
               />
             </MessageScrollerContent>
           </MessageScrollerViewport>
@@ -816,6 +847,7 @@ function ChatView({
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
+      </LinkBrowsersContext.Provider>
       </RevealContext.Provider>
       </AskVariablesContext.Provider>
       {asked && (
@@ -872,6 +904,7 @@ function ChatView({
             onAnswer={answer}
             onLeave={() => editorRef.current?.commands.focus()}
             focusKey={askFocusKey}
+            ofRoutine={!!routine}
           />
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
@@ -933,6 +966,22 @@ function ChatView({
                   onEdit={(id, parts) => queueAction(chatsClient.editQueued(chat.id, id, parts))}
                   onResume={() => queueAction(chatsClient.resumeQueue(chat.id))}
                 />
+                {pageDraft && (
+                  <div className="flex min-w-0 px-3 pt-2.5">
+                    <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/60 py-0.5 pr-1 pl-2 text-xs text-muted-foreground">
+                      <AppWindowIcon aria-hidden className="size-3.5 shrink-0" />
+                      <span className="truncate">{`Written by ${pageDraft.server}’s page · not sent`}</span>
+                      <button
+                        type="button"
+                        aria-label="Discard what the page wrote"
+                        onClick={dismissPageDraft}
+                        className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    </span>
+                  </div>
+                )}
                 <MessageEditor
                   content={draft}
                   // Opening a session (a new one included) puts the caret here.
@@ -1016,7 +1065,7 @@ function ChatView({
                     {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
+                          <Button variant="destructive" size="icon-sm" shape="pill" aria-label="Stop the agent" onClick={() => report(chatsClient.interrupt(chat.id), 'Could not stop the agent')}>
                             <SquareIcon className="size-3 fill-current" />
                           </Button>
                         </TooltipTrigger>
@@ -1029,7 +1078,7 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" className="rounded-full" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                          <Button size="icon-sm" shape="pill" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
                             {creating ? <Spinner /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>

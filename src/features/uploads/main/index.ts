@@ -2,5 +2,5 @@
 export { SessionUploads, type UploadTarget, type UploadsHost, type UploadsLedger } from './session-uploads'
 export { uploadsHandlers, type UploadsHandlersDeps } from './handlers'
 export { uploadKind, uploadRefKind } from './kind'
-export type { AgentImage, DecodedImage, ImageCodec } from './images'
+export { imageHeader, type AgentImage, type DecodedImage, type ImageCodec } from './images'
 export { clipboardFilePaths, electronImages, imageForAgent } from './electron'

@@ -15,7 +15,6 @@ import { TestStatusIcon } from './TestStatusIcon'
 import { attachableTime } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { batchDuration, batchHeadline, failedRuns, formatTestDuration } from './lib'
-import { cn } from '@/lib/utils'
 import { testsClient } from './client'
 import { attachablesClient } from '@/lib/clients'
 
@@ -154,7 +153,7 @@ export function TestBatchView({
                 />
               ))}
               {hidden > 0 && failed.length > 0 && (
-                <Button variant="ghost" size="sm" className={cn('mt-1 self-start text-muted-foreground')} onClick={() => setOnlyFailures((v) => !v)}>
+                <Button variant="quiet" size="sm" className="mt-1 self-start" onClick={() => setOnlyFailures((v) => !v)}>
                   {onlyFailures ? `Show the other ${hidden} test${hidden === 1 ? '' : 's'}` : 'Show only the failures'}
                 </Button>
               )}

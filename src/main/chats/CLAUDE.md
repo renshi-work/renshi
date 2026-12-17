@@ -8,11 +8,13 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 ## ChatHost
 
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
-the project folder's branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
+its branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
 the briefing and `getProject` are read from their modules on purpose.
-`chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`, fake timers, calls recorded in order).
-A call ends through `toolEnded`. `Chat.mcp`: MCP.
+`chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`).
+`Chat.toolEnded`: the session keeps the call's images (not a read file's: `toolImagePlace`), the
+row their files and sizes. `Chat.mcp`: MCP. In a routine's run `Chat.requestPermission` skips what
+`ChatAppHost.allowance` gave, and answers "once".
 
 ## Running the project's code
 
@@ -95,7 +97,7 @@ actions in `src/main/settings/profiles.ts`.
   before its first message lets go of its browsers (`Chat.syncProfile`).
 - `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
 
-Skills (the library, built-in ones, the `renshi` plugin, the skill tools): `src/features/skills/CLAUDE.md`.
+Skills: `src/features/skills/CLAUDE.md`.
 
 ## Commands and skills in the "/" menu
 
@@ -103,8 +105,8 @@ Skills (the library, built-in ones, the `renshi` plugin, the skill tools): `src/
 `chats.commands` → `commands.ts`: a disk scan cached 15 s, merged with what a running agent reports (Claude's `supportedCommands()` / `commands_changed`, Copilot's `skills.list()`). The text goes as-is.
 
 - Claude: builtins, `.claude/skills`, `.claude/commands` (user folder, project folders up to the repository root) and
-  enabled plugins; inserted as `/name `.
+  enabled plugins.
 - Codex: skills in `$CODEX_HOME/skills` (incl. `.system`), `~/.agents/skills`, the project's `.agents/skills` /
-  `.codex/skills`, enabled plugins; inserted as `$name `.
+  `.codex/skills`, enabled plugins (`$name `).
 - Copilot: the project's `.github/skills` / `.claude/skills` / `.agents/skills`, `$COPILOT_HOME/skills`,
-  `~/.agents/skills` and `installed-plugins/*/*/skills`; inserted as `/name `.
+  `~/.agents/skills` and `installed-plugins/*/*/skills`.

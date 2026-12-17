@@ -23,8 +23,8 @@ question. How long each agent waits is one table, `APP_SERVER_TIMEOUT_S` / `CONN
 `mcp.ts` registers a chat's tools through one ordered table (`TOOL_GROUPS`: `{ server, when?(chat),
 register(server, ctx) }`, each entry narrowing the per-request `ChatToolContext` of `main/tools/context.ts`, built
 by `chatToolContext(session, chat, signal)`; `qa`: record_check/report_bug, the test-batch tools, browsers and
-downloads, the artifact and app tools; `settings`: the settings tools, the installed apps' pages, `ask_user` for Codex
-(`when`); the lists are snapshotted in `mcp.test.ts`). Every chat with a profile gets them all; "No profile" gets a 403
+downloads, the artifact and app tools; `settings`: the settings tools, the installed apps' pages, the routine tools,
+`ask_user` for Codex (`when`); the lists are snapshotted in `mcp.test.ts`). Every chat with a profile gets them all; "No profile" gets a 403
 on each server (`serverRefusal`). Which servers a profile gets: `chatMcpServers` in `src/shared/core/app-servers.ts`
 (`src/main/chats/CLAUDE.md`, Agent profiles).
 
@@ -57,6 +57,8 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `bookmarks.ts`: `set_bookmark`, `remove_bookmark`, in every session (No project: the Private browsers' only).
 - Not settings, but for the same chats: `open_app_page`, `current_app_page` (`src/features/apps/main/CLAUDE.md`), a row
   of `TOOL_GROUPS` of their own, not in `SETTINGS_TOOLS`. They ask nothing.
+- The same for the seven routine tools (`list_routines` … `delete_routine`, features/routines' `registerRoutineTools`):
+  create, change and delete ask with a `RoutineAsk` (its own card), but for a Full access chat.
 
 Codex gets `default_tools_approval_mode: 'approve'` on all our servers (with exec's approval policy "never" it
 otherwise refuses their tools); its transcript item ids get a per-turn prefix (each `codex exec` numbers from item_0).

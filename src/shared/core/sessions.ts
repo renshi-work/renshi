@@ -161,6 +161,8 @@ export interface SessionMeta {
   activeChat: ChatId
   /** Its browsers, in tab order (private ones are dropped on load: their storage was in memory). */
   browsers?: SessionBrowser[]
+  /** Set on a session that a routine started (features/routines): the routine, its name then, the run, and the time it was for. */
+  routine?: { id: string; name: string; run: string; at: number }
   /** The apps' items in its messages, sent or being written (worked out from its artifacts): apps show the sessions on an item. */
   appItems?: SessionAppItem[]
 }

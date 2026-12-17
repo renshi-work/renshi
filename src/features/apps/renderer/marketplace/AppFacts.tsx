@@ -12,7 +12,9 @@ function PublisherInitial({ app }: { app: AppListing }) {
   const name = isOwnUnshared(app) ? settings.userName || 'You' : (appPublisher(app) ?? 'U')
   return (
     <Avatar className="size-4" aria-hidden>
-      <AvatarFallback className="text-xs uppercase">{name.trim().charAt(0)}</AvatarFallback>
+      <AvatarFallback>
+        <span className="text-xs uppercase">{name.trim().charAt(0)}</span>
+      </AvatarFallback>
     </Avatar>
   )
 }

@@ -41,18 +41,20 @@ export function UserNameForm({ onSaved }: { onSaved: (name: string) => void }) {
       </AgentGreeting>
       <div className={cn('flex flex-col gap-2', AGENT_GREETING_INDENT)}>
         {/* Looks like the chat composer: no focus halo, round send button. */}
+        {/* eslint-disable-next-line shadcn/no-restyle -- The one field of the first screen, drawn as the composer it leads to. */}
         <InputGroup className="h-11 rounded-2xl bg-card shadow-xs has-[[data-slot=input-group-control]:focus-visible]:border-ring/60 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
           <InputGroupInput
             autoFocus
             aria-label="Your name"
             autoComplete="given-name"
             placeholder="Your name"
-            className="pl-4 text-base"
+            // eslint-disable-next-line shadcn/no-restyle -- Clears the rounder corner of this one field.
+            className="pl-4"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <InputGroupAddon align="inline-end">
-            <InputGroupButton type="submit" variant="default" size="icon-sm" className="rounded-full" aria-label="Continue" disabled={!trimmed || saving}>
+            <InputGroupButton type="submit" variant="default" size="icon-sm" shape="pill" aria-label="Continue" disabled={!trimmed || saving}>
               <ArrowUpIcon />
             </InputGroupButton>
           </InputGroupAddon>

@@ -61,11 +61,11 @@ export function ArtifactPicker({
           <PaperclipIcon className="size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80 gap-0 p-0">
+      <PopoverContent align="start" side="top" padding="none" className="w-80">
         <Command>
           <CommandInput placeholder="Search artifacts and captures" />
           <CommandList>
-            <CommandEmpty className="px-4 py-6 text-center text-xs text-muted-foreground">No matching artifacts.</CommandEmpty>
+            <CommandEmpty size="sm">No matching artifacts.</CommandEmpty>
             <CommandGroup>
               <CommandItem value="action:upload" keywords={['upload', 'file', 'folder', 'computer']} onSelect={() => run(onUpload)}>
                 <UploadIcon className="size-4 text-muted-foreground" />

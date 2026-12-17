@@ -12,6 +12,7 @@ import { DraftInput } from '@/settings/DraftInput'
 import { applySettings, saveSettings, useSettings } from '@/hooks/use-settings'
 import { useTelemetryScope } from '@/hooks/use-telemetry-scope'
 import { systemClient } from '@/lib/clients'
+import { isMac } from '@/lib/platform'
 import { report, showError } from '@/lib/report'
 import { shortcutLabel } from '@/lib/shortcuts'
 import type { SettingsPageProps } from '@/settings/page-entry'
@@ -60,6 +61,14 @@ export function GeneralSettings({ rows }: SettingsPageProps) {
           </SelectContent>
         </Select>
       </SettingRow>
+      <SettingRow id="open-at-login" label="Open Renshi when you log in" description="It starts without its window, so routines run from the moment your computer is on.">
+        <Switch checked={settings.openAtLogin} onCheckedChange={(openAtLogin) => saveSettings({ type: 'preference', key: 'openAtLogin', value: openAtLogin })} />
+      </SettingRow>
+      {!isMac && (
+        <SettingRow id="keep-running" label="Keep running when the window is closed" description="Renshi stays in the system tray, so routines still run.">
+          <Switch checked={settings.keepRunning} onCheckedChange={(keepRunning) => saveSettings({ type: 'preference', key: 'keepRunning', value: keepRunning })} />
+        </SettingRow>
+      )}
       <SettingRow
         id="keep-awake"
         label="Keep the computer awake while agents run"

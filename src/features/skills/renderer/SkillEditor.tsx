@@ -148,15 +148,16 @@ export function SkillEditor({
             aria-invalid={!!nameError}
             autoFocus={!skill}
             readOnly={readOnly}
-            className="w-64 font-mono text-xs"
+            variant="mono"
+            className="w-64"
             placeholder="log-in-as-admin"
             spellCheck={false}
             value={draft.name}
             onChange={(e) => edit({ name: e.target.value })}
           />
-          {nameError && <FieldError className="text-xs">{nameError}</FieldError>}
+          {nameError && <FieldError size="sm">{nameError}</FieldError>}
           {nameError && slug && slug !== name && SKILL_NAME.test(slug) && !taken.includes(slug) && (
-            <Button variant="link" size="xs" className="h-auto p-0" onClick={() => edit({ name: slug })}>
+            <Button variant="link" size="inline-xs" onClick={() => edit({ name: slug })}>
               Use <span className="font-mono">{slug}</span>
             </Button>
           )}
@@ -194,7 +195,7 @@ export function SkillEditor({
           </ToggleGroupItem>
         </ToggleGroup>
         {!!draft.projects?.length && (
-          <FieldGroup className="gap-2">
+          <FieldGroup data-slot="checkbox-group">
             {scopeProjects.map((path) => (
               <Field key={path} orientation="horizontal">
                 <Checkbox
@@ -204,9 +205,9 @@ export function SkillEditor({
                     edit({ projects: checked ? [...chosen, path] : chosen.filter((p) => p !== path) })
                   }
                 />
-                <FieldLabel htmlFor={`skill-project-${path}`} className="flex min-w-0 items-center gap-2 font-normal">
+                <FieldLabel htmlFor={`skill-project-${path}`} className="min-w-0 items-center">
                   <span className="truncate">{projectName(path)}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">{path}</span>
+                  <span className="truncate font-mono text-xs font-normal text-muted-foreground">{path}</span>
                 </FieldLabel>
               </Field>
             ))}
@@ -230,7 +231,7 @@ export function SkillEditor({
           readOnly={readOnly}
           rows={14}
           spellCheck={false}
-          className="font-mono text-xs"
+          variant="mono"
           placeholder={BODY_PLACEHOLDER}
           value={draft.body}
           onChange={(e) => edit({ body: e.target.value })}
@@ -273,12 +274,13 @@ function ParameterRow({
   return (
     <>
       <FieldContent className="min-w-0">
-        <FieldTitle className="truncate font-mono text-xs">{`{{${parameter.name}}}`}</FieldTitle>
+        <FieldTitle className="max-w-full">
+          <span className="truncate font-mono text-xs">{`{{${parameter.name}}}`}</span>
+        </FieldTitle>
       </FieldContent>
       <Input
         aria-label={`Description of ${parameter.name}`}
         readOnly={readOnly}
-        className="text-xs"
         placeholder="What to fill in"
         value={parameter.description ?? ''}
         onChange={(e) => onChange({ description: e.target.value })}
@@ -286,7 +288,7 @@ function ParameterRow({
       <Input
         aria-label={`Default of ${parameter.name}`}
         readOnly={readOnly}
-        className="font-mono text-xs"
+        variant="mono"
         placeholder="Optional"
         spellCheck={false}
         value={parameter.default ?? ''}

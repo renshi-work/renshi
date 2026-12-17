@@ -23,6 +23,8 @@ export const selectionFilters = (cwd: string, cases: Pick<TestCase, 'file' | 'li
 function runStatus(results: TestRunResult[], started: boolean): TestRunStatus {
   if (!results.length) return started ? 'running' : 'pending'
   if (results.some((r) => r.outcome === 'unexpected')) return 'failed'
+  // Cut off while it ran: no verdict. Playwright's outcome for it is 'skipped'.
+  if (results.some((r) => r.status === 'interrupted')) return 'did-not-run'
   if (results.every((r) => r.outcome === 'skipped')) return 'skipped'
   if (results.some((r) => r.outcome === 'flaky')) return 'flaky'
   return 'passed'

@@ -35,6 +35,7 @@ export function FileMarkView({ mark }: { mark: FileMark | FolderMark | null | un
         </span>
       )
     case 'changes':
+      // eslint-disable-next-line shadcn/no-arbitrary-values -- A 7 px ring: 1 px is faint beside the solid dot, 2 px fills it.
       return <span role="img" aria-label="Changes inside" className="size-1.75 shrink-0 rounded-full border-[1.5px] border-muted-foreground" />
     default:
       return null

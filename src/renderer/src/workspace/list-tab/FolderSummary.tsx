@@ -12,7 +12,7 @@ import { folderCounts, folderStats } from '@/workspace/list-tab'
 export function FolderSummary({ name, entries, dir = '', children }: { name: string; entries: ArtifactEntry[]; dir?: string; children?: ReactNode }) {
   const stats = folderStats(entries, dir)
   return (
-    <Empty className="border">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyMedia>
           <FolderIcon className="size-14 stroke-1 text-muted-foreground" />

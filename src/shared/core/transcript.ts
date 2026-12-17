@@ -51,4 +51,6 @@ export interface PermissionRequest {
   questions?: AgentQuestion[]
   /** Set when check_app waits for keys of the app being built: answered with `answerAppKeys`. */
   appKey?: AppKeyRequest
+  /** A page an MCP server shipped asked for this call, not the agent: that server's name. */
+  page?: string
 }
