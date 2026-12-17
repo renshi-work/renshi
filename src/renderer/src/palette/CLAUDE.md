@@ -13,4 +13,9 @@ groups; from the first letter, one ranked list without groups. Everything it lis
   `rows.test.ts`: change the ranking there first.
 - `focus.ts` – where the keyboard was when the palette opened, read before it takes the focus; main says when that was
   a browser's page (`{ type: 'palette', page: true }`). It decides the context line, "This tab" and the ranking.
+- An app's page on screen (features/apps' `pageOnScreen`, read with the focus): its groups first when the keyboard is
+  there or it is the screen, after the chat's when the keyboard is in the chat (`pageGroups`, `openingGroups`); each
+  row with its key, the last group ending with "‹App›'s keyboard shortcuts". Typed, their grey words say where they act
+  ("Mail · this conversation"), area `page`. The context line: project › session › the page's title, or outside a session
+  the app's logo, name › title.
 - A command's name starts with what it does ("Open changes"), as in the menus and Settings → Keyboard shortcuts.

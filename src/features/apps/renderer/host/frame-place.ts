@@ -49,6 +49,8 @@ export class FramePlace implements DragPlace {
   private lift: Overlay = null
   /** Whether the user, not the page, acted in the frame. */
   private acts = new UserActs(renshiInput)
+  /** When Renshi's focus last went into the frame (`performance.now()`): the palette's "page" is the one that had it last. */
+  focusedAt = -Infinity
   /** Renshi is giving the page the focus it asked for (`grantFocus`): not the user's. */
   private asking = false
   private height: number | undefined
@@ -223,6 +225,21 @@ export class FramePlace implements DragPlace {
     }
   }
 
+  /** Visible to the user now: shown, connected, not under another tab. */
+  onScreen(): boolean {
+    return this.facts().shown
+  }
+
+  /** The keyboard is in this frame now. */
+  focused(): boolean {
+    return document.activeElement === this.frame
+  }
+
+  /** A key of the user's just reached the page (`UserActs.heardKey`): not the page on its own. */
+  userKeyed(): boolean {
+    return this.acts.heardKey(this.facts())
+  }
+
   /** The user just pressed or typed in this frame, on screen: not the page on its own, nor a press on Renshi. */
   userActed(): boolean {
     return this.acts.acted(this.facts())
@@ -313,7 +330,11 @@ export class FramePlace implements DragPlace {
 
   /** Renshi's focus went into a frame: the user's (a press, Tab), or the page's own that `grantFocus` is giving. */
   static focusIn() {
-    for (const place of mounted) if (document.activeElement === place.frame) place.acts.focused(performance.now(), place.asking)
+    for (const place of mounted) {
+      if (document.activeElement !== place.frame) continue
+      place.focusedAt = performance.now()
+      place.acts.focused(place.focusedAt, place.asking)
+    }
   }
 
   static modality(pointer: boolean) {

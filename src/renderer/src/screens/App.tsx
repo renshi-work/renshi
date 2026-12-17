@@ -10,7 +10,7 @@ import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
-import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory } from '../../../features/apps/renderer'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { SidebarResizeHandle } from '@/sidebar/SidebarResizeHandle'
@@ -104,6 +104,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Where the keyboard was when the palette opened: its first commands act there.
   const [paletteFocus, setPaletteFocus] = useState<PaletteFocus>({ area: 'chat' })
+  // The app's page on screen as it opened (its place): the palette lists what it can do.
+  const [palettePage, setPalettePage] = useState<string | null>(null)
   const dialogs = useAppDialogs()
   const projects = useProjects()
   const [sidebarOpen, setSidebarOpen] = useState(() =>
@@ -444,8 +446,14 @@ export function App() {
     showRoutines,
     newRoutine: () => newSession(newRoutineText(settings, providers)),
     showApp: (installation) => showApp(installation),
+    runAppCommand,
+    showAppShortcuts,
     togglePalette: (page) => {
-      if (!paletteOpen) setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page))
+      if (!paletteOpen) {
+        const app = pageOnScreen()
+        setPalettePage(app?.place ?? null)
+        setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page, app))
+      }
       setPaletteOpen(!paletteOpen)
     },
     setSidebar: toggleSidebarTo,
@@ -736,9 +744,11 @@ export function App() {
         projects={orderedProjects}
         active={onSession ? (openMeta ?? null) : null}
         focus={paletteFocus}
+        page={palettePage}
         artifacts={openArtifacts}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
+      <AppShortcutsSheet />
       <FeedbackHost chatId={onSession ? (chat?.id ?? null) : null} />
       <AppDialogs
         dialogs={dialogs}
