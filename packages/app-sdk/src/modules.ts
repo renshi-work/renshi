@@ -3,6 +3,7 @@ import type {
   AppItemData,
   AppViewInfo,
   LinkedSession,
+  PageCommandGroup,
   ProjectInfo,
   QueryOptions,
   QueryState,
@@ -101,6 +102,11 @@ export interface AppModule {
   AttachToChatMenuItem: ComponentType<{ object: AppItemData }>
   /** Whether a chat is on screen: where `attachToChat` goes. */
   useChatOnScreen(): boolean
+  /**
+   * SDK 1.3: what the page can do now, declared again whenever what it shows changes (the innermost page's groups
+   * first). Renshi lists them in ⌘K, runs their keys on the page and shows them on `?`; unmounted or hidden, they go.
+   */
+  useCommands(groups: PageCommandGroup[]): void
   /** The sessions already on an item. */
   useLinkedSessions(): (item: { key: string }) => LinkedSession[]
   /** The installation's views (none in a preview). */

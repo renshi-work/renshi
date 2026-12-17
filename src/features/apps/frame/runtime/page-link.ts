@@ -1,6 +1,7 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
 import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
+import type { PageCommands } from '../commands'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
 
@@ -64,6 +65,8 @@ export interface PageLink {
   /** An item's drag starts: what the message box reads at the drop. */
   dragStart(item: AppItemData, data: DataTransfer): void
   dragEnd(): void
+  /** `useCommands`' declarations (SDK 1.3), kept with their `run`s; Renshi lists and runs them, `keys.ts` matches their keys. */
+  readonly commands: PageCommands
 
   // ---- state kept with Renshi
   /** A `useViewState` value: undefined when none was saved. */

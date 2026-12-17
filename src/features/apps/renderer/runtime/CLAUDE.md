@@ -20,7 +20,7 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   (re-run on Reload; with `key`, SDK 1.1, the answer is the installation's in `query-cache.ts`: per `appKey` and
   build, shown at once to every page asking, asked again quietly, Reload marks it stale), `useViewState`, `db` /
   `useSql` / `useStored` (a write reaches the same app's other running pages at once, relayed by `AppFrameHost`
-  between frames), `server` (a Proxy calling server.ts), sessions, projects, items (`items/CLAUDE.md`) and views. SQL
+  between frames), `server` (a Proxy calling server.ts), sessions, projects, items (`items/CLAUDE.md`), views and `useCommands` (SDK 1.3: what the page can do, `renderer/commands/CLAUDE.md`). SQL
   and server calls go in the page's report. Its `api` is a getter that warns once that it is deprecated.
 - `api` = `frame/runtime/legacy-api.ts` (kept for installed apps that still use it): every name it
   had in 0.6.0 (`LEGACY_API_NAMES`, frozen), but only reads answer, over the port (the parent's `legacyApi`; events

@@ -1,4 +1,4 @@
-import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type { AppModule, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
@@ -431,6 +431,34 @@ function moduleOf(runtime: AppRuntime) {
     return createElement(AttachToChatItems, { onScreen: link.useChatOnScreen(), chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
   }
 
+  /**
+   * What the page can do now (SDK 1.3), declared again each render: the runs stay here (`PageCommands`), the rest goes to
+   * Renshi when it changed. Unmounted or hidden (an <Activity>), they go. A run that fails goes in the page's report.
+   */
+  function useCommands(groups: PageCommandGroup[]) {
+    const commands = link.commands
+    const [slot] = useState(() => commands.slot())
+    useEffect(() => {
+      commands.set(
+        slot,
+        groups.map((group) => ({
+          title: group.title,
+          commands: group.commands.map((command) => ({
+            ...command,
+            run: () => {
+              try {
+                void Promise.resolve(command.run()).catch((err: unknown) => runtime.error(`useCommands(${command.id}): ${errorMessage(err)}`))
+              } catch (err) {
+                runtime.error(`useCommands(${command.id}): ${errorMessage(err)}`)
+              }
+            }
+          }))
+        }))
+      )
+    })
+    useEffect(() => () => commands.drop(slot), [commands, slot])
+  }
+
   let hostApi: object | undefined
 
   return {
@@ -460,6 +488,7 @@ function moduleOf(runtime: AppRuntime) {
     AttachToChatMenuItem,
     /** Whether a chat is on screen: where `attachToChat` goes. */
     useChatOnScreen: () => link.useChatOnScreen(),
+    useCommands,
     useLinkedSessions,
     useAppViews: () => link.useViews(),
     /** Opens Renshi's Add view dialog, filled in: the user adds the view. */

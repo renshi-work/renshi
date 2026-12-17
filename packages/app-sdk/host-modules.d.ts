@@ -111,6 +111,7 @@ declare module '@renshi/app' {
   export const startSession: AppModule['startSession']
   export const useAppViews: AppModule['useAppViews']
   export const useChatOnScreen: AppModule['useChatOnScreen']
+  export const useCommands: AppModule['useCommands']
   export const useData: AppModule['useData']
   export const useEmbedded: AppModule['useEmbedded']
   export const useLinkedSessions: AppModule['useLinkedSessions']

@@ -52,6 +52,8 @@ describe('parseFrameOp', () => {
       openUrl: { url: 'https://linear.app' },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },
+      commands: { groups: [{ title: 'This conversation', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] }] }] },
+      shortcuts: {},
       stored: { name: 'teams', value: ['a'] },
       viewState: { name: 'collapsed', value: true },
       query: { step: 'answer', key: 'issues:[]', lease: 2, shared: true, data: [1] },
@@ -83,5 +85,13 @@ describe('parseFrameOp', () => {
       const parsed = parseFrameOp({ op, ...(ASKING_OPS.has(op as keyof typeof FRAME_OPS) && { id: 7 }), ...payload })
       expect(parsed, op).toMatchObject({ ok: true, op: { op } })
     }
+  })
+
+  it("checks a command's keys: one with mod, ctrl or alt is dropped, the rest written the one way", () => {
+    const parsed = parseFrameOp({
+      op: 'commands',
+      groups: [{ title: 'Mail', commands: [{ id: 'go-inbox', label: 'Go to Inbox', keys: ['G  I', 'mod+k', 'Shift+U', 'ctrl+e', 'alt+x', 'e', 'E'], run: 'x' }] }]
+    })
+    expect(parsed).toEqual({ ok: true, op: { op: 'commands', groups: [{ title: 'Mail', commands: [{ id: 'go-inbox', label: 'Go to Inbox', keys: ['g i', 'shift+u', 'e'] }] }] } })
   })
 })
