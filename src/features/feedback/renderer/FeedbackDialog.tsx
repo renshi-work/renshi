@@ -239,7 +239,7 @@ function ReportedError({ error }: { error: string }) {
       <span className="min-w-0 flex-1 truncate">{error.split('\n')[0]}</span>
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="link" size="xs" className="h-auto p-0">
+          <Button variant="link" size="inline-xs">
             See all
           </Button>
         </PopoverTrigger>

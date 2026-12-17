@@ -152,7 +152,7 @@ with its own `CLAUDE.md`.
 
 ## Conventions from the shadcn skill (`.claude/skills/shadcn`)
 
-- `className` is for layout, not restyling component colors/typography.
+- `className` is for layout; a look is a variant (`packages/design/CLAUDE.md`).
 - `flex gap-*` not `space-*`; `size-*` for equal width/height; `truncate`; `cn()` for conditionals.
 - Forms: `FieldGroup` + `Field`; option sets: `ToggleGroup`; callouts: `Alert`; empty states: `Empty`;
   loading: `Skeleton` / `Spinner`; separators: `Separator`; status chips: `Badge`.

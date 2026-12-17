@@ -100,7 +100,8 @@ function NewBookmarkUrl({ onCommit }: { onCommit: (url: string) => void }) {
       aria-label="New bookmark URL"
       placeholder="https://"
       spellCheck={false}
-      className="w-80 font-mono text-xs"
+      variant="mono"
+      className="w-80"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => onCommit(draft.trim())}

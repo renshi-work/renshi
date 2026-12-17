@@ -41,10 +41,10 @@ export const TurnFold = memo(function TurnFold({ turn, cwd, onOpenInApp }: { tur
             <ChevronRightIcon />
           </TraceIcon>
           {turn.live ? (
-            <TraceTitle className="shrink-0 font-medium">{callCount}</TraceTitle>
+            <TraceTitle variant="strong" className="shrink-0">{callCount}</TraceTitle>
           ) : (
             <>
-              <TraceTitle className="shrink-0 font-medium">
+              <TraceTitle variant="strong" className="shrink-0">
                 {verb} {duration}
               </TraceTitle>
               {calls > 0 && <TraceDescription className="min-w-0 shrink truncate">· {callCount}</TraceDescription>}

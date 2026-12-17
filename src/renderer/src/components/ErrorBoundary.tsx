@@ -12,7 +12,8 @@ interface Props {
   resetKey?: unknown
   /** The fallback's button: "Try again" (render again) unless given. */
   action?: { label: string; run: () => void }
-  className?: string
+  /** Around the whole window, not a part of it. */
+  fullScreen?: boolean
 }
 
 interface State {
@@ -43,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children
     const action = this.props.action ?? { label: 'Try again', run: this.retry }
     return (
-      <Empty className={cn('flex-1', this.props.className)}>
+      <Empty className={cn('flex-1', this.props.fullScreen && 'h-screen')}>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <TriangleAlertIcon />

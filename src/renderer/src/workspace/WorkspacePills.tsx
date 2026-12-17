@@ -258,9 +258,9 @@ export function WorkspacePills({
             <PopoverAnchor asChild>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="ghost"
+                  variant="quiet"
                   size="icon-sm"
-                  className="shrink-0 text-muted-foreground app-no-drag"
+                  className="shrink-0 app-no-drag"
                   aria-label="Open in the workspace"
                 >
                   <PlusIcon className="size-3.5" />
@@ -435,12 +435,12 @@ function Pill({
         <Button
           // Not `ghost`, whose hover in the dark theme hardly shows on the pill's own fill.
           variant="sidebar"
-          size="icon-xs"
+          size="icon-2xs"
           // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
           tabIndex={-1}
           className={cn(
             // Hidden, it takes no press; at once, where the button's transition would keep it a moment.
-            '-ml-0.5 size-4 rounded-sm text-muted-foreground transition-none group-has-[input]/workspace-pill:invisible hover:bg-foreground/10',
+            '-ml-0.5 transition-none group-has-[input]/workspace-pill:invisible',
             !active && 'invisible group-hover/workspace-pill:visible'
           )}
           aria-label={`Close ${name}`}

@@ -139,7 +139,7 @@ export function TestCaseDetail({
                 />
               ))}
               {history.length > RECENT_RESULTS && (
-                <Button variant="ghost" size="xs" className="w-fit text-muted-foreground" onClick={() => setAllResults((v) => !v)}>
+                <Button variant="quiet" size="xs" className="w-fit" onClick={() => setAllResults((v) => !v)}>
                   {allResults ? 'Show fewer' : `Show all ${history.length}`}
                 </Button>
               )}
@@ -272,7 +272,7 @@ function Code({ text, start, language }: { text: string; start: number; language
       <CodeBlockActions>
         <CodeBlockCopyButton value={text} />
       </CodeBlockActions>
-      <CodeBlockContent lineNumbers startLine={start} className="max-h-96 text-xs/5">
+      <CodeBlockContent lineNumbers startLine={start} className="max-h-96">
         {lines.map((line, i) => (
           <CodeBlockLine key={i}>{line}</CodeBlockLine>
         ))}

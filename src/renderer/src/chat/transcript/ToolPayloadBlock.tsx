@@ -42,9 +42,9 @@ export function ToolPayloadBlock({ title, value, error }: { title: string; value
   const payload = useMemo(() => toolPayload(value), [value])
   const raw = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
   return (
-    <CodeBlock size="sm" variant={error ? 'destructive' : 'default'} className="bg-card">
+    <CodeBlock size="sm" surface="card" variant={error ? 'destructive' : 'default'}>
       <CodeBlockHeader data-quote-skip>
-        <CodeBlockTitle className="text-muted-foreground">{title}</CodeBlockTitle>
+        <CodeBlockTitle>{title}</CodeBlockTitle>
       </CodeBlockHeader>
       <CodeBlockActions>
         <CodeBlockCopyButton value={raw} />

@@ -57,7 +57,7 @@ export function UnsavedFilesDialog({ files, onSaveAll, onSaved, onNotSaved, onDi
           ))}
         </ul>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" className="mr-auto -ml-2.5 text-destructive hover:text-destructive" onClick={() => answer(onDiscard)}>
+          <Button variant="ghost-destructive" size="sm" className="mr-auto -ml-2.5" onClick={() => answer(onDiscard)}>
             Don’t save
           </Button>
           <Button variant="outline" size="sm" onClick={() => answer(onCancel)}>

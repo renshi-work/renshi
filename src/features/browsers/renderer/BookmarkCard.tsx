@@ -58,14 +58,14 @@ export function BookmarkCard({ owner, bookmark, onDone }: { owner: BookmarkOwner
         </Field>
         <Field className="gap-1.5">
           <FieldLabel htmlFor="bookmark-url">URL</FieldLabel>
-          <Input id="bookmark-url" className="font-mono text-xs" spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <Input id="bookmark-url" variant="mono" spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} />
         </Field>
         <Field className="gap-1.5">
           <FieldLabel htmlFor="bookmark-description">Description</FieldLabel>
           <Textarea
             id="bookmark-description"
             rows={3}
-            className="min-h-16 resize-none text-sm"
+            className="min-h-16 resize-none"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onKeyDown={(e) => {
@@ -79,7 +79,7 @@ export function BookmarkCard({ owner, bookmark, onDone }: { owner: BookmarkOwner
       </FieldGroup>
       {error && <p className="text-xs text-destructive">{error}</p>}
       <div className="flex items-center justify-between">
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 text-destructive hover:text-destructive" onClick={() => void remove()}>
+        <Button type="button" variant="ghost-destructive" size="sm" className="-ml-2" onClick={() => void remove()}>
           Delete
         </Button>
         <Button type="submit" size="sm">

@@ -48,7 +48,8 @@ export function TimeField({ value, onChange }: { value: ClockTime; onChange: (ti
             aria-autocomplete="none"
             autoComplete="off"
             spellCheck={false}
-            className="text-2sm tabular-nums"
+            textSize="sm"
+            className="tabular-nums"
             value={typed ?? value}
             onFocus={(e) => e.currentTarget.select()}
             onClick={show}
@@ -91,7 +92,8 @@ export function TimeField({ value, onChange }: { value: ClockTime; onChange: (ti
       </PopoverAnchor>
       <PopoverContent
         align="end"
-        className="max-h-60 w-(--radix-popover-trigger-width) gap-0 overflow-y-auto p-1"
+        padding="sm"
+        className="max-h-60 w-(--radix-popover-trigger-width) overflow-y-auto"
         // The keyboard stays in the field, which a press on it must not close.
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}

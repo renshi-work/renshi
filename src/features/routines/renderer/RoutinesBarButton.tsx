@@ -11,14 +11,14 @@ import { useRoutines } from './use-routines'
  * The alarm clock after the bell in the sidebar's views row: opens the Routines screen. A dot while a run waits for the
  * user or was not read yet (its accessible name says which).
  */
-export function RoutinesBarButton({ active, onOpen, className }: { active: boolean; onOpen: () => void; className?: string }) {
+export function RoutinesBarButton({ active, onOpen }: { active: boolean; onOpen: () => void }) {
   const { runs } = useRoutines()
   const sessions = useSessionList()
   const news = useMemo(() => barNews(runs, unreadSessions(sessions)), [runs, sessions])
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="sidebar" size="icon" aria-label={news.label} aria-current={active ? 'page' : undefined} className={className} onClick={onOpen}>
+        <Button variant="sidebar" size="icon" aria-label={news.label} aria-current={active ? 'page' : undefined} onClick={onOpen}>
           <IconDot tone={news.waiting || news.unread ? 'count' : undefined}>
             <AlarmClockIcon className="size-4.5" />
           </IconDot>

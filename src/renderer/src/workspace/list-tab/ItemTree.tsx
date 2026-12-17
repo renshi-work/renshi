@@ -212,7 +212,7 @@ export function ItemTree({
               aria-level={row.level}
               aria-disabled
               className="flex h-7 shrink-0 items-center gap-1.5 pr-2.5 text-xs text-muted-foreground"
-              style={treeIndent(row.level)}
+              style={{ paddingLeft: treeIndent(row.level) }}
             >
               <span className="size-3 shrink-0" />
               {row.name ? <span className={cn('min-w-0 truncate', row.failed && 'text-destructive')}>{row.name}</span> : <Spinner className="size-3" />}

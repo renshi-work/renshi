@@ -119,7 +119,7 @@ export function ModelPicker({
           <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-72 gap-0 p-0">
+      <PopoverContent align="start" side="top" className="w-72" padding="none">
         <Command>
           <CommandInput placeholder={`Search ${name} models`} />
           <CommandList>
@@ -175,9 +175,9 @@ export function ModelPicker({
               {level && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="justify-between font-normal">
-                      Effort
-                      <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+                    <Button variant="ghost" className="justify-between">
+                      <span className="font-normal">Effort</span>
+                      <span className="flex min-w-0 items-center gap-1 font-normal text-muted-foreground">
                         <span className="truncate">{level}</span>
                         <ChevronRightIcon />
                       </span>
@@ -196,8 +196,8 @@ export function ModelPicker({
               )}
               {hasFast && (
                 <div className="flex min-h-8 items-center justify-between px-2.5 py-1" title={`${name} Fast: faster output from the same model.`}>
-                  <Label htmlFor="model-fast" className="flex-col items-start gap-1 font-normal">
-                    Fast
+                  <Label htmlFor="model-fast" className="flex-col items-start gap-1">
+                    <span className="font-normal">Fast</span>
                     {FAST_HINTS[provider] && <span className="text-xs text-muted-foreground">{FAST_HINTS[provider]}</span>}
                   </Label>
                   <Switch id="model-fast" size="sm" checked={fast} onCheckedChange={(on) => onChange({ fast: on })} />
@@ -212,9 +212,8 @@ export function ModelPicker({
         {onEditDefaults && (
           <div className="p-1">
             <Button
-              variant="ghost"
+              variant="quiet"
               size="sm"
-              className="text-muted-foreground"
               onClick={() => {
                 setOpen(false)
                 onEditDefaults()

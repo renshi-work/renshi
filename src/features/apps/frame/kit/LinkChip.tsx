@@ -24,9 +24,9 @@ export function FrameLinkChip({ href, children }: { href: string; children: Reac
   if (state.variable) {
     const { key, set } = state.variable
     return (
-      <Button ref={button} variant="outline" size="xs" className="mx-0.5 align-baseline font-mono" aria-label={`${key}: ${set ? 'set' : 'value missing'}`} onClick={press}>
+      <Button ref={button} variant="outline" size="xs" className="mx-0.5 align-baseline" aria-label={`${key}: ${set ? 'set' : 'value missing'}`} onClick={press}>
         {set ? <CircleCheckIcon data-icon="inline-start" className="text-success" /> : <CircleAlertIcon data-icon="inline-start" className="text-warning" />}
-        {key}
+        <span className="font-mono">{key}</span>
         <span className="font-sans text-muted-foreground">· {set ? 'set' : 'value missing'}</span>
         {!set && <span className="font-sans">· Enter value</span>}
       </Button>

@@ -409,7 +409,7 @@ function ReadPage({ files, id, path, mimeType, header, noun = 'file', documentMe
       {anchor && (
         <Popover open={!!openId && (openId === 'draft' ? !!threads.draft : !!openThread)} onOpenChange={(next) => !next && threads.close()}>
           <PopoverAnchor virtualRef={anchor} className="hidden" />
-          <PopoverContent side="bottom" align="start" sideOffset={6} updatePositionStrategy="always" className="w-80 gap-0 p-0">
+          <PopoverContent side="bottom" align="start" sideOffset={6} updatePositionStrategy="always" padding="none" className="w-80">
             {openId === 'draft' && threads.draft ? (
               <CommentThread quote={anchorLabel({ anchor: threads.draft }, name)} mono={threads.draft.type === 'line'} onSave={add} onCancel={threads.close} />
             ) : (

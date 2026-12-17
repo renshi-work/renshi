@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
@@ -51,25 +52,52 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+const tableRowVariants = cva(
+  "border-b transition-colors has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+  {
+    variants: {
+      variant: {
+        default: "hover:bg-muted/50",
+        // Nothing to point at: a heading row, a row being edited.
+        static: "hover:bg-transparent",
+        // Names the rows under it.
+        section: "bg-muted/30 hover:bg-muted/30",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  }
+)
+
+function TableRow({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"tr"> & VariantProps<typeof tableRowVariants>) {
   return (
     <tr
       data-slot="table-row"
-      className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
-        className
-      )}
+      className={cn(tableRowVariants({ variant }), className)}
       {...props}
     />
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({
+  className,
+  divider = false,
+  ...props
+}: React.ComponentProps<"th"> & {
+  /** A line on the left: columns told apart, as in a grid. */
+  divider?: boolean
+}) {
   return (
     <th
       data-slot="table-head"
       className={cn(
         "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        divider && "border-l",
         className
       )}
       {...props}
@@ -77,14 +105,39 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+const tableCellVariants = cva(
+  "align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+  {
+    variants: {
+      padding: {
+        default: "p-2",
+        // Holds a control that sets the row's height.
+        inline: "px-2 py-0",
+        // Holds a row's menu button, at the end.
+        menu: "px-1 py-0",
+        // Holds a control that fills it.
+        none: "p-0",
+      },
+      divider: {
+        true: "border-l",
+      },
+    },
+    defaultVariants: {
+      padding: "default",
+    },
+  }
+)
+
+function TableCell({
+  className,
+  padding,
+  divider,
+  ...props
+}: React.ComponentProps<"td"> & VariantProps<typeof tableCellVariants>) {
   return (
     <td
       data-slot="table-cell"
-      className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
-        className
-      )}
+      className={cn(tableCellVariants({ padding, divider }), className)}
       {...props}
     />
   )

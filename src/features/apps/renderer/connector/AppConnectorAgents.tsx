@@ -61,7 +61,7 @@ export function AppConnectorAgents({ installation, service, own }: { installatio
           </TooltipContent>
         </Tooltip>
       </div>
-      <Card className="gap-0 py-0">
+      <Card padding="none">
         {agents.map((provider, i) => {
           const has = !!own[provider]
           const use = connectorUseOf(installation, provider, has)
@@ -73,7 +73,7 @@ export function AppConnectorAgents({ installation, service, own }: { installatio
           return (
             <Fragment key={provider}>
               {i > 0 && <ItemSeparator className="my-0" />}
-              <Item size="sm" className="rounded-none">
+              <Item size="sm" variant="row">
                 <ItemContent>
                   <span className="text-sm font-medium">{AGENT_NAMES[provider]}</span>
                 </ItemContent>

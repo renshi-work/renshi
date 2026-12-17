@@ -96,8 +96,8 @@ export function RoutinePage({
             Run now
           </Button>
           {!over && (
-            <Label className={cn('ml-1 text-2sm font-normal', routine.paused && 'text-muted-foreground')}>
-              {routine.paused ? 'Paused' : 'On'}
+            <Label className="ml-1">
+              <span className={cn('text-2sm leading-none font-normal', routine.paused && 'text-muted-foreground')}>{routine.paused ? 'Paused' : 'On'}</span>
               <Switch aria-label="Run on schedule" checked={!routine.paused} onCheckedChange={() => pauseRoutine(routine)} />
             </Label>
           )}

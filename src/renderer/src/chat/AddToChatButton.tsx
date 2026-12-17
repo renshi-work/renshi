@@ -70,6 +70,7 @@ export function AddToChatButton({
         {current && <ChatBadge slot={current.slot} onPrimary />}
         {key}
       </Button>
+      {/* eslint-disable-next-line shadcn/no-restyle -- The one split button on the primary colour, where the border's grey does not show. */}
       <ButtonGroupSeparator className="bg-primary-foreground/20" />
       <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
         <DropdownMenuTrigger asChild>

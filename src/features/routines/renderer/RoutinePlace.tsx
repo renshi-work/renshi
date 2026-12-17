@@ -88,7 +88,7 @@ function ProjectPicker({ routine, project }: { routine: RoutineState; project?: 
           <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-60 gap-0 p-0" aria-label="Run in" onOpenAutoFocus={focusPicker}>
+      <PopoverContent align="start" padding="none" className="w-60" aria-label="Run in" onOpenAutoFocus={focusPicker}>
         <StartSessionPicker
           title="Run in"
           projects={project ? [project, ...others] : others}

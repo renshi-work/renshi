@@ -72,7 +72,7 @@ export function CommitBox({
         }}
         placeholder="Commit message"
         rows={2}
-        className="min-h-14 resize-none text-xs"
+        className="min-h-14 resize-none"
       />
       {error && <p className="text-xs text-destructive">{error}</p>}
       <ButtonGroup className="w-full">

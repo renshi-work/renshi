@@ -144,7 +144,8 @@ function ImportForm({
         autoFocus
         rows={6}
         spellCheck={false}
-        className="max-h-48 font-mono text-xs"
+        variant="mono"
+        className="max-h-48"
         placeholder={'API_KEY=…\nTEST_USER_EMAIL=qa@example.com'}
         value={text}
         onChange={(e) => setText(e.target.value)}
