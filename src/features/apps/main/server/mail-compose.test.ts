@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { ANSWERED_MAX, CONTEXT_MAX, capText, ownText, signatureOf, withoutSignature, writeContext } from '../../../../../resources/apps/vqa/mail/compose/ask'
+import { fromChoices, swapSignature } from '../../../../../resources/apps/vqa/mail/compose/from'
 import { mentionsAttachment, parsePeople, problemsOf, sizeText, withPeople } from '../../../../../resources/apps/vqa/mail/compose/people'
+import type { AccountView } from '../../../../../resources/apps/vqa/mail/types'
 
 /** Mail's writing (resources/apps/vqa/mail/compose): the people a recipients row takes, what Send refuses. */
 describe('Mail writing', () => {
@@ -36,4 +39,87 @@ describe('Mail writing', () => {
     expect(sizeText(64 * 1024 * 1024)).toBe('64 MB')
     expect(sizeText(2048)).toBe('2 KB')
   })
+
+  describe('the writing help’s context', () => {
+    it('gives a message’s own words: no quoted history, no signature', () => {
+      expect(ownText({ text: 'Sam,\n\nCan we move Thursday?\n\n-- \nRui Tavares\nSales\n\nOn 14 Dec 2026, Sam <sam@harbourline.example> wrote:\n> Thursday at 10' })).toBe('Sam,\n\nCan we move Thursday?')
+      expect(ownText({ text: 'Fine by me.\n\nSent from my iPhone' })).toBe('Fine by me.')
+      expect(
+        ownText({ html: '<div dir="ltr"><p>Friday works.</p><p>Rui</p></div><div class="gmail_quote"><div>On Mon, Sam wrote:</div><blockquote>Thursday?</blockquote></div>' })
+      ).toBe('Friday works.\nRui')
+      expect(ownText({ html: '<p>See below.</p><blockquote type="cite"><p>old</p></blockquote>' })).toBe('See below.')
+    })
+
+    it('leaves the user’s own signature out of the reply', () => {
+      expect(withoutSignature('Hi Rui,\nFriday it is.\n\nSam Okafor\nBerth planning', 'Sam Okafor\nBerth planning')).toBe('Hi Rui,\nFriday it is.')
+      expect(withoutSignature('Hi Rui', '')).toBe('Hi Rui')
+    })
+
+    it('says the subject, the message answered and the reply, capped', () => {
+      const context = writeContext(
+        {
+          subject: 'Re: Can we move Thursday’s call?',
+          answered: { from: { name: 'Rui Tavares', address: 'rui@acme-chandlery.example' }, at: 0, body: { text: 'Could we move our call?\n\n> quoted' } },
+          reply: '<p>Hi Rui,</p><p></p><p class="signature">Sam</p>',
+          signature: 'Sam'
+        },
+        () => '15 Dec 2026, 16:12'
+      )
+      expect(context).toEqual([
+        { label: 'Subject', text: 'Re: Can we move Thursday’s call?' },
+        { label: 'The email being answered, from Rui Tavares <rui@acme-chandlery.example>, 15 Dec 2026, 16:12', text: 'Could we move our call?' },
+        { label: 'The reply so far', text: 'Hi Rui,' }
+      ])
+      const long = writeContext({ subject: 'x', answered: { body: { text: 'word '.repeat(10_000) } }, reply: `<p>${'more '.repeat(10_000)}</p>` })
+      expect(long[1].label).toBe('The email being answered')
+      expect(long[1].text.length).toBeLessThanOrEqual(ANSWERED_MAX)
+      expect(long.reduce((n, p) => n + p.label.length + p.text.length, 0)).toBeLessThanOrEqual(CONTEXT_MAX)
+      expect(writeContext({ subject: ' ' })).toEqual([])
+    })
+
+    it('cuts a long text at a word', () => {
+      expect(capText('one two three four', 12)).toBe('one two …')
+      expect(capText('short', 12)).toBe('short')
+    })
+
+    it('takes the signature of the mailbox written from', () => {
+      const prefs = { signature: 'Sam', accounts: { b2: { name: 'Sam', signature: 'Support desk' } } }
+      expect(signatureOf(prefs, '1')).toBe('Sam')
+      expect(signatureOf(prefs, undefined)).toBe('Sam')
+      expect(signatureOf(prefs, 'b2')).toBe('Support desk')
+      expect(signatureOf(prefs, 'gone')).toBe('')
+    })
+  })
+
+  describe('From, with several mailboxes', () => {
+    const box = (id: string, state: AccountView['state'], name = ''): AccountView => ({
+      id,
+      address: `${id}@harbourline.example`,
+      name,
+      signature: '',
+      state,
+      default: false,
+      color: 1
+    })
+
+    it('lists every mailbox, a refused one not choosable; none with one mailbox', () => {
+      expect(fromChoices([box('1', 'connected')])).toEqual([])
+      const choices = fromChoices([box('1', 'connected', 'Harbourline'), box('b2', 'refused')])
+      expect(choices.map((c) => [c.label, c.disabled, c.note])).toEqual([
+        ['Harbourline', false, undefined],
+        ['b2@harbourline.example', true, 'Password refused']
+      ])
+    })
+
+    it('changes the signature with the mailbox', () => {
+      const html = '<p>Hi Rui,</p><p></p><p class="signature">Sam O&#39;Kafor<br>Berth planning</p>'
+      expect(swapSignature(html, "Sam O'Kafor\nBerth planning", 'Support desk')).toBe('<p>Hi Rui,</p><p></p><p class="signature">Support desk</p>')
+      // As the editor writes it back: no class, an apostrophe as is.
+      expect(swapSignature("<p>Hi</p><p>Sam O'Kafor<br>Berth planning</p>", "Sam O'Kafor\nBerth planning", 'Desk\nHarbourline')).toBe('<p>Hi</p><p>Desk<br>Harbourline</p>')
+      expect(swapSignature('<p>Hi</p>', '', 'Desk')).toBe('<p>Hi</p><p></p><p class="signature">Desk</p>')
+      expect(swapSignature('<p>Hi</p><p></p><p class="signature">Sam</p>', 'Sam', '')).toBe('<p>Hi</p>')
+      expect(swapSignature('<p>Hi</p>', 'Sam', '')).toBe('<p>Hi</p>')
+    })
+  })
 })
+

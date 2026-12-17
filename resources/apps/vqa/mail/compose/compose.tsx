@@ -491,3 +491,16 @@ export function readBase64(file: File, onRead?: (bytes: number) => void): Promis
     reader.readAsDataURL(file)
   })
 }
+
+/** Outside Mail's own pages (a page in a chat): nothing is written here, so a mailto link says where to write it. */
+const OUTSIDE: Compose = {
+  newMessage: () => toast('Open Mail to write a new message'),
+  reply: () => toast('Open Mail to reply'),
+  editDraft: () => toast('Open Mail to go on with this draft'),
+  replyIn: () => undefined
+}
+
+/** For the parts of Mail's pages that start writing (`reading.tsx`'s links), in a page without `ComposeProvider`. */
+export function ComposeOutside({ children }: { children: ReactNode }) {
+  return <ComposeContext.Provider value={OUTSIDE}>{children}</ComposeContext.Provider>
+}
