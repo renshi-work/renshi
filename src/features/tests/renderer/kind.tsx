@@ -3,8 +3,7 @@ import type { TestBatch, TestCaseSelection } from '../shared'
 import type { OpenAction, OpenContext, RendererKind } from '@/attachables/kind'
 import { readProjects } from '@/hooks/use-projects'
 import { readSettings } from '@/hooks/use-settings'
-import { openTakenOverPage } from '../../apps/renderer'
-import { TESTING_APP, testingCannotStart, testingDown } from '../../apps/shared'
+import { openInTesting, testingDownIn, testingStandsAside } from '@/lib/testing-app'
 import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetails'
 import { batchSummary, isImage, testTitlePath } from './lib'
 
@@ -22,12 +21,12 @@ function CasesIcon({ className }: { className?: string }) {
  * installed. Testing's paths are its `paths.ts`'.
  */
 function openOld(path: string, kept: string, { sessionId, project }: OpenContext): OpenAction {
-  if (testingDown(readSettings().apps, project, readProjects().find((p) => p.path === project))) return 'reveal'
-  return () => openTakenOverPage(sessionId, { app: TESTING_APP, appName: 'Testing', path, kept })
+  if (testingDownIn(readSettings().apps, project, readProjects().find((p) => p.path === project))) return 'reveal'
+  return () => openInTesting(sessionId, path, kept)
 }
 
 /** The tab a pill says it opens in: Testing's, or the old one while it stands in (its pills are of the session on screen). */
-const openedIn = (old: string) => (testingCannotStart(readSettings().apps) ? old : 'Testing')
+const openedIn = (old: string) => (testingStandsAside(readSettings().apps) ? old : 'Testing')
 
 /** A test batch, as the renderer shows it: its pill opens it in Testing (or Test Results, while it stands in). */
 export const testBatchRendererKind: RendererKind<TestBatch> = {

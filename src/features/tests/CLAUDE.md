@@ -63,7 +63,7 @@ workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **te
 
 Testing (`vqa/testing`, preinstalled) has the tests (plan `docs/architecture/app-powers-plan.md`, step 10). This
 feature stands in for it, until step 11 removes it, only where Testing is installed, in the session's project and
-cannot start (`testingDown`, `src/features/apps/shared/testing.ts`: its `tests` server's last listing failed): the two tabs (with
+cannot start (`testingDown`, `src/features/apps/shared/testing.ts`, reached from here through core's `src/renderer/src/lib/testing-app.ts`: its `tests` server's last listing failed): the two tabs (with
 an Alert saying why), the `qa` test tools (mcp.ts) and "# Automated tests" (briefing.ts) come back there, and Testing's
 server leaves those chats (`chatConnectors`); `appsNow` restarts an open chat when that changes. Never both, nothing
 where Testing is not installed.

@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/a
 import { selectItem, type TabSession, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import { useProjects } from '@/hooks/use-projects'
 import { useSettings } from '@/hooks/use-settings'
-import { testingDown } from '../../apps/shared'
+import { testingDownIn } from '@/lib/testing-app'
 import { isTestBatch } from '../shared'
 import { TestBatchesPanel } from './TestBatchesPanel'
 import { TestCasesPanel } from './TestCasesPanel'
@@ -18,7 +18,7 @@ function useBatches(ctx: WorkspaceTabContext) {
 function StandIn({ ctx }: { ctx: WorkspaceTabContext }) {
   const { apps } = useSettings()
   const project = ctx.data.meta.project
-  const why = testingDown(apps, project, useProjects().find((p) => p.path === project))
+  const why = testingDownIn(apps, project, useProjects().find((p) => p.path === project))
   if (!why) return null
   return (
     <Alert className="m-3 w-auto">
@@ -73,9 +73,9 @@ function TestBatchesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps) {
 
 /**
  * The test tabs exist in Playwright projects, and wherever batches were run before, only while they stand in for the
- * Testing app, which took their place: where it is installed and cannot start (`testingDown`), until they go.
+ * Testing app, which took their place: where it is installed and cannot start (`testingDownIn`), until they go.
  */
-const hasTests = ({ data, project, apps }: TabSession) => !!testingDown(apps, data.meta.project, project) && (!!project?.tests || data.artifacts.some(isTestBatch))
+const hasTests = ({ data, project, apps }: TabSession) => !!testingDownIn(apps, data.meta.project, project) && (!!project?.tests || data.artifacts.some(isTestBatch))
 
 /** The Test Cases tab: the suite Playwright lists in the session's folder, to run or attach. */
 export const testCasesTab: WorkspaceTabEntry<WorkspaceTabContext, 'tests'> = { id: 'tests', available: hasTests, column: true, Panel: TestCasesTab }

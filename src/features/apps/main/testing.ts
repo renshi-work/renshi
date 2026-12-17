@@ -1,4 +1,4 @@
-import { TESTING_APP, testingConfig, testingDown, type AppSource } from '../shared'
+import { TESTING_APP, testingCannotStart, testingConfig, testingDown, type AppSource } from '../shared'
 import { getSettings, knownProject } from './host'
 import { installation } from './keys/holders'
 
@@ -6,7 +6,11 @@ import { installation } from './keys/holders'
  * Why Testing cannot start for a project's sessions, when it is installed there and cannot (`testingDown`): the built-in
  * tests (tabs, `qa` tools, briefing) then serve them, and Testing's server is not given to their chats.
  */
-export const builtInTestsReason = (project: string): string | undefined => testingDown(getSettings().apps, project, knownProject(project))
+export function builtInTestsReason(project: string): string | undefined {
+  const { apps } = getSettings()
+  // The project is looked for only when Testing is down somewhere: most of the time it is not.
+  return testingCannotStart(apps) && testingDown(apps, project, knownProject(project))
+}
 
 /** The Playwright config chosen for Testing in a project: the built-in tests use it while they stand in for it. */
 export const testingConfigOf = (project: string): string | undefined => testingConfig(getSettings().apps, project)
