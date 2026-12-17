@@ -49,7 +49,7 @@ export const WORKSPACE_TAB_ICONS: Record<WorkspaceTab, LucideIcon> = {
   context: BookOpenIcon
 }
 
-/** The tabs features add while Renshi runs, after the fixed ones, in this order. */
+/** The tabs features add while Renshi runs, before Files in the launcher, in this order. */
 const DYNAMIC_WORKSPACE_TABS: DynamicWorkspaceTabs[] = [appViewTabs, appPageTabs]
 
 /** A session's tabs of those kinds as they are now. */

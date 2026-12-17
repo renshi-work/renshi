@@ -1,4 +1,5 @@
-import { INCLUDED_PUBLISHER, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest } from './apps'
+import { INCLUDED_PUBLISHER, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
+import { mailServerLabel, mailServerOf, sameMailServer, type MailProtocol, type MailServer } from './mail'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
 
@@ -9,6 +10,17 @@ export const isOptionalKey = (def: AppKeyDef) => !!def.optional && !isSecretKey(
 
 /** Whether a holder has every key the app needs (`names`: those it has); optional ones may be missing. */
 export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.every((def) => isOptionalKey(def) || names.includes(def.name))
+
+/** The keys a text's placeholders name: `{{NAME}}`, `{{basic:USER:PASSWORD}}`. */
+export const placeholders = (text: string): string[] =>
+  [...text.matchAll(/\{\{(?:basic:(\w+):(\w+)|(\w+))\}\}/g)].flatMap((m) => [m[1], m[2], m[3]].filter((name) => name !== undefined))
+
+/** The keys one of an app's servers cannot do without: those its address, headers or variables name. One written in the app says itself which it lacks. */
+export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKeyDef[] {
+  const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : isPackageServer(server) ? Object.values(server.env ?? {}) : []
+  const named = new Set(texts.flatMap(placeholders))
+  return defs.filter((def) => named.has(def.name) && !isOptionalKey(def))
+}
 
 /** The key that stands for all of them when they are checked together: what is refused, or connected. */
 export const mainKey = (defs: AppKeyDef[]): AppKeyDef | undefined => defs.find(isSecretKey) ?? defs[0]
@@ -76,13 +88,19 @@ export const refusedLines = (checks: AppKeyChecks = {}): Record<string, string> 
  * - `origin`: `https://api.linear.app` (a port if it says one);
  * - `subdomains`: `https://*.linear.app`, any host under it, not the domain itself;
  * - `local`: `http://localhost`, `http://127.0.0.1`, `http://[::1]` (https too), with no port = any port;
- * - `site`: `{{JIRA_SITE}}`, the value of a site key of the same app (`format: "site"`).
+ * - `site`: `{{JIRA_SITE}}`, the value of a site key of the same app (`format: "site"`);
+ * - `mail`: `imaps://{{IMAP_SERVER}}` (a plain key's value, "host:port") or `smtps://smtp.example.com:465`, a mail
+ *   server main signs in to (`mailConnection`), never a web address.
  */
 export type HostPattern =
   | { kind: 'origin'; origin: string }
   | { kind: 'subdomains'; suffix: string; port: string }
   | { kind: 'local'; protocol: string; hostname: string; port?: string }
   | { kind: 'site'; key: string }
+  | { kind: 'mail'; protocol: MailProtocol; key: string }
+  | { kind: 'mail'; protocol: MailProtocol; server: MailServer }
+
+const MAIL_PATTERN = /^(imaps|smtps):\/\/(.*)$/i
 
 const SITE_PATTERN = /^\{\{([A-Za-z_]\w*)\}\}$/
 
@@ -90,6 +108,14 @@ const SITE_PATTERN = /^\{\{([A-Za-z_]\w*)\}\}$/
 export function parseHostPattern(text: string): HostPattern | { problem: string } {
   const site = SITE_PATTERN.exec(text)
   if (site) return { kind: 'site', key: site[1] }
+  const mail = MAIL_PATTERN.exec(text)
+  if (mail) {
+    const protocol: MailProtocol = mail[1].toLowerCase() === 'imaps' ? 'imap' : 'smtp'
+    const key = SITE_PATTERN.exec(mail[2])
+    if (key) return { kind: 'mail', protocol, key: key[1] }
+    const server = mailServerOf(mail[2], protocol)
+    return server ? { kind: 'mail', protocol, server } : { problem: `"${text}": a mail server is ${mail[1]}://host:port or ${mail[1]}://{{KEY}}.` }
+  }
   const wild = /^https:\/\/\*\.([^/:]+)(:\d+)?$/i.exec(text)
   if (wild) {
     const labels = wild[1].toLowerCase().split('.')
@@ -115,13 +141,26 @@ const patternOf = (text: string): HostPattern | undefined => {
   return 'problem' in parsed ? undefined : parsed
 }
 
+const PROGRAM = 'program:'
+
+/**
+ * Where a `local` key goes beside its hosts: the program of an npm package, on this computer. Renshi's to add, from the
+ * servers that name the key: an app cannot write it in `hosts`.
+ */
+export const programPattern = (npmPackage: string) => `${PROGRAM}${npmPackage}`
+
+const keyPrograms = (def: AppKeyDef, manifest: Pick<AppManifest, 'mcp'>): string[] =>
+  def.local ? [...new Set(Object.values(manifest.mcp ?? {}).flatMap((server) => (isPackageServer(server) && serverKeys(server, [def]).length ? [programPattern(server.package)] : [])))] : []
+
 /**
  * Where a secret key may go, as patterns: its own `hosts`, or by default its `link`'s host (without `www.`) and that
- * host's subdomains, the connector's origin and every site key's value. Empty for a key that is not secret.
+ * host's subdomains, the origins of the app's remote servers and every site key's value; then the programs it is given to
+ * (`programPattern`). Empty for a key that is not secret.
  */
 export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'keys' | 'mcp'>): string[] {
   if (!isSecretKey(def)) return []
-  if (def.hosts) return def.hosts.filter((h) => patternOf(h))
+  const programs = keyPrograms(def, manifest)
+  if (def.hosts) return [...def.hosts.filter((h) => patternOf(h)), ...programs]
   const out: string[] = []
   const add = (pattern: string) => {
     if (patternOf(pattern) && !out.includes(pattern)) out.push(pattern)
@@ -137,13 +176,18 @@ export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'key
   } catch {
     // no link, or not an address
   }
-  try {
-    if (manifest.mcp) add(new URL(manifest.mcp.url).origin)
-  } catch {
-    // not an address: the manifest check names it
+  // With several servers, only those that use this key: one vendor's is not another's.
+  const remote = Object.values(manifest.mcp ?? {}).filter(isRemoteServer)
+  for (const server of remote) {
+    if (remote.length > 1 && !serverKeys(server, [def]).length) continue
+    try {
+      add(new URL(server.url).origin)
+    } catch {
+      // on a site key, whose value is among them below
+    }
   }
   for (const site of manifest.keys ?? []) if (site.format === 'site') add(`{{${site.name}}}`)
-  return out
+  return [...out, ...programs]
 }
 
 /** Whether a request to `url` matches one of the patterns; `site(name)` gives a site key's value (an origin). */
@@ -165,16 +209,38 @@ export function hostAllowed(patterns: string[], url: URL, site: (name: string) =
         const value = site(p.key)
         return !!value && siteOf(value) === url.origin
       }
+      case 'mail':
+        // A mail server is never a web address.
+        return false
     }
   })
 }
 
 /**
+ * Whether a secret may go to a mail server (`mailConnection`): one of the patterns names this protocol and this server,
+ * itself or as a plain key's value (`value(name)`, "host:port"). Encryption is main's to hold (`server/mail.ts`).
+ */
+export function mailHostAllowed(patterns: string[], protocol: MailProtocol, server: MailServer, value: (name: string) => string | undefined): boolean {
+  return patterns.some((text) => {
+    const p = patternOf(text)
+    if (p?.kind !== 'mail' || p.protocol !== protocol) return false
+    if ('server' in p) return sameMailServer(p.server, server)
+    const named = value(p.key)
+    const found = named === undefined ? undefined : mailServerOf(named, protocol)
+    return !!found && sameMailServer(found, server)
+  })
+}
+
+const INCOMING = 'the incoming server you enter'
+const OUTGOING = 'the outgoing server you enter'
+
+/**
  * The patterns as the user reads them: "api.linear.app, mcp.linear.app", "linear.app and its subdomains",
- * "acme.atlassian.net" for a site key (its value, else "the site you enter").
+ * "acme.atlassian.net" for a site key (its value, else "the site you enter"), "the program pg-mcp on this computer".
  */
 export function keyHostLabels(patterns: string[], site: (name: string) => string | undefined = () => undefined): string[] {
   const labels = patterns.flatMap((text): string[] => {
+    if (text.startsWith(PROGRAM)) return [`the program ${text.slice(PROGRAM.length)} on this computer`]
     const p = patternOf(text)
     if (!p) return []
     switch (p.kind) {
@@ -188,9 +254,17 @@ export function keyHostLabels(patterns: string[], site: (name: string) => string
         const value = site(p.key)
         return [value ? siteLabel(value) : 'the site you enter']
       }
+      case 'mail': {
+        if ('server' in p) return [mailServerLabel(p.server, p.protocol)]
+        const value = site(p.key)
+        const server = value === undefined ? undefined : mailServerOf(value.replace(/^[a-z][a-z\d+.-]*:\/\//i, ''), p.protocol)
+        return [server ? mailServerLabel(server, p.protocol) : p.protocol === 'imap' ? INCOMING : OUTGOING]
+      }
     }
   })
-  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2))))
+  // Two mail servers not entered yet read as one.
+  const both = labels.includes(INCOMING) && labels.includes(OUTGOING)
+  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2)))).flatMap((label) => (!both ? [label] : label === INCOMING ? ['the servers you enter'] : label === OUTGOING ? [] : [label]))
   return [...new Set(out.map((label) => (labels.includes(`*.${label}`) ? `${label} and its subdomains` : label)))]
 }
 

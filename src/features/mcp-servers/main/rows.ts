@@ -5,13 +5,14 @@ import type { AgentProfile } from '../../../shared/core/profiles'
 import { AGENT_NAMES } from '../../agents/shared'
 import type { ReportedServer } from '../../agents/main'
 import type { ChatApp, ChatConnector } from '../../apps/main'
+import { DEFAULT_SERVER, serverTitle } from '../../apps/shared'
 import type { McpPlace, McpServerRow, McpStatus } from '../shared'
 import type { ServerFile } from './config'
 import { cleanCommand, cleanError, cleanHost } from './scrub'
 
-/** The connectors an agent gets, and its own servers left out for them (`chatConnectors`). */
+/** The apps' servers an agent gets, and its own servers left out for them (`chatConnectors`). */
 export interface Connectors {
-  servers: Pick<ChatConnector, 'installationId' | 'label' | 'name' | 'building'>[]
+  servers: Pick<ChatConnector, 'installationId' | 'server' | 'label' | 'app' | 'name' | 'building'>[]
   exclude: { name: string }[]
 }
 
@@ -22,7 +23,7 @@ export interface RowsInput {
   reported: ReportedServer[] | 'unknown' | null
   /** The servers its files name, for when it says nothing. */
   configured: ReportedServer[]
-  /** The installed apps with a connector. */
+  /** The installed apps' servers, an app's together. */
   apps: ChatApp[]
   /** What the running agent was given; nothing before it runs. */
   given: Connectors | undefined
@@ -96,20 +97,34 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     }
   })
 
-  // ---- the apps' connectors ------------------------------------------------
-  const inUse = (installation: string) => connectors.servers.find((c) => c.installationId === installation)
-  /** A row that is not used, with the one used instead: it goes right after it. */
+  // ---- the apps' servers ---------------------------------------------------
+  type Which = Pick<ChatConnector, 'installationId' | 'server'>
+  const same = (app: ChatApp) => (c: Which) => c.installationId === app.id && c.server === app.server
+  const inUse = (app: ChatApp) => connectors.servers.find(same(app))
+  const idOf = (installation: string, server: string) => `app:${installation}${server === DEFAULT_SERVER ? '' : `:${server}`}`
+  /** A row that is not used, with the one used instead: it goes right after it, but an app's several servers stay together. */
   const instead = new Map<string, string>()
 
   const apps = input.apps.map((app): McpServerRow => {
-    const connector = inUse(app.id)
-    const id = `app:${app.id}`
-    const base = { id, name: app.label, owner: 'app' as const, installation: app.id, place: { kind: 'app', installation: app.id } as McpPlace }
-    const where = 'An app installed in Renshi'
+    const connector = inUse(app)
+    const id = idOf(app.id, app.server)
+    // One of an app that comes with Renshi says so, whatever its state.
+    const where = app.included
+      ? 'Comes with Renshi'
+      : `${app.app ? `A server of the app ${app.app}` : 'An app installed in Renshi'}${app.local ? ', on this computer' : ''}`
+    const base = {
+      id,
+      name: app.label,
+      ...(app.app && { app: app.app }),
+      owner: 'app' as const,
+      installation: app.id,
+      place: { kind: 'app', installation: app.id } as McpPlace,
+      ...(app.included && { where })
+    }
     if (!connector && app.own) {
-      instead.set(id, `own:${app.own.name}`)
+      if (!app.app) instead.set(id, `own:${app.own.name}`)
       // The running agent was given it and keeps it until its next start.
-      const still = given?.servers.some((c) => c.installationId === app.id)
+      const still = given?.servers.some(same(app))
       const when = !still ? 'Not used.' : input.background ? 'Not used once the background work ends.' : 'Not used from your next message.'
       return { ...base, status: 'not-used', reason: `${when} ${agent} uses its own ${app.own.name}.`, where }
     }
@@ -135,8 +150,9 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     const tools = listed.get(c.name)
     const failure = failureOf(c.name)
     apps.push({
-      id: `app:${c.installationId}`,
+      id: idOf(c.installationId, c.server),
       name: c.label,
+      ...(c.app && { app: c.app }),
       owner: 'app',
       ...(failure
         ? { status: 'failed', reason: failed(clean(failure)), where: 'The app being built in this session', reconnects: true }
@@ -182,20 +198,20 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     }
   }
 
-  // Left out of the chat because the user picked an app's connector for this agent.
+  // Left out of the chat because the user picked an app's server for this agent.
   for (const { name } of connectors.exclude) {
-    const app = input.apps.find((a) => a.own?.name === name && inUse(a.id))
+    const app = input.apps.find((a) => a.own?.name === name && inUse(a))
     const server = said.find((s) => s.name === name) ?? input.configured.find((s) => s.name === name)
     if (!app || !server) continue
-    instead.set(`own:${name}`, `app:${app.id}`)
-    addOwn({ ...server, status: 'off' }, { reason: `Not used. ${agent} uses ${app.label}, installed in Renshi.` })
+    if (!app.app) instead.set(`own:${name}`, idOf(app.id, app.server))
+    addOwn({ ...server, status: 'off' }, { reason: `Not used. ${agent} uses ${serverTitle(app)}, installed in Renshi.` })
   }
   for (const s of Array.isArray(reported) ? reported.filter((r) => !isRenshis(r)) : input.configured) addOwn(s)
 
   // ---- the order -----------------------------------------------------------
   const byName = (rows: McpServerRow[]) => rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
   const problem = (row: McpServerRow) => PROBLEMS.has(row.status)
-  const all = [...renshi, ...byName(apps), ...byName([...own.values()])]
+  const all = [...apps, ...byName([...own.values()]), ...renshi]
   const ordered = [...byName(all.filter(problem)), ...all.filter((row) => !problem(row))]
   const moved = ordered.filter((row) => ordered.some((other) => other.id === instead.get(row.id)))
   return ordered.filter((row) => !moved.includes(row)).flatMap((row) => [row, ...moved.filter((m) => instead.get(m.id) === row.id)])

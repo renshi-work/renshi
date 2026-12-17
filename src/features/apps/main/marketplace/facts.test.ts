@@ -28,12 +28,12 @@ describe('isUnreviewed', () => {
 
 describe('the included apps', () => {
   const dir = join(__dirname, '../../../../../resources/apps/vqa')
-  it('are published by Neocap SRL under a license', () => {
+  it('are published by Renshi under a license', () => {
     const names = readdirSync(dir)
     expect(names.length).toBeGreaterThan(0)
     for (const name of names) {
       const pkg = JSON.parse(readFileSync(join(dir, name, 'package.json'), 'utf8'))
-      expect(pkg.author).toBe('Neocap SRL')
+      expect(pkg.author).toBe('Renshi')
       expect(pkg.license).toEqual(expect.any(String))
     }
   })

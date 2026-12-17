@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { branchNote, changedVariables, newBriefingNote, outgoingMessage, resumeNote, variablesSetNote, type OutgoingInput } from './outgoing'
-import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import { FIXTURES, FROM_NEWER } from '../../shared/attachables/test-fixtures'
 import type { Attachable } from '../../shared/attachables'
 import type { MessagePart } from '../../shared/core/transcript'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
@@ -170,4 +170,14 @@ describe('newBriefingNote', () => {
 describe('branchNote', () => {
   it('an agent that remembers the conversation (an exact copy)', () => expect(branchNote('Login checks')).toMatchSnapshot())
   it('an agent that reads it from the hand-over', () => expect(branchNote('Login checks', '/work/.context/sessions/s1/chat-2-earlier.md')).toMatchSnapshot())
+})
+
+describe('what a newer Renshi saved', () => {
+  it('goes out as what it is: its place in the words, where its files are', () => {
+    const out = outgoingMessage({ appTools: true, notes: [], parts: [{ text: 'See ' }, { artifactId: 'newer' }, { hologramId: 'x' } as never], attachables: [FROM_NEWER] })
+    expect(out.prompt).toContain('See [Attachment 1: Needs a newer Renshi][Needs a newer Renshi]')
+    expect(out.prompt).toContain('# Attachment 1 · Made by a newer Renshi')
+    expect(out.prompt).toContain(FROM_NEWER.dir)
+    expect(out.images).toEqual([])
+  })
 })

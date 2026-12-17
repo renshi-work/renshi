@@ -28,6 +28,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   folder (`fileLabel`; Codex's "Edit files" lists each; the full path is in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
   shows the answers the user gave ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
+- An app's own tool's opened row ends with `AppToolAnswer` (features/apps; `TranscriptPlaceContext`: session, chat).
 - What Renshi did before the agent had a session's first message (`Turn.preparation`: "New branch", then "Setup script")
   stays in sight under that message, the script's failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
@@ -41,7 +42,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   call it is on now under it (`liveTail`; a browser group is one row). The time runs on the
   `WorkingIndicator` below ("Working for 1m 56s", from the turn's start).
 - Images a tool returned (`ToolImages.tsx`; `toolImagePlace` says where): a row of thumbnails per MCP tool under the
-  work, the same element live and finished, so none loads again; else in the opened call's Output.
+  work, the same element live and finished; else in the opened call's Output.
 - Folds start closed, each remembered by turn id (live and finished alike); the "Expand tool calls" setting opens
   folds as well as rows.
 
@@ -88,8 +89,8 @@ The kind and its IPC: `src/features/quotes/CLAUDE.md`.
 ## Typography
 
 A run's first chat has "Routine, today at 09:00" above its first message (features/routines' `RoutineRunLine`). A
-`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only (apps share that
-component and have no routines): a card alone in its block, rows for a list of them, a chip in a sentence.
+`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only (apps have no
+routines): a card alone in its block, rows for a list, a chip in a sentence.
 
 Assistant markdown is styled by the `chat-prose` utility of `@renshi/design`'s `theme.css` (no typography plugin; apps
 use it too); fenced code is `MarkdownContent`'s shadcn `CodeBlock` + shiki (`use-highlighted-code`). Links in the

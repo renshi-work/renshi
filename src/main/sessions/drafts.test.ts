@@ -75,7 +75,7 @@ vi.mock('../../features/apps/main/apps', async (importOriginal) => ({
 }))
 
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => state.settings, ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
+configureApps({ settings: () => state.settings, folderArtifacts: () => [], ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
 const { setHistoryRoot } = await import('../../features/browsers/main')
 setHistoryRoot(join(root, 'history'))
 const { fakeRunner } = await import('../chats/test-host')
@@ -304,7 +304,7 @@ describe("a draft's first message", () => {
     expect(told).toEqual([expect.objectContaining({ id: d.id })])
   })
 
-  it("knows its folder's Playwright configs before its first message: the briefing names the copy's, the tabs stay", async () => {
+  it("knows its folder's Playwright configs before its first message: the copy's, and the tabs stay", async () => {
     const app = project('app')
     // On the branch the copy starts from, five folders down; gone from the project folder's working copy.
     const deep = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
@@ -317,7 +317,8 @@ describe("a draft's first message", () => {
     await d.chat.send(d.parts)
     expect(d.meta.cwd).not.toBe(app)
     expect(d.meta.tests).toEqual({ framework: 'playwright', configs: [deep] })
-    expect(runners[0].briefing).toContain(deep)
+    // Sent after them (the briefing names the config while the built-in tests stand in for the Testing app).
+    expect(runners[0].sent).toHaveLength(1)
     // The window never saw it placed without them (its test tabs would close).
     const placed = events.filter((e) => e.type === 'sessions:meta' && e.meta?.id === d.id && !e.meta.draft)
     expect(placed.length).toBeGreaterThan(0)
@@ -329,7 +330,6 @@ describe("a draft's first message", () => {
     writeFileSync(join(app, 'playwright.config.ts'), 'export default {}\n')
     const again = await d.manager.create({ project: app, worktree: false, prompt: 'Run the tests' })
     expect(again.tests).toEqual({ framework: 'playwright', configs: ['playwright.config.ts'] })
-    await vi.waitFor(() => expect(runners.at(-1)?.briefing).toContain('playwright.config.ts'))
   })
 
   it('a file never committed keeps its path in the project folder', async () => {

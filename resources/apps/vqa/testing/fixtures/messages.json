@@ -1,0 +1,463 @@
+{
+  "beforeAll": {
+    "1.45.3": ["Error: seed failed"],
+    "1.50.1": ["Error: seed failed"],
+    "1.55.1": ["Error: seed failed"],
+    "1.59.1": ["Error: seed failed"],
+    "1.66.0": ["Error: seed failed"]
+  },
+  "click disabled": {
+    "1.45.3": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n  -   locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.50.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.55.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.59.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.66.0": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"]
+  },
+  "click missing": {
+    "1.45.3": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Buy' })\n"],
+    "1.50.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Buy' })\n"],
+    "1.55.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Buy' })\n"],
+    "1.59.1": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Buy' })\n"],
+    "1.66.0": ["TimeoutError: locator.click: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Buy' })\n"]
+  },
+  "click strict": {
+    "1.45.3": ["Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Go' })\n"],
+    "1.50.1": ["Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Go' })\n"],
+    "1.55.1": ["Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Go' })\n"],
+    "1.59.1": ["Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Go' })\n"],
+    "1.66.0": ["Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - waiting for getByRole('button', { name: 'Go' })\n"]
+  },
+  "closed": {
+    "1.45.3": ["Error: locator.click: Target page, context or browser has been closed\nCall log:\n  - waiting for getByRole('button', { name: 'Never' })\n"],
+    "1.50.1": ["Error: locator.click: Target page, context or browser has been closed\nCall log:\n  - waiting for getByRole('button', { name: 'Never' })\n"],
+    "1.55.1": ["Error: locator.click: Target page, context or browser has been closed\nCall log:\n  - waiting for getByRole('button', { name: 'Never' })\n"],
+    "1.59.1": ["Error: locator.click: Target page, context or browser has been closed\nCall log:\n  - waiting for getByRole('button', { name: 'Never' })\n"],
+    "1.66.0": ["Error: locator.click: Target page, context or browser has been closed\nCall log:\n  - waiting for getByRole('button', { name: 'Never' })\n"]
+  },
+  "count not": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).not.toHaveCount(expected)\n\nLocator: getByTestId('order-total')\nExpected: not 1\nReceived: 1\nCall log:\n  - expect.not.toHaveCount with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).not.toHaveCount(expected)\n\nLocator: getByTestId('order-total')\nExpected: not 1\nReceived: 1\nCall log:\n  - expect.not.toHaveCount with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to 1 element"],
+    "1.55.1": ["Error: expect(locator).not.toHaveCount(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: not 1\nReceived: 1\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toHaveCount\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to 1 element"],
+    "1.59.1": ["Error: expect(locator).not.toHaveCount(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: not 1\nReceived: 1\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toHaveCount\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to 1 element"],
+    "1.66.0": ["Error: expect(locator).not.toHaveCount(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: not 1\nReceived: 1\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toHaveCount\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to 1 element"]
+  },
+  "custom message": {
+    "1.45.3": ["Error: The discount is applied\n\nTimed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nCall log:\n  - The discount is applied with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: The discount is applied\n\nTimed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nCall log:\n  - The discount is applied with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: The discount is applied\n\nexpect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - The discount is applied with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: The discount is applied\n\nexpect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"€45.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - The discount is applied with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: The discount is applied\n\nexpect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"€45.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - The discount is applied getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "evaluate throws": {
+    "1.45.3": ["Error: page.evaluate: Error: in the page"],
+    "1.50.1": ["Error: page.evaluate: Error: in the page"],
+    "1.55.1": ["Error: page.evaluate: Error: in the page"],
+    "1.59.1": ["Error: page.evaluate: Error: in the page"],
+    "1.66.0": ["Error: page.evaluate: Error: in the page"]
+  },
+  "fill missing": {
+    "1.45.3": ["TimeoutError: locator.fill: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByLabel('Phone')\n"],
+    "1.50.1": ["TimeoutError: locator.fill: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByLabel('Phone')\n"],
+    "1.55.1": ["TimeoutError: locator.fill: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByLabel('Phone')\n"],
+    "1.59.1": ["TimeoutError: locator.fill: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByLabel('Phone')\n"],
+    "1.66.0": ["TimeoutError: locator.fill: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByLabel('Phone')\n"]
+  },
+  "filter": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\n"],
+    "1.55.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\nExpected: visible\nReceived: <element(s) not found>\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' }) with timeout 1000ms\n  - waiting for getByRole('listitem').filter({ hasText: 'Blue shirt' }).getByRole('button', { name: 'Remove' })"]
+  },
+  "goto dns": {
+    "1.45.3": ["Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nope.invalid/basket\nCall log:\n  - navigating to \"http://nope.invalid/basket\", waiting until \"load\"\n"],
+    "1.50.1": ["Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nope.invalid/basket\nCall log:\n  - navigating to \"http://nope.invalid/basket\", waiting until \"load\"\n"],
+    "1.55.1": ["Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nope.invalid/basket\nCall log:\n  - navigating to \"http://nope.invalid/basket\", waiting until \"load\"\n"],
+    "1.59.1": ["Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nope.invalid/basket\nCall log:\n  - navigating to \"http://nope.invalid/basket\", waiting until \"load\"\n"],
+    "1.66.0": ["Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nope.invalid/basket\nCall log:\n  - navigating to \"http://nope.invalid/basket\", waiting until \"load\"\n"]
+  },
+  "goto invalid": {
+    "1.45.3": ["Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n  - navigating to \"/basket\", waiting until \"load\"\n"],
+    "1.50.1": ["Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n  - navigating to \"/basket\", waiting until \"load\"\n"],
+    "1.55.1": ["Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n  - navigating to \"/basket\", waiting until \"load\"\n"],
+    "1.59.1": ["Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n  - navigating to \"/basket\", waiting until \"load\"\n"],
+    "1.66.0": ["Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n  - navigating to \"/basket\", waiting until \"load\"\n"]
+  },
+  "goto refused": {
+    "1.45.3": ["Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4899/basket\nCall log:\n  - navigating to \"http://localhost:4899/basket\", waiting until \"load\"\n"],
+    "1.50.1": ["Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4899/basket\nCall log:\n  - navigating to \"http://localhost:4899/basket\", waiting until \"load\"\n"],
+    "1.55.1": ["Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4899/basket\nCall log:\n  - navigating to \"http://localhost:4899/basket\", waiting until \"load\"\n"],
+    "1.59.1": ["Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4899/basket\nCall log:\n  - navigating to \"http://localhost:4899/basket\", waiting until \"load\"\n"],
+    "1.66.0": ["Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4899/basket\nCall log:\n  - navigating to \"http://localhost:4899/basket\", waiting until \"load\"\n"]
+  },
+  "goto timeout": {
+    "1.45.3": ["TimeoutError: page.goto: Timeout 700ms exceeded.\nCall log:\n  - navigating to \"http://10.255.255.1/basket\", waiting until \"load\"\n"],
+    "1.50.1": ["TimeoutError: page.goto: Timeout 700ms exceeded.\nCall log:\n  - navigating to \"http://10.255.255.1/basket\", waiting until \"load\"\n"],
+    "1.55.1": ["TimeoutError: page.goto: Timeout 700ms exceeded.\nCall log:\n  - navigating to \"http://10.255.255.1/basket\", waiting until \"load\"\n"],
+    "1.59.1": ["TimeoutError: page.goto: Timeout 700ms exceeded.\nCall log:\n  - navigating to \"http://10.255.255.1/basket\", waiting until \"load\"\n"],
+    "1.66.0": ["TimeoutError: page.goto: Timeout 700ms exceeded.\nCall log:\n  - navigating to \"http://10.255.255.1/basket\", waiting until \"load\"\n"]
+  },
+  "not toBeVisible": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).not.toBeVisible()\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected: not visible\nReceived: visible\nCall log:\n  - expect.not.toBeVisible with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).not.toBeVisible()\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected: not visible\nReceived: visible\nCall log:\n  - expect.not.toBeVisible with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.55.1": ["Error: expect(locator).not.toBeVisible() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: not visible\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.59.1": ["Error: expect(locator).not.toBeVisible() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: not visible\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.66.0": ["Error: expect(locator).not.toBeVisible() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: not visible\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toBeVisible\" getByRole('heading', { name: 'Your basket' }) with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    11 × locator resolved to <h1>Your basket</h1>"]
+  },
+  "not toHaveText": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).not.toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: not \"€50.00\"\nReceived string: \"€50.00\"\nCall log:\n  - expect.not.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).not.toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: not \"€50.00\"\nReceived string: \"€50.00\"\nCall log:\n  - expect.not.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: expect(locator).not.toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected string: not \"€50.00\"\nReceived string: \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"not toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: expect(locator).not.toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: not \"€50.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: expect(locator).not.toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: not \"€50.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"not toHaveText\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "poll": {
+    "1.45.3": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.50.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.55.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.59.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.66.0": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"]
+  },
+  "snapshot": {
+    "1.45.3": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/a-darwin.txt, writing actual."],
+    "1.50.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/a-darwin.txt, writing actual."],
+    "1.55.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/a-darwin.txt, writing actual."],
+    "1.59.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/a-darwin.txt, writing actual."],
+    "1.66.0": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/a-darwin.txt, writing actual."]
+  },
+  "soft two": {
+    "1.45.3": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1","Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3"],
+    "1.50.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1","Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3"],
+    "1.55.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1","Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3"],
+    "1.59.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1","Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3"],
+    "1.66.0": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1","Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 4\nReceived: 3"]
+  },
+  "strict": {
+    "1.45.3": ["Error: expect.toBeVisible: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Go' })"],
+    "1.50.1": ["Error: expect.toBeVisible: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Go' })"],
+    "1.55.1": ["Error: expect.toBeVisible: Error: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Go' })"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('button', { name: 'Go' })\nExpected: visible\nError: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Go' })"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('button', { name: 'Go' })\nExpected: visible\nError: strict mode violation: getByRole('button', { name: 'Go' }) resolved to 2 elements:\n    1) <button>Go</button> aka getByRole('button', { name: 'Go' }).first()\n    2) <button>Go</button> aka getByRole('button', { name: 'Go' }).nth(1)\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('button', { name: 'Go' }) with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Go' })"]
+  },
+  "test timeout": {
+    "1.45.3": ["Test timeout of 1500ms exceeded.","Error: locator.click: Test timeout of 1500ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n  -   locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.50.1": ["Test timeout of 1500ms exceeded.","Error: locator.click: Test timeout of 1500ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.55.1": ["Test timeout of 1500ms exceeded.","Error: locator.click: Test timeout of 1500ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.59.1": ["Test timeout of 1500ms exceeded.","Error: locator.click: Test timeout of 1500ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n    - locator resolved to <button disabled>Pay</button>\n  - attempting click action"],
+    "1.66.0": ["Test timeout of 1500ms exceeded."]
+  },
+  "thrown": {
+    "1.45.3": ["Error: No such customer\nmore here"],
+    "1.50.1": ["Error: No such customer\nmore here"],
+    "1.55.1": ["Error: No such customer\nmore here"],
+    "1.59.1": ["Error: No such customer\nmore here"],
+    "1.66.0": ["Error: No such customer\nmore here"]
+  },
+  "timeout idle": {
+    "1.45.3": ["Test timeout of 800ms exceeded."],
+    "1.50.1": ["Test timeout of 800ms exceeded."],
+    "1.55.1": ["Test timeout of 800ms exceeded."],
+    "1.59.1": ["Test timeout of 800ms exceeded."],
+    "1.66.0": ["Test timeout of 800ms exceeded."]
+  },
+  "timeout in expect": {
+    "1.45.3": ["Test timeout of 1500ms exceeded.","Error: expect(locator).toBeVisible()\n\nLocator: getByText('Never')\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 10000ms\n  - waiting for getByText('Never')\n"],
+    "1.50.1": ["Test timeout of 1500ms exceeded.","Error: expect(locator).toBeVisible()\n\nLocator: getByText('Never')\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 10000ms\n  - waiting for getByText('Never')\n"],
+    "1.55.1": ["Test timeout of 1500ms exceeded.","Error: expect(locator).toBeVisible() failed\n\nLocator:  getByText('Never')\nExpected: visible\nReceived: <element(s) not found>\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 10000ms\n  - waiting for getByText('Never')"],
+    "1.59.1": ["Test timeout of 1500ms exceeded.","Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Never')\nExpected: visible\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 10000ms\n  - waiting for getByText('Never')"],
+    "1.66.0": ["Test timeout of 1500ms exceeded.","Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Never')\nExpected: visible\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText('Never') with timeout 10000ms\n  - waiting for getByText('Never')"]
+  },
+  "toBe": {
+    "1.45.3": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 45\nReceived: 50"],
+    "1.50.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 45\nReceived: 50"],
+    "1.55.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 45\nReceived: 50"],
+    "1.59.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 45\nReceived: 50"],
+    "1.66.0": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 45\nReceived: 50"]
+  },
+  "toBe string": {
+    "1.45.3": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"b\"\nReceived: \"a\""],
+    "1.50.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"b\"\nReceived: \"a\""],
+    "1.55.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"b\"\nReceived: \"a\""],
+    "1.59.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"b\"\nReceived: \"a\""],
+    "1.66.0": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"b\"\nReceived: \"a\""]
+  },
+  "toBeAttached": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeAttached()\n\nLocator: getByRole('dialog', { name: 'Cookies' })\nExpected: attached\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeAttached with timeout 1000ms\n  - waiting for getByRole('dialog', { name: 'Cookies' })\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeAttached()\n\nLocator: getByRole('dialog', { name: 'Cookies' })\nExpected: attached\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeAttached with timeout 1000ms\n  - waiting for getByRole('dialog', { name: 'Cookies' })\n"],
+    "1.55.1": ["Error: expect(locator).toBeAttached() failed\n\nLocator:  getByRole('dialog', { name: 'Cookies' })\nExpected: attached\nReceived: <element(s) not found>\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeAttached\" with timeout 1000ms\n  - waiting for getByRole('dialog', { name: 'Cookies' })"],
+    "1.59.1": ["Error: expect(locator).toBeAttached() failed\n\nLocator: getByRole('dialog', { name: 'Cookies' })\nExpected: attached\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeAttached\" with timeout 1000ms\n  - waiting for getByRole('dialog', { name: 'Cookies' })"],
+    "1.66.0": ["Error: expect(locator).toBeAttached() failed\n\nLocator: getByRole('dialog', { name: 'Cookies' })\nExpected: attached\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeAttached\" getByRole('dialog', { name: 'Cookies' }) with timeout 1000ms\n  - waiting for getByRole('dialog', { name: 'Cookies' })"]
+  },
+  "toBeChecked": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeChecked()\n\nLocator: getByRole('checkbox', { name: 'Gift wrap' })\nExpected: checked\nReceived: unchecked\nCall log:\n  - expect.toBeChecked with timeout 1000ms\n  - waiting for getByRole('checkbox', { name: 'Gift wrap' })\n  -   locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>\n  -   locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>\n  -   locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>\n  -   locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>\n  -   locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeChecked()\n\nLocator: getByRole('checkbox', { name: 'Gift wrap' })\nExpected: checked\nReceived: unchecked\nCall log:\n  - expect.toBeChecked with timeout 1000ms\n  - waiting for getByRole('checkbox', { name: 'Gift wrap' })\n    5 × locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>"],
+    "1.55.1": ["Error: expect(locator).toBeChecked() failed\n\nLocator:  getByRole('checkbox', { name: 'Gift wrap' })\nExpected: checked\nReceived: unchecked\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeChecked\" with timeout 1000ms\n  - waiting for getByRole('checkbox', { name: 'Gift wrap' })\n    5 × locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>"],
+    "1.59.1": ["Error: expect(locator).toBeChecked() failed\n\nLocator:  getByRole('checkbox', { name: 'Gift wrap' })\nExpected: checked\nReceived: unchecked\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeChecked\" with timeout 1000ms\n  - waiting for getByRole('checkbox', { name: 'Gift wrap' })\n    5 × locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>"],
+    "1.66.0": ["Error: expect(locator).toBeChecked() failed\n\nLocator:  getByRole('checkbox', { name: 'Gift wrap' })\nExpected: checked\nReceived: unchecked\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeChecked\" getByRole('checkbox', { name: 'Gift wrap' }) with timeout 1000ms\n  - waiting for getByRole('checkbox', { name: 'Gift wrap' })\n    11 × locator resolved to <input type=\"checkbox\" aria-label=\"Gift wrap\"/>"]
+  },
+  "toBeCloseTo": {
+    "1.45.3": ["Error: expect(received).toBeCloseTo(expected)\n\nExpected: 0.5\nReceived: 0.1\n\nExpected precision:    2\nExpected difference: < 0.005\nReceived difference:   0.4"],
+    "1.50.1": ["Error: expect(received).toBeCloseTo(expected)\n\nExpected: 0.5\nReceived: 0.1\n\nExpected precision:    2\nExpected difference: < 0.005\nReceived difference:   0.4"],
+    "1.55.1": ["Error: expect(received).toBeCloseTo(expected)\n\nExpected: 0.5\nReceived: 0.1\n\nExpected precision:    2\nExpected difference: < 0.005\nReceived difference:   0.4"],
+    "1.59.1": ["Error: expect(received).toBeCloseTo(expected)\n\nExpected: 0.5\nReceived: 0.1\n\nExpected precision:    2\nExpected difference: < 0.005\nReceived difference:   0.4"],
+    "1.66.0": ["Error: expect(received).toBeCloseTo(expected)\n\nExpected: 0.5\nReceived: 0.1\n\nExpected precision:    2\nExpected difference: < 0.005\nReceived difference:   0.4"]
+  },
+  "toBeDisabled": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeDisabled()\n\nLocator: getByRole('button', { name: 'Apply' })\nExpected: disabled\nReceived: enabled\nCall log:\n  - expect.toBeDisabled with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Apply' })\n  -   locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>\n  -   locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>\n  -   locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>\n  -   locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>\n  -   locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeDisabled()\n\nLocator: getByRole('button', { name: 'Apply' })\nExpected: disabled\nReceived: enabled\nCall log:\n  - expect.toBeDisabled with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Apply' })\n    5 × locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>"],
+    "1.55.1": ["Error: expect(locator).toBeDisabled() failed\n\nLocator:  getByRole('button', { name: 'Apply' })\nExpected: disabled\nReceived: enabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeDisabled\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Apply' })\n    5 × locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>"],
+    "1.59.1": ["Error: expect(locator).toBeDisabled() failed\n\nLocator:  getByRole('button', { name: 'Apply' })\nExpected: disabled\nReceived: enabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeDisabled\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Apply' })\n    5 × locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>"],
+    "1.66.0": ["Error: expect(locator).toBeDisabled() failed\n\nLocator:  getByRole('button', { name: 'Apply' })\nExpected: disabled\nReceived: enabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeDisabled\" getByRole('button', { name: 'Apply' }) with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Apply' })\n    11 × locator resolved to <button id=\"apply\" onclick=\"console.error('Discount code not found: spring10');fetch('/api/discounts/spring10')\">Apply</button>"]
+  },
+  "toBeEmpty": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeEmpty()\n\nLocator: getByLabel('Email')\nExpected: empty\nReceived: notEmpty\nCall log:\n  - expect.toBeEmpty with timeout 1000ms\n  - waiting for getByLabel('Email')\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeEmpty()\n\nLocator: getByLabel('Email')\nExpected: empty\nReceived: notEmpty\nCall log:\n  - expect.toBeEmpty with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.55.1": ["Error: expect(locator).toBeEmpty() failed\n\nLocator:  getByLabel('Email')\nExpected: empty\nReceived: notEmpty\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEmpty\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.59.1": ["Error: expect(locator).toBeEmpty() failed\n\nLocator:  getByLabel('Email')\nExpected: empty\nReceived: notEmpty\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEmpty\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.66.0": ["Error: expect(locator).toBeEmpty() failed\n\nLocator:  getByLabel('Email')\nExpected: empty\nReceived: notEmpty\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEmpty\" getByLabel('Email') with timeout 1000ms\n  - waiting for getByLabel('Email')\n    11 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"]
+  },
+  "toBeEnabled": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeEnabled()\n\nLocator: getByRole('button', { name: 'Pay' })\nExpected: enabled\nReceived: disabled\nCall log:\n  - expect.toBeEnabled with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Pay' })\n  -   locator resolved to <button disabled>Pay</button>\n  -   locator resolved to <button disabled>Pay</button>\n  -   locator resolved to <button disabled>Pay</button>\n  -   locator resolved to <button disabled>Pay</button>\n  -   locator resolved to <button disabled>Pay</button>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeEnabled()\n\nLocator: getByRole('button', { name: 'Pay' })\nExpected: enabled\nReceived: disabled\nCall log:\n  - expect.toBeEnabled with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Pay' })\n    5 × locator resolved to <button disabled>Pay</button>"],
+    "1.55.1": ["Error: expect(locator).toBeEnabled() failed\n\nLocator:  getByRole('button', { name: 'Pay' })\nExpected: enabled\nReceived: disabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEnabled\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Pay' })\n    5 × locator resolved to <button disabled>Pay</button>"],
+    "1.59.1": ["Error: expect(locator).toBeEnabled() failed\n\nLocator:  getByRole('button', { name: 'Pay' })\nExpected: enabled\nReceived: disabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEnabled\" with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Pay' })\n    5 × locator resolved to <button disabled>Pay</button>"],
+    "1.66.0": ["Error: expect(locator).toBeEnabled() failed\n\nLocator:  getByRole('button', { name: 'Pay' })\nExpected: enabled\nReceived: disabled\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeEnabled\" getByRole('button', { name: 'Pay' }) with timeout 1000ms\n  - waiting for getByRole('button', { name: 'Pay' })\n    11 × locator resolved to <button disabled>Pay</button>"]
+  },
+  "toBeFocused": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeFocused()\n\nLocator: getByLabel('Email')\nExpected: focused\nReceived: inactive\nCall log:\n  - expect.toBeFocused with timeout 1000ms\n  - waiting for getByLabel('Email')\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeFocused()\n\nLocator: getByLabel('Email')\nExpected: focused\nReceived: inactive\nCall log:\n  - expect.toBeFocused with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.55.1": ["Error: expect(locator).toBeFocused() failed\n\nLocator:  getByLabel('Email')\nExpected: focused\nReceived: inactive\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeFocused\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.59.1": ["Error: expect(locator).toBeFocused() failed\n\nLocator:  getByLabel('Email')\nExpected: focused\nReceived: inactive\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeFocused\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.66.0": ["Error: expect(locator).toBeFocused() failed\n\nLocator:  getByLabel('Email')\nExpected: focused\nReceived: inactive\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeFocused\" getByLabel('Email') with timeout 1000ms\n  - waiting for getByLabel('Email')\n    11 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"]
+  },
+  "toBeGreaterThan": {
+    "1.45.3": ["Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   1"],
+    "1.50.1": ["Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   1"],
+    "1.55.1": ["Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   1"],
+    "1.59.1": ["Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   1"],
+    "1.66.0": ["Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   1"]
+  },
+  "toBeHidden": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeHidden()\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected: hidden\nReceived: visible\nCall log:\n  - expect.toBeHidden with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeHidden()\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected: hidden\nReceived: visible\nCall log:\n  - expect.toBeHidden with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.55.1": ["Error: expect(locator).toBeHidden() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: hidden\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeHidden\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.59.1": ["Error: expect(locator).toBeHidden() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: hidden\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeHidden\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.66.0": ["Error: expect(locator).toBeHidden() failed\n\nLocator:  getByRole('heading', { name: 'Your basket' })\nExpected: hidden\nReceived: visible\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeHidden\" getByRole('heading', { name: 'Your basket' }) with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    11 × locator resolved to <h1>Your basket</h1>"]
+  },
+  "toBeNull": {
+    "1.45.3": ["Error: expect(received).toBeNull()\n\nReceived: 1"],
+    "1.50.1": ["Error: expect(received).toBeNull()\n\nReceived: 1"],
+    "1.55.1": ["Error: expect(received).toBeNull()\n\nReceived: 1"],
+    "1.59.1": ["Error: expect(received).toBeNull()\n\nReceived: 1"],
+    "1.66.0": ["Error: expect(received).toBeNull()\n\nReceived: 1"]
+  },
+  "toBeOK": {
+    "1.45.3": ["Error: expect(received).toBeOK()\nCall log:\n  - → GET http://localhost:4821/api/discounts/x\n  -   user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome Safari/537.36\n  -   accept: */*\n  - ← 404 Not Found"],
+    "1.50.1": ["Error: expect(received).toBeOK()\nCall log:\n→ GET http://localhost:4821/api/discounts/x\n  user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome Safari/537.36\n  accept: */*\n← 404 Not Found"],
+    "1.55.1": ["Error: expect(received).toBeOK()\nCall log:\n→ GET http://localhost:4821/api/discounts/x\n  user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome Safari/537.36\n  accept: */*\n← 404 Not Found"],
+    "1.59.1": ["Error: expect(response).toBeOK() failed\n\n\nCall log:\n→ GET http://localhost:4821/api/discounts/x\n← 404 Not Found"],
+    "1.66.0": ["Error: expect(response).toBeOK() failed\n\n\nCall log:\n→ GET http://localhost:4821/api/discounts/x\n← 404 Not Found"]
+  },
+  "toBeTruthy": {
+    "1.45.3": ["Error: expect(received).toBeTruthy()\n\nReceived: undefined"],
+    "1.50.1": ["Error: expect(received).toBeTruthy()\n\nReceived: undefined"],
+    "1.55.1": ["Error: expect(received).toBeTruthy()\n\nReceived: undefined"],
+    "1.59.1": ["Error: expect(received).toBeTruthy()\n\nReceived: undefined"],
+    "1.66.0": ["Error: expect(received).toBeTruthy()\n\nReceived: undefined"]
+  },
+  "toBeVisible": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByRole('heading', { name: 'Thank you' })\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Thank you' })\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByRole('heading', { name: 'Thank you' })\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Thank you' })\n"],
+    "1.55.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByRole('heading', { name: 'Thank you' })\nExpected: visible\nReceived: <element(s) not found>\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Thank you' })"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Thank you' })\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Thank you' })"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Thank you' })\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('heading', { name: 'Thank you' }) with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Thank you' })"]
+  },
+  "toBeVisible css": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: locator('.thanks > h1').first()\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for locator('.thanks > h1').first()\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: locator('.thanks > h1').first()\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for locator('.thanks > h1').first()\n"],
+    "1.55.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  locator('.thanks > h1').first()\nExpected: visible\nReceived: <element(s) not found>\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for locator('.thanks > h1').first()"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.thanks > h1').first()\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for locator('.thanks > h1').first()"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.thanks > h1').first()\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.thanks > h1').first() with timeout 1000ms\n  - waiting for locator('.thanks > h1').first()"]
+  },
+  "toBeVisible hidden": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByTestId('gift-note')\nExpected: visible\nReceived: hidden\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByTestId('gift-note')\n  -   locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>\n  -   locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>\n  -   locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>\n  -   locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>\n  -   locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByTestId('gift-note')\nExpected: visible\nReceived: hidden\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByTestId('gift-note')\n    5 × locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>"],
+    "1.55.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByTestId('gift-note')\nExpected: visible\nReceived: hidden\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByTestId('gift-note')\n    5 × locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByTestId('gift-note')\nExpected: visible\nReceived: hidden\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByTestId('gift-note')\n    5 × locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByTestId('gift-note')\nExpected: visible\nReceived: hidden\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" getByTestId('gift-note') with timeout 1000ms\n  - waiting for getByTestId('gift-note')\n    11 × locator resolved to <p hidden=\"\" data-testid=\"gift-note\">Note</p>"]
+  },
+  "toBeVisible text": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByText('Free delivery')\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByText('Free delivery')\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toBeVisible()\n\nLocator: getByText('Free delivery')\nExpected: visible\nReceived: <element(s) not found>\nCall log:\n  - expect.toBeVisible with timeout 1000ms\n  - waiting for getByText('Free delivery')\n"],
+    "1.55.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator:  getByText('Free delivery')\nExpected: visible\nReceived: <element(s) not found>\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByText('Free delivery')"],
+    "1.59.1": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Free delivery')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" with timeout 1000ms\n  - waiting for getByText('Free delivery')"],
+    "1.66.0": ["Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Free delivery')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText('Free delivery') with timeout 1000ms\n  - waiting for getByText('Free delivery')"]
+  },
+  "toContain": {
+    "1.45.3": ["Error: expect(received).toContain(expected) // indexOf\n\nExpected value: 3\nReceived array: [1, 2]"],
+    "1.50.1": ["Error: expect(received).toContain(expected) // indexOf\n\nExpected value: 3\nReceived array: [1, 2]"],
+    "1.55.1": ["Error: expect(received).toContain(expected) // indexOf\n\nExpected value: 3\nReceived array: [1, 2]"],
+    "1.59.1": ["Error: expect(received).toContain(expected) // indexOf\n\nExpected value: 3\nReceived array: [1, 2]"],
+    "1.66.0": ["Error: expect(received).toContain(expected) // indexOf\n\nExpected value: 3\nReceived array: [1, 2]"]
+  },
+  "toContainText": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toContainText(expected)\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected string: \"Checkout\"\nReceived string: \"Your basket\"\nCall log:\n  - expect.toContainText with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>\n  -   locator resolved to <h1>Your basket</h1>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toContainText(expected)\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected string: \"Checkout\"\nReceived string: \"Your basket\"\nCall log:\n  - expect.toContainText with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.55.1": ["Error: expect(locator).toContainText(expected) failed\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected string: \"Checkout\"\nReceived string: \"Your basket\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toContainText\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.59.1": ["Error: expect(locator).toContainText(expected) failed\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected substring: \"Checkout\"\nReceived string:    \"Your basket\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toContainText\" with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.66.0": ["Error: expect(locator).toContainText(expected) failed\n\nLocator: getByRole('heading', { name: 'Your basket' })\nExpected substring: \"Checkout\"\nReceived string:    \"Your basket\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toContainText\" getByRole('heading', { name: 'Your basket' }) with timeout 1000ms\n  - waiting for getByRole('heading', { name: 'Your basket' })\n    11 × locator resolved to <h1>Your basket</h1>"]
+  },
+  "toEqual": {
+    "1.45.3": ["Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n    \"a\": 1,\n-   \"b\": 3,\n+   \"b\": 2,\n  }"],
+    "1.50.1": ["Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n    \"a\": 1,\n-   \"b\": 3,\n+   \"b\": 2,\n  }"],
+    "1.55.1": ["Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n    \"a\": 1,\n-   \"b\": 3,\n+   \"b\": 2,\n  }"],
+    "1.59.1": ["Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n    \"a\": 1,\n-   \"b\": 3,\n+   \"b\": 2,\n  }"],
+    "1.66.0": ["Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n    \"a\": 1,\n-   \"b\": 3,\n+   \"b\": 2,\n  }"]
+  },
+  "toHaveAttribute": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveAttribute(expected)\n\nLocator: getByLabel('Email')\nExpected string: \"email\"\nReceived string: \"\"\nCall log:\n  - expect.toHaveAttribute with timeout 1000ms\n  - waiting for getByLabel('Email')\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveAttribute(expected)\n\nLocator: getByLabel('Email')\nExpected string: \"email\"\nReceived string: \"\"\nCall log:\n  - expect.toHaveAttribute with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.55.1": ["Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByLabel('Email')\nExpected string: \"email\"\nReceived string: \"\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveAttribute\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.59.1": ["Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator:  getByLabel('Email')\nExpected: \"email\"\nReceived: \"\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveAttribute\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.66.0": ["Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator:  getByLabel('Email')\nExpected: \"email\"\nReceived: \"\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveAttribute\" getByLabel('Email') with timeout 1000ms\n  - waiting for getByLabel('Email')\n    11 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"]
+  },
+  "toHaveClass": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveClass(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"big\"\nReceived string: \"\"\nCall log:\n  - expect.toHaveClass with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveClass(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"big\"\nReceived string: \"\"\nCall log:\n  - expect.toHaveClass with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: expect(locator).toHaveClass(expected) failed\n\nLocator: getByTestId('order-total')\nExpected string: \"big\"\nReceived string: \"\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveClass\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: expect(locator).toHaveClass(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"big\"\nReceived: \"\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveClass\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    4 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: expect(locator).toHaveClass(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"big\"\nReceived: \"\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveClass\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "toHaveCount": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCount(expected)\n\nLocator: locator('.product-card')\nExpected: 3\nReceived: 12\nCall log:\n  - expect.toHaveCount with timeout 1000ms\n  - waiting for locator('.product-card')\n  -   locator resolved to 12 elements\n  -   locator resolved to 12 elements\n  -   locator resolved to 12 elements\n  -   locator resolved to 12 elements\n  -   locator resolved to 12 elements"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCount(expected)\n\nLocator: locator('.product-card')\nExpected: 3\nReceived: 12\nCall log:\n  - expect.toHaveCount with timeout 1000ms\n  - waiting for locator('.product-card')\n    5 × locator resolved to 12 elements"],
+    "1.55.1": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.product-card')\nExpected: 3\nReceived: 12\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" with timeout 1000ms\n  - waiting for locator('.product-card')\n    5 × locator resolved to 12 elements"],
+    "1.59.1": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.product-card')\nExpected: 3\nReceived: 12\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" with timeout 1000ms\n  - waiting for locator('.product-card')\n    5 × locator resolved to 12 elements"],
+    "1.66.0": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.product-card')\nExpected: 3\nReceived: 12\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.product-card') with timeout 1000ms\n  - waiting for locator('.product-card')\n    11 × locator resolved to 12 elements"]
+  },
+  "toHaveCount zero": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCount(expected)\n\nLocator: getByRole('dialog')\nExpected: 1\nReceived: 0\nCall log:\n  - expect.toHaveCount with timeout 1000ms\n  - waiting for getByRole('dialog')\n  -   locator resolved to 0 elements\n  -   locator resolved to 0 elements\n  -   locator resolved to 0 elements\n  -   locator resolved to 0 elements\n  -   locator resolved to 0 elements"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCount(expected)\n\nLocator: getByRole('dialog')\nExpected: 1\nReceived: 0\nCall log:\n  - expect.toHaveCount with timeout 1000ms\n  - waiting for getByRole('dialog')\n    5 × locator resolved to 0 elements"],
+    "1.55.1": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole('dialog')\nExpected: 1\nReceived: 0\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" with timeout 1000ms\n  - waiting for getByRole('dialog')\n    5 × locator resolved to 0 elements"],
+    "1.59.1": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole('dialog')\nExpected: 1\nReceived: 0\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" with timeout 1000ms\n  - waiting for getByRole('dialog')\n    5 × locator resolved to 0 elements"],
+    "1.66.0": ["Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole('dialog')\nExpected: 1\nReceived: 0\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCount\" getByRole('dialog') with timeout 1000ms\n  - waiting for getByRole('dialog')\n    11 × locator resolved to 0 elements"]
+  },
+  "toHaveCSS": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCSS(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"rgb(1, 2, 3)\"\nReceived string: \"rgb(0, 0, 0)\"\nCall log:\n  - expect.toHaveCSS with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveCSS(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"rgb(1, 2, 3)\"\nReceived string: \"rgb(0, 0, 0)\"\nCall log:\n  - expect.toHaveCSS with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: expect(locator).toHaveCSS(expected) failed\n\nLocator: getByTestId('order-total')\nExpected string: \"rgb(1, 2, 3)\"\nReceived string: \"rgb(0, 0, 0)\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveCSS\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: expect(locator).toHaveCSS(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"rgb(1, 2, 3)\"\nReceived: \"rgb(0, 0, 0)\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCSS\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: expect(locator).toHaveCSS(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"rgb(1, 2, 3)\"\nReceived: \"rgb(0, 0, 0)\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveCSS\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "toHaveLength": {
+    "1.45.3": ["Error: expect(received).toHaveLength(expected)\n\nExpected length: 3\nReceived length: 2\nReceived array:  [1, 2]"],
+    "1.50.1": ["Error: expect(received).toHaveLength(expected)\n\nExpected length: 3\nReceived length: 2\nReceived array:  [1, 2]"],
+    "1.55.1": ["Error: expect(received).toHaveLength(expected)\n\nExpected length: 3\nReceived length: 2\nReceived array:  [1, 2]"],
+    "1.59.1": ["Error: expect(received).toHaveLength(expected)\n\nExpected length: 3\nReceived length: 2\nReceived array:  [1, 2]"],
+    "1.66.0": ["Error: expect(received).toHaveLength(expected)\n\nExpected length: 3\nReceived length: 2\nReceived array:  [1, 2]"]
+  },
+  "toHaveScreenshot missing": {
+    "1.45.3": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/nope-darwin.png, writing actual."],
+    "1.50.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/nope-darwin.png, writing actual."],
+    "1.55.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/nope-darwin.png, writing actual."],
+    "1.59.1": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/nope-darwin.png, writing actual."],
+    "1.66.0": ["Error: A snapshot doesn't exist at /project/tests/matchers.spec.js-snapshots/nope-darwin.png, writing actual."]
+  },
+  "toHaveText": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected string: \"€45.00\"\nReceived string: \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"€45.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('order-total')\nExpected: \"€45.00\"\nReceived: \"€50.00\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "toHaveText array": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByRole('heading')\n- Expected  - 2\n+ Received  + 1\n\n  Array [\n-   \"Basket\",\n-   \"Two\",\n+   \"Your basket\",\n  ]\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByRole('heading')\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element\n  -   locator resolved to 1 element"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByRole('heading')\n- Expected  - 2\n+ Received  + 1\n\n  Array [\n-   \"Basket\",\n-   \"Two\",\n+   \"Your basket\",\n  ]\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to 1 element"],
+    "1.55.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByRole('heading')\n- Expected  - 2\n+ Received  + 1\n\n  Array [\n-   \"Basket\",\n-   \"Two\",\n+   \"Your basket\",\n  ]\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to 1 element"],
+    "1.59.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByRole('heading')\nTimeout: 1000ms\n- Expected  - 2\n+ Received  + 1\n\n  Array [\n-   \"Basket\",\n-   \"Two\",\n+   \"Your basket\",\n  ]\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to 1 element"],
+    "1.66.0": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByRole('heading')\nTimeout: 1000ms\n- Expected  - 2\n+ Received  + 1\n\n  Array [\n-   \"Basket\",\n-   \"Two\",\n+   \"Your basket\",\n  ]\n\nCall log:\n  - Expect \"toHaveText\" getByRole('heading') with timeout 1000ms\n  - waiting for getByRole('heading')\n    11 × locator resolved to 1 element"]
+  },
+  "toHaveText missing": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('nope')\nExpected string: \"€45.00\"\nReceived: <element(s) not found>\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('nope')\n"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('nope')\nExpected string: \"€45.00\"\nReceived: <element(s) not found>\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('nope')\n"],
+    "1.55.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('nope')\nExpected string: \"€45.00\"\nReceived: <element(s) not found>\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('nope')"],
+    "1.59.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('nope')\nExpected: \"€45.00\"\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('nope')"],
+    "1.66.0": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('nope')\nExpected: \"€45.00\"\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('nope') with timeout 1000ms\n  - waiting for getByTestId('nope')"]
+  },
+  "toHaveText regex": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected pattern: /€45/\nReceived string:  \"€50.00\"\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>\n  -   locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveText(expected)\n\nLocator: getByTestId('order-total')\nExpected pattern: /€45/\nReceived string:  \"€50.00\"\nCall log:\n  - expect.toHaveText with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.55.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected pattern: /€45/\nReceived string:  \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.59.1": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected pattern: /€45/\nReceived string:  \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveText\" with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    5 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"],
+    "1.66.0": ["Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('order-total')\nExpected pattern: /€45/\nReceived string:  \"€50.00\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('order-total') with timeout 1000ms\n  - waiting for getByTestId('order-total')\n    11 × locator resolved to <p data-testid=\"order-total\">€50.00</p>"]
+  },
+  "toHaveTitle": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveTitle(expected)\n\nLocator: locator(':root')\nExpected string: \"Other shop\"\nReceived string: \"Acme shop\"\nCall log:\n  - expect.toHaveTitle with timeout 1000ms\n  - waiting for locator(':root')\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveTitle(expected)\n\nLocator: locator(':root')\nExpected string: \"Other shop\"\nReceived string: \"Acme shop\"\nCall log:\n  - expect.toHaveTitle with timeout 1000ms\n  - waiting for locator(':root')\n    5 × locator resolved to <html>…</html>"],
+    "1.55.1": ["Error: expect(page).toHaveTitle(expected) failed\n\nExpected string: \"Other shop\"\nReceived string: \"Acme shop\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveTitle\" with timeout 1000ms\n    5 × unexpected value \"Acme shop\""],
+    "1.59.1": ["Error: expect(page).toHaveTitle(expected) failed\n\nExpected: \"Other shop\"\nReceived: \"Acme shop\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveTitle\" with timeout 1000ms\n    5 × unexpected value \"Acme shop\""],
+    "1.66.0": ["Error: expect(page).toHaveTitle(expected) failed\n\nExpected: \"Other shop\"\nReceived: \"Acme shop\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveTitle\" with timeout 1000ms\n    11 × locator resolved to <html>…</html>"]
+  },
+  "toHaveURL": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveURL(expected)\n\nLocator: locator(':root')\nExpected string: \"http://localhost:4821/account\"\nReceived string: \"http://localhost:4821/login\"\nCall log:\n  - expect.toHaveURL with timeout 1000ms\n  - waiting for locator(':root')\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveURL(expected)\n\nLocator: locator(':root')\nExpected string: \"http://localhost:4821/account\"\nReceived string: \"http://localhost:4821/login\"\nCall log:\n  - expect.toHaveURL with timeout 1000ms\n  - waiting for locator(':root')\n    5 × locator resolved to <html>…</html>"],
+    "1.55.1": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected string: \"http://localhost:4821/account\"\nReceived string: \"http://localhost:4821/login\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    5 × unexpected value \"http://localhost:4821/login\""],
+    "1.59.1": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected: \"http://localhost:4821/account\"\nReceived: \"http://localhost:4821/login\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    5 × unexpected value \"http://localhost:4821/login\""],
+    "1.66.0": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected: \"http://localhost:4821/account\"\nReceived: \"http://localhost:4821/login\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    11 × locator resolved to <html>…</html>"]
+  },
+  "toHaveURL regex": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveURL(expected)\n\nLocator: locator(':root')\nExpected pattern: /account/\nReceived string:  \"http://localhost:4821/login\"\nCall log:\n  - expect.toHaveURL with timeout 1000ms\n  - waiting for locator(':root')\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>\n  -   locator resolved to <html>…</html>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveURL(expected)\n\nLocator: locator(':root')\nExpected pattern: /account/\nReceived string:  \"http://localhost:4821/login\"\nCall log:\n  - expect.toHaveURL with timeout 1000ms\n  - waiting for locator(':root')\n    5 × locator resolved to <html>…</html>"],
+    "1.55.1": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected pattern: /account/\nReceived string:  \"http://localhost:4821/login\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    5 × unexpected value \"http://localhost:4821/login\""],
+    "1.59.1": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected pattern: /account/\nReceived string:  \"http://localhost:4821/login\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    5 × unexpected value \"http://localhost:4821/login\""],
+    "1.66.0": ["Error: expect(page).toHaveURL(expected) failed\n\nExpected pattern: /account/\nReceived string:  \"http://localhost:4821/login\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 1000ms\n    11 × locator resolved to <html>…</html>"]
+  },
+  "toHaveValue": {
+    "1.45.3": ["Error: Timed out 1000ms waiting for expect(locator).toHaveValue(expected)\n\nLocator: getByLabel('Email')\nExpected string: \"x@y.z\"\nReceived string: \"a@b.c\"\nCall log:\n  - expect.toHaveValue with timeout 1000ms\n  - waiting for getByLabel('Email')\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>\n  -   locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toHaveValue(expected)\n\nLocator: getByLabel('Email')\nExpected string: \"x@y.z\"\nReceived string: \"a@b.c\"\nCall log:\n  - expect.toHaveValue with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.55.1": ["Error: expect(locator).toHaveValue(expected) failed\n\nLocator: getByLabel('Email')\nExpected string: \"x@y.z\"\nReceived string: \"a@b.c\"\nTimeout: 1000ms\n\nCall log:\n  - Expect \"toHaveValue\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.59.1": ["Error: expect(locator).toHaveValue(expected) failed\n\nLocator:  getByLabel('Email')\nExpected: \"x@y.z\"\nReceived: \"a@b.c\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveValue\" with timeout 1000ms\n  - waiting for getByLabel('Email')\n    5 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"],
+    "1.66.0": ["Error: expect(locator).toHaveValue(expected) failed\n\nLocator:  getByLabel('Email')\nExpected: \"x@y.z\"\nReceived: \"a@b.c\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toHaveValue\" getByLabel('Email') with timeout 1000ms\n  - waiting for getByLabel('Email')\n    11 × locator resolved to <input value=\"a@b.c\" aria-label=\"Email\"/>"]
+  },
+  "toMatchObject": {
+    "1.45.3": ["Error: expect(received).toMatchObject(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"],
+    "1.50.1": ["Error: expect(received).toMatchObject(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"],
+    "1.55.1": ["Error: expect(received).toMatchObject(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"],
+    "1.59.1": ["Error: expect(received).toMatchObject(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"],
+    "1.66.0": ["Error: expect(received).toMatchObject(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"]
+  },
+  "toPass": {
+    "1.45.3": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.50.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.55.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.59.1": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"],
+    "1.66.0": ["Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 500ms exceeded while waiting on the predicate"]
+  },
+  "toThrow": {
+    "1.45.3": ["Error: expect(received).toThrow()\n\nReceived function did not throw"],
+    "1.50.1": ["Error: expect(received).toThrow()\n\nReceived function did not throw"],
+    "1.55.1": ["Error: expect(received).toThrow()\n\nReceived function did not throw"],
+    "1.59.1": ["Error: expect(received).toThrow()\n\nReceived function did not throw"],
+    "1.66.0": ["Error: expect(received).toThrow()\n\nReceived function did not throw"]
+  },
+  "waitForResponse": {
+    "1.45.3": ["TimeoutError: page.waitForResponse: Timeout 700ms exceeded while waiting for event \"response\"\n=========================== logs ===========================\nwaiting for response \"**/api/x\"\n============================================================"],
+    "1.50.1": ["TimeoutError: page.waitForResponse: Timeout 700ms exceeded while waiting for event \"response\"\n=========================== logs ===========================\nwaiting for response \"**/api/x\"\n============================================================"],
+    "1.55.1": ["TimeoutError: page.waitForResponse: Timeout 700ms exceeded while waiting for event \"response\"\n=========================== logs ===========================\nwaiting for response \"**/api/x\"\n============================================================"],
+    "1.59.1": ["TimeoutError: page.waitForResponse: Timeout 700ms exceeded while waiting for event \"response\"\n=========================== logs ===========================\nwaiting for response \"**/api/x\"\n============================================================"],
+    "1.66.0": ["TimeoutError: page.waitForResponse: Timeout 700ms exceeded while waiting for event \"response\"\n=========================== logs ===========================\nwaiting for response \"**/api/x\"\n============================================================"]
+  },
+  "waitForURL": {
+    "1.45.3": ["TimeoutError: page.waitForURL: Timeout 700ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/account\" until \"load\"\n============================================================"],
+    "1.50.1": ["TimeoutError: page.waitForURL: Timeout 700ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/account\" until \"load\"\n============================================================"],
+    "1.55.1": ["TimeoutError: page.waitForURL: Timeout 700ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/account\" until \"load\"\n============================================================"],
+    "1.59.1": ["TimeoutError: page.waitForURL: Timeout 700ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/account\" until \"load\"\n============================================================"],
+    "1.66.0": ["TimeoutError: page.waitForURL: Timeout 700ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/account\" until \"load\"\n============================================================"]
+  },
+  "toMatchAriaSnapshot": {
+    "1.50.1": ["Error: Timed out 1000ms waiting for expect(locator).toMatchAriaSnapshot(expected)\n\nLocator: getByRole('heading')\nExpected: \"- heading \\\"Nope\\\"\"\nReceived: \"- heading \\\"Your basket\\\" [level=1]\"\nCall log:\n  - expect.toMatchAriaSnapshot with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.55.1": ["Error: expect(locator).toMatchAriaSnapshot(expected) failed\n\nLocator:  getByRole('heading')\nExpected: \"- heading \\\"Nope\\\"\"\nReceived: \"- heading \\\"Your basket\\\" [level=1]\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toMatchAriaSnapshot\" with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.59.1": ["Error: expect(locator).toMatchAriaSnapshot(expected) failed\n\nLocator:  getByRole('heading')\nExpected: \"- heading \\\"Nope\\\"\"\nReceived: \"- heading \\\"Your basket\\\" [level=1]\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toMatchAriaSnapshot\" with timeout 1000ms\n  - waiting for getByRole('heading')\n    5 × locator resolved to <h1>Your basket</h1>"],
+    "1.66.0": ["Error: expect(locator).toMatchAriaSnapshot(expected) failed\n\nLocator:  getByRole('heading')\nExpected: \"- heading \\\"Nope\\\"\"\nReceived: \"- heading \\\"Your basket\\\" [level=1]\"\nTimeout:  1000ms\n\nCall log:\n  - Expect \"toMatchAriaSnapshot\" getByRole('heading') with timeout 1000ms\n  - waiting for getByRole('heading')\n    11 × locator resolved to <h1>Your basket</h1>"]
+  }
+}

@@ -26,12 +26,13 @@ const start: FrameStart = {
   build: 'b1',
   uses: [],
   history: { initialEntries: ['/'], initialIndex: 0 },
-  state: { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, theme: 'light', hidden: false },
+  state: { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, settings: {}, theme: 'light', hidden: false },
   embedded: false,
   geometry: { page: [0, 0, 0, 0], size: [800, 600], clip: null },
   pointer: true,
   viewState: {},
   queries: [],
+  files: 'tok',
   homeDir: '/Users/me'
 }
 const port = { on: () => () => {}, ask: () => Promise.resolve(), tell: () => {} } as unknown as FramePort

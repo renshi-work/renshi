@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NavigationType } from 'react-router'
 import type { AppInstallation, AppView } from '../../shared'
-import { ViewHistory, movedViewOrder, placedViews } from './app-views'
+import { ViewHistory, forgetSessionViews, movedViewOrder, placedViews, unavailableViews, viewHistory, viewPath, viewSlot } from './app-views'
 
 const view = (id: string, place: AppView['place'], project?: string): AppView => ({ id, name: id, place, project, path: '/' })
 const installation = (id: string, views: AppView[]): AppInstallation => ({ id, app: 'vqa/linear', name: id, createdAt: 0, views })
@@ -71,14 +71,41 @@ describe('view order and places', () => {
   }
 
   it('lists a place’s views in the user’s order, then by installation; sessions get their project’s and every session’s', () => {
-    expect(placedViews(settings, 'sidebar').map((v) => v.view.id)).toEqual(['j1', 'l1'])
-    expect(placedViews(settings, 'sessions', '/shop').map((v) => v.view.id)).toEqual(['l2', 'j2'])
-    expect(placedViews(settings, 'sessions', '/blog').map((v) => v.view.id)).toEqual(['j2'])
+    const inSession = (project: string) => placedViews(settings, { project, known: undefined, manifest: () => undefined }).map((v) => v.view.id)
+    expect(placedViews(settings).map((v) => v.view.id)).toEqual(['j1', 'l1'])
+    expect(inSession('/shop')).toEqual(['l2', 'j2'])
+    expect(inSession('/blog')).toEqual(['j2'])
+  })
+
+  it('a view of an app made for Git: in "All projects" only the Git ones, elsewhere said unavailable; a project chosen is in, Git or not', () => {
+    const testing = (v: AppView) => ({ apps: [{ ...installation('Testing', [v]), app: 'vqa/testing' }, installation('Jira', [view('j2', 'sessions')])], viewOrder: [] })
+    const at = (apps: ReturnType<typeof testing>, project: string, git: boolean) => {
+      const session = { project, known: { path: project, name: project, addedAt: 0, git }, manifest: (app: string) => (app === 'vqa/testing' ? { name: 'Testing', repository: true } : undefined) }
+      return [placedViews(apps, session).map((v) => v.view.id), unavailableViews(apps, session).map((v) => `${v.view.id}: ${v.why}`)]
+    }
+    const everywhere = testing(view('t1', 'sessions'))
+    expect(at(everywhere, '/shop', true)).toEqual([['t1', 'j2'], []])
+    expect(at(everywhere, '/notes', false)).toEqual([['j2'], ['t1: Not a Git repository: add it to this project in the app’s Views']])
+    const chosen = testing(view('t1', 'sessions', '/notes'))
+    expect(at(chosen, '/notes', false)).toEqual([['t1', 'j2'], []])
+    expect(at(chosen, '/blog', false)).toEqual([['j2'], []])
   })
 
   it('moves a dragged view before or after another', () => {
     expect(movedViewOrder(settings, 'l1', 'j1', 'before')).toEqual(['l1', 'j1', 'l2', 'j2'])
     expect(movedViewOrder(settings, 'j1', 'l2', 'after')).toEqual(['l1', 'l2', 'j1', 'j2'])
     expect(movedViewOrder(settings, 'j1', 'gone', 'after')).toEqual(['l1', 'l2', 'j2'])
+  })
+})
+
+describe('one view in several sessions', () => {
+  it('keeps a page per session, until that session is deleted', () => {
+    const tab = view('l2', 'sessions')
+    for (const session of ['s1', 's2']) viewHistory(viewSlot(tab, session), '/').goTo(`/runs/${session}`)
+    expect(viewPath(viewSlot(tab, 's1'), '/')).toBe('/runs/s1')
+    forgetSessionViews('s1')
+    expect(viewPath(viewSlot(tab, 's1'), '/')).toBe('/')
+    expect(viewPath(viewSlot(tab, 's2'), '/')).toBe('/runs/s2')
+    expect(viewSlot(tab)).toBe('l2')
   })
 })

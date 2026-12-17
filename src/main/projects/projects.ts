@@ -70,6 +70,24 @@ export async function detectAllProjectTests() {
   }
 }
 
+/** When a project that was no repository was last looked at, so a poll asks git again at most once a minute. */
+const lookedAt = new Map<string, number>()
+const LOOK_AGAIN_MS = 60_000
+
+/**
+ * A project that was no Git repository when it was added may have become one (`git init` in it): a session's git read
+ * found a branch there, so look again, and from then on it is one (what needs a repository shows in its sessions). Never
+ * the other way: a repository whose `.git` went for a moment stays one.
+ */
+export async function noticeRepository(path: string, now = Date.now()): Promise<void> {
+  const project = getProject(path)
+  if (!project || project.git || now - (lookedAt.get(path) ?? -Infinity) < LOOK_AGAIN_MS) return
+  lookedAt.set(path, now)
+  if (!(await isRepoRoot(path))) return
+  const github = await githubSlug(path)
+  save(load().map((p) => (p.path === path ? { ...p, git: true, ...(github && { github }) } : p)))
+}
+
 /** Adds a folder. A folder inside a git repository (or one of its worktrees) adds the repository's main checkout. */
 export async function addProject(input: string): Promise<Project> {
   const folder = resolve(input.trim())

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
-  "author": "Neocap SRL",
+  "author": "Renshi",
   "description": "Your team's Azure Boards work items, one click from a session.",
   "scripts": {
     "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"

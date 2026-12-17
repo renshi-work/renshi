@@ -7,7 +7,8 @@ import { AppLogo } from './AppLogo'
 import { AppPage } from './marketplace/AppPage'
 import { AppsSettings } from './marketplace/AppsSettings'
 import { useAppIcons, useAppKeyNames } from './use-app-icons'
-import { useApps } from './use-apps'
+import { settingTarget } from './app-settings/AppSettingsCards'
+import { appListing, useApps } from './use-apps'
 import { useEnterAgain } from '../../vqa-import/renderer'
 
 /** Settings → Apps: the Marketplace (`apps`, an app not installed `marketplace:<id>`), then one page per installation (`app:<id>`). */
@@ -15,7 +16,22 @@ export const appsSettingsGroup: SettingsPageGroupEntry = {
   label: 'Apps',
   owns: (page) => page === 'apps' || page.startsWith('app:') || page.startsWith('marketplace:'),
   pageLabel: (page) => (page === 'apps' ? 'Marketplace' : 'App'),
-  searchRows: (settings) => settings.apps.map((a) => ({ id: 'app-page', page: appPage(a.id), label: a.name, keywords: 'app installed' })),
+  searchRows: (settings) =>
+    settings.apps.flatMap((a) => {
+      const listing = appListing(a.app)
+      return [
+        { id: 'app-page', page: appPage(a.id), label: a.name, keywords: 'app installed' },
+        // The settings Renshi draws for it, each by its own name.
+        ...(listing?.manifest.fields ?? []).map((field) => ({
+          id: settingTarget(field.id),
+          page: appPage(a.id),
+          pageName: a.name,
+          label: field.label,
+          description: field.description,
+          icon: <AppLogo icon={listing?.icon} name={a.name} size="md" />
+        }))
+      ]
+    }),
   Items: function AppsSettingsItems({ page, item }) {
     const settings = useSettings()
     const appIcons = useAppIcons()

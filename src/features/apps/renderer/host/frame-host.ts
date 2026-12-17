@@ -14,6 +14,7 @@ import {
   type LegacyApiEvent,
   type SharedQueryState
 } from '../../shared/frame'
+import type { DeclaredGroup } from '../../shared/commands'
 import { legacyApi } from '../../frame/runtime/legacy-api'
 import type { ViewDraft } from '../../frame/runtime/page-link'
 import { errorMessage } from '@/lib/errors'
@@ -23,6 +24,9 @@ import { agentArtifactsClient, appsClient } from '../client'
 import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-runtime'
 import { QueryShare } from './query-share'
 
+
+/** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
+export const GRANT_MS = 2 * 60_000
 /** The page box, in the frame's coordinates or the window's. */
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -71,6 +75,14 @@ export interface AppFrameHostUi {
   onLink?(href: string, watch: boolean): void
   /** Its chip was pressed (`rect` in the frame's coordinates). */
   onOpenLink?(href: string, rect: Rect): void
+  /** The user pressed for these variables' values, in an environment (by id) of the session's project. */
+  onOpenVariables?(names: string[], environment?: string): void
+  /** The user pressed for the project's environments settings. */
+  onOpenEnvironments?(): void
+  /** The page's commands now (`useCommands`), without their runs: `command` runs one. */
+  onCommands?(groups: DeclaredGroup[]): void
+  /** `?` on a page with commands: Renshi's sheet of its keys. */
+  onShortcuts?(): void
 }
 
 /** The port's parent end (a `MessagePort`; a test's own). */
@@ -144,15 +156,21 @@ export class AppFrameHost {
   /** `api.onEvent`'s subscription, while the page listens. */
   private legacyEvents: (() => void) | undefined
   private closed = false
+  /** What this frame's file addresses carry (`fileUrl`), known to main while it runs. */
+  private files = crypto.randomUUID()
+  /** The page as main knows it: its server.ts calls end with it. */
+  private page = crypto.randomUUID()
+  private called = false
 
   constructor(
     private source: AppSource,
     private port: ParentPort,
     private ui: AppFrameHostUi = {},
-    builtIn?: string
+    /** The session whose workspace shows the page (a preview's: the one it is built in): its server.ts calls are made there. */
+    private sessionId?: string
   ) {
     this.key = appKey(source)
-    this.calls = appActions(source, builtIn)
+    this.calls = appActions(source, sessionId, this.page)
     port.onmessage = (event) => void this.receive(event.data)
   }
 
@@ -172,6 +190,8 @@ export class AppFrameHost {
         })
       )
     }
+    // Main knows the frame before the page asks for its first file.
+    appsClient.frameFiles(this.files, { source, ...(this.sessionId && { sessionId: this.sessionId }) })
     this.post({
       type: 'start',
       ...init.build,
@@ -182,6 +202,7 @@ export class AppFrameHost {
       queries: this.share.snapshot(),
       geometry: init.geometry,
       pointer: init.pointer,
+      files: this.files,
       homeDir: homeDir()
     })
   }
@@ -202,6 +223,11 @@ export class AppFrameHost {
     this.post({ type: 'navigate', to, ...(replace && { replace }) })
   }
 
+  /** Runs one of the page's commands (⌘K), by the id it declared, in its group. */
+  command(id: string, group?: string) {
+    this.post({ type: 'command', id, ...(group !== undefined && { group }) })
+  }
+
   /** Reload in Renshi's row: the page remounts and every page of the app asks its keyed queries again. */
   reload() {
     this.share?.stale()
@@ -211,6 +237,8 @@ export class AppFrameHost {
 
   dispose() {
     this.closed = true
+    appsClient.frameFiles(this.files, null)
+    if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
     for (const off of this.offs.splice(0)) off()
     this.share?.drop(this)
@@ -282,7 +310,11 @@ export class AppFrameHost {
       case 'sql':
         return calls.sql(op.request)
       case 'call':
+        this.called = true
         return calls.call(op.name, op.args)
+      case 'tool':
+        this.called = true
+        return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
       case 'legacyEvents':
@@ -294,6 +326,7 @@ export class AppFrameHost {
       }
       case 'startSession': {
         if (!op.item && !op.options.prompt?.trim()) throw new Error('startSession(null, …) needs a prompt.')
+        if (op.item?.file) this.pressed('startSession with a file')
         // Sent at once only on the user's press in an installed app's page; else the words wait in the composer, read
         // before they reach the agent (a page on its own, or a preview: the agent's code).
         const { send, ...options } = op.options
@@ -301,8 +334,14 @@ export class AppFrameHost {
         return calls.startSession(op.item, sends ? { ...options, send } : options)
       }
       case 'openSession':
-        return calls.openSession(op.session)
+        return calls.openSession(op.session, op.chat)
+      case 'composeSkill':
+        // Writes where the user writes: never of the page's own accord.
+        if (!ui.userActed?.()) throw new Error('composeSkill works from the user’s press only: call it in a button’s onClick.')
+        return calls.composeSkill(op.skill, op.text)
       case 'attach':
+        // A file is written into the session: only on the user's press, as a drag out.
+        if (op.item.file) this.pressed('attachToChat with a file')
         return calls.attach(op.item, op.chat)
       case 'addView':
         if (this.source.kind === 'installation') ui.onAddView?.(op.view)
@@ -313,12 +352,42 @@ export class AppFrameHost {
         return calls.removeView(op.view)
       case 'openAppSettings':
         return calls.openAppSettings()
+      // Only on the user's press: a page on its own never opens a dialog or leaves the session.
+      case 'openVariables':
+        if (ui.userActed?.()) ui.onOpenVariables?.(op.names, op.environment)
+        return
+      case 'openEnvironments':
+        if (ui.userActed?.()) ui.onOpenEnvironments?.()
+        return
       case 'openUrl':
         return calls.openUrl(op.url)
+      case 'readFile':
+        return calls.readFile(op.path)
+      case 'showInFiles':
+        this.needPress('showInFiles')
+        return calls.showInFiles(op.path, op.line)
+      case 'showInFolder':
+        this.needPress('showInFolder')
+        return calls.showInFolder(op.path)
+      case 'filePress':
+        return this.grantPress()
+      case 'saveFile':
+        this.pressed('saveFile', op.grant)
+        return calls.saveFile(op.file)
+      case 'saveFiles':
+        this.pressed('saveFiles', op.grant)
+        return calls.saveFiles(op.files)
+      case 'openFile':
+        this.pressed('openFile', op.grant)
+        return calls.openFile(op.file)
       case 'setCount':
         return ui.onCount?.(op.count)
       case 'setTitle':
         return ui.onTitle?.(op.title)
+      case 'commands':
+        return ui.onCommands?.(op.groups)
+      case 'shortcuts':
+        return ui.onShortcuts?.()
       case 'stored':
         for (const host of frames.get(this.key) ?? []) if (host !== this) host.post({ type: 'stored', name: op.name, value: op.value })
         return
@@ -370,7 +439,7 @@ export class AppFrameHost {
       case 'openLink':
         return ui.onOpenLink?.(op.href, op.rect)
       case 'dragStart':
-        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source) }), data: op.data, allowed: op.allowed })
+        return ui.onDrag?.({ op: 'dragStart', ...(op.item && { object: appObject(op.item, this.source, this.sessionId) }), data: op.data, allowed: op.allowed })
       case 'dragOver':
       case 'drop':
         return ui.onDrag?.({ op: op.op, x: op.x, y: op.y })
@@ -382,6 +451,40 @@ export class AppFrameHost {
       default:
         return op satisfies never
     }
+  }
+
+  /** What moves the user elsewhere happens on their press in this page, never on the page's own. */
+  private needPress(name: string) {
+    if (!this.ui.userActed?.()) throw new Error(`${name}() works only when the user presses something in the page.`)
+  }
+
+  /**
+   * What writes a file or opens one needs the user's press in this frame, on screen (`user-acts.ts`): a page on its own
+   * gets this refusal. The press's activation lasts 5 s: the page has the bytes at hand before it asks.
+   */
+  private pressed(what: string, grant?: string) {
+    if (grant !== undefined && this.useGrant(grant)) return
+    if (!this.ui.userActed?.()) throw new Error(`${what} needs the user's press in the page: call it from a click, with the file at hand.`)
+  }
+
+  /** Presses taken for a file still on its way (`filePress`): each good once, for `GRANT_MS`. */
+  private grants = new Map<string, number>()
+
+  /** The user's press, kept for a file the page is still fetching (a mail's attachment): given only while the press is fresh. */
+  private grantPress(): string {
+    this.pressed('Opening or saving a file')
+    const now = Date.now()
+    for (const [id, until] of this.grants) if (until < now) this.grants.delete(id)
+    if (this.grants.size >= 8) throw new Error('Too many files waiting for the user’s press.')
+    const id = crypto.randomUUID()
+    this.grants.set(id, now + GRANT_MS)
+    return id
+  }
+
+  private useGrant(grant: string): boolean {
+    const until = this.grants.get(grant)
+    this.grants.delete(grant)
+    return until !== undefined && until >= Date.now()
   }
 
   /** `api` as legacy-api.ts makes it here: its reads, the settings' secret values blanked before they cross. */

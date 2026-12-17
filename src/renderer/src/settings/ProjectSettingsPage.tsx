@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { FolderOpenIcon, FolderSearchIcon, GitBranchIcon, GitBranchPlusIcon, RefreshCwIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { FolderOpenIcon, FolderSearchIcon, GitBranchIcon, GitBranchPlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { defaultEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import type { ProjectSettings, ProjectTextField } from '../../../shared/core/projects'
 import { envScope, resolveVariable, scopeVars, variableTable, type VariableScope } from '../../../shared/variables'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { Switch } from '@renshi/design/components/switch'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
@@ -20,14 +19,11 @@ import type { AvailableVariable } from '@/settings/VariableSelect'
 import { VariablesGrid, type VariableFocus } from '@/settings/VariablesGrid'
 import { ProjectAvatar, projectColorClass } from '@/components/ProjectAvatar'
 import { useProjects } from '@/hooks/use-projects'
-import { useSessionList } from '@/store/sessions/hooks'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { projectName } from '@/lib/sessions'
 import { initials, PROJECT_COLOR_NAMES, projectAvatar } from '@/lib/project-avatar'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
-import { testsClient } from '../../../features/tests/renderer'
-import { projectConfigs } from '../../../features/tests/shared'
 import { projectsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -102,13 +98,6 @@ export function ProjectSettingsPage({
   }
   const avatarLetters = projectAvatar(info?.name ?? projectName(cwd), cwd, project.avatar).letters
   const git = !!info?.git
-  const tests = info?.tests
-  // The configs to choose from: the project folder's and its sessions' own (another branch may have others).
-  const sessions = useSessionList()
-  const configs = projectConfigs(tests, sessions.filter((s) => s.project === cwd))
-  // The one sessions use: the saved choice while it still exists, else the shallowest.
-  const testConfig = project.testConfig && configs.includes(project.testConfig) ? project.testConfig : configs[0]
-  const [detecting, setDetecting] = useState(false)
   const pickAppRepository = async () => {
     const folder = await systemClient.pickFolder()
     if (folder) save({ appRepository: folder })
@@ -264,45 +253,6 @@ export function ProjectSettingsPage({
                 />
               </SettingRow>
             )}
-            <SettingRow
-              id="project-tests"
-              label="Playwright tests"
-              description={
-                info?.tests
-                  ? 'Found in the project folder. A session whose folder has a playwright.config file gets Test Cases and Test Results tabs to list the tests, run a selection and hand the results to the agent.'
-                  : 'No playwright.config file was found in the project folder. A session whose folder has one (another branch, for example) still gets Test Cases and Test Results tabs.'
-              }
-            >
-              <div className="flex items-center gap-2">
-                {configs.length > 1 && (
-                  <Select value={testConfig} onValueChange={(testConfig) => save({ testConfig })}>
-                    <SelectTrigger className="w-56">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {configs.map((config) => (
-                        <SelectItem key={config} value={config}>
-                          <span className="font-mono text-xs">{config}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {configs.length === 1 && <code className="font-mono text-xs text-muted-foreground">{configs[0]}</code>}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={detecting}
-                  onClick={() => {
-                    setDetecting(true)
-                    report(testsClient.detect(cwd).finally(() => setDetecting(false)), 'Could not detect the tests')
-                  }}
-                >
-                  <RefreshCwIcon data-icon="inline-start" />
-                  Detect again
-                </Button>
-              </div>
-            </SettingRow>
             <SettingRow
               id="project-run"
               label="Run command"

@@ -72,7 +72,7 @@ vi.mock('./store', async (importOriginal) => ({
 const { SessionManager } = await import('./manager')
 const { Session } = await import('./session')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => DEFAULT_SETTINGS } as unknown as Parameters<typeof configureApps>[0])
+configureApps({ settings: () => DEFAULT_SETTINGS, folderArtifacts: () => [] } as unknown as Parameters<typeof configureApps>[0])
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 /** What the manager needs of the app; `routines`: what a test answers for them. */

@@ -110,8 +110,8 @@ function copiedMaterial(projectDir) {
     { what: 'File-type icons (vscode-icons)', text: file('src/renderer/src/assets/file-types/LICENSE') },
     { what: "Grammars and themes of the code highlighter (compiled into Renshi's pages)", text: file('src/renderer/src/lib/highlighter-LICENSE.md') },
     {
-      what: 'shadcn/ui: the components of @renshi/design and the shadcn skill shipped inside the build-app skill',
-      text: file('.claude/skills/LICENSE')
+      what: 'shadcn/ui: the components of @renshi/design and the rules of the shadcn skill shipped inside the build-app skill',
+      text: file('.agents/skills/shadcn/LICENSE')
     }
   ]
 }

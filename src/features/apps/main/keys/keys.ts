@@ -80,7 +80,7 @@ export function saveAppKeys(holderId: string, defs: AppKeyDef[], typed: Record<s
   const before = found.keyHosts || !found.keys?.length || !manifest ? found : { ...found, keyHosts: manifestKeyHosts(manifest) }
   const hostsOf = (name: string) => hostDefs.find((def) => def.name === name)?.hosts ?? []
   saveHolder(holderId, { ...keepKeys(holderId, defs, keysOver(defs, found, typed), before, hostsOf), keyChecks: withChecks(found.keyChecks, checks) })
-  // Its connector signs in with them from now on.
+  // Its servers sign in with them from now on.
   void refreshConnector(holderId)
 }
 
@@ -199,7 +199,8 @@ const manifestRules = (defs: AppKeyDef[]): Pick<FetchScope, 'optional' | 'inBody
  * The app's own word on its key fields (server.ts's `describeKeys(values)`), from the plain values typed so far: run on
  * a throwaway child with scratch data as a check is, with no secret (a `{{SECRET}}` fails) and its fetch kept to the typed
  * sites' origins. Null when the app has none (the form stops asking); the site keys alone before an address is typed
- * (the rest depends on it); `{}` (all fields, as they are) when it failed, offline or too slow.
+ * (the rest depends on it); an app without site keys is asked once a plain value is typed; `{}` (all fields, as they
+ * are) when it failed, offline or too slow, or before anything is typed.
  */
 export async function describeAppKeys(dir: string, typed: Record<string, string>, of?: AppSource): Promise<KeysDescription | null> {
   // Not on this computer (a shared app before Install): nothing of it runs.
@@ -229,10 +230,11 @@ export async function describeAppKeys(dir: string, typed: Record<string, string>
     }
     return await withScratchData((data) => withFreshServer(data, built, scope, async (exports) => {
       if (typeof exports.describeKeys !== 'function') return null
-      if (!origins.length) {
-        const sites = defs.filter((def) => def.format === 'site').map((def) => def.name)
-        return sites.length ? { show: sites } : {}
-      }
+      // With site keys, nothing before an address. Without any (an email and a password), it is asked once a plain
+      // value is typed, its fetch reaching nowhere.
+      const sites = defs.filter((def) => def.format === 'site').map((def) => def.name)
+      if (sites.length && !origins.length) return { show: sites }
+      if (!sites.length && !Object.keys(values).length) return {}
       const answer = await Promise.race([
         (exports.describeKeys as (values: Record<string, string>) => unknown)({ ...values }),
         new Promise((done) => setTimeout(() => done(undefined), DESCRIBE_TIMEOUT).unref())
@@ -266,6 +268,18 @@ export function keysDescription(answer: unknown, defs: AppKeyDef[]): KeysDescrip
   const choices = record(raw.choices, plain, (v) => (Array.isArray(v) ? [...new Set(v.filter((c): c is string => typeof c === 'string' && !!c))].slice(0, 200) : undefined))
   const hints = record(raw.hints, names, text)
   const line = text(raw.line)
+  const steps = Array.isArray(raw.steps) ? raw.steps.flatMap((step) => text(step) ?? []).slice(0, 6) : []
+  const labels = record(raw.labels, names, (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : undefined))
+  const links = record(raw.links, names, (v) => {
+    const link = v as { label?: unknown; url?: unknown } | null
+    if (!link || typeof link !== 'object' || typeof link.label !== 'string' || !link.label.trim() || typeof link.url !== 'string') return undefined
+    try {
+      const url = new URL(link.url)
+      return url.protocol === 'https:' ? { label: link.label.trim().slice(0, 30), url: url.href } : undefined
+    } catch {
+      return undefined
+    }
+  })
   const problem = raw.problem as { key?: unknown; line?: unknown } | undefined
   const problemLine = problem && typeof problem === 'object' && typeof problem.key === 'string' && names.has(problem.key) ? text(problem.line) : undefined
   return {
@@ -273,6 +287,9 @@ export function keysDescription(answer: unknown, defs: AppKeyDef[]): KeysDescrip
     ...(fill && { fill }),
     ...(choices && { choices }),
     ...(hints && { hints }),
+    ...(steps.length && { steps }),
+    ...(labels && { labels }),
+    ...(links && { links }),
     ...(line && { line }),
     ...(problemLine && { problem: { key: problem!.key as string, line: problemLine } })
   }

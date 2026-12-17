@@ -297,8 +297,8 @@ function OpenWorkspacePanel({
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
   const git = status === undefined ? undefined : status !== null
-  const absentKey = absentWorkspaceTabs({ data, project }).join(' ')
-  const unofferedKey = unofferedWorkspaceTabs({ data, project, git }).join(' ')
+  const absentKey = absentWorkspaceTabs({ data, project, apps: settings.apps }).join(' ')
+  const unofferedKey = unofferedWorkspaceTabs({ data, project, git, apps: settings.apps }).join(' ')
   const absent = useMemo(() => (absentKey ? (absentKey.split(' ') as WorkspaceTab[]) : []), [absentKey])
   const unoffered = useMemo(() => (unofferedKey ? (unofferedKey.split(' ') as WorkspaceTab[]) : []), [unofferedKey])
   // The palette lists the same views as the + menu.
@@ -311,7 +311,7 @@ function OpenWorkspacePanel({
   const viewsKey = extraTabs.map((t) => t.value).join(' ')
   useEffect(() => {
     const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
-    dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
+    dispatch({ type: 'pruneAbsent', absent, appViews: now.flatMap((t) => (t.unavailable ? [] : [t.value])) })
   }, [dispatch, absent, viewsKey, meta.id, meta.project])
   // The agent may ask which app's page is on screen ("this one").
   useShownAppPage(meta.id, !pills.hidden && target?.kind === 'app' ? target.value : null)
@@ -403,7 +403,7 @@ function OpenWorkspacePanel({
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
       case 'open-file':
-        return reveal('files', { id: request.path })
+        return reveal('files', { id: request.path, line: request.line, folder: request.folder })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()

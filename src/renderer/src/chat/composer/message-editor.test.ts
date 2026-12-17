@@ -21,6 +21,7 @@ import {
   pillBeforeCaret,
   pillIds,
   pillsToText,
+  prependText,
   plainText,
   settleFolded,
   settlePasted,
@@ -219,6 +220,19 @@ describe('a long paste folds into a pill (design 6f9yMfDJ: paste again or undo u
     expect(e.text()).toBe('Look: ')
   })
 
+  it('a skill an app calls goes before what is typed, once, as one undo step', () => {
+    const e = fakeEditor('the basket')
+    prependText(e.editor, '/renshi:testing:set-up ')
+    expect(e.text()).toBe('/renshi:testing:set-up the basket')
+    prependText(e.editor, '/renshi:testing:set-up ')
+    expect(e.text()).toBe('/renshi:testing:set-up the basket')
+    undo(e.editor.state, e.editor.view.dispatch)
+    expect(e.text()).toBe('the basket')
+    const empty = fakeEditor('')
+    prependText(empty.editor, '$testing:set-up ')
+    expect(empty.text()).toBe('$testing:set-up ')
+  })
+
   it('pills become words where they are, as one edit, the caret in its place', () => {
     const doc = schema.nodes.doc.create(null, [para(pill('a'), ' and ', pill('b'), ' then'), para(pill('a'), '!')])
     let state = EditorState.create({ doc, plugins: [history()], selection: TextSelection.create(doc, 12) })
@@ -268,5 +282,11 @@ describe('a long paste folds into a pill (design 6f9yMfDJ: paste again or undo u
     settleFolded(e.editor, 'p1', { id: 'u1', title: 't' }, LONG)
     e.editor.view.dispatch(e.editor.state.tr.insertText('and '))
     expect(pillBeforeCaret(e.editor, (a) => a.id === 'u1')).toBe(-1)
+  })
+})
+
+describe('a part only a newer Renshi knows', () => {
+  it('is left out of the editor (main keeps it with the message)', () => {
+    expect(docToParts(partsToDoc([{ text: 'look' }, { hologramId: 'x' } as never], () => ''))).toEqual([{ text: 'look' }])
   })
 })

@@ -58,7 +58,8 @@ function useAppsState() {
 }
 
 /** What an app declares, as read last; undefined until it is (`loadApps`). Outside React. */
-export const appManifest = (id: string): AppManifest | undefined => state.apps?.find((a) => a.id === id)?.manifest
+export const appListing = (id: string): AppListing | undefined => state.apps?.find((a) => a.id === id)
+export const appManifest = (id: string): AppManifest | undefined => appListing(id)?.manifest
 
 /** Reads the apps now, for code that needs one outside React (nothing may have read them yet); a component uses the hooks. */
 export function loadApps(): Promise<void> {

@@ -26,9 +26,22 @@ import type {
   AppSqlRequest,
   AppSqlResult,
   AppUpdateResult,
-  KeysDescription
+  AppSettingChoice,
+  KeysDescription,
+  PreviewLook,
+  SourceSkills
 } from './apps'
+import type { AppSkill } from '../../skills/shared'
 import type { AppInstallation } from './types'
+import type { AppFile } from './files'
+
+/** Which page calls its app's server.ts, as Renshi's window knows it: nothing the page says. */
+export interface AppPageCall {
+  /** An id of its frame. */
+  page: string
+  /** The session in whose tab it shows; none in the sidebar, full screen or Settings. */
+  session?: string
+}
 
 /**
  * What the renderer asks of main about apps: `window.api.apps`. A running app's page (its build, `fetch` with its keys,
@@ -56,11 +69,25 @@ export interface ShownAppPage {
   url?: string
 }
 
+/** Where a page shows: its app and, in a session's workspace, that session. Renshi's window says it, never the page. */
+export interface PagePlace {
+  source: AppSource
+  sessionId?: string
+}
+
 export interface AppsCalls {
   /** Compiles an app (its preview, or an installation's version) and loads its server.ts. */
   build(source: AppSource): Promise<AppBuild>
   /** Where the app's page runs in a frame of its own (`renshi-app://`, docs/adr/0007): its origin serves that build. */
   frameUrl(source: AppSource, theme: 'dark' | 'light'): Promise<string>
+  /** A frame's page starts at a place, named by the token its `fileUrl`s carry; null when it is gone. */
+  frameFiles(token: string, place: PagePlace | null): void
+  /** One of the app's text files (its `dataDir`, or its folder in the session), up to 1 MB. */
+  readFile(place: PagePlace, path: string): Promise<string>
+  /** A file or folder of the place's session, for its Files tab: relative to the session's folder. Refused outside it. */
+  locateFile(place: PagePlace, path: string): Promise<{ path: string; folder: boolean }>
+  /** Shows one of the app's files, or of its session's, in the file manager. */
+  showInFolder(place: PagePlace, path: string): Promise<void>
   /** The app's `fetch`, made from main with its keys filled in (`AppNoKey` when one is not entered yet). */
   fetch(source: AppSource, request: AppFetchRequest): Promise<AppFetchResponse | AppNoKey>
   /** A picture behind the app's keys, as a `data:` URL. */
@@ -68,7 +95,13 @@ export interface AppsCalls {
   /** A statement on the app's own SQLite database (its installation's, or its preview's). */
   sql(source: AppSource, request: AppSqlRequest): Promise<AppSqlResult>
   /** A function exported by the app's server.ts (runs in main). */
-  call(source: AppSource, name: string, args: unknown[]): Promise<unknown>
+  call(source: AppSource, name: string, args: unknown[], from: AppPageCall): Promise<unknown>
+  /** A tool of one of its own servers (`renshi.mcp`), as the page's: its input checked, never asking; what `run` gave. */
+  tool(source: AppSource, server: string, name: string, input: unknown, from: AppPageCall): Promise<unknown>
+  /** The page with this id is gone (`AppPageCall.page`). */
+  pageClosed(page: string): void
+  /** The choices of one of its settings whose list its server.ts gives (`"choices": "server"`), for a project when it is kept per project. */
+  settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]>
   /** What a rendered app saw (errors, requests, where it is): read by the agent's check_app. */
   report(key: string, report: AppReport): void
   /** "Install" / "Update" on a folder artifact holding an app: its files into `~/renshi/apps/you/<name>/`; the app's id, and the installations whose connector it brought. */
@@ -76,6 +109,12 @@ export interface AppsCalls {
   status(sessionId: string, artifactId: string): Promise<AppInstallStatus>
   /** One more installation of an app (the install dialog). */
   createInstallation(appId: string, options: AppInstallOptions): Promise<AppInstallation>
+  /** Why a new installation cannot have this name (its short name is taken, or a skill's would be); null when it can. `staged`: a download, looked at where it waits. */
+  nameProblem(appId: string, name: string, staged?: string): Promise<string | null>
+  /** The skills the installed apps bring, with their logos, the first to come first (Settings → Skills). */
+  skills(): Promise<AppSkill[]>
+  /** An app's skills for its Skills tab: an installation's, or a preview's. */
+  sourceSkills(source: AppSource): Promise<SourceSkills>
   /**
    * "Edit with the agent": the app's latest published version (its installed files when it is not shared) as a folder
    * artifact of a session, its preview on a copy of the installation's data. Only for its owner (`AppListing.owner`).
@@ -130,9 +169,9 @@ export interface AppsCalls {
   answerKeys(requestId: string, typed: Record<string, string> | null): Promise<AppKeysResult>
   /** Removes one view of an installation. */
   removeView(installationId: string, viewId: string): Promise<void>
-  /** Lists the connector's tools again (Try again, a key change); the holder's `connector` is updated (an installation's, or a preview's). */
-  refreshConnector(holderId: string): Promise<void>
-  /** Per agent, its own connector to the same service as the holder's (an installation's, or a preview's), if it has one working. */
+  /** Lists the tools of one of the app's servers again, or of all that are on (Try again, a key change); the holder's `connectors` are updated (an installation's, or a preview's). */
+  refreshConnector(holderId: string, server?: string): Promise<void>
+  /** By server, per agent: its own connector to the same service as the holder's (an installation's, or a preview's), if it has one working. */
   agentConnectors(holderId: string): Promise<AgentConnectors>
   /**
    * A preview's pane is up at an artifact `version` (`showing` its Notifications tab: checked now, then at the app's
@@ -141,6 +180,14 @@ export interface AppsCalls {
   watchPreviewNotifications(holderId: string, version: string | null, showing: boolean): void
   /** Attaches an app's item (dropped, "Attach to chat", Start session) to the chat's next message: the new attachable's id. */
   attachItem(chatId: ChatId, object: AppObject, started?: boolean): Promise<string>
+  /**
+   * SDK 1.4's files, asked on the user's press in the app's page (`AppFrameHost`): `saveFile` in Renshi's Save dialog
+   * (false when cancelled), `saveFiles` in a folder the user picks, none written over; `openFile` in the computer's app
+   * for its kind, documents and pictures only, from a copy in the app's data folder.
+   */
+  saveFile(source: AppSource, file: AppFile): Promise<boolean>
+  saveFiles(source: AppSource, files: AppFile[]): Promise<boolean>
+  openFile(source: AppSource, file: AppFile): Promise<void>
   /** The app page on screen in a session's workspace changed; null when none is (the agent's `current_app_page` reads it). */
   pageShown(sessionId: string, page: ShownAppPage | null): void
 }
@@ -157,20 +204,32 @@ export interface AppsEvents {
    * on screen ask again. `links`: the app's items its answer names by address; a link to one opens in this installation.
    */
   connectorUsed: { installationId: string; wrote: boolean; links: string[] }
+  /** check_app shows an app being built (`appKey`) at a width or in a theme of its own, until null gives it back. */
+  previewLook: { key: string; look: PreviewLook | null }
 }
 
 export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
   calls: {
     build: 'invoke',
     frameUrl: 'invoke',
+    frameFiles: 'send',
+    readFile: 'invoke',
+    locateFile: 'invoke',
+    showInFolder: 'invoke',
     fetch: 'invoke',
     fetchDataUrl: 'invoke',
     sql: 'invoke',
     call: 'invoke',
+    tool: 'invoke',
+    pageClosed: 'send',
+    settingChoices: 'invoke',
     report: 'send',
     install: 'invoke',
     status: 'invoke',
     createInstallation: 'invoke',
+    nameProblem: 'invoke',
+    skills: 'invoke',
+    sourceSkills: 'invoke',
     edit: 'invoke',
     copy: 'invoke',
     uninstall: 'invoke',
@@ -199,7 +258,10 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     agentConnectors: 'invoke',
     watchPreviewNotifications: 'send',
     attachItem: 'invoke',
+    saveFile: 'invoke',
+    saveFiles: 'invoke',
+    openFile: 'invoke',
     pageShown: 'send'
   },
-  events: { changed: true, data: true, openPages: true, connectorUsed: true }
+  events: { changed: true, data: true, openPages: true, connectorUsed: true, previewLook: true }
 })

@@ -166,7 +166,7 @@ export function AppSidebar({
     ? [
         ...(matchesQuery('Notifications', query) ? [{ kind: 'notifications' as const }] : []),
         ...(matchesQuery('Routines', query) ? [{ kind: 'routines' as const }] : []),
-        ...placedViews(settings, 'sidebar')
+        ...placedViews(settings)
           .filter(({ view }) => matchesQuery(view.name, query))
           .map((view) => ({ kind: 'view' as const, view }))
       ]

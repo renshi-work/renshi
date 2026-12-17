@@ -50,8 +50,8 @@ export type WorkspaceRequest =
   | { kind: 'toggle-list-layout' }
   /** An agent artifact, in Artifacts (the palette, "Edit with the agent"). */
   | { kind: 'open-artifact'; id: string }
-  /** A file of the session's folder, in Files: one whose edits could not be saved as it closed, or a server's, from the list of MCP servers. `path`: in that folder. */
-  | { kind: 'open-file'; path: string }
+  /** A file of the session's folder, in Files: one whose edits could not be saved as it closed, or a server's, from the list of MCP servers. `path`: in that folder, or a folder of it (`folder`), shown in the tree. */
+  | { kind: 'open-file'; path: string; line?: number; folder?: boolean }
   /** A chat attachment clicked, or the artifact an agent checks: its tab, with it selected (`revealTarget`). */
   | { kind: 'reveal'; id: string; /** What to open in a folder artifact; '' = the folder itself. */ file?: string }
   /** The Changes tab with the commit message focused (Commit… under the message box). */
@@ -72,12 +72,12 @@ export type WorkspaceRequest =
   | { kind: 'browser-full-screen' }
 
 /**
- * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there), another
- * of the session's chats on screen, a chat command (the menu's, the palette's), or the caret at the end of a chat's
- * composer once it is on screen (an app's Attach to chat).
+ * What the chat pane is asked to do: text for the active chat's composer (`append`: after what is written there,
+ * `before`: before it), another of the session's chats on screen, a chat command (the menu's, the palette's), or the caret
+ * at the end of a chat's composer once it is on screen (an app's Attach to chat).
  */
 export type ChatPaneRequest =
-  | { kind: 'compose'; text: string; append?: true }
+  | { kind: 'compose'; text: string; append?: true; before?: true }
   | { kind: 'show-chat'; chatId: ChatId }
   | { kind: 'chat'; command: ChatCommand }
   | { kind: 'focus-chat'; chat: ChatId }

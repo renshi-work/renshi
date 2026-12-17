@@ -5,7 +5,6 @@ import type { TestBatch, TestCatalog } from './types'
 
 export type * from './types'
 export { isTestBatch, isTestCaseSelection, testBatchSharedKind, testCasesSharedKind } from './kind'
-export { projectConfigs } from './configs'
 
 /**
  * What the renderer asks of main about a project's Playwright tests: `window.api.tests`. `sessionId` is an open

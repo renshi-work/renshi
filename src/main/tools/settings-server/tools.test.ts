@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -9,6 +10,7 @@ import type { Settings } from '../../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { SettingsToolsContext } from './context'
 import { NO_PROJECT } from '../../../shared/core/no-project'
+import { configureApps, type AppsHost } from '../../../features/apps/main'
 
 /**
  * The settings server's own tools, called as an agent calls them: the real settings actions run on in-memory settings
@@ -39,6 +41,7 @@ vi.mock('../../../features/notifications/main', async () => await import('../../
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
+configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [], folderArtifacts: () => [], skills: () => ({ skills: [] }) } as unknown as AppsHost)
 
 const PROJECT = '/work/shop'
 
@@ -146,10 +149,9 @@ describe('set_new_session_folder', () => {
 
   it('get_project_settings names the Playwright configs of the session\'s folder, not only the project folder\'s', async () => {
     const deep = 'envs/dev/app/tests/e2e/playwright.config.ts'
-    store.settings.projects[PROJECT] = { testConfig: deep }
     const h = await harness({ tests: { framework: 'playwright', configs: ['playwright.config.ts', deep] } })
     const { text } = await h.call('get_project_settings')
-    expect(text).toContain(`Configs found in this session's folder: playwright.config.ts, ${deep}. In use: ${deep}`)
+    expect(text).toContain(`Configs found in this session's folder: playwright.config.ts, ${deep}. The Testing app runs them`)
     const none = await (await harness()).call('get_project_settings')
     expect(none.text).toContain("No playwright.config found in this session's folder.")
   })
@@ -439,6 +441,44 @@ describe('set_view_order', () => {
     expect(text).toContain('No view "nope"')
     expect(text).toContain('Issues (id v1')
     expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
+describe('set_app_setting', () => {
+  const desk = { id: 'inst-1', app: 'acme/release-desk', name: 'Desk', createdAt: 0, views: [], settings: { app: { style: 'short' }, projects: { '/other': { branch: 'next' } } } }
+
+  beforeEach(() => {
+    vi.stubEnv('RENSHI_APPS_DIR', join(import.meta.dirname, '../../../features/apps/main/fixtures'))
+    store.settings = { ...store.settings, apps: [desk] }
+    return () => vi.unstubAllEnvs()
+  })
+
+  it('get_settings lists what an app declares, with the values of this project', async () => {
+    const { text } = await (await harness()).call('get_settings', { page: 'apps' })
+    expect(text).toContain('- Desk, branch = (not set) (Release branch; this project; ')
+    expect(text).toContain('- Desk, style = short (Notes; every project; accepts one of short, full) renshi://settings/')
+  })
+
+  it('writes one for every project after asking, and says what it was', async () => {
+    const h = await harness()
+    const { text, isError } = await h.call('set_app_setting', { app: 'desk', setting: 'drafts', value: 'true' })
+    expect(isError).toBe(false)
+    expect(text).toContain('It was: off')
+    expect(store.settings.apps[0].settings?.app).toEqual({ style: 'short', drafts: true })
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Desk, Show drafts (every project): on' })
+    await h.call('set_app_setting', { app: 'desk', setting: 'style', value: null })
+    expect(store.settings.apps[0].settings?.app).toEqual({ drafts: true })
+  })
+
+  it('refuses a value or a setting the app does not have, and a project’s in No project, without asking', async () => {
+    const h = await harness()
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'gone', value: 'x' })).text).toContain('Its settings: branch, style, greeting, drafts.')
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'drafts', value: 'maybe' })).text).toContain('takes true or false')
+    const none = await harness({ project: NO_PROJECT })
+    expect((await none.call('set_app_setting', { app: 'desk', setting: 'branch', value: 'main' })).text).toContain('this session has none')
+    for (const { approve } of [h, none]) expect(approve).not.toHaveBeenCalled()
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'style', value: 'long' })).isError).toBe(true)
+    expect(store.settings.apps[0].settings).toEqual(desk.settings)
   })
 })
 

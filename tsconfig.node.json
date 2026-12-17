@@ -12,5 +12,6 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "src/features/*/main/**/*", "src/features/*/shared/**/*", "src/architecture.test.ts", "packages/app-sdk/src/**/*", "electron.vite.config.ts", "vitest.config.ts"]
+  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "src/features/*/main/**/*", "src/features/*/shared/**/*", "src/architecture.test.ts", "packages/app-sdk/src/**/*", "electron.vite.config.ts", "vitest.config.ts"],
+  "exclude": ["src/features/apps/main/fixtures"]
 }

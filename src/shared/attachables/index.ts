@@ -9,6 +9,7 @@ import { downloadSharedKind, type Download } from '../../features/downloads/shar
 import { fileRefSharedKind, type FileRef } from '../../features/project-files/shared'
 import { quoteSharedKind, type TranscriptQuote } from '../../features/quotes/shared'
 import type { ChatId } from '../core/ids'
+import { NEEDS_NEWER } from '../core/newer'
 import { testBatchSharedKind, testCasesSharedKind, type TestBatch, type TestCaseSelection } from '../../features/tests/shared'
 import { uploadRefSharedKind, uploadSharedKind, type Upload, type UploadRef } from '../../features/uploads/shared'
 import type { SharedKind } from './kind'
@@ -37,8 +38,14 @@ export const SHARED_KINDS = {
   quote: quoteSharedKind
 } satisfies { [K in AttachableKind]: SharedKind<Extract<Attachable, { kind: K }>> }
 
+/** Whether this version has the kind: a session a newer Renshi saved may hold others (docs/adr/0002, Consequences). */
+export const isKnownKind = (kind: string): kind is AttachableKind => Object.hasOwn(SHARED_KINDS, kind)
+
+/** What stands for an Attachable of a kind only a newer Renshi knows: a name and nothing else, never swept. */
+const unknownSharedKind: SharedKind<unknown> = { title: () => NEEDS_NEWER, singleUse: false, chatBound: false, recordsChat: false, movesWithSession: false }
+
 /** The entry of `a`'s kind. */
-export const sharedKind = <A extends Attachable>(a: A): SharedKind<A> => SHARED_KINDS[a.kind] as unknown as SharedKind<A>
+export const sharedKind = <A extends Attachable>(a: A): SharedKind<A> => (isKnownKind(a.kind) ? SHARED_KINDS[a.kind] : unknownSharedKind) as unknown as SharedKind<A>
 
 /** Its name on its pill, its chip and in the message the agent reads. */
 export const attachableTitle = (a: Attachable): string => sharedKind(a).title(a)

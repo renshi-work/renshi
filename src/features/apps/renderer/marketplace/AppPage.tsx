@@ -9,39 +9,49 @@ import { AppHost } from '../host/AppHost'
 import { AppLogo } from '../AppLogo'
 import { CopyDetailsButton } from '@/components/CopyDetailsButton'
 import { InstallAppDialog } from '../install/InstallAppDialog'
+import { showInstalled } from '../install/after-install'
+import { AppSettingsCards, settingTarget } from '../app-settings/AppSettingsCards'
+import { sessionsOnly } from '../../shared'
 import { AppAboutTab } from './AppAboutTab'
-import { AppConnectorTab } from '../connector/AppConnectorTab'
+import { AppToolsTab } from '../connector/AppToolsTab'
 import { AppHistoryTab } from './AppHistoryTab'
 import { AppInstallationName } from './AppInstallationName'
 import { AppPageMenu } from './AppPageMenu'
 import { AppViewsTab } from './AppViewsTab'
+import { AppSkills } from '../skills/AppSkills'
+import { useSourceSkills } from '../skills/use-source-skills'
 import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
+import { holderById, runningServers } from '../../shared'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
-import { appViewActions } from '../views/app-views'
+import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
 import { appKeyState, keyConnectedLine, keyRefusedLine } from '../apps'
 import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
 import { BringOverFromVqa, useEnterAgain } from '../../../vqa-import/renderer'
 
-const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', connector: 'Connector', history: 'Version history' }
+const TAB_LABELS = { about: 'About', views: 'Views', settings: 'Settings', tools: 'Tools', skills: 'Skills', history: 'Version history' }
 type AppTab = keyof typeof TAB_LABELS
 /** The tab each installation's page showed last. */
 const TAB_KEY = (id: string) => `renshi:app-tab:${id}`
 
-/** The tab a target opens: a Marketplace card's is About; `tab:connector` (the install toast's Review), `tab:views`… name theirs. */
+/** The Tools tab was called Connector. */
+const renamed = (tab: string) => (tab === 'connector' ? 'tools' : tab)
+
+/** The tab a target opens: a Marketplace card's is About; `tab:tools` (the install toast's Review), `tab:views`… name theirs. */
 function targetTab(target?: string): AppTab | undefined {
   if (target === FROM_MARKETPLACE) return 'about'
-  const tab = target?.startsWith('tab:') ? target.slice('tab:'.length) : ''
+  if (target?.startsWith(settingTarget(''))) return 'settings'
+  const tab = renamed(target?.startsWith('tab:') ? target.slice('tab:'.length) : '')
   return tab in TAB_LABELS ? (tab as AppTab) : undefined
 }
 
 /**
  * An app's page in Settings → Apps, the same before and after it is installed. Installed (`installationId`): its name
  * (renames in place), what its key is connected to, Update when there is one, Edit with the agent for its owner, Open
- * and ⋯, then About · Views · Settings · Connector · Version history (those it has). Not installed (`appId`): Install,
+ * and ⋯, then About · Views · Settings · Tools · Skills · Version history (those it has). Not installed (`appId`): Install,
  * and the tabs that need no installation. From a card it opens on About, from the sidebar on the tab it showed last.
  */
 export function AppPage({
@@ -60,17 +70,24 @@ export function AppPage({
   const apps = useApps()
   const installation = settings.apps.find((a) => a.id === installationId)
   const app = apps?.find((a) => a.id === (installation?.app ?? appId))
+  const brought = useSourceSkills(installation ? { kind: 'installation', installationId: installation.id } : null, installation?.updatedAt)
+  const [skill, setSkill] = useState<string | null>(null)
   const { update, dialog: updateDialog } = useAppUpdate(app)
   const [installing, setInstalling] = useState(false)
-  const [changing, setChanging] = useState(false)
+  // An app's `openAppSettings()` (its "Change key" button) opens on the dialog.
+  const [changing, setChanging] = useState(() => !!installationId && target?.id === CHANGE_KEY_TARGET)
   const [tab, setTab] = useState<AppTab>(
-    () => targetTab(target?.id) ?? ((installationId && (localStorage.getItem(TAB_KEY(installationId)) as AppTab | null)) || 'about')
+    () => targetTab(target?.id) ?? (((installationId && renamed(localStorage.getItem(TAB_KEY(installationId)) ?? '')) || 'about') as AppTab)
   )
   const [seenTarget, setSeenTarget] = useState(target?.nonce)
   if (target && target.nonce !== seenTarget) {
     setSeenTarget(target.nonce)
     const next = targetTab(target.id)
-    if (next) setTab(next)
+    if (next) {
+      setTab(next)
+      setSkill(null)
+    }
+    if (installationId && target.id === CHANGE_KEY_TARGET) setChanging(true)
   }
 
   // Uninstalled, or its repository removed, while it shows: away. (Just installed, the settings may not have arrived yet.)
@@ -85,6 +102,7 @@ export function AppPage({
 
   const name = app?.manifest.name ?? installation?.name ?? ''
   const installations = settings.apps.filter((a) => a.app === app?.id)
+  const holder = installation && holderById(settings, installation.id)
   const keys = (installation && app?.manifest.keys) ?? []
   const { refused, refusedLine, missing, connected } = appKeyState(keys, installation ?? {})
   // A key saved by vQA that Renshi cannot read (features/vqa-import): entered again, or brought over on macOS.
@@ -100,8 +118,9 @@ export function AppPage({
   const tabs: AppTab[] = [
     ...(app ? (['about'] as const) : []),
     ...(installation ? (['views'] as const) : []),
-    ...(installation && app?.manifest.settings ? (['settings'] as const) : []),
-    ...(installation && app?.manifest.mcp ? (['connector'] as const) : []),
+    ...(installation && (app?.manifest.settings || app?.manifest.fields?.length) ? (['settings'] as const) : []),
+    ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
+    ...(brought ? (['skills'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
   ]
   const shown = tabs.includes(tab) ? tab : tabs[0]
@@ -110,6 +129,9 @@ export function AppPage({
     if (installation) localStorage.setItem(TAB_KEY(installation.id), next)
   }
   const open = () => installation && appViewActions()?.open(installation.id, undefined, appPage(installation.id))
+  // One of its skills, in place of the page.
+  const openSkill = brought && skill !== null && <AppSkills found={brought} open={skill} onOpen={setSkill} back={installation?.name ?? name} />
+  if (openSkill && shown === 'skills') return openSkill
   const fromMarketplace = !installation || target?.id === FROM_MARKETPLACE
 
   return (
@@ -157,10 +179,13 @@ export function AppPage({
                 Edit with the agent
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={open}>
-              Open
-            </Button>
-            <AppPageMenu app={app} installation={installation} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
+            {/* One that lives in sessions has nothing to open on its own. */}
+            {!sessionsOnly(app?.manifest) && (
+              <Button variant="outline" size="sm" onClick={open}>
+                Open
+              </Button>
+            )}
+            <AppPageMenu app={app} installation={installation} skills={brought?.skills.length ?? 0} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
           </>
         ) : (
           <Button size="sm" onClick={() => setInstalling(true)}>
@@ -204,16 +229,25 @@ export function AppPage({
         {installation && (
           <>
             <TabsContent value="views">
-              <AppViewsTab installation={installation} icon={app?.icon} onAdd={open} />
+              <AppViewsTab installation={installation} manifest={app?.manifest} icon={app?.icon} onAdd={open} />
             </TabsContent>
             <TabsContent value="settings">
+              {app?.manifest.fields?.length ? (
+                <AppSettingsCards
+                  manifest={app.manifest}
+                  of={{ source: { kind: 'installation', installationId: installation.id }, holderId: installation.id, values: installation.settings }}
+                  target={target}
+                />
+              ) : (
               <Card padding="none">
                 <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
               </Card>
+              )}
             </TabsContent>
-            <TabsContent value="connector">
-              <AppConnectorTab installation={installation} service={name} keyRefused={!!refused} />
+            <TabsContent value="tools">
+              {app && holder && <AppToolsTab holder={holder} manifest={app.manifest} agents onAddKey={() => setChanging(true)} />}
             </TabsContent>
+            <TabsContent value="skills">{brought && <AppSkills found={brought} open={null} onOpen={setSkill} back={installation.name} />}</TabsContent>
           </>
         )}
         {app && (
@@ -224,7 +258,7 @@ export function AppPage({
       </Tabs>
 
       {updateDialog}
-      {installation && changing && (
+      {installation && changing && keys.length > 0 && (
         <ChangeAppKeyDialog
           of={installation.app}
           holderId={installation.id}
@@ -238,7 +272,7 @@ export function AppPage({
         appId={installing && app ? app.id : null}
         open={installing}
         onOpenChange={setInstalling}
-        onInstalled={(made, manifest) => appViewActions()?.open(made.id, manifest.setup ? '/settings' : undefined, appPage(made.id))}
+        onInstalled={(made, manifest) => showInstalled(made, manifest, { from: appPage(made.id) })}
       />
     </div>
   )

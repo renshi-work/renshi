@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { app, protocol, type BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog, protocol, shell } from 'electron'
+import type { PageFilesHost } from './files/handed-files'
 import { HOST_BUNDLE, SCHEMA_BUNDLE } from './server/host-bundle'
 import { unpackedPath } from './server/process'
 import { APP_FRAME_SCHEME, FRAME_DEV_URL_ENV } from './frame-protocol'
@@ -42,3 +43,33 @@ export const frameDevServer = () => (app.isPackaged ? undefined : process.env[FR
 
 /** Serves `renshi-app://` on the window's session only (as `renshi-artifact`). */
 export const handleAppFrames = (serve: (request: Request) => Promise<Response>) => protocol.handle(APP_FRAME_SCHEME, serve)
+
+// ---- SDK 1.4's files (files/handed-files.ts) ----
+
+/** The window the user just pressed in, else Renshi's: the dialogs sit on it. */
+const dialogWindow = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? null
+
+/** Renshi's Save and folder dialogs, starting in Downloads, and the computer's app for a file. */
+export const pageFiles: PageFilesHost = {
+  askSavePath: async (name) => {
+    const options = { defaultPath: join(app.getPath('downloads'), name) }
+    const win = dialogWindow()
+    const { canceled, filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    return canceled || !filePath ? null : filePath
+  },
+  askFolder: async (count) => {
+    const options = {
+      title: count === 1 ? 'Save the file' : `Save ${count} files`,
+      buttonLabel: 'Save here',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>
+    }
+    const win = dialogWindow()
+    const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    return canceled || !filePaths[0] ? null : filePaths[0]
+  },
+  openPath: async (path) => {
+    const error = await shell.openPath(path)
+    if (error) throw new Error(`Could not open it: ${error}`)
+  }
+}
