@@ -9,6 +9,7 @@ import {
   deleteBranch,
   fetchBase,
   git,
+  pickedBase,
   githubUser,
   removeWorktree,
   renameBranch,
@@ -123,7 +124,8 @@ export interface CreatedWorktree {
 }
 
 /**
- * Creates the worktree a new session works in: its own folder and branch, off its environment's branch. `onBranch` hears
+ * Creates the worktree a new session works in: its own folder and branch, off its environment's branch, or off `base`
+ * when the user picked one (`pickedBase`; saved with `baseChosen`). `onBranch` hears
  * the branch and folder before the remote is waited for (`waitMs` at most). A failure removes what was made here and
  * nothing else: the folder is claimed empty first, and the branch is made by itself, which fails when there is one.
  */
@@ -131,9 +133,9 @@ export async function createWorktree(
   project: Project,
   title: string | undefined,
   baseBranch: string | undefined,
-  { onBranch, waitMs = REMOTE_WAIT_MS }: { onBranch?: (planned: PlannedWorktree) => void; waitMs?: number } = {}
+  { onBranch, waitMs = REMOTE_WAIT_MS, base: picked }: { onBranch?: (planned: PlannedWorktree) => void; waitMs?: number; base?: string } = {}
 ): Promise<CreatedWorktree> {
-  const base = await worktreeBase(project.path, baseBranch)
+  const base = picked ? await pickedBase(project.path, picked) : await worktreeBase(project.path, baseBranch)
   const fetched = prepareBase(project.path, base)
   const parent = join(workspacesDir(), project.name)
   const folder = claimFolder(parent)
@@ -151,7 +153,8 @@ export async function createWorktree(
     branchMade = true
     await addWorktree(project.path, cwd, branch)
     const [sha, ...subject] = (await git(cwd, ['log', '-1', '--format=%h %s'])).split(' ')
-    return { cwd, worktree: { branch, base, autoNamed: !named }, start: { sha, subject: subject.join(' ') }, remoteAnswered }
+    const worktree: Worktree = { branch, base, autoNamed: !named, ...(picked && { baseChosen: true as const }) }
+    return { cwd, worktree, start: { sha, subject: subject.join(' ') }, remoteAnswered }
   } catch (err) {
     await undoWorktree(project.path, { cwd, branch, base }).catch((e: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(e)))
     if (branchMade) await deleteUntouched(project.path, branch, base)

@@ -253,3 +253,42 @@ describe('a branch that was there before the session', () => {
     expect(git(project.path, 'branch', '--list', 'made-here')).toBe('')
   })
 })
+
+describe('a base the user picked', () => {
+  it('only on origin: origin’s, fetched; only local: the local one', async () => {
+    git(remote, 'branch', 'release')
+    commitOnRemote('After release')
+    git(project.path, 'fetch', 'origin')
+    git(project.path, 'branch', 'local-only')
+    const fromRemote = await createWorktree(project as never, 'From remote', undefined, { base: 'release' })
+    expect(fromRemote.worktree).toMatchObject({ base: 'origin/release', baseChosen: true })
+    expect(fromRemote.start.subject).toBe('First')
+    expect(fetchBase).toHaveBeenCalledWith(project.path, 'origin/release')
+    const fromLocal = await createWorktree(project as never, 'From local', undefined, { base: 'local-only' })
+    expect(fromLocal.worktree).toMatchObject({ base: 'local-only', baseChosen: true })
+  })
+
+  it('on both: origin’s when the local one is behind, the local one when it has commits origin lacks', async () => {
+    git(project.path, 'branch', 'behind')
+    git(remote, 'branch', 'behind')
+    commitOnRemote('Remote only')
+    git(remote, 'branch', '-f', 'behind', 'main')
+    git(project.path, 'fetch', 'origin')
+    expect((await createWorktree(project as never, 'Behind', undefined, { base: 'behind' })).worktree.base).toBe('origin/behind')
+
+    git(project.path, 'branch', 'ahead', 'origin/main')
+    git(project.path, 'push', '-q', 'origin', 'ahead')
+    git(project.path, 'checkout', '-q', 'ahead')
+    git(project.path, 'commit', '--allow-empty', '-m', 'Local work')
+    git(project.path, 'checkout', '-q', 'main')
+    const ahead = await createWorktree(project as never, 'Ahead', undefined, { base: 'ahead' })
+    expect(ahead.worktree.base).toBe('ahead')
+    expect(ahead.start.subject).toBe('Local work')
+  })
+
+  it('gone, it fails in plain words and leaves nothing', async () => {
+    await expect(createWorktree(project as never, 'Gone', undefined, { base: 'gone' })).rejects.toThrow('The branch gone to start from no longer exists. Choose another one.')
+    expect(git(project.path, 'worktree', 'list').split('\n')).toHaveLength(1)
+    expect(existsSync(join(root, 'workspaces', project.name))).toBe(false)
+  })
+})

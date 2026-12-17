@@ -12,7 +12,7 @@ import type { ChatMeta, CreateSessionOptions, SessionMeta, SessionPlaceChange } 
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Chat } from '../chats/chat'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
-import { worktreeBase } from '../platform/git'
+import { pickedBase, worktreeBase } from '../platform/git'
 import { getProject } from '../projects/projects'
 import { createWorktree, prepareBase, undoWorktree, type CreatedWorktree, type PlannedWorktree } from '../projects/worktrees'
 import { getSettings } from '../settings'
@@ -157,7 +157,7 @@ export class SessionDrafts {
 
   async create(opts: CreateSessionOptions): Promise<SessionMeta> {
     const place = await resolvePlace(opts)
-    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git } }
+    const meta: SessionMeta = { ...newSessionMeta(place, { ...opts, title: undefined, prompt: undefined }), draft: { separate: !!place.copyOf, git: place.git, ...(place.copy && { copy: place.copy }) } }
     this.keep(this.host.build({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [meta.activeChat]: { items: [], attached: [] } } }))
     this.prepare(place)
     return meta
@@ -187,7 +187,10 @@ export class SessionDrafts {
     const before = this.require(id).meta
     if (isNoProject(before.project)) throw new Error('A session in No project has no environment or folder to choose.')
     const kept = findEnvironment(getSettings().projects[before.project], before.environment?.id)?.id
-    const place = await resolvePlace({ project: before.project, environment: change.environment ?? kept, worktree: change.worktree ?? before.draft?.separate })
+    // A branch chosen for the copy stays across an environment change; the project folder drops it.
+    const copy = change.worktree === false ? undefined : (change.copy ?? before.draft?.copy)
+    const worktree = change.copy ? true : (change.worktree ?? before.draft?.separate)
+    const place = await resolvePlace({ project: before.project, environment: change.environment ?? kept, worktree, copy })
     const { meta } = this.require(id)
     this.setPlace(meta, place)
     this.host.metaChanged(meta)
@@ -195,17 +198,18 @@ export class SessionDrafts {
   }
 
   private setPlace(meta: SessionMeta, place: ResolvedPlace) {
-    const { environment, copyOf, git } = place
+    const { environment, copyOf, git, copy } = place
     meta.environment = environmentRef(environment)
     meta.startUrl = environment?.url?.trim() || undefined
-    meta.draft = { separate: !!copyOf, git }
+    meta.draft = { separate: !!copyOf, git, ...(copy && { copy }) }
     this.prepare(place)
   }
 
   /** The base branch is brought up to date while the person writes, so that Send does not wait for it. */
-  private prepare({ copyOf, environment }: ResolvedPlace) {
+  private prepare({ copyOf, environment, copy }: ResolvedPlace) {
     if (!copyOf) return
-    worktreeBase(copyOf.path, environment?.branch)
+    const base = copy && 'base' in copy && copy.base
+    ;(base ? pickedBase(copyOf.path, base) : worktreeBase(copyOf.path, environment?.branch))
       .then((base) => prepareBase(copyOf.path, base))
       .catch((err: unknown) => console.warn('Could not prepare the base branch:', err))
   }
@@ -253,7 +257,7 @@ export class SessionDrafts {
     this.messages.set(id, parts)
     try {
       keepMessage()
-      place = await resolvePlace({ project: meta.project, environment: meta.environment?.id, worktree: meta.draft?.separate })
+      place = await resolvePlace({ project: meta.project, environment: meta.environment?.id, worktree: meta.draft?.separate, copy: meta.draft?.copy })
       if (isNoProject(place.project)) {
         ownFolder = meta.cwd
         await makeNoProjectFolder(ownFolder)
@@ -262,7 +266,9 @@ export class SessionDrafts {
         // The final name from the start; without it (Settings › Git), the branch keeps its generated one.
         const title = getSettings().renameBranches ? words.slice(0, 48) : undefined
         const row = { id: randomUUID(), kind: 'tool' as const, name: 'New branch', ts: Date.now() }
+        const picked = place.copy && 'base' in place.copy ? place.copy.base : undefined
         copy = await createWorktree(place.copyOf, title, place.environment?.branch, {
+          base: picked,
           onBranch: (planned) => {
             message.copy = planned
             keepMessage()

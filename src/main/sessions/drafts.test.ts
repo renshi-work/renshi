@@ -210,6 +210,19 @@ describe('a draft', () => {
     expect(branches(shop)).toEqual(['main'])
   })
 
+  it('keeps a base picked for its copy across an environment change; the project folder or the default drops it', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    const manager = launch()
+    const { id } = await manager.drafts.create({ project: shop, worktree: false })
+    expect(await manager.reconfigure(id, { worktree: true, copy: { base: 'release' } })).toMatchObject({ draft: { separate: true, copy: { base: 'release' } } })
+    expect(await manager.reconfigure(id, { environment: 'staging' })).toMatchObject({ environment: { id: 'staging' }, draft: { separate: true, copy: { base: 'release' } } })
+    expect((await manager.reconfigure(id, { worktree: false })).draft).toEqual({ separate: false, git: true })
+    expect((await manager.reconfigure(id, { copy: { base: 'release' } })).draft).toEqual({ separate: true, git: true, copy: { base: 'release' } })
+    expect((await manager.reconfigure(id, { copy: {} })).draft).toEqual({ separate: true, git: true })
+    expect(branches(shop)).toEqual(['main', 'release'])
+  })
+
   it('a repository with no commit offers no branch', async () => {
     const empty = project('empty', { git: false })
     git(empty, 'init')
@@ -302,6 +315,32 @@ describe("a draft's first message", () => {
     expect(savedSessions().some((f) => f.startsWith(d.id))).toBe(true)
     expect(tracked.filter(([e]) => e === 'session_created')).toEqual([['session_created', expect.objectContaining({ agent: 'claude' })]])
     expect(told).toEqual([expect.objectContaining({ id: d.id })])
+  })
+
+  it('a base picked for the copy is where its new branch starts, and the row says so', async () => {
+    const app = project('app')
+    git(app, 'checkout', '-q', '-b', 'release')
+    git(app, 'commit', '--allow-empty', '-m', 'Release work')
+    git(app, 'checkout', '-q', 'main')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { base: 'release' } })
+    await d.chat.send(d.parts)
+    const [meta] = d.manager.list()
+    expect(meta.worktree).toMatchObject({ branch: 'fix-the-coupon', base: 'release', baseChosen: true })
+    expect(git(meta.cwd, 'log', '-1', '--format=%s')).toBe('Release work')
+    expect(d.chat.items[1]).toMatchObject({ name: 'New branch', output: `Started from release at ${git(app, 'rev-parse', '--short', 'release')} Release work.` })
+    expect(git(app, 'branch', '--show-current')).toBe('main')
+  })
+
+  it('a picked base gone by the first message fails in plain words and leaves the draft and its choice', async () => {
+    const app = project('app')
+    git(app, 'branch', 'short-lived')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { base: 'short-lived' } })
+    git(app, 'branch', '-D', 'short-lived')
+    await expect(d.chat.send(d.parts)).rejects.toThrow('The branch short-lived to start from no longer exists. Choose another one.')
+    nothingMade(d, app)
+    expect(d.meta.draft?.copy).toEqual({ base: 'short-lived' })
   })
 
   it('a file never committed keeps its path in the project folder', async () => {
@@ -549,5 +588,30 @@ describe('a draft in No project', () => {
       expect(existsSync(join(d.cwd, 'work.txt'))).toBe(other)
       await next.delete(d.id)
     }
+  })
+})
+
+describe("a blank session's branch", () => {
+  it('a picked base makes the copy again from it; the same choice, or another environment, keeps it in place', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    git(shop, 'checkout', '-q', '-b', 'release')
+    git(shop, 'commit', '--allow-empty', '-m', 'Release work')
+    git(shop, 'checkout', '-q', 'main')
+    const manager = launch()
+    const blank = await manager.create({ project: shop })
+    expect(blank.worktree).toMatchObject({ base: 'main' })
+    const picked = await manager.reconfigure(blank.id, { copy: { base: 'release' } })
+    expect(picked.id).not.toBe(blank.id)
+    expect(picked.worktree).toMatchObject({ base: 'release', baseChosen: true })
+    expect(git(picked.cwd, 'log', '-1', '--format=%s')).toBe('Release work')
+    // The same base, then another environment: the picked base stays, nothing made again.
+    expect((await manager.reconfigure(picked.id, { copy: { base: 'release' } })).id).toBe(picked.id)
+    const moved = await manager.reconfigure(picked.id, { environment: 'staging' })
+    expect(moved).toMatchObject({ id: picked.id, environment: { id: 'staging' }, worktree: { base: 'release', baseChosen: true } })
+    // Back to the default.
+    const back = await manager.reconfigure(picked.id, { copy: {} })
+    expect(back.id).not.toBe(picked.id)
+    expect(back.worktree?.base).toBe('main')
+    expect(back.worktree?.baseChosen).toBeUndefined()
   })
 })

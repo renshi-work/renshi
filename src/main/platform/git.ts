@@ -155,6 +155,24 @@ export async function worktreeBase(root: string, configured?: string): Promise<s
   return base === 'HEAD' ? git(root, ['rev-parse', '--verify', 'HEAD^{commit}']) : base
 }
 
+/** A branch name as the lists show it, without "origin/". */
+export const branchLabel = (ref: string) => ref.replace(/^origin\//, '')
+
+/**
+ * What a new branch starts from when the user picked `name` (as the lists show it): on origin and locally, origin's
+ * unless the local one has commits origin lacks; on one side only, that side. Throws when it is on neither.
+ */
+export async function pickedBase(root: string, name: string): Promise<string> {
+  const [local, remote] = await Promise.all([verify(root, `refs/heads/${name}`), verify(root, `refs/remotes/origin/${name}`)])
+  if (local && remote) {
+    const ahead = await git(root, ['rev-list', '--count', `refs/remotes/origin/${name}..refs/heads/${name}`]).catch(() => '0')
+    return Number(ahead) > 0 ? name : `origin/${name}`
+  }
+  if (remote) return `origin/${name}`
+  if (local) return name
+  throw new Error(`The branch ${name} to start from no longer exists. Choose another one.`)
+}
+
 /** False for a repository with no commit yet (`git init` only): no branch to make a worktree from. */
 export const hasCommits = (root: string) => verify(root, 'HEAD')
 

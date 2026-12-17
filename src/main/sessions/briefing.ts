@@ -69,7 +69,7 @@ function environmentSection(meta: SessionMeta, browser: boolean): string {
   if (!meta.environment) return meta.startUrl ? `\n# Target\n${start}\n` : ''
   const name = environment?.name ?? meta.environment.name
   const lines = [`This session runs against the "${name}" environment of the application.`]
-  if (meta.worktree) lines.push(`The worktree was branched from ${refLabel(meta.worktree.base)}${isCommitId(meta.worktree.base) ? '' : ', the branch of this environment'}.`)
+  if (meta.worktree) lines.push(`The worktree was branched from ${refLabel(meta.worktree.base)}${isCommitId(meta.worktree.base) || meta.worktree.baseChosen ? '' : ', the branch of this environment'}.`)
   else if (environment?.branch) lines.push(`Its code is on the "${environment.branch}" branch.`)
   if (meta.startUrl) lines.push(start)
   return `\n# Environment\n${lines.join(' ')}\n`

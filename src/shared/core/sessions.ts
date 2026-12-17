@@ -103,6 +103,12 @@ export interface ChatBranch {
   note?: { kind: 'exact' } | { kind: 'handover'; file: string }
 }
 
+/**
+ * The branch of a separate copy, as chosen before the first message: a new branch from `base` (a branch name as the
+ * lists show it, no "origin/"; unset = the environment's default), or an `existing` branch picked up as it is.
+ */
+export type CopyBranch = { base?: string } | { existing: string }
+
 export interface SessionMeta {
   id: string
   title: string
@@ -118,6 +124,8 @@ export interface SessionMeta {
     separate: boolean
     /** The branch choice is offered: a git project with a commit. */
     git: boolean
+    /** The separate copy's branch; unset: a new branch from the environment's default. */
+    copy?: CopyBranch
   }
   /**
    * 'session': its own files live in `.renshi/sessions/<id>/` and `.context/sessions/<id>/` of its folder, so
@@ -228,6 +236,8 @@ export interface CreateSessionOptions extends ChatOptions {
   startUrl?: string
   /** Where it works in a git project: true = a separate copy (worktree), false = the project folder. Default: the project's `worktrees`. */
   worktree?: boolean
+  /** The separate copy's branch (implies `worktree: true`). Default: a new branch from the environment's default. */
+  copy?: CopyBranch
 }
 
 /** Where a blank session works (`Api.reconfigureSession`): unset fields stay as they are. */
@@ -235,6 +245,8 @@ export interface SessionPlaceChange {
   environment?: string
   /** true = a separate copy, false = the project folder (git projects only). */
   worktree?: boolean
+  /** The separate copy's branch (implies `worktree: true`); kept when only the environment changes. */
+  copy?: CopyBranch
 }
 
 /** What can change on an existing chat while its agent is not running. The agent only before the first message. */

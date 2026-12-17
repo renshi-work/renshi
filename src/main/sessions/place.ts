@@ -7,7 +7,7 @@ import { defaultEnvironment, findEnvironment } from '../../shared/core/environme
 import { errorMessage } from '../../shared/core/errors'
 import { isNoProject, NO_PROJECT } from '../../shared/core/no-project'
 import type { Project, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
-import type { CreateSessionOptions, SessionMeta } from '../../shared/core/sessions'
+import type { CopyBranch, CreateSessionOptions, SessionMeta } from '../../shared/core/sessions'
 import { FILES_FOLDER } from '../../shared/core/legacy-names'
 import { hasCommits, mainCheckout } from '../platform/git'
 import { isInside, realTarget } from '../platform/paths'
@@ -26,13 +26,15 @@ export interface ResolvedPlace {
   git: boolean
   /** The project to make a separate copy of; none in the project folder and in No project. */
   copyOf?: Project
+  /** The separate copy's branch, when one was chosen; only with `copyOf`. */
+  copy?: CopyBranch
 }
 
 /**
  * What the options ask for, else the project's defaults. A repository with no commit yet has nothing to branch from, so
  * it works in the project folder until its first commit. Throws for a project or an environment that is gone.
  */
-export async function resolvePlace(opts: Pick<CreateSessionOptions, 'project' | 'environment' | 'worktree'>): Promise<ResolvedPlace> {
+export async function resolvePlace(opts: Pick<CreateSessionOptions, 'project' | 'environment' | 'worktree' | 'copy'>): Promise<ResolvedPlace> {
   if (isNoProject(opts.project)) return { project: NO_PROJECT, settings: {}, git: false }
   const project = getProject(opts.project)
   if (!project) throw new Error('Add the project first.')
@@ -40,8 +42,15 @@ export async function resolvePlace(opts: Pick<CreateSessionOptions, 'project' | 
   const environment = opts.environment ? findEnvironment(settings, opts.environment) : defaultEnvironment(settings)
   if (!environment) throw new Error('That environment no longer exists. Choose another one.')
   const git = !!project.git && (await hasCommits(project.path))
-  const separate = git && (opts.worktree ?? settings.worktrees !== false)
-  return { project: project.path, settings, environment, git, copyOf: separate ? project : undefined }
+  const separate = git && (opts.copy ? true : (opts.worktree ?? settings.worktrees !== false))
+  const copy = separate && opts.copy && copyChoice(opts.copy)
+  return { project: project.path, settings, environment, git, copyOf: separate ? project : undefined, ...(copy && { copy }) }
+}
+
+/** A copy choice as kept: the default (no base) is no choice. */
+function copyChoice(copy: CopyBranch): CopyBranch | undefined {
+  if ('existing' in copy) return copy.existing ? { existing: copy.existing } : undefined
+  return copy.base ? { base: copy.base } : undefined
 }
 
 /** The folder a session works in without a separate copy: the project's, or its own in No project (`makeNoProjectFolder`). */
