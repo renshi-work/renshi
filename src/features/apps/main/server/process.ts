@@ -23,6 +23,7 @@ import {
   type ServerTier,
   type ToHost,
   type ToSchemaHost,
+  type ToolListing,
   type WireContext,
   type WireError
 } from './remote'
@@ -162,6 +163,8 @@ export interface ServerHostOptions {
 export interface ServerHost {
   /** server.ts's exports, their functions async calls into the child. Starts it when needed. */
   exports(): Promise<Record<string, unknown>>
+  /** The tools of the app's own servers, by server, as it listed them when it loaded. Starts it when needed. */
+  tools(): Promise<Record<string, ToolListing>>
   /** `from`: who calls, its `ToolContext` the function's last argument. */
   call(path: ExportPath, args: unknown[], from?: AppCall): Promise<unknown>
   /** `projects()` / `sessions()` changed (they are also sent before a call when they did). */
@@ -175,6 +178,7 @@ export interface ServerHost {
 interface Running {
   child: ChildProcess
   exports: Record<string, unknown>
+  tools: Record<string, ToolListing>
   ports: number[]
   /** The lists the child has, as JSON. */
   lists: string
@@ -326,7 +330,7 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
             return
           case 'loaded':
             clearTimeout(timer)
-            run = { child: forked, exports: remoteExports(message.exports, (path, args) => call(path, args)), ports: given, lists, link: own }
+            run = { child: forked, exports: remoteExports(message.exports, (path, args) => call(path, args)), tools: message.tools ?? {}, ports: given, lists, link: own }
             resolve(run)
             return
           case 'load-failed':
@@ -542,6 +546,7 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
 
   return {
     exports: async () => (await ensure()).exports,
+    tools: async () => (await ensure()).tools,
     call,
     pushLists() {
       if (child) void running?.then(sendLists, () => {})

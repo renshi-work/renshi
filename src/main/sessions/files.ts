@@ -68,7 +68,8 @@ export function artifactImage(artifact: { dir: string }, file: string): string |
 /**
  * Scheme the renderer loads artifact media from: renshi-artifact://file/<sessionId>/<artifactId>/<file>,
  * renshi-artifact://agent/<sessionId>/<agentArtifactId>/<file> for the agent's artifacts, and
- * renshi-artifact://project/<sessionId>/<path> for the session's folder (`serveProjectFile`).
+ * renshi-artifact://project/<sessionId>/<path> for the session's folder (`serveProjectFile`), and
+ * renshi-artifact://tool/<sessionId>/<chatId>/<itemId>/<n> for a file an app's tool showed on a chat's row.
  */
 export const ARTIFACT_SCHEME = 'renshi-artifact'
 /** Legacy vQA name, kept for data saved before the rename: served as `ARTIFACT_SCHEME` is. */

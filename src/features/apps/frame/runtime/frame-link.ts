@@ -80,6 +80,7 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     fetchDataUrl: (request: AppFetchRequest) => port.ask('fetchDataUrl', { url: request.url, headers: request.headers }) as Promise<string>,
     sql: (request: AppSqlRequest) => port.ask('sql', { request }),
     call: (name: string, args: unknown[]) => port.ask('call', { name, args }),
+    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input }),
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,

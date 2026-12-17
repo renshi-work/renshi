@@ -1,4 +1,5 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
+import type { AppMcp } from './session'
 import type {
   AppItemData,
   AppViewInfo,
@@ -164,6 +165,11 @@ export interface AppModule {
   /** Like useState, kept in the app's database and shared by its pages: [value, set, loaded]. */
   useStored<T>(name: string, initial: T): [T, (value: T) => void, boolean]
   readonly server: AppServerCalls
+  /**
+   * SDK 1.3: the tools of the app's own servers (`renshi.mcp`), as the agents have them: `await mcp.tests.run_tests({ all:
+   * true })` gives what `run` returns. Renshi checks the input first; a page's call never asks the user.
+   */
+  readonly mcp: AppMcp
   /**
    * SDK 1.3: one of the app's settings Renshi draws (`renshi.settings`), following its changes: undefined while nothing is
    * chosen (a switch: false). A field kept `"per": "project"` is the project's of the session the page shows in.

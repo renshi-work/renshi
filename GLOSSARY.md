@@ -127,7 +127,7 @@ One item of an installed app (a ticket, a pull request) open in a tab of a **Ses
 _Avoid_: view (that one is saved and placed by the user), app tab
 
 **App server**:
-An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own. One is at its vendor, or a program on this computer (an npm package of the app).
+An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own. One is at its vendor, a program on this computer (an npm package of the app), or the app's own **tools**, written in it and run in its own process, which its pages call too.
 _Avoid_: connector (in the interface; the code keeps it for a vendor's own server)
 
 **App's skill**:

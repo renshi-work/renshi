@@ -9,6 +9,7 @@ import {
   connectorOf,
   DEFAULT_SERVER,
   installationSlug,
+  isOwnServer,
   isPackageServer,
   isRemoteServer,
   serverService,
@@ -296,6 +297,10 @@ export interface ChatConnector extends ServerNames {
   about?: string
   /** The session's app being built (its preview's server, before its first Install). */
   building?: true
+  /** Tools written in the app, not a vendor's service. */
+  inApp?: true
+  /** Its tools stay loaded where an agent would look them up when needed (`AppOwnServerDef.always`). */
+  always?: true
 }
 
 /**
@@ -341,7 +346,8 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
       name,
       url: [appsUrl, ...[found.id, server, name].map(encodeURIComponent)].join('/'),
       ...(def.about && { about: def.about }),
-      ...(building && { building: true as const })
+      ...(building && { building: true as const }),
+      ...(isOwnServer(def) && { inApp: true as const, ...(def.always && { always: true as const }) })
     })
     if (own && !building && !exclude.some((s) => s.name === own.name)) exclude.push(own)
   }

@@ -7,8 +7,8 @@ How server.ts runs at all (tiers, the child, its guards): `../CLAUDE.md`, "Runni
 
 - `callAppServer(source, name, args, from)`: `from` (`AppCall`) says who calls and from which session. A page's
   (`callFromPage`, `page-calls.ts`) is known by an id the window gives its frame, never the page's word; its calls'
-  `signal` fires when the frame goes (`pageClosed`, every one at a reload). An agent's tool (S2) passes `agentCall(chat,
-  toolName, signal)`: its commands are asked as `Chat.approveJob` asks, within `TOOL_TIMEOUT` (900 s).
+  `signal` fires when the frame goes (`pageClosed`, every one at a reload). An agent's call of the app's own tool (`ownSource`)
+  passes `agentCall(chat, toolName, signal)`: its commands are asked as `Chat.approveJob` asks, within `TOOL_TIMEOUT` (900 s).
 - The function gets a `ToolContext` last, after the arguments it names that the caller left out. Only an app with
   `"session": true` gets `session` (`wantsSession`, kept with its loaded code); a page's call of any other app brings its
   arguments alone, as before. A draft (no message sent yet: its place may change, it has no files folder) gives none:
@@ -18,6 +18,17 @@ How server.ts runs at all (tiers, the child, its guards): `../CLAUDE.md`, "Runni
   command's shape, `log` inside the data folder's `files` or `filesDir` wherever links lead, `key` made per installation, and runs
   it through `SessionJobs` as the grant's caller. Variables give names only. A preview the user did not allow runs
   nothing and reads no name (`allowed()`; check_app asks, `needs.ts`' `session` line).
+
+## The app's own tools
+
+- An app's `mcp.<name>.tools` modules are bundled with server.ts into one program (`serverProgram`, `../build/CLAUDE.md`), so a
+  tool and server.ts share their state. `tools-entry.ts`, in the child: the exports made with `tool()` of `@renshi/server`
+  (marked), listed with their `input`'s JSON Schema (zod, given by Renshi like Drizzle) and what is wrong in the module
+  (`problems`, check_app's lines). The listing comes with `loaded`; `appToolListing` keeps it with the build (a throwaway
+  child once, `.tools.json` in the data), so a chat that starts starts nothing.
+- A call goes by path `[TOOL_CALL, server, name]` (`callTool`): its input checked against `input` before `run`, for a page
+  (`mcp` of `@renshi/app`, `toolFromPage`, no time limit while the page is open) as for an agent (`callAppTool`). A page gets
+  `run`'s data, an agent `forAgent`'s answer, else the data as JSON.
 
 ## Writing in a session's files
 

@@ -1,4 +1,4 @@
-import { mainKey, type AppKeyRequest } from '../../shared'
+import { mainKey, type AppKeyRequest, type AppToolRow } from '../../shared'
 
 /** What one chat gives its apps: the user's card (a permission, the keys check_app asks for), a notice, its briefings. */
 export interface ChatAppsHost {
@@ -12,6 +12,21 @@ export interface ChatAppsHost {
   briefingsChanged(): void
 }
 
+/** How long what a tool gave the person waits for its row, and how many wait. */
+const ANSWER_KEPT_MS = 15 * 60_000
+const MAX_ANSWERS = 20
+
+/** An input as text with its keys in order, so the agent's report of it matches what the tool got. */
+function sameInput(value: unknown): string {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v
+  try {
+    return JSON.stringify(sorted(value ?? {}))
+  } catch {
+    return ''
+  }
+}
+
 /**
  * A chat's dealings with the apps' servers and the app it builds, kept for as long as the chat is open: the tools the
  * user allowed for it, the servers it said were down, the keys check_app already asked for.
@@ -23,6 +38,8 @@ export class ChatApps {
   private connectorNotices = new Map<string, number>()
   /** Keys check_app asked for in this chat (`<holder>:<name>`): each once, a Skip is not asked again. */
   private askedKeys = new Set<string>()
+  /** What the apps' own tools gave the person, until the call's row ends (`takeAnswer`): oldest first. */
+  private answers: { name: string; input: string; row: AppToolRow; at: number }[] = []
 
   constructor(private host: ChatAppsHost) {}
 
@@ -50,6 +67,24 @@ export class ChatApps {
     for (const def of defs) this.askedKeys.add(id(def.name))
     const needed = mainKey(defs)!
     await this.host.askKeys({ ...request, defs }, `${request.app} needs ${needed.label ?? needed.name}.`, signal)
+  }
+
+  /**
+   * An app's own tool answered an agent's call (`toolName` as the chat's row names it, `mcp__<server>__<tool>`) with files
+   * or a page for the person: kept until that row ends (the agent reports it after it got the answer).
+   */
+  answered(toolName: string, input: unknown, row: AppToolRow) {
+    const now = Date.now()
+    this.answers = [...this.answers.filter((a) => now - a.at < ANSWER_KEPT_MS).slice(-MAX_ANSWERS + 1), { name: toolName, input: sameInput(input), row, at: now }]
+  }
+
+  /** What the call of this row gave the person, once: the same tool and input, else the oldest call of that tool. */
+  takeAnswer(toolName: string, input: unknown): AppToolRow | undefined {
+    const wanted = sameInput(input)
+    const index = [this.answers.findIndex((a) => a.name === toolName && a.input === wanted), this.answers.findIndex((a) => a.name === toolName)].find((i) => i >= 0)
+    if (index === undefined) return undefined
+    const [found] = this.answers.splice(index, 1)
+    return found.row
   }
 
   /** The tools the session's chats get changed (check_app listed the tools of an app being built): their agents are told with the next message. */

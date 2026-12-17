@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import * as drizzle from 'drizzle-orm'
 import * as drizzleSqlite from 'drizzle-orm/node-sqlite'
 import * as drizzleSqliteCore from 'drizzle-orm/sqlite-core'
+import * as zod from 'zod'
 import type { AppSession, JobEnd, ServerModule as ServerApi, SessionJob, ToolContext } from '@renshi/app-sdk/server'
 import type { AppFetchResponse } from '../../shared'
 import { settingValue } from '../../shared/setting-values'
@@ -18,14 +19,19 @@ import {
   exportAt,
   fetchResponse,
   fromWireError,
+  MCP_EXPORT,
+  TOOL_CALL,
   toWireError,
   type FromHost,
   type HostConfig,
   type Refusal,
   type ServerLists,
   type ToHost,
+  type ToolListing,
+  type ToolOutcome,
   type WireContext
 } from './remote'
+import { listTools, ownTool, runTool, type Tools } from './tools-entry'
 
 /**
  * The server host: one app's server.ts in a Node child of its own (process.ts forks it with ELECTRON_RUN_AS_NODE and
@@ -46,6 +52,9 @@ const PROVIDED: Record<string, unknown> = {
   'drizzle-orm': drizzle,
   'drizzle-orm/node-sqlite': drizzleSqlite,
   'drizzle-orm/sqlite-core': drizzleSqliteCore,
+  // The tools' `input` (an app's own servers): the zod Renshi checks it with and makes its JSON Schema with.
+  zod,
+  'zod/v4': zod,
   get 'date-fns'() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('date-fns') as unknown
@@ -53,6 +62,8 @@ const PROVIDED: Record<string, unknown> = {
 }
 
 let exports: unknown
+/** The tools of the app's own servers, by server and name. */
+let tools: Tools = new Map()
 let lists: ServerLists = { projects: [], sessions: [] }
 let ports: number[] = []
 let nextFetch = 0
@@ -106,7 +117,7 @@ function contextOf(id: number, { caller, session }: WireContext): ToolContext {
   return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal }
 }
 
-function load(config: HostConfig): unknown {
+function load(config: HostConfig): { exports: unknown; tools: Record<string, ToolListing> } {
   if (config.tier !== 'system' && !process.permission) {
     throw new Error(`Renshi did not start this app's server: it must run confined (${config.tier}) and Node's permission model is off.`)
   }
@@ -150,6 +161,7 @@ function load(config: HostConfig): unknown {
     projects: () => lists.projects,
     sessions: () => lists.sessions,
     setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
+    tool: ownTool,
     dir,
     get dataDir() {
       mkdirSync(dataDir, { recursive: true })
@@ -175,11 +187,19 @@ function load(config: HostConfig): unknown {
   const module = { exports: {} as Record<string, unknown> }
   // The bundle is CommonJS for Node; it gets the require above instead of the file system's.
   new Function('module', 'exports', 'require', config.code)(module, module.exports, require)
-  exports = module.exports
-  return describeExports(exports)
+  // The own servers' modules are no function of server.ts: a page reaches their tools only through `mcp`, checked.
+  const { [MCP_EXPORT]: servers, ...rest } = module.exports
+  exports = rest
+  const listed = listTools(servers)
+  tools = listed.tools
+  return { exports: describeExports(exports), tools: listed.listing }
 }
 
 async function call(path: (string | number)[], args: unknown[], context: ToolContext | undefined): Promise<unknown> {
+  if (path[0] === TOOL_CALL) {
+    if (!context) throw new Error('A tool is called with its context.')
+    return asJson((await runTool(tools, String(path[1]), String(path[2]), args[0], context)) satisfies ToolOutcome)
+  }
   const { fn, self } = exportAt(exports, path)
   if (typeof fn !== 'function') throw new Error(`server.ts exports no function "${path.join('.')}".`)
   // The context is the last argument: after those the caller left out, when the function names them.
@@ -191,7 +211,8 @@ function onMessage(message: ToHost) {
   switch (message.type) {
     case 'load':
       try {
-        send({ type: 'loaded', exports: load(message.config) })
+        const { exports: described, tools: listing } = load(message.config)
+        send({ type: 'loaded', exports: described, tools: listing })
       } catch (err) {
         send({ type: 'load-failed', error: toWireError(err) })
       }

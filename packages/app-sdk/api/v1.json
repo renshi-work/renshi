@@ -377,6 +377,7 @@
       "fetch",
       "fetchDataUrl",
       "fileUrl",
+      "mcp",
       "openAppSettings",
       "openEnvironments",
       "openFile",
@@ -415,7 +416,8 @@
       "projects",
       "sessions",
       "setting",
-      "sqlite"
+      "sqlite",
+      "tool"
     ]
   }
 }

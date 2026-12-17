@@ -31,7 +31,7 @@ import {
 } from './marketplace/marketplace'
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
-import { callFromPage, pageClosed } from './page-calls'
+import { callFromPage, pageClosed, toolFromPage } from './page-calls'
 import type { SessionAppItems } from './session-items'
 import { appDir, discardDownload, downloadDir } from './sharing/folders'
 import { appSkills, installNameProblem, sourceSkills } from './skills'
@@ -67,6 +67,7 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),
     call: (source, name, args, from) => callFromPage(source, name, args, from),
+    tool: (source, server, name, input, from) => toolFromPage(source, server, name, input, from),
     pageClosed: (page) => pageClosed(page),
     settingChoices: (source, id, project) => settingChoices(source, id, project),
     report: (key, report) => setAppReport(key, report),

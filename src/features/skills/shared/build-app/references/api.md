@@ -74,6 +74,7 @@ fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{ba
 - `mcp` (optional): the service's own MCP server: `{ "url": "https://mcp.linear.app/mcp", "headers": { "Authorization": "Bearer {{LINEAR_API_KEY}}" } }`. For a service whose address differs per installation (a self-hosted one, such as Odoo), the url may be `{{SITE_KEY}}/mcp`, a `format: "site"` key and a path, nothing else. Renshi signs in to it with the app's keys (placeholders as in `fetch`, filled in main) as soon as `check_app` has them, already while you build it: the report says "Server: connected, n tools" or why not (a refused key means the headers are wrong, unreachable the url). The preview's Tools tab lists the tools, and this session's chats get them from the user's next message; use them only to try what the user asked, never to change their data on your own. Once installed, every chat gets them, which the user allows tool by tool on the installation's Tools tab. Declare it only when the service publishes a Streamable HTTP MCP server that accepts the same key; never write tools of your own for it. Agents that already have a server to the service keep theirs unless the user picks the app's.
   - An app that uses several services names each: `"mcp": { "linear": { "url": …, "headers": … }, "sentry": { … } }` (a name is a-z, 0-9 and _, at most 20 characters). Each has its own card in the Tools tab, where the user can turn it off, and its own line in the report; one whose key is missing waits for it alone. The agents know it as `<app>_<name>`, and the server named `default`, or written alone, by the app's name. Renaming one loses the choices made for its tools.
   - A service with no server of its own at an address, but one on npm: `{ "package": "@acme/mcp", "args": ["--read-only"], "env": { "ACME_TOKEN": "{{ACME_TOKEN}}" } }`, the package listed in `dependencies`, `"bin"` naming its program when it has several (Node programs only). Renshi runs it on the user's computer, one per session that uses it, stopped after 5 idle minutes; write files by relative paths, its folder is the app's data. `check_app` asks the user once before it starts, and says "could not start" with its last error. It gets only `PATH`, `HOME` and the like plus `env`: keys go there, never in `args`. A secret key written there needs `"local": true` in `keys` (the user then reads that a program on this computer gets it); one entered before that is asked again with Change key. Prefer the service's own server by `url` when there is one.
+  - Tools of the app's own, for what only the app knows (its batches, its runs): `"tests": { "tools": "mcp/tests.ts", "about": "One line on when to use them", "always": true }`, written as below ("Tools for the agents"). `about` goes in the agents' briefing; `always` keeps them on hand from the start of a chat instead of behind the agent's tool search (Claude Code, Copilot): only for an app the user wants used often.
   - `"about"` (300 characters): what the server is for, when its name does not say it. The agents read it at the start of every chat.
 - `views`: the views the app brings, `[{ "name": "Releases", "path": "/", "icon": "rocket" }]` (`icon`: a lucide icon for its tab; none = the app's logo). Installing it adds the first one where the user says; without `views`, its home.
 - `places`: where its views may be, `["sessions"]` or `["sidebar"]`; missing = both. An app in sessions only opens as a tab beside the chat, and its tools are only in the projects it shows in. `repository: true`: only in projects that are Git repositories. `single: true`: installed once at most (what it saved is kept if it is uninstalled).
@@ -170,6 +171,7 @@ if (item === null && asked === key && !loading) throw new Response(null, { statu
 | `date-fns` | dates: `formatDistanceToNow`, `differenceInDays`… |
 | `./file` | your own files in the app's folder (.ts, .tsx, .json, .css) |
 | `drizzle-orm`, `drizzle-orm/sqlite-core`, `drizzle-orm/node-sqlite` | the app's own tables, in `schema.ts` and `server.ts` only (below) |
+| `zod` | a tool's `input`, in `mcp/` and `server.ts` only ("Tools for the agents", below) |
 | any npm package | listed in the app's `package.json` `dependencies` at a registry version (`"^7.0.0"`, `"latest"`; never a git, file or URL spec: refused); Renshi installs it with npm at the next `check_app` (never run npm in the folder). Browser packages in the pages, Node packages in `server.ts`. Never a UI kit, a router or a second React. |
 
 # `@renshi/app`
@@ -368,6 +370,30 @@ With `session: true` in the manifest, each exported function gets one more argum
 - `variables(environment?)` → `{ name, set }[]`: the names a command gets, never a value. `mark()` → a mark of the folder now; `changedSince(mark)` → the files changed since, with their lines.
 - While a job runs, the pages' `useData` follow what server.ts saves. If the app's process ends, its jobs stop: export `onJobsLost(jobs)` (`{ id, session, key?, title? }[]`) to mark them stopped when it starts again; `onSessionDeleted(id)` to drop what it kept for a session.
 While you build it, `run` and `variables` need the user's yes, which `check_app` asks once. An app that only runs its commands this way needs no `node:child_process` and keeps to its own folders.
+
+### Tools for the agents (SDK 1.3)
+An app gives the agents tools of its own with a module per server of `mcp` (`"tools": "mcp/tests.ts"`): each export made with `tool()` is a tool, named by its export (a-z, 0-9, `_`). It runs in the same Node process as `server.ts`, so both share their state; an app with only `mcp/` needs no `server.ts`.
+
+```ts
+// mcp/tests.ts
+import { tool } from '@renshi/server'
+import { z } from 'zod'
+
+export const run_tests = tool({
+  title: 'Run tests',
+  description: 'Run the tests the user names, then wait for their results.', // the agent reads it to know when to call it
+  input: z.object({ all: z.boolean().optional().describe('Every test') }),
+  asks: 'command',
+  async run({ all }, { session, caller, signal }) { /* … */ return batch },
+  forAgent: (batch) => ({ text: summary(batch), images: [batch.picture], files: [{ path: batch.video }], open: { label: 'Show in Testing', path: `/batches/${batch.number}` } })
+})
+```
+
+- Renshi checks the input against `input` (a `z.object`) before `run`; a call that does not fit fails with zod's words. Its second argument is the call's context, as above (`session` with `session: true`).
+- `forAgent` is what the agent reads: `text`, and `images` (paths of the app's files). Without it the agent reads the result as JSON. `files` and `open` are for the person only: the chat's row shows the files (pictures and videos small) and a button opening `open.path` in the app beside the chat. Every path must be the app's own (`dataDir`, `filesDir`); another is left out.
+- `asks`: `never` (a `readOnly: true` tool's default), `each` call (any other's), or `command` for a tool that runs the project's code with `session.run`: then the user is asked as for the agent's commands, once after it changed files. The user changes it per tool in the Tools tab. A page's call never asks.
+- A page calls them as `await mcp.tests.run_tests({ all: true })` (`mcp` of `@renshi/app`; the result is `run`'s, not `forAgent`'s), with no time limit while it is open. Typed when the app says so once: `declare module '@renshi/app-sdk' { interface AppMcpServers { tests: typeof import('./mcp/tests') } }`.
+- `check_app` builds them, says "Server tests: built, n tools" and what is wrong (an export not made with `tool()`, an input that is no object); this session's chats get them from the user's next message, to try what the user asked.
 
 ### Checking a key (optional)
 `server.ts` may export `checkKey(name: string, value: string)`, returning `{ ok: false }` or `{ ok: true, account?: string, user?: string }`. Its `value` is the key's placeholder (`{{LINEAR_API_KEY}}`), never the secret: send it as is through `fetch` from `@renshi/server` (`Authorization: value`), which fills it toward the key's hosts. Renshi runs it when the user enters the key while you build the app, at install, when the user changes the key, and when Renshi starts.

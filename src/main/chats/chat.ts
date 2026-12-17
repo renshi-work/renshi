@@ -769,10 +769,13 @@ export class Chat implements RunnerHost {
     this.write({ id, kind: 'tool', name: '', input: undefined, status: 'running', ts: Date.now(), background: true })
   }
 
-  /** A tool row with a new status and output; name and input kept unless given. */
+  /** A tool row with a new status and output; name and input kept unless given. A call of an app's own tool that ended gets what it gave the person. */
   private ended(existing: ToolItem, result: { status: ToolItem['status']; output?: string; call?: { name: string; input: unknown } }): ToolItem {
+    const name = result.call?.name || existing.name
+    const app = existing.app ?? (result.status === 'done' && existing.status !== 'done' ? this.apps.takeAnswer(name, result.call?.input ?? existing.input) : undefined)
     return {
       ...existing,
+      ...(app && { app }),
       status: result.status,
       output: result.output ?? existing.output,
       name: result.call?.name || existing.name,

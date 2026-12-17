@@ -102,6 +102,7 @@ declare module '@renshi/app' {
   export const fetch: AppModule['fetch']
   export const fetchDataUrl: AppModule['fetchDataUrl']
   export const fileUrl: AppModule['fileUrl']
+  export const mcp: AppModule['mcp']
   export const openAppSettings: AppModule['openAppSettings']
   export const openEnvironments: AppModule['openEnvironments']
   export const openFile: AppModule['openFile']
@@ -148,4 +149,5 @@ declare module '@renshi/server' {
   export const sessions: ServerModule['sessions']
   export const setting: ServerModule['setting']
   export const sqlite: ServerModule['sqlite']
+  export const tool: ServerModule['tool']
 }

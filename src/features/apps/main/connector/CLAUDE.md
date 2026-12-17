@@ -3,12 +3,11 @@
 An app's manifest names its servers (`mcp`: `AppServerDef` by name; `{ "url": … }` alone is `default`), given to the
 agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}}`; Linear's is
 `https://mcp.linear.app/mcp` with `Bearer {{LINEAR_API_KEY}}`), the app's own `tools`, an npm `package`.
-`runningServers` (shared) says which of them run: the vendors' and the packages' for now. Another kind joins there and in
-`openSource`.
+`runningServers` (shared) says which of them run; `openSource` opens each kind's source.
 
 - `tool-source.ts`: `ToolSource` is where a server's tools come from (`list`, `call`, `close`), opened per holder and
   server; `call` is told the session and chat (`ToolCall`), which an app never names. It answers in MCP's form, or with an
-  `AgentAnswer` that `toolResult` turns into text and pictures (`files` and `open` are for the person: not used yet).
+  `AgentAnswer` that `toolResult` turns into text and pictures (`files` and `open` go to the person: `own-source.ts`).
   `remoteSource`: one MCP `Client`, in main, its headers' keys filled there under the keys' host rule (`filledRequest`,
   `../keys/CLAUDE.md`): they never leave main.
 - `package-source.ts`: `packageSource`, a package's program (`program.ts`: its `bin`, run by Renshi's own Node over stdio, from
@@ -20,6 +19,11 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   MCP SDK's few variables and the entry's `env` (`filledEnv`). Why it did not start is its last error on stderr
   (`lastWords`) through `AppsHost.cleanError` (the chat list's), never logged; its answers have their keys put back as `{{NAME}}`. Its failures are
   `SourceError`s: the source goes on, for the other sessions too; any other throw resets it.
+- `own-source.ts`: `ownSource`, the app's own tools (`tools`, written with `tool()` of `@renshi/server`, run in its program:
+  `../server/CLAUDE.md`). Listed from the build (`appToolListing`), so a chat that starts starts nothing; a call is the
+  chat's (`agentCall`): `asks: 'command'` asks for the project's code through `ToolCall.approveJob` (Allow: unasked on
+  the session's environment), never per call. `checkedAnswer` keeps only the app's files (`existingAppFile`); `files` and
+  `open` reach the chat's row (`ChatApps.answered`, taken by `Chat.ended`; served by `appToolFile`), never the agent.
 - `connector.ts`: the sources at work, by holder and server, so one that is down or reset touches no other. Tools are
   listed at install (`createInstallation` waits for it), 6 s after launch (`refreshConnectors`), on a key change and when a
   vendor's listing is over 10 min old, never for a server turned off or lacking a key it names (`serverKeys`).
@@ -35,8 +39,8 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   read, 50 links, matched by the manifest's `pages`). Installations only, after the answer left; never logged.
 - A 404 or 405 from the url is `error: 'missing'` (no MCP server there: an Odoo before 19.4): no tools, no notice, left
   out of the chats (`chatConnectors`); the Tools tab says "No MCP server at this address".
-- Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask; `connectorSummary` words them ("Reads
-  freely · asks before 30 changes").
+- Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask, an own tool's `asks` first (`never` Allow);
+  `connectorSummary` words them ("Reads freely · asks before 30 changes"), `command` tools apart (`toolGroup`).
 - Accepted risk: a vendor whose writing tool says `readOnlyHint` gets it run unasked. The user trusted the vendor at
   Install, and Ask by default would change the apps experience.
 
@@ -60,7 +64,9 @@ the installation's part is cut, to 8 characters at least. A tool longer than wha
 - `connectorUse`, per server: an agent without its own uses the app's; with one, the user's pick (`app.connector.agent`),
   its own by default. `chatConnectors` gives each runner the servers and turns the agent's own duplicate off in that process
   only (Claude `disallowedTools`, Codex `enabled=false`, Copilot `tools: []`).
-- The briefing's Other tools names each server, with its `about` quoted as the app's words (`connectorBriefing`). While an
+- The briefing's Other tools names each server, with its `about` quoted as the app's words (`connectorBriefing`; an own
+  server's as "the tools of" the app, `inApp`). `always` loads its tools up front: Claude `alwaysLoad`, Copilot
+  `deferTools: 'never'`; Codex (one switch, for every server) and DeepSeek have none per server. While an
   app is built, its preview's servers go only to that session's chats, each once check_app listed it
   (`ChatConnector.building`; the briefing says to use it only to try what the user asked; the ToolServer refuses it to
   other sessions). They are told with their next message (`ChatApps.toolsChanged` updates their Context tabs).

@@ -101,13 +101,18 @@ export interface AgentAnswer {
   text: string
   /** Files of `dataDir` or `filesDir` the agent sees as pictures. */
   images?: string[]
-  /** Files shown in the opened row of the chat. */
+  /** Files of `dataDir` or `filesDir` shown in the opened row of the chat: pictures and videos drawn, the others named. */
   files?: { path: string; name?: string }[]
-  /** A page of the app the row opens: its label and its path. */
+  /** A page of the app the row's button opens in the session: its label and its path. */
   open?: { label: string; path: string }
 }
 
-/** `input`: a zod object, given by Renshi. `Parsed` is what `run` gets. */
+/**
+ * A tool of the app's own server (`renshi.mcp.<name>.tools`: each named export of that module made with `tool()`), the
+ * same function for its pages (`mcp.<name>.<tool>(input)` of `@renshi/app`) and the agents. `input`: a zod object
+ * (`import { z } from 'zod'`, given by Renshi); Renshi checks the arguments against it before `run`, and the agents see it
+ * as the tool's JSON schema. `Result` is what `run` gives: the page gets it as it is (JSON).
+ */
 export interface ToolDef<Input extends { _output: unknown } = { _output: unknown }, Result = unknown> {
   description: string
   /** Its name for people; without it, the export's name in plain words. */
@@ -115,11 +120,41 @@ export interface ToolDef<Input extends { _output: unknown } = { _output: unknown
   input: Input
   /** It changes nothing. */
   readOnly?: boolean
-  /** When the user is asked before an agent's call: `command` = only by `session.run`, after an agent changed files. */
+  /**
+   * When the user is asked before an agent's call (they can change it in the app's Tools tab): `never`, `each` call, or
+   * `command`, only when it runs the project's code (`session.run`), once after an agent changed files. Without it,
+   * `never` for a `readOnly` tool, else `each`. A page's call never asks: the user pressed it.
+   */
   asks?: 'never' | 'each' | 'command'
   run(input: Input['_output'], context: ToolContext): Promise<Result> | Result
   /** What the agent reads of the result; without it, the result as JSON. */
   forAgent?(result: Awaited<Result>): AgentAnswer | Promise<AgentAnswer>
+}
+
+/** `tool()` of `@renshi/server`: a tool the app's own server exports, as it was given. */
+export type ToolMaker = <Input extends { _output: unknown }, Result>(def: ToolDef<Input, Result>) => ToolDef<Input, Result>
+
+/** What a page passes to a tool: zod's input type of its `input`. */
+type ToolInput<Input> = Input extends { _input: infer In } ? In : Input extends { _output: infer Out } ? Out : never
+
+/** A module of tools as a page calls them: each `tool()` export, its input in, its result out. */
+export type ToolCalls<Module> = {
+  readonly [Name in keyof Module as Module[Name] extends ToolDef<infer _I, infer _R> ? Name : never]: Module[Name] extends ToolDef<infer Input, infer Result>
+    ? (input: ToolInput<Input>) => Promise<Awaited<Result>>
+    : never
+}
+
+/**
+ * The app's own servers as its pages call them, typed when the app names their modules:
+ * `declare module '@renshi/app-sdk' { interface AppMcpServers { tests: typeof import('./mcp/tests') } }`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by each app
+export interface AppMcpServers {}
+
+/** `mcp` of `@renshi/app`: `await mcp.tests.run_tests({ all: true })`. */
+export type AppMcp = { readonly [Server in keyof AppMcpServers]: ToolCalls<AppMcpServers[Server]> } & {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a server the app did not name in AppMcpServers
+  readonly [server: string]: { readonly [tool: string]: (input?: object) => Promise<any> }
 }
 
 export type { SessionEnvironment, SessionInfo }

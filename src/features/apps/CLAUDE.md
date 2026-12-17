@@ -18,7 +18,8 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
 - **Holder** (`AppHolder`): who owns keys, their checks and the servers' state: an installation, or a preview not
   installed yet. The first Install moves them over.
 - **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab): a
-  vendor's (a **connector**) or an npm package run here.
+  vendor's (a **connector**), an npm package run here, or the app's own **tools** (`tool()` in `mcp/<name>.ts`, run in its
+  program with server.ts; its pages call them too, `mcp` of `@renshi/app`).
 - **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
   `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. `docs/architecture/app-pages-plan.md`.
 - **App item** (`AppItemData`): anything an app hands to a chat; an Attachable of kind `app-item`.

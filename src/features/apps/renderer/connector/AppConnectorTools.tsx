@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ChevronRightIcon, SearchIcon } from 'lucide-react'
-import { connectorSummary, connectorToolLabel, toolAccess, type ConnectorAccess, type AppConnectorState, type ConnectorTool } from '../../shared'
+import { connectorSummary, connectorToolLabel, toolAccess, toolGroup, type ConnectorAccess, type AppConnectorState, type ConnectorTool } from '../../shared'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
 import { Card } from '@renshi/design/components/card'
@@ -22,8 +22,9 @@ function groupAccess(state: AppConnectorState | undefined, tools: ConnectorTool[
 
 /**
  * A server's card: a first line saying what its tools' settings add up to ("Reads freely · asks before 7 changes · 2
- * off", or what is wrong), then two groups, Read-only (folded) and Write and delete (open), one Allow / Ask / Off per
- * tool and one per group; a click on a tool's name unfolds its description and its raw name. A tool added since is first
+ * off", or what is wrong), then its groups, Read-only (folded), Write and delete and, for an app's own tools that run the
+ * project's code, Run the project's code (open: there Ask means once after an agent changed files), one Allow / Ask / Off
+ * per tool and one per group; a click on a tool's name unfolds its description and its raw name. A tool added since is first
  * in its group, marked New until the tab was opened. From 12 tools a search field filters them into one flat list.
  */
 export function AppConnectorTools({
@@ -56,7 +57,7 @@ export function AppConnectorTools({
 }) {
   const tools = state?.tools ?? []
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Record<string, boolean>>({ write: true })
+  const [open, setOpen] = useState<Record<string, boolean>>({ write: true, command: true })
   const [unfolded, setUnfolded] = useState<string | null>(null)
   const isNew = (t: ConnectorTool) => !!t.addedAt && t.addedAt > seenAt
   const set = (names: string[], access: ConnectorAccess) =>
@@ -64,8 +65,9 @@ export function AppConnectorTools({
 
   const ordered = (list: ConnectorTool[]) => [...list.filter(isNew), ...list.filter((t) => !isNew(t))]
   const groups = [
-    { id: 'read', title: 'Read-only', tools: ordered(tools.filter((t) => t.readOnly)) },
-    { id: 'write', title: 'Write and delete', tools: ordered(tools.filter((t) => !t.readOnly)) }
+    { id: 'read', title: 'Read-only', tools: ordered(tools.filter((t) => toolGroup(t) === 'read')) },
+    { id: 'write', title: 'Write and delete', tools: ordered(tools.filter((t) => toolGroup(t) === 'write')) },
+    { id: 'command', title: 'Run the project’s code', tools: ordered(tools.filter((t) => toolGroup(t) === 'command')) }
   ].filter((g) => g.tools.length)
   const words = query.trim().toLowerCase()
   const matches = words ? tools.filter((t) => `${connectorToolLabel(t)} ${t.name}`.toLowerCase().includes(words)) : []
@@ -169,7 +171,7 @@ export function AppConnectorTools({
                 </button>
                 <ConnectorAccessSelect
                   value={groupAccess(state, group.tools)}
-                  label={`Every ${group.title.toLowerCase()} tool`}
+                  label={group.id === 'command' ? 'Every tool that runs the project’s code' : `Every ${group.title.toLowerCase()} tool`}
                   onChange={(v) => set(group.tools.map((t) => t.name), v)}
                 />
               </div>

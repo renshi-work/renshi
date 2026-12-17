@@ -259,7 +259,19 @@ export class ToolServer {
       try {
         // The app's server itself stays open in main (features/apps).
         await serveStateless(req, res, (signal) =>
-          connectorServer(holderId, appServer, decodeURIComponent(serverName), { sessionId, chatId: target.id, permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal),
+          connectorServer(
+            holderId,
+            appServer,
+            decodeURIComponent(serverName),
+            {
+              sessionId,
+              chatId: target.id,
+              permissionMode: () => target.meta.permissionMode,
+              approveJob: (toolName, ask, on) => target.approveJob(toolName, ask, on),
+              apps: target.apps
+            },
+            signal
+          ),
           (count) => target.mcp.toolsListed(decodeURIComponent(serverName), count)
         )
       } catch (err) {

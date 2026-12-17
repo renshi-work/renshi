@@ -7,6 +7,9 @@ import type { AppPageDef } from './pages'
 import type { AppSettingValues } from './setting-values'
 import type { AppInstallation, AppPlace, AppsSettingsPart, AppView } from './types'
 
+/** On the chat's row of an app's own tool: core's, since the transcript holds it. */
+export type { AppToolRow, ForPerson } from '../../../shared/core/agents'
+
 /**
  * Apps: folders of React code the agent writes, run inside Renshi with its own components (`@renshi/ui`),
  * calling services' real APIs through `fetch` (main fills in the keys the user entered, so neither the
@@ -194,17 +197,19 @@ export const SERVER_NAME = /^[a-z][a-z0-9_]{0,19}$/
 export const isRemoteServer = (def: AppServerDef): def is AppConnectorDef => 'url' in def
 /** One that is a program on this computer. */
 export const isPackageServer = (def: AppServerDef): def is AppPackageServerDef => 'package' in def
+/** Tools written in the app (`tool()` of `@renshi/server`), run in its server.ts's program. */
+export const isOwnServer = (def: AppServerDef): def is AppOwnServerDef => 'tools' in def
 
 /** A server an app declares, by its name. */
 export const appServer = (manifest: Pick<AppManifest, 'mcp'> | undefined, name: string): AppServerDef | undefined =>
   manifest?.mcp && Object.hasOwn(manifest.mcp, name) ? manifest.mcp[name] : undefined
 
 /**
- * The servers of an app that Renshi runs, in the manifest's order: those the agents get and the Tools tab shows. The
- * vendors' and the packages' today; one of another kind joins with its source (main/connector/connector.ts `openSource`).
+ * The servers of an app that Renshi runs, in the manifest's order: those the agents get and the Tools tab shows. Each kind
+ * has its source (main/connector/connector.ts `openSource`).
  */
 export const runningServers = (manifest: Pick<AppManifest, 'mcp'> | undefined): { name: string; def: AppServerDef }[] =>
-  Object.entries(manifest?.mcp ?? {}).flatMap(([name, def]) => (isRemoteServer(def) || isPackageServer(def) ? [{ name, def }] : []))
+  Object.entries(manifest?.mcp ?? {}).flatMap(([name, def]) => (isRemoteServer(def) || isPackageServer(def) || isOwnServer(def) ? [{ name, def }] : []))
 
 /** The npm packages an app runs as programs on this computer (its `package` servers), each once. */
 export const localPrograms = (manifest: Pick<AppManifest, 'mcp'> | undefined): string[] => [
@@ -773,9 +778,17 @@ export interface ConnectorTool {
   description?: string
   /** The server marks it read-only (`readOnlyHint`): Allow by default, the others Ask. */
   readOnly?: boolean
+  /**
+   * A tool written in the app says when the user is asked (`ToolDef.asks`); a vendor's has none. `command`: it runs the
+   * project's code through Renshi, whose Ask is the commands' (once after an agent changed files), not a card per call.
+   */
+  asks?: ToolAsks
   /** It appeared after the first listing: "New" until the Tools tab was opened after that. */
   addedAt?: number
 }
+
+/** When an app's own tool asks the user before an agent's call: never, each time, or for the project's code it runs. */
+export type ToolAsks = 'never' | 'each' | 'command'
 
 /** Which server to a service an agent uses in its Renshi chats: its own (configured in the agent), or this installation's. */
 export type ConnectorUse = 'own' | 'ours'
@@ -801,8 +814,13 @@ export interface AppConnectorState {
   seenAt?: number
 }
 
-/** A tool's access when the user has not set one: reading is allowed, anything else asks. */
-export const defaultAccess = (tool: Pick<ConnectorTool, 'readOnly'>): ConnectorAccess => (tool.readOnly ? 'allow' : 'ask')
+/** A tool's access when the user has not set one: what an app's own tool says, else reading is allowed and anything else asks. */
+export const defaultAccess = (tool: Pick<ConnectorTool, 'readOnly' | 'asks'>): ConnectorAccess =>
+  tool.asks ? (tool.asks === 'never' ? 'allow' : 'ask') : tool.readOnly ? 'allow' : 'ask'
+
+/** Which group of the Tools tab a tool is in: it reads, it runs the project's code, or it writes. */
+export const toolGroup = (tool: Pick<ConnectorTool, 'readOnly' | 'asks'>): 'read' | 'command' | 'write' =>
+  tool.readOnly ? 'read' : tool.asks === 'command' ? 'command' : 'write'
 
 export const toolAccess = (state: AppConnectorState | undefined, tool: ConnectorTool): ConnectorAccess => state?.access?.[tool.name] ?? defaultAccess(tool)
 
@@ -817,16 +835,21 @@ export function connectorToolLabel(tool: Pick<ConnectorTool, 'name' | 'title'>):
  * freely", "35 of 36 reads allowed · asks before 1 read and 30 changes · 2 off", "All 23 tools off".
  */
 export function connectorSummary(state: AppConnectorState | undefined): string {
-  const tools = state?.tools ?? []
-  if (!tools.length) return ''
-  const count = (read: boolean, access: ConnectorAccess) => tools.filter((t) => !!t.readOnly === read && toolAccess(state, t) === access).length
+  const all = state?.tools ?? []
+  if (!all.length) return ''
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  const off = all.filter((t) => toolAccess(state, t) === 'off').length
+  if (off === all.length) return `All ${all.length} tools off`
+  // The tools that run the project's code are said apart: their Ask is the commands'.
+  const commands = all.filter((t) => toolGroup(t) === 'command' && toolAccess(state, t) !== 'off')
+  const tools = all.filter((t) => toolGroup(t) !== 'command')
+  const count = (read: boolean, access: ConnectorAccess) => tools.filter((t) => !!t.readOnly === read && toolAccess(state, t) === access).length
   const reads = tools.filter((t) => t.readOnly).length
   const writes = tools.length - reads
-  const off = count(true, 'off') + count(false, 'off')
-  if (off === tools.length) return `All ${tools.length} tools off`
   const [readsAllowed, writesAllowed] = [count(true, 'allow'), count(false, 'allow')]
-  if (readsAllowed === reads && writesAllowed === writes) return 'Reads and changes freely'
+  const asking = commands.some((t) => toolAccess(state, t) === 'ask')
+  const code = commands.length ? [asking ? 'asks before running the project’s code' : 'runs the project’s code freely'] : []
+  if (readsAllowed === reads && writesAllowed === writes && !off && !asking) return ['Reads and changes freely', ...code].join(' · ')
   const parts: string[] = []
   if (reads && readsAllowed === reads) parts.push('reads freely')
   else if (readsAllowed) parts.push(`${readsAllowed} of ${reads} reads allowed`)
@@ -834,6 +857,7 @@ export function connectorSummary(state: AppConnectorState | undefined): string {
   else if (writesAllowed) parts.push(`${plural(writesAllowed, 'change')} allowed`)
   const asks = [count(true, 'ask') && plural(count(true, 'ask'), 'read'), count(false, 'ask') && plural(count(false, 'ask'), 'change')].filter(Boolean)
   if (asks.length) parts.push(`asks before ${asks.join(' and ')}`)
+  parts.push(...code)
   if (off) parts.push(`${off} off`)
   const line = parts.join(' · ')
   return line.charAt(0).toUpperCase() + line.slice(1)

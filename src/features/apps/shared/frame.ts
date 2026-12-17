@@ -97,6 +97,8 @@ export const FRAME_OPS = {
   fetchDataUrl: z.object({ url: text(64_000), headers: z.record(z.string(), z.string()).optional() }),
   sql: z.object({ request: sqlRequest }),
   call: z.object({ name: text(200), args: z.array(json) }),
+  /** A tool of one of the app's own servers (`mcp.<server>.<tool>(input)`): the app's servers only, never a vendor's. */
+  tool: z.object({ server: text(20), name: text(200), input: json }),
   /** One of `@renshi/app`'s deprecated `api` reads (legacy-api.ts decides which answer). */
   legacyApi: z.object({ name: text(100), args: z.array(json) }),
   /** The page listens to `api.onEvent` (`on`), or no longer does: Renshi sends its events (`legacyEvent`) meanwhile. */
@@ -211,6 +213,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'fetchDataUrl',
   'sql',
   'call',
+  'tool',
   'legacyApi',
   'startSession',
   'readFile',

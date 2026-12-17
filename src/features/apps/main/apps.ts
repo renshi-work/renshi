@@ -19,6 +19,8 @@ import {
   choicesOf,
   cleanView,
   connectorsToSave,
+  isOwnServer,
+  runningServers,
   localPrograms,
   previewHolderId,
   previewInstallation,
@@ -27,20 +29,22 @@ import {
   USER_PUBLISHER,
   viewProblem
 } from '../shared'
-import { appFingerprint, buildApp as compileApp, buildServer, readManifest } from './build/compile'
+import { appFingerprint, buildApp as compileApp, buildKey, buildServer, readManifest } from './build/compile'
+import type { ToolListing, ToolOutcome } from './server/remote'
 import { appPackages, runPackageScripts, scriptsToRun } from './build/packages'
 import { refreshConnector, resetConnector } from './connector/connector'
+import { setOwnTools } from './connector/own-source'
 import { DB_FILE, appDb, closeAppDb, runSql } from './data/data'
 import { copyDatabase, isPending, keepBackup, migrateApp, migrationNames, nextMigration, releasedNames, tryMigrations, type Renames } from './data/migrations'
 import { applySettingsAction, appsHost, getSettings, knownProject, noteData } from './host'
 import { appDataDir, appDataRoot, appFolder, appManifest, fetchScope, holder, holderManifest, installation, keyStore } from './keys/holders'
-import { keepKeys, keysOver, withChecks } from './keys/keys'
+import { keepKeys, keysOver, withChecks, withScratchData } from './keys/keys'
 import { namedNeeds, needLines } from './server/needs'
 import { appUses } from './server/powers'
 import { JOBS_FILE, type AppCall } from './server/app-jobs'
 import { dropHolderLinks, dropSessionLinks, sessionLink } from './server/session-links'
 import { appSessionFilesDir } from './files/page-files'
-import { callServer, forgetJobs, forgetRefusals, hasSessions, loadedServer, loadServer, previewRefusals, setServerJobs, trustedCode, unloadServer, wantsSession, type ServerSession } from './server/server'
+import { callServer, callTool, forgetJobs, loadedTools, withFreshServer, forgetRefusals, hasSessions, loadedServer, loadServer, previewRefusals, setServerJobs, trustedCode, unloadServer, wantsSession, type ServerSession } from './server/server'
 import { appDir, downloadDir, keepVersion, promoteDownload } from './sharing/folders'
 import { readFiles } from './sharing/repositories'
 import { artifactApp, artifactOfApp, installationsOf } from './sharing/sources'
@@ -161,6 +165,78 @@ export async function callAppServer(source: AppSource, name: string, args: unkno
     noteData(source, appDataDir(source))
   }
 }
+
+// ---- the tools of an app's own servers ----------------------------------------------------------
+
+/** What each holder's program listed of its own servers' tools, with the build it was made of. */
+const listings = new Map<string, Promise<{ build: string; servers: Record<string, ToolListing> }>>()
+/** Kept in the holder's data folder, so a launch does not start its program to list them. */
+const LISTING_FILE = '.tools.json'
+
+/**
+ * The tools of the app's own servers, by server, kept with its build: from its program when it runs, else from what was
+ * kept for the same files, else from a throwaway child (`withFreshServer`, as its own would run it). A chat that starts
+ * never starts the app's program: its first call does. Throws what keeps the program from building or loading.
+ */
+export async function appToolListing(source: AppSource): Promise<Record<string, ToolListing>> {
+  const { dir } = await runnableApp(source)
+  const build = buildKey(dir)
+  const data = appDataDir(source)
+  const file = join(data, LISTING_FILE)
+  const running = loadedServer(appKey(source)) && (await loadedTools(source).catch(() => undefined))
+  if (running && build) {
+    keepListing(source, file, build, running)
+    return running
+  }
+  const key = appKey(source)
+  const known = listings.get(key)
+  if (known && build && (await known.catch(() => undefined))?.build === build) return (await known).servers
+  const saved = readJson<{ build?: string; servers?: Record<string, ToolListing> }>(file, { fallback: {}, guard: isRecord })
+  if (build && saved.build === build && saved.servers) return saved.servers
+  const made = (async () => {
+    const server = await buildServer(dir)
+    if (!server) return { build: build ?? '', servers: {} }
+    const servers = await withScratchData((scratch) => withFreshServer(scratch, server, undefined, (_exports, host) => host.tools(), source))
+    return { build: build ?? '', servers }
+  })()
+  listings.set(key, made)
+  try {
+    const { servers } = await made
+    if (build) keepListing(source, file, build, servers)
+    return servers
+  } catch (err) {
+    if (listings.get(key) === made) listings.delete(key)
+    throw err
+  }
+}
+
+function keepListing(source: AppSource, file: string, build: string, servers: Record<string, ToolListing>) {
+  listings.set(appKey(source), Promise.resolve({ build, servers }))
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, { build, servers })
+  } catch {
+    // Listed again at the next launch.
+  }
+}
+
+/**
+ * A tool of the app's own server `server`: its input checked against the tool's `input` in the app's program, then `run`.
+ * A page gets what `run` gave; an agent the answer (`forAgent`'s), its files checked to be the app's.
+ */
+export async function callAppTool(source: AppSource, server: string, name: string, input: unknown, from: AppCall): Promise<ToolOutcome> {
+  if (!runningServers(readManifest(appFolder(source))).some((s) => s.name === server && isOwnServer(s.def))) throw new Error(`This app has no server "${server}" of its own.`)
+  await appServer(source)
+  // A draft gives no session yet (`AppsHost.session`): the call comes as from the sidebar.
+  const call: AppCall = from.session !== undefined && appsHost().session(from.session) === 'draft' ? { ...from, session: undefined } : from
+  try {
+    return await callTool(source, server, name, input, call)
+  } finally {
+    noteData(source, appDataDir(source))
+  }
+}
+
+setOwnTools({ listing: appToolListing, call: callAppTool })
 
 /** The choices of one of an app's settings whose list its server.ts gives (`"choices": "server"`), for a project when the setting is kept per project. */
 export async function settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]> {

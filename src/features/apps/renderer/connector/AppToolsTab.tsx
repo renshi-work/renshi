@@ -128,7 +128,7 @@ function ServerTools({
           keyRefused={several ? keys.some((key) => refused.includes(key.name)) : refused.length > 0}
           refreshing={refreshing || !listed}
           seenAt={seenAt}
-          local={'package' in def}
+          local={!isRemoteServer(def)}
           onRetry={refresh}
         >
           {own && agents.length > 0 && isRemoteServer(def) && (

@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { ChatId } from '../../../../shared/core/ids'
+import type { JobAsk } from '../../../../main/jobs/session-jobs'
+import type { ForPerson } from '../../shared'
 import { fileExtension } from '../../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../../uploads/shared'
 import type { AppConnectorDef } from '../../shared'
@@ -18,6 +20,10 @@ export interface ToolCall {
   chatId: ChatId
   /** The agent's request was dropped (the turn stopped). */
   signal: AbortSignal
+  /** Before a command the call runs for the session: the chat asks its user (`Chat.approveJob`), unless the tool is allowed. */
+  approveJob(ask: JobAsk, signal: AbortSignal): Promise<boolean>
+  /** What an answer gives the person alone (`AgentAnswer.files`, `open`), for the chat's row of this call. */
+  person?(extras: ForPerson): void
 }
 
 /**
@@ -91,7 +97,7 @@ export async function remoteSource(holderId: string, def: AppConnectorDef): Prom
 
 /**
  * A tool's answer as the agent gets it. `AgentAnswer.images` are whole paths here, which their source checked to be in
- * the app's folders; `files` and `open` are for the person, so the agent gets none of them.
+ * the app's folders; `files` and `open` are for the person (`ToolCall.person`), so the agent gets none of them.
  */
 export function toolResult(answer: CallToolResult | AgentAnswer): CallToolResult {
   if (!('text' in answer) || typeof answer.text !== 'string') return answer as CallToolResult

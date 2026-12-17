@@ -299,6 +299,9 @@ export class AppFrameHost {
       case 'call':
         this.called = true
         return calls.call(op.name, op.args)
+      case 'tool':
+        this.called = true
+        return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
       case 'legacyEvents':

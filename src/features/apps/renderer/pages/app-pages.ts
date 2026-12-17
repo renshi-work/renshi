@@ -164,6 +164,19 @@ export function openAppPages(sessionId: string, requests: AppPageRequest[], by: 
   else loadApps().then(open, open)
 }
 
+/**
+ * Shows a page of an installation in a session (an app's tool's button on a chat's row): its view's pill there moves to
+ * it; without one, it opens as an item's page.
+ */
+export function showAppPage(sessionId: string, request: AppPageRequest): void {
+  const installation = installed(request.installationId)
+  const open = new Set(readPills(sessionId).order)
+  const view = installation?.views.find((v) => open.has(viewPill(v.id)))
+  if (!view) return openAppPages(sessionId, [request], 'user')
+  viewHistory(viewSlot(view, sessionId), view.path).goTo(request.path)
+  dispatchPills(sessionId, { type: 'open', key: viewPill(view.id) })
+}
+
 function openNow(sessionId: string, requests: AppPageRequest[], by: 'user' | 'agent') {
   const open = readPills(sessionId).order.flatMap((key) => openPage(sessionId, key) ?? [])
   const added: AppPage[] = []

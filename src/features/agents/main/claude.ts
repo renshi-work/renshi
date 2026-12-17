@@ -47,7 +47,7 @@ export function claudeMcpServers(servers: Partial<Record<AppServer, string>>, co
     const timeout = APP_SERVER_TIMEOUT_S[name]
     config[name] = { type: 'http', url, ...(timeout && { timeout: timeout * 1000 }), ...(name !== 'settings' && { alwaysLoad: true }) }
   }
-  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
+  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000, ...(c.always && { alwaysLoad: true }) }
   return config
 }
 

@@ -39,6 +39,7 @@ describe('parseFrameOp', () => {
       fetchDataUrl: { url: 'https://x.test/a.png' },
       sql: { request: { op: 'query', sql: 'SELECT 1', params: [1] } },
       call: { name: 'assign', args: [1, 'a'] },
+      tool: { server: 'tests', name: 'run_tests', input: { all: true } },
       legacyApi: { name: 'listProjects', args: [] },
       legacyEvents: { on: true },
       report: { report: { at: 1, settled: true, errors: [], requests: [{ method: 'GET', url: 'u', status: 200, ms: 3 }] } },

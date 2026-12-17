@@ -60,6 +60,7 @@ import {
   appsHandlers,
   appKeyInUse,
   appPageClosed,
+  appToolFile,
   captureWindow,
   checkInstalledKeys,
   configureApps,
@@ -921,7 +922,15 @@ app.whenReady().then(async () => {
   const serveArtifact = (request: Request) =>
     new URL(request.url).host === 'project'
       ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
-      : serveArtifactFile(request, (id, artifactId, host) =>
+      : new URL(request.url).host === 'tool'
+        ? // A file an app's tool showed on a chat's row: tool/<session>/<chat>/<item>/<its place in the row>.
+          serveProjectFile(request, (id, place) => {
+            const [chatId, itemId, index] = place.split('/')
+            const item = [...sessions().session(id).chats.values()].find((c) => c.meta.id === chatId)?.items.find((i) => i.id === itemId)
+            if (item?.kind !== 'tool' || !item.app) throw new Error('No such row.')
+            return appToolFile(id, item.app, Number(index))
+          })
+        : serveArtifactFile(request, (id, artifactId, host) =>
           host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
         )
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)

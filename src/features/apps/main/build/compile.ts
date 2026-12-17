@@ -6,7 +6,8 @@ import { rolldown, type Plugin, type RolldownLog } from 'rolldown'
 import { compile as compileTailwind } from 'tailwindcss'
 import themeCss from '@renshi/design/theme.css?raw'
 import { DEFAULT_SDK_RANGE, HOST_MODULES, hostModuleId, rangeMajor, SDK_VERSION, sdkRangeAccepts } from '@renshi/app-sdk'
-import { APP_ENTRIES, APP_MANIFEST, APP_SCHEMA_ENTRIES, APP_SERVER_ENTRIES, LEGACY_APP_MANIFESTS, manifestField, type AppBuild, type AppManifest } from '../../shared'
+import { APP_ENTRIES, APP_MANIFEST, APP_SCHEMA_ENTRIES, APP_SERVER_ENTRIES, isOwnServer, LEGACY_APP_MANIFESTS, manifestField, runningServers, type AppBuild, type AppManifest } from '../../shared'
+import { MCP_EXPORT } from '../server/remote'
 import { checkManifest, strictManifest, type CheckedManifest } from './manifest'
 import { remember } from './cache'
 import { appPackages, type AppPackages } from './packages'
@@ -204,10 +205,40 @@ function buildError(err: unknown, logs: RolldownLog[]): Error {
   return new Error(lines.filter(Boolean).join('\n').replace(/\u001b\[[0-9;]*m/g, '').replace(/\n {4}at .*/g, ''), { cause: err })
 }
 
-async function bundle(dir: string, entry: string, target: 'browser' | 'node', packages: AppPackages | undefined, css: string[]): Promise<string> {
+/** The entry of an app's program when it has its own servers: a module made here, not a file (`serverProgram`). */
+const PROGRAM = '\0renshi-program'
+
+/** `entry` given as code: what Rolldown reads for `PROGRAM`. */
+function programEntry(code: string): Plugin {
+  return {
+    name: 'renshi-program',
+    resolveId: (id) => (id === PROGRAM ? PROGRAM : null),
+    load: (id) => (id === PROGRAM ? code : null)
+  }
+}
+
+/**
+ * What an app's program for Node is made of: its server.ts, and the modules of its own servers (`renshi.mcp.<name>.tools`),
+ * bundled together so both share their state (a run the agent starts is the one the page shows). Undefined without either.
+ * The modules come under `MCP_EXPORT`, by server, for the child to list their tools.
+ */
+export function serverProgram(dir: string, manifest: Pick<AppManifest, 'mcp'>): { entry: string; code?: string } | undefined {
+  const server = APP_SERVER_ENTRIES.find((e) => existsSync(join(dir, e)))
+  const own = runningServers(manifest).flatMap(({ name, def }) => (isOwnServer(def) ? [{ name, file: def.tools }] : []))
+  if (!own.length) return server ? { entry: server } : undefined
+  const lines = server ? [`export * from ${JSON.stringify(join(dir, server))}`] : []
+  own.forEach(({ name, file }, i) => {
+    if (!existsSync(join(dir, file))) throw new Error(`mcp.${name}: ${file} is not in the app's folder.`)
+    lines.push(`import * as server${i} from ${JSON.stringify(join(dir, file))}`)
+  })
+  lines.push(`export const ${MCP_EXPORT} = { ${own.map(({ name }, i) => `${JSON.stringify(name)}: server${i}`).join(', ')} }`)
+  return { entry: PROGRAM, code: lines.join('\n') }
+}
+
+async function bundle(dir: string, entry: string, target: 'browser' | 'node', packages: AppPackages | undefined, css: string[], code?: string): Promise<string> {
   const logs: RolldownLog[] = []
   const build = await rolldown({
-    input: join(dir, entry),
+    input: code === undefined ? join(dir, entry) : entry,
     cwd: dir,
     platform: target,
     // Node: every package is left to Node's require (from the app's packages), so native ones and dynamic requires work.
@@ -217,7 +248,7 @@ async function bundle(dir: string, entry: string, target: 'browser' | 'node', pa
       jsx: 'react-jsx',
       define: target === 'browser' ? { 'process.env.NODE_ENV': '"production"', global: 'globalThis' } : {}
     },
-    plugins: [appBoundary(dir, packages), ...(target === 'browser' ? [collectCss(css)] : [])],
+    plugins: [appBoundary(dir, packages), ...(target === 'browser' ? [collectCss(css)] : []), ...(code === undefined ? [] : [programEntry(code)])],
     onLog: (level, log) => {
       if (level === 'warn' && (log.code === 'UNRESOLVED_IMPORT' || log.code === 'MISSING_EXPORT')) logs.push(log)
     }
@@ -272,10 +303,10 @@ export async function buildServer(dir: string): Promise<AppServerBuild | undefin
     if (!build.error) return server
   }
   const make = async () => {
-    const entry = APP_SERVER_ENTRIES.find((e) => existsSync(join(dir, e)))
-    if (!entry) return undefined
+    const program = serverProgram(dir, readManifest(dir))
+    if (!program) return undefined
     const packages = await appPackages(dir)
-    return { code: await bundle(dir, entry, 'node', packages, []), packages, dir }
+    return { code: await bundle(dir, program.entry, 'node', packages, [], program.code), packages, dir }
   }
   return key ? remember(servers, key, make) : make()
 }
@@ -292,10 +323,10 @@ async function compile(dir: string): Promise<AppBuildResult> {
     if (!entry) throw new Error(`No ${APP_ENTRIES[0]} at the top of the app's folder: it exports the app's routes.`)
     const packages = await appPackages(dir)
     const css: string[] = []
-    const serverEntry = APP_SERVER_ENTRIES.find((e) => existsSync(join(dir, e)))
+    const program = serverProgram(dir, manifest)
     const [code, server] = await Promise.all([
       bundle(dir, entry, 'browser', packages, css),
-      serverEntry ? bundle(dir, serverEntry, 'node', packages, []) : undefined
+      program ? bundle(dir, program.entry, 'node', packages, [], program.code) : undefined
     ])
     // One ES module the renderer imports from a blob URL; its default export takes the host's require.
     const wrapped = `export default function load(require) {\n  const module = { exports: {} };\n  (function (module, exports, require) {\n${code}\n  })(module, module.exports, require);\n  return module.exports;\n}\n`

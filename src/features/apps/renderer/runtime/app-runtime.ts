@@ -146,6 +146,7 @@ export function appActions(source: AppSource, sessionId?: string, page: string =
     fetchDataUrl: async (request: Parameters<typeof appsClient.fetchDataUrl>[1]) => keyed(await appsClient.fetchDataUrl(source, request)),
     sql: (request: Parameters<typeof appsClient.sql>[1]) => appsClient.sql(source, request),
     call: (name: string, args: unknown[]) => appsClient.call(source, name, args, from),
+    tool: (server: string, name: string, input: unknown) => appsClient.tool(source, server, name, input, from),
     report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       actions?.start(item ? [appObject(item, source, sessionId)] : [], options) ?? Promise.resolve(undefined),

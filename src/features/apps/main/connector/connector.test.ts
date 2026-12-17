@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppConnectors, AppManifest } from '../../shared'
 import type { ConnectorTarget } from './connector'
+import type { ToolCall } from './tool-source'
 
 const state = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
@@ -15,7 +16,10 @@ const state = vi.hoisted(() => ({
   /** How the next client's connect ends: at once, or when the test says. */
   connect: undefined as (() => Promise<void>) | undefined,
   call: (() => Promise.resolve({ content: [] })) as () => Promise<unknown>,
-  connectorUsed: vi.fn()
+  connectorUsed: vi.fn(),
+  /** The tools of the app's own server, and what its call does with the chat's question. */
+  ownTools: [] as unknown[],
+  ownCall: (async () => ({ text: 'ran' })) as (name: string, args: unknown, call: ToolCall) => Promise<unknown>
 }))
 
 vi.mock('../electron', () => ({ appVersion: () => '0.0.0' }))
@@ -27,6 +31,10 @@ vi.mock('../keys/holders', () => ({
   appManifest: () => state.manifest,
   saveHolder: vi.fn(),
   holderScope: () => ({ key: () => 's3cret', secret: () => true, hosts: () => ['https://api.example.com'] })
+}))
+vi.mock('./own-source', () => ({
+  ASKS_META: 'renshi/asks',
+  ownSource: () => ({ list: async () => state.ownTools, call: (name: string, args: unknown, call: never) => state.ownCall(name, args, call), close: () => {} })
 }))
 vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
   StreamableHTTPError: class extends Error {
@@ -235,13 +243,21 @@ describe('an app with several servers', () => {
     state.tools = [{ name: 'search', inputSchema: { type: 'object' } }]
     state.connectors = undefined
     state.call = async () => ({ content: [] })
+    state.ownTools = [{ name: 'run_tests', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'command' } }]
   })
 
   it('lists again the ones that are on, run and have their keys, each in its own state', async () => {
     state.connectors = { docs: { off: true, access: { search: 'off' } } }
     await refreshConnector('h')
     expect(state.clients).toHaveLength(1)
-    expect(vi.mocked(saveHolder).mock.calls).toEqual([['h', { connectors: { ...state.connectors, linear: expect.objectContaining({ tools: [{ name: 'search' }] }) } }]])
+    // Each server saves its own (the holder here keeps none of it); the app's own tool keeps its `asks`.
+    expect(vi.mocked(saveHolder).mock.calls).toEqual(
+      expect.arrayContaining([
+        ['h', { connectors: { ...state.connectors, linear: expect.objectContaining({ tools: [{ name: 'search' }] }) } }],
+        ['h', { connectors: { ...state.connectors, releases: expect.objectContaining({ tools: [{ name: 'run_tests', asks: 'command' }] }) } }]
+      ])
+    )
+    expect(saveHolder).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the others at work when one is down or was reset', async () => {
@@ -263,8 +279,43 @@ describe('an app with several servers', () => {
   })
 
   it('keeps nothing of a server the app does not have', async () => {
-    for (const server of ['nope', 'releases', 'constructor']) await expect(connectorLive('h', server)).rejects.toThrow(/has no server/)
+    for (const server of ['nope', 'constructor']) await expect(connectorLive('h', server)).rejects.toThrow(/has no server/)
     expect(saveHolder).not.toHaveBeenCalled()
+  })
+
+  it("asks before the project's code an own tool runs, as the commands do, never for the call itself", async () => {
+    const jobs: string[] = []
+    state.ownCall = async (_name, _args, call) => {
+      const ran = await call.approveJob({ title: 'Run 3 tests' }, call.signal)
+      const elsewhere = await call.approveJob({ title: 'Run 3 tests', environment: { id: 'p', name: 'Production' } }, call.signal)
+      call.person?.({ open: { label: 'Show in Testing', path: '/batches/1' } })
+      return { text: `${ran} ${elsewhere}` }
+    }
+    const run = async (access: 'ask' | 'allow', mode = 'default') => {
+      state.connectors = { releases: { access: { run_tests: access } } }
+      const target = {
+        sessionId: 's1',
+        chatId: 'c1',
+        permissionMode: () => mode,
+        approveJob: vi.fn(async (_tool: string, ask: { title: string }) => (jobs.push(ask.title), true)),
+        apps: { approveTool: vi.fn(async () => true), connectorDown: vi.fn(), answered: vi.fn() }
+      }
+      const proxy = connectorServer('h', 'releases', 'test_app_releases', target as unknown as ConnectorTarget, new AbortController().signal)
+      const handlers = (proxy as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
+      await handlers.get('tools/list')!({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { signal: new AbortController().signal })
+      const answer = await handlers.get('tools/call')!({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'run_tests', arguments: { all: true } } }, { signal: new AbortController().signal })
+      return { answer, target }
+    }
+    // Ask: each command goes to the chat's rule (once after an agent changed files: `Chat.approveJob`).
+    const asked = await run('ask')
+    expect(asked.answer).toMatchObject({ content: [{ type: 'text', text: 'true true' }] })
+    expect(asked.target.apps.approveTool).not.toHaveBeenCalled()
+    expect(asked.target.approveJob).toHaveBeenCalledTimes(2)
+    expect(asked.target.apps.answered).toHaveBeenCalledWith('mcp__test_app_releases__run_tests', { all: true }, { holder: 'h', open: { label: 'Show in Testing', path: '/batches/1' } })
+    // Allow: unasked on the session's environment; another one always asks.
+    const allowed = await run('allow')
+    expect(allowed.target.approveJob).toHaveBeenCalledTimes(1)
+    expect(allowed.target.approveJob.mock.calls[0][1]).toMatchObject({ environment: { name: 'Production' } })
   })
 
   it('shares one connection between two chats that ask at once', async () => {

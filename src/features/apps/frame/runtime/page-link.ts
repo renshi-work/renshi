@@ -54,6 +54,8 @@ export interface PageLink {
   fetchDataUrl(request: AppFetchRequest): Promise<string>
   sql(request: AppSqlRequest): Promise<unknown>
   call(name: string, args: unknown[]): Promise<unknown>
+  /** A tool of one of the app's own servers. */
+  tool(server: string, name: string, input: unknown): Promise<unknown>
   report(report: AppReport): void
   startSession(item: AppItemData | null, options: StartSessionOptions): Promise<string | undefined>
   openSession(id: string): void

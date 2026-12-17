@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ToolMaker } from './session'
 import type { ProjectInfo, RunResult, ServerNotifications, ServerSession, SettingChoice, SettingValue, SqlParams } from './types'
 
 /**
@@ -28,6 +29,8 @@ export interface ServerModule {
    * switch: false). `project` (its path) for a field kept `"per": "project"`.
    */
   setting(id: string, project?: string): SettingValue | undefined
+  /** SDK 1.3: a tool of the app's own server (`renshi.mcp.<name>.tools`), exported by name from that module. */
+  tool: ToolMaker
   /** The app's own folder (its source). */
   readonly dir: string
   /** A folder for the files the installation keeps (created on first use). */
@@ -38,4 +41,4 @@ export interface ServerModule {
 export type SettingChoices = (id: string, project?: string) => SettingChoice[] | string[] | Promise<SettingChoice[] | string[]>
 
 export type { SettingChoice, SettingValue }
-export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef } from './session'
+export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef, ToolMaker } from './session'

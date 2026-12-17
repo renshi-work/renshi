@@ -29,6 +29,8 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   folder (`fileLabel`; Codex's "Edit files" lists each; the full path is in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
   shows the answers the user gave ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
+- An app's own tool's row, opened, ends with `AppToolAnswer` (the apps feature): its files and its button (`TranscriptPlaceContext`
+  gives the session and chat).
 - What Renshi did before the agent had a session's first message (`Turn.preparation`: "New branch", then "Setup script")
   stays in sight under that message, the script's failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished

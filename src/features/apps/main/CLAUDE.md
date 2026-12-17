@@ -62,7 +62,7 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   and addresses; files and fetch come with failed calls). Install / Update app write the Allow as `renshi.system` true,
   else false: it then runs as its preview did. Publish carries true only.
 - Inside, `server/host-entry.ts` (bundled with Drizzle by `server/host-bundle.ts` into app-server-host.cjs next to main's
-  index.js, unpacked from the asar) loads the module (Drizzle and date-fns are its own: a confined child reads none of
+  index.js, unpacked from the asar) loads the module (Drizzle, date-fns, zod are its own: a confined child reads none of
   Renshi's node_modules), answers calls by path (`server/remote.ts`) and asks main for
   fetch and notifications; `server/guards.ts` keeps `node:sqlite` writing in the data folder, ATTACH off, sockets
   off Renshi's ports (every tier), .asar archives closed (below `system`). Process tests: Node 24+ (CI;

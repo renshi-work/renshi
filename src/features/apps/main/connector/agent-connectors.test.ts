@@ -36,7 +36,7 @@ const { agentConnectors, agentFileServers, chatApps, chatConnectors, connectorSe
 
 const desk: AppManifest['mcp'] = {
   linear: { url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer {{LINEAR}}' }, about: 'The tickets of the next release' },
-  releases: { tools: 'mcp/releases.ts' },
+  releases: { tools: 'mcp/releases.ts', always: true },
   sentry: { url: 'https://mcp.sentry.dev/mcp', headers: { Authorization: 'Bearer {{SENTRY}}' } },
   docs: { url: 'https://docs.example.com/mcp' }
 }
@@ -72,7 +72,7 @@ describe('an app that only lives in sessions', () => {
     holders.manifests['you/desk'].places = ['sessions']
     apps.installed = [{ id: 'd', app: 'you/desk', name: 'Release desk', keys: ['LINEAR'], connectors: { docs: { off: true } }, views: [{ id: 'v', name: 'Desk', path: '', place: 'sessions', projects: ['/p'] }] }]
     const given = (project: string) => [chatConnectors('deepseek', qa, '', { id: 's1', project }, {}).servers.length, chatApps('deepseek', qa, project, {}).length]
-    expect(given('/p')).toEqual([1, 1])
+    expect(given('/p')).toEqual([2, 2])
     expect(given('/other')).toEqual([0, 0])
   })
 })
@@ -84,9 +84,12 @@ describe('an app with several servers', () => {
     apps.installed = [installed({ connectors: { docs: { off: true } } }), installed({ id: 'e', name: 'Other desk', slug: 'release-desk', keys: undefined })]
     expect(chatConnectors('deepseek', qa, 'http://x', { id: 's1', project: '/p' }, {}).servers).toEqual([
       { installationId: 'd', server: 'linear', label: 'Linear', app: 'Release desk', name: 'release_desk_linear', url: 'http://x/d/linear/release_desk_linear', about: 'The tickets of the next release' },
+      // The app's own tools: told as the app's, and loaded at the start as the manifest says (`always`).
+      { installationId: 'd', server: 'releases', label: 'Releases', app: 'Release desk', name: 'release_desk_releases', url: 'http://x/d/releases/release_desk_releases', inApp: true, always: true },
+      { installationId: 'e', server: 'releases', label: 'Releases', app: 'Other desk', name: 'release_desk_releases_2', url: 'http://x/e/releases/release_desk_releases_2', inApp: true, always: true },
       { installationId: 'e', server: 'docs', label: 'Docs', app: 'Other desk', name: 'release_desk_docs', url: 'http://x/e/docs/release_desk_docs' }
     ])
-    expect(chatApps('deepseek', qa, '/p', {}).map((a) => [a.id, a.label, a.app, a.service])).toEqual([['d', 'Linear', 'Release desk', 'Linear'], ['e', 'Docs', 'Other desk', 'Docs']])
+    expect(chatApps('deepseek', qa, '/p', {}).map((a) => [a.id, a.label, a.app, a.service])).toEqual([['d', 'Linear', 'Release desk', 'Linear'], ['d', 'Releases', 'Release desk', 'Releases'], ['e', 'Releases', 'Other desk', 'Releases'], ['e', 'Docs', 'Other desk', 'Docs']])
   })
 
   it("leaves the agent's own choice to each server", () => {
@@ -94,7 +97,7 @@ describe('an app with several servers', () => {
     fs.readFileSync.mockReturnValue('[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n[mcp_servers.sentry]\ncommand = "x"\n')
     apps.installed = [installed({ keys: ['LINEAR', 'SENTRY'], connectors: { sentry: { agents: { codex: 'ours' } } } })]
     const { servers, exclude } = chatConnectors('codex', qa, '', { id: 's1', project: '/p' }, {})
-    expect([servers.map((s) => s.server), exclude.map((s) => s.name)]).toEqual([['sentry', 'docs'], ['sentry']])
+    expect([servers.map((s) => s.server), exclude.map((s) => s.name)]).toEqual([['releases', 'sentry', 'docs'], ['sentry']])
     expect(agentConnectors('d')).toEqual({ linear: { codex: { name: 'linear', from: "Codex's settings" } }, sentry: { codex: { name: 'sentry', from: "Codex's settings" } } })
     fs.existsSync.mockReturnValue(false)
     fs.readFileSync.mockReturnValue('{}')

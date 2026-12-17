@@ -419,6 +419,34 @@ function moduleOf(runtime: AppRuntime) {
     }
   })
 
+  /** The tools of the app's own servers: `await mcp.tests.run_tests({ all: true })` runs it in the app's program, input checked there. */
+  const mcp = new Proxy({} as Record<string, Record<string, (input?: object) => Promise<unknown>>>, {
+    get: (_s, server) => {
+      if (typeof server !== 'string' || server === 'then') return undefined
+      return new Proxy({}, {
+        get: (_t, name) => {
+          if (typeof name !== 'string' || name === 'then') return undefined
+          return async (input: object = {}) => {
+            const entry: RequestLog = { method: 'CALL', url: `mcp.${server}.${name}` }
+            self.log(entry)
+            const started = performance.now()
+            try {
+              const result = await link.tool(server, name, input)
+              entry.status = 200
+              return result
+            } catch (err) {
+              entry.error = errorMessage(err)
+              throw new Error(`mcp.${server}.${name}: ${entry.error}`, { cause: err })
+            } finally {
+              entry.ms = Math.round(performance.now() - started)
+              self.done()
+            }
+          }
+        }
+      })
+    }
+  })
+
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
     const { title, id, key, kind, meta, text, url, path, files, image } = item
@@ -515,6 +543,7 @@ function moduleOf(runtime: AppRuntime) {
     useSql,
     useStored,
     server,
+    mcp,
     /**
      * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
      */

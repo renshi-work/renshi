@@ -127,7 +127,7 @@ const connectors = () => settings.apps[0].connectors
 async function chat(sessionId: string, holder = 'i1') {
   const connectorDown = vi.fn()
   const [ours, theirs] = InMemoryTransport.createLinkedPair()
-  const target = { sessionId, chatId: 'c' as never, permissionMode: () => 'ask' as const, apps: { approveTool: async () => true, connectorDown } }
+  const target = { sessionId, chatId: 'c' as never, permissionMode: () => 'ask' as const, approveJob: async () => true, apps: { approveTool: async () => true, connectorDown, answered: vi.fn() } }
   await connectorServer(holder, 'default', 'demo', target, new AbortController().signal).connect(theirs)
   const client = new Client({ name: 'test', version: '1' })
   await client.connect(ours)

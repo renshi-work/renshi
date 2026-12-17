@@ -94,6 +94,8 @@ export interface AppsCalls {
   sql(source: AppSource, request: AppSqlRequest): Promise<AppSqlResult>
   /** A function exported by the app's server.ts (runs in main). */
   call(source: AppSource, name: string, args: unknown[], from: AppPageCall): Promise<unknown>
+  /** A tool of one of its own servers (`renshi.mcp`), as the page's: its input checked, never asking; what `run` gave. */
+  tool(source: AppSource, server: string, name: string, input: unknown, from: AppPageCall): Promise<unknown>
   /** The page with this id is gone (`AppPageCall.page`). */
   pageClosed(page: string): void
   /** The choices of one of its settings whose list its server.ts gives (`"choices": "server"`), for a project when it is kept per project. */
@@ -206,6 +208,7 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     fetchDataUrl: 'invoke',
     sql: 'invoke',
     call: 'invoke',
+    tool: 'invoke',
     pageClosed: 'send',
     settingChoices: 'invoke',
     report: 'send',

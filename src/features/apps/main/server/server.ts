@@ -11,7 +11,7 @@ import { AppJobs, type AppCall, type AppJobsHost } from './app-jobs'
 import { appFetch, renshiPorts, type FetchScope } from './fetch'
 import { appUses, codeUses, serverTier } from './powers'
 import { startServerHost, type HostVariables, type ServerHost, type ServerTier } from './process'
-import type { Refusal } from './remote'
+import { TOOL_CALL, type Refusal, type ToolListing, type ToolOutcome } from './remote'
 
 /**
  * An app's server.ts: its exports run in Node, so an app can reach what a page cannot: a database server, the file
@@ -162,12 +162,12 @@ export async function withFreshServer<T>(
   data: string,
   server: NonNullable<AppBuildResult['server']>,
   scope: FetchScope | undefined,
-  use: (exports: ServerModule) => Promise<T>,
+  use: (exports: ServerModule, host: ServerHost) => Promise<T>,
   of?: AppSource
 ): Promise<T> {
   const host = hostFor(of, undefined, data, server, scope)
   try {
-    return await use(await host.exports())
+    return await use(await host.exports(), host)
   } finally {
     await host.stop()
   }
@@ -273,6 +273,21 @@ export function unloadServer(key: string): Promise<void> {
   const found = loaded.get(key)
   loaded.delete(key)
   return found ? found.host.stop() : Promise.resolve()
+}
+
+/**
+ * Runs a tool of the app's own server `server` in the holder's own process (loaded first: `loadServer`), its input
+ * checked there: what `run` gave for a page, the answer (`forAgent`'s) for an agent.
+ */
+export async function callTool(holder: AppSource, server: string, name: string, input: unknown, from: AppCall): Promise<ToolOutcome> {
+  const host = loaded.get(appKey(holder))?.host
+  if (!host) throw new Error("The app's program is not running.")
+  return (await host.call([TOOL_CALL, server, name], [input], from)) as ToolOutcome
+}
+
+/** The tools of the holder's own servers, as its running program listed them. */
+export async function loadedTools(holder: AppSource): Promise<Record<string, ToolListing> | undefined> {
+  return loaded.get(appKey(holder))?.host.tools()
 }
 
 /** Calls a function of server.ts. `from` (who calls, from which session) reaches it as its last argument, in the holder's own process. */

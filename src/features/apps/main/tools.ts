@@ -2,10 +2,10 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentQuestion, PermissionMode } from '../../../shared/core/agents'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
-import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, isOptionalKey, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, type AppKeyCheck, type AppSource } from '../shared'
+import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, isOptionalKey, isOwnServer, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, type AppKeyCheck, type AppSource } from '../shared'
 import { askToAllow } from './allow'
 import { renderLines, withUntrustedRule } from './check-report'
-import { appServer, appSql, buildApp, captureApp, checkAppDatabase, settledReport } from './apps'
+import { appServer, appSql, appToolListing, buildApp, captureApp, checkAppDatabase, settledReport } from './apps'
 import type { ChatApps } from './connector/chat-apps'
 import { toolNameMax } from './connector/agent-connectors'
 import { holderServers, refreshConnector } from './connector/connector'
@@ -277,10 +277,13 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
     else if (state?.off) lines.push(`${server}: the user turned it off.`)
     else if (state?.error) {
       const why: Record<string, string> = { refused: `refused the key (check the headers of ${field} in the manifest)`, unreachable: `unreachable (check the url of ${field})`, missing: `no MCP server at this address (check the url of ${field})` }
-      lines.push(`${server}: ${isPackageServer(def) ? `could not start. ${state.error}` : (why[state.error] ?? state.error)}.`)
+      lines.push(`${server}: ${isPackageServer(def) ? `could not start. ${state.error}` : isOwnServer(def) ? `${state.error.replace(/\.$/, '')} (${def.tools})` : (why[state.error] ?? state.error)}.`)
     } else if (state?.tools) {
       const reads = state.tools.filter((t) => t.readOnly).length
-      lines.push(`${server}: connected, ${state.tools.length} tools (${reads} read-only). The user sees them in the app's Tools tab.`)
+      const own = isOwnServer(def)
+      lines.push(`${server}: ${own ? 'built' : 'connected'}, ${state.tools.length} tools (${reads} read-only). The user sees them in the app's Tools tab.`)
+      // What is wrong in the module of its own tools: an export the agents do not get, an input that is no object.
+      if (own) for (const problem of (await appToolListing(source).catch(() => undefined))?.[name]?.problems ?? []) lines.push(`${server} (${def.tools}): ${problem}`)
       const max = toolNameMax(name)
       const unfit = state.tools.filter((t) => t.name.length > max || !/^[\w-]+$/.test(t.name)).map((t) => t.name)
       if (unfit.length) lines.push(`${server}: the agents cannot call ${unfit.join(', ')}: a tool's name here takes at most ${max} characters, of a-z, 0-9 and _.`)

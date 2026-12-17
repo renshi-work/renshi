@@ -10,6 +10,8 @@ import {
   type AppConnectorState,
   type AppServerDef,
   type ConnectorTool,
+  type ForPerson,
+  type ToolAsks,
   type ServerNames,
   connectorOf,
   isPackageServer,
@@ -29,6 +31,8 @@ import type { ChatApps } from './chat-apps'
 import { answerLinks } from './item-links'
 import { appInProject, holder, holderManifest, holderName, saveHolder } from '../keys/holders'
 import { packageSource } from './package-source'
+import { ASKS_META, ownSource } from './own-source'
+import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import { remoteSource, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
 
@@ -94,17 +98,17 @@ export function endSessionServers(sessionId: string) {
 }
 
 /** The source of a server, by its kind. One that does not run yet (`runningServers`) is refused. */
-function openSource(holderId: string, def: AppServerDef): Promise<ToolSource> {
+async function openSource(holderId: string, server: string, def: AppServerDef): Promise<ToolSource> {
   if (isRemoteServer(def)) return remoteSource(holderId, def)
   if (isPackageServer(def)) return packageSource(holderId, def)
-  throw new Error('This version of Renshi does not run this kind of server.')
+  return ownSource(holderId, server)
 }
 
 async function connect(holderId: string, server: string): Promise<Live> {
   if (!holder(holderId)) throw new Error('This app is not installed any more.')
   const def = holderServer(holderId, server)
   if (!def) throw new Error(`${holderName(holderId)} has no server "${server}".`)
-  const source = await openSource(holderId, def)
+  const source = await openSource(holderId, server, def)
   try {
     return { source, tools: await source.list(), at: Date.now() }
   } catch (err) {
@@ -123,6 +127,12 @@ function failure(err: unknown): string {
   const text = err instanceof Error ? `${err.message} ${String((err as { cause?: unknown }).cause ?? '')}` : String(err)
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|timed? ?out|aborted|network/i.test(text)) return 'unreachable'
   return errorMessage(err)
+}
+
+/** When an app's own tool asks (`ToolDef.asks`); none for a vendor's. */
+function asksOf(tool: Tool): ToolAsks | undefined {
+  const asks = tool._meta?.[ASKS_META]
+  return asks === 'never' || asks === 'each' || asks === 'command' ? asks : undefined
 }
 
 /** The tools as the Tools tab keeps them; a tool that was not there before is marked new. */
@@ -146,6 +156,7 @@ function record(holderId: string, server: string, result: { tools: Tool[] } | { 
         ...(title && { title }),
         ...(t.description && { description: t.description }),
         ...(t.annotations?.readOnlyHint === true && { readOnly: true }),
+        ...(asksOf(t) && { asks: asksOf(t) }),
         ...(addedAt && { addedAt })
       }
     })
@@ -220,8 +231,10 @@ export interface ConnectorTarget {
   chatId: ChatId
   /** The chat's permission mode now (Full access asks nothing). */
   permissionMode(): PermissionMode
-  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a server down. */
-  apps: Pick<ChatApps, 'approveTool' | 'connectorDown'>
+  /** Before a command an app's own tool runs for the session (`Chat.approveJob`). */
+  approveJob(toolName: string, ask: JobAsk, signal: AbortSignal): Promise<boolean>
+  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a server down, what a call gave the person. */
+  apps: Pick<ChatApps, 'approveTool' | 'connectorDown' | 'answered'>
 }
 
 const text = (message: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: message }], ...(isError && { isError }) })
@@ -266,11 +279,11 @@ export function connectorServer(holderId: string, server: string, serverName: st
   const service = () => serverService(holderManifest(holderId), server)
   const down = (err: unknown) => {
     const def = holderServer(holderId, server)
-    return downReason(failure(err), service(), !!def && isPackageServer(def))
+    return downReason(failure(err), service(), !!def && !isRemoteServer(def))
   }
   const title = () => serverTitle(serverNames(holderId, server))
   const state = () => connectorOf(holder(holderId), server)
-  const accessOf = (tool: Tool) => toolAccess(state(), { name: tool.name, readOnly: tool.annotations?.readOnlyHint === true })
+  const accessOf = (tool: Tool) => toolAccess(state(), { name: tool.name, readOnly: tool.annotations?.readOnlyHint === true, asks: asksOf(tool) })
 
   proxy.setRequestHandler(ListToolsRequestSchema, async () => {
     if (state()?.off) return { tools: [] }
@@ -295,12 +308,18 @@ export function connectorServer(holderId: string, server: string, serverName: st
     const tool = current.tools.find((t) => t.name === name)
     const access = tool ? accessOf(tool) : 'off'
     if (access === 'off') return text(`No tool "${name}" on this server.`, true)
-    if (access === 'ask' && target.permissionMode() !== 'bypass') {
-      const ok = await target.apps.approveTool(`mcp__${serverName}__${name}`, args, signal)
+    const toolName = `mcp__${serverName}__${name}`
+    // A tool that runs the project's code asks for that code, as the commands do (`approveJob`), not for each call.
+    const command = !!tool && asksOf(tool) === 'command'
+    if (access === 'ask' && !command && target.permissionMode() !== 'bypass') {
+      const ok = await target.apps.approveTool(toolName, args, signal)
       if (!ok) return text('The user declined. Do not retry this call unless they ask you to.', true)
     }
+    // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
+    const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))
+    const person = (extras: ForPerson) => target.apps.answered(toolName, args, { holder: holderId, ...extras })
     try {
-      const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal }))
+      const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person }))
       // A program that did not start for an earlier call did for this one.
       if (state()?.error) record(holderId, server, { tools: current.tools })
       noteCall(holderId, tool, answer)

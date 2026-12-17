@@ -56,7 +56,9 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
     config[name] = { type: 'http', url, ...(timeout && { timeout: timeout * 1000 }) }
   }
   // Their Ask tools wait for the user in the app.
-  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
+  // `deferTools: 'never'` (an app's server that says `always`) is in the runtime's config (generated/rpc.d.ts), not yet in
+  // the SDK's own type; the SDK sends the config as it is (`toWireMcpServers`).
+  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000, ...(c.always && ({ deferTools: 'never' } as object)) }
   return config
 }
 

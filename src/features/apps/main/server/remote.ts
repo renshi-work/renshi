@@ -76,6 +76,31 @@ export interface WireContext {
   session?: SessionInfo & { grant: string; folder: string; filesDir: string }
 }
 
+/** The path of a call that runs a tool of the app's own servers: `[TOOL_CALL, server, name]`, its input the one argument. */
+export const TOOL_CALL = '$tool'
+/** The export of the bundle that holds the modules of the app's own servers, by server (`build/compile.ts` writes it). */
+export const MCP_EXPORT = '__renshiMcp'
+
+/** One tool of an app's own server, as the child lists it: what the agents see of it. */
+export interface ListedTool {
+  name: string
+  title?: string
+  description: string
+  readOnly?: boolean
+  asks: 'never' | 'each' | 'command'
+  /** Its `input` as JSON Schema. */
+  inputSchema: Record<string, unknown>
+}
+
+/** An own server's tools, and what is wrong in its module (check_app says it). */
+export interface ToolListing {
+  tools: ListedTool[]
+  problems: string[]
+}
+
+/** What a tool's call gives: the data to a page, the answer to an agent. */
+export type ToolOutcome = { data: unknown } | { answer: unknown }
+
 /** Main to the host. */
 export type ToHost =
   | { type: 'load'; config: HostConfig }
@@ -95,7 +120,8 @@ export type ToHost =
 export type FromHost =
   /** Started; `confined` = Node's permission model is on. */
   | { type: 'ready'; confined: boolean }
-  | { type: 'loaded'; exports: unknown }
+  /** `tools`: the app's own servers' tools, by server. */
+  | { type: 'loaded'; exports: unknown; tools: Record<string, ToolListing> }
   | { type: 'load-failed'; error: WireError }
   | { type: 'result'; id: number; value: unknown }
   | { type: 'failed'; id: number; error: WireError }
