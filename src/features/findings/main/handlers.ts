@@ -2,6 +2,7 @@ import type { Handlers } from '../../../shared/ipc-contract'
 import type { FindingsCalls } from '../shared'
 import { reportFileName } from './report'
 import type { SessionFindings } from './session-findings'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface FindingsHandlersDeps {
@@ -12,7 +13,7 @@ export interface FindingsHandlersDeps {
   writeFile(path: string, content: string): void
   /** Shows a file in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
-  track(event: 'report_exported'): void
+  track: Track
 }
 
 /** Main's side of `window.api.findings`. */

@@ -3,6 +3,7 @@ import type { CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Handlers } from '../../shared/ipc-contract'
 import { chatTelemetry } from '../../shared/core/telemetry'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /** One open session, as the `sessions` handlers use it (`Session`). */
 export interface SessionHandle {
@@ -41,28 +42,28 @@ export interface SessionsHandlersDeps {
   openPath(path: string): Promise<string>
   /** A profile id as telemetry may carry it ('none', a starter's id or 'custom'). */
   telemetryProfile(id: string | undefined): string
-  track(event: string, properties?: Record<string, string | number | boolean | undefined>): void
+  track: Track
 }
 
 /** Main's side of `window.api.sessions`. */
 export function sessionsHandlers(deps: SessionsHandlersDeps): Handlers<SessionsCalls> {
   const m = () => deps.manager()
   /** `session_created` once it exists: its first chat's CLI, model and profile, the ids; a person made it. */
-  const created = (meta: SessionMeta) => {
+  const created = (meta: SessionMeta, blank?: true) => {
     const chat = meta.chats.find((c) => c.id === meta.activeChat) ?? meta.chats[0]
-    return { ...(chat && chatTelemetry(chat)), model: chat?.model, profile: deps.telemetryProfile(chat?.profile), by: 'user' }
+    if (chat) deps.track('session_created', { ...chatTelemetry(chat), model: chat.model, profile: deps.telemetryProfile(chat.profile), by: 'user', blank })
   }
   return {
     list: () => m().list(),
     async create(opts) {
       const meta = await m().create(opts)
-      deps.track('session_created', created(meta))
+      created(meta)
       return meta
     },
     // "Edit with the agent": the project's blank session, else a new one with no message (`blank` tells those apart from the dialog's).
     async quickStart(opts) {
       const { meta, created: isNew } = await m().quickStart(opts)
-      if (isNew) deps.track('session_created', { ...created(meta), blank: true })
+      if (isNew) created(meta, true)
       return meta
     },
     reconfigure: (id, change) => m().reconfigure(id, change),

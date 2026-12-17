@@ -1,6 +1,7 @@
 import type { ProviderId } from '../../../shared/core/agents'
 import type { BringOverResult, FirstLaunch, ImportSystem, LeftKey, UnreadableKeys } from '../shared'
 import { decryptMacValue, oscryptKey } from './oscrypt'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** vQA's safeStorage key on macOS: the keychain item Electron made under the app's old name. */
 export const VQA_KEYCHAIN = { service: 'vQA Safe Storage', account: 'vQA Key' } as const
@@ -50,7 +51,7 @@ export interface VqaImportHost {
   /** The unreadable keys changed. */
   changed(keys: UnreadableKeys): void
   /** A usage event: counts and flags only. */
-  track(event: string, properties: Record<string, string | number | boolean | undefined>): void
+  track: Track
 }
 
 /** A store's unreadable keys that still apply. */

@@ -8,6 +8,7 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../..
 import type { MessagePart } from '../../shared/core/transcript'
 import type { MessageOrigin } from '../../shared/core/telemetry'
 import type { Handlers } from '../../shared/ipc-contract'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /** The session a chat belongs to, as the `chats` handlers use it (`Session`). `C` is the chat type (`Chat`). */
 export interface ChatOwner<C> {
@@ -60,7 +61,7 @@ export interface ChatsHandlersDeps<C extends ChatHandle> {
   manager(): ChatsManager<C>
   /** A profile id as telemetry may carry it ('none', a starter's id or 'custom'). */
   telemetryProfile(id: string | undefined): string
-  track(event: string, properties?: Record<string, string | number | boolean | undefined>): void
+  track: Track
 }
 
 /** Main's side of `window.api.chats`: each call goes straight to the chat (or its session) it names. */

@@ -6,6 +6,7 @@ import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { chatTelemetry, type MessageOrigin } from '../../shared/core/telemetry'
+import type { TrackArgs } from '../../shared/core/telemetry-events'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
@@ -227,7 +228,8 @@ export class Chat implements RunnerHost {
     connectors: () => this.apps.pages,
     store: () => this.host.session.results(),
     mark: (callId, page) => this.markPage(callId, page),
-    track: (event, properties) => track(event, { ...this.telemetryIds(), ...properties })
+    // The chat's ids complete the event (TypeScript cannot follow an Omit put back together).
+    track: (event, properties) => track(event, ...([{ ...this.telemetryIds(), ...properties }] as unknown as TrackArgs<typeof event>))
   })
 
   /**

@@ -1,7 +1,7 @@
 /**
  * Usage events the interface may send.
  */
-import type { ChatMeta } from './sessions'
+import type { ProviderId } from './agents'
 
 /**
  * Usage events the interface sends (main's `track` checks them against `UI_EVENTS`, src/shared/telemetry.ts).
@@ -37,7 +37,7 @@ export const ROUTINE_SENT: MessageOrigin = { by: 'routine', via: 'none' }
  * What every usage event about a chat carries: the CLI it runs on and the random ids of its session and itself (they
  * name nothing on the user's computer; they let reports group a session's or a chat's events).
  */
-export const chatTelemetry = (chat: Pick<ChatMeta, 'provider' | 'sessionId' | 'id'>) => ({ cli: chat.provider, session_id: chat.sessionId, chat_id: chat.id })
+export const chatTelemetry = (chat: { provider: ProviderId; sessionId: string; id: string }) => ({ cli: chat.provider, session_id: chat.sessionId, chat_id: chat.id })
 
 /** What this build sends to the Renshi team (main's `telemetryScope`): each flag follows its sender. */
 export interface TelemetryScope {

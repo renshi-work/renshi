@@ -4,6 +4,7 @@ import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { AgentArtifactsCalls } from '../shared'
 import type { SessionAgentArtifacts } from './session-artifacts'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface AgentArtifactsHandlersDeps {
@@ -21,8 +22,7 @@ export interface AgentArtifactsHandlersDeps {
   webGet: WebGet
   /** For telemetry: where a comment's chip went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
-  track(event: 'artifact_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
-  track(event: 'artifact_entry_renamed', properties: { folder: boolean }): void
+  track: Track
 }
 
 /** Main's side of `window.api.agentArtifacts`. */

@@ -9,6 +9,7 @@ import { AppLog, logText, type RedactRoots } from './app-log'
 import { keptBreadcrumb, scrubCrash, scrubEvent, scrubSpan } from './scrub'
 // The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
 import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
@@ -108,8 +109,8 @@ export function initTelemetry() {
   )
 }
 
-/** One usage event. Properties are counts, ids of our own (agents, models) and flags only. */
-export function track(event: string, properties: Record<string, string | number | boolean | undefined> = {}) {
+/** One usage event of `TelemetryEvents` (`src/shared/core/telemetry-events.ts`), with the app's version, build and OS. */
+export const track: Track = (event, ...[properties]) => {
   posthogClient()?.capture({
     distinctId: userId(),
     event,

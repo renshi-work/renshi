@@ -92,7 +92,7 @@ function setup({ now = NOW, ready = true, file }: { now?: number; ready?: boolea
     problem: () => fake.problem,
     onResume: (listener) => (resume = listener),
     changed: (state) => void log.states.push(state),
-    track: (event, properties) => void log.tracked.push([event, properties]),
+    track: (event, ...[properties]) => void log.tracked.push([event, properties]),
     now: () => clock,
     setTimeout(fn, ms) {
       const timer = { at: clock + ms, fn }

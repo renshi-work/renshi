@@ -3,6 +3,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { TestsCalls } from '../shared'
 import type { SessionTests } from './session-tests'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface TestsHandlersDeps {
@@ -14,7 +15,7 @@ export interface TestsHandlersDeps {
   detect(projectPath: string): Project
   /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
-  track(event: 'tests_run', properties: { cases: number }): void
+  track: Track
 }
 
 /** Main's side of `window.api.tests`. */
