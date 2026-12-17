@@ -49,7 +49,8 @@ how a switch goes; with one it is a row of the facts.
 ## Default models (page id `models`)
 
 `DefaultModelsSettings`: the loadout's slots (`ModelLoadout`: effort and Fast as its model has them, Make default, Remove), filled from
-`AgentModelColumns` (every model of each connected agent, drag or click; "Configure …" for an agent not connected),
+`AgentModelColumns` (every model of each connected agent once read, drag or click; else the loading line or the error of
+`CatalogState.tsx`; "Configure …" for an agent not connected),
 then default permissions with what each connected agent runs (`defaultPermissionLine`). Opening the page refreshes the
 connected agents' lists. A new slot is `newSlot` (fitted, Fast off). Always save through the `loadout` action, never a patch: it also sets
 `defaultProvider` and each agent's defaults from its first loadout model.
