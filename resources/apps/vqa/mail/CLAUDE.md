@@ -8,7 +8,8 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 ## Server
 
 - `imap.ts`: one ImapFlow on a stream Renshi signed in (`openImap`), a folder's lock per use (`withFolder`). The stream's
-  `user` is the mailbox's address (the From).
+  `user` is the mailbox's address (the From), its `server` the label Settings shows (`incomingServer`; SMTP is signed in
+  to once for its own, `outgoingServer`, kept while the app runs).
 - `sync.ts`: the folders (`syncFolders`, roles from special use; Gmail's All Mail is Archive where there is none), then a
   folder: its newest 200 first, then new UIDs, flags (CONDSTORE's CHANGEDSINCE when offered), and what left the server.
   Snippets come from the first 3,000 bytes of the text part. A message's conversation (`threadOf`): Gmail's thread id,

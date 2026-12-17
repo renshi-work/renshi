@@ -1,7 +1,7 @@
 import { db, notifications, sessions } from '@renshi/server'
 import { act as runAction, undo as runUndo } from './actions'
 import { attachmentOf, bodyOf, plainOf } from './body'
-import { dropImap, imap, myAddress, problemOf, withFolder } from './imap'
+import { dropImap, imap, incomingServer, myAddress, outgoingServer, problemOf, withFolder } from './imap'
 import { conversationView, foldersView, listPage, pageOf, placeName, type ListOptions } from './lists'
 import { MESSAGE_COLUMNS, allFolders, folderOf, hiddenFolders, marks, placeFolder, setPref, type MessageRecord } from './store'
 import { copyMessages, syncFolder, syncFolders, syncOlder } from './sync'
@@ -121,9 +121,10 @@ export function setPrefs(change: Partial<Prefs>) {
   setPref('prefs', { ...DEFAULT_PREFS, ...readPrefs(), ...change })
 }
 
-/** The settings page's Servers: where the mailbox is, as the folders were found. */
+/** The settings page's Servers: where the mailbox is, as Renshi names the servers it signed in to (no key read here). */
 export async function account(): Promise<Account> {
-  return { address: await myAddress() }
+  const [address, incoming, outgoing] = await Promise.all([myAddress(), incomingServer(), outgoingServer()])
+  return { address, imap: incoming, smtp: outgoing }
 }
 
 // ---- the agent ----

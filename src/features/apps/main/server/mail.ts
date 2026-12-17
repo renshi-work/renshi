@@ -35,6 +35,8 @@ export interface MailLink {
   secure: boolean
   /** Who it signed in as, when \`user\` held no secret: the mailbox's own address for its From. */
   user?: string
+  /** The server, as \`mailServerLabel\` writes it ("imap.example.com", its port when not the usual one): a plain key, never a secret. */
+  server?: string
 }
 
 export const MAIL_TIMEOUT = 30_000
@@ -442,7 +444,8 @@ export async function openMail(
   const signing = signIn(target, address, local, redact, (socket) => sockets.push(socket))
   try {
     const link = await Promise.race([signing, timedOut])
-    return target.secretUser ? link : { ...link, user: target.user }
+    const told = { ...link, server: mailServerLabel(target.server, target.protocol) }
+    return target.secretUser ? told : { ...told, user: target.user }
   } catch (err) {
     // A sign-in still going when the time is up: its sockets go too.
     for (const socket of sockets) socket.destroy()

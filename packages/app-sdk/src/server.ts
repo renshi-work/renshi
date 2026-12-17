@@ -37,6 +37,8 @@ export interface MailConnectionOptions {
 export interface MailConnection extends Duplex {
   /** Who it signed in as: \`user\` filled in (the mailbox's address, for a From), absent when \`user\` held a secret. */
   readonly user?: string
+  /** The server it reached (SDK 1.4), as people write it: "imap.example.com", with its port when not the usual one. */
+  readonly server?: string
 }
 
 /**

@@ -80,6 +80,8 @@ describe('openMail, IMAP', () => {
     const link = await openMail(imap, scope(server.port), { tlsPort: server.port })
     expect(link.secure).toBe(true)
     expect(link.user).toBe(USER)
+    // Where, as the keys' rules write it: its port, not the usual 993 here.
+    expect(link.server).toBe(`127.0.0.1:${server.port}`)
     expect(link.start.toString()).toMatch(/^\* PREAUTH \[CAPABILITY IMAP4REV1 IDLE UIDPLUS MOVE SPECIAL-USE\] /)
     expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
     expect(await answer(link, 'x1 NOOP\r\n')).toBe('x1 OK done\r\n')
@@ -111,6 +113,8 @@ describe('openMail, IMAP', () => {
     const link = await openMail({ ...imap, user: '{{MAIL_PASSWORD}}' }, scope(server.port), { tlsPort: server.port })
     expect(server.signIns).toEqual([{ user: PASSWORD, password: PASSWORD }])
     expect(link.user).toBeUndefined()
+    // The server is a plain key: always told.
+    expect(link.server).toBe(`127.0.0.1:${server.port}`)
     link.socket.destroy()
   })
 

@@ -140,7 +140,7 @@ export interface ServerHostOptions {
    * `mailConnection` of `@renshi/server`: a connection main signed in to with this holder's keys (`mail.ts` `openMail`).
    * Its bytes are relayed to the child; none when the host gives no mail.
    */
-  mail?(req: MailConnectionOptions): Promise<{ socket: Duplex; start: Buffer; secure: boolean; user?: string }>
+  mail?(req: MailConnectionOptions): Promise<{ socket: Duplex; start: Buffer; secure: boolean; user?: string; server?: string }>
   /** `mailServers` of `@renshi/server` (`mail-servers.ts`). */
   mailServers?(address: string): Promise<MailServers>
   /**
@@ -375,10 +375,10 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
           return post(to, { type: 'mail-opened', id, error: { message: `At most ${MAIL_CONNECTIONS} mail connections at once.`, code: 'MAIL_REFUSED' } })
         }
         options.mail(message.req).then(
-          ({ socket, start, secure, user }) => {
+          ({ socket, start, secure, user, server }) => {
             if (!to.connected || to.exitCode !== null || to.signalCode !== null) return socket.destroy()
             open.set(id, socket)
-            post(to, { type: 'mail-opened', id, start, secure, user })
+            post(to, { type: 'mail-opened', id, start, secure, user, server })
             socket.on('data', (chunk: Buffer) => post(to, { type: 'mail-data', id, chunk }))
             socket.resume()
             let error: WireError | undefined

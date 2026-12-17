@@ -13,9 +13,13 @@ let client: ImapFlow | undefined
 let opening: Promise<ImapFlow> | undefined
 /** The address Renshi signed in as: the From of what the user sends. */
 let signedInAs: string | undefined
+/** Where the mailbox is, as Renshi names the servers it reached ("imap.example.com", its port when not the usual one). */
+let imapServer: string | undefined
+let smtpServer: string | undefined
+let smtpAsking: Promise<string | undefined> | undefined
 
 /** An ImapFlow on a connection Renshi signed in, over the stream `mailConnection` gives. */
-export async function openImap(): Promise<{ client: ImapFlow; user?: string }> {
+export async function openImap(): Promise<{ client: ImapFlow; user?: string; server?: string }> {
   const stream = await mailConnection(IMAP)
   const flow = new ImapFlow({
     // Not dialled: the stream is. ImapFlow names it in its logs only.
@@ -33,15 +37,16 @@ export async function openImap(): Promise<{ client: ImapFlow; user?: string }> {
   } as ConstructorParameters<typeof ImapFlow>[0])
   flow.on('error', () => {})
   await flow.connect()
-  return { client: flow, user: stream.user }
+  return { client: flow, user: stream.user, server: stream.server }
 }
 
 export async function imap(): Promise<ImapFlow> {
   if (client?.usable) return client
   opening ??= openImap()
-    .then(({ client: flow, user }) => {
+    .then(({ client: flow, user, server }) => {
       client = flow
       signedInAs = user ?? signedInAs
+      imapServer = server || imapServer
       flow.on('close', () => {
         if (client === flow) client = undefined
       })
@@ -55,6 +60,25 @@ export async function imap(): Promise<ImapFlow> {
 export async function myAddress(): Promise<string | undefined> {
   if (!signedInAs) await imap().catch(() => undefined)
   return signedInAs
+}
+
+/** The incoming server, once signed in. */
+export async function incomingServer(): Promise<string | undefined> {
+  if (!imapServer) await imap().catch(() => undefined)
+  return imapServer
+}
+
+/** The outgoing server: signed in once to learn it (then left), the answer kept while the app runs. */
+export async function outgoingServer(): Promise<string | undefined> {
+  if (smtpServer) return smtpServer
+  smtpAsking ??= mailConnection(SMTP)
+    .then((stream) => {
+      stream.end('QUIT\r\n')
+      return (smtpServer = stream.server || undefined)
+    })
+    .catch(() => undefined)
+    .finally(() => (smtpAsking = undefined))
+  return smtpAsking
 }
 
 /** Gmail and Google Workspace: labels, its own threads, Sent kept by Google itself. */

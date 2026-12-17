@@ -10,7 +10,9 @@ what main does for it beyond a request.
   own ports never), connects, encrypts (TLS at once on 993 / 465, else STARTTLS before anything else is sent), checks
   the certificate (Node's and the system's authorities), signs in (AUTHENTICATE PLAIN, else LOGIN; SMTP AUTH PLAIN,
   else LOGIN) and only then relays the stream to the child, starting with `* PREAUTH [CAPABILITY …]` or `220 …`. The
-  password never crosses to the child; the stream's `user` says who it signed in as, unless `user` held a secret.
+  password never crosses to the child.
+- The stream's `user` says who it signed in as, unless `user` held a secret; its `server` names the server reached as
+  `mailServerLabel` writes it (a plain key: "imap.example.com", its port when not the usual one).
 - The rules of a request (`../keys/CLAUDE.md`): `server` takes plain keys only; each secret in `user` / `password`
   goes only to a server its hosts name, `imaps://{{IMAP_SERVER}}` or `smtps://host:port` (`mailHostAllowed`,
   `shared/mail.ts`); none while `describeKeys` runs (`FetchScope.origins`). Only this computer may go unencrypted,
