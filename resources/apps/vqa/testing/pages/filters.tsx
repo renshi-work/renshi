@@ -121,7 +121,7 @@ function FilterPopover({
       }}
     >
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="flex w-auto gap-0 p-0">
+      <PopoverContent align="start" className="flex w-auto flex-row gap-0 p-0">
         <div className="flex w-32 flex-col gap-0.5 border-r p-1">
           {defs.map((d) => (
             <button

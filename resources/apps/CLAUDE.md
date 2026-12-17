@@ -34,3 +34,7 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
 - Testing's `tools.ts` are the tools of pages and agents alike (`tool()`, exported for agents by `mcp/tests.ts`; pages
   call `mcp.tests`, typed in `app.tsx`), `agent-text.ts` what agents read. Its tests mock `@renshi/server`'s `tool()`. `real.test.ts` and `set-up.test.ts` need a real Playwright (`RENSHI_PLAYWRIGHT`); the latter runs the code
   of the `practices.md` both skills carry, as written.
+- Testing's pages (`app.tsx`'s routes, `paths.ts`): `pages/`, the two sides (`cases.tsx`, `results.tsx`), a batch
+  (`batch.tsx`) and one test (`result.tsx`). `tree.ts` (the list's tree, folding, search and filters) and `ask.ts` (what goes
+  to the chat) are pure and tested. Pages start batches with server.ts's `run` (its name, again, only), read through the
+  tools; Ask the agent puts what to ask in the item (no SDK op writes the message box).

@@ -191,7 +191,9 @@ function TestView({ result, up, before }: { result: TestResult; up: ReactNode; b
   const project = result.projects.find((p) => p.name === projectName) ?? result.projects[0]
   const [tryChoice, setTry] = useViewState<number>(`try:${result.batch.number}:${result.test.id}:${project?.name ?? ''}`, -1)
   const tries = project?.tries ?? []
-  const shown = tries.find((t) => t.retry === tryChoice) ?? tries.at(-1)
+  // A test that passed on a later try opens on the try that failed, as one that failed does on its last.
+  const failedTry = tries.findLast((t) => t.verdict === 'failed' || t.verdict === 'timed-out')
+  const shown = tries.find((t) => t.retry === tryChoice) ?? (project?.verdict === 'flaky' ? failedTry : undefined) ?? tries.at(-1)
   const verdict: Verdict = project?.verdict ?? result.test.verdict
   const bad = verdict === 'failed' || verdict === 'flaky'
   const active = verdict === 'running' || verdict === 'waiting'
@@ -260,7 +262,7 @@ function TestView({ result, up, before }: { result: TestResult; up: ReactNode; b
             </div>
           )}
         </div>
-        {shown ? <Viewer key={`${project?.name}:${shown.retry}`} result={result} shown={shown} bad={bad} wide={wide} /> : <p className="px-4 text-sm text-muted-foreground">The steps show once it starts.</p>}
+        {shown ? <Viewer key={`${project?.name}:${shown.retry}:${shown.verdict}:${shown.videos.length}`} result={result} shown={shown} bad={bad} wide={wide} /> : <p className="px-4 text-sm text-muted-foreground">The steps show once it starts.</p>}
       </div>
       {shown && <Details result={result} shown={shown} />}
     </div>
@@ -292,6 +294,7 @@ function Viewer({ result, shown, bad, wide }: { result: TestResult; shown: Try; 
   const stepPictures = !video && shown.steps.some((s) => s.picture)
   const failurePicture = !video && !stepPictures ? shown.pictures[0] : undefined
   const clickable = Boolean(video || stepPictures)
+  // It opens on the failing step: a try that ends comes back with a new key (see TestView).
   const [selected, setSelected] = useState(() => startOf(shown, Boolean(video)))
   const [enlarged, setEnlarged] = useState(false)
   const player = useVideo(video ? fileUrl(video.path) : undefined, shown, selected, setSelected)
@@ -320,7 +323,9 @@ function Viewer({ result, shown, bad, wide }: { result: TestResult; shown: Try; 
     <PictureFrame src={fileUrl(picture)} onEnlarge={() => setEnlarged(true)} />
   ) : null
   const steps = <Steps steps={shown.steps} selected={clickable ? selected : shown.failedStep ?? -1} onPick={clickable ? pick : undefined} running={shown.verdict === 'running'} />
-  const nothing = !media && bad && (
+  // The project keeps files of failures, or none: a try that passed has none either way.
+  const keepsNone = result.projects.every((p) => p.tries.every((t) => !t.videos.length && !t.pictures.length && !t.trace))
+  const nothing = !media && bad && keepsNone && (
     <p className="px-4 text-sm text-muted-foreground">
       This project keeps no picture or video.{' '}
       <button type="button" className="font-medium text-foreground underline-offset-4 hover:underline" onClick={() => attach(turnOnFilesItem(), 'Attached, with what to ask the agent')}>

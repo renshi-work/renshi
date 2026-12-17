@@ -471,7 +471,7 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
       <div className="flex h-11 shrink-0 items-center gap-2 border-t px-3 text-xs">
         {ticked.size ? (
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            <Button variant="ghost" size="xs" className="-ml-1.5 font-normal" onClick={() => setTicks([])} aria-label="Clear the ticks">
+            <Button variant="ghost" size="xs" className="-ml-1.5 font-normal" onClick={() => setTicks([])} title="Clear the ticks">
               <XIcon />
               {ticked.size} selected
             </Button>

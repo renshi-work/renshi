@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { mcp, openFile, useData, useSession, useViewState } from '@renshi/app'
 import { Button, cn, CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle, Skeleton } from '@renshi/ui'
@@ -208,11 +208,18 @@ function PartedResults({ view, onOpen }: { view: BatchView; onOpen: (test: strin
   )
 }
 
-/** A test of a batch with the sentence of its failure. */
-function ResultLine({ r, onOpen, children }: { r: ResultRow; onOpen: () => void; children?: ReactNode }) {
+/** A test of a batch with the sentence of its failure. Its menu's trigger hands it props and a ref: they reach the row. */
+function ResultLine({ r, onOpen, children, className, ...props }: { r: ResultRow; onOpen: () => void } & ComponentProps<'div'>) {
   const line = resultLine(r)
   return (
-    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className="flex cursor-default items-center gap-3 rounded-md py-1.5 pr-2 pl-7 outline-none hover:bg-muted/60 focus-visible:bg-muted">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      {...props}
+      className={cn('flex cursor-default items-center gap-3 rounded-md py-1.5 pr-2 pl-7 outline-none hover:bg-muted/60 focus-visible:bg-muted data-[state=open]:bg-muted', className)}
+    >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm">{r.title}</span>
         {line && <span className="truncate text-xs text-muted-foreground">{line}</span>}
