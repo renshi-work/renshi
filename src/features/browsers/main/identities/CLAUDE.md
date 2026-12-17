@@ -15,11 +15,12 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
   (`shared/identity-migration.ts`): Never is taken out of the project, the others are given, and where projects
   described an identity differently the project that browsed on it last (its history) keeps its text. `getSettings`
   saves the result at once, so the history is read a single time.
-- Opening a browser on one moves its "last used" (`identity.used`). A rename, a description and any bookmark change
-  mark every open briefing stale (names and bookmarks are in every briefing's Browser section); a project's change does as any project
-  setting.
+- Opening a browser on one moves its "last used" (`identity.used`). An agent whose briefing lists them (the
+  Browser section) is told of a rename, a description or a bookmark change with its next message, as of an identity
+  given to its project or taken out of it.
 - Deleting one closes its browsers in every session, clears its partition and drops its history (`WindowBrowsers`,
-  `../CLAUDE.md`). Clear sign-ins keeps the history; Clear history keeps the sign-ins.
+  `../CLAUDE.md`). Links that opened on it open in a Private browser from then on, never on another identity:
+  `Settings.linksOpenIn` keeps its name (`deleted`) for the settings row until the user picks again. Clear sign-ins keeps the history; Clear history keeps the sign-ins.
 - Page settings (checked by `shared/identity-settings.ts`) reach every tab of a browser on the identity over CDP
   (accept-language, locale, time zone, `prefers-color-scheme`), at tab creation and on each change; pages see them
   from their next load. Private browsers keep the computer's.

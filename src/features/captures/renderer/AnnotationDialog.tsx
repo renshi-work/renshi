@@ -103,7 +103,7 @@ function AnnotationForm({
               else if (!chatsFull(targets)) void save(null)
             }}
           />
-          <FieldDescription className="font-mono break-all">{element.selector}</FieldDescription>
+          <FieldDescription className="break-all"><span className="font-mono">{element.selector}</span></FieldDescription>
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>

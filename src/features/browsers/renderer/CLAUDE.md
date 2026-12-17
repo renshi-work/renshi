@@ -30,26 +30,32 @@ registers the shown browser as the `workspace` find host (features/find).
 
 ## A browser's pill
 
-- The globe (with a dot: `warning` while its driver waits on an approval, else `agent` while the agent acts), the
-  driver's badge only while several chats drive browsers, and its label (the name it was given, else its page's title,
-  site or "New tab"). Double-click, F2 or Rename edit the name in place (`BrowserNameField`). × closes the browser,
-  asked first only while the driver's agent runs; the context menu adds Identity settings… for an identity browser.
+- The globe, the driver's badge only while several chats drive browsers, and its label (`browserLabel`: the name it was
+  given, else its page's title, site or "New tab"; with several pages, whose titles are in the row under it, its own
+  name: "Private 2", "Admin"). Double-click, F2 or Rename edit the name in place (`BrowserNameField`). × closes the
+  browser, asked first only while the driver's agent runs; the context menu adds Identity settings… for an identity
+  browser.
 - New browser (the launcher's row, the + menu's submenu: `NewBrowserMenu`, `NewBrowserItems`): the project's
   identities ("n open"), then Private, then "New identity…" (`NewIdentityPopover`: a name field over the identities
   the project does not use yet; Enter takes the first row). A pick opens a browser of the user's own and shows it.
 
 ## The panel (`BrowserPanel`)
 
+- Its pages are a row of `SubTab`s (`BrowserTabStrip`: plain text, the shown one underlined) only from two on, New tab
+  after the last; with one, New tab is in the toolbar. `toolbar.ts` (pure, tested) places the controls: below 640 px
+  Comment (but while picking), the viewport and Full screen are in ⋯ only, Screenshot makes room for a pick or a
+  recording, and the address keeps 96 px, but while recording. A control that goes away with the focus hands it on
+  (`focusHeir`, by `data-focus-part`).
 - While any overlay is open (core's `useOverlayOpen`, or a `useOverlayHold` such as the address bar's list), the panel
   swaps the native view for a still picture of the page, taken when the address field gets the focus so it is ready.
   The History view hides the view and draws over its area.
 - The page tools (Comment, Screenshot, Record, DevTools) are icons named in their tooltips; their shortcuts and the
   palette reach the panel as a `browser-tool` `WorkspaceRequest` from App only, so a toggle fires once. Picking and
-  recording show as a 2 px frame; the agent acting, a glowing one. Below 640 px the record button drops its count.
-- Full screen (core's `workspace/full-screen.ts`): the button at the strip's end, the ⋯ menu, the Browser menu, the
-  palette and ⌃⇧F / Shift+F11 (`full-screen` effect, through the hook's `onFullScreen`). The strip is then the window's
-  top bar (44 px, dragged by its empty space, no tooltips); Esc leaves when `escapeLeavesFullScreen` agrees (in the page
-  the page keeps Esc). `banner` is a row right under the toolbar.
+  recording show as a 2 px frame; the agent acting, a glowing one. Below 640 px the record button drops its step count.
+- Full screen (core's `workspace/full-screen.ts`): the toolbar's button, the ⋯ menu, the Browser menu, the palette and
+  ⌃⇧F / Shift+F11 (`full-screen` effect, through the hook's `onFullScreen`). The row of pages is then the window's top
+  bar, with one page too (44 px, dragged by its empty space, Exit at its end, no tooltips); Esc leaves when
+  `escapeLeavesFullScreen` agrees (in the page the page keeps Esc). `banner` is a row right under the toolbar.
 - Find in page has its own row between toolbar and page (nothing floats over the native view); the field takes the
   caret only once no menu or dialog is open. The pick row takes its place. After Stop, captures' `RecordingSavedRow`
   sits above the error row while the recording waits in a message box (`recording-notice.ts`: kept per browser for the
@@ -69,7 +75,12 @@ registers the shown browser as the `workspace` find host (features/find).
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
 identities, each opening `IdentitySettings`, an identity's one editor (rename in place, its Description, its
 Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
-bookmarks, Clear sign-ins, Clear history, Delete), and the Private browsers' bookmarks. Project settings → Browser
+bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Private browsers' bookmarks.
+
+`OpenLinksIn` is the row; `link-browsers.tsx` gives the links of a chat and of the workspace their browsers
+(`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
+
+Project settings → Browser
 (`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
 identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

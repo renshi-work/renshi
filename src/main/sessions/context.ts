@@ -3,26 +3,25 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { SHARED_CONTEXT_DIR } from '../../shared/core/session-files'
 import { skillsPlugin } from '../../features/skills/main'
-import type { ChatConnector } from '../../features/apps/main'
-import { chatProfile, isNoProfile } from '../../shared/profiles'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
-import type { SessionContext } from '../../shared/core/context'
-import { briefingFile, contextDir, contextSkills, contextVariables, chatBriefing, skillsPluginDir, variablesList, type FolderFacts } from './briefing'
+import type { ContextChange, SessionContext } from '../../shared/core/context'
+import { briefingFile, contextDir, contextVariables, skillsPluginDir, variablesList } from './briefing'
+import { briefingText, factsOf, type Briefing } from './briefing-changes'
 import { getSettings } from '../settings'
 
 /**
  * A session's context folder: `.context/sessions/<id>` of the folder it works in (`.context` itself for sessions from
  * before, see shared/core/session-files.ts). `.context` ignores itself in git; the session's part holds what the app gives
  * the agents of its chats:
- *   chat-<slot>.md the instructions appended to that chat's agent's system prompt (writeChatBriefing)
- *   env.md         the variables (secret values left out)
+ *   chat-<slot>.md what that chat's agent knows: its briefing, with what it was told since (writeChatBriefing)
+ *   env.md         the variables (secret values left out), rewritten when they change (writeVariables)
  *   downloads.md   the files the browsers downloaded, rewritten when one starts or ends (features/downloads)
  *   playwright/    Playwright MCP's snapshots, screenshots and logs (sessions/briefing.ts `playwrightOutputDir`)
  * Shared by every session in the folder, outside it in Renshi's data folder (`skillsPluginDir`, so no agent, browser tool
  * or project code can plant hooks or skills there): the `renshi` plugin, skills/ (the project's app skills,
- * `<name>/SKILL.md` with the project's values filled in) and `.claude-plugin/plugin.json`. Shared files are rewritten
- * at each agent start only when their content changed, so an agent starting in one chat (or session) never pulls
- * files from under another's running agent.
+ * `<name>/SKILL.md` with the project's values filled in) and `.claude-plugin/plugin.json`. It is rewritten at an agent's
+ * start only, and only when its content changed, so an agent starting in one chat (or session) never pulls files from
+ * under another's running agent.
  * Anything else in `.context` (notes, plans) belongs to the user and the agents and is left alone.
  */
 
@@ -44,14 +43,10 @@ const written = new Map<string, string>()
 
 const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
-/** Writes the files every chat's agent shares, when they changed. Returns the plugin to load, when there are skills. */
+/** Writes the files every chat's agent shares, when they changed, for an agent about to start. Returns the plugin to load, when there are skills. */
 export function writeSharedContext(meta: SessionMeta): { plugin?: string } {
   const shared = skillsPluginDir(meta)
-  const dir = contextDir(meta)
-  const settings = getSettings()
-  const plugin = skillsPlugin(settings, meta.project)
-  const variables = contextVariables(meta)
-  const env = variables.length ? `# Variables\n\nSet in the agent's shell and the session's terminals.\n\n${variablesList(variables)}\n` : null
+  const plugin = skillsPlugin(getSettings(), meta.project)
   const sharedHash = hashOf(plugin.files)
   if (written.get(shared) !== sharedHash) {
     // Skills are the app's: removed ones must not linger.
@@ -69,37 +64,36 @@ export function writeSharedContext(meta: SessionMeta): { plugin?: string } {
     for (const name of LEGACY_PLUGIN) rmSync(join(legacy, name), { recursive: true, force: true })
     written.set(legacy, '')
   }
-  const envKey = `${dir}\0env`
-  const envHash = hashOf(env)
-  if (written.get(envKey) !== envHash) {
-    ensureContextDir(meta)
-    // The briefing of the chat-less days; chats write theirs as chat-<slot>.md.
-    rmSync(join(dir, 'session.md'), { force: true })
-    if (env) writeFileSync(join(dir, 'env.md'), env)
-    else rmSync(join(dir, 'env.md'), { force: true })
-    written.set(envKey, envHash)
-  }
+  writeVariables(meta)
   return { plugin: plugin.hasSkills ? shared : undefined }
 }
 
+/** Writes `env.md` (none without variables) when it changed. Alone, so a running agent told of a variable finds it there and keeps its skills. */
+export function writeVariables(meta: SessionMeta) {
+  const dir = contextDir(meta)
+  const variables = contextVariables(meta)
+  const env = variables.length ? `# Variables\n\nSet in the agent's shell and the session's terminals.\n\n${variablesList(variables)}\n` : null
+  const envKey = `${dir}\0env`
+  const envHash = hashOf(env)
+  if (written.get(envKey) === envHash) return
+  ensureContextDir(meta)
+  // The briefing of the chat-less days; chats write theirs as chat-<slot>.md.
+  rmSync(join(dir, 'session.md'), { force: true })
+  if (env) writeFileSync(join(dir, 'env.md'), env)
+  else rmSync(join(dir, 'env.md'), { force: true })
+  written.set(envKey, envHash)
+}
+
 /**
- * Writes the chat's briefing (`chat-<slot>.md`, none when it is empty: "No profile" with nothing set up) and drops the
- * files of chats that no longer exist.
+ * Writes what the chat's agent knows (`chat-<slot>.md`, none when it is empty: "No profile" with nothing set up) and
+ * drops the files of chats that no longer exist.
  */
-export function writeChatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: ChatConnector[]) {
+export function writeChatBriefing(meta: SessionMeta, chat: ChatMeta, briefing: string) {
   const dir = ensureContextDir(meta)
-  const briefing = chatBriefing(meta, chat, folder, connectors)
   if (briefing) writeFileSync(join(dir, briefingFile(chat)), briefing)
   else rmSync(join(dir, briefingFile(chat)), { force: true })
   const keep = new Set(meta.chats.map(briefingFile))
   for (const name of listDir(dir)) if (/^chat-\d+\.md$/.test(name) && !keep.has(name)) rmSync(join(dir, name), { force: true })
-}
-
-/** Writes the folder for the chat's agent about to start. Returns the plugin to load, when there are skills. */
-export function writeSessionContext(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: ChatConnector[]): { plugin?: string } {
-  const result = writeSharedContext(meta)
-  writeChatBriefing(meta, chat, folder, connectors)
-  return result
 }
 
 function listDir(dir: string): string[] {
@@ -136,18 +130,19 @@ function listFiles(dir: string, root: string): string[] {
     .flatMap((e) => (e.isDirectory() ? listFiles(join(dir, e.name), root) : [relative(root, join(dir, e.name)).split(sep).join('/')]))
 }
 
-/** What the chat's next agent start gives the agent, and what is in the session's folder now. */
-export function sessionContext(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: ChatConnector[]): SessionContext {
-  // "No profile" gets none of the app's skills, and its briefing leaves Renshi's own RENSHI_* variables out.
-  const bare = isNoProfile(chatProfile(getSettings(), chat))
-  const briefing = chatBriefing(meta, chat, folder, connectors)
-  const own = contextDir(meta)
-  const variables = contextVariables(meta)
+/**
+ * What the chat's agent knows (`known`, docs/adr/0010), what goes with its next message (`pending`), and what is in the
+ * session's folder now. The variables and skills are those it knows of, so one set since shows as pending, not as known.
+ */
+export function sessionContext(meta: SessionMeta, chat: ChatMeta, known: Briefing, { started, pending }: { started: boolean; pending: ContextChange[] }): SessionContext {
+  const dir = contextDir(meta)
   return {
-    dir: own,
-    briefing,
-    variables: bare ? variables.filter((v) => v.source !== 'app') : variables,
-    skills: bare ? [] : contextSkills(meta, chat),
-    files: listFiles(own, meta.cwd)
+    dir,
+    briefing: briefingText(known),
+    variables: factsOf(known, 'variables')?.variables ?? [],
+    skills: (factsOf(known, 'skills')?.skills ?? []).map(({ id, name, description, invoke, missing }) => ({ id, name, description, invoke, missing })),
+    files: listFiles(dir, meta.cwd),
+    started,
+    pending
   }
 }

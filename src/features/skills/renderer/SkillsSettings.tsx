@@ -90,7 +90,7 @@ export function SkillsSettings({ target }: { target?: { id: string; nonce: numbe
       >
         <div id="setting-skills" className="-mx-3 flex scroll-mt-6 flex-col gap-6 rounded-lg px-3 py-2 transition-colors duration-700">
           {skills.length === 0 ? (
-            <Empty className="border border-dashed">
+            <Empty variant="outline">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <SparklesIcon />

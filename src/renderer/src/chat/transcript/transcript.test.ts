@@ -91,6 +91,14 @@ describe('Turns: groupTurns cuts the items into turns, from one user message to 
     expect(groupTurns([user('u1'), say('a1'), set], true)).toHaveLength(2)
   })
 
+  it('what the message told the agent stays in sight, whatever the turn holds', () => {
+    const told: TranscriptItem = { id: 'n1', kind: 'notice', level: 'info', text: 'Updated for the agent: environment URL', told: true, ts: at() }
+    const [turn] = groupTurns([user('u1'), told, info('n2'), call('t1'), say('a1'), end('e1')], false)
+    expect(turn.told?.id).toBe('n1')
+    expect(turn.body.map((e) => e.id)).toEqual(['n2', 't1'])
+    expect(turn.size).toBe(2)
+  })
+
   it('any other notice stays in its turn', () => {
     const [turn] = groupTurns([user('u1'), info('n1'), say('a1')], false)
     expect(turn.opening).toBeUndefined()
@@ -289,6 +297,10 @@ describe('Fold: the rest folds into TurnFold when it holds two items or a note (
     expect(turnFolds(groupTurns([user('u1'), say('n0'), call('t1'), say('n1'), call('t2')], false)[0])).toBe(true)
     // An info notice counts as an item.
     expect(turnFolds(groupTurns([user('u1'), call('t1'), info('i1')], false)[0])).toBe(true)
+  })
+
+  it('a call with a page folds alone: its frame is outside', () => {
+    expect(turnFolds(groupTurns([user('u1'), call('t1', 'mcp__m__search', { page: { server: 'm' } }), say('a')], true)[0])).toBe(true)
   })
 
   it('the same rule live and finished, so the block keeps its shape when the turn ends', () => {

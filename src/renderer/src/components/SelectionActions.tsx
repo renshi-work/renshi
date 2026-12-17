@@ -30,14 +30,14 @@ export function SelectionActions({ onComment, onAddToChat, compact }: { onCommen
   return (
     <>
       {onComment && (
-        <Button variant="ghost" size="sm" className="px-2" aria-keyshortcuts={ariaShortcut(COMMENT_SELECTION_KEYS)} onMouseDown={keepSelection} onClick={onComment}>
+        <Button variant="ghost" size="sm" aria-keyshortcuts={ariaShortcut(COMMENT_SELECTION_KEYS)} onMouseDown={keepSelection} onClick={onComment}>
           <MessageSquarePlusIcon data-icon="inline-start" />
           Comment
           <ButtonShortcut keys={COMMENT_SELECTION_KEYS} />
         </Button>
       )}
       {onAddToChat && (
-        <Button variant="ghost" size="sm" className="px-2" onMouseDown={keepSelection} onClick={onAddToChat}>
+        <Button variant="ghost" size="sm" onMouseDown={keepSelection} onClick={onAddToChat}>
           <TextQuoteIcon data-icon="inline-start" />
           Add to chat
         </Button>

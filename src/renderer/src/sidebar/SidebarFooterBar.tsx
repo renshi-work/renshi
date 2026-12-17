@@ -5,7 +5,6 @@ import { agentList, outdatedTitle, providerUsable } from '../../../features/agen
 import { UpdateButton } from '../../../features/updates/renderer'
 import { StatusDot } from '@/components/StatusDot'
 import { ToolbarButton } from '@/components/ToolbarButton'
-import { ICON_BUTTON } from '@/sidebar/SidebarViewsRow'
 import type { SettingsPageId } from '@/settings/page-ids'
 
 /**
@@ -41,14 +40,14 @@ export function SidebarFooterBar({
         </button>
       )}
       <div className="flex items-center gap-0.5 border-t border-sidebar-border px-2.5 py-1.5">
-        <ToolbarButton variant="sidebar" tooltip="Settings" shortcut={SHORTCUTS.settings.keys} aria-label="Settings" className={ICON_BUTTON} onClick={() => onSettings()}>
+        <ToolbarButton variant="sidebar" tooltip="Settings" shortcut={SHORTCUTS.settings.keys} aria-label="Settings" onClick={() => onSettings()}>
           <SettingsIcon />
         </ToolbarButton>
-        <ToolbarButton variant="sidebar" tooltip="Command palette" shortcut={SHORTCUTS.palette.keys} aria-label="Command palette" className={ICON_BUTTON} onClick={onPalette}>
+        <ToolbarButton variant="sidebar" tooltip="Command palette" shortcut={SHORTCUTS.palette.keys} aria-label="Command palette" onClick={onPalette}>
           <ZapIcon />
         </ToolbarButton>
         {onFeedback && (
-          <ToolbarButton variant="sidebar" tooltip="Send feedback" aria-label="Send feedback" className={ICON_BUTTON} onClick={onFeedback}>
+          <ToolbarButton variant="sidebar" tooltip="Send feedback" aria-label="Send feedback" onClick={onFeedback}>
             <MessageSquareIcon />
           </ToolbarButton>
         )}

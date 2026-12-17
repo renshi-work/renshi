@@ -1,7 +1,8 @@
 // A scripted ACP agent for acp.test.ts: the SDK's agent side over stdio. FAKE_ACP_CAPS (JSON) sets its capabilities,
 // FAKE_ACP_LOG is a file it appends each request and notification it receives to (one JSON line each), and the prompt's
 // text picks what a turn does: "chunks", "tool", "permission", "ownperm" (a permission for one of the app's tools), "wait"
-// (until cancelled), "die", "usage", "echo". Caps: `resume` / `load` (session/resume, session/load), `resumable` (the
+// (until cancelled), "die", "usage", "echo", "picture" (a
+// call whose image comes in an early update, its last one without). Caps: `resume` / `load` (session/resume, session/load), `resumable` (the
 // session ids either accepts), `refuseWith` ('internal': a refusal as an internal error, not invalid params).
 import { appendFileSync } from 'node:fs'
 import { Readable, Writable } from 'node:stream'
@@ -93,6 +94,13 @@ const app = agent({ name: 'fake' })
       await update({ sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'a.txt' } }] })
       await update({ sessionUpdate: 'tool_call', toolCallId: 'call-2', title: 'mcp__qa__record_check', kind: 'other', status: 'in_progress', rawInput: { title: 'x' } })
       await update({ sessionUpdate: 'tool_call_update', toolCallId: 'call-2', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'nope' } }] })
+    }
+    if (text.includes('picture')) {
+      const call = { sessionUpdate: 'tool_call_update', toolCallId: 'call-3' }
+      await update({ sessionUpdate: 'tool_call', toolCallId: 'call-3', title: 'mcp__shots__take', kind: 'other', status: 'in_progress', rawInput: {} })
+      await update({ ...call, status: 'in_progress', content: [{ type: 'content', content: { type: 'image', data: 'aW1n', mimeType: 'image/png' } }] })
+      await update({ ...call, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '1 screen' } }] })
+      await update({ sessionUpdate: 'tool_call', toolCallId: 'call-4', title: 'mcp__shots__take', kind: 'other', status: 'completed', rawInput: {}, content: [] })
     }
     if (text.includes('permission')) {
       const id = `perm-${++counter}`

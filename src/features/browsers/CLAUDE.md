@@ -18,7 +18,7 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks) and
   `main/history/` (the history store), each with its own CLAUDE.md.
 - `renderer/`: the workspace's browsers (`useWorkspaceBrowsers`; their pills are core's `WorkspacePills`),
-  `BrowserPanel` (toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
+  `BrowserPanel` (pages, toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
   project page's Browser tab (`renderer/CLAUDE.md`).
 
 ## Seams
@@ -46,17 +46,20 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   The agent never widens its own access unasked: giving an identity, its description, its name, page settings and
   bookmarks are always asked (`src/main/tools/settings-server/access.ts`, field by field: `IDENTITY_ACCESS`,
   `PROJECT_IDENTITY_ACCESS`).
+- A link of a chat opens where `Settings.linksOpenIn` says (the user's alone to change: it decides which sign-ins a link
+  meets). On an identity the project lacks it works and stays invisible to the agent; no driver (`main/CLAUDE.md`).
 - HTTP sign-in is the environment's, never an identity's: its matching rules are in `src/main/projects/CLAUDE.md`, the
   browser side (when a tab answers) in `main/CLAUDE.md`.
 - The history never reaches the agent, settings.json or the network (`main/history/CLAUDE.md`).
 - Nothing follows the active chat: switching chats never changes the browser shown. A browser an agent opens gets
   its pill and is shown, opening the workspace, unless the user hid the workspace in this session (then only the pill
-  appears, with the agent's dot).
+  appears).
 - A native view hides whatever is drawn over it: overlays and tooltips follow core's `useOverlayOpen` rule
-  (`src/renderer/src/CLAUDE.md`), and every row the panel adds (find, bookmarks bar, pick row) takes its own space
+  (`src/renderer/src/CLAUDE.md`), and every row the panel adds (pages, find, bookmarks bar, pick row) takes its own space
   above the page.
 - The controls everyone knows from a browser (tabs, New tab, Back, Forward, Reload, the site-info icon) carry no
-  tooltip, only an `aria-label`; Renshi's own tools (viewport, comment, screenshot, record, DevTools) keep theirs.
+  tooltip, only an `aria-label`; Renshi's own tools (viewport, comment, screenshot, record, DevTools, Full screen) keep
+  theirs.
 - The session store stays at version 2: `browsers` is optional in `SessionMeta`.
 
 ## Still outside this folder

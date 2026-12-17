@@ -78,7 +78,8 @@ export function TranscriptQuoteMenu({
         align="center"
         sideOffset={6}
         updatePositionStrategy="always"
-        className={form ? 'w-80 gap-0 p-0' : 'w-auto gap-0 p-1'}
+        padding={form ? 'none' : 'sm'}
+        className={form ? 'w-80' : 'w-auto'}
         // The button is a passing thing, like a link's card: Renshi's browser stays live under it. The form is an overlay.
         {...(!form && { 'data-overlay-ignore': '' })}
         // The button leaves the selection and the focus where they are; the form puts the caret in its field.

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, FileTextIcon, GlobeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { AppWindowIcon, CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, FileTextIcon, GlobeIcon, ImageDownIcon, PencilIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import type { AppLinkTarget } from '@/lib/app-links'
+import type { LinkBrowsers } from '@/lib/link-browsers'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
-import { systemClient } from '@/lib/clients'
-import { isWebUrl } from '../../../shared/core/links'
 import { linksClient } from './client'
+import { linkBrowserPlaces, type LinkPlace } from './link-places'
+import { openLinkAt } from './open-link'
 import { useDefaultBrowser, useWebBrowsers } from './use-web-browsers'
 
 /** Resting on a link this long opens its card; sweeping across links opens none. */
@@ -20,26 +21,6 @@ const HOVER_CLOSE_MS = 300
 /** Resting on "Open in" this long opens its submenu (passing over it on the way to Copy link does not). */
 const SUBMENU_OPEN_MS = 100
 const COPIED_MS = 1500
-
-/** Opens a link in the computer's default browser. */
-export function openInDefaultBrowser(href: string) {
-  void systemClient.openExternal(href).catch(() => undefined)
-}
-
-const bare = (address: string) => address.replace(/^https?:\/\//i, '').replace(/\/$/, '')
-/** Whether a link's words are its address, its scheme left out or not (`www.acme.com`): no name for a tab. */
-const isAddress = (words: string, href: string) => isWebUrl(words) || bare(words) === bare(href)
-
-/** Opens a link in an installed app that knows it, its tab named after the link's words until the page says. */
-export function openInLinkApp(app: AppLinkTarget, href: string, words: string | undefined) {
-  app.open(words && !isAddress(words, href) ? words : undefined)
-}
-
-/** A plain click on a link: the first installed app that knows it, else the default browser. */
-export function openLink(href: string, words: string | undefined, apps: AppLinkTarget[]) {
-  if (apps[0]) openInLinkApp(apps[0], href, words)
-  else openInDefaultBrowser(href)
-}
 
 /**
  * When a link's card is open, and for which link (`T`: an owner with many links has one card). `hover` cards close
@@ -101,8 +82,9 @@ function walkRows(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The card on a link, in its popover: where it goes, the installed apps then the browsers that can open it, Copy link and,
- * where the link can be changed, Edit link and Remove link. A link to a file (`onOpenFile`) has Open alone before them.
+ * The card on a link, in its popover: where it goes, the installed apps then the browsers that can open it, Copy link,
+ * where the link can be changed Edit link and Remove link, and Link settings…. A link to a file (`onOpenFile`) has Open
+ * alone before Copy link, and no settings.
  * `field` takes the card's place: the address being edited. `children` is the popover's anchor.
  */
 export function LinkCardPopover({
@@ -110,10 +92,12 @@ export function LinkCardPopover({
   href,
   words,
   apps,
-  onOpenInApp,
+  browsers,
   onOpenFile,
   onEdit,
   onRemove,
+  onSave,
+  saveLabel,
   field,
   onEscaped,
   children
@@ -124,14 +108,17 @@ export function LinkCardPopover({
   words: string | undefined
   /** The installed apps that know the link, the one a click opens first. */
   apps: AppLinkTarget[]
-  /** Opens the link in Renshi's browser. Absent: no such row. */
-  onOpenInApp?: (href: string) => void
+  /** The browsers it opens in (`useLinkBrowsers`). */
+  browsers: LinkBrowsers | null
   /** It names a file: opens it. No browser is offered. */
   onOpenFile?: () => void
   /** Puts the address field in the card's place (`field`). Absent: no such row. */
   onEdit?: () => void
   /** Takes the link off its words. */
   onRemove?: () => void
+  /** Keeps what the link shows as a file of the document; `saveLabel` is the row's words. */
+  onSave?: () => void
+  saveLabel?: string
   field?: ReactNode
   /** Esc closed a card opened as a menu: the focus goes back where it was. */
   onEscaped: () => void
@@ -147,8 +134,9 @@ export function LinkCardPopover({
       {children}
       <PopoverContent
         align="start"
-        // Wider where rows name an installation: the end of the row is what tells them apart.
-        className={cn('w-auto min-w-48 gap-1 p-1', field ? 'max-w-none' : apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
+        // Wider where rows name an installation or an identity: the end of the row is what tells them apart.
+        padding="sm"
+        className={cn('w-auto min-w-48 gap-1', field ? 'max-w-none' : browsers?.renshi?.chosen || apps.some((app) => app.installation) ? 'max-w-96' : 'max-w-72')}
         // Opened by resting the pointer it is passing, like a tooltip: Renshi's browser stays live
         // under it. Opened as a menu it counts as an overlay (`useOverlayHold` in `useLinkCard`).
         data-overlay-ignore=""
@@ -172,13 +160,15 @@ export function LinkCardPopover({
           showUrl={words !== href}
           apps={apps}
           firstAction={card.firstAction}
-          onOpenApp={(app) => act(() => openInLinkApp(app, href, words))()}
-          onOpenDefault={act(() => openInDefaultBrowser(href))}
-          onOpenInApp={onOpenInApp && act(() => onOpenInApp(href))}
+          browsers={browsers}
+          onOpen={(place) => act(() => openLinkAt(place, href, words, browsers))()}
           onOpenIn={(appId) => act(() => void linksClient.openIn(href, appId).catch(() => undefined))()}
           onOpenFile={onOpenFile && act(onOpenFile)}
           onEdit={onEdit}
           onRemove={onRemove && act(onRemove)}
+          onSave={onSave && act(onSave)}
+          saveLabel={saveLabel}
+          onSettings={browsers && act(browsers.onSettings)}
           onKeepOpen={card.keepOpen}
           onScheduleClose={card.leave}
         />
@@ -193,28 +183,32 @@ function LinkCard({
   href,
   showUrl,
   apps,
+  browsers,
   firstAction,
-  onOpenApp,
-  onOpenDefault,
-  onOpenInApp,
+  onOpen,
   onOpenIn,
   onOpenFile,
   onEdit,
   onRemove,
+  onSave,
+  saveLabel,
+  onSettings,
   onKeepOpen,
   onScheduleClose
 }: {
   href: string
   showUrl: boolean
   apps: AppLinkTarget[]
+  browsers: LinkBrowsers | null
   firstAction: RefObject<HTMLButtonElement | null>
-  onOpenApp: (app: AppLinkTarget) => void
-  onOpenDefault: () => void
-  onOpenInApp?: () => void
+  onOpen: (place: LinkPlace) => void
   onOpenIn: (appId: string) => void
   onOpenFile?: () => void
   onEdit?: () => void
   onRemove?: () => void
+  onSave?: () => void
+  saveLabel?: string
+  onSettings: (() => void) | null
   onKeepOpen: () => void
   onScheduleClose: () => void
 }) {
@@ -226,8 +220,12 @@ function LinkCard({
   const firstBrowser = useRef<HTMLButtonElement>(null)
   const othersButton = useRef<HTMLButtonElement>(null)
   const refocusOthers = useRef(false)
-  const browsers = useWebBrowsers()
+  const installed = useWebBrowsers()
   const defaultBrowser = useDefaultBrowser()
+  // The plain click's browser, then ⌘/Ctrl-click's when it is another.
+  const { first, other } = linkBrowserPlaces(browsers)
+  const places = other.kind === first.kind ? [first] : [first, other]
+  const renshi = browsers?.renshi?.all ?? []
 
   useEffect(
     () => () => {
@@ -279,7 +277,7 @@ function LinkCard({
         )}
         {!onOpenFile && <>
         {apps.map((app, i) => (
-          <Button key={app.id} ref={i === 0 ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpenApp(app)}>
+          <Button key={app.id} ref={i === 0 ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpen({ kind: 'app', app })}>
             <span aria-hidden className="size-3.5 shrink-0">
               {app.icon}
             </span>
@@ -290,26 +288,27 @@ function LinkCard({
             {i === 0 && <Kbd className="ml-auto">Click</Kbd>}
           </Button>
         ))}
-        <Button ref={apps.length ? undefined : firstAction} variant="ghost" size="sm" className="justify-start" onClick={onOpenDefault}>
-          <ExternalLinkIcon />
-          <span className="truncate pr-3">Open in {defaultBrowser ?? 'default browser'}</span>
-          {!apps.length && <Kbd className="ml-auto">Click</Kbd>}
-        </Button>
-        {onOpenInApp && (
-          <Button variant="ghost" size="sm" className="justify-start" onClick={onOpenInApp}>
-            <AppWindowIcon />
-            <span className="truncate pr-3">Open in Renshi&apos;s browser</span>
-            <Kbd className="ml-auto">{shortcutLabel('mod')}-click</Kbd>
-          </Button>
-        )}
-        {browsers.length > 0 && (
+        {places.map((place, i) => {
+          const on = place.kind === 'renshi' ? place.on : null
+          return (
+            <Button key={place.kind} ref={i === 0 && !apps.length ? firstAction : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpen(place)}>
+              {on ? <RowMark>{on.icon}</RowMark> : place.kind === 'main' ? <ExternalLinkIcon /> : <AppWindowIcon />}
+              <span className="truncate pr-3">
+                Open in {place.kind === 'main' ? (defaultBrowser ?? 'default browser') : <>Renshi&apos;s browser</>}
+                {on && <span className="text-muted-foreground">&ensp;{on.name}</span>}
+              </span>
+              {i > 0 ? <Kbd className="ml-auto">{shortcutLabel('mod')}-click</Kbd> : !apps.length && <Kbd className="ml-auto">Click</Kbd>}
+            </Button>
+          )
+        })}
+        {installed.length + renshi.length > 0 && (
           <Popover open={!!othersOpen} onOpenChange={(next) => !next && setOthersOpen(false)}>
             <PopoverAnchor asChild>
               <Button
                 ref={othersButton}
                 variant="ghost"
                 size="sm"
-                className={cn('justify-start', othersOpen && 'bg-muted')}
+                className="justify-start"
                 aria-haspopup="menu"
                 aria-expanded={!!othersOpen}
                 onPointerEnter={hoverOthers}
@@ -336,7 +335,8 @@ function LinkCard({
               align="start"
               sideOffset={6}
               alignOffset={-4}
-              className="w-auto max-w-56 min-w-36 gap-0 p-1"
+              padding="sm"
+              className="w-auto max-w-56 min-w-36"
               data-overlay-ignore=""
               onPointerEnter={keepOthers}
               onPointerLeave={() => {
@@ -364,10 +364,18 @@ function LinkCard({
                 refocusOthers.current = false
               }}
             >
-              {browsers.map((b, i) => (
+              {renshi.length > 0 && <p className="px-2.5 py-1 text-xs text-muted-foreground">Renshi&apos;s browser</p>}
+              {renshi.map((b, i) => (
+                <Button key={b.id} ref={i === 0 ? firstBrowser : undefined} variant="ghost" size="sm" className="justify-start" onClick={() => onOpen({ kind: 'renshi', on: b })}>
+                  <RowMark>{b.icon}</RowMark>
+                  <span className="truncate">{b.name}</span>
+                </Button>
+              ))}
+              {renshi.length > 0 && installed.length > 0 && <Separator className="my-1" />}
+              {installed.map((b, i) => (
                 <Button
                   key={b.id}
-                  ref={i === 0 ? firstBrowser : undefined}
+                  ref={i === 0 && !renshi.length ? firstBrowser : undefined}
                   variant="ghost"
                   size="sm"
                   className="justify-start"
@@ -385,7 +393,13 @@ function LinkCard({
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? 'Copied' : 'Copy link'}
         </Button>
-        {(onEdit || onRemove) && <Separator className="my-1" />}
+        {(onSave || onEdit || onRemove) && <Separator className="my-1" />}
+        {onSave && (
+          <Button variant="ghost" size="sm" className="justify-start" onClick={onSave}>
+            <ImageDownIcon />
+            {saveLabel}
+          </Button>
+        )}
         {onEdit && (
           <Button variant="ghost" size="sm" className="justify-start" onClick={onEdit}>
             <PencilIcon />
@@ -398,7 +412,19 @@ function LinkCard({
             Remove link
           </Button>
         )}
+        {!onOpenFile && onSettings && (
+          <>
+            <Separator className="my-1" />
+            <Button variant="ghost" size="sm" className="justify-start" onClick={onSettings}>
+              <SettingsIcon />
+              Link settings…
+            </Button>
+          </>
+        )}
       </div>
     </>
   )
 }
+
+/** A browser's mark, in the box of the rows' icons. */
+const RowMark = ({ children }: { children: ReactNode }) => <span className="flex w-3.5 shrink-0 justify-center">{children}</span>

@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppLinksContext, type AppLinks, type AppLinkTarget } from '@/lib/app-links'
+import { LinkBrowsersContext, type LinkBrowsers, type LinkBrowserTarget } from '@/lib/link-browsers'
 
 /** The real NoteLinkCard on a page of one link. Its effects, where it listens, run as it renders: there is no DOM here. */
 const mocks = vi.hoisted(() => ({ openExternal: vi.fn(() => Promise.resolve()), cardLink: null as unknown, card: vi.fn(), setLinkApps: vi.fn() }))
@@ -28,19 +29,22 @@ const { NoteLinkCard } = await import('./NoteLinkCard')
 vi.stubGlobal('document', { getSelection: () => null })
 
 const openApp = vi.fn()
-const onOpenInApp = vi.fn()
+const atHand = vi.fn()
+const onWork = vi.fn()
+const work: LinkBrowserTarget = { id: 'work', name: 'Work', icon: null, open: onWork }
 const linear: AppLinkTarget = { id: 'l1', app: 'Linear', icon: null, open: openApp }
 const apps: AppLinks = { targets: (href) => (href === ISSUE ? [linear] : []) }
 
-function page({ value = apps, commented = false }: { value?: AppLinks | null; commented?: boolean } = {}) {
+function page({ value = apps, commented = false, chosen = null }: { value?: AppLinks | null; commented?: boolean; chosen?: LinkBrowserTarget | null } = {}) {
   const listeners = new Map<string, (e: object) => void>()
   const dom = { addEventListener: (type: string, listener: (e: object) => void) => listeners.set(type, listener), removeEventListener: () => undefined }
   const editor = { view: { dom, state: {}, posAtDOM: () => 1 }, on: () => undefined, off: () => undefined }
-  const card = createElement(NoteLinkCard, { editor: editor as never, editable: true, claimsClick: () => commented, onOpenInApp })
-  renderToStaticMarkup(createElement(AppLinksContext.Provider, { value }, card))
+  const card = createElement(NoteLinkCard, { editor: editor as never, editable: true, claimsClick: () => commented })
+  const browsers: LinkBrowsers = { renshi: { chosen, all: [work], open: atHand }, onSettings: () => undefined }
+  renderToStaticMarkup(createElement(AppLinksContext.Provider, { value }, createElement(LinkBrowsersContext.Provider, { value: browsers }, card)))
   return { view: editor.view, click: (keys: object = {}) => listeners.get('click')!({ target: new FakeElement(), detail: 1, button: 0, clientX: 0, clientY: 0, preventDefault: () => undefined, ...keys }) }
 }
-const opened = () => ({ app: openApp.mock.calls, renshi: onOpenInApp.mock.calls, browser: mocks.openExternal.mock.calls })
+const opened = () => ({ app: openApp.mock.calls, renshi: atHand.mock.calls, browser: mocks.openExternal.mock.calls })
 
 describe('a click on a link of a document or the notes', () => {
   beforeEach(() => {
@@ -61,6 +65,15 @@ describe('a click on a link of a document or the notes', () => {
   it.each([{ ctrlKey: true }, { metaKey: true }])("opens Renshi's browser with %o, over the app and the comment", (keys) => {
     page({ commented: true }).click(keys)
     expect(opened()).toEqual({ app: [], renshi: [[ISSUE]], browser: [] })
+  })
+
+  it('follows the setting: a click opens the identity, ⌘-click the main browser', () => {
+    page({ value: null, chosen: work }).click()
+    expect(onWork.mock.calls).toEqual([[ISSUE]])
+    expect(opened()).toEqual({ app: [], renshi: [], browser: [] })
+    page({ value: null, chosen: work }).click({ metaKey: true })
+    expect(opened()).toEqual({ app: [], renshi: [], browser: [[ISSUE]] })
+    expect(onWork).toHaveBeenCalledTimes(1)
   })
 
   it("is the comment's on commented words", () => {

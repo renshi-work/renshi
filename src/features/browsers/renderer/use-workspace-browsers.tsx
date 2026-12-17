@@ -21,27 +21,22 @@ import {
   browserCommandEffect,
   browserFindEffect,
   browserRequestEffect,
-  browserWaiting,
   isBrowserCommand,
   isBrowserRequest,
   pickBrowser,
-  type BrowserEffect,
-  type WaitingOn
+  type BrowserEffect
 } from './strip'
 import { report } from '@/lib/report'
 
-/** A chat as the browsers read it (the session's ChatMeta is one): whether its agent works, and its permission mode. */
+/** A chat as the browsers read it (the session's ChatMeta is one), with whether its agent works. */
 export interface StripChat extends BrowserChat {
   status: string
-  permissionMode: string
 }
 
 /** The session as the browsers read it (SessionData is one). */
 export interface StripSession<C extends StripChat> {
   meta: { id: string; project: string; browsers?: SessionBrowser[]; chats: C[] }
   browsers?: Record<BrowserId, BrowserState | null>
-  /** Each chat's state: what it waits on the user for. */
-  chats: Record<ChatId, { permissions: readonly WaitingOn[] } | undefined>
 }
 
 /** What the workspace gives its browsers: the session, the browser its pills show and the ways out to the rest of the screen. */
@@ -102,8 +97,6 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   // The browser whose name is being edited on its pill.
   const [renaming, setRenaming] = useState<BrowserId | null>(null)
   const startRename = (browser: WorkspaceBrowser) => setRenaming(browser.id)
-  /** Its driver waits on an approval. */
-  const isWaiting = (b: WorkspaceBrowser) => browserWaiting(b, b.driver && data.chats[b.driver.id]?.permissions)
   const [closing, setClosing] = useState<WorkspaceBrowser | null>(null)
   const [error, setError] = useState('')
   const act = (promise: Promise<unknown>) => {
@@ -280,7 +273,6 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     startRename,
     stopRename: () => setRenaming(null),
     rename: (browser: WorkspaceBrowser, name: string) => act(browsersClient.rename(browser.id, name)),
-    isWaiting,
     menu,
     openNew: (options: { kind: BrowserKind; identity?: string }) => act(openNew(options)),
     requestClose,

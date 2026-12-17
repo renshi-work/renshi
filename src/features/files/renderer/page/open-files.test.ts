@@ -47,6 +47,47 @@ describe('open files', () => {
     return { version, leave, file: () => files.get(id)! }
   }
 
+  describe('renamed on disk', () => {
+    it('keeps the unsaved text and its revision under the new id, and saves it there', async () => {
+      const { leave } = await opened('auto', 'f/a.md')
+      files.edit('f/a.md', 'mine\n')
+      const { revision } = files.get('f/a.md')!
+      // The disk renamed first, as main does.
+      on.there.set('f/b.md', on.there.get('f/a.md')!)
+      on.there.delete('f/a.md')
+      expect(files.rename('f/a.md', 'f/b.md')).toBe(true)
+      expect(files.get('f/a.md')).toBeUndefined()
+      expect(files.get('f/b.md')).toMatchObject({ id: 'f/b.md', text: 'mine\n', dirty: true, revision })
+      // The page of the old id goes, the new one comes.
+      leave()
+      files.open('f/b.md')
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY)
+      expect(on.textOf('f/b.md')).toBe('mine\n')
+      expect(on.textOf('f/a.md')).toBeNull()
+    })
+
+    it('moves every file under a folder', async () => {
+      on = disk('auto')
+      on.put('f/d/x.md', BASE)
+      on.put('f/d/e/y.md', BASE)
+      on.put('f/dz.md', BASE)
+      files = createOpenFiles(on.adapter)
+      for (const id of ['f/d/x.md', 'f/d/e/y.md', 'f/dz.md']) files.open(id)
+      await settled()
+      expect(files.renamePrefix('f/d', 'f/n')).toBe(true)
+      expect([...files.store.get().keys()].sort()).toEqual(['f/dz.md', 'f/n/e/y.md', 'f/n/x.md'])
+    })
+
+    it('refuses a new id that is open already, changing nothing', async () => {
+      await opened('auto', 'a.md')
+      on.put('b.md', BASE)
+      files.open('b.md')
+      await settled()
+      expect(files.rename('a.md', 'b.md')).toBe(false)
+      expect([...files.store.get().keys()].sort()).toEqual(['a.md', 'b.md'])
+    })
+  })
+
   describe('saved by hand', () => {
     it('is saved once a file found read-only while it had edits can be written again', async () => {
       const { file } = await opened('manual')

@@ -10,6 +10,8 @@ every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names 
 Comments panel. It never knows its tab: what a tab leaves out of the props is not there (`types.ts`). A folder or an
 app uses `FileHeader` alone.
 
+- `addMedia` (the owner's, for an editable document) turns on pasting and dropping media: `given-files.ts` reads what was
+  given, `MediaBar` says what could not be added and offers to save web images here (its words: `media-note.ts`).
 - Views: markdown in the rich editor (`DocumentView`) or its source, CSV as a table or its source, any other text in
   `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
@@ -61,6 +63,8 @@ the text they are in is saved.
 - A passage of a document is a `text` anchor (`document-comments.ts`), selected text of any source a `line` one
   (`anchors.ts` `findLines`: in place, else the nearest lines that say the same). Each view judges only its own kind as
   outdated; the other kind is found by its words (`findLoosely`), so a comment shows in the page and in its source.
+- The Comments panel is beside the text from 672 px, else under it, never over it (`commentsLayout`); a drag sizes it
+  (`useCommentsSize`).
 
 ## Containment
 
@@ -73,6 +77,17 @@ matter and another drive is outside).
   goes through it, then checks the real path again as it opens the file.
 - `insideFolder(folder, rel)`: the Files tab's project files. It follows links on purpose: in the user's own project
   they are legitimate (pnpm, monorepos). What the protocol serves from there (`servedFile`) does not.
+
+## Adding media (`main/media.ts`)
+
+`addMedia(home, media, get)` is what both owners of documents use; each gives its `MediaHome` (root, document, `media/` or
+right beside, what is protected).
+
+- The type comes from the first bytes (`mediaTypeOf`), never from a name or a server; refusals are the sentences shown.
+- A file whose real path is in the root is used where it is. Any other is written to a temp file, then linked under the
+  first free name (`safeMediaName`, "-2"…): nothing is replaced, the same bytes under one of those names are used again.
+- The target's real path stays in the root, which is never made. `making` tells the owner before a file appears.
+- Downloads go through links' `webGet`, at most 100 MB and 60 s; a message names the site, never the address.
 
 ## Comments on a file
 

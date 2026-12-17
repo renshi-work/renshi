@@ -7,6 +7,8 @@ Please do not report security issues in a public issue, a pull request or a disc
 Report them privately on GitHub: the repository's **Security** tab → **Report a vulnerability**. GitHub shows the
 report only to you, the maintainers and the people they invite.
 
+No GitHub account? Write to [security@renshi.work](mailto:security@renshi.work).
+
 Include what you can of:
 
 - the Renshi version (Settings → General) and your OS,

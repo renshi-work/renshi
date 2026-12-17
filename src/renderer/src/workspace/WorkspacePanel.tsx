@@ -11,14 +11,12 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { useSentUploads } from '../../../features/uploads/renderer'
-import { isCapture, isRecording } from '../../../features/captures/shared'
-import { isDownload } from '../../../features/downloads/shared'
-import { isTestBatch } from '../../../features/tests/shared'
-import { artifactFiles, isUnread } from '../../../features/agent-artifacts/renderer'
+import { isRecording } from '../../../features/captures/shared'
+import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
-import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
-import { listLayout, setListTarget, STRIP_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
+import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useSessionLinkBrowsers, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
@@ -31,7 +29,6 @@ import {
   parseAttachedKey,
   useAttachedKey,
   useChatAttached,
-  useChatPermissions,
   useOpenBrowsers,
   useOpenMeta,
   useSessionArtifacts,
@@ -43,12 +40,13 @@ import { isArtifactRef } from '@/lib/artifacts'
 import { ChatTargetsContext, type ChatTargets } from '@/chat/chat-targets'
 import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../features/find/renderer'
 import { cn } from '@/lib/utils'
+import { LinkBrowsersContext } from '@/lib/link-browsers'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
 import { sessionChannel } from '@/commands/session-channel'
 import { tellRestored } from '../../../features/files/renderer'
-import { openFileLink, sessionFiles, useUnsavedFiles } from '../../../features/project-files/renderer'
+import { openFileLink, sessionFiles } from '../../../features/project-files/renderer'
 import { useShownAppPage } from '../../../features/apps/renderer'
 import { CloseTerminalDialog, TerminalPanel, useSessionTerminals } from '../../../features/terminal/renderer'
 import { revealTarget } from '@/workspace/reveal'
@@ -66,13 +64,9 @@ import {
   pillTarget,
   readPills,
   recordingsRose,
-  seenCountsPatch,
   tabPill,
-  countedTabDot,
   useWorkspacePills,
-  type CountedTab,
-  type PillKey,
-  type TabDot
+  type PillKey
 } from '@/workspace/pills'
 import type { WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { WorkspacePills } from '@/workspace/WorkspacePills'
@@ -81,16 +75,11 @@ import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
 import { placeName } from '@/lib/sessions'
 import {
   enterFullScreen,
-  fullScreenDot,
   leaveFullScreen,
-  markFullScreenNews,
-  newsAfter,
   readFullScreen,
   updateFullScreen,
-  useFullScreen,
-  type FullScreenWatch
+  useFullScreen
 } from '@/workspace/full-screen'
-import { DOTS, Dot } from '@/workspace/PillDot'
 import { projectEnvironments } from '../../../shared/core/environments'
 
 /**
@@ -159,7 +148,6 @@ function OpenWorkspacePanel({
   const comments = useArtifactComments()
   const data: WorkspaceSession = useMemo(() => ({ meta, artifacts, agentArtifacts, comments }), [meta, artifacts, agentArtifacts, comments])
   const browserStates = useOpenBrowsers()
-  const permissions = useChatPermissions()
   // The attachments and the Context tab are the active chat's; changes and files are the session's.
   const chat = activeChat(meta)
   // Captures and artifact comments go to the chat on screen unless the user picks another.
@@ -208,7 +196,7 @@ function OpenWorkspacePanel({
   const toggleFullScreen = (id: BrowserId) =>
     readFullScreen() ? leaveFullScreen() : enterFullScreen({ sessionId: meta.id, browserId: id, chatId: chat.id })
   // The session's browsers (features/browsers): their pills, the one shown, their shortcuts.
-  const stripSession = useMemo(() => ({ meta, browsers: browserStates, chats: permissions }), [meta, browserStates, permissions])
+  const stripSession = useMemo(() => ({ meta, browsers: browserStates }), [meta, browserStates])
   const browsers = useWorkspaceBrowsers({
     data: stripSession,
     chatId: chat.id,
@@ -222,6 +210,8 @@ function OpenWorkspacePanel({
     onSettings,
     onFullScreen: toggleFullScreen
   })
+  // The links of its documents and notes (the session's, whatever chat is active).
+  const linkBrowsers = useSessionLinkBrowsers({ sessionId: meta.id, open: browsers.openInBrowser, onSettings })
   const shownBrowser = browsers.shown
   // The browser's full screen (`full-screen.ts`): whatever needs another part of the app (another pill or none, another
   // chat; another session or screen unmounts this) ends it first.
@@ -244,8 +234,6 @@ function OpenWorkspacePanel({
   // The project's run command (Run).
   const runScript = settings.projects[meta.project]?.runScript?.trim() || undefined
   const terminalOnScreen = !pills.hidden && pills.shown === TERMINAL_PILL
-  // What runs in the shells (besides the shells themselves): the pill's dot, and × asks first.
-  const running = [...new Set(terminals.list.flatMap((t) => (t.running ? [t.running] : [])))]
   /** × on the Terminal pill: closes every shell (asked first while something runs), and the pill with the last. */
   const closeTerminal = () => {
     if (!shells) return dispatch({ type: 'close', key: TERMINAL_PILL })
@@ -254,7 +242,7 @@ function OpenWorkspacePanel({
       'Close the terminal?'
     )
   }
-  const narrow = useElementBelow(root, STRIP_BELOW)
+  const narrow = useElementBelow(root, STACKED_BELOW)
 
   useEffect(() => {
     // For the notes of the dev feedback widget (dropped from production builds).
@@ -299,32 +287,13 @@ function OpenWorkspacePanel({
 
   // The Uploads tab's list, for its layout.
   const uploads = useSentUploads(artifacts)
-  // The counted tabs (a dot on their pill when they got something while not on screen) and what runs there.
-  const counted: Record<CountedTab, number> = {
-    captures: artifacts.filter(isCapture).length,
-    downloads: artifacts.filter(isDownload).length,
-    uploads: uploads.length,
-    batches: artifacts.filter(isTestBatch).length
-  }
-  const working: Record<CountedTab, boolean> = {
-    captures: false,
-    downloads: artifacts.some((a) => isDownload(a) && a.state === 'progressing'),
-    uploads: false,
-    batches: artifacts.some((a) => isTestBatch(a) && a.status === 'running')
-  }
-  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: its new dot
-  // says where it went. The first count seen of a session is not new.
+  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: it says
+  // where it went. The first count seen of a session is not new.
   const recordings = artifacts.filter(isRecording).length
   const recordingsSeen = useRef(new Map<string, number>())
   useEffect(() => {
     if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
   }, [dispatch, meta.id, recordings])
-  const countsKey = JSON.stringify(counted)
-  // What the user saw: the counts on the first look, the shown tab's while on screen.
-  useEffect(() => {
-    const patch = seenCountsPatch(readPills(meta.id), JSON.parse(countsKey) as Record<CountedTab, number>)
-    if (patch) dispatch({ type: 'seenCounts', counts: patch })
-  }, [countsKey, dispatch, meta.id, pills.shown, pills.hidden])
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
   const git = status === undefined ? undefined : status !== null
@@ -344,14 +313,8 @@ function OpenWorkspacePanel({
     const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
     dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
   }, [dispatch, absent, viewsKey, meta.id, meta.project])
-  // A feature's tab on screen hears of it (its dot goes), and the agent may ask which app's page that is ("this one").
-  const extraOnScreen = !pills.hidden && target?.kind === 'app' ? target.value : null
-  useEffect(() => {
-    if (!extraOnScreen) return
-    const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
-    now.find((t) => t.value === extraOnScreen)?.onShown?.()
-  }, [extraOnScreen, meta.id, meta.project])
-  useShownAppPage(meta.id, extraOnScreen)
+  // The agent may ask which app's page is on screen ("this one").
+  useShownAppPage(meta.id, !pills.hidden && target?.kind === 'app' ? target.value : null)
   // The session's browsers have their pills (new ones at the end, in identity order); what an agent opens shows, and
   // the workspace with it unless the user hid it in this session (`newAgentItems`).
   const browserIds = browsers.list.map((b) => b.id).join(' ')
@@ -461,16 +424,7 @@ function OpenWorkspacePanel({
   // What every chat's next message holds: a browser's row after Stop shows while its recording waits in one.
   const attachedKey = useAttachedKey()
   const chatsAttached = useMemo(() => parseAttachedKey(attachedKey), [attachedKey])
-  // In full screen, the exit button tells what the hidden chat would: a chat waiting on the user, the agent at work,
-  // something new since entering (`newsAfter`: the agent stopped, an attachment, a pill).
   const waitingChats = useWaitingChats()
-  const watch: FullScreenWatch = { running: chat.status === 'running', attached: attached.length, pills: pills.order.length }
-  const watched = useRef(watch)
-  useEffect(() => {
-    if (fullScreen && newsAfter(watched.current, watch)) markFullScreenNews()
-    watched.current = watch
-  })
-  const exitDot = fullScreen && fullScreenDot({ waiting: waitingChats.length > 0, working: watch.running, news: fullScreen.news })
   // From every open chat's transcript (their agents share the worktree): the attachments sent, and
   // the git keys: a finished call that may write changes the status; a turn's end may have opened a pull request.
   const { sent: sentKey, status: statusKey, pr: prKey } = useWorkspaceKeys()
@@ -539,23 +493,11 @@ function OpenWorkspacePanel({
     dispatch({ type: 'close', key: tabPill(tab) })
   }
   const changed = status?.files.length ?? 0
-  const unsavedFiles = useUnsavedFiles(meta.id)
-  /** A tab pill's dot: something runs there, it got something while not on screen, or holds unsaved edits. */
-  const tabDot = (t: WorkspaceTab): TabDot => {
-    if (t === 'files') return unsavedFiles ? 'unsaved' : null
-    if (t === 'artifacts') return agentArtifacts.some((a) => a.writing) ? 'working' : agentArtifacts.some(isUnread) ? 'new' : null
-    if (!(t in counted)) return null
-    return countedTabDot({
-      working: working[t as CountedTab],
-      count: counted[t as CountedTab],
-      seen: pills.seenCounts[t],
-      onScreen: !pills.hidden && pills.shown === tabPill(t)
-    })
-  }
   const beforeFirstMessage = !useSessionStarted()
 
   return (
     <OpenInBrowserContext.Provider value={browsers.openInBrowser}>
+    <LinkBrowsersContext.Provider value={linkBrowsers}>
     <ChatTargetsContext.Provider value={chatTargets}>
     <PaneContext.Provider value={offScreen ? null : panelEl}>
     {pillsSlot &&
@@ -569,10 +511,9 @@ function OpenWorkspacePanel({
           items={launchItems({ unoffered, appViews: extraTabs, withRun: !!runScript })}
           runScript={runScript}
           changes={changed}
-          tabDot={tabDot}
           onLaunch={launch}
           onCloseTab={(tab) => report(closeTab(tab), 'Could not close the tab')}
-          terminal={{ running, onClose: closeTerminal }}
+          onCloseTerminal={closeTerminal}
           toggleSlot={toggleSlot}
         />,
         pillsSlot
@@ -602,8 +543,6 @@ function OpenWorkspacePanel({
               chatsAttached={chatsAttached}
               onViewCapture={(id) => reveal('captures', { id })}
               fullScreen={!!fullScreen}
-              fullScreenDot={exitDot ? <Dot dot={exitDot} className="absolute top-1 right-1" /> : undefined}
-              fullScreenDotLabel={exitDot ? DOTS[exitDot].label : undefined}
               banner={
                 fullScreen ? (
                   <ApprovalElsewherePill
@@ -645,6 +584,7 @@ function OpenWorkspacePanel({
     </section>
     </PaneContext.Provider>
     </ChatTargetsContext.Provider>
+    </LinkBrowsersContext.Provider>
     </OpenInBrowserContext.Provider>
   )
 }

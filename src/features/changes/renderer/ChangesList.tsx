@@ -60,7 +60,7 @@ export function ChangesList({
 }
 
 // Indentation depends on depth, which classes cannot express.
-const indent = (depth: number) => ({ paddingLeft: depth * 12 })
+const indent = (depth: number) => depth * 12
 
 function FolderRow({ row, onToggle, inclusion }: { row: Extract<ChangeRow, { kind: 'folder' }>; onToggle: () => void; inclusion?: Inclusion }) {
   const Icon = row.open ? FolderOpenIcon : FolderIcon
@@ -84,7 +84,7 @@ function FolderRow({ row, onToggle, inclusion }: { row: Extract<ChangeRow, { kin
           aria-label={`Include ${row.path}`}
         />
       )}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5" style={indent(row.depth)}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingLeft: indent(row.depth) }}>
         <ChevronRightIcon className={cn('size-3 shrink-0 text-muted-foreground transition-transform', row.open && 'rotate-90')} />
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate">{row.name}</span>
@@ -129,7 +129,7 @@ function FileRow({
           aria-label={`Include ${file.path}`}
         />
       )}
-      <span className="flex min-w-0 flex-1 items-center gap-2" style={depth ? indent(depth) : undefined}>
+      <span className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: depth ? indent(depth) : undefined }}>
         {/* In the folder view the letter stands under the folders' icons. */}
         <span className={cn('w-3 shrink-0 text-center font-mono font-semibold', depth !== undefined && 'ml-4.5', STATUS_TONE[file.status])}>
           {STATUS_LETTER[file.status]}

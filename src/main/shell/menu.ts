@@ -136,7 +136,7 @@ export function installMenu(
         item(SHORTCUTS.showChanges, 'Changes'),
         item(SHORTCUTS.showFiles, 'Files'),
         item(SHORTCUTS.showArtifacts, 'Artifacts'),
-        item(SHORTCUTS.toggleListLayout, 'List on the Side / on Top'),
+        item(SHORTCUTS.toggleListLayout, 'Hide the List / Show the List'),
         item(SHORTCUTS.showCaptures, 'Captures'),
         item(SHORTCUTS.showDownloads, 'Downloads'),
         item(SHORTCUTS.showUploads, 'Uploads'),

@@ -51,7 +51,7 @@ The page must look and behave as it does today, so:
     in script keeps `dropEffect` and `effectAllowed` at "none" in Chromium, so the relayed one defines both on itself.
   - The frame is the only witness of its drag: the parent starts relaying one only with its own user activation (the
     press that began the drag, in the page, activates the window too; 5 s), the frame on screen and focused by the
-    user, and no press on vQA since (`UserActs`, security review fix 7). The same check lets a page send a session's
+    user, and no press on vQA since (`UserActs`). The same check lets a page send a session's
     first message (`startSession`'s `send`), send keys to vQA's handlers and lift a modal overlay.
 
 ## Spike measurements
@@ -72,7 +72,7 @@ Two probes (not kept in the repository):
   edge next to the chat pane may lag one frame behind a live window resize.
 - Embedded in a scroller, with a window-sized frame: a blank strip grew with the scroll distance (up to 552 device px)
   in 4 of 6 runs. **Fail.** Taken instead: a window-wide, content-tall frame. Then one frame showed a 10 DIP strip at
-  the edge (3 of 3 runs, once 20), then nothing. The decisions file already listed that strip as a residual difference.
+  the edge (3 of 3 runs, once 20), then nothing. That strip was already accepted as a residual difference.
 - Lifting while drifted (re-sync held off, sidebar 120 px wider): the page box was shifted in 1 of 6 frames. Dropping
   back after Escape: 0 of 10. Drift lasts only for the 150 ms after a pane resize, so this needs an overlay opened in
   that window.
@@ -124,7 +124,7 @@ page shown → next frame (paint), one window of 1480×920 at 2×. "First app" i
 "new Linear view" opens ten more views of the same installation. Before: three launches; prepared spares: six (two
 builds of the same code).
 
-| Measure (ms) | Pages in the window (before) | Frames, no preparing (step 27's `AppFrame`) | Frames, prepared spares |
+| Measure (ms) | Pages in the window (before) | Frames, no preparing | Frames, prepared spares |
 |---|---|---|---|
 | First app after launch | 63, 66, 82 | 155, 132, 125 | 43–49 |
 | First Linear | 41, 48, 48 | 101, 105, 121 | 23–47 |
@@ -151,7 +151,7 @@ builds of the same code).
 **Scheme.** `vqa-app` must be registered `standard, secure, supportFetchAPI, codeCache` **and `corsEnabled`**.
 Without it, Chromium refuses the holder's module script from `kit.apps.vqa`. The kit host answers with
 `Access-Control-Allow-Origin` echoing the `*.apps.vqa` origin. `protocol.registerSchemesAsPrivileged` may be called
-only once, so `vqa-app` joins `vqa-artifact`'s call in `src/main/index.ts`.
+only once, so core makes that call for every scheme (`src/main/shell/frame-slots.ts`).
 
 **Kit.** The UI kit's vQA components read `window.api` when their modules load. In the frame they need the
 port-backed client aliases before any kit module is imported; with a stand-in, the kit rendered.
@@ -225,7 +225,7 @@ On macOS, Blink starts a text drag only after the press is held 150 ms. The prob
 
 ## Consequences
 
-- `contract.ts`'s "sender is the window's main frame" becomes true: only vQA code runs there (ADR 0003, F47).
+- `contract.ts`'s "sender is the window's main frame" becomes true: only vQA code runs there (ADR 0003).
 - The window's CSP drops `blob:` and `'unsafe-inline'` from `script-src` in production (`'unsafe-inline'` stays in
   `pnpm dev` for React Refresh).
 - A spare asks its app's build at idle (`apps.build`), so an app with a place in vQA is compiled, its migrations and

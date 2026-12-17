@@ -4,7 +4,7 @@
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
 import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
-import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings } from '../features/browsers/shared'
+import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings, LinksOpenIn } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
@@ -30,6 +30,10 @@ export interface Settings {
   soundOnApproval: boolean
   /** The one sound of every notification, sessions' and apps'. */
   notificationSound: NotificationSound
+  /** Renshi starts, without its window, when the user logs in (main's shell/login-item.ts). */
+  openAtLogin: boolean
+  /** Windows and Linux: while a routine has a run to come, closing the window leaves Renshi in the system tray. macOS always stays. */
+  keepRunning: boolean
   /** Keep the computer from sleeping while an agent is running. */
   keepAwake: boolean
   /** Show tool calls expanded in the chat instead of collapsed. */
@@ -119,6 +123,8 @@ export interface Settings {
   privateBookmarks?: Bookmark[]
   /** Show a browser's bookmarks in a bar under its toolbar (it never shows while there are none). */
   bookmarksBar: boolean
+  /** Where the links of the chats open. */
+  linksOpenIn: LinksOpenIn
   /** The first-launch onboarding was finished (or skipped by having a project already). */
   onboarded?: boolean
 }
@@ -206,6 +212,8 @@ export type SettingsAction =
   | { type: 'identity.remove'; project: string; id: string }
   /** What the identity is, read by the agent in every project that has it ('' removes it). */
   | { type: 'identity.describe'; id: string; description: string }
+  /** Where the links of the chats open (the user's alone: it decides which sign-ins a link meets). */
+  | { type: 'links.open-in'; to: LinksOpenIn }
   /** Adds a bookmark (no `id`, or an unknown one) or updates the fields given; the agent's tool finds one by `name`. */
   | { type: 'bookmark.set'; owner: BookmarkOwner; bookmark: Partial<Bookmark> & { url?: string } }
   | { type: 'bookmark.remove'; owner: BookmarkOwner; id: string }

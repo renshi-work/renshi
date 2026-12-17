@@ -27,7 +27,7 @@ clearRetiredPrefs()
 configureNotificationsApps(notificationsApps)
 
 // Release builds made with a Sentry DSN: renderer errors go to Sentry through the main
-// process (main/telemetry/index.ts decides, and honours Settings → Share anonymous usage data).
+// process (main/telemetry/index.ts decides, and cleans them).
 let sentry: typeof SentryRenderer | undefined
 if (!import.meta.env.DEV && import.meta.env.VITE_SENTRY_DSN) {
   void import('@sentry/electron/renderer')
@@ -57,7 +57,7 @@ createRoot(document.getElementById('root')!, {
 }).render(
   <StrictMode>
     <TooltipProvider>
-      <ErrorBoundary title="Renshi ran into a problem" action={{ label: 'Reload', run: () => window.location.reload() }} className="h-screen">
+      <ErrorBoundary title="Renshi ran into a problem" action={{ label: 'Reload', run: () => window.location.reload() }} fullScreen>
         <App />
       </ErrorBoundary>
       {FeedbackWidget && (

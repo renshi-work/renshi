@@ -1,6 +1,7 @@
 import type { McpUrls } from '../../../shared/core/app-servers'
 import type { AgentCommand, AgentItem, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../../shared/core/agents'
 import type { AgentProfile } from '../../../shared/core/profiles'
+import type { ResultContent as WholeResult, ResultSource } from '../../interactive-results/shared'
 import type { TurnErrorCause } from './tested-versions'
 
 /** What a runner reads of its session (core's `SessionMeta` has it). */
@@ -34,17 +35,21 @@ type ToolRow = Extract<AgentItem, { kind: 'tool' }>
  * What a runner writes with `upsert`: its words, a notice, or a tool call still running. A call ends through
  * `toolEnded` and goes on in the background through `toolInBackground`, never by sending its row again.
  */
-export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background'> & { status: 'running' })
+export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background' | 'images' | 'page'> & { status: 'running' })
 
 /** How a tool call ended, as the agent reports it. */
 export interface ToolResult {
   status: 'done' | 'error'
   /** Without one the row keeps what it showed. */
   output?: string
+  /** The images it returned, base64 as the agent sent them: the chat keeps them as files. `output` never holds one. */
+  images?: string[]
   /** The call that started the subagent that made it: only for a call the chat never saw start. */
   parent?: string
   /** Its name and input, when the agent reports the whole call at its end (Codex): they replace the row's. */
   call?: { name: string; input: unknown }
+  /** An MCP tool's result whole, as MCP gives it, for the page its server ships (features/interactive-results). */
+  whole?: WholeResult
 }
 
 /** A command as a running Claude Code reports it (`supportedCommands()`): core's `fromReported` puts it in our shape. */
@@ -142,15 +147,23 @@ export interface RunnerHost {
   skillsPluginDir(): string
   /** The installed apps' connectors this chat's agent gets ("No profile": none). */
   connectors(): RunnerConnectors
-  /** The app's instructions for this chat's agent (appended to the system prompt, or sent with the first message). */
+  /**
+   * The app's instructions for this chat's agent as they are now: appended to the system prompt at each process start,
+   * or sent with a conversation's first message. What changes later, the chat tells itself with the user's next message
+   * (docs/adr/0010-agents-are-told-what-changed.md), never a runner.
+   */
   briefing(): string
   /**
-   * Marked stale and the text differs from what the agent last got (else the mark is cleared). Codex asks before a
-   * later turn; Claude and Copilot get a new process from `Chat.send` instead.
+   * A conversation began with the briefing this runner last read: the chat's first, or a new one because the saved one
+   * could not be resumed. Not at a process start that resumes (Claude Code keeps the system prompt it recorded), nor at
+   * a start that failed.
    */
-  briefingChanged(): boolean
-  /** The agent got the current briefing (a new process, Codex's first turn or update note): clears `chat.briefingStale`. */
   briefingDelivered(): void
+  /**
+   * The agent compacted its conversation: what it was told in it may be gone, the first message's briefing included
+   * (Codex). Claude Code takes its process's system prompt from here on. DeepSeek never says it.
+   */
+  compacted(): void
   /** Writes the context folder for the agent about to start. Returns the plugin to load (Claude), when there are skills. */
   prepareContext(): { plugin?: string }
   /** Insert or update a transcript item (matched by id); a tool call only while it runs. */
@@ -185,12 +198,13 @@ export interface RunnerHost {
    * (its account, a limit, the provider's service).
    */
   turnEnded(error?: string, cause?: TurnErrorCause): void
-  /** Ask the user whether a tool call may run. */
+  /** Ask the user whether a tool call may run. `page`: a server's page asked for it, not the agent (that server's name). */
   requestPermission(
     toolName: string,
     input: unknown,
     canAlwaysAllow: boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    asker?: { page: string }
   ): Promise<'allow' | 'always' | 'deny'>
   /**
    * Asks the user the agent's questions (never an approval: asked in every permission mode). One list of chosen labels
@@ -235,22 +249,60 @@ export interface Runner {
   checkMcpServers?(reconnect: boolean): Promise<void>
   /** Starts the sign-in to one of its MCP servers: the address to open in the browser ('' when it was signed in already). */
   signInMcpServer?(name: string): Promise<string>
+  /** The pages its MCP servers ship for their tools' results (features/interactive-results); absent: it shows none. */
+  readonly pages?: ResultSource
 }
 
 export function truncate(text: string, max = 6000): string {
   return text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters)` : text
 }
 
-/** Flattens MCP / Anthropic tool-result content into display text. */
-export function contentToText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return content == null ? '' : JSON.stringify(content)
-  return content
-    .map((block: { type?: string; text?: string } | null) => {
-      if (block?.type === 'text') return block.text ?? ''
-      if (block?.type === 'image') return '[image]'
-      return ''
-    })
-    .filter(Boolean)
-    .join('\n')
+/** A tool result's content, its words apart from its images. */
+export interface ResultContent {
+  output: string
+  /** Each image's data, base64 as the agent sent it. */
+  images?: string[]
+}
+
+/** The base64 data of an image in a result: MCP's and ACP's `{ data, mimeType }` (`blob` in a resource), Anthropic's `{ source: { data, media_type } }`. */
+function imageData(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const v = value as { type?: unknown; data?: unknown; blob?: unknown; mimeType?: unknown; media_type?: unknown; source?: unknown }
+  if (v.type === 'image' && v.source) return imageData(v.source)
+  const image = v.type === 'image' || /^image\//i.test(String(v.mimeType ?? v.media_type ?? ''))
+  const data = v.data ?? v.blob
+  return image && typeof data === 'string' ? data : undefined
+}
+
+/**
+ * MCP / Anthropic tool-result content as display text and images. The images never stay in the text, even in content
+ * shown as JSON: it goes to the transcript and Send feedback. An image given by address, without data, reads "[image]".
+ */
+export function resultContent(content: unknown): ResultContent {
+  const images: string[] = []
+  const done = (output: string): ResultContent => ({ output: truncate(output), ...(images.length && { images }) })
+  if (typeof content === 'string') return done(content)
+  if (content === undefined || content === null) return done('')
+  if (!Array.isArray(content)) {
+    const text = JSON.stringify(
+      content,
+      (_key, value: unknown) => {
+        const data = imageData(value)
+        if (data === undefined) return value
+        images.push(data)
+        return { type: 'image' }
+      },
+      2
+    )
+    return done(text)
+  }
+  const text = content.map((block: { type?: string; text?: string } | null) => {
+    if (block?.type === 'text') return block.text ?? ''
+    if (block?.type !== 'image') return ''
+    const data = imageData(block)
+    if (data === undefined) return '[image]'
+    images.push(data)
+    return ''
+  })
+  return done(text.filter(Boolean).join('\n'))
 }

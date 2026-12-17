@@ -8,6 +8,8 @@ import { Kbd } from '@renshi/design/components/kbd'
 import { Switch } from '@renshi/design/components/switch'
 import { BookmarksEditor } from './BookmarksEditor'
 import { IdentitySettings } from './IdentitySettings'
+import { OpenLinksIn } from './OpenLinksIn'
+import type { SettingsPageProps } from '@/settings/page-entry'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
 import { useProjects } from '@/hooks/use-projects'
@@ -22,7 +24,7 @@ const ROW = 'grid h-12 grid-cols-[12rem_minmax(0,1fr)_8rem_1rem] items-center ga
  * identity's page). "New identity" names one in place; a row opens its page (`IdentitySettings`), as does an
  * `identity:<id>` target (a browser group's "Identity settings…", a project's Browser tab).
  */
-export function BrowserSettings({ target }: { target?: { id: string; nonce: number } }) {
+export function BrowserSettings({ target, mainBrowser }: Pick<SettingsPageProps, 'target' | 'mainBrowser'>) {
   const settings = useSettings()
   const projects = useProjects()
   const names = new Map(projects.map((p) => [p.path, p.name]))
@@ -91,6 +93,7 @@ export function BrowserSettings({ target }: { target?: { id: string; nonce: numb
         )}
         {error && <p className="text-sm text-destructive">{error}</p>}
       </SettingRow>
+      <OpenLinksIn mainBrowser={mainBrowser} />
       <SettingRow id="bookmarks-bar" label="Bookmarks bar">
         <Switch
           aria-label="Bookmarks bar"

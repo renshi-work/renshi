@@ -8,9 +8,10 @@ The Terminal pill of the session workspace: shells in the session's folder, and 
 - `useSessionTerminals(sessionId)` holds a session's shells (listed on mount, exits followed, `create`, `close`).
   Core's `WorkspacePanel` calls it, owns the Terminal pill (`terminal`, one for all the shells), ⌘J and the `run`
   command, and mounts `TerminalPanel` while the pill shows and there is a shell (an exited one counts until closed).
-- `TerminalPanel`: the pill's whole height, a row of one tab per shell, + for a new one, Run when the project has a run
-  command (Stop while its shell is alive), the shell picked under it.
-- What runs in a shell (`TerminalInfo.running`) puts a `success` dot on its tab and on the Terminal pill. × on a shell's
+- `TerminalPanel`: the pill's whole height, a row of one tab per shell (core's `SubTabRow` and `SubTab`, as a browser's
+  pages; Delete on a tab closes it), + for a new one, Run when the project has a run command (Stop while its shell is
+  alive), the shell picked under it.
+- What runs in a shell (`TerminalInfo.running`) is in its tab's accessible name. × on a shell's
   tab, or on the pill (every shell), closes at once while nothing runs, else asks (`CloseTerminalDialog`, naming
   what runs: closing stops it; `requestClose` / `closing` of `useSessionTerminals`). Stop does not ask.
 - ⌘J, Run (its shortcut and menu item) and Terminal in the launcher or the + menu open the pill (and the workspace),

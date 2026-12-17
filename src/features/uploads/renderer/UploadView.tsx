@@ -36,7 +36,6 @@ export function UploadView({
   fileRef,
   sent,
   onBack,
-  inStrip,
   leading,
   onOpen,
   onDelete
@@ -56,8 +55,6 @@ export function UploadView({
   sent: boolean
   /** Set when the list is hidden behind this view (narrow workspace). */
   onBack?: () => void
-  /** Under the strip, which shows the folders: the path is the name alone. */
-  inStrip?: boolean
   /** Before the path: "Show the list" while it is hidden. */
   leading?: ReactNode
   /** Opens another file of the folder (the path's menus). */
@@ -91,7 +88,8 @@ export function UploadView({
     path: !target
       ? [{ label: uploadTitle(upload) }]
       : [
-          ...(inStrip ? [] : [{ label: uploadTitle(upload), files: filesIn('') }, ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) }))]),
+          { label: uploadTitle(upload), files: filesIn('') },
+          ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) })),
           { label: baseName(target) }
         ],
     leading,

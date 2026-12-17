@@ -58,6 +58,8 @@ import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
 import { reportError, track } from '../telemetry'
 import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { ToolImages } from './tool-images'
+import { ResultStore } from '../../features/interactive-results/main'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
@@ -151,6 +153,10 @@ export class Session {
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
+  /** The images its chats' tools returned. */
+  readonly toolImages: ToolImages
+  /** The pages its chats' MCP servers shipped, and those calls' results. */
+  readonly toolResults: ResultStore
   /** Its features' slices, in the order their hooks run (built before the chats load and before the load-time sweep). */
   private readonly slices: SessionSlice[]
 
@@ -179,6 +185,8 @@ export class Session {
         }
       }
     })
+    this.toolImages = new ToolImages(sessionDataDir(data.meta.id))
+    this.toolResults = new ResultStore(sessionDataDir(data.meta.id))
     // Sessions saved before `sent` was set on every message are repaired here.
     this.attachables = new Attachables(data, {
       deleted: (a) => this.attachableDeleted(a),
@@ -297,7 +305,8 @@ export class Session {
       attachables: this.attachables.view('artifact-ref'),
       events: manager.events.agentArtifacts,
       save: () => this.save(),
-      created: (kind) => track('artifact_created', { kind })
+      created: (kind) => track('artifact_created', { kind }),
+      chatIds: () => this.meta.chats.map((c) => c.id)
     })
     this.apps = new SessionAppItems({
       attachables: this.attachables.view('app-item'),
@@ -324,6 +333,11 @@ export class Session {
 
   get meta() {
     return this.data.meta
+  }
+
+  /** The app's routines, for its agents' routine tools. */
+  get routines() {
+    return this.manager.routines
   }
 
   /** Deleted: whatever still finishes in the background (the setup script) leaves it alone. */
@@ -504,6 +518,21 @@ export class Session {
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
+  /**
+   * The Catch-up notes for a chat's message going out: what a run is told (its session's first chat, once), then the
+   * slices' (the renames inside artifact folders).
+   */
+  sliceNotes(chatId: ChatId): string {
+    const notes: string[] = []
+    const run = this.meta.routine && this.meta.chats[0]?.id === chatId ? this.routines.note(this.meta.id) : undefined
+    if (run) notes.push(run)
+    this.eachSlice('note', (slice) => {
+      const note = slice.note?.(chatId)
+      if (note) notes.push(note)
+    })
+    return notes.join('\n\n')
+  }
+
   /** A chat's turn ended: each slice's `turnEnded` (the agent artifacts' folder is scanned again first), and the pull request is read again. */
   turnEnded(chatId: ChatId) {
     this.syncCheckedOut()
@@ -591,7 +620,8 @@ export class Session {
    * item, `before` leaves it out), on the same agent, model, permissions and profile, not its queue, draft or browser.
    * The files stay as they are (every chat works in the same folder); its first message says so. The agent gets the
    * conversation as its own copy where it can (`EXACT_BRANCH`, from the kept turn's `agentRef`), else as a file of
-   * the context folder (the hand-over).
+   * the context folder (the hand-over). Its own copy comes with what the source's agent started with: what that one was
+   * told since may be after the cut, or before it and no longer true, so those sections are told again.
    */
   async branchChat(source: Chat, itemId: string, where: 'after' | 'before'): Promise<Chat> {
     if (openChats(this.meta).length >= MAX_OPEN_CHATS) throw new Error('Close a chat to open another.')
@@ -599,6 +629,7 @@ export class Session {
     if (at === -1) throw new Error('That message is no longer in this chat.')
     const kept: TranscriptItem[] = structuredClone(source.items.slice(0, where === 'after' ? at + 1 : at))
     const { meta: from } = source
+    let knowledge: StoredChat['knowledge']
     const meta = newChatMeta(this.meta.id, nextSlot(this.meta.chats), {
       provider: from.provider,
       permissionMode: from.chosenPermission ?? from.permissionMode,
@@ -630,6 +661,9 @@ export class Session {
       if (copy) {
         meta.providerSessionId = copy
         meta.contextUsage = from.contextUsage
+        const had = source.data.knowledge
+        // Its start unknown (a chat from before): it is told its whole briefing.
+        if (had && had.start !== null) knowledge = { known: had.start ?? had.known, ...(had.told && { unsure: had.told }) }
         meta.branch = { from: from.id, fromName: from.name, items: kept.length, note: { kind: 'exact' } }
       } else {
         const file = handoverFile(meta.slot)
@@ -637,7 +671,7 @@ export class Session {
         meta.branch = { from: from.id, fromName: from.name, items: kept.length, note: { kind: 'handover', file } }
       }
     }
-    return this.addChat(meta, { items: kept, attached: [] })
+    return this.addChat(meta, { items: kept, attached: [], ...(knowledge && { knowledge }) })
   }
 
   /**
@@ -706,6 +740,8 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    this.toolImages.sweep(Object.values(this.data.chats).map((chat) => chat.items))
+    this.toolResults.sweep(Object.values(this.data.chats).flatMap((chat) => chat.items.flatMap((item) => (item.kind === 'tool' && item.page ? [item.id] : []))))
     // Its hand-over file, not yet read: a later chat on the same slot would find it.
     if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()
@@ -746,12 +782,19 @@ export class Session {
   }
 
   /**
-   * Something a briefing may show changed (the session's chats, the project's settings): every open
-   * chat's may be stale now. Each compares its text at the next message (`Chat.briefingChanged`), so a chat whose
-   * briefing reads none of it ("No profile" next to another chat's change) is not restarted.
+   * Something a briefing may show changed (the session's chats, its folder, the settings): the open chats' Context tabs
+   * read again. Each chat compares what its agent knows with its briefing at its next message (`Chat.news`).
    */
   briefingsChanged(except?: ChatId) {
-    for (const chat of this.chats.values()) if (chat.id !== except) chat.markBriefingStale()
+    for (const chat of this.chats.values()) if (chat.id !== except) chat.contextChanged()
+  }
+
+  /** The user edited the URL of its environment: it works there from now on. Open browser tabs stay where they are. */
+  followUrl(url: string | undefined) {
+    if (url) this.meta.startUrl = url
+    else delete this.meta.startUrl
+    this.browsers.syncSignIns()
+    this.changed()
   }
 
   // ---- worktree ------------------------------------------------------------
@@ -760,20 +803,25 @@ export class Session {
    * Puts what the separate copy has checked out, read from HEAD now (no git run), in `worktree.checkedOut`, unset when
    * it is the session's own branch: at each turn's end, before each message and after each Changes status read. Never
    * from what a status read saw: a slow one would bring back a branch left since. Saved and shown only when it moved,
-   * without bumping the session. Nothing for a session in the project folder, nor while its branch is being renamed
-   * (it is read again once the rename lands).
+   * without bumping the session. Nothing while its branch is being renamed (it is read again once the rename lands).
+   * In the project folder only the briefings are told: its branch is the user's, not the session's.
    */
   syncCheckedOut() {
-    const worktree = this.meta.worktree
-    if (!worktree || this.renaming) return
+    if (this.renaming) return
     const head = checkedOut(this.meta.cwd)
-    if (!head) return
+    if (head !== this.head) this.briefingsChanged()
+    this.head = head
+    const worktree = this.meta.worktree
+    if (!worktree || !head) return
     const next = head === worktree.branch ? undefined : head
     if (next === worktree.checkedOut) return
     if (next) worktree.checkedOut = next
     else delete worktree.checkedOut
     this.changed()
   }
+
+  /** What the folder had checked out when last looked at. */
+  private head?: string
 
   /** The generated branch's rename is running: HEAD may already have the new name, `worktree.branch` not yet. */
   private renaming = false

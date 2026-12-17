@@ -95,7 +95,7 @@ export function ProfilesSettings({ target }: Pick<SettingsPageProps, 'target'>) 
             ))}
           </SettingRows>
           {profiles.length === 0 && (
-            <Empty className="border border-dashed">
+            <Empty variant="outline">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <BotIcon />

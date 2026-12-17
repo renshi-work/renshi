@@ -22,11 +22,10 @@ function linesOf(text: string, anchor: CommentAnchor): Lines | null {
  * Code, config, text or a document's source in the code editor, with the comments on its lines. The editor moves the
  * marks with the edits; `findLines` places them when the text is opened.
  */
-export function CodeView({ name, text, revision, readOnly, textNow, keep, showsChange, onHandle, onEdit, marks, onComment, onAddToChat, judges, findSlot, onFindBottom }: TextViewProps) {
+export function CodeView({ name, text, revision, readOnly, textNow, keep, showsChange, onHandle, onEdit, marks, onComment, onAddToChat, judges, findSlot }: TextViewProps) {
   const [editor, setEditor] = useState<CodeEditorHandle | null>(null)
   const [selection, setSelection] = useState<CodeSelection | null>(null)
   const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller ?? null, replace: readOnly ? 'disabled' : 'enabled' })
-  useEffect(() => onFindBottom(find.bottom), [onFindBottom, find.bottom])
   useEffect(() => {
     onHandle(editor)
     return () => onHandle(null)

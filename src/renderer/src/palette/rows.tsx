@@ -1,4 +1,6 @@
 import {
+  AlarmClockIcon,
+  AlarmClockPlusIcon,
   BellIcon,
   CopyIcon,
   FolderIcon,
@@ -9,7 +11,7 @@ import {
   MailIcon,
   MailOpenIcon,
   MessageSquareIcon,
-  PanelTopIcon,
+  PanelLeftCloseIcon,
   PencilIcon,
   RefreshCwIcon,
   RotateCwIcon,
@@ -219,6 +221,22 @@ function sessionRows({ active, openInApps, settings, draft, browserShown }: RowS
 
 const appRows = ({ settings, feedback }: RowSources): PaletteRow[] => [
   commandRow({ id: 'cmd:notifications', area: 'app', label: 'Notifications', keywords: ['inbox', 'mentions', 'unread'], icon: <BellIcon />, command: { type: 'notifications' } }),
+  commandRow({
+    id: 'cmd:routines',
+    area: 'app',
+    label: 'Routines',
+    keywords: ['schedule', 'cron', 'recurring', 'automation'],
+    icon: <AlarmClockIcon />,
+    command: { type: 'routines' }
+  }),
+  commandRow({
+    id: 'cmd:newRoutine',
+    area: 'app',
+    label: 'New routine',
+    keywords: ['schedule', 'cron', 'recurring', 'automation', 'create'],
+    icon: <AlarmClockPlusIcon />,
+    command: { type: 'new-routine' }
+  }),
   commandRow({ id: 'cmd:marketplace', area: 'app', label: 'Marketplace', keywords: ['apps', 'install'], icon: <StoreIcon />, command: { type: 'settings', page: 'apps' } }),
   ...(settings.apps ?? []).map((a) =>
     commandRow({ id: `app:${a.id}`, area: 'app', label: a.name, keywords: ['app', 'open'], icon: <LayoutDashboardIcon />, command: { type: 'open-app', installation: a.id } })
@@ -360,10 +378,10 @@ export function paletteRows(src: RowSources): PaletteRow[] {
     },
     {
       openIn: `Open in ${preferred?.name ?? FILE_MANAGER}`,
-      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'top'],
+      toggleListLayout: LIST_TOGGLE_LABELS[src.listToggle ?? 'hide'],
       toggleBookmarksBar: settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'
     }
-  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'top' ? { ...row, icon: <PanelTopIcon /> } : row))
+  ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'hide' ? { ...row, icon: <PanelLeftCloseIcon /> } : row))
   return [
     ...openRows(src),
     // Held back by the + menu until they hold something, yet found by name.

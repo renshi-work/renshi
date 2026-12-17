@@ -118,8 +118,10 @@ export function BrowserHistoryView({
         </div>
         {owner && (
           <Select value={scope} onValueChange={(v) => setScope(v as HistoryScope)}>
-            <SelectTrigger size="sm" className="h-7 max-w-40 shrink-0 text-xs" aria-label="Which projects">
-              <SelectValue />
+            <SelectTrigger size="sm" className="h-7 max-w-40 shrink-0" aria-label="Which projects">
+              <span className="truncate text-xs">
+                <SelectValue />
+              </span>
             </SelectTrigger>
             <SelectContent align="end">
               <SelectGroup>
@@ -129,7 +131,7 @@ export function BrowserHistoryView({
             </SelectContent>
           </Select>
         )}
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 text-xs" disabled={!data?.visits.length} onClick={() => setConfirming(true)}>
+        <Button variant="ghost" size="xs" className="h-7 shrink-0" disabled={!data?.visits.length} onClick={() => setConfirming(true)}>
           Clear all…
         </Button>
         <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close history" onClick={onClose}>
@@ -138,7 +140,7 @@ export function BrowserHistoryView({
       </div>
       {error && <p className="px-3 pt-2 text-xs text-destructive">{error}</p>}
       {data && !days.length ? (
-        <Empty className="border-none">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>{query ? 'Nothing found' : 'No history'}</EmptyTitle>
           </EmptyHeader>

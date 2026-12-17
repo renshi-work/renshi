@@ -466,7 +466,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
               New chat
             </Button>
           ) : (
-            <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground app-no-drag" aria-label="New chat" onClick={() => newChat()}>
+            <Button variant="quiet" size="icon-xs" className="shrink-0 app-no-drag" aria-label="New chat" onClick={() => newChat()}>
               <PlusIcon />
             </Button>
           )}
@@ -490,7 +490,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     {/* In the browser's full screen the bar steps aside, mounted: the workspace's pills live in its slot. */}
     <div className={cn('contents', fullScreen && 'hidden')}>
       <SessionBar meta={meta} chatPane={pane} workspaceShown={!hidden} chats={chatSide} toggle={<div ref={setToggleSlot} className="contents" />}>
-        <div ref={setPillsSlot} className={cn('flex min-w-0 flex-1 items-center', !hidden && 'items-end')} />
+        <div ref={setPillsSlot} className="flex min-w-0 flex-1 items-center" />
       </SessionBar>
     </div>
     <ResizablePanelGroup

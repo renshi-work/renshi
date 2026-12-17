@@ -39,17 +39,18 @@ export const waitsOnUser = (meta: SessionMeta) => {
  * The sidebar's list, Working and Settled groups. `project` (a Project.path, or `NO_PROJECT`) keeps one project's sessions. A
  * non-empty `query` keeps the sessions whose title, project name or branch holds every word of it (any case); open
  * matches still go in `list` and `working`, settled ones in `settled` (shown under a "Settled" label). The order of
- * `list` uses `activityAt`, which does not move while an agent writes, so cards stay still.
+ * `list` uses `activityAt`, which does not move while an agent writes, so cards stay still. `include` (a session id)
+ * passes the project filter (the session on screen, from another project).
  */
 export function sidebarSessions(
   sessions: SessionMeta[],
   projects: Project[],
-  { project, query }: { project: string | null; query: string }
+  { project, query, include }: { project: string | null; query: string; include?: string }
 ): SidebarSessions {
   const matches = (s: SessionMeta) => matchesQuery([s.title, placeName(s.project, projects), (s.worktree ? worktreeBranch(s.worktree) : '')].join('\n'), query)
   const groups: SidebarSessions = { list: [], working: [], settled: [] }
   for (const s of sessions) {
-    if ((project && s.project !== project) || !matches(s)) continue
+    if ((project && s.project !== project && s.id !== include) || !matches(s)) continue
     groups[s.settledAt ? 'settled' : sessionLook(s) === 'working' ? 'working' : 'list'].push(s)
   }
   groups.list.sort((a, b) => Number(waitsOnUser(b)) - Number(waitsOnUser(a)) || lastActivity(b) - lastActivity(a))
@@ -57,6 +58,58 @@ export function sidebarSessions(
   groups.working.sort((a, b) => (workingSince(a) ?? lastActivity(a)) - (workingSince(b) ?? lastActivity(b)))
   groups.settled.sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0) || lastActivity(b) - lastActivity(a))
   return groups
+}
+
+/** The cards the sidebar shows (`sidebarCards`): each group's shown cards, its full size, and what "Show N more" holds back. */
+export interface SidebarCards {
+  list: SessionMeta[]
+  /** Working's shown cards: all while open, else only the session on screen or being renamed. */
+  working: SessionMeta[]
+  /** Settled's shown cards: a page (stretched to reach the session on screen or being renamed) while open, else only those. */
+  settled: SessionMeta[]
+  workingCount: number
+  settledCount: number
+  /** Settled cards past the shown ones (0 while closed). */
+  settledMore: number
+}
+
+/**
+ * The sidebar's cards. The session on screen (`activeId`) always has its card: one more card when it is another
+ * project's (no search only), its one card under a closed Working or Settled, and an open Settled stretches to reach
+ * it. A session being renamed shows the same way, whatever the chip or the search hide (then every project, no query).
+ * While searching, every match shows.
+ */
+export function sidebarCards(
+  sessions: SessionMeta[],
+  projects: Project[],
+  opts: {
+    project: string | null
+    query: string
+    activeId: string | null
+    renaming: string | null
+    workingOpen: boolean
+    settledOpen: boolean
+    settledShown: number
+  }
+): SidebarCards {
+  const searching = !!opts.query.trim()
+  const renamed = opts.renaming ? sessions.find((s) => s.id === opts.renaming) : undefined
+  let groups = sidebarSessions(sessions, projects, { project: opts.project, query: opts.query, include: searching ? undefined : (opts.activeId ?? undefined) })
+  if (renamed && ![groups.list, groups.working, groups.settled].some((g) => g.includes(renamed)))
+    groups = sidebarSessions(sessions, projects, { project: null, query: '' })
+  const { list, working, settled } = groups
+  const counts = { workingCount: working.length, settledCount: settled.length }
+  if (searching) return { list, working, settled, ...counts, settledMore: 0 }
+  const kept = (s: SessionMeta) => s.id === opts.activeId || s.id === opts.renaming
+  const reach = Math.max(...settled.map((s, i) => (kept(s) ? i + 1 : 0)), 0)
+  const limit = Math.max(opts.settledShown, reach)
+  return {
+    list,
+    working: opts.workingOpen ? working : working.filter(kept),
+    settled: opts.settledOpen ? settled.slice(0, limit) : settled.filter(kept),
+    ...counts,
+    settledMore: opts.settledOpen ? Math.max(0, settled.length - limit) : 0
+  }
 }
 
 /**

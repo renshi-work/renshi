@@ -32,15 +32,14 @@ function setFilesHidden(filesHidden: boolean) {
   writePref(PREFS.filesListHidden, filesHidden ? 'true' : null)
 }
 
-/** Puts a list on the side or on top (Files: the side only), hides it, or shows it again where it was. */
+/** Hides a list, or shows it again on the side. */
 export function changeList(target: ListTarget, change: ListToggle) {
   if (target === 'files') return setFilesHidden(change === 'hide')
-  const { layout } = store.get().items
-  setItemsChoice({ layout: change === 'side' ? 'tree' : change === 'top' ? 'strip' : layout, hidden: change === 'hide' })
+  setItemsChoice({ layout: 'tree', hidden: change === 'hide' })
 }
 
 /**
- * The list of the session on screen that can move or hide (the list tab it shows, or else Artifacts, has a
+ * The list of the session on screen that can hide (the list tab it shows, or else Artifacts, has a
  * list, and its workspace is wide enough for the tree): set by WorkspacePanel, read by the palette
  * and the shortcut.
  */
@@ -59,7 +58,7 @@ export function useListToggle(): ListToggle | null {
   return useStore(store, (s) => s.target && listToggle(s.target, s))
 }
 
-/** The saved place of the list Artifacts and Uploads share (the narrow workspace's forced strip is `listLayout`'s call). */
+/** The saved place of the list Artifacts and Uploads share (a narrow workspace's stacked list is `listLayout`'s call). */
 export function useListChoice(): ListChoice {
   return useStore(store, (s) => s.items)
 }

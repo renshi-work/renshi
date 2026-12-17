@@ -36,5 +36,13 @@ The vendor's own MCP server (manifest `mcp`: `AppConnectorDef`, url + headers wi
   that process only (Claude `disallowedTools`, Codex `enabled=false`, Copilot `tools: []`).
 - The briefing's Other tools names each connector (`connectorBriefing`). While an app is built, its preview's connector
   goes only to that session's chats (`ChatConnector.building`; the briefing says to use it only to try what the user
-  asked; the ToolServer refuses it to other sessions). A connector listed for the first time marks the session's
-  briefings stale (`ChatApps.toolsChanged`).
+  asked; the ToolServer refuses it to other sessions). The session's agents are told of a connector
+  listed for the first time with their next message (`ChatApps.toolsChanged` updates their Context tabs).
+- Pages (MCP Apps, SEP-1865): the `Client` says it shows them (`CONNECTOR_CAPABILITIES`). A tool its server reserves for
+  its page (`_meta.ui.visibility` without `model`) is never offered to the agent, nor run for it; tools and results keep
+  their `_meta`. `callConnectorTool` is the one call path, the agent's and a page's: Off refused, Ask asked (the card
+  names the page), as `forAgent` / `forPage` allow.
+- `connector-pages.ts`: `ConnectorPages`, each chat's (`ChatApps.pages`), gives features/interactive-results the pages,
+  `ui://` reads and the page's calls. The proxy notes each call of the agent (`called`) and its answer; a row takes it
+  by the id the agent sent (`CALL_ID_META`: Claude Code, Copilot), else by server, tool and arguments (Codex, DeepSeek):
+  the first running row of them at the call, the first call left at the row's end. `pnpm check:agents` proves each.

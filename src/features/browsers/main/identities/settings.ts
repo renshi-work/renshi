@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { checkLanguage, checkTimeZone, type BrowserIdentity, type IdentityPageSettings, type ProjectBrowserIdentity } from '../../shared'
+import { checkLanguage, checkTimeZone, type BrowserIdentity, type IdentityPageSettings, type LinksOpenIn, type ProjectBrowserIdentity } from '../../shared'
 import type { BrowserProjectSettings as ProjectSettings, BrowserSettings as Settings } from './types'
 
 /** Browser identities: app-wide (`Settings.browserIdentities`), each with one description, given to projects or not. */
@@ -89,15 +89,33 @@ export function configureIdentity(
   return { browserIdentities: settings.browserIdentities.map((i) => (i.id === id ? next : i)) }
 }
 
-/** Gone from the app and from every project that used it. */
+/** Where the links of the chats open: the main browser, Private or an identity. Picking again forgets a deleted one. */
+export function openLinksIn(settings: Settings, to: LinksOpenIn): Partial<Settings> {
+  switch (to.kind) {
+    case 'main':
+    case 'private':
+      return { linksOpenIn: { kind: to.kind } }
+    case 'identity':
+      return { linksOpenIn: { kind: 'identity', identity: identityOrThrow(settings, to.identity).id } }
+    default:
+      throw new Error('Links open in the main browser, a Private browser or an identity.')
+  }
+}
+
+/** Gone from the app and from every project that used it; links that opened on it open in a Private browser. */
 export function deleteIdentity(settings: Settings, id: string): Partial<Settings> {
-  identityOrThrow(settings, id)
+  const { name } = identityOrThrow(settings, id)
+  const { linksOpenIn: links } = settings
   const projects: Settings['projects'] = {}
   for (const [path, project] of Object.entries(settings.projects)) {
     const list = project.browserIdentities?.filter((p) => p.identity !== id)
     projects[path] = { ...project, browserIdentities: list?.length ? list : undefined }
   }
-  return { browserIdentities: settings.browserIdentities.filter((i) => i.id !== id), projects }
+  return {
+    browserIdentities: settings.browserIdentities.filter((i) => i.id !== id),
+    projects,
+    ...(links?.kind === 'identity' && links.identity === id && { linksOpenIn: { kind: 'private', deleted: name } })
+  }
 }
 
 export function identityUsed(settings: Settings, id: string): Partial<Settings> {

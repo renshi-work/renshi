@@ -14,8 +14,11 @@ comments: `src/features/files/CLAUDE.md`.
   `FolderSummary`, an app folder's `AppPreview` (apps; its key's line under the header, Install app before the icons).
   An `ErrorBoundary`, reset by another file or the agent's next write, keeps the list usable.
 - The path is the artifact, the folders (each opens a menu of its files), the file; a title alone renames on a click.
-  Attach, Copy path and Show in Finder act on what is open; Rename and Delete on the artifact, then reading "Rename
-  folder" / "Delete folder". Paths use the OS's separators (`pathInFolder`).
+  Attach, Copy path, Show in Finder and Rename act on what is open; Delete on the artifact, then reading "Delete
+  folder". Rename on the artifact sets its title; on a file or folder inside, F2 too, it renames it on disk
+  (`RenameArtifactDialog` with `entryNameError`; off while `writing`, saving or gone), and its open files, unsaved
+  edits and `openPaths` follow (`renameArtifactFiles`, `OpenFiles.rename`, `renamedPath`). Paths use the OS's
+  separators (`pathInFolder`).
 - With none picked the newest shows, and stays while others are written: none takes its place under the user. A row's
   right-click menu in the tree has ⋯'s entries for that row (`rowMenu`).
 - Two seconds on screen count as having seen the artifact's latest state (`seen`).
@@ -23,16 +26,15 @@ comments: `src/features/files/CLAUDE.md`.
 ## Layouts
 
 - The shapes (`listLayout`, computed by `WorkspacePanel` from its width): a session whose only artifact is a file shows
-  it alone (no list, no menu); **tree** (the default), **strip**, or the open artifact with the list hidden. Under
-  500 px of workspace the strip is forced. The choice, its menu and its shortcut:
+  it alone (no list, no menu); the **tree**, or the open artifact with the list hidden. Under 500 px of workspace the
+  tree fills the tab and a file opens over it with Back. The choice, its menu and its shortcut:
   `src/renderer/src/workspace/list-tab/CLAUDE.md`.
 - Tree: `ListDetail` with `ItemTree` (artifacts at the first level, a folder artifact unfolding its files in place,
   every row 28 px at every depth). A folder row opens like a file and folds when clicked again or on its chevron.
   Trailing marks only (`ItemMarks`): unresolved comments, paperclip, agent dot. Every row drags to the composer. Keys:
-  every tree's, and F2 renames.
-- Strip: `ItemStrip` (pills, double-click / F2 renames, ← → move, ↓ to the files) then, for a folder, `ItemFileStrip`
-  (a folder button, top-level files as buttons, each top-level folder a chip with a `DropdownMenu`; ↑ back to the
-  pills). Under it the path is the open file's name alone.
+  every tree's, and F2 renames the row.
+- Search: the rail's header is "Search artifacts" (`ListSearch`), then the layout button when not stacked. Hits are
+  titles and the files of folders, flat (`ItemTree`'s `found`); opening one opens it in its folder, the query stays.
 
 ## A file
 
@@ -45,7 +47,7 @@ comments: `src/features/files/CLAUDE.md`.
   View (shown on the page, read-only) / Restore.
 - A document's images, videos and sounds load from beside the file, inside the artifact, over renshi-artifact://, and
   are tried again when the agent writes. Nothing loads from the web, whose address could carry the user's data out: it
-  reads as a link, as in the chat.
+  reads as a link, as in the chat. Media pasted or dropped is copied beside it (`addMedia`, markdown only).
 - A link to a file opens it: another artifact here, a project file in Files (`openFileLink` of the tab's context).
 - Comments: like Google Docs, in a popover at the passage or the line and in the Comments panel. One made goes to a chat
   like any capture ("Add to chat": `src/renderer/src/chat/CLAUDE.md`).

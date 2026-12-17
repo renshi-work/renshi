@@ -26,8 +26,8 @@ export function CsvTable({ text, delimiter }: { text: string; delimiter: string 
           {rows.map((row, r) => (
             <TableRow key={r}>
               {header.map((_, c) => (
-                <TableCell key={c} data-find-block className="font-mono">
-                  {row[c] ?? ''}
+                <TableCell key={c} data-find-block>
+                  <span className="block font-mono">{row[c] ?? ''}</span>
                 </TableCell>
               ))}
             </TableRow>

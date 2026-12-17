@@ -39,7 +39,7 @@ no row to show a refusal is `saveSettings(action)`.
   listens to main once and fetches chats opened after the session loaded (a failed one again after 1, 2 and 4 s, then
   a toast); read it through `hooks.ts`. A session that cannot open gives a toast and the home screen.
 - `s.open` is a new object on every streamed item, so App, SessionView and WorkspacePanel read narrow parts
-  (`hooks.ts` over `select.ts`'s selectors; `useWaitingElsewhere` / `useChatPermissions` from a primitive key;
+  (`hooks.ts` over `select.ts`'s selectors; `useWaitingElsewhere` from a primitive key;
   handlers read `readOpenSession()` at call time). A chat's items are read by its `TranscriptView` only, the rest by
   `useChatPart`; the workspace's derivations are strings (`workspace-keys.ts`). Screens' meta and list come from
   `shareMeta` (unchanged objects kept, no context usage).

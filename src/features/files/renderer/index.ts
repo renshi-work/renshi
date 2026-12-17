@@ -1,4 +1,5 @@
 export { isImageFile } from './preview'
+export { copiedFiles, givenFiles, pastedFiles } from './given-files'
 export { SentComments } from './SentComments'
 
 // ---- the page of an open file, shared by the tabs that open one (./page, see ../CLAUDE.md) ----

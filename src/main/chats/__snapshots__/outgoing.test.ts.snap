@@ -4,6 +4,19 @@ exports[`branchNote > an agent that reads it from the hand-over 1`] = `"This cha
 
 exports[`branchNote > an agent that remembers the conversation (an exact copy) 1`] = `"This chat was branched from the chat "Login checks": you remember the conversation up to the branch point. Since that point the files in the folder may have changed (other chats work in it too): check a file again before relying on what the conversation says about it."`;
 
+exports[`newBriefingNote > gives the whole briefing, apart from the words that follow 1`] = `
+"# Update from the app
+The session changed since you started (chats were opened or closed, or the project's settings changed). Your instructions are now the following; where they differ from the ones you were given, these win.
+<instructions>
+You test the app.
+</instructions>"
+`;
+
+exports[`newBriefingNote > says the old one no longer holds when nothing is left of it 1`] = `
+"# Update from the app
+The session changed since you started (chats were opened or closed, or the project's settings changed). The app has no instructions for you any more: disregard the ones it gave you earlier in this conversation."
+`;
+
 exports[`outgoingMessage > an attachments-only message 1`] = `
 {
   "images": [],

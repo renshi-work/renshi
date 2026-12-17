@@ -48,6 +48,20 @@ export const artifactsAdapter = (sessionId: string): FilesAdapter => ({
 })
 
 export const artifactFilesKey = (sessionId: string) => `artifacts:${sessionId}`
+
+/**
+ * A file or folder of a folder artifact was renamed on disk (`from`, `to`: its paths in the folder): its open files and
+ * their unsaved edits go by the new name. False when one could not (being read or saved, or the name open already).
+ */
+export function renameArtifactFiles(sessionId: string, artifactId: string, from: string, to: string): boolean {
+  const [old, now] = [artifactFileId(artifactId, from), artifactFileId(artifactId, to)]
+  for (const [id, name] of [...names]) {
+    if (id !== old && !id.startsWith(`${old}/`)) continue
+    names.delete(id)
+    names.set(now + id.slice(old.length), name.slice(0, name.length - (id.length - artifactId.length - 1)) + to + id.slice(old.length))
+  }
+  return artifactFiles(sessionId).renamePrefix(old, now)
+}
 let listening = false
 
 /** The session's open artifact files, kept while another tab or artifact shows, until the session is deleted. */

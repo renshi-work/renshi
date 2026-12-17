@@ -5,7 +5,7 @@ import type { PermissionMode } from '../../../shared/core/agents'
 import { isAppServer } from '../../../shared/core/app-servers'
 import { fitEffort } from '../shared'
 import { writesAgentConfig, writesInside } from './agent-config'
-import { contentToText, truncate } from './runner'
+import { resultContent, type ResultContent } from './runner'
 
 /** ACP's tool kinds → Renshi's row names, for agents that fill `kind` (DeepSeek sends `other` and its tools' names). */
 const KIND_NAMES: Partial<Record<ToolKind, string>> = {
@@ -44,14 +44,11 @@ export function toolRow(call: Pick<ToolCall, 'title' | 'name' | 'kind' | 'rawInp
   return { name, input, ...(args.run_in_background === true && { background: true as const }) }
 }
 
-/** A finished call's output: its text content, else its raw output. */
-export function toolOutput(update: Pick<ToolCallUpdate, 'content' | 'rawOutput'>): string | undefined {
+/** A call's output and images: its content, else its raw output; nothing when the update carries neither. */
+export function toolOutput(update: Pick<ToolCallUpdate, 'content' | 'rawOutput'>): Partial<ResultContent> {
   const blocks = (update.content ?? []).flatMap((c) => (c.type === 'content' ? [c.content] : []))
-  if (blocks.length) return truncate(contentToText(blocks))
-  if (update.rawOutput !== undefined && update.rawOutput !== null) {
-    return truncate(typeof update.rawOutput === 'string' ? update.rawOutput : JSON.stringify(update.rawOutput, null, 2))
-  }
-  return undefined
+  if (blocks.length) return resultContent(blocks)
+  return update.rawOutput === undefined || update.rawOutput === null ? {} : resultContent(update.rawOutput)
 }
 
 /** The first diff of a call's content as Edit's input (`file_path`, `old_string`, `new_string`), when the input had none. */

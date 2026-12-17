@@ -22,7 +22,7 @@ One conversation with one agent inside a **Session**.
 
 **Turn**:
 One exchange in a **Chat**, from a message the agent gets to the moment it stops working.
-_Avoid_: run
+_Avoid_: run (that is a **Routine**'s)
 
 **Queued message**:
 A message the user sent while the agent worked; it goes out when the **Turn** ends, unless the queue is paused.
@@ -31,7 +31,7 @@ A message the user sent while the agent worked; it goes out when the **Turn** en
 What the agent receives for one user message: **Catch-up notes**, the user's words with each **Attachment** marked in place, then each **Attachment**'s section.
 
 **Catch-up note**:
-A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
+What the agent is told, with the user's next message, of what changed since it was last told: the environment, variables, instructions, branch, other chats, connectors, browsers given or taken. A short fact is a sentence, a long one its new text. The start of a conversation is never rewritten (docs/adr/0010).
 
 **Target branch**:
 The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from (in the project folder, the remote branch of the branch checked out, else the repository's default branch), unless the user picks another. A pull request keeps its own base.
@@ -100,11 +100,27 @@ _Avoid_: comment (on its own), code comment
 **Finding**:
 A check or a bug the agent recorded, for the session's report.
 
+### Routines
+
+**Routine**:
+A message Renshi sends by itself at the times the user gave, once or again and again, each time in a new **Session**. It runs on this computer, while Renshi is open.
+_Avoid_: automation, scheduled task, cron job
+
+**Run**:
+One time a **Routine** came due or was started by hand, up to the end of its **Session**'s first **Turn**. A time that passed without one is a missed run.
+_Avoid_: execution, job; **Test run** (a test's verdict)
+
 ### Apps
 
 **App page**:
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
+
+### Interactive results
+
+**Interactive result**:
+A page an MCP server ships for a tool's result, shown in the chat in a frame of its own. It can do only what Renshi answers it.
+_Avoid_: widget, MCP app (an app is something the user installs), embed
 
 ### Browsers
 

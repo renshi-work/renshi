@@ -5,6 +5,8 @@ import type { MessagePart } from '../../shared/core/transcript'
 import type { Runner, RunnerChange, RunnerHost } from '../../features/agents/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { ChatConnector } from '../../features/apps/main'
+import type { ResultStore } from '../../features/interactive-results/main'
+import type { ResultSource } from '../../features/interactive-results/shared'
 import type { FolderFacts } from '../sessions/briefing'
 import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
@@ -15,10 +17,13 @@ for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) proc
 
 /**
  * A test's stand-in for the agent's process: it records what it was sent and how it was stopped, and ends a turn only
- * when the test says so (`finish`), as a real agent reports the end of its turn through `host.turnEnded`.
+ * when the test says so (`finish`), as a real agent reports the end of its turn through `host.turnEnded`. Like one, it
+ * reads the briefing when it starts and says when a conversation began with it.
  */
 export interface FakeRunner extends Runner {
   readonly host: RunnerHost
+  /** The briefing it read at its start (its system prompt, or what its conversation's first message began with). */
+  briefing?: string
   /** Each message, as `send` got it. */
   readonly sent: Array<{ text: string; images?: string[] }>
   /** Each change `update` got (a `live` one only). */
@@ -36,6 +41,10 @@ export interface FakeRunnerOptions {
   takesChange?: () => Promise<void>
   /** `interrupt` ends the turn at once, with the error the agent reports for a cut (default true). */
   endOnInterrupt?: boolean
+  /** Runs when a message reaches the agent, before it has it (a test makes it throw). */
+  onSend?: () => void
+  /** The pages its MCP servers ship (`Runner.pages`); none by default. */
+  pages?: ResultSource
 }
 
 export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): FakeRunner {
@@ -46,6 +55,16 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
     interrupts: 0,
     disposed: false,
     async send(text, images) {
+      const begins = !host.chat.providerSessionId
+      if (runner.briefing === undefined) {
+        host.prepareContext()
+        runner.briefing = host.briefing()
+      }
+      options.onSend?.()
+      if (begins) {
+        host.setProviderSessionId('conversation-1')
+        host.briefingDelivered()
+      }
       runner.sent.push(images?.length ? { text, images } : { text })
     },
     async interrupt() {
@@ -60,6 +79,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
     },
     async stopSubagent() {},
     async checkMcpServers() {},
+    ...(options.pages && { pages: options.pages }),
     ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
@@ -74,6 +94,8 @@ export interface FakeChatHostOptions {
   attachables?: Attachable[]
   /** The chat is on screen (default false). */
   onScreen?: boolean
+  /** What the session's routine makes of a request (`ChatAppHost.allowance`). No routine by default. */
+  allowance?: ChatHost['app']['allowance']
   /** The runners `createRunner` gives. */
   runner?: FakeRunnerOptions
   /** What the first message waits for (the setup script); resolves at once by default. */
@@ -92,6 +114,10 @@ export interface FakeChatHostOptions {
   writes?: FolderWrites
   /** Runs inside the session's `beforeSend` (a test makes it throw). */
   beforeSend?: (ids: string[]) => void
+  /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
+  sliceNotes?: () => string
+  /** The session's saved pages and results (`ChatSessionHost.results`); a test that shows none gets a store that throws. */
+  results?: ResultStore
 }
 
 /** One call the host saw, in order: `[name, argument]` (`emit.item` for an event, `ledger.markSent`, `app.notify`…). */
@@ -178,6 +204,15 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       touch: () => call('session.touch'),
       metaChanged: () => call('session.metaChanged'),
       saveChat: () => call('session.saveChat'),
+      // As ToolImages names them, without their data in the recorded call.
+      keepToolImages: (images) => {
+        call('session.keepToolImages', images.length)
+        return images.map((_, i) => ({ file: `image-${i}.png`, width: 4, height: 3 }))
+      },
+      results: () => {
+        if (!options.results) throw new Error('This test keeps no pages.')
+        return options.results
+      },
       adoptTitle: (words) => call('session.adoptTitle', words),
       get place() {
         return draft ? place : undefined
@@ -190,6 +225,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         call('session.beforeSend', list.map((a) => a.id))
         options.beforeSend?.(list.map((a) => a.id))
       },
+      sliceNotes: () => options.sliceNotes?.() ?? '',
       turnEnded: () => call('session.turnEnded'),
       activity: (what) => call('session.activity', what),
       briefingsChanged: (scope) => call('session.briefingsChanged', scope),
@@ -211,7 +247,10 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
     app: {
       notify: (kind, text) => call('app.notify', { kind, text }),
       onScreen: () => onScreen,
-      activityChanged: () => call('app.activityChanged')
+      activityChanged: () => call('app.activityChanged'),
+      wentOn: (text) => call('app.wentOn', { text }),
+      allowance: (toolName, input) => options.allowance?.(toolName, input),
+      allow: (toolName, input) => call('app.allow', { toolName, input })
     },
     agent: {
       createRunner: (provider, runnerHost) => {

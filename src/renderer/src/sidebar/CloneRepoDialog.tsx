@@ -103,7 +103,7 @@ function CloneForm({ onCloned, onClose }: { onCloned: (project: Project) => void
               <AlertDescription>{listError}</AlertDescription>
             </Alert>
           ) : (
-            <Command className="rounded-lg! border bg-transparent">
+            <Command variant="outline">
               <CommandInput placeholder="Search repositories…" />
               <CommandList className="max-h-56">
                 {repos === null ? (

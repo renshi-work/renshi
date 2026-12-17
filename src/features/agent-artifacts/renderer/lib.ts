@@ -32,3 +32,9 @@ export const authorLabel = (author: 'agent' | 'user') => (author === 'agent' ? '
 export function refFor(attached: ArtifactRef[], artifactId: string, file?: string): ArtifactRef | undefined {
   return attached.find((r) => r.artifactId === artifactId && (r.file ?? '') === (file ?? ''))
 }
+
+/** `path` once `from` (a file or folder of a folder artifact) is renamed `to`: itself, or what is under it; undefined when neither. */
+export function renamedPath(path: string, from: string, to: string): string | undefined {
+  if (path === from) return to
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : undefined
+}

@@ -66,7 +66,7 @@ export function VariableCell({
           <CellValue cell={cell} secret={secret} sourceLabel={sourceLabel} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="bottom" sideOffset={-44} className="flex w-72 flex-col gap-2 p-2">
+      <PopoverContent align="start" side="bottom" sideOffset={-44} className="gap-2">
         <ValueEditor
           key={String(open)}
           label={`${name} in ${scopeLabel}`}
@@ -159,7 +159,7 @@ function ValueEditor({
       <InputGroupInput
         autoFocus
         aria-label={label}
-        className="font-mono text-xs"
+        variant="mono"
         placeholder="value"
         spellCheck={false}
         type={secret && !revealed ? 'password' : 'text'}

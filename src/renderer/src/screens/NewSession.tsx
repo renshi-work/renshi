@@ -54,7 +54,7 @@ export function NewSession({
       </header>
       <div className="flex flex-1 overflow-y-auto px-5 pb-10">
         {status.state === 'creating' ? (
-          <Empty className="m-auto border-none">
+          <Empty className="m-auto">
             <EmptyHeader>
               <EmptyMedia>
                 <Spinner />
@@ -87,12 +87,12 @@ export function NewSession({
             </div>
           </div>
         ) : projects.length === 0 ? (
-          <Empty className="m-auto animate-in border-none duration-500 fade-in slide-in-from-bottom-2">
+          <Empty className="m-auto animate-in duration-500 fade-in slide-in-from-bottom-2">
             <EmptyHeader>
               <EmptyMedia>
                 <AppMark className="size-10" />
               </EmptyMedia>
-              <EmptyTitle className="text-lg">Add the app you want to test</EmptyTitle>
+              <EmptyTitle size="lg">Add the app you want to test</EmptyTitle>
               <EmptyDescription>
                 Open a folder on this computer or clone one of your GitHub repositories.
               </EmptyDescription>
@@ -109,12 +109,12 @@ export function NewSession({
             </EmptyContent>
           </Empty>
         ) : (
-          <Empty className="m-auto animate-in border-none duration-500 fade-in slide-in-from-bottom-2">
+          <Empty className="m-auto animate-in duration-500 fade-in slide-in-from-bottom-2">
             <EmptyHeader>
               <EmptyMedia>
                 <AppMark className="size-10" />
               </EmptyMedia>
-              <EmptyTitle className="text-lg">Start a session</EmptyTitle>
+              <EmptyTitle size="lg">Start a session</EmptyTitle>
               <EmptyDescription>Start a session in one of your projects, or pick a session in the sidebar.</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>

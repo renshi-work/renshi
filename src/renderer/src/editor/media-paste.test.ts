@@ -1,0 +1,237 @@
+import '@/test-window-api'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getSchema, type Editor } from '@tiptap/react'
+import { MarkdownManager } from '@tiptap/markdown'
+import { history, undo, undoDepth } from '@tiptap/pm/history'
+import { Node } from '@tiptap/pm/model'
+import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
+import { addingKey } from './media-insert'
+import { addingDecorations, lostPictures, MediaPaste, saveWebMedia, settleMedia, withoutLost, type GivenMedia, type NoteMedia } from './media-paste'
+import { noteBlocks } from './note-schema'
+
+const extensions = noteBlocks('markdown')
+const schema = getSchema(extensions)
+const manager = new MarkdownManager({ extensions, markedOptions: { gfm: true } })
+const parse = (text: string) => Node.fromJSON(schema, manager.parse(text))
+const gate = (src: string) => (/^https?:/i.test(src) ? '' : `app://${src}`)
+
+const refused = vi.fn()
+const brought = vi.fn()
+/** Main's answers, given by the test. */
+let answers: { name: string; give: (src: string) => void; refuse: (why: string) => void }[]
+let owner: NoteMedia | undefined
+let given: GivenMedia[] | null
+
+/** An editor without its page: the plugin as TipTap makes it, and a view that keeps the state. */
+function open(text: string) {
+  const [plugin] = MediaPaste.config.addProseMirrorPlugins!.call({ options: { media: () => owner, resolveSrc: gate } } as never) as Plugin[]
+  const changes: string[] = []
+  const view = {
+    state: EditorState.create({ doc: parse(text), plugins: [history(), plugin] }),
+    editable: true,
+    isDestroyed: false,
+    dragging: null as object | null,
+    dispatch(tr: EditorState['tr']) {
+      if (tr.docChanged && !this.editable) throw new Error('Written while read-only')
+      this.state = this.state.apply(tr)
+      if (tr.docChanged) changes.push(this.state.doc.textContent)
+    },
+    nodeDOM: () => null,
+    focus: vi.fn(),
+    posAtCoords: () => ({ pos: 1 })
+  }
+  view.state = view.state.apply(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+  const props = plugin.props as unknown as Record<'handlePaste' | 'handleDrop', (view: unknown, event: unknown, slice?: unknown, moved?: boolean) => boolean> & { handleDOMEvents: Record<string, (view: unknown, e: object) => boolean> }
+  const clipboard = (html = '') => ({ getData: (type: string) => (type === 'text/html' ? html : '') })
+  return {
+    view: view as never,
+    at: view,
+    changes,
+    paste: (html?: string) => props.handlePaste(view, { clipboardData: clipboard(html) }),
+    drop: (moved = false) => props.handleDrop(view, { dataTransfer: clipboard(), clientX: 0, clientY: 0 }, null, moved),
+    key: (type: 'keydown' | 'keyup', e: object) => props.handleDOMEvents[type](view, e),
+    images: () => {
+      const all: string[] = []
+      view.state.doc.descendants((n) => void (n.type.name === 'image' && all.push(n.attrs.src as string)))
+      return all
+    },
+    placeholders: () => addingKey.getState(view.state)!.map((a) => a.label)
+  }
+}
+
+const file = (name: string): GivenMedia => ({ media: { path: `/${name}` }, name, alt: name })
+const settled = () => new Promise((done) => setTimeout(done))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  answers = []
+  given = [file('a.png')]
+  owner = {
+    read: () => given && Promise.resolve(given),
+    add: (media) =>
+      new Promise((resolve, reject) => answers.push({ name: 'path' in media ? media.path : 'url' in media ? media.url : '', give: (src) => resolve({ src }), refuse: (why) => reject(new Error(why)) })),
+    onRefused: refused,
+    onBrought: brought,
+    onSave: vi.fn()
+  }
+})
+
+describe('a file pasted', () => {
+  it('holds its place with a placeholder, then is an edit of its own', async () => {
+    const page = open('One')
+    expect(page.paste()).toBe(true)
+    await settled()
+    expect(page.placeholders()).toEqual(['Adding a.png…'])
+    expect(addingDecorations(page.at.state).find()).toHaveLength(1)
+    expect(page.changes).toEqual([])
+    answers[0].give('media/a.png')
+    await settled()
+    expect(page.images()).toEqual(['media/a.png'])
+    expect(page.placeholders()).toEqual([])
+    expect(page.changes).toHaveLength(1)
+    // What is typed right after it is not undone with it.
+    page.at.dispatch(page.at.state.tr.insertText('x'))
+    expect(undoDepth(page.at.state)).toBe(2)
+    undo(page.at.state, (tr) => page.at.dispatch(tr))
+    expect(page.images()).toHaveLength(1)
+  })
+
+  it('several are added one after the other; those refused are told, the others stay', async () => {
+    given = [file('a.png'), file('b.txt'), file('c.mp4')]
+    const page = open('One')
+    page.paste()
+    await settled()
+    expect(page.placeholders()).toEqual(['Adding 3 files…'])
+    expect(answers.map((a) => a.name)).toEqual(['/a.png'])
+    answers[0].give('a.png')
+    await settled()
+    answers[1].refuse("Error invoking remote method 'projectFiles:addMedia': Error: b.txt is not a picture.")
+    await settled()
+    answers[2].give('c.mp4')
+    await settled()
+    expect(page.images()).toEqual(['a.png', 'c.mp4'])
+    expect(refused).toHaveBeenCalledExactlyOnceWith(['b.txt is not a picture.'])
+  })
+
+  it('refused, nothing is left in the document', async () => {
+    const page = open('One')
+    page.paste()
+    await settled()
+    answers[0].refuse('No.')
+    await settled()
+    expect([page.placeholders(), page.changes, refused.mock.calls]).toEqual([[], [], [[['No.']]]])
+  })
+
+  it('that turns out to be nothing leaves no trace', async () => {
+    given = []
+    const page = open('One')
+    expect(page.paste()).toBe(true)
+    await settled()
+    expect([page.placeholders(), page.changes, refused.mock.calls]).toEqual([[], [], []])
+  })
+
+  it('waits for a page that became read-only, and goes in where its place is by then', async () => {
+    const page = open('One\n\nTwo')
+    page.paste()
+    await settled()
+    page.at.editable = false
+    answers[0].give('a.png')
+    await settled()
+    expect(page.images()).toEqual([])
+    expect(page.placeholders()).toEqual(['Adding a.png…'])
+    page.at.editable = true
+    page.at.dispatch(page.at.state.tr.replaceWith(0, page.at.state.doc.content.size, parse('Zero\n\nOne\n\nTwo').content))
+    settleMedia(page.view)
+    expect(page.images()).toEqual(['a.png'])
+    expect(page.at.state.doc.lastChild!.firstChild!.type.name).toBe('image')
+    settleMedia(page.view)
+    expect(page.images()).toHaveLength(1)
+  })
+
+  it('is dropped without a word once the editor is gone', async () => {
+    given = [file('a.png'), file('b.png')]
+    const page = open('One')
+    page.paste()
+    await settled()
+    page.at.isDestroyed = true
+    page.at.dispatch = () => expect.unreachable()
+    answers[0].refuse('No.')
+    await settled()
+    expect(answers).toHaveLength(1)
+    expect(refused).not.toHaveBeenCalled()
+  })
+})
+
+describe('what is left to ProseMirror', () => {
+  it('everything, without an owner', () => {
+    owner = undefined
+    const page = open('One')
+    expect([page.paste(), page.drop()]).toEqual([false, false])
+  })
+
+  it('a paste as plain text, for that paste alone', async () => {
+    const page = open('One')
+    page.key('keydown', { key: 'V', shiftKey: true })
+    expect(page.paste()).toBe(false)
+    expect(page.paste()).toBe(true)
+    page.key('keydown', { key: 'v', shiftKey: true })
+    page.key('keyup', { key: 'Shift' })
+    expect(page.paste()).toBe(true)
+    await settled()
+  })
+
+  it('a drag of this text, or of one of its blocks by the handle', async () => {
+    const page = open('One')
+    expect(page.drop(true)).toBe(false)
+    page.at.dragging = {}
+    expect(page.drop()).toBe(false)
+    page.at.dragging = null
+    expect(page.drop()).toBe(true)
+    await settled()
+    answers[0].give('a.png')
+    await settled()
+    // Dropped at the start of the line: before it.
+    expect(page.at.state.doc.firstChild!.firstChild!.type.name).toBe('image')
+  })
+})
+
+describe('pictures of the web', () => {
+  it('are told of once they are in, with those that can never show', async () => {
+    given = null
+    const page = open('![a](https://x.io/a.png)')
+    expect(page.paste('<p>x <img src="cid:1"><img src="https://x.io/b.png"></p>')).toBe(false)
+    page.at.dispatch(page.at.state.tr.insert(0, parse('![b](https://x.io/b.png)').firstChild!))
+    await settled()
+    expect(brought).toHaveBeenCalledExactlyOnceWith({ web: [expect.objectContaining({ href: 'https://x.io/b.png', kind: 'image' })], lost: 1 })
+  })
+
+  it('a paste of words says nothing', async () => {
+    given = null
+    const page = open('One')
+    page.paste('<b>words</b>')
+    await settled()
+    expect(brought).not.toHaveBeenCalled()
+  })
+
+  it('pictures without an address of their own are left out, except ours and spacers in the count', () => {
+    const big = `data:image/png;base64,${'A'.repeat(400)}`
+    const html = `<p><img src="${big}"><img alt="a > b" src='blob:https://x.io/1'><img src="file:///C:/image001.png"><IMG SRC=cid:2><img src="data:image/gif;base64,R0lGODlh"><img src="https://x.io/a.png"><img src="${big}" data-renshi-media="<img src=a.png>"></p>`
+    expect(withoutLost(html)).toBe(`<p><img src="https://x.io/a.png"><img src="${big}" data-renshi-media="<img src=a.png>"></p>`)
+    expect(lostPictures(html)).toBe(4)
+  })
+
+  it('saved, the copies show in one step; the others stay links and say why', async () => {
+    const page = open('![a](https://x.io/a.png)\n\n![b](https://x.io/b.png)\n\n![c](https://x.io/c.png)')
+    const saving = saveWebMedia({ view: page.view } as unknown as Editor, ['https://x.io/a.png', 'https://x.io/b.png', 'https://x.io/c.png'], owner!.add, gate)
+    await settled()
+    answers[2].give('media/c.png')
+    answers[1].refuse('x.io answered 404.')
+    await settled()
+    expect(page.changes).toHaveLength(0)
+    answers[0].give('media/a.png')
+    expect(await saving).toEqual(['x.io answered 404.'])
+    expect(page.images()).toEqual(['media/a.png', 'https://x.io/b.png', 'media/c.png'])
+    expect(page.changes).toHaveLength(1)
+    expect(undoDepth(page.at.state)).toBe(1)
+  })
+})

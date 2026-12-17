@@ -1,5 +1,5 @@
 /** Where the keyboard goes in a list: the row of its one tab stop, else its selected or first row. */
-const ROWS = ['[role="treeitem"][tabindex="0"]', '[data-item-strip] [role="tab"][tabindex="0"]', 'button[aria-current]']
+const ROWS = ['[role="treeitem"][tabindex="0"]', 'button[aria-current]']
 
 /**
  * The focus goes to the list under `root`, once it is drawn there: the file it was in is gone, or the button that brought

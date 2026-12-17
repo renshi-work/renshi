@@ -18,7 +18,10 @@ it does.
   which never count or get versions; a watch event rescans only the entries it names (`changedEntries`). It keeps
   `AgentArtifact` records and `ArtifactComment`s in the session file. It marks an artifact `writing` until 2 s without agent writes (its
   files are read-only meanwhile). Deleted on disk = forgotten with its comments and versions, unless the whole folder
-  was missing at the start (kept until it is back) or it holds unsaved text. Rename only sets the display title (`customTitle`).
+  was missing at the start (kept until it is back) or it holds unsaved text.
+- Renaming the artifact only sets its title (`customTitle`). A file or sub-folder inside a folder is renamed on disk
+  (`renameEntry`; `entryNameError`, refused while `writing` and onto a name whose comments, versions or unsaved copy are still kept): its comments, versions, unsaved copy and unsent chips
+  follow, and the session's chats then are told with their next message (the slice's `note`).
 - Text files (UTF-8, up to 1 MB) are versioned in `artifact-history/<id>/` of the files folder: each settled agent
   write and user save; the user's saves within 5 min merge; 50 kept. A start reads documents only: what a save
   replaces is always versioned first. It prunes the versions of files gone from a folder artifact.
@@ -28,6 +31,10 @@ it does.
   (`gone`, "(deleted)") while it has a copy of unsaved edits (`keepUnsaved`, as Files': `unsavedDir`) or a "Your unsaved
   edits" version, until the user closes or deletes it; a file of a folder keeps its versions and its row (`entries`).
   Text for one forgotten a moment ago (`GONE_MS`) brings it back. That version is made whatever the file became (binary, too large).
+- `addMedia` (`src/features/files/CLAUDE.md`, Adding media) copies right beside a document at the top, in `media/` beside a
+  folder's. What the user adds is never the agent's work: `adding` covers it until its mtime is recorded, so no `writing`
+  and no `artifact_created`. At the top it stays off the list while the app runs (`addedMedia`), shown or not, unless the
+  agent writes over it; at the next start the rule above applies.
 - `restore` keeps what was there as its own version, never merged into the user's last one.
 - What the agent writes is read by patterns in main (`top-level.ts`): none may look to the end of the text from each
   start, and only a file's first part is read.

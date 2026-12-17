@@ -130,7 +130,7 @@ function DetailsForm({
             id="variable-name"
             autoFocus
             aria-invalid={!!error}
-            className="font-mono text-xs"
+            variant="mono"
             placeholder="API_KEY"
             spellCheck={false}
             value={key}
@@ -172,7 +172,7 @@ function DetailsForm({
             <FieldLabel htmlFor="variable-value">Value</FieldLabel>
             <Input
               id="variable-value"
-              className="font-mono text-xs"
+              variant="mono"
               type={secret ? 'password' : 'text'}
               spellCheck={false}
               value={value}

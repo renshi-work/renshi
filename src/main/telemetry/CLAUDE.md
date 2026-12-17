@@ -13,6 +13,9 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   (a browser's page URL, a program's path); no timezone or boot time. `dataCollection` infers no IP and keeps no URL
   query or local variables (and the Sentry project has "Prevent Storing of IP Addresses" on, since 2026-12-12).
   Checked by sending to a local stand-in for Sentry and reading the envelope.
+- Crash reports lose more (`scrubCrash`, `beforeSend`, never a feedback): web addresses become `<url>`, absolute paths
+  `<project>/…`, `~/…` or `<path>` (Renshi's own files stay), in every text of the event, a crashed page's address
+  included. A native crash's memory dump is never sent: it holds the process's whole environment, API keys included.
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
 - Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback.

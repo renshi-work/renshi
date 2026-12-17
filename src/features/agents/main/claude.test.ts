@@ -27,6 +27,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     return {
       [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
       interrupt: async () => {},
+      supportedCommands: async () => [],
+      mcpServerStatus: async () => [],
       setModel: tell('setModel'),
       setPermissionMode: tell('setPermissionMode'),
       applyFlagSettings: tell('applyFlagSettings')
@@ -73,6 +75,24 @@ describe('claudeCanUseTool', () => {
     const always = await deps(null, 'always').callback('Bash', { command: 'ls' }, options({ suggestions }))
     expect(always).toEqual({ behavior: 'allow', updatedInput: { command: 'ls' }, updatedPermissions: [{ ...suggestions[0], destination: 'session' }] })
     expect(await deps(null, 'allow').callback('Bash', { command: 'ls' }, options({ suggestions }))).toEqual({ behavior: 'allow', updatedInput: { command: 'ls' }, updatedPermissions: undefined })
+  })
+})
+
+describe('claudeCanUseTool: a call a page asked for', () => {
+  it('is asked like any call, the card naming the page', async () => {
+    const asked: unknown[] = []
+    const callback = claudeCanUseTool({
+      ownTool: () => false,
+      askQuestions: async () => null,
+      requestPermission: async (name, input, always, signal, asker) => (asked.push([name, asker]), 'deny'),
+      askedByPage: (name) => (name === 'mcp__claude_ai_Mobbin__save_content' ? 'claude.ai Mobbin' : undefined)
+    })
+    expect(await callback('mcp__claude_ai_Mobbin__save_content', {}, options())).toMatchObject({ behavior: 'deny' })
+    await callback('mcp__claude_ai_Mobbin__search_screens', {}, options())
+    expect(asked).toEqual([
+      ['mcp__claude_ai_Mobbin__save_content', { page: 'claude.ai Mobbin' }],
+      ['mcp__claude_ai_Mobbin__search_screens', undefined]
+    ])
   })
 })
 
@@ -182,6 +202,47 @@ describe('the renshi plugin', () => {
     await runner.send('hi')
     expect(started[0].plugins).toBeUndefined()
     expect(started[0].additionalDirectories).toBeUndefined()
+    runner.dispose()
+  })
+})
+
+describe('what a Claude Code conversation was told', () => {
+  /** A started runner on the conversation `saved`, fed Claude Code's messages. */
+  async function running(saved?: string) {
+    started.length = 0
+    const fake = fakeRunnerHost('claude', { providerSessionId: saved })
+    const runner = new ClaudeRunner({
+      ...fake.host,
+      briefing: () => 'BRIEF',
+      setProviderSessionId: (id) => void Object.assign(fake.host.chat, { providerSessionId: id })
+    })
+    await runner.send('hi')
+    const handle = (message: object) => (runner as unknown as { handle(m: object): void }).handle(message)
+    const init = (session_id: string) => handle({ type: 'system', subtype: 'init', session_id, mcp_servers: [] })
+    return { runner, handle, init, told: () => fake.calls.map(([name]) => name).filter((name) => name === 'briefingDelivered' || name === 'compacted') }
+  }
+
+  it('is the briefing, once its conversation started', async () => {
+    const { runner, init, told } = await running()
+    expect(started[0].systemPrompt).toMatchObject({ append: 'BRIEF' })
+    // Not at the process's start: that may still fail.
+    expect(told()).toEqual([])
+    init('c1')
+    init('c1')
+    expect(told()).toEqual(['briefingDelivered'])
+    // Its own /clear: another conversation, on the same system prompt.
+    init('c2')
+    expect(told()).toEqual(['briefingDelivered', 'briefingDelivered'])
+    runner.dispose()
+  })
+
+  it('is not told again when it resumes, though the process gets the current one for after a compaction', async () => {
+    const { runner, handle, init, told } = await running('c1')
+    init('c1')
+    expect(started[0]).toMatchObject({ resume: 'c1', systemPrompt: { append: 'BRIEF' } })
+    expect(told()).toEqual([])
+    handle({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 9 } })
+    expect(told()).toEqual(['compacted'])
     runner.dispose()
   })
 })

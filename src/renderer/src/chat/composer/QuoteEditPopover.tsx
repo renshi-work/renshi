@@ -50,7 +50,8 @@ export function QuoteEditPopover({
         align="start"
         sideOffset={6}
         updatePositionStrategy="always"
-        className="w-80 gap-0 p-0"
+        padding="none"
+        className="w-80"
         onCloseAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {
           e.preventDefault()

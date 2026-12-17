@@ -81,7 +81,7 @@ export function ChangeAppKeyDialog({
           <FieldGroup>
             <AppKeyFields form={form} placeholder={() => (adding ? 'Paste it here' : 'Paste the new key')} autoFocus />
             {!all && address && (
-              <Button type="button" variant="link" size="xs" className="h-auto self-start p-0" onClick={() => setAll(true)}>
+              <Button type="button" variant="link" size="inline-xs" className="self-start" onClick={() => setAll(true)}>
                 Change {(address.label ?? address.name).toLowerCase()}
               </Button>
             )}

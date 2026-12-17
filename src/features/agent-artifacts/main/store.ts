@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
 import { open } from 'node:fs/promises'
-import { basename, join, relative, resolve, sep } from 'node:path'
-import { containedPath, isRecord, readJson, writeJsonAtomic } from '../../../main/platform'
-import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, firstPart, folderEntries, isBinary, isUtf8 } from '../../files/main'
-import type { UnsavedEdits } from '../../files/shared'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { containedPath, isInside, isRecord, readJson, realTarget, writeJsonAtomic } from '../../../main/platform'
+import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, addMedia, firstPart, folderEntries, isBinary, isUtf8, type WebGet } from '../../files/main'
+import type { AddedMedia, MediaToAdd, UnsavedEdits } from '../../files/shared'
 import { mediaKind } from '../../../shared/core/media'
+import { entryNameError, entrySiblings } from '../shared/entry-name'
 import type {
   AgentArtifact,
   AgentArtifactType,
@@ -80,6 +81,11 @@ export class AgentArtifactStore {
   private mtimes = new Map<string, number>()
   /** mtimes of the files the user saved through the app, so the watcher does not take them for the agent's. */
   private ownWrites = new Map<string, number>()
+  /** Files and folders the user is adding right now: theirs, whatever their mtime, until they are recorded. */
+  private adding = new Set<string>()
+  /** The media the user added beside the documents at the top, by name, with its mtime then: off the list, shown by a document or not. */
+  private addedMedia = new Map<string, number>()
+  private disposed = false
   /** Files the agent changed since its writing last settled (pictures, videos and sounds left out): the text ones are versioned. */
   private agentChanged = new Set<string>()
   /** Titles and descriptions the agent gave before writing the file, by path relative to the root. */
@@ -165,6 +171,7 @@ export class AgentArtifactStore {
   }
 
   dispose() {
+    this.disposed = true
     this.stopWatching()
     if (this.scanTimer) clearTimeout(this.scanTimer)
     if (this.settleTimer) clearTimeout(this.settleTimer)
@@ -220,7 +227,7 @@ export class AgentArtifactStore {
     } catch {
       return
     }
-    const listed = new Set(this.topLevel.listed(this.root, entries.filter((e) => e.isFile()).map((e) => e.name)))
+    const listed = new Set(this.topLevel.listed(this.root, entries.filter((e) => e.isFile() && !this.isAddedMedia(e.name)).map((e) => e.name)))
     for (const entry of entries) {
       const type = typeOf(entry, listed)
       if (!type) continue
@@ -236,12 +243,13 @@ export class AgentArtifactStore {
 
       // Which files changed since the last scan, and whether the agent did it.
       let byAgent = false
-      let byUser = false
+      // The folder itself changes as one is made in it.
+      let byUser = [...this.adding].some((path) => isInside(abs, path))
       for (const f of files) {
         const before = this.mtimes.get(f.abs)
         this.mtimes.set(f.abs, f.mtime)
         if (before === f.mtime) continue
-        if (this.ownWrites.get(f.abs) === f.mtime) byUser = true
+        if (this.adding.has(f.abs) || this.ownWrites.get(f.abs) === f.mtime) byUser = true
         else if (!initial || before === undefined) {
           byAgent = true
           // Found at a start: only documents, whose versions are read at every one. A save keeps what it replaces anyway.
@@ -474,11 +482,181 @@ export class AgentArtifactStore {
     return { mtime }
   }
 
+  /**
+   * Puts a picture, video or sound where a document of the artifact can show it: right beside one at the top, in `media/`
+   * beside a folder's, unless it is in there already. What is added is the user's: it never makes the artifact `writing`
+   * or the agent's, nor comes up as a new artifact.
+   */
+  async addMedia(artifactId: string, file: string, media: MediaToAdd, get: WebGet): Promise<AddedMedia> {
+    // Started, so what is there before is not taken for new; never made again for this.
+    if (existsSync(this.root)) this.start()
+    const artifact = this.find(artifactId)
+    const root = this.folderOf(artifactId)
+    const document = relative(root, this.resolveFile(artifact, file)).split(sep).join('/')
+    const { src } = await addMedia(
+      {
+        root,
+        document,
+        into: artifact.type === 'folder' ? 'media' : '',
+        check: () => {
+          if (this.disposed) throw new Error('This session is closed.')
+          this.find(artifactId)
+        },
+        isProtected: (_path, real) => GIT_PATH.test(relative(realTarget(root) ?? root, real)),
+        making: (path) => this.addingMedia(artifact, path)
+      },
+      media,
+      get
+    )
+    return { src }
+  }
+
+  /** The user is adding a file, or the folder for it, at `path`; call back once it is there or was not made. */
+  private addingMedia(artifact: AgentArtifact, path: string): (made: boolean) => void {
+    this.adding.add(path)
+    return (made) => {
+      const info = made ? statOf(path) : undefined
+      const folder = this.list.find((a) => a.id === artifact.id && a.type === 'folder')
+      if (artifact.type !== 'folder') {
+        if (info) this.addedMedia.set(basename(path), info.mtimeMs)
+      } else if (folder && !this.disposed) {
+        if (info?.isFile()) {
+          this.ownWrites.set(path, info.mtimeMs)
+          folder.updatedBy = 'user'
+          folder.seenAt = Date.now()
+        }
+        // Looked at now, as the user's doing: the watcher then finds nothing new.
+        this.scan(false, new Set([folder.path]))
+      }
+      this.adding.delete(path)
+    }
+  }
+
+  /** A file at the top the user added to a document, still as they added it: one the agent wrote over is the agent's. */
+  private isAddedMedia(name: string): boolean {
+    const path = join(this.root, name)
+    if (this.adding.has(path)) return true
+    const mtime = this.addedMedia.get(name)
+    if (mtime === undefined) return false
+    const now = statOf(path)
+    if (!now || now.mtimeMs === mtime) return true
+    this.addedMedia.delete(name)
+    return false
+  }
+
   rename(artifactId: string, title: string) {
     const artifact = this.find(artifactId)
     artifact.customTitle = title.trim() || undefined
     artifact.title = artifact.customTitle || derivedTitle(this.pathOf(artifact), artifact.type)
     this.host.changed()
+  }
+
+  /**
+   * Renames a file or sub-folder of a folder artifact on disk, in its own folder, as the user's doing; its comments,
+   * versions and copy of unsaved edits follow. Refused, with nothing changed, while the agent writes there, for a file
+   * no longer there, or a name `entryNameError` refuses. Once the disk rename is done, what fails after is logged and
+   * the rest still runs (the files on disk are the truth). The new "/"-separated path, and whether it is a folder.
+   */
+  renameEntry(artifactId: string, file: string, name: string): { file: string; folder: boolean } {
+    this.start()
+    const artifact = this.find(artifactId)
+    const parts = file.split('/').filter(Boolean)
+    if (artifact.type !== 'folder' || !parts.length) throw new Error('Only a file or folder inside a folder artifact is renamed this way.')
+    if (artifact.writing) throw new Error('The agent is writing in this folder.')
+    const old = parts.join('/')
+    const from = this.resolveFile(artifact, old)
+    const info = artifact.gone ? undefined : statOf(from)
+    if (!info || !(info.isFile() || info.isDirectory())) throw new Error('That file is no longer in the folder.')
+    const current = parts.pop()!
+    const error = entryNameError(name, current, entrySiblings(this.entries(artifactId), old))
+    if (error !== null) throw new Error(error || 'Type a new name.')
+    const renamed = [...parts, name].join('/')
+    const to = this.resolveFile(artifact, renamed)
+    const there = statOf(to)
+    // Taken on disk (one the list does not show); on macOS and Windows a case-only change is the same file.
+    if (there && !(there.ino === info.ino && there.dev === info.dev)) throw new Error(`A ${there.isDirectory() ? 'folder' : 'file'} named ${name} already exists.`)
+    // A file deleted earlier keeps its comments, versions and unsaved copy until the next start: never mixed or dropped.
+    const held = this.heldBy(artifactId, renamed)
+    if (held) throw new Error(`A ${held} named ${name} already exists.`)
+    try {
+      if (current.toLowerCase() === name.toLowerCase()) {
+        // Through a hidden name, which the scans skip: a case-insensitive disk would take the new name for the old one.
+        const step = join(dirname(from), `.renshi-rename-${randomUUID()}`)
+        renameSync(from, step)
+        renameSync(step, to)
+      } else renameSync(from, to)
+    } catch (err) {
+      throw new Error(notSaved(err), { cause: err })
+    }
+    const after = (what: string, run: () => void) => {
+      try {
+        run()
+      } catch (err) {
+        console.error(`Agent artifacts: renamed ${old} to ${renamed}, but its ${what} could not follow`, err)
+      }
+    }
+    const moved = (path: string) => (path === old ? renamed : path.startsWith(`${old}/`) ? renamed + path.slice(old.length) : undefined)
+    after('watch records', () => this.renamedOnDisk(from, to))
+    after('comments', () => {
+      for (const c of this.host.data.comments) {
+        const file = c.artifactId === artifactId ? moved(c.file) : undefined
+        if (file !== undefined) c.file = file
+      }
+    })
+    after('versions', () => {
+      for (const { dir, file, versions } of this.histories(artifactId)) {
+        const next = moved(file)
+        if (next === undefined) continue
+        const dest = this.versionDir(artifactId, next)
+        // `heldBy` refused a name with versions: never written over.
+        if (existsSync(dest)) throw new Error(`versions already at ${next}`)
+        renameSync(dir, dest)
+        writeJsonAtomic(join(dest, 'versions.json'), { file: next, versions } satisfies VersionIndex)
+      }
+    })
+    after('unsaved edits', () => {
+      for (const { path, text, base } of this.copies.list()) {
+        const next = path.startsWith(`${artifactId}/`) ? moved(path.slice(artifactId.length + 1)) : undefined
+        if (next === undefined) continue
+        this.copies.keep(`${artifactId}/${next}`, { text, base })
+        this.copies.keep(path, null)
+      }
+    })
+    // The tree lists the folder again when `updatedAt` moves, which a nested rename alone does not.
+    artifact.updatedAt = Math.max(Date.now(), artifact.updatedAt + 1, statOf(this.pathOf(artifact))?.mtimeMs ?? 0)
+    artifact.updatedBy = 'user'
+    artifact.seenAt = Math.max(Date.now(), artifact.updatedAt)
+    if (!artifact.customTitle) artifact.title = derivedTitle(this.pathOf(artifact), 'folder')
+    this.host.changed()
+    return { file: renamed, folder: info.isDirectory() }
+  }
+
+  /**
+   * Whether comments, versions or an unsaved copy are kept under `path` (a file deleted this run, or files of a deleted
+   * folder): 'file' or 'folder', so a rename there is refused like a name taken on disk.
+   */
+  private heldBy(artifactId: string, path: string): 'file' | 'folder' | undefined {
+    const files = [
+      ...this.host.data.comments.filter((c) => c.artifactId === artifactId).map((c) => c.file),
+      ...this.histories(artifactId).map((h) => h.file),
+      ...this.copies.list().flatMap((c) => (c.path.startsWith(`${artifactId}/`) ? [c.path.slice(artifactId.length + 1)] : []))
+    ]
+    if (files.some((f) => f.startsWith(`${path}/`))) return 'folder'
+    if (files.includes(path) || existsSync(this.versionDir(artifactId, path))) return 'file'
+    return undefined
+  }
+
+  /** What the scans know of the files under `from` now goes by `to`, as the user's: the watcher finds nothing new there. */
+  private renamedOnDisk(from: string, to: string) {
+    const under = (path: string) => path === from || path.startsWith(from + sep)
+    for (const map of [this.mtimes, this.ownWrites]) for (const path of [...map.keys()]) if (under(path)) map.delete(path)
+    for (const path of [...this.agentChanged]) if (under(path)) this.agentChanged.delete(path)
+    const info = statOf(to)
+    const files = info?.isDirectory() ? (walk(to)?.files ?? []) : info ? [{ abs: to, mtime: info.mtimeMs }] : []
+    for (const { abs, mtime } of files) {
+      this.mtimes.set(abs, mtime)
+      this.ownWrites.set(abs, mtime)
+    }
   }
 
   markSeen(artifactId: string) {
@@ -730,6 +908,7 @@ function highestVersionFile(dir: string): number {
 
 /** Folders never watched, walked, counted or versioned in a folder artifact (hidden ones are skipped anyway). */
 const SKIPPED_NAMES = new Set(['node_modules', '.git'])
+const GIT_PATH = /(^|[\\/])\.git([\\/]|$)/i
 const SKIPPED_PATH = /(^|[\\/])(node_modules|\.git)([\\/]|$)/
 
 /**

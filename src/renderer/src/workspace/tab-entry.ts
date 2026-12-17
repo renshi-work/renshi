@@ -3,7 +3,6 @@ import type { Settings } from '../../../shared/app-settings'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionData } from '../../../shared/core/sessions'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
-import type { TabDot } from './pills'
 
 /**
  * What a fixed tab of the session workspace is: one entry per tab, composed in ./tabs.ts (a feature exports its
@@ -60,7 +59,7 @@ export interface WorkspaceTabContext {
   attached: string[]
   /** The ids already sent with a message, in any chat. */
   sent: Set<string>
-  /** The workspace is under 500 px (`STRIP_BELOW`): a list has one place, so no layout menu. */
+  /** The workspace is under 500 px (`STACKED_BELOW`): a list fills the tab, so no layout menu. */
   narrow: boolean
   /** Shows a tab. */
   showTab: (tab: WorkspaceTab) => void
@@ -128,10 +127,6 @@ export interface DynamicWorkspaceTab {
   rename?: () => void
   /** Open only, never listed: the launcher, the + menu and the palette leave it out. */
   unlisted?: boolean
-  /** Its pill's dot: it was opened without being shown. */
-  dot?: () => TabDot
-  /** It is on screen (its pill shown, the workspace not hidden). */
-  onShown?: () => void
   /** The user closed its pill. */
   onClosed?: () => void
   /** Its content while it shows. */
