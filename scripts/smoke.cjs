@@ -196,8 +196,9 @@ async function walk(app, win, errors, page) {
     await find(address, 'the address bar')
   })
   // Every workspace tab opened from the + after the pills, then checked as the selected pill; those the + leaves out in
-  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository.
-  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': '', 'Test Results': '', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
+  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository, the
+  // test tabs only stand in for the Testing app when it cannot start.
+  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': 'Testing has the tests', 'Test Results': 'Testing has the tests', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
   for (const [label, absent] of Object.entries(tabs)) {
     await step(`tab ${label}`, async () => {
       await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
@@ -380,8 +381,8 @@ async function walk(app, win, errors, page) {
       await rows.filter({ hasText: /^Marketplace/ }).click()
       await (await find(win.getByRole('button', { name: 'Linear', exact: true }), "Linear's card")).click()
       // About (its only tab while it is not installed, so no tab row): the facts beside the description.
-      await find(win.getByText('Publisher', { exact: true }), "the About tab's facts")
-      await find(win.getByText('Included with Renshi', { exact: true }), "the included app's source")
+      await find(win.getByText('Made by', { exact: true }), "the About tab's facts")
+      await find(win.getByText('Comes with Renshi', { exact: true }), "the included app's version")
     })
     await step('settings back', async () => {
       await win.locator('button[title="Back (Esc)"]').click()

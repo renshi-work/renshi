@@ -1,4 +1,4 @@
-import { createWriteStream, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { isWindows, writeJsonAtomic } from '../../../main/platform'
@@ -44,7 +44,6 @@ export interface BatchOptions {
   selected: boolean
   number: number
   environment?: string
-  env: Record<string, string>
   /** Where our reporter is written for Playwright to load. */
   reporterDir: string
   runner: PlaywrightRunner
@@ -105,35 +104,30 @@ export class BatchProcess {
       log: 'output.log'
     }
     const process = new BatchProcess(batch, opts.cwd, opts.update)
-    void process.spawn(opts.runner, args, opts.env)
+    void process.spawn(opts.runner, args)
     return process
   }
 
-  private async spawn(runner: PlaywrightRunner, args: string[], env: Record<string, string>) {
+  private async spawn(runner: PlaywrightRunner, args: string[]) {
     const { batch } = this
     const events = join(batch.dir, 'events.ndjson')
     writeFileSync(events, '')
-    const log = createWriteStream(join(batch.dir, batch.log))
+    const log = join(batch.dir, batch.log)
+    writeFileSync(log, '')
     let child: TestProcess
     try {
-      child = await runner.start(this.cwd, batch.config, args, { ...env, RENSHI_TEST_EVENTS: events })
+      child = await runner.start(this.cwd, batch.config, args, { env: { RENSHI_TEST_EVENTS: events }, log })
     } catch (err) {
-      log.end()
       return this.end(null, errorMessage(err))
     }
-    if (this.stopped) {
-      child.stop()
-      log.end()
-      return this.end(null)
-    }
     this.child = child
-    child.pipe(log)
+    // Stopped while Playwright was looked for.
+    if (this.stopped) child.stop()
     this.poll = setInterval(() => void this.readEvents(), 400)
-    child.onError((err) => this.runnerErrors.push(err.message))
-    child.onClose((code) => {
-      log.end()
-      void this.readEvents().then(() => this.end(code))
-    })
+    const { code, stopped, error } = await child.done
+    if (stopped) this.stopped = true
+    await this.readEvents()
+    this.end(code, error)
   }
 
   /** Stops Playwright gracefully (it reports the interrupted tests), then for good. */
@@ -252,7 +246,8 @@ export class BatchProcess {
     }
     batch.status = status
     batch.finishedAt = Date.now()
-    writeJsonAtomic(join(batch.dir, 'batch.json'), batch, { space: 2 })
+    // Deleted meanwhile, with its session or alone: its folder is not made again.
+    if (existsSync(batch.dir)) writeJsonAtomic(join(batch.dir, 'batch.json'), batch, { space: 2 })
     this.update()
     this.finish()
   }

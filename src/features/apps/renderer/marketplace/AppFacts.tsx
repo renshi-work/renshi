@@ -19,7 +19,7 @@ function PublisherInitial({ app }: { app: AppListing }) {
   )
 }
 
-/** Who publishes an app, with its initial: "Neocap SRL", "Mara Keller", "You"; "Unknown" with no initial. */
+/** Who publishes an app, with its initial: "Renshi", "Mara Keller", "You"; "Unknown" with no initial. */
 export function AppPublisher({ app }: { app: AppListing }) {
   const name = appPublisher(app)
   if (!name) return <span>Unknown</span>
@@ -46,7 +46,7 @@ export function NotReviewedBadge() {
   return <Badge variant="outline">Not reviewed by Renshi</Badge>
 }
 
-/** Source, Publisher and License as rows, in Install and Make my own copy. */
+/** Source, Publisher and License as rows, in Make my own copy. */
 export function AppFactRows({ app }: { app: AppListing }) {
   const source = appSource(app)
   return (

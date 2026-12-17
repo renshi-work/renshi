@@ -15,7 +15,7 @@ path `src/main/settings/CLAUDE.md`; projects, environments, variables and HTTP s
 
 - Settings links `renshi://settings/…` (`vqa://settings/…` saved before the rename read the same; `src/shared/core/settings-links.ts`: variable, environment, project row, app
   page/row, skill) render in answers as `SettingsLinkChip`s. `MarkdownContent` keeps its `components` stable
-  and lets the scheme through `urlTransform`; `SettingsLinkContext` from `App` gives the project and
+  and lets the scheme through `urlTransform`; `SettingsLinkContext` from `App` gives the project, the apps' skills and
   `showSettings(page, target, fromSession)`, so Settings' back button reads "Back to session".
 - A skill link opens the skill (target `skill:<id>`), a profile's its editor (`profile:<id>`); an agents page link opens the agent's tab on Settings → Agents at
   Authentication (target `agent:<provider>`), where the user views and changes its API keys. `get_settings` gives

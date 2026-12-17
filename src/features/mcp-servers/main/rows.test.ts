@@ -8,8 +8,8 @@ import { mcpRows, type RowsInput } from './rows'
 const QA = STARTER_PROFILES.find((p) => p.id === QA_PROFILE_ID)!
 const none = { servers: [], exclude: [] }
 const server = (name: string, status: ReportedServer['status'], extra: Partial<ReportedServer> = {}): ReportedServer => ({ name, status, from: 'user', ...extra })
-const linear = { id: 'i1', label: 'Linear · Globex', service: 'Linear' }
-const connector = { installationId: 'i1', label: 'Linear · Globex', name: 'linear_globex' }
+const linear = { id: 'i1', server: 'default', label: 'Linear · Globex', service: 'Linear' }
+const connector = { installationId: 'i1', server: 'default', label: 'Linear · Globex', name: 'linear_globex' }
 
 const rows = (input: Partial<RowsInput> = {}) =>
   mcpRows({
@@ -140,8 +140,15 @@ describe("the apps' connectors", () => {
     expect(row({ connectors: building, reported }, 'app:i1')).toMatchObject({ status: 'failed' })
   })
 
+  it('one of an app that comes with Renshi says so, whatever its state', () => {
+    expect(app({ included: true })).toMatchObject({ status: 'unknown', where: 'Comes with Renshi' })
+    expect(app({ included: true }, { listed: new Map([['linear_globex', 7]]) })).toMatchObject({ status: 'connected', tools: 7, where: 'Comes with Renshi' })
+    expect(app({ included: true, error: 'boom' })).toMatchObject({ status: 'failed', where: 'Comes with Renshi' })
+    expect(app({})?.where).toBeUndefined()
+  })
+
   it('an app being built in the session has a row that leads nowhere', () => {
-    const building = { servers: [{ installationId: 'artifact:s:a', label: 'Trello', name: 'trello', building: true as const }], exclude: [] }
+    const building = { servers: [{ installationId: 'artifact:s:a', server: 'default', label: 'Trello', name: 'trello', building: true as const }], exclude: [] }
     expect(row({ connectors: building }, 'app:artifact:s:a')).toEqual({ id: 'app:artifact:s:a', name: 'Trello', owner: 'app', status: 'unknown' })
   })
 
@@ -150,22 +157,22 @@ describe("the apps' connectors", () => {
 
   it("by default the agent's own is used: the app's follows it, not used", () => {
     const list = rows({ reported: [server('context7', 'connected'), ownLinear], apps: [withOwn] })
-    expect(list.slice(3).map((r) => [r.name, r.status])).toEqual([['claude.ai Linear', 'connected'], ['Linear · Globex', 'not-used'], ['context7', 'connected']])
-    expect(list[4]).toMatchObject({ reason: 'Not used. Claude Code uses its own claude.ai Linear.' })
+    expect(list.slice(0, -3).map((r) => [r.name, r.status])).toEqual([['claude.ai Linear', 'connected'], ['Linear · Globex', 'not-used'], ['context7', 'connected']])
+    expect(list[1]).toMatchObject({ reason: 'Not used. Claude Code uses its own claude.ai Linear.' })
   })
 
   it("the user picked the app's: their own follows it, not used, whatever the agent says of it", () => {
     const picked = { servers: [connector], exclude: [{ name: 'claude.ai Linear' }] }
     for (const input of [{ reported: [ownLinear] }, { reported: null, configured: [{ ...ownLinear, status: 'unknown' as const }] }]) {
       const list = rows({ ...input, apps: [withOwn], given: picked, connectors: picked })
-      expect(list.slice(3).map((r) => [r.name, r.status])).toEqual([['Linear · Globex', 'unknown'], ['claude.ai Linear', 'not-used']])
-      expect(list[4]).toMatchObject({ reason: 'Not used. Claude Code uses Linear · Globex, installed in Renshi.', where: 'A claude.ai connector', place: { kind: 'claude.ai' } })
+      expect(list.slice(0, -3).map((r) => [r.name, r.status])).toEqual([['Linear · Globex', 'unknown'], ['claude.ai Linear', 'not-used']])
+      expect(list[1]).toMatchObject({ reason: 'Not used. Claude Code uses Linear · Globex, installed in Renshi.', where: 'A claude.ai connector', place: { kind: 'claude.ai' } })
     }
   })
 
   it('after a sign-in the app’s is not used any more, from the next message for the agent that still has it', () => {
     const list = rows({ reported: [ownLinear], apps: [withOwn], given, connectors: none })
-    expect(list.at(-1)).toMatchObject({ id: 'app:i1', status: 'not-used', reason: 'Not used from your next message. Claude Code uses its own claude.ai Linear.' })
+    expect(list[1]).toMatchObject({ id: 'app:i1', status: 'not-used', reason: 'Not used from your next message. Claude Code uses its own claude.ai Linear.' })
     expect(list.some((r) => r.id === 'own:linear_globex')).toBe(false)
   })
 
@@ -174,13 +181,45 @@ describe("the apps' connectors", () => {
   })
 })
 
-it('problems come first by name, then ours, the apps, and the user’s by name', () => {
+describe('an app with several servers', () => {
+  const desk = (name: string, label: string, extra: object = {}) => ({ id: 'd', server: name, label, app: 'Release desk', service: label, ...extra })
+  const gets = (name: string) => ({ installationId: 'd', server: name, label: name, app: 'Release desk', name: `release_desk_${name}` })
+
+  it('has a row for each, together in its order, with the app after the name', () => {
+    const connectors = { servers: [gets('releases'), gets('linear')], exclude: [{ name: 'mylinear' }] }
+    const list = rows({
+      reported: [server('claude.ai Sentry', 'connected', { from: 'claude.ai' }), server('release_desk_linear', 'failed', { from: 'agent', error: 'boom' }), server('mylinear', 'off')],
+      apps: [desk('releases', 'Releases'), desk('sentry', 'Sentry', { own: { name: 'claude.ai Sentry' } }), desk('linear', 'Linear', { own: { name: 'mylinear' } }), linear],
+      listed: new Map([['release_desk_releases', 4]]),
+      given: connectors,
+      connectors
+    })
+    expect(list.slice(0, -3).map((r) => [r.id, r.name, r.app, r.status])).toEqual([
+      ['app:d:linear', 'Linear', 'Release desk', 'failed'],
+      ['app:d:releases', 'Releases', 'Release desk', 'connected'],
+      ['app:d:sentry', 'Sentry', 'Release desk', 'not-used'],
+      ['app:i1', 'Linear · Globex', undefined, 'unknown'],
+      ['own:claude.ai Sentry', 'claude.ai Sentry', undefined, 'connected'],
+      ['own:mylinear', 'mylinear', undefined, 'not-used']
+    ])
+    expect(list[0]).toMatchObject({ reason: 'Failed. boom', where: 'A server of the app Release desk', place: { kind: 'app', installation: 'd' } })
+    expect(list[5]).toMatchObject({ reason: 'Not used. Claude Code uses Linear · Release desk, installed in Renshi.' })
+  })
+
+  it('says which is a program on this computer', () => {
+    const list = rows({ apps: [desk('postgres', 'Postgres', { local: true, error: 'DATABASE_URL is not set' }), { ...linear, local: true, error: 'It did not start' }] })
+    expect(list.find((r) => r.id === 'app:d:postgres')).toMatchObject({ status: 'failed', reason: 'Failed. DATABASE_URL is not set', where: 'A server of the app Release desk, on this computer' })
+    expect(list.find((r) => r.id === 'app:i1')?.where).toBe('An app installed in Renshi, on this computer')
+  })
+})
+
+it('problems come first by name, then the apps, the user’s by name, and ours', () => {
   const list = rows({
     reported: [server('zeta', 'connected'), server('postgres', 'failed'), server('Alpha', 'connected'), server('claude.ai Sentry', 'needs-sign-in', { from: 'claude.ai' })],
-    apps: [{ ...linear, error: 'refused' }, { id: 'i2', label: 'Odoo', service: 'Odoo', error: 'missing' }],
+    apps: [{ ...linear, error: 'refused' }, { id: 'i2', server: 'default', label: 'Odoo', service: 'Odoo', error: 'missing' }],
     connectors: { servers: [connector], exclude: [] }
   })
-  expect(list.map((r) => r.name)).toEqual(['claude.ai Sentry', 'Linear · Globex', 'postgres', 'Browser', 'Renshi tools', 'Settings', 'Odoo', 'Alpha', 'zeta'])
+  expect(list.map((r) => r.name)).toEqual(['claude.ai Sentry', 'Linear · Globex', 'postgres', 'Odoo', 'Alpha', 'zeta', 'Browser', 'Renshi tools', 'Settings'])
 })
 
 it('holds no address, argument, variable, header, folder or token', () => {

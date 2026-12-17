@@ -1,23 +1,69 @@
 import type { DynamicWorkspaceTabs } from '@/workspace/tab-entry'
-import { placedViews, startRenaming } from './app-views'
+import { renshiProjects } from '../runtime/app-runtime'
+import { appManifest, onAppsChange } from '../use-apps'
+import { placedViews, startRenaming, unavailableViews, type ViewSession } from './app-views'
 import { AppViewHost } from './AppViewHost'
 import { AppViewLabel, AppViewMark } from './AppViewPill'
 import { AppViewPlaceMenuItems } from './AppViewPlaceMenuItems'
+import { viewPill } from '../pages/app-pages'
+import { openPills, removedViews, watchRemovedViews } from './removed-views'
+import { RemovedView } from './RemovedView'
+
+let version = 0
 
 /**
  * The views placed in a session's workspace (this project's sessions or every session's): one pill each once opened,
- * `app:<view id>`. Double-click or F2 renames it in place; right-click has Rename, Remove from ‹place› and App settings.
+ * `app:<view id>`. Double-click or F2 renames it in place; right-click has Rename, Remove from Sessions and App settings.
+ * One removed from the project while its tab was open keeps it until it is closed (`RemovedView`), listed nowhere. One
+ * whose app needs what this project is not (a Git repository) is only a greyed row of the palette, saying so.
  */
 export const appViewTabs: DynamicWorkspaceTabs = {
-  tabs: ({ project, settings }) =>
-    placedViews(settings, 'sessions', project).map(({ installation, view }) => ({
-      value: `app:${view.id}`,
-      name: view.name,
-      app: installation.name,
-      icon: (shown) => <AppViewMark installation={installation} shown={shown} />,
-      label: () => <AppViewLabel installation={installation} view={view} />,
-      menu: () => <AppViewPlaceMenuItems installation={installation} view={view} menu="context" />,
-      rename: () => startRenaming(view.id),
-      panel: () => <AppViewHost installation={installation} view={view} project={project} named={false} />
-    }))
+  // What an app allows comes with the apps, a folder becoming a Git repository with the projects.
+  subscribe: (listener) => {
+    watchRemovedViews()
+    const changed = () => {
+      version++
+      listener()
+    }
+    const offs = [onAppsChange(changed), renshiProjects.subscribe(changed)]
+    return () => offs.forEach((off) => off())
+  },
+  version: () => version,
+  tabs: ({ id: sessionId, project, settings }) => {
+    const session: ViewSession = { project, known: renshiProjects.get().find((p) => p.path === project), manifest: appManifest }
+    return [
+      ...placedViews(settings, session).map(({ installation, view }) => ({
+        value: viewPill(view.id),
+        name: view.name,
+        app: installation.name,
+        description: appManifest(installation.app)?.description,
+        icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
+        label: () => <AppViewLabel installation={installation} view={view} />,
+        menu: () => <AppViewPlaceMenuItems installation={installation} view={view} sessionId={sessionId} menu="context" />,
+        rename: () => startRenaming(view.id),
+        panel: () => <AppViewHost installation={installation} view={view} session={{ id: sessionId, project }} named={false} />
+      })),
+      ...removedViews(settings, session, openPills(sessionId)).map(({ installation, view }) => ({
+        value: viewPill(view.id),
+        name: view.name,
+        app: installation.name,
+        unlisted: true,
+        icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
+        label: () => <span className="max-w-32 truncate">{view.name}</span>,
+        menu: () => null,
+        panel: () => <RemovedView installation={installation} view={view} project={project} />
+      })),
+      ...unavailableViews(settings, session).map(({ installation, view, why }) => ({
+        value: `app:off:${view.id}`,
+        name: view.name,
+        app: installation.name,
+        description: appManifest(installation.app)?.description,
+        unavailable: why,
+        icon: () => <AppViewMark installation={installation} view={view} />,
+        label: () => <span className="max-w-32 truncate">{view.name}</span>,
+        menu: () => null,
+        panel: () => null
+      }))
+    ]
+  }
 }

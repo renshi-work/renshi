@@ -7,15 +7,18 @@ import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
+import { isUnknownPart } from '../../shared/core/newer'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
+import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
-import { agentFileServers, ChatApps } from '../../features/apps/main'
+import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
+import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { ChatResults } from '../../features/interactive-results/main'
 import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
@@ -27,6 +30,7 @@ import type { ChatConnectors, ChatHost, ChatKnowledge, StoredChat } from './host
 import { skillTelemetry } from '../../shared/telemetry'
 import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
+import type { JobAsk } from '../jobs/session-jobs'
 import { errorMessage } from '../../shared/core/errors'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -114,8 +118,10 @@ export function freezeChatProfile(meta: ChatMeta): boolean {
   return true
 }
 
+type Decision = 'allow' | 'always' | 'deny'
+
 /** How the user answered what the agent waits on: a permission decision, or a question's answers. */
-type AskResponse = 'allow' | 'always' | 'deny' | { answers: string[][] }
+type AskResponse = Decision | { answers: string[][] }
 
 interface PendingPermission {
   request: PermissionRequest
@@ -182,10 +188,13 @@ export class Chat implements RunnerHost {
   /** Whether the profile had a browser when last looked at (see syncProfile). */
   private knownBrowser: boolean
 
-  /** Its dealings with the apps: the connector tools allowed for it, the connectors down, the keys check_app asked (features/apps). */
+  /** Its dealings with the apps: their tools allowed for it, their servers down, the keys check_app asked (features/apps). */
   readonly apps = new ChatApps({
+    sessionId: () => this.session.id,
+    chatId: () => this.id,
     requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.requestPermission(toolName, input, canAlwaysAllow, signal, { page }),
     permissionMode: () => this.meta.permissionMode,
+    approveJob: (toolName, ask, signal) => this.approveJob(toolName, ask, signal),
     connectors: () => (this.given?.connectors ?? this.connectors()).servers,
     running: () => this.items.flatMap((i) => (i.kind === 'tool' && i.status === 'running' ? [{ id: i.id, name: i.name, input: i.input }] : [])),
     askKeys: (appKey, title, signal) =>
@@ -390,7 +399,8 @@ export class Chat implements RunnerHost {
     const had = new Set(queuedIds(message))
     const next = parts.filter(queuedPart).filter((p) => !('artifactId' in p) || had.has(p.artifactId))
     if (!next.some((p) => ('text' in p ? p.text.trim() : true))) return this.removeQueued(id)
-    message.parts = next
+    // The editor shows no part only a newer Renshi knows: it stays with the message.
+    message.parts = [...next, ...message.parts.filter(isUnknownPart)]
     this.emitQueue()
     this.host.ledger.sweepDetached()
     this.host.ledger.changed()
@@ -692,17 +702,48 @@ export class Chat implements RunnerHost {
    * "Allow for this chat" also skips this chat's own agent's later changes, never another chat's. Auto and Full access
    * never ask. False when the user denies.
    */
-  async approveProjectCode(toolName: string, details: unknown, signal: AbortSignal): Promise<boolean> {
+  approveProjectCode(toolName: string, details: unknown, signal: AbortSignal): Promise<boolean> {
+    return this.askAfterChanges((again) => this.requestPermission(toolName, details, true, signal, { again }))
+  }
+
+  /** `ask`: the card; `again` when this chat's own agent changed files since (a routine's Allow does not cover them). */
+  private async askAfterChanges(ask: (again: boolean) => Promise<Decision>): Promise<boolean> {
     const mode = this.meta.permissionMode
     if (mode === 'auto' || mode === 'bypass') return true
     const writes = this.host.session.writes()
     const upTo = writes.unallowed(this.projectCodeAllowed ? this.id : undefined)
     if (!upTo) return true
     // What a routine's runs may do covers their own agent's changes: another chat's are asked about.
-    const decision = await this.requestPermission(toolName, details, true, signal, { again: writes.unallowed(this.id) > 0 })
+    const decision = await ask(writes.unallowed(this.id) > 0)
     if (decision === 'deny') return false
     writes.allowed(upTo)
     if (decision === 'always') this.projectCodeAllowed = true
+    return true
+  }
+
+  /** "Allow for this chat" on a run on another environment, by its id: the folder's changes it covers (`FolderWrites`). Until Renshi quits. */
+  private environmentsAllowed = new Map<string, number>()
+
+  /**
+   * Before a command an agent's call runs for the session (`SessionJobs.start`): on the session's own environment, the
+   * rule of `approveProjectCode`. On another, the command gets values this session does not have and acts on another site:
+   * a card that names it, in every mode but Full access, whatever an agent changed. "Allow for this chat" then holds for
+   * that environment only, and (in Ask first and Auto-accept edits) until another chat's agent changes files. Such an
+   * Allow says nothing of the session's own environment. False when the user denies.
+   */
+  async approveJob(toolName: string, { title, environment }: JobAsk, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return false
+    const job = { title, ...(environment && { environment: environment.name }) }
+    const ask = (again = false) => this.requestPermission(toolName, undefined, true, signal, { again, job })
+    if (!environment) return this.askAfterChanges(ask)
+    const mode = this.meta.permissionMode
+    if (mode === 'bypass') return true
+    const upTo = this.host.session.writes().unallowed(this.id)
+    const covered = this.environmentsAllowed.get(environment.id)
+    if (covered !== undefined && (mode === 'auto' || upTo <= covered)) return true
+    const decision = await ask()
+    if (decision === 'deny') return false
+    if (decision === 'always' || covered !== undefined) this.environmentsAllowed.set(environment.id, upTo)
     return true
   }
 
@@ -769,10 +810,13 @@ export class Chat implements RunnerHost {
     this.write({ id, kind: 'tool', name: '', input: undefined, status: 'running', ts: Date.now(), background: true })
   }
 
-  /** A tool row with a new status and output; name and input kept unless given. */
+  /** A tool row with a new status and output; name and input kept unless given. A call of an app's own tool that ended gets what it gave the person. */
   private ended(existing: ToolItem, result: { status: ToolItem['status']; output?: string; call?: { name: string; input: unknown } }): ToolItem {
+    const name = result.call?.name || existing.name
+    const app = existing.app ?? (result.status === 'done' && existing.status !== 'done' ? this.apps.takeAnswer(name, result.call?.input ?? existing.input) : undefined)
     return {
       ...existing,
+      ...(app && { app }),
       status: result.status,
       output: result.output ?? existing.output,
       name: result.call?.name || existing.name,
@@ -883,12 +927,16 @@ export class Chat implements RunnerHost {
   /** The connectors the current agent process was given, and the user's apps then. Unset once it ended by itself. */
   private given?: { connectors: ChatConnectors; apps: string }
 
-  /** What the user decides of the apps, with a version of each, and the ones being built in this session. */
+  /**
+   * What the user decides of the apps, with a version of each, and the ones being built in this session; and whether the
+   * built-in test tools stand in for the Testing app here (they and its server trade places).
+   */
   private appsNow(): string {
     const { apps, appPreviews } = getSettings()
     return JSON.stringify([
-      apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, a.connector?.agents]),
-      Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id)
+      apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, Object.entries(savedConnectors(a) ?? {}).map(([name, { agents, off }]) => [name, agents, off])]),
+      Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id),
+      !!builtInTestsReason(this.session.project)
     ])
   }
 
@@ -946,7 +994,7 @@ export class Chat implements RunnerHost {
     const { session, meta } = this
     const live = REPORTS_COMMANDS[meta.provider] ? this.liveCommands : undefined
     const env = agentEnv(session.project, session.environment?.id, session.cwd)
-    return listCommands(meta.provider, session.cwd, session.project, env, live, !isNoProfile(this.profile))
+    return listCommands(meta.provider, session.cwd, session.project, env, live, isNoProfile(this.profile) ? undefined : sessionSkills(session, { icons: true }))
   }
 
   /** A failed turn's error, with what its agent's version may have to do with it (`ChatAgentHost.errorNote`). */
@@ -1018,9 +1066,10 @@ export class Chat implements RunnerHost {
     input: unknown,
     canAlwaysAllow: boolean,
     signal: AbortSignal,
-    { again = false, page }: { again?: boolean; page?: string } = {}
-  ): Promise<'allow' | 'always' | 'deny'> {
-    const ofRoutine = canAlwaysAllow ? this.host.app.allowance(toolName, input) : undefined
+    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
+  ): Promise<Decision> {
+    // A command on another environment acts on another site: what a routine was allowed never covers it.
+    const ofRoutine = canAlwaysAllow && !job?.environment ? this.host.app.allowance(toolName, input) : undefined
     if (ofRoutine === 'given' && !again) return 'allow'
     const request: PermissionRequest = {
       id: randomUUID(),
@@ -1029,7 +1078,8 @@ export class Chat implements RunnerHost {
       toolName,
       input,
       canAlwaysAllow: canAlwaysAllow && ofRoutine !== 'never',
-      ...(page && { page })
+      ...(page && { page }),
+      ...(job && { job })
     }
     const answer = await this.ask(request, signal, `Needs your approval to use ${toolName}.`)
     if (typeof answer !== 'string') return 'deny'
@@ -1226,7 +1276,8 @@ export class Chat implements RunnerHost {
       this.meta.lastActiveAt = Date.now()
       // Shows the session's new activity (and a settled one back in the list).
       this.touch()
-      const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], getSettings().skills)
+      const skills = sessionSkills(this.session)
+      const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], skills)
       if (skill) track('skill_used', { skill, agent: this.meta.provider })
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
@@ -1243,7 +1294,7 @@ export class Chat implements RunnerHost {
       const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes, command: !!command })
       reachedAgent = true
-      await this.runner.send(prompt, images)
+      await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {
       const message = errorMessage(err)
       if (!opened && !queued) {

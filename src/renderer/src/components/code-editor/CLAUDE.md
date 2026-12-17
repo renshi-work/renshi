@@ -34,7 +34,7 @@ const find = useFind({ target: editor?.find ?? null, scroller: editor?.scroller 
   out of the pane. A mouse selection is reported once it is let go. Losing the focus does not end a selection.
 - `onComment`: the comment key (`COMMENT_SELECTION_KEYS`) with a selection, as in documents.
 - `CodeEditorHandle` (`onReady`): `find` and `scroller` for `useFind`, `focus()`, `markRect(id)` for a popover,
-  `showMark(id)` to scroll to one, `showCaret()`, `replaceText(text)` as an edit undo takes back.
+  `showMark(id)` to scroll to one, `showCaret()`, `showLine(line)`, `replaceText(text)` as an edit undo takes back.
 
 ## How it works
 

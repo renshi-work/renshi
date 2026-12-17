@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { localPrograms, type AppManifest } from '../../shared'
 import { packagesRecord, savePackagesUses } from '../build/packages'
 import type { ServerTier } from './remote'
 
@@ -26,6 +27,8 @@ export type Power =
   | 'env'
   /** A package with an install script (`.powers.json`'s `scripts`). */
   | 'scripts'
+  /** The app runs a program on this computer: an npm package among its MCP servers. Beside server.ts, whose tier it leaves as it is. */
+  | 'programs'
 
 const BEYOND_FILES: readonly Power[] = ['commands', 'workers', 'addons', 'wasi', 'inspector', 'scripts']
 
@@ -118,9 +121,12 @@ export function packagesUse(root: string): Power[] {
   return all
 }
 
-/** What an app's server needs: its bundled server.ts and, when it has packages, theirs (`AppPackages.manifest`'s folder). */
-export function appUses(serverCode: string, packagesRoot?: string): Power[] {
-  return sorted([...codeUses(serverCode, true), ...(packagesRoot ? packagesUse(packagesRoot) : [])])
+/**
+ * What an app needs: its bundled server.ts ('' without one) and, when it has packages, theirs (`AppPackages.manifest`'s
+ * folder); with its manifest, the programs it runs too.
+ */
+export function appUses(serverCode: string, packagesRoot?: string, manifest?: Pick<AppManifest, 'mcp'>): Power[] {
+  return sorted([...codeUses(serverCode, true), ...(packagesRoot ? packagesUse(packagesRoot) : []), ...(localPrograms(manifest).length ? (['programs'] as const) : [])])
 }
 
 /**

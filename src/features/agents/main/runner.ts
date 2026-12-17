@@ -66,7 +66,7 @@ export interface ReportedCommand {
  */
 export interface RunnerConnectors {
   /** By the name the agent knows each under, at its address on the app's ToolServer. */
-  servers: Array<{ name: string; url: string }>
+  servers: Array<{ name: string; url: string; /** Its tools are never deferred behind the agent's tool search. */ always?: boolean }>
   /** `config`: Copilot's own configuration of the server, given again with no tools (that leaves it out of a chat). */
   exclude: Array<{ name: string; config?: Record<string, unknown> }>
 }

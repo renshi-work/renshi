@@ -12,12 +12,15 @@ import { appViewActions } from '../views/app-views'
 export function AppPageMenu({
   app,
   installation,
+  skills,
   others,
   onChangeKey,
   onAddAnother
 }: {
   app?: AppListing
   installation: AppInstallation
+  /** How many skills it brings. */
+  skills: number
   /** The app has other installations. */
   others: boolean
   onChangeKey: () => void
@@ -44,10 +47,12 @@ export function AppPageMenu({
           )}
           {app && (
             <>
-              <DropdownMenuItem onSelect={onAddAnother}>
-                <PlusIcon />
-                Add another
-              </DropdownMenuItem>
+              {!app.manifest.single && (
+                <DropdownMenuItem onSelect={onAddAnother}>
+                  <PlusIcon />
+                  Add another
+                </DropdownMenuItem>
+              )}
               {!app.owner ? (
                 <DropdownMenuItem onSelect={() => setDialog('copy')}>
                   <CopyPlusIcon />
@@ -79,7 +84,7 @@ export function AppPageMenu({
       {shared && <ShareAppDialog app={shared} name={installation.name} {...dialogProps('share')} />}
       {/* The copy has this installation now: its edit session opens on it. */}
       {app && <CopyAppDialog app={app} {...dialogProps('copy')} onCopied={() => appViewActions()?.edit(installation)} />}
-      <UninstallAppDialog installation={installation} others={others} {...dialogProps('uninstall')} />
+      <UninstallAppDialog installation={installation} manifest={app?.manifest} skills={skills} others={others} {...dialogProps('uninstall')} />
     </>
   )
 }

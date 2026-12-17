@@ -69,11 +69,11 @@ Captures and every other kind: a new one is attached to the next message of the 
 when saving it), can be attached again or taken off without being deleted, and becomes a prompt section on send
 (`attachablePrompt`). Files go in `<session files folder>/<kind>/`. Adding a kind: `src/shared/CLAUDE.md`.
 
-Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` for agent artifacts,
-`…//project/<sessionId>/<path>` for project files, `…//tool/<sessionId>/<file>` for tools' images), registered in
-`src/main/index.ts` on the app window's session only (browser partitions cannot load it), served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
+Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` agent artifacts,
+`…//project/…` project files, `…//tool/…` tools' images, `…//app-tool/…` an app tool's chat row), registered in
+`src/main/index.ts` on the window's session only, served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
 or text), kept inside the artifact's folder under `.renshi`, or the session's (symlinks resolved), with Range. The
-CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for the PDF viewer.
+CSP in `src/renderer/index.html` allows it; the window's `plugins: true` shows PDFs.
 
 ## What the agent gets
 
@@ -92,7 +92,7 @@ CSP in `src/renderer/index.html` allows it; the window has `plugins: true` for t
   another.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
   start (`writeSharedContext`): `env.md`, `downloads.md`, `playwright/`; `chat-<slot>.md` is what that chat's agent knows.
-  The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions, lives outside it (`skillsPluginDir`:
+  The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions (but one building an app with skills), lives outside it (`skillsPluginDir`:
   `<userData>/agent-context/<hash>`), where no agent, browser tool or project code plants hooks. Files are rewritten
   only when changed (no agent start pulls one from under another); others are the user's.
 - Variables: the prompt lists names and descriptions, non-secret values only (`EnvVar.secret` is true unless `false`).

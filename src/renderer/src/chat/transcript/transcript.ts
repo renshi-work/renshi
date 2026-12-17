@@ -1,3 +1,4 @@
+import { isUnknownPart, NEEDS_NEWER } from '../../../../shared/core/newer'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
 import type { ChatBranch } from '../../../../shared/core/sessions'
 import { attachableTitle } from '../../../../shared/attachables'
@@ -253,6 +254,12 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
         body.push({ kind: 'tool', id: item.id, tool: item, children: children.get(item.id) })
         return
       }
+      // A kind only a newer Renshi has: its place, quietly.
+      default: {
+        const { id, ts } = item as TranscriptItem
+        body.push({ kind: 'notice', id, item: { id, kind: 'notice', level: 'info', text: NEEDS_NEWER, ts } })
+        size++
+      }
     }
   })
 
@@ -467,7 +474,7 @@ export function userMessageText(item: UserItem): string {
   if (!item.parts) return [item.text, ...(item.artifacts ?? []).map((a) => `[${attachableTitle(a)}]`)].filter(Boolean).join(' ')
   const inline = new Set(item.parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
   const after = (item.artifacts ?? []).filter((a) => !inline.has(a.id)).map((a) => ` [${attachableTitle(a)}]`)
-  return [...item.parts.map((p) => ('text' in p ? p.text : title(p.artifactId))), ...after].join('').trim()
+  return [...item.parts.map((p) => ('text' in p ? p.text : isUnknownPart(p) ? `[${NEEDS_NEWER}]` : title(p.artifactId))), ...after].join('').trim()
 }
 
 /** The ids of a branch's items copied from the chat it was made from (its first `branch.items`): dimmed in the thread and the turn rail. */

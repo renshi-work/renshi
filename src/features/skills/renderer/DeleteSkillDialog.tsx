@@ -1,4 +1,5 @@
 import type { AppSkill } from '../shared'
+import { skillOwner } from './SkillTag'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,29 +11,30 @@ import {
   AlertDialogTitle
 } from '@renshi/design/components/alert-dialog'
 
-/** Confirms deleting a skill from the library. */
+/** Confirms deleting one of the user's skills; of a copy, the one it replaced is used again. */
 export function DeleteSkillDialog({
   skill,
+  replaces,
   onDelete,
   onClose
 }: {
   skill: AppSkill | null
-  onDelete: (skill: AppSkill) => void
+  replaces?: AppSkill
+  onDelete: () => void
   onClose: () => void
 }) {
   return (
     <AlertDialog open={!!skill} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete {skill?.name ? <span className="font-mono">{skill.name}</span> : 'this skill'}?</AlertDialogTitle>
+          <AlertDialogTitle>{replaces ? 'Delete your copy?' : `Delete ${skill?.name || 'this skill'}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            Its instructions and the values projects filled in for it are removed. Running agents keep it until they next
-            start.
+            {replaces ? `${skillOwner(replaces)}'s own ${replaces.name} is used again.` : 'Its instructions go, with the values projects filled in for it.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => skill && onDelete(skill)}>
+          <AlertDialogAction variant="destructive" onClick={onDelete}>
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -1,4 +1,5 @@
 import type { AgentConnection } from '../../../features/agents/shared'
+import type { AppInstallation } from '../../../features/apps/shared'
 import type { AppSkill } from '../../../features/skills/shared'
 import type { Bookmark, BrowserIdentity, ProjectBrowserIdentity } from '../../../features/browsers/shared'
 import type { ProjectEnvironment, ProjectSettings } from '../../../shared/core/projects'
@@ -6,6 +7,7 @@ import type { Settings } from '../../../shared/app-settings'
 import type { NotificationSettings } from '../../../features/notifications/shared'
 import { SKILL_TOOLS } from '../../../features/skills/main'
 import { AGENT_TOOLS } from '../../../features/agents/main'
+import { APP_SETTING_TOOLS } from '../../../features/apps/main'
 import type { PreferenceKey } from '../../settings'
 
 /**
@@ -28,6 +30,8 @@ export const SETTINGS_TOOLS = [
   'change_setting',
   'set_app_notifications',
   'set_view_order',
+  // The settings apps declare (features/apps)
+  ...APP_SETTING_TOOLS,
   // Default models and agent connections (features/agents)
   ...AGENT_TOOLS,
   // Skills (features/skills)
@@ -44,7 +48,6 @@ export const SETTINGS_TOOLS = [
   'set_run_command',
   'set_project_instructions',
   'set_app_repository',
-  'set_test_config',
   'set_project_avatar',
   'set_project_pinned',
   'set_new_session_folder',
@@ -58,6 +61,8 @@ export const SETTINGS_TOOLS = [
 export type SettingsToolName = (typeof SETTINGS_TOOLS)[number]
 
 const tools = (...names: SettingsToolName[]) => ({ tools: names })
+
+const APP_TOOL_RULES = { userOnly: 'What agents may do with an app’s tools: an agent never widens its own permissions.' } as const
 
 export const SETTINGS_ACCESS = {
   // General
@@ -98,12 +103,14 @@ export const SETTINGS_ACCESS = {
   reposDir: 'change_setting',
   openInApp: 'change_setting',
   // Apps
+  /** Field by field: APP_INSTALLATION_ACCESS. */
   apps: { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' },
   appRepositories: { userOnly: 'Where apps come from is the user’s choice: their code runs on this computer.' },
   /** Field by field: NOTIFICATION_ACCESS. */
   notifications: tools('set_app_notifications'),
-  appPreviews: { internal: "Apps' previews' own keys and connector, until their first Install." },
+  appPreviews: { internal: "Apps' previews' own keys and servers, until their first Install." },
   viewOrder: tools('set_view_order'),
+  preinstalledApps: { internal: 'The included apps Renshi installed, or left out, once.' },
   // Browser
   /** Field by field: IDENTITY_ACCESS. Creating one by name and renaming one are asked as app-wide changes; clear and delete are the user's. */
   browserIdentities: tools('set_browser_identity'),
@@ -131,13 +138,37 @@ export const PROJECT_ACCESS = {
   baseBranch: { internal: 'Deprecated: moved into the default environment on load.' },
   setupScript: tools('set_setup_script', 'run_setup_script'),
   runScript: tools('set_run_command'),
-  testConfig: tools('set_test_config'),
+  testConfig: { internal: 'Before the Testing app: the Playwright config chosen in Project settings, now only the start of its setting `config`.' },
   skillValues: tools('set_skill_values'),
   /** Field by field: PROJECT_IDENTITY_ACCESS. */
   browserIdentities: tools('set_browser_identity'),
   avatar: tools('set_project_avatar'),
   pinned: tools('set_project_pinned')
 } as const satisfies Record<keyof ProjectSettings, AgentAccess>
+
+const INSTALLED = { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' } as const
+const APP_KEYS = { userOnly: 'An app’s keys are entered by the user, and main alone decides where they go.' } as const
+
+/** An installed app (`Settings.apps`): only the settings it declares itself are the agent's to change. */
+export const APP_INSTALLATION_ACCESS = {
+  id: { internal: 'Generated.' },
+  app: { internal: 'Which app it is.' },
+  name: INSTALLED,
+  slug: { internal: 'Its short name, fixed at install.' },
+  createdAt: { internal: 'Set when it is installed.' },
+  updatedAt: { internal: 'Set when its app is updated.' },
+  builtIn: { internal: 'The artifact it was made from.' },
+  keys: APP_KEYS,
+  keyValues: APP_KEYS,
+  keyChecks: { internal: 'What the app said of its keys.' },
+  keyHosts: APP_KEYS,
+  views: INSTALLED,
+  settings: tools('set_app_setting'),
+  connector: APP_TOOL_RULES,
+  connectors: APP_TOOL_RULES,
+  skillsSince: { internal: 'When its skills first came.' },
+  system: { userOnly: 'Whether an app’s code may run programs: only the user allows it.' }
+} as const satisfies Record<keyof AppInstallation, AgentAccess>
 
 /** What apps' notifications do (`Settings.notifications`). */
 export const NOTIFICATION_ACCESS = {
@@ -187,7 +218,8 @@ export const SKILL_ACCESS = {
   projects: tools('create_skill', 'edit_skill'),
   parameters: tools('create_skill', 'edit_skill'),
   builtin: { internal: 'Set on the skills shipped with the app.' },
-  files: { internal: 'Reference files shipped with a built-in skill.' }
+  app: { internal: 'Set on the skills an app brings.' },
+  files: { internal: 'Files a built-in skill or an app’s brings; edit_skill keeps them in your copy.' }
 } as const satisfies Record<keyof AppSkill, AgentAccess>
 
 export const AGENT_CONNECTION_ACCESS = {

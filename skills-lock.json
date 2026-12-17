@@ -7,6 +7,12 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "break-ui": {
+      "commit": "3974db40a0dafead7e1829cd933ba4e7addd0d3a",
+      "skillPath": "skills/break-ui/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "code-review": {
       "commit": "4536c43243015826ff5a107fa6379f3f2419ae6c",
       "computedHash": "0754aabfc90c431bd4c6136283c4f950deaec881673747d2e4ea01c5d6081e39",
@@ -96,6 +102,12 @@
       "computedHash": "3401d13909707b567ebffae8759651699929ab1a4a771b71a2de9730712c6361",
       "skillPath": "skills/engineering/prototype/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "renshi-ui/references/web-interface-guidelines": {
+      "commit": "434b7f91364665f2f733b310ec54809bf8f37937",
+      "skillPath": "command.md",
+      "source": "vercel-labs/web-interface-guidelines",
       "sourceType": "github"
     },
     "research": {

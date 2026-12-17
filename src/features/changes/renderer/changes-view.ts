@@ -9,8 +9,8 @@ export const commitView = (sha: string): ChangesView => `commit:${sha}`
 export const viewCommit = (view: ChangesView) => (view.startsWith('commit:') ? view.slice('commit:'.length) : null)
 
 /**
- * The view to show. One the user picked stays until it has nothing left to show; otherwise the uncommitted files while
- * there are some, else all the changes. `changes` is undefined until first read; `unreadable`: git could not read the
+ * The view to show. One the user picked stays until it has nothing left to show (Uncommitted always stays, empty or
+ * not: what is left to commit); otherwise the uncommitted files while there are some, else all the changes. `changes` is undefined until first read; `unreadable`: git could not read the
  * picked commit's files.
  */
 export function shownView(picked: ChangesView | undefined, uncommitted: number, changes: BranchChanges | undefined, unreadable = false): ChangesView {
@@ -19,7 +19,7 @@ export function shownView(picked: ChangesView | undefined, uncommitted: number, 
 }
 
 function hasContent(view: ChangesView, uncommitted: number, changes: BranchChanges | undefined, unreadable: boolean): boolean {
-  if (view === 'uncommitted') return uncommitted > 0
+  if (view === 'uncommitted') return true
   if (!changes) return true
   if (view === 'all') return changes.files.length > 0 || !!changes.error
   // One no longer listed (pushed, in the project folder) can still be read.

@@ -28,7 +28,14 @@ vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
 
 // The vendor's server behind an app's connector: what it lists is what the chat may use (connector.test.ts).
-vi.mock('../../features/apps/main', async (actual) => ({ ...(await actual<object>()), connectorRefusal: () => undefined, connectorServer: () => listing(['search', 'read']) }))
+// The Testing app works unless a test says it cannot start (then the built-in test tools stand in for it).
+const testing = vi.hoisted(() => ({ down: undefined as string | undefined }))
+vi.mock('../../features/apps/main', async (actual) => ({
+  ...(await actual<object>()),
+  connectorRefusal: () => undefined,
+  connectorServer: () => listing(['search', 'read']),
+  builtInTestsReason: () => testing.down
+}))
 
 /** A server with those tools. */
 function listing(names: string[]) {
@@ -88,6 +95,18 @@ describe('the tools each chat gets', () => {
     })
   }
 
+  it('gives the built-in test tools only while they stand in for the Testing app, which cannot start', async () => {
+    const TEST_TOOLS = ['list_test_cases', 'run_tests', 'wait_for_test_batch']
+    const qa = await toolsOn('qa', PROFILES.QA, 'claude')
+    expect(qa).toEqual(expect.not.arrayContaining(TEST_TOOLS))
+    testing.down = 'The build failed.'
+    try {
+      expect(await toolsOn('qa', PROFILES.QA, 'claude')).toEqual([...(qa as string[]).slice(0, 2), ...TEST_TOOLS, ...(qa as string[]).slice(2)])
+    } finally {
+      testing.down = undefined
+    }
+  })
+
   it('only Codex gets ask_user, and only with a profile', async () => {
     expect(await toolsOn('settings', PROFILES.QA, 'codex')).toContain('ask_user')
     expect(await toolsOn('settings', PROFILES.QA, 'claude')).not.toContain('ask_user')
@@ -118,7 +137,7 @@ describe('the tool server URLs', () => {
   async function serverWithTwoChats() {
     const chats = new Set(['chat-a', 'chat-b'])
     const tools = new ToolServer((sessionId, chatId) =>
-      sessionId === 's1' && chats.has(chatId) ? ({ chat: { profile: PROFILES.QA }, session: {} } as unknown as { chat: Chat; session: Session }) : undefined
+      sessionId === 's1' && chats.has(chatId) ? ({ chat: { profile: PROFILES.QA }, session: { meta: { id: 's1', project: '/p' } } } as unknown as { chat: Chat; session: Session }) : undefined
     )
     await tools.start()
     return tools
@@ -135,7 +154,7 @@ describe('the tool server URLs', () => {
       expect(await status(b.settings)).toBe(405)
       // Chat A's process rewrites its own URL to reach chat B's settings or connectors.
       expect(await status(a.settings.replace('/chat-a/', '/chat-b/'))).toBe(404)
-      expect(await status(`${a.apps.replace('/chat-a/', '/chat-b/')}/i1/linear`)).toBe(404)
+      expect(await status(`${a.apps.replace('/chat-a/', '/chat-b/')}/i1/default/linear`)).toBe(404)
       expect(await status(a.report.replace('/chat-a/', '/chat-b/'))).toBe(404)
       // Or pads its token.
       expect(await status(a.settings.replace('/s1/', 'zz/s1/'))).toBe(404)
@@ -158,7 +177,9 @@ describe('the tool server URLs', () => {
       expect(plain).not.toContain(a.token)
       expect(plain).toMatch(/\/mcp\/s1\/chat-a\/settings$/)
       expect(await bearer(plain, a.token)).toBe(405)
-      expect(await bearer(`${bearerUrl(a.apps, a.token)}/i1/linear`, a.token)).toBe(405)
+      expect(await bearer(`${bearerUrl(a.apps, a.token)}/i1/default/linear`, a.token)).toBe(405)
+      // What is not a server's name leads nowhere.
+      for (const path of ['i1/linear', 'i1/__proto__/linear', 'i1/..%2Fx/linear']) expect(await bearer(`${bearerUrl(a.apps, a.token)}/${path}`, a.token)).toBe(404)
       // No token, another chat's, or chat A's for chat B's URL.
       expect(await status(plain)).toBe(404)
       expect(await bearer(plain, b.token)).toBe(404)
@@ -235,7 +256,7 @@ describe('the tools an agent asked for', () => {
     await tools.start()
     try {
       const urls = tools.urlsFor('s1', 's1-c1' as ChatId)
-      for (const url of [urls.browser, `${urls.apps}/i1/linear_globex`]) {
+      for (const url of [urls.browser, `${urls.apps}/i1/default/linear_globex`]) {
         const client = new Client({ name: 'agent', version: '0' })
         await client.connect(new StreamableHTTPClientTransport(new URL(url)))
         await client.listTools()

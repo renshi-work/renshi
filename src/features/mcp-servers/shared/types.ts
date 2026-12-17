@@ -26,9 +26,11 @@ export type McpPlace =
 
 /** One row of the list. Built by main's `mcpRows` only, which keeps every address, argument and key out of it. */
 export interface McpServerRow {
-  /** `renshi:qa`, `app:<installation>`, `own:<name>`. */
+  /** `renshi:qa`, `app:<installation>` (`app:<installation>:<server>` for one named in its app), `own:<name>`. */
   id: string
   name: string
+  /** After the name of one of an app's several servers: whose it is ("Catalogue · Release desk"). */
+  app?: string
   /** Who answers for it: Renshi itself, an app installed in it, the user's own agent. */
   owner: 'renshi' | 'app' | 'own'
   installation?: string

@@ -41,6 +41,14 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>)).toEqual(once)
   })
 
+  it('gives each installed app a short name once: what its connector was called, which a rename leaves alone', () => {
+    const app = (id: string, name: string) => ({ id, app: 'vqa/linear', name, createdAt: 0, views: [] })
+    const once = settingsFromFile({ apps: [app('a', 'Linear · Acme'), app('b', 'Linear · Acme')] })
+    expect(once.apps.map((a) => a.slug)).toEqual(['linear-acme', 'linear-acme-2'])
+    const renamed = { ...once, apps: once.apps.map((a) => ({ ...a, name: 'Other' })) }
+    expect(settingsFromFile(JSON.parse(JSON.stringify(renamed)) as Record<string, unknown>).apps.map((a) => a.slug)).toEqual(['linear-acme', 'linear-acme-2'])
+  })
+
   it('keeps fields it does not know (a newer Renshi wrote them)', () => {
     expect(settingsFromFile(fixture('current'))).toMatchObject({ theme: 'system', futureField: { from: 'a newer Renshi' } })
   })

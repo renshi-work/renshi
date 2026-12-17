@@ -235,3 +235,6 @@ export const FIXTURES: Attachable[] = [
 
 /** Every kind the fixtures hold, in the union's order. */
 export const FIXTURE_KINDS: AttachableKind[] = [...new Set(FIXTURES.map((a) => a.kind))]
+
+/** One a newer Renshi saved, of a kind this version has not. */
+export const FROM_NEWER = { kind: 'hologram', id: 'newer', dir: '/work/.renshi/holograms/newer', createdAt: 0, beam: 3 } as unknown as Attachable

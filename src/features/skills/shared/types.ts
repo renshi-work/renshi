@@ -19,7 +19,10 @@ export interface SkillParameter {
  */
 export interface AppSkill {
   id: string
-  /** Lowercase letters, digits and hyphens: the SKILL.md name and folder. */
+  /**
+   * Lowercase letters, digits and hyphens; an app's (or the user's copy of it) has the app's short name and a colon before
+   * it: `testing:set-up`. Its folder has a hyphen there (`skillFolder`).
+   */
   name: string
   /** When to use it. The agent decides from this alone whether to load the skill. */
   description: string
@@ -31,17 +34,35 @@ export interface AppSkill {
   parameters?: SkillParameter[]
   /** Shipped with the app (read-only; a user skill with the same name replaces it). */
   builtin?: boolean
-  /** Built-in skills only: files written next to SKILL.md (path relative to the skill's folder → text), e.g. references. */
+  /** The app it comes with (read-only; a user skill with the same name replaces it). */
+  app?: SkillApp
+  /** Text files written next to SKILL.md (path relative to the skill's folder → text), e.g. references: a built-in's, an app's, or those a copy of one took along. */
   files?: Record<string, string>
 }
 
+/** The app a skill comes with. */
+export interface SkillApp {
+  /** Its holder: the installation's id, or the preview's for an app being built in a session. */
+  id: string
+  /** The installation's name: "Testing". */
+  name: string
+  /** The app's logo as a data URL, for the window only. */
+  icon?: string
+}
+
 /** The part of Settings the skills read and change (`Settings.skills`, `disabledSkills`, each project's `skillValues`). */
-export interface SkillSettings {
+export interface StoredSkills {
   /** The user's skills (the built-in ones are BUILTIN_SKILLS, never stored). */
   skills: AppSkill[]
-  /** Skills switched off, by id (built-in ones too). */
+  /** Skills switched off, by id (built-in ones, and apps' as `app:<installation id>:<skill>`). */
   disabledSkills: string[]
   projects: Record<string, ProjectSettings>
+}
+
+/** The skills there are: the saved part, with what the installed apps bring (never stored: read from their folders). */
+export interface SkillSettings extends StoredSkills {
+  /** The apps' skills, the ones there first before the others: of two that want one folder, the first keeps it. */
+  appSkills: AppSkill[]
 }
 
 /** The skills' settings actions (part of `SettingsAction`, applied by `applySettingsAction`; rules in main/settings.ts). */

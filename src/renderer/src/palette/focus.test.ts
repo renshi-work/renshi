@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { focusLabel, focusOf, pageAddress, type PaletteFocus } from './focus'
+import { describe, expect, it, vi } from 'vitest'
+import type { SessionMeta } from '../../../shared/core/sessions'
+import { focusArea, focusLabel, focusOf, pageAddress, readPaletteFocus, type PaletteFocus } from './focus'
 
 describe('focusOf', () => {
   it('reads what the workspace shows, else the chat', () => {
@@ -29,5 +30,34 @@ describe('focusLabel', () => {
     expect(label({ area: 'document', tab: 'artifacts' })).toBe('Artifacts')
     expect(label({ area: 'workspace', view: 'app:v1' }, { view: 'Sales dashboard' })).toBe('Sales dashboard')
     expect(label({ area: 'workspace', view: 'app:gone' })).toBe('Workspace')
+    expect(label({ area: 'app', place: 'p1' }, { page: 'Meridian arrival' })).toBe('Meridian arrival')
+    expect(label({ area: 'app', place: 'p1' })).toBe('App')
+  })
+})
+
+describe('focusArea', () => {
+  it("ranks an app's page's commands first for its focus, else the focused area's rows", () => {
+    expect(focusArea({ area: 'app', place: 'p1' })).toBe('page')
+    expect(focusArea({ area: 'terminal' })).toBe('terminal')
+  })
+})
+
+describe('readPaletteFocus', () => {
+  const session = { id: 's1' } as SessionMeta
+  const app = { place: 'p1', installation: 'mail-1' }
+  /** Where Renshi's focus is: in the workspace (an app's frame there) or not. */
+  const focusIn = (workspace: boolean) => vi.stubGlobal('document', { activeElement: { closest: () => (workspace ? {} : null) } })
+
+  it("outside a session: the app's page on screen, else the chat's default", () => {
+    focusIn(false)
+    expect(readPaletteFocus(null, undefined, app)).toEqual({ area: 'app', place: 'p1', installation: 'mail-1' })
+    expect(readPaletteFocus(null)).toEqual({ area: 'chat' })
+  })
+
+  it('in a session: the page when the keyboard is in the workspace, the chat when it is there', () => {
+    focusIn(true)
+    expect(readPaletteFocus(session, undefined, app)).toEqual({ area: 'app', place: 'p1', installation: 'mail-1' })
+    focusIn(false)
+    expect(readPaletteFocus(session, undefined, app)).toEqual({ area: 'chat' })
   })
 })

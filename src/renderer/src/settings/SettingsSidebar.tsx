@@ -19,7 +19,7 @@ import type { Project } from '../../../shared/core/projects'
 import { registerFindHost } from '../../../features/find/renderer'
 import { projectPage, type SettingsPageId } from '@/settings/page-ids'
 import type { SettingsSidebarItem } from '@/settings/page-entry'
-import { pageLabel, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, searchSettings } from '@/settings/pages'
+import { rowPage, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, searchSettings } from '@/settings/pages'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { useSettings } from '@/hooks/use-settings'
 
@@ -128,9 +128,10 @@ export function SettingsSidebar({
                 {results.map((r) => (
                   <SidebarMenuItem key={`${r.page}/${r.id}`}>
                     <SidebarMenuButton size="lg" onClick={() => onNavigate(r.page, r.id)}>
+                      {r.icon}
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate">{r.label}</span>
-                        <span className="truncate text-xs text-muted-foreground">{pageLabel(r.page)}</span>
+                        <span className="truncate text-xs text-muted-foreground">{rowPage(r)}</span>
                       </span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

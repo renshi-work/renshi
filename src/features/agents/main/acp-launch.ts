@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { cmdShimTarget, findOnPath, isWindows, spawnable } from '../../../main/platform'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
 import { isNoProfile } from '../../../shared/core/no-profile'
-import { AGENT_NAMES, connectionModel, sessionDefaults } from '../shared'
+import { AGENT_NAMES, PLAIN_SKILL_NAMES, connectionModel, sessionDefaults } from '../shared'
 import { acpOutdated, nodeNeeded, type AcpAgent, type AcpContext, type AcpServer } from './acp-agents'
 import { apiKeyConnection } from './connections'
 import { agentsHost } from './host'
@@ -88,7 +88,8 @@ export async function acpLaunch(agent: AcpAgent, host: RunnerHost): Promise<AcpL
   })
   // The installed apps' connectors: their Ask tools wait for the user in the app.
   for (const c of host.connectors().servers) servers.push({ name: c.name, url: c.url, timeoutMs: CONNECTOR_TIMEOUT_S * 1000 })
-  const skillsDir = join(host.skillsPluginDir(), 'skills')
+  const plain = join(host.skillsPluginDir(), 'plain', 'skills')
+  const skillsDir = PLAIN_SKILL_NAMES[agent.id] && existsSync(plain) ? plain : join(host.skillsPluginDir(), 'skills')
   const appRepo = host.appRepository()
 
   // The launch files (DeepSeek's patch: the tool server's URLs with the chat's token): 0700 in Renshi's data folder, not

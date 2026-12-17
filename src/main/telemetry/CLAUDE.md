@@ -43,7 +43,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   the list. `agent_turn_ended` carries agent and its version, model, effort, permissions, profile, connection, outcome, a failed
   one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
-  `custom` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
+  `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`
   (`src/shared/telemetry.ts`) does not allow. A new event from the interface needs its `UiEvent` member and its allowed
   values there.

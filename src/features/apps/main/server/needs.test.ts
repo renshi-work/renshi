@@ -29,6 +29,7 @@ describe("what a preview's server.ts needs beyond its confinement", () => {
 
   it('is nothing for a preview that stayed in its folders', () => {
     expect(needLines([], [])).toEqual([])
+    expect(needLines([{ power: 'workers' }], [], undefined, ['@playwright/mcp'])).toEqual(['run a program on this computer (@playwright/mcp)', 'start worker threads'])
   })
 
   it("asks about what its code names beyond its folders, not only what a render tried: an install keeps only the user's Allow", () => {

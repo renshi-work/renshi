@@ -10,7 +10,8 @@ import { IncludeAppDialog } from '../sharing/IncludeAppDialog'
 import { InstallAppDialog } from './InstallAppDialog'
 import { PublishAppDialog } from '../sharing/PublishAppDialog'
 import { useAnnounceConnectors } from '../connector/use-announce-connectors'
-import { appViewActions } from '../views/app-views'
+import { renshiSessions } from '../runtime/app-runtime'
+import { showInstalled } from './after-install'
 import { errorMessage } from '@/lib/errors'
 import { appsClient } from '../client'
 
@@ -109,8 +110,7 @@ export function InstallAppButton({
         onOpenChange={(open) => !open && setInstalling(null)}
         onInstalled={(installation, manifest) => {
           onChanged()
-          // An app that needs its settings filled first opens there.
-          appViewActions()?.open(installation.id, manifest.setup ? '/settings' : undefined)
+          showInstalled(installation, manifest, { session: { id: sessionId, project: renshiSessions.get().find((s) => s.id === sessionId)?.project ?? '' } })
         }}
       />
       {app && (

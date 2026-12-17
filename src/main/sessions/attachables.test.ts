@@ -314,3 +314,16 @@ describe('Attachables', () => {
     expect(attachables.view('upload', 'upload-ref').folder('upload-ref', 'r1', at)).toBe(join(filesDir, 'upload-refs', '2026-12-06T09-30-15-r1'))
   })
 })
+
+describe('an Attachable only a newer Renshi knows', () => {
+  it('stays in the session as it was saved: marked, swept and changed by nothing', () => {
+    const newer = make('hologram' as never, 'newer', { beam: 3 })
+    const saved = JSON.stringify(newer)
+    const { file, attachables } = ledger([newer], { chats: { [ONE]: { items: [sentMessage(newer)], attached: [] }, [TWO]: { items: [], attached: [] } } })
+    attachables.markSent([newer])
+    attachables.sweepDetached()
+    expect(JSON.stringify(file.artifacts)).toBe(`[${saved}]`)
+    expect(existsSync(newer.dir)).toBe(true)
+    expect(attachables.require('newer')).toBe(newer)
+  })
+})
