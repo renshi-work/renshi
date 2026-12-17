@@ -51,13 +51,13 @@ function OnceDay({ schedule, onChange }: { schedule: Of<'once'>; onChange: Chang
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="w-42 justify-start font-normal" aria-label={`Day: ${words}`}>
+        <Button variant="outline" size="sm" className="w-42 justify-start" aria-label={`Day: ${words}`}>
           <CalendarIcon data-icon="inline-start" className="text-muted-foreground" />
-          <span className="flex-1 text-left first-letter:uppercase">{words}</span>
+          <span className="flex-1 text-left font-normal first-letter:uppercase">{words}</span>
           <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0" aria-label="Day">
+      <PopoverContent align="end" padding="none" className="w-auto" aria-label="Day">
         <Calendar
           mode="single"
           required
@@ -99,7 +99,8 @@ function WeekDays({ schedule, onChange }: { schedule: Of<'weekly'>; onChange: Ch
   return (
     <ToggleGroup
       type="multiple"
-      size="sm"
+      variant="solid"
+      size="icon-sm"
       spacing={1}
       aria-label="Days"
       value={schedule.days.map(String)}
@@ -112,7 +113,6 @@ function WeekDays({ schedule, onChange }: { schedule: Of<'weekly'>; onChange: Ch
           value={String(i + 1)}
           aria-label={day}
           title={day}
-          className="w-7 border px-0 text-muted-foreground data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
         >
           {day[0]}
         </ToggleGroupItem>

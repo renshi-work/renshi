@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { PopoverAnchor } from '@renshi/design/components/popover'
 import { LinkCardPopover, openLink, useLinkCard } from '../../../features/links/renderer'
 import { AppLinksContext } from '@/lib/app-links'
+import { useLinkBrowsers } from '@/lib/link-browsers'
 import { linkAddress } from './link-address'
 import { LinkField } from './LinkField'
 import { MEDIA_LINK, type ResolveSrc } from './media-view'
@@ -49,14 +50,13 @@ function selecting(view: EditorView): boolean {
 
 /**
  * The page's web links behave as the chat's (ChatLink): a click opens one in the installed app that knows it,
- * else in the default browser, Ctrl/⌘-click in Renshi's, and resting on it, a right-click or the context-menu key with the caret in it opens its card, which also
+ * else in the browser the user chose, Ctrl/⌘-click in the other one, and resting on it, a right-click or the context-menu key with the caret in it opens its card, which also
  * has Edit link (its address in the card's place: `LinkField`) and Remove link. A link to a file has a card too, with Open.
  */
 export function NoteLinkCard({
   editor,
   editable,
   claimsClick,
-  onOpenInApp,
   onOpenFile,
   imageSrc,
   onSaveMedia
@@ -65,7 +65,6 @@ export function NoteLinkCard({
   editable: boolean
   /** The page keeps this plain click on a link for itself (a comment's passage). */
   claimsClick?: (target: Element) => boolean
-  onOpenInApp: (href: string) => void
   /** A link to a file was clicked; left out, such links lead nowhere. */
   onOpenFile?: (href: string) => void
   /** The document's gate, which says what it shows as a link. */
@@ -78,9 +77,10 @@ export function NoteLinkCard({
   const [editing, setEditing] = useState<PageLink | null>(null)
   const { close, rest, leave, keepOpen, openMenu } = card
   const apps = useContext(AppLinksContext)
-  const callbacks = useRef({ claimsClick, onOpenInApp, onOpenFile, apps })
+  const browsers = useLinkBrowsers()
+  const callbacks = useRef({ claimsClick, onOpenFile, apps, browsers })
   useEffect(() => {
-    callbacks.current = { claimsClick, onOpenInApp, onOpenFile, apps }
+    callbacks.current = { claimsClick, onOpenFile, apps, browsers }
   })
   // Shown again after an <Activity> hid it, the editor is destroyed until the next render (`NoteEditor`).
   useEffect(() => {
@@ -129,8 +129,9 @@ export function NoteLinkCard({
       // Chromium leaves a selected link selected when it is clicked: the toolbar would stay over it.
       if (link.range && selecting(view)) document.getSelection()?.collapseToEnd()
       if (link.file) return void (!callbacks.current.claimsClick?.(e.target as Element) && callbacks.current.onOpenFile?.(link.href))
-      if (e.metaKey || e.ctrlKey) callbacks.current.onOpenInApp(link.href)
-      else if (!callbacks.current.claimsClick?.(e.target as Element)) openLink(link.href, link.words.trim(), callbacks.current.apps?.targets(link.href) ?? [])
+      const modified = e.metaKey || e.ctrlKey
+      if (!modified && callbacks.current.claimsClick?.(e.target as Element)) return
+      openLink(link.href, { words: link.words.trim(), apps: callbacks.current.apps?.targets(link.href) ?? [], browsers: callbacks.current.browsers, modified })
     }
     const onAuxClick = (e: MouseEvent) => {
       if (anchorOf(e.target)) e.preventDefault()
@@ -207,7 +208,7 @@ export function NoteLinkCard({
       href={link.href}
       words={link.words.trim()}
       apps={apps?.targets(link.href) ?? []}
-      onOpenInApp={onOpenInApp}
+      browsers={browsers}
       onOpenFile={link.file && onOpenFile ? () => onOpenFile(link.href) : undefined}
       onEdit={
         editable && range

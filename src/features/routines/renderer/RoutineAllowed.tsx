@@ -15,8 +15,8 @@ export function RoutineAllowed({ routine }: { routine: RoutineState }) {
           {allowedCount(routine.allowed)}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-80 w-85 gap-1 overflow-y-auto p-3" aria-label="Allowed without asking">
-        <PopoverTitle className="text-2sm">Allowed without asking</PopoverTitle>
+      <PopoverContent align="end" className="max-h-80 w-85 gap-1 overflow-y-auto" aria-label="Allowed without asking">
+        <PopoverTitle>Allowed without asking</PopoverTitle>
         <ul>
           {routine.allowed.map((allowance) => {
             const { text, code, detail } = allowanceWords(allowance)

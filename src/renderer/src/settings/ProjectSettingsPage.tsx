@@ -271,13 +271,13 @@ export function ProjectSettingsPage({
               <div className="flex items-center gap-2">
                 {tests && tests.configs.length > 1 && (
                   <Select value={testConfig} onValueChange={(testConfig) => save({ testConfig })}>
-                    <SelectTrigger className="w-56 font-mono text-xs">
+                    <SelectTrigger className="w-56">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {tests.configs.map((config) => (
-                        <SelectItem key={config} value={config} className="font-mono text-xs">
-                          {config}
+                        <SelectItem key={config} value={config}>
+                          <span className="font-mono text-xs">{config}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>

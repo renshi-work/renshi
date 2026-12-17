@@ -7,7 +7,7 @@ export function WorkspaceBrowserError({ browsers }: { browsers: Pick<WorkspaceBr
   return (
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">
       <span className="truncate">{browsers.error}</span>
-      <Button variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={browsers.dismissError}>
+      <Button variant="ghost-destructive" size="xs" className="ml-auto" onClick={browsers.dismissError}>
         Dismiss
       </Button>
     </div>

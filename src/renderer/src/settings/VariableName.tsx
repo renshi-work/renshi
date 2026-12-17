@@ -23,8 +23,8 @@ export function VariableName({
         {secret && <LockIcon aria-label="Secret" className="size-3 shrink-0 text-muted-foreground" />}
         <span className={cn('truncate font-mono text-xs', muted && 'text-muted-foreground')}>{name}</span>
         {tags.map((tag) => (
-          <Badge key={tag} variant="secondary" className="h-4 px-1.5 text-xs font-normal">
-            {tag}
+          <Badge key={tag} variant="secondary" className="h-4">
+            <span className="-mx-0.5 font-normal">{tag}</span>
           </Badge>
         ))}
       </div>

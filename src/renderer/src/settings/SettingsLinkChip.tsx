@@ -87,9 +87,9 @@ function OneVariable({ project, variable, children }: { project: string; variabl
 /** A variable's chip: its name and whether a value reaches it. */
 export function VariableChipButton({ name, set, ...props }: { name: string; set: boolean } & ComponentProps<typeof Button>) {
   return (
-    <Button variant="outline" size="xs" className="mx-0.5 align-baseline font-mono" aria-label={`${name}: ${set ? 'set' : 'value missing'}`} {...props}>
+    <Button variant="outline" size="xs" className="mx-0.5 align-baseline" aria-label={`${name}: ${set ? 'set' : 'value missing'}`} {...props}>
       {set ? <CircleCheckIcon data-icon="inline-start" className="text-success" /> : <CircleAlertIcon data-icon="inline-start" className="text-warning" />}
-      {name}
+      <span className="font-mono">{name}</span>
       <span className="font-sans text-muted-foreground">· {set ? 'set' : 'value missing'}</span>
       {!set && <span className="font-sans">· Enter value</span>}
     </Button>

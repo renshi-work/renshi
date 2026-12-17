@@ -7,7 +7,7 @@ import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nati
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
-import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
+import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
@@ -38,6 +38,7 @@ import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, ge
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
+import { claimFrameSlots } from './shell/frame-slots'
 import { guardClose, Leaving } from './shell/leaving'
 import { hideWindow, keepsWindow } from './shell/kept-window'
 import { AT_LOGIN, followLoginSetting, openedAtLogin } from './shell/login-item'
@@ -48,6 +49,7 @@ import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
 import { mcpServersHandlers } from '../features/mcp-servers/main'
+import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -59,15 +61,13 @@ import { createTray } from './shell/tray'
 import { routinesHost } from './routines-host'
 import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
-  APP_FRAME_PRIVILEGES,
-  APP_FRAME_SCHEME,
+  appFrameKind,
   appNotificationSources,
   appsHandlers,
   appKeyInUse,
   captureWindow,
   checkInstalledKeys,
   configureApps,
-  guardAppFrames,
   noteClaudeServers,
   onPreviewSourcesChange,
   previewAlertSettings,
@@ -171,13 +171,18 @@ for (const name of scrubSwitches(app.isPackaged, (switchName) => app.commandLine
 
 // Artifact videos and images load from renshi-artifact:// (see serveArtifactFile), apps' pages from renshi-app://
 // (features/apps, docs/adr/0007); only the app window's (default) session handles them, not the embedded browsers'
-// partitions. Electron takes one call.
-protocol.registerSchemesAsPrivileged([
-  { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
-  { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  { scheme: APP_FRAME_SCHEME, privileges: APP_FRAME_PRIVILEGES }
-])
+// partitions.
+const guardFrames = claimFrameSlots(
+  [
+    { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
+    { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  ],
+  [appFrameKind, resultFrameKind]
+)
+
+/** The pages MCP servers ship for a tool's result, served on renshi-result:// (features/interactive-results, docs/adr/0011). */
+const resultPages = new ResultPages()
 
 let manager: SessionManager | null = null
 
@@ -254,7 +259,8 @@ async function createWindow({ hidden = false } = {}) {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
-  guardAppFrames(win.webContents)
+  guardFrames(win.webContents)
+  watchResultPages(win, resultPages, events.interactiveResults)
   // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
   // other request to record the screen (an app's frame, any page) is refused, as with no handler.
   win.webContents.session.setDisplayMediaRequestHandler((request, callback) =>
@@ -326,12 +332,17 @@ async function createWindow({ hidden = false } = {}) {
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
   // The apps' connectors listed again: tools their vendor added, a connector that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
-  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id), routines })
+  manager = new SessionManager(win, {
+    closeTerminals: (id) => terminals.closeSession(id),
+    routines,
+    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
+  })
   await manager.start()
   win.on('closed', () => {
     windowKept = false
     // Before the agents go: the next launch says what became of the runs that were going.
     if (quitting) routines.stop()
+    resultPages.revokeAll()
     manager?.shutdown()
     manager = null
     if (leaving === own) leaving = null
@@ -339,6 +350,7 @@ async function createWindow({ hidden = false } = {}) {
 
   onWindowReload(win.webContents, () => {
     own.pageGone()
+    resultPages.revokeAll()
     manager?.windowReloaded()
   })
 
@@ -422,6 +434,7 @@ const events = {
   notifications: emitter(CONTRACTS.notifications, sendEvent),
   routines: emitter(CONTRACTS.routines, sendEvent),
   apps: emitter(CONTRACTS.apps, sendEvent),
+  interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
 }
 
@@ -683,6 +696,16 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.updates, updatesHandlers(updater))
+  contracts.implement(
+    CONTRACTS.interactiveResults,
+    resultsHandlers({
+      chat: (chatId) => {
+        const chat = sessions().chat(chatId)
+        return { sessionId: chat.session.id, results: chat.results }
+      },
+      pages: resultPages
+    })
+  )
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,
@@ -952,15 +975,22 @@ app.whenReady().then(async () => {
   // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
   // condition drops the module from production builds.
   if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc(secretStore('dev-feedback-secrets.json'))
-  const serveArtifact = (request: Request) =>
-    new URL(request.url).host === 'project'
-      ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
-      : serveArtifactFile(request, (id, artifactId, host) =>
+  const serveArtifact = (request: Request) => {
+    switch (new URL(request.url).host) {
+      case 'project':
+        return serveSessionFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
+      case 'tool':
+        return serveSessionFile(request, (id, file) => sessions().session(id).toolImages.servedFile(file))
+      default:
+        return serveArtifactFile(request, (id, artifactId, host) =>
           host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
         )
+    }
+  }
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()
+  serveResultPages(resultPages)
   const chatArrows = createChatArrows({
     ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
     send: (command) => events.system.command({ command })

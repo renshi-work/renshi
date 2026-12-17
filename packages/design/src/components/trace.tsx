@@ -55,11 +55,23 @@ function TraceIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
+function TraceTitle({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<"span"> & {
+  /** `strong`: names the step when a description follows it. `mono`: a command or a path. */
+  variant?: "default" | "strong" | "mono"
+}) {
   return (
     <span
       data-slot="trace-title"
-      className={cn("min-w-0 truncate motion-reduce:shimmer-none", className)}
+      className={cn(
+        "min-w-0 truncate motion-reduce:shimmer-none",
+        variant === "strong" && "font-medium",
+        variant === "mono" && "font-mono",
+        className
+      )}
       {...props}
     />
   )
@@ -67,13 +79,18 @@ function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
 
 function TraceDescription({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<"span">) {
+}: React.ComponentProps<"span"> & {
+  /** `mono`: a command or a path. */
+  variant?: "default" | "mono"
+}) {
   return (
     <span
       data-slot="trace-description"
       className={cn(
         "shrink-0 text-muted-foreground/70 tabular-nums",
+        variant === "mono" && "font-mono",
         className
       )}
       {...props}

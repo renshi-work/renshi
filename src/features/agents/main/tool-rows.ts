@@ -1,7 +1,7 @@
 import type { SessionEvent } from '@microsoft/copilot-sdk'
 import { APP_TOOL, isAppServer } from '../../../shared/core/app-servers'
 import { COPILOT_TOOL_NAMES } from '../shared/tool-kinds'
-import { truncate, type ToolResult } from './runner'
+import { resultContent, truncate, type ToolResult } from './runner'
 
 /**
  * How the three agents' tool calls are named on their transcript rows. One rule for MCP tools: the app's own servers'
@@ -33,9 +33,12 @@ export function copilotToolRow(data: Extract<SessionEvent, { type: 'tool.executi
 /** A Copilot call's end, the main agent's or a subagent's (`parent`, for a call the chat never saw start). */
 export function copilotToolResult(data: Extract<SessionEvent, { type: 'tool.execution_complete' }>['data'], parent?: string): ToolResult {
   const { success, result, error } = data
+  // What the tool returned, else what the model was given: the second repeats the first's images.
+  const images = resultContent(result?.contents).images ?? resultContent(result?.binaryResultsForLlm).images
   return {
     status: success ? 'done' : 'error',
     output: truncate(success ? (result?.detailedContent ?? result?.content ?? '') : (error?.message ?? result?.content ?? '')),
+    ...(images && { images }),
     ...(parent ? { parent } : {})
   }
 }

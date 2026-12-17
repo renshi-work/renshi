@@ -65,6 +65,23 @@ export interface BackgroundTask {
   toolUseId?: string
 }
 
+/**
+ * An image a tool returned, as its row keeps it: its file in the session's `tool-images` folder and its size in pixels,
+ * or why it was not kept. Never its data: rows go to the window, the transcript's file and Send feedback.
+ */
+export type ToolImage =
+  | { file: string; width: number; height: number }
+  | {
+      /** Over the limits of one image, over the session's, not an image Renshi shows, or refused by the disk. */
+      lost: 'too-large' | 'too-many-pixels' | 'session-full' | 'unknown-type' | 'unsaved'
+      bytes: number
+    }
+
+/** A call whose server ships a page for its result: the server, as the chat's agent names it. */
+export interface ToolPage {
+  server: string
+}
+
 /** A transcript item the agent's runner writes: its words, a tool call, a notice (core/transcript's `TranscriptItem` adds the user's messages and turn ends). */
 export type AgentItem =
   | { id: string; kind: 'assistant'; text: string; ts: number; streaming?: boolean }
@@ -75,6 +92,10 @@ export type AgentItem =
       input: unknown
       status: 'running' | 'done' | 'error'
       output?: string
+      /** The images it returned (`output` is its text only). In a chat from before they were kept, `output` says "[image]". */
+      images?: ToolImage[]
+      /** Its MCP server ships a page for its result (features/interactive-results): kept beside the chat, not here. */
+      page?: ToolPage
       ts: number
       /** Cut off by Stop: shown as unfinished, not counted as a failure. */
       stopped?: true

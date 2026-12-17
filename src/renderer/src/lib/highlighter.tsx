@@ -126,6 +126,7 @@ export async function loadHighlighter(language: string) {
           line.map((token, index) => (
             <span
               key={index}
+              // eslint-disable-next-line shadcn/no-inline-styles -- The highlighter's theme variables, per token.
               style={token.htmlStyle as React.CSSProperties}
               className={TOKEN_CLASS}
             >

@@ -70,7 +70,8 @@ export function McpServersButton({
         side="top"
         align="end"
         aria-label="MCP servers"
-        className="max-h-(--radix-popover-content-available-height) w-88 gap-0 p-1"
+        className="max-h-(--radix-popover-content-available-height) w-88"
+        padding="sm"
         style={pane && { maxWidth: pane.width - 2 * MARGIN }}
         collisionBoundary={pane?.element}
         collisionPadding={MARGIN}

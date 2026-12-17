@@ -4,12 +4,13 @@ import { ToolPayloadBlock } from '@/chat/transcript/ToolPayloadBlock'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
 import { useSettings } from '@/hooks/use-settings'
 import { toolLabel, toolSummary } from '@/chat/transcript/tool-labels'
+import { rowImages } from '@/chat/transcript/tool-images'
+import { ToolThumbnails } from '@/chat/transcript/ToolImages'
 import { ASK_TOOLS, toolCopies, toolIntent, toolKind, toolTarget, type ToolItem, type ToolKind } from '@/chat/transcript/transcript'
 import { MessageActionMenu, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
 import type { AgentQuestion } from '../../../../shared/core/agents'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 import { useRevealItem } from '@/chat/transcript/use-reveal-item'
-import { cn } from '@/lib/utils'
 import { homeDir } from '@/lib/clients'
 
 
@@ -40,7 +41,7 @@ function ToolIcon({ kind, name = '' }: { kind: ToolKind; name?: string }) {
 }
 
 /** The words of a call's row: a shell call's description alone (else its command), or a label and a short target. */
-function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?: ReturnType<typeof quoteMark> }) {
+function ToolCallLine({ tool, cwd, mark, note }: { tool: ToolItem; cwd: string; mark?: ReturnType<typeof quoteMark>; note?: string }) {
   const kind = toolKind(tool.name)
   const status = tool.status === 'running' ? 'running' : tool.status === 'error' && !tool.stopped ? 'error' : undefined
   if (kind === 'shell') {
@@ -48,7 +49,7 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
     return (
       <TraceLine status={status} {...mark}>
         <ToolIcon kind={kind} />
-        <TraceTitle className={cn('min-w-0 shrink truncate', !intent && 'font-mono')}>{intent ?? (toolSummary(tool.name, tool.input) || toolLabel(tool.name))}</TraceTitle>
+        <TraceTitle variant={intent ? 'default' : 'mono'} className="min-w-0 shrink truncate">{intent ?? (toolSummary(tool.name, tool.input) || toolLabel(tool.name))}</TraceTitle>
         {tool.background && <TraceDescription className="shrink-0">background</TraceDescription>}
       </TraceLine>
     )
@@ -57,8 +58,9 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
   return (
     <TraceLine status={status} {...mark}>
       <ToolIcon kind={kind} name={tool.name} />
-      <TraceTitle className="shrink-0 font-medium">{toolLabel(tool.name)}</TraceTitle>
-      {target && <TraceDescription className={cn('min-w-0 shrink truncate', (MONO[kind] || PREPARATION[tool.name]) && 'font-mono')}>{target}</TraceDescription>}
+      <TraceTitle variant="strong" className="shrink-0">{toolLabel(tool.name)}</TraceTitle>
+      {target && <TraceDescription variant={MONO[kind] || PREPARATION[tool.name] ? 'mono' : 'default'} className="min-w-0 shrink truncate">{target}</TraceDescription>}
+      {note && <TraceDescription className="shrink-0">· {note}</TraceDescription>}
     </TraceLine>
   )
 }
@@ -96,7 +98,7 @@ function AskedRow({ tool }: { tool: ToolItem }) {
       <TraceIcon>
         <MessageCircleQuestionIcon />
       </TraceIcon>
-      <TraceTitle className="shrink-0 font-medium">{asked}</TraceTitle>
+      <TraceTitle variant="strong" className="shrink-0">{asked}</TraceTitle>
       {summary && <TraceDescription className="min-w-0 shrink truncate">{summary}</TraceDescription>}
     </TraceLine>
   )
@@ -104,9 +106,9 @@ function AskedRow({ tool }: { tool: ToolItem }) {
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen} {...mark}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="flex flex-col gap-2 text-sm">
+      <TraceCollapsibleContent className="flex flex-col gap-2">
         {questions.map((q, i) => (
-          <div key={i} className="flex flex-col gap-0.5">
+          <div key={i} className="flex flex-col gap-0.5 text-sm">
             <span className="text-muted-foreground">{q.question}</span>
             <span>{answers === 'skipped' ? 'Skipped' : answerOf(i) || '—'}</span>
           </div>
@@ -121,34 +123,42 @@ export function toolCopyActions(tool: ToolItem, children?: ToolItem[]): MessageA
   return toolCopies(tool, children).map(({ label, text }) => ({ kind: 'copy', label, run: () => copyText(text) }))
 }
 
-/** One tool call: a quiet, compact row that opens to its input and output; right-click copies its command, path or output. */
-export function ToolCallRow({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+/**
+ * One tool call: a quiet, compact row that opens to its input and output; right-click copies its command, path or output.
+ * `note`: a word after it ("its page did not load").
+ */
+export function ToolCallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   return (
     <MessageActionMenu actions={toolCopyActions(tool)}>
-      <ToolCallBody tool={tool} cwd={cwd} />
+      <ToolCallBody tool={tool} cwd={cwd} sessionId={sessionId} note={note} />
     </MessageActionMenu>
   )
 }
 
-function ToolCallBody({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+function ToolCallBody({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   if (ASK_TOOLS.has(tool.name)) return <AskedRow tool={tool} />
-  return <CallRow tool={tool} cwd={cwd} />
+  return <CallRow tool={tool} cwd={cwd} sessionId={sessionId} note={note} />
 }
 
-function CallRow({ tool, cwd }: { tool: ToolItem; cwd: string }) {
+function CallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => id === tool.id, () => setOpen(true))
   const mark = quoteMark(tool.id, 'tool', tool.name)
-  if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} />
-  const line = <ToolCallLine tool={tool} cwd={cwd} />
+  if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} note={note} />
+  const line = <ToolCallLine tool={tool} cwd={cwd} note={note} />
+  const images = rowImages(tool)
 
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen} {...mark}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-2">
         <ToolPayloadBlock title="Input" value={tool.input} />
-        {tool.output && <ToolPayloadBlock title="Output" value={tool.output} error={tool.status === 'error'} />}
+        {(tool.output || images.length > 0) && (
+          <ToolPayloadBlock title="Output" value={tool.output ?? ''} error={tool.status === 'error'}>
+            {images.length > 0 && <ToolThumbnails title={toolLabel(tool.name)} images={images} sessionId={sessionId} />}
+          </ToolPayloadBlock>
+        )}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )

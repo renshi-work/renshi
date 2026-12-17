@@ -82,7 +82,7 @@ export function ProfileEditor({
             value={draft.name}
             onChange={(e) => edit({ name: e.target.value })}
           />
-          {nameError && <FieldError className="text-xs">{nameError}</FieldError>}
+          {nameError && <FieldError size="sm">{nameError}</FieldError>}
         </div>
       </SettingRow>
       <SettingRow id="profile-description" stacked label="Description" description="One line under the name in the picker.">
@@ -103,7 +103,7 @@ export function ProfileEditor({
           aria-label="Instructions"
           rows={14}
           spellCheck={false}
-          className="font-mono text-xs"
+          variant="mono"
           placeholder={INSTRUCTIONS_PLACEHOLDER}
           value={draft.instructions}
           onChange={(e) => edit({ instructions: e.target.value })}

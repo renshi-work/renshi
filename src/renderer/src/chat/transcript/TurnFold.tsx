@@ -22,7 +22,15 @@ function entryHolds(entry: TimelineEntry, id: string): boolean {
  * Live: "15 tool calls", with the agent's latest note and the call it is on now under it while closed (the time runs
  * on the working line below the turn).
  */
-export const TurnFold = memo(function TurnFold({ turn, cwd, onOpenInApp }: { turn: Turn; cwd: string; onOpenInApp?: (href: string) => void }) {
+export const TurnFold = memo(function TurnFold({
+  turn,
+  cwd,
+  sessionId
+}: {
+  turn: Turn
+  cwd: string
+  sessionId: string
+}) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(() => openFolds.get(turn.id) ?? expandToolCalls)
   const { verb, duration, calls, failed } = turnSummary(turn)
@@ -41,10 +49,10 @@ export const TurnFold = memo(function TurnFold({ turn, cwd, onOpenInApp }: { tur
             <ChevronRightIcon />
           </TraceIcon>
           {turn.live ? (
-            <TraceTitle className="shrink-0 font-medium">{callCount}</TraceTitle>
+            <TraceTitle variant="strong" className="shrink-0">{callCount}</TraceTitle>
           ) : (
             <>
-              <TraceTitle className="shrink-0 font-medium">
+              <TraceTitle variant="strong" className="shrink-0">
                 {verb} {duration}
               </TraceTitle>
               {calls > 0 && <TraceDescription className="min-w-0 shrink truncate">· {callCount}</TraceDescription>}
@@ -58,11 +66,11 @@ export const TurnFold = memo(function TurnFold({ turn, cwd, onOpenInApp }: { tur
         // the shadcn CLI owns: keep them in step); opening or closing it swaps the rows without the fold's animation,
         // which would play over the tail.
         <div className="mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground">
-          <TurnTimeline entries={open ? turn.body : liveTail(turn.body)} cwd={cwd} onOpenInApp={onOpenInApp} />
+          <TurnTimeline entries={open ? turn.body : liveTail(turn.body)} cwd={cwd} sessionId={sessionId} />
         </div>
       ) : (
         <TraceCollapsibleContent>
-          <TurnTimeline entries={turn.body} cwd={cwd} onOpenInApp={onOpenInApp} />
+          <TurnTimeline entries={turn.body} cwd={cwd} sessionId={sessionId} />
         </TraceCollapsibleContent>
       )}
     </TraceCollapsible>

@@ -76,7 +76,7 @@ async function assets(): Promise<FrameAssets> {
 
 const frameBuild = async (key: string) => builds.get(key) ?? rememberBuild(appOfKey(key), await buildApp(appOfKey(key)))
 
-/** Serves `renshi-app://` and its permissions (at ready, before the window). */
+/** Serves `renshi-app://` (at ready, before the window). */
 export function serveAppFrames() {
   const host: FrameServerHost = {
     kitFile,

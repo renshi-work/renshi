@@ -5,6 +5,8 @@ import type { MessagePart } from '../../shared/core/transcript'
 import type { Runner, RunnerChange, RunnerHost } from '../../features/agents/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { ChatConnector } from '../../features/apps/main'
+import type { ResultStore } from '../../features/interactive-results/main'
+import type { ResultSource } from '../../features/interactive-results/shared'
 import type { FolderFacts } from '../sessions/briefing'
 import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
@@ -41,6 +43,8 @@ export interface FakeRunnerOptions {
   endOnInterrupt?: boolean
   /** Runs when a message reaches the agent, before it has it (a test makes it throw). */
   onSend?: () => void
+  /** The pages its MCP servers ship (`Runner.pages`); none by default. */
+  pages?: ResultSource
 }
 
 export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): FakeRunner {
@@ -75,6 +79,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
     },
     async stopSubagent() {},
     async checkMcpServers() {},
+    ...(options.pages && { pages: options.pages }),
     ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
@@ -111,6 +116,8 @@ export interface FakeChatHostOptions {
   beforeSend?: (ids: string[]) => void
   /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
   sliceNotes?: () => string
+  /** The session's saved pages and results (`ChatSessionHost.results`); a test that shows none gets a store that throws. */
+  results?: ResultStore
 }
 
 /** One call the host saw, in order: `[name, argument]` (`emit.item` for an event, `ledger.markSent`, `app.notify`…). */
@@ -197,6 +204,15 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       touch: () => call('session.touch'),
       metaChanged: () => call('session.metaChanged'),
       saveChat: () => call('session.saveChat'),
+      // As ToolImages names them, without their data in the recorded call.
+      keepToolImages: (images) => {
+        call('session.keepToolImages', images.length)
+        return images.map((_, i) => ({ file: `image-${i}.png`, width: 4, height: 3 }))
+      },
+      results: () => {
+        if (!options.results) throw new Error('This test keeps no pages.')
+        return options.results
+      },
       adoptTitle: (words) => call('session.adoptTitle', words),
       get place() {
         return draft ? place : undefined

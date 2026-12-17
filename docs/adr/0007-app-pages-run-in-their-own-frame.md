@@ -151,7 +151,7 @@ builds of the same code).
 **Scheme.** `vqa-app` must be registered `standard, secure, supportFetchAPI, codeCache` **and `corsEnabled`**.
 Without it, Chromium refuses the holder's module script from `kit.apps.vqa`. The kit host answers with
 `Access-Control-Allow-Origin` echoing the `*.apps.vqa` origin. `protocol.registerSchemesAsPrivileged` may be called
-only once, so `vqa-app` joins `vqa-artifact`'s call in `src/main/index.ts`.
+only once, so core makes that call for every scheme (`src/main/shell/frame-slots.ts`).
 
 **Kit.** The UI kit's vQA components read `window.api` when their modules load. In the frame they need the
 port-backed client aliases before any kit module is imported; with a stand-in, the kit rendered.

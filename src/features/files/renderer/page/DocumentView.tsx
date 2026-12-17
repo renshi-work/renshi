@@ -68,7 +68,6 @@ export function DocumentView({
   addMedia,
   mediaSlot,
   linkAuthor,
-  onOpenInApp,
   onOpenFile
 }: TextViewProps & {
   /** Where a picture, video or sound of the document loads from, "" to refuse it (`documentMediaSrc`). */
@@ -80,7 +79,6 @@ export function DocumentView({
   /** Where the bar about the media goes, above the text. */
   mediaSlot: HTMLElement | null
   linkAuthor: 'agent' | 'user'
-  onOpenInApp?: (href: string) => void
   /** A link to a file was clicked; left out, such links lead nowhere. */
   onOpenFile?: (href: string) => void
 }) {
@@ -323,7 +321,6 @@ export function DocumentView({
             onAddToChat={onAddToChat && ((ed) => onAddToChat({ text: ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, '\n') }))}
             linkAuthor={linkAuthor}
             claimsClick={claimsClick}
-            onOpenInApp={onOpenInApp}
             onOpenFile={onOpenFile}
             media={media.media}
             onReady={onReady}

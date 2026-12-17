@@ -38,13 +38,13 @@ export function TestCaseFilters({
           <ListFilterIcon data-icon="inline-start" />
           Filter
           {count > 0 && (
-            <Badge variant="default" className="h-4 min-w-4 px-1 tabular-nums">
+            <Badge variant="default" size="count">
               {count}
             </Badge>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-72">
         <TestFilterMenu filters={filters} options={options} dimensions={dimensions} dimension={dimension} onDimension={setDimension} onChange={onChange} />
       </PopoverContent>
     </Popover>

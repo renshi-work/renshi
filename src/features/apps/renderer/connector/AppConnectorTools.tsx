@@ -127,7 +127,7 @@ export function AppConnectorTools({
   return (
     <section className="flex flex-col gap-2">
       {heading && <h2 className={LABEL}>This app's connector</h2>}
-      <Card className="gap-0 py-0">
+      <Card padding="none">
         <div className="flex min-h-12 items-center gap-3 px-4 py-2">
           <div className="min-w-0 flex-1">{status}</div>
           {tools.length >= SEARCH_FROM && (

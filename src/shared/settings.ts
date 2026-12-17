@@ -40,5 +40,6 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: { apps: {}, views: [] },
   viewOrder: [],
   browserIdentities: [],
-  bookmarksBar: true
+  bookmarksBar: true,
+  linksOpenIn: { kind: 'main' }
 }

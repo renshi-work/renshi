@@ -24,7 +24,7 @@ export function AppViewRow({ installation, view, icon, onOpen }: { installation:
   const place = placeLabel(view, projects)
 
   return (
-    <Item size="sm" className="relative rounded-none hover:bg-muted/50 has-focus-visible:bg-muted/50">
+    <Item size="sm" variant="row-link" className="relative">
       <ItemMedia>
         <AppLogo icon={icon} name={installation.name} />
       </ItemMedia>

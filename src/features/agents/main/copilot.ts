@@ -19,9 +19,11 @@ import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
 import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
+import { COPILOT_PAGES, CopilotPages, copilotWholeResult } from './copilot-pages'
 import { writesAgentConfig, writesInside } from './agent-config'
 import { agentCatalogs } from './catalog'
 import { agentsHost } from './host'
+import { PageAsking } from './page-asking'
 import type { ReportedServer, Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runner'
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
@@ -288,6 +290,18 @@ export class CopilotRunner implements Runner {
   private toolCounts = new Map<string, number>()
   private serversRead: Promise<void> | undefined
   private serversChanged = false
+  /** Asks before a page's tool call, which Copilot runs without asking anyone. */
+  private asking = new PageAsking({
+    provider: 'copilot',
+    mode: () => this.host.chat.permissionMode,
+    requestPermission: (...args) => this.host.requestPermission(...args)
+  })
+  /** The pages its MCP servers ship (features/interactive-results). */
+  readonly pages = new CopilotPages({
+    session: () => this.session,
+    own: (server) => this.servers.has(server),
+    allows: (server, tool, args) => this.asking.allows(server, tool, args)
+  })
 
   constructor(private host: RunnerHost) {}
 
@@ -303,7 +317,8 @@ export class CopilotRunner implements Runner {
     const bare = isNoProfile(this.host.profile)
     const appRepo = this.host.appRepository()
 
-    const client = copilotClient(executable, this.host.env(), meta.cwd)
+    // The runtime's flag for servers' pages; the session asks for them too (`COPILOT_PAGES`).
+    const client = copilotClient(executable, { ...this.host.env(), [COPILOT_PAGES.env]: 'true' }, meta.cwd)
     // Set before starting, so a dispose meanwhile stops it; each await below also checks.
     this.client = client
     const abandoned = async () => {
@@ -350,7 +365,7 @@ export class CopilotRunner implements Runner {
       skills: { ...(!bare && { directories: [join(this.host.skillsPluginDir(), 'skills')] }), disabledSkills: GITHUB_BROWSER_SKILLS },
       filesystem: appRepo ? { additionalDirectories: [appRepo] } : undefined,
       // GitHub's own browser and computer-use plugins are off here: agents use Renshi's browsers.
-      mcp: { servers, disabledServers },
+      mcp: { servers, disabledServers, enableApps: true },
       permissions: { onRequest: (request) => this.decide(request) },
       // Its ask_user tool: one question, its choices, a typed answer when allowed.
       interaction: { onUserInputRequest: async (request) => {
@@ -586,11 +601,14 @@ export class CopilotRunner implements Runner {
       case 'tool.execution_start': {
         this.finishStreaming()
         const { name, input } = copilotToolRow(event.data)
+        // Before its row: the chat asks at once whether its server ships a page.
+        this.pages.started(event.data)
         this.host.upsert({ id: event.data.toolCallId, kind: 'tool', name, input, status: 'running', ts: Date.now() })
         break
       }
       case 'tool.execution_complete': {
-        this.host.toolEnded(event.data.toolCallId, copilotToolResult(event.data))
+        const whole = copilotWholeResult(event.data)
+        this.host.toolEnded(event.data.toolCallId, { ...copilotToolResult(event.data), ...(whole && { whole }) })
         break
       }
       case 'assistant.usage': {
@@ -707,6 +725,8 @@ export class CopilotRunner implements Runner {
     this.subagents.clear()
     this.unclaimed = []
     this.toolCounts.clear()
+    this.pages.reset()
+    this.asking.reset()
     this.host.setBackground([])
     this.host.setMcpServers(null)
     if (client) await stopCopilotClient(client)
@@ -720,6 +740,7 @@ export class CopilotRunner implements Runner {
   dispose() {
     this.disposed = true
     this.turn.abort()
+    this.asking.reset()
     const { session, client } = this
     this.session = null
     this.client = null

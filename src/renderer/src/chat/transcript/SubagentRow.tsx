@@ -25,7 +25,7 @@ function useNow(active: boolean): number {
  * A call that started a subagent: its type and task, its calls and time, and while it works the call it is on now
  * under it. Opened: its calls, then its report (the call's result without the CLI's frame), set like a note.
  */
-export function SubagentRow({ tool, calls, cwd }: { tool: ToolItem; calls: ToolItem[]; cwd: string }) {
+export function SubagentRow({ tool, calls, cwd, sessionId }: { tool: ToolItem; calls: ToolItem[]; cwd: string; sessionId: string }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => id === tool.id || calls.some((c) => c.id === id), () => setOpen(true))
@@ -43,7 +43,7 @@ export function SubagentRow({ tool, calls, cwd }: { tool: ToolItem; calls: ToolI
       <TraceIcon>
         <BotIcon />
       </TraceIcon>
-      <TraceTitle className="min-w-0 shrink truncate font-medium">
+      <TraceTitle variant="strong" className="min-w-0 shrink truncate">
         {type}
         {task && <span className="font-normal"> · {task}</span>}
       </TraceTitle>
@@ -55,14 +55,14 @@ export function SubagentRow({ tool, calls, cwd }: { tool: ToolItem; calls: ToolI
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       {current && !open && (
         <div className="pl-6">
-          <ToolCallRow tool={current} cwd={cwd} />
+          <ToolCallRow tool={current} cwd={cwd} sessionId={sessionId} />
         </div>
       )}
       <TraceCollapsibleContent className="flex flex-col gap-2">
         {calls.length > 0 && (
           <Trace className="gap-1 pl-6">
             {calls.map((c) => (
-              <ToolCallRow key={c.id} tool={c} cwd={cwd} />
+              <ToolCallRow key={c.id} tool={c} cwd={cwd} sessionId={sessionId} />
             ))}
           </Trace>
         )}

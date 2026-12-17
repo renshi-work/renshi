@@ -62,6 +62,8 @@ export interface SettingsPageProps {
   target?: { id: string; nonce: number }
   providers: ProviderStatus[]
   onRefreshProviders: () => Promise<void>
+  /** The computer's default browser ("Arc"); null when the OS does not say. */
+  mainBrowser: string | null
   /** Pages link to each other, e.g. Default models to Agents. */
   onNavigate: (page: SettingsPageId, target?: string) => void
   /** The rows features add to this page (`SettingRowEntry`), for a page of `FeatureRowsPage` to render after its own. */

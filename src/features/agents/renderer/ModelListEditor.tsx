@@ -27,8 +27,8 @@ export function ModelListEditor({
       {models.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {models.map((id) => (
-            <Badge key={id} variant="secondary" className="font-mono">
-              {id}
+            <Badge key={id} variant="secondary">
+              <span className="font-mono">{id}</span>
               <button
                 type="button"
                 aria-label={`Remove ${id}`}
@@ -44,7 +44,8 @@ export function ModelListEditor({
       <div className="flex gap-2">
         <Input
           aria-label="Model id"
-          className="flex-1 font-mono text-xs"
+          variant="mono"
+          className="flex-1"
           spellCheck={false}
           placeholder={placeholder}
           value={draft}

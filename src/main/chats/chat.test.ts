@@ -11,6 +11,11 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
 import { fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ResultSource } from '../../features/interactive-results/shared'
+import { ResultStore } from '../../features/interactive-results/main'
 
 /**
  * The chat on its own: a fake host (session, ledger, app, events) and fake runners, so the queue, Stop, approvals and
@@ -478,6 +483,59 @@ describe('tool results', () => {
       { id: 'x1', kind: 'tool', name: '', input: undefined, status: 'done', output: 'late', ts: expect.any(Number), parent: 'task9' },
       { id: 'x2', kind: 'tool', name: '', input: undefined, status: 'running', ts: expect.any(Number), background: true }
     ])
+  })
+
+  it('the row of an MCP call keeps the files and sizes of its images, never their data, and does not say "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__granola__render_ui' })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n', 'aW1nMg=='] })
+    t.chat.toolEnded('t2', { status: 'done', output: 'ok', images: ['aW1n'], parent: 'task1', call: { name: 'mcp__granola__render_ui', input: {} } })
+    expect(t.items('tool')).toMatchObject([
+      { id: 't1', output: '', images: [{ file: 'image-0.png', width: 4, height: 3 }, { file: 'image-1.png', width: 4, height: 3 }] },
+      { id: 't2', output: 'ok', images: [{ file: 'image-0.png', width: 4, height: 3 }] }
+    ])
+    expect(t.calls.filter(([name]) => name === 'session.keepToolImages')).toEqual([['session.keepToolImages', 2], ['session.keepToolImages', 1]])
+    expect(JSON.stringify(t.calls)).not.toContain('aW1n')
+  })
+
+  it('a call whose server ships a page gets it on its row, kept beside the chat with its input and whole result', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'renshi-chat-pages-'))
+    const results = new ResultStore(dir)
+    const pages: ResultSource = {
+      page: async (tool) => (tool === 'mcp__mobbin__search' ? { server: 'mobbin', uri: 'ui://mobbin/search.html' } : undefined),
+      read: async (_server, uri) => ({ contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>gallery</p>' }] }),
+      tools: async () => [],
+      call: async () => ({ content: [] })
+    }
+    const t = open({ results, runner: { pages } })
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__mobbin__search', input: { query: 'tasks' } })
+    t.chat.upsert({ ...bash, id: 't2', name: 'mcp__linear__list' })
+    await flush()
+    t.chat.toolEnded('t1', { status: 'done', output: 'Found 8', whole: { content: [{ type: 'text', text: 'Found 8' }], structuredContent: { n: 8 } } })
+    await flush()
+    expect(t.items('tool').map((i) => i.page)).toEqual([{ server: 'mobbin' }, undefined])
+    expect(await t.chat.results.load('t1')).toMatchObject({ input: { query: 'tasks' }, result: { structuredContent: { n: 8 } }, html: '<p>gallery</p>' })
+    // The row itself holds neither the page nor the whole result.
+    expect(JSON.stringify(t.chat.items)).not.toContain('gallery')
+    expect(JSON.stringify(t.chat.items)).not.toContain('structuredContent')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('a permission a page asked for says so', async () => {
+    const t = open()
+    void t.chat.requestPermission('mcp__mobbin__save', { screen: 'Tempo' }, true, new AbortController().signal, { page: 'mobbin' })
+    expect(t.callsOf('emit.permission')).toMatchObject([{ request: { toolName: 'mcp__mobbin__save', page: 'mobbin' } }])
+  })
+
+  it('an image file the agent read is not kept: its row reads "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'Read', input: { file_path: '/a.png' } })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n'] })
+    expect(t.items('tool')).toEqual([{ ...bash, name: 'Read', input: { file_path: '/a.png' }, status: 'done', output: '[image]' }])
+    expect(t.calls.map(([name]) => name)).not.toContain('session.keepToolImages')
   })
 
   it('a call cut off by Stop reads as stopped, one that finished does not', async () => {

@@ -116,6 +116,12 @@ _Avoid_: execution, job; **Test run** (a test's verdict)
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
 
+### Interactive results
+
+**Interactive result**:
+A page an MCP server ships for a tool's result, shown in the chat in a frame of its own. It can do only what Renshi answers it.
+_Avoid_: widget, MCP app (an app is something the user installs), embed
+
 ### Browsers
 
 **Session browser**:
