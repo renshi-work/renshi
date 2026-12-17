@@ -183,7 +183,7 @@ export function AppPage({
                 Open
               </Button>
             )}
-            <AppPageMenu app={app} installation={installation} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
+            <AppPageMenu app={app} installation={installation} skills={brought?.skills.length ?? 0} others={installations.length > 1} onChangeKey={() => setChanging(true)} onAddAnother={() => setInstalling(true)} />
           </>
         ) : (
           <Button size="sm" onClick={() => setInstalling(true)}>

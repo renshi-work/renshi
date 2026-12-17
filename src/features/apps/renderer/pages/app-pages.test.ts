@@ -25,7 +25,7 @@ import { enterFullScreen, leaveFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import type { BrowserId, ChatId } from '../../../../shared/core/ids'
 import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath, viewSlot } from '../views/app-views'
-import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAppPages, shownAppPage } from './app-pages'
+import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAbsentAppPage, openAppPages, pageInstallation, shownAppPage } from './app-pages'
 
 const view = (id: string, path: string): AppView => ({ id, name: id, place: 'sessions', path })
 const installation = (id: string, app: string, views: AppView[] = [], keyValues?: Record<string, string>): AppInstallation => ({ id, app, name: id, createdAt: 0, views, keyValues })
@@ -234,5 +234,46 @@ describe('closing an app page', () => {
     appPageAdded(s, '/shop', page, saved({ project: '/shop' }))
     expect(readPills(s)).toMatchObject({ order: ['app:kept', appPagePill(other.id)], shown: 'app:kept' })
     expect(appPages(s)).toEqual([other])
+  })
+})
+
+describe('an item of an app not installed', () => {
+  const TESTING = installation('testing', 'vqa/testing')
+  const absent = { app: 'vqa/testing', appName: 'Testing', kept: 'Batch 4' }
+  const openAbsent = (path = '/batches/4') => openAbsentAppPage(s, { installationId: 'testing', path, name: 'Batch 4', absent })
+
+  it('opens a tab saying so, once per item, shown', () => {
+    openAbsent()
+    openAbsent()
+    expect(appPages(s)).toMatchObject([{ installationId: 'testing', path: '/batches/4', absent }])
+    expect(readPills(s)).toMatchObject({ order: [appPagePill(last().id)], shown: appPagePill(last().id) })
+    openAbsent('/batches/5')
+    expect(paths()).toEqual(['/batches/4', '/batches/5'])
+  })
+
+  it('stays when the settings change, and is the page once its app is installed again', () => {
+    openAbsent()
+    install(LINEAR)
+    expect(appPages(s)).toHaveLength(1)
+    expect(pageInstallation(last())).toBeUndefined()
+    // A single app comes back under the same id; another app's new installation is found by its app.
+    install(LINEAR, TESTING)
+    expect(pageInstallation(last())).toBe(TESTING)
+    const again = { ...TESTING, id: 'testing-2' }
+    install(again)
+    expect(pageInstallation(last())).toBe(again)
+    // With two, which one held it cannot be told.
+    install(again, { ...TESTING, id: 'testing-3' })
+    expect(pageInstallation(last())).toBeUndefined()
+    expect(appPages(s)).toHaveLength(1)
+  })
+
+  it('a page opened while its app was installed still closes with it', async () => {
+    install(LINEAR, BOARDS, TESTING)
+    openAppPages(s, [{ installationId: 'testing', path: '/batches/4' }], 'user')
+    openAbsent('/batches/5')
+    await vi.waitFor(() => expect(appPages(s)).toHaveLength(2))
+    install(LINEAR, BOARDS)
+    expect(appPages(s).map((p) => p.path)).toEqual(['/batches/5'])
   })
 })

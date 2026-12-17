@@ -30,7 +30,7 @@ where it is set up or fixed. Nothing is configured in the list.
   process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
   servers' part of the files.
 - `chatApps` (apps feature): the installed apps' servers, and the agent's own server to the same service. One of an app's
-  several has the app's name in grey (`McpServerRow.app`).
+  several has the app's name in grey (`McpServerRow.app`); one of an app that comes with Renshi says so (`where`).
 - The order: problems, the apps (an app's servers together, in its order), the user's own by name, Renshi's. A server not
   used goes right after the one used instead, unless its app has several.
 - `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet), `McpServerList`, `McpServerCard`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppListing } from '../../shared'
-import { appFactLine, appLicense, appPublisher, appSource, installListing } from './app-facts'
+import { appFactLine, appLicense, appPublisher, appSource, installListing, uninstallLine } from './app-facts'
 
 const listing = (app: Partial<AppListing> & { id: string }): AppListing => ({ manifest: { name: 'App' }, included: false, owner: false, history: [], ...app })
 const acme = { id: 'acme', name: 'acme/renshi-apps', url: 'https://github.com/acme/renshi-apps' }
@@ -61,5 +61,19 @@ describe('installListing', () => {
     expect(installListing('you/notes', [linear], { name: 'Notes', license: 'MIT' })).toEqual({ id: 'you/notes', manifest: { name: 'Notes', license: 'MIT' }, included: false, owner: true, history: [] })
     expect(installListing('you/notes', [linear], null)).toBeUndefined()
     expect(installListing('acme/flaky', [linear], { name: 'Flaky' })).toBeUndefined()
+  })
+})
+
+describe('what Uninstall says', () => {
+  const testing = { places: ['sessions' as const], repository: true, single: true, mcp: { tests: { tools: 'mcp/tests.ts' } } }
+  it('an app in sessions with tools and skills that keeps what it saved', () => {
+    expect(uninstallLine(testing, { views: 1, skills: 2, others: false })).toBe('Its tab, its tools and its skills go with it. What it saved is kept.')
+    expect(uninstallLine({ ...testing, mcp: undefined }, { views: 2, skills: 1, others: false })).toBe('Its tabs and its skill go with it. What it saved is kept.')
+  })
+  it('any other app: its views, its data and its keys; the other installations stay', () => {
+    expect(uninstallLine({}, { views: 0, skills: 0, others: false })).toBe('Its views, its data and its keys go with it.')
+    expect(uninstallLine({ mcp: { default: { url: 'https://mcp.linear.app/mcp' } } }, { views: 3, skills: 1, others: true })).toBe(
+      'Its views, its tools, its skill, its data and its keys go with it. The other installations of the app stay.'
+    )
   })
 })

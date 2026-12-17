@@ -23,6 +23,12 @@ export interface AppPage {
   url?: string
   /** What the one who opened it calls it (a link's words), until the page gives its title. */
   name?: string
+  /**
+   * Opened while its app was not installed (an item's pill of an app uninstalled since): the app, by id when the item
+   * says it, and what the session keeps of it (the item's name). The tab says so with Install, and becomes the page once
+   * the app is installed again.
+   */
+  absent?: { app?: string; appName: string; kept?: string }
 }
 
 const PAGE = 'app:page:'
@@ -69,6 +75,18 @@ export const appPages = (sessionId: string): readonly AppPage[] => pages.get(ses
 
 const installed = (id: string): AppInstallation | undefined => readSettings().apps.find((a) => a.id === id)
 
+/**
+ * The installation a page is of: its own, or for one opened while its app was not installed, the app's one installation
+ * since (a `single` app's has the same id again; another's is a new one). With several, none: which one held the item
+ * cannot be told.
+ */
+export function pageInstallation(page: Pick<AppPage, 'installationId' | 'absent'>, apps: readonly AppInstallation[] = readSettings().apps): AppInstallation | undefined {
+  const own = apps.find((a) => a.id === page.installationId)
+  if (own || !page.absent?.app) return own
+  const ofApp = apps.filter((a) => a.app === page.absent?.app)
+  return ofApp.length === 1 ? ofApp[0] : undefined
+}
+
 // ---- what is open ----
 
 /** An app's page in a session's workspace: an item's tab, or a view's pill. */
@@ -87,7 +105,7 @@ interface OpenPage {
 function openPage(sessionId: string, key: string): OpenPage | undefined {
   if (key.startsWith(PAGE)) {
     const page = appPages(sessionId).find((p) => appPagePill(p.id) === key)
-    const installation = page && installed(page.installationId)
+    const installation = page && pageInstallation(page)
     return installation && { key: appPagePill(page.id), installation, slot: page.id, path: viewPath(page.id, page.path), from: page }
   }
   for (const installation of readSettings().apps) {
@@ -209,6 +227,29 @@ function openNow(sessionId: string, requests: AppPageRequest[], by: 'user' | 'ag
   dispatchPills(sessionId, { type: 'agentOpened', keys, shown: first, hold: readFullScreen()?.sessionId === sessionId })
 }
 
+/**
+ * Opens the tab of an item whose app is not installed (any more): "‹App› is not installed", what the session keeps of it,
+ * and Install. One tab per item, as for an installed app's; by the user only.
+ */
+export function openAbsentAppPage(sessionId: string, request: AppPageRequest & { absent: NonNullable<AppPage['absent']> }): void {
+  start()
+  const sameApp = (page: AppPage) => !!page.absent && (page.absent.app ?? page.absent.appName) === (request.absent.app ?? request.absent.appName)
+  const there = appPages(sessionId).find((page) => sameApp(page) && page.path === request.path)
+  let key = there && appPagePill(there.id)
+  if (!key) {
+    const { installationId, path, url, name, absent } = request
+    const page: AppPage = { id: crypto.randomUUID(), installationId, path, ...(url && { url }), ...(name?.trim() && { name: name.trim() }), absent }
+    pages.set(sessionId, [...appPages(sessionId), page])
+    // Once its app is installed again, its tab's name follows where it is.
+    viewHistory(page.id, page.path).subscribe(changed)
+    // Before its pill: the workspace closes a pill it knows no tab for.
+    changed()
+    key = appPagePill(page.id)
+    dispatchPills(sessionId, { type: 'add', key })
+  }
+  dispatchPills(sessionId, { type: 'open', key })
+}
+
 appsClient.on('openPages', ({ sessionId, pages: requests }) => openAppPages(sessionId, requests, 'agent'))
 
 // ---- closing ----
@@ -222,11 +263,14 @@ export function dropAppPage(sessionId: string, id: string) {
   changed()
 }
 
-/** An uninstalled app's pages close, in every session. */
+/**
+ * An uninstalled app's pages close, in every session; one opened while its app was not installed stays, and says so
+ * again.
+ */
 function closeUninstalled() {
   for (const [sessionId, open] of pages) {
     for (const page of open) {
-      if (installed(page.installationId)) continue
+      if (page.absent || installed(page.installationId)) continue
       dispatchPills(sessionId, { type: 'close', key: appPagePill(page.id) })
       dropAppPage(sessionId, page.id)
     }

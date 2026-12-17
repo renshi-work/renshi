@@ -144,7 +144,7 @@ describe('chatApps', () => {
   it('lists the installed apps with a connector and its keys, with the agent’s own when it has one', () => {
     const odoo = { app: 'vqa/odoo', name: 'Odoo', keys: ['ODOO_API_KEY'] }
     apps.installed = [{ ...odoo, id: 'a', connector: { error: 'refused' } }, { ...odoo, id: 'no-key', keys: [] }, { id: 'no-mcp', app: 'x/y', name: 'Y', keys: ['K'] }]
-    expect(chatApps('deepseek', qa, '/p', {})).toEqual([{ id: 'a', server: 'default', label: 'Odoo', service: 'Odoo', error: 'refused' }])
+    expect(chatApps('deepseek', qa, '/p', {})).toEqual([{ id: 'a', server: 'default', label: 'Odoo', service: 'Odoo', error: 'refused', included: true }])
     fs.existsSync.mockReturnValue(true)
     fs.readFileSync.mockReturnValue('[mcp_servers.erp]\nurl = "https://acme.odoo.com/mcp"\n')
     expect(chatApps('codex', qa, '/p', {})[0].own).toEqual({ name: 'erp' })

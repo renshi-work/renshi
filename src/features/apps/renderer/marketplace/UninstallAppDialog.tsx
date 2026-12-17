@@ -1,4 +1,4 @@
-import type { AppInstallation } from '../../shared'
+import type { AppInstallation, AppManifest } from '../../shared'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,19 +11,24 @@ import {
 } from '@renshi/design/components/alert-dialog'
 import { appsClient } from '../client'
 import { report } from '@/lib/report'
+import { uninstallLine } from './app-facts'
 
+/** Uninstall ‹name›?, saying what goes with it and what stays (`uninstallLine`). */
 export function UninstallAppDialog({
   installation,
+  manifest,
+  skills,
   others,
-  keepsData,
   open,
   onOpenChange
 }: {
   installation: AppInstallation
+  /** Undefined when its files are gone. */
+  manifest: AppManifest | undefined
+  /** How many skills it brings. */
+  skills: number
   /** The app has other installations. */
   others: boolean
-  /** What it saved stays for its next installation (manifest `single`). */
-  keepsData: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -32,10 +37,7 @@ export function UninstallAppDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Uninstall {installation.name}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {keepsData ? 'Its tab, its tools and its skills go with it. What it saved is kept.' : 'Its views, its data and its keys go with it.'}
-            {others && ' The other installations of the app stay.'}
-          </AlertDialogDescription>
+          <AlertDialogDescription>{uninstallLine(manifest, { views: installation.views.length, skills, others })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

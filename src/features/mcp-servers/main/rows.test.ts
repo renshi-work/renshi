@@ -140,6 +140,13 @@ describe("the apps' connectors", () => {
     expect(row({ connectors: building, reported }, 'app:i1')).toMatchObject({ status: 'failed' })
   })
 
+  it('one of an app that comes with Renshi says so, whatever its state', () => {
+    expect(app({ included: true })).toMatchObject({ status: 'unknown', where: 'Comes with Renshi' })
+    expect(app({ included: true }, { listed: new Map([['linear_globex', 7]]) })).toMatchObject({ status: 'connected', tools: 7, where: 'Comes with Renshi' })
+    expect(app({ included: true, error: 'boom' })).toMatchObject({ status: 'failed', where: 'Comes with Renshi' })
+    expect(app({})?.where).toBeUndefined()
+  })
+
   it('an app being built in the session has a row that leads nowhere', () => {
     const building = { servers: [{ installationId: 'artifact:s:a', server: 'default', label: 'Trello', name: 'trello', building: true as const }], exclude: [] }
     expect(row({ connectors: building }, 'app:artifact:s:a')).toEqual({ id: 'app:artifact:s:a', name: 'Trello', owner: 'app', status: 'unknown' })

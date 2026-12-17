@@ -6,7 +6,9 @@ is one shape for anything an app hands over. `toObject` adds the app's `source` 
 message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 
 - Its pill in a message or the transcript opens the item in its app, a tab of that chat's session
-  (`pages/CLAUDE.md`); an item without a path opens the app, and once the app is uninstalled, its `url` in the browser.
+  (`pages/CLAUDE.md`); an item without a path opens the app. Once the app is uninstalled: a tab saying so, with Install;
+  an item with only a `url`, that page in the browser.
+- `problems` (SDK 1.3: a batch's failed tests) gives its pill the red dot, as a core kind's problems do.
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
   by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
 - `AttachToChatMenuItem` (for a DropdownMenu): one item when a chat is on screen, else a submenu of the open chats.

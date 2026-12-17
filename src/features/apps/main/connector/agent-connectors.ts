@@ -8,6 +8,7 @@ import { PROVIDER_IDS } from '../../../agents/shared'
 import {
   connectorOf,
   DEFAULT_SERVER,
+  INCLUDED_PUBLISHER,
   installationSlug,
   isOwnServer,
   isPackageServer,
@@ -363,6 +364,8 @@ export interface ChatApp extends ServerNames {
   service: string
   /** A program on this computer (an npm package of the app), not a service elsewhere. */
   local?: true
+  /** Its app comes with Renshi (publisher `INCLUDED_PUBLISHER`). */
+  included?: true
   /** Why its tools could not be listed (`AppConnectorState.error`). */
   error?: string
   /** The agent's own connector to the same service, when it has one. */
@@ -385,6 +388,7 @@ export function chatApps(provider: ProviderId, profile: AgentProfile, project: s
         ...serverNames(installed.id, name),
         service: serverService(manifest, name),
         ...(isPackageServer(def) && { local: true as const }),
+        ...(installed.app.split('/')[0] === INCLUDED_PUBLISHER && { included: true as const }),
         ...(state?.error && { error: state.error }),
         ...(own && { own: { name: own.name } })
       }]

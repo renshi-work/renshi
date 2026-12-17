@@ -15,7 +15,8 @@ id>`). Also from ⌘K ("Marketplace", each installation by name).
   README, source, publisher, license, version, what it needs) · Views (their projects changed in place) · Settings (the
   fields Renshi draws, or the app's `/settings` without Renshi's row; `setup: true` makes an installation open there first) · Tools · Skills
   (`../skills/AppSkills.tsx`: each with its switch, opening as a page; `src/features/skills/CLAUDE.md`) · Version history.
-- An app in sessions only has no Open; a `single` one no Add another.
+- An app in sessions only has no Open; a `single` one no Add another. An included one's About says "Made by Renshi" and
+  "Comes with Renshi" as its version. Uninstall says what goes and stays from what it brings (`uninstallLine`).
 - The tab is kept per app (`renshi:app-tab:<id>`, targets `tab:<id>` and `setting:<field>`, a row of Settings' search); from a card it opens on About
   (`FROM_MARKETPLACE`).
 - Settings sidebar: a warning dot on an installation missing a key its app asks for, or whose key the service no

@@ -1,10 +1,11 @@
 import { AppWindowIcon } from 'lucide-react'
+import { appItemTitle } from '../../../../shared/core/app-items'
 import type { AppItem } from '../../shared'
 import type { PillDetailsProps, RendererKind } from '@/attachables/kind'
 import { readSettings, useSettings } from '@/hooks/use-settings'
 import { AppLogo } from '../AppLogo'
 import { appItemInstallationLabel } from '../apps'
-import { openAppPages } from '../pages/app-pages'
+import { openAbsentAppPage, openAppPages } from '../pages/app-pages'
 import { useAppIcon } from '../use-app-icons'
 import { appViewActions } from '../views/app-views'
 import { AppItemAttachmentDetails } from './AppItemAttachmentDetails'
@@ -19,13 +20,16 @@ export const appItemRendererKind: RendererKind<AppItem> = {
   // Its pill opens the item in its app (`open`); this is only where a stray reveal lands.
   reveal: (a) => ({ tab: 'captures', item: { id: a.id } }),
   // In its app, in a tab of this session's workspace; the app itself when the item has no page there. Without the app
-  // (uninstalled since), its page on the web.
-  open: ({ installation, item }, { sessionId, openExternal }) => () => {
+  // (uninstalled since): a tab saying so, with Install; an item with only a page on the web, that page.
+  open: ({ app, installation, item }, { sessionId, openExternal }) => () => {
+    const { path, url, key, title } = item
+    const name = [key, title].filter(Boolean).join(' ')
     if (installation && readSettings().apps.some((i) => i.id === installation.id)) {
-      const { path, url, key, title } = item
-      if (path) openAppPages(sessionId, [{ installationId: installation.id, path, url, name: [key, title].filter(Boolean).join(' ') }], 'user')
+      if (path) openAppPages(sessionId, [{ installationId: installation.id, path, url, name }], 'user')
       else appViewActions()?.open(installation.id)
-    } else if (item.url) openExternal(item.url)
+    } else if (installation && (path || !url)) {
+      openAbsentAppPage(sessionId, { installationId: installation.id, path: path || '/', url, name, absent: { app: app.id, appName: app.name, kept: appItemTitle(item) } })
+    } else if (url) openExternal(url)
   },
   pill: {
     Icon: function AppItemIcon({ attachable }) {

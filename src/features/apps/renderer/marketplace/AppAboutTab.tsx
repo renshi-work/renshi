@@ -3,6 +3,7 @@ import { FolderGit2Icon, PlusIcon } from 'lucide-react'
 import { isSecretKey, type AppListing, type AppInstallation } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { CodeBlockCopyButton } from '@renshi/design/components/code-block'
+import { Avatar, AvatarFallback } from '@renshi/design/components/avatar'
 import { AppPublisher } from './AppFacts'
 import { appLicense, appSource } from './app-facts'
 import { MarkdownContent } from '@/components/MarkdownContent'
@@ -44,33 +45,52 @@ export function AppAboutTab({
         )}
       </div>
       <dl className="flex w-48 shrink-0 flex-col gap-4 text-sm">
-        <Fact label="Source">
-          {source.kind === 'repository' ? (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <FolderGit2Icon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">{source.text}</span>
-              {source.repository && <CodeBlockCopyButton value={source.repository.url} title="Copy link" />}
-            </span>
-          ) : (
-            <span>{source.text}</span>
-          )}
-        </Fact>
-        <Fact label="Publisher">
-          <AppPublisher app={app} />
-        </Fact>
-        <Fact label="License">
-          <span className="truncate">{appLicense(app)}</span>
-        </Fact>
-        {!app.included && version && (
-          <Fact label="Version">
-            <span className="tabular-nums">{[version, at && versionDay(at)].filter(Boolean).join(' · ')}</span>
-            {installation && app.update && (
-              <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={onHistory}>
-                <span aria-hidden className="size-1.5 rounded-full bg-info" />
-                {app.update.version} available
-              </Button>
+        {app.included ? (
+          // Shipped with Renshi: Renshi makes it, and it comes with each version of Renshi.
+          <>
+            <Fact label="Made by">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Avatar className="size-4" aria-hidden>
+                  <AvatarFallback className="text-xs">R</AvatarFallback>
+                </Avatar>
+                Renshi
+              </span>
+            </Fact>
+            <Fact label="Version">
+              <span>Comes with Renshi</span>
+            </Fact>
+          </>
+        ) : (
+          <>
+            <Fact label="Source">
+              {source.kind === 'repository' ? (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <FolderGit2Icon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{source.text}</span>
+                  {source.repository && <CodeBlockCopyButton value={source.repository.url} title="Copy link" />}
+                </span>
+              ) : (
+                <span>{source.text}</span>
+              )}
+            </Fact>
+            <Fact label="Publisher">
+              <AppPublisher app={app} />
+            </Fact>
+            <Fact label="License">
+              <span className="truncate">{appLicense(app)}</span>
+            </Fact>
+            {version && (
+              <Fact label="Version">
+                <span className="tabular-nums">{[version, at && versionDay(at)].filter(Boolean).join(' · ')}</span>
+                {installation && app.update && (
+                  <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={onHistory}>
+                    <span aria-hidden className="size-1.5 rounded-full bg-info" />
+                    {app.update.version} available
+                  </Button>
+                )}
+              </Fact>
             )}
-          </Fact>
+          </>
         )}
         {keys.length > 0 && (
           <Fact label="Needs">

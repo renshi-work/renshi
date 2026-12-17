@@ -64,9 +64,9 @@ const ALL: Attachable[] = [
   // A sent folder upload whose copy is there: its pill opens the Uploads tab.
   { ...(FIXTURES.find((a) => a.id === 'up-big') as Attachable), id: 'up-dir', sent: true, file: 'logs', problem: undefined } as Attachable
 ]
-const mocked = vi.hoisted(() => ({ openAppPages: vi.fn(), readSettings: vi.fn() }))
+const mocked = vi.hoisted(() => ({ openAppPages: vi.fn(), openAbsentAppPage: vi.fn(), readSettings: vi.fn() }))
 vi.mock('@/hooks/use-settings', async (original) => ({ ...(await original<object>()), readSettings: mocked.readSettings }))
-vi.mock('../../../features/apps/renderer/pages/app-pages', async (original) => ({ ...(await original<object>()), openAppPages: mocked.openAppPages }))
+vi.mock('../../../features/apps/renderer/pages/app-pages', async (original) => ({ ...(await original<object>()), openAppPages: mocked.openAppPages, openAbsentAppPage: mocked.openAbsentAppPage }))
 const eachAll = <T>(f: (a: Attachable) => T) => Object.fromEntries(ALL.map((a) => [a.id, f(a)]))
 const opened = (a: Attachable, sent: boolean) => {
   const action = openAction(a, { sent, sessionId: 's1', openExternal: () => {} })
@@ -91,10 +91,19 @@ describe('renderer kind questions (K1)', () => {
     click({ ...issue, installation: { id: 'linear', name: 'Linear' }, item })
     expect(mocked.openAppPages).toHaveBeenCalledWith('chips', [{ installationId: 'linear', path: '/issues/ACM-142', url: item.url, name: `${item.key} ${item.title}` }], 'user')
     expect(urls).toEqual([])
-    // Uninstalled since: its page on the web.
+    // Uninstalled since: a tab saying so, with what the session keeps of it.
     click({ ...issue, installation: { id: 'gone', name: 'Linear' }, item })
-    expect(urls).toEqual([item.url])
+    expect(mocked.openAbsentAppPage).toHaveBeenCalledWith('chips', {
+      installationId: 'gone',
+      path: '/issues/ACM-142',
+      url: item.url,
+      name: `${item.key} ${item.title}`,
+      absent: { app: issue.app.id, appName: issue.app.name, kept: `${item.key} ${item.title}` }
+    })
     expect(mocked.openAppPages).toHaveBeenCalledTimes(1)
+    // One with no page in the app: its page on the web.
+    click({ ...issue, installation: { id: 'gone', name: 'Linear' }, item: { ...item, path: undefined } })
+    expect(urls).toEqual([item.url])
   })
   it('open: an app item without an installation opens its page on the web', () => {
     const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>
