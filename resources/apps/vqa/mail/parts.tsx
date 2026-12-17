@@ -29,8 +29,9 @@ import {
 } from '@renshi/ui'
 import { openSession, useProjects, useStored } from '@renshi/app'
 import { ArchiveIcon, CircleAlertIcon, FileIcon, FolderIcon, InboxIcon, SendIcon, StarIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
+import { mailboxInitial } from './format'
 import { useMail } from './shell'
-import { BOX_NAMES, type Action, type Box, type Place } from './types'
+import { BOX_NAMES, type AccountView, type Action, type Box, type Place } from './types'
 
 /** Small parts the list and the conversation share. */
 
@@ -117,7 +118,8 @@ function destinations(place: Place, own: { path: string; name: string }[]): { ma
 export function MoveMenu({ open, onOpenChange, onMove, children, align = 'start' }: { open: boolean; onOpenChange: (open: boolean) => void; onMove: (action: Action) => void; children: ReactNode; align?: 'start' | 'end' }) {
   const m = useMail()
   const [last, setLast] = useStored('mail.lastMove', '')
-  const { main, end } = destinations(m.place, m.folders?.own ?? [])
+  // With several mailboxes, a folder is one mailbox's: All inboxes moves to the boxes every mailbox has.
+  const { main, end } = destinations(m.place, m.several && m.place.account === undefined ? [] : (m.folders?.own ?? []))
   const used = main.find((d) => d.key === last)
   const ordered = used ? [used, ...main.filter((d) => d !== used)] : main
   const pick = (d: Destination) => {
@@ -183,3 +185,37 @@ export function ProblemAlert({ title, description, action, destructive = true }:
     </Alert>
   )
 }
+
+/** A mailbox's colours (`AccountView.color`, 0–7), Renshi's project tones, the first the design's blue. */
+const MAILBOX_TONES = [
+  'bg-project-5 text-project-5-foreground',
+  'bg-project-8 text-project-8-foreground',
+  'bg-project-7 text-project-7-foreground',
+  'bg-project-1 text-project-1-foreground',
+  'bg-project-2 text-project-2-foreground',
+  'bg-project-3 text-project-3-foreground',
+  'bg-project-4 text-project-4-foreground',
+  'bg-project-6 text-project-6-foreground'
+]
+
+const MARK_SIZES = {
+  sm: 'size-3.5 rounded-sm text-3xs',
+  md: 'size-4 rounded-sm text-2xs',
+  lg: 'size-7 rounded-md text-xs'
+}
+
+/** A mailbox's coloured initial: before a row's time, in the sidebar, the conversation's head, Settings. */
+export function MailboxMark({ account, size = 'sm', className }: { account: Pick<AccountView, 'address' | 'color'>; size?: keyof typeof MARK_SIZES; className?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={account.address}
+      className={cn('flex shrink-0 items-center justify-center leading-none font-bold', MARK_SIZES[size], MAILBOX_TONES[account.color % MAILBOX_TONES.length], className)}
+    >
+      {mailboxInitial(account.address)}
+    </span>
+  )
+}
+
+/** Renshi's Ask agent key, as this computer writes it. */
+export const ASK_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘J' : 'Ctrl J'
