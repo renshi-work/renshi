@@ -13,8 +13,8 @@ import type { AppInstallation } from './types'
 export const TESTING_APP = 'vqa/testing'
 /** Testing's own server: its tools are the agents' test tools. */
 export const TESTING_SERVER = 'tests'
-/** Where Testing may be, as its manifest says (`places`, `repository`): `testing.test.ts` holds them to it. */
-export const TESTING_RULES = { places: ['sessions' as const], repository: true }
+/** Where Testing may be, as its manifest says (`places`; any project, Git or not): `testing.test.ts` holds it to it. */
+export const TESTING_RULES = { places: ['sessions' as const] }
 /** Its one setting: the Playwright config, per project. */
 export const TESTING_CONFIG = 'config'
 

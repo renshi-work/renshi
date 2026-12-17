@@ -23,7 +23,6 @@
     "icon": "icon.svg",
     "sdk": "^1.3",
     "session": true,
-    "repository": true,
     "places": ["sessions"],
     "single": true,
     "preinstalled": true,

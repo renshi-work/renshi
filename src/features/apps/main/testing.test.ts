@@ -21,7 +21,7 @@ describe('the Testing app and the built-in tests it took over', () => {
   it('knows Testing as its manifest says it', () => {
     expect(manifest.id).toBe(TESTING_APP)
     expect(manifest.places).toEqual(TESTING_RULES.places)
-    expect(manifest.repository).toBe(TESTING_RULES.repository)
+    expect(manifest.repository).toBeUndefined()
     expect(Object.keys(manifest.mcp)).toEqual([TESTING_SERVER])
     expect(manifest.preinstalled).toBe(true)
   })
@@ -31,8 +31,9 @@ describe('the Testing app and the built-in tests it took over', () => {
     // Working, or not installed: never.
     expect(testingDown([testing()], '/shop', repo)).toBeUndefined()
     expect(testingDown([], '/shop', repo)).toBeUndefined()
-    // Not where Testing is: a project that is no repository, one its view left out, its server turned off.
-    expect(testingDown([testing({}, 'down')], '/notes', { path: '/notes', git: false })).toBeUndefined()
+    // A project that is no repository has Testing too.
+    expect(testingDown([testing({}, 'down')], '/notes', { path: '/notes', git: false })).toBe('down')
+    // Not where Testing is: one its view left out, its server turned off.
     const elsewhere = testing({ views: [{ id: 'v', name: 'Testing', path: '/', place: 'sessions', projects: ['/blog'] }] }, 'down')
     expect(testingDown([elsewhere], '/shop', repo)).toBeUndefined()
     expect(testingDown([testing({ connectors: { tests: { tools: [], error: 'down', off: true } } })], '/shop', repo)).toBeUndefined()

@@ -109,9 +109,9 @@ describe('renderer kind questions (K1)', () => {
     mocked.readSettings.mockReturnValue({ ...DEFAULT_SETTINGS, apps: [testing('It did not build.')] })
     expect(openAction(batch, ctx)).toBe('reveal')
     expect([attachableTabLabel(batch), attachableTabLabel(cases)]).toEqual(['Test Results', 'Test Cases'])
-    // Testing cannot be in a project that is no repository: there it is as if not installed.
+    // A project that is no repository has Testing too: still down, still the tabs.
     mocked.readProjects.mockReturnValueOnce([{ path: '/repo', git: false }])
-    expect(typeof openAction(batch, ctx)).toBe('function')
+    expect(openAction(batch, ctx)).toBe('reveal')
   })
   it('open: an app item opens in its app, a tab of the session its chip is in', () => {
     const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>

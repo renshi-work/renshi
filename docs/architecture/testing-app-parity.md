@@ -68,7 +68,7 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
 
 | Behaviour | Now | Checked |
 |---|---|---|
-| Test Cases and Test Results | Differs: one view, Testing, in sessions of a Git project; the two tabs only stand in | Code, `tabs.test.ts`; built app |
+| Test Cases and Test Results | Differs: one view, Testing, in sessions of any project; the two tabs only stand in | Code, `tabs.test.ts`; built app |
 | Launcher, + and palette | Holds, as an app view | Built app |
 | Tree, search, filters, ticks, Run all, Run N, Stop | Holds | Code, `tree.test.ts` |
 | Case page: facts, history, code, Show in Files | Holds for runs made in Testing; old runs are not in a test's history | Code |
@@ -87,7 +87,7 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
 | `set_test_config`, the config in `get_project_settings` | Differs: `set_app_setting`; `get_project_settings` lists the configs and points to it | Code, `mcp.test.ts` |
 | The setup skill sets the config | Differs: through `set_app_setting` | Code |
 | `draft-test-cases` | Holds, built-in; it points at Testing's skills and tools | Code |
-| Smoke test opens both tabs | Differs: both absent (Testing has the tests; the throwaway project is no Git repository) | Code |
+| Smoke test opens both tabs | Differs: both absent (Testing has the tests) | Code |
 | Legacy frame calls | Holds, frozen | Code |
 | Docs | Updated (root, README, GLOSSARY, the features' CLAUDE.md) | `src/docs.test.ts` |
 
@@ -100,7 +100,7 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
 | A batch's files | Holds, read by Testing through Renshi (it cannot write there) | Code, `session-tests.test.ts` |
 | `Project.tests`, `ProjectSettings.testConfig` | Holds, kept; `testConfig` is `internal` | Code |
 | After going back to an older Renshi | Old runs are there, Testing's are not (their files stay) | Release notes |
-| A non-Git project | Lost: Testing needs a repository (`repository: true`), so neither its view nor the old tabs | Code, `main/testing.test.ts` |
+| A non-Git project | Gained: Testing has no `repository` rule, so it works there too; only "files changed since" a run is missing, Git being what tells it | Code, `main/testing.test.ts` |
 
 ## Measured
 
