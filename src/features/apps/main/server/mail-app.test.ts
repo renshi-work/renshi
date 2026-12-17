@@ -201,11 +201,42 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     const saved = await call<{ saved: boolean }>('saveDraft', { ...draft, html: '<p>Both plugs are free.</p>' }, { server: true })
     expect(saved.saved).toBe(true)
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(1)
+    const kinds = await call<Record<string, { to: { address: string }[]; subject: string }>>('draftKinds', conv.last)
+    expect(kinds.reply.to.map((p) => p.address)).toEqual(['aleksandra@northwind.example'])
+    expect(kinds.forward).toMatchObject({ to: [], subject: 'Fwd: Re: Meridian arrival moved to Tuesday' })
     await call('addAttachment', draft.id, 'plan.txt', 'text/plain', Buffer.from('berth 4').toString('base64'))
+    // A save the page sent before the file was in keeps it.
+    const resaved = await call<{ attachments: { name: string }[] }>('saveDraft', { ...draft, html: '<p>Both plugs are free.</p>' })
+    expect(resaved.attachments.map((a) => a.name)).toEqual(['plan.txt'])
     expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sent', thread })
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(0)
     const after = await call<{ messages: { mine: boolean; folder: string }[] }>('conversation', thread, { box: 'inbox' })
     expect(after.messages.map((m) => m.folder)).toEqual(['Inbox', 'Sent', 'Inbox', 'Sent'])
+  }, 30_000)
+
+  it('opens a draft written elsewhere with its files', async () => {
+    const flow = await direct()
+    await flow.append(
+      'Drafts',
+      message({
+        from: `Sam Okafor <${USER}>`,
+        to: 'Nadia Haddad <nadia@quay-logistics.example>',
+        subject: 'Crane 4',
+        id: 'd1@harbourline.example',
+        date: at(55),
+        extra: 'Content-Type: multipart/mixed; boundary="b2"',
+        body: ['--b2', 'Content-Type: text/plain; charset=utf-8', '', 'The report is attached.', '--b2', 'Content-Type: application/pdf; name="crane-4.pdf"', 'Content-Disposition: attachment; filename="crane-4.pdf"', 'Content-Transfer-Encoding: base64', '', Buffer.from('%PDF-1.4 crane').toString('base64'), '--b2--'].join('\r\n')
+      }),
+      ['\\Draft', '\\Seen']
+    )
+    await flow.logout()
+    await call('sync', { box: 'drafts' })
+    const row = (await call<{ rows: { thread: string; subject: string }[] }>('list', { box: 'drafts' })).rows.find((r) => r.subject === 'Crane 4')!
+    const conv = await call<{ messages: { id: number }[] }>('conversation', row.thread, { box: 'drafts' })
+    const draft = await call<{ id: string; to: { address: string }[]; attachments: { name: string; size: number }[] }>('draftFromMessage', conv.messages[0].id)
+    expect(draft.to.map((p) => p.address)).toEqual(['nadia@quay-logistics.example'])
+    expect(draft.attachments).toMatchObject([{ name: 'crane-4.pdf', size: 14 }])
+    await call('discardDraft', draft.id)
   }, 30_000)
 
   it('searches on the server', async () => {

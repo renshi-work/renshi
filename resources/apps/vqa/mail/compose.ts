@@ -1,5 +1,6 @@
 import { db, mailConnection } from '@renshi/server'
 import { createTransport } from 'nodemailer'
+import PostalMime from 'postal-mime'
 import { randomUUID } from 'node:crypto'
 import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, imap, isGmail, myAddress, withFolder } from './imap'
@@ -46,15 +47,14 @@ const me = async () => (await myAddress())?.toLowerCase()
 const notMe = (address: string | undefined) => (p: Person) => !address || p.address.toLowerCase() !== address
 const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
 
-/** A new message, a reply, a reply to all or a forward of `about`, kept at once. */
-export async function startDraft(kind: DraftKind, about?: number): Promise<Draft> {
-  const { signature } = prefs()
-  const message = about != null ? messageRecord(about) : undefined
-  if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
-  const address = await me()
+/** What a draft of each kind holds before anything is written: its recipients, subject and forwarded files. */
+type KindFields = Pick<Draft, 'to' | 'cc' | 'subject' | 'attachments'>
+
+async function fieldsOf(kind: DraftKind, message: MessageRecord | undefined, address: string | undefined): Promise<KindFields> {
   let to: Person[] = []
   let cc: Person[] = []
   let subject = ''
+  const attachments: DraftAttachment[] = []
   if (message) {
     const from = person(message.from)
     const replyTo = people(message.replyTo)
@@ -67,34 +67,55 @@ export async function startDraft(kind: DraftKind, about?: number): Promise<Draft
         cc = others.filter((p) => !known.has(p.address.toLowerCase()) && (known.add(p.address.toLowerCase()), true))
       }
       subject = replySubject(message.subject)
-    } else subject = forwardSubject(message.subject)
+    } else if (kind === 'forward') {
+      subject = forwardSubject(message.subject)
+      for (const a of (await bodyOf(message.id)).attachments) attachments.push({ id: `fwd:${message.id}:${a.ref}`, name: a.name, type: a.type, size: a.size })
+    }
   }
-  const attachments: DraftAttachment[] = []
-  if (kind === 'forward' && message) {
-    for (const a of (await bodyOf(message.id)).attachments) attachments.push({ id: `fwd:${message.id}:${a.ref}`, name: a.name, type: a.type, size: a.size })
-  }
+  return { to, cc, subject, attachments }
+}
+
+/** A new message, a reply, a reply to all or a forward of `about`, kept at once. */
+export async function startDraft(kind: DraftKind, about?: number): Promise<Draft> {
+  const { signature } = prefs()
+  const message = about != null ? messageRecord(about) : undefined
+  if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
   const draft: Draft = {
     id: randomUUID(),
     kind,
     ...(message && { thread: message.thread, about: message.id }),
-    to,
-    cc,
+    ...(await fieldsOf(kind, message, await me())),
     bcc: [],
-    subject,
     html: signatureHtml(signature),
-    quote: kind !== 'new',
-    attachments
+    quote: kind !== 'new'
   }
   return saveDraft(draft)
+}
+
+/** What a reply, a reply to all and a forward of `about` hold: the writing's corner menu switches between them. */
+export async function draftKinds(about: number): Promise<Record<Exclude<DraftKind, 'new'>, KindFields>> {
+  const message = messageRecord(about)
+  if (!message) throw new Error('This message is no longer here.')
+  const address = await me()
+  return {
+    reply: await fieldsOf('reply', message, address),
+    replyAll: await fieldsOf('replyAll', message, address),
+    forward: await fieldsOf('forward', message, address)
+  }
 }
 
 /** Keeps a draft here; `server`: in the mailbox's Drafts too (now and then, and when it is closed). */
 export async function saveDraft(draft: Draft, { server = false } = {}): Promise<Draft> {
   const { id, savedAt: _savedAt, saved: _saved, ...rest } = draft
   const now = Date.now()
+  // The files added are the database's (`addAttachment` may answer after the page sent this): the page's list keeps
+  // their order and the forwarded ones.
+  const files = db.query<DraftAttachment>('SELECT id, name, type, size FROM draft_files WHERE draft = ?', [id])
+  const kept = rest.attachments.filter((a) => a.id.startsWith('fwd:') || files.some((f) => f.id === a.id))
+  const attachments = [...kept, ...files.filter((f) => !kept.some((a) => a.id === f.id))]
   db.run(
     'INSERT INTO drafts (id, draft, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at',
-    [id, JSON.stringify(rest), now]
+    [id, JSON.stringify({ ...rest, attachments }), now]
   )
   if (server) await keepOnServer(id)
   return draftOf(id)!
@@ -132,7 +153,8 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
   if (kept) return draftOf(kept.id)!
   const message = messageRecord(messageId)
   if (!message) throw new Error('This draft is no longer here.')
-  const body = await readSource(await sourceOf(message.folder, message.uid))
+  const source = await sourceOf(message.folder, message.uid)
+  const body = await readSource(source)
   const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE message_id = ? LIMIT 1', [message.inReplyTo])[0] : undefined
   const draft: Draft = {
     id: randomUUID(),
@@ -146,6 +168,16 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
     html: body.html ?? textHtml(body.text ?? ''),
     quote: false,
     attachments: []
+  }
+  // Its files come along, kept here: the copy in Drafts is replaced at the next save.
+  if (body.attachments.length) {
+    const email = await PostalMime.parse(source, { attachmentEncoding: 'base64' })
+    for (const a of body.attachments) {
+      const found = email.attachments[Number(a.ref.slice(1))]
+      if (!found) continue
+      const data = typeof found.content === 'string' ? Buffer.from(found.content, 'base64') : Buffer.from(found.content as Uint8Array)
+      db.run('INSERT INTO draft_files (id, draft, name, type, size, data) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), draft.id, a.name, a.type, data.length, data])
+    }
   }
   await saveDraft(draft)
   db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [message.folder, message.uid, draft.id])
