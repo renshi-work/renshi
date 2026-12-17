@@ -1,4 +1,4 @@
-import type { AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type { AppFile, AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
@@ -519,6 +519,10 @@ function moduleOf(runtime: AppRuntime) {
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
     openUrl: (url: string) => link.openUrl(url),
+    // SDK 1.4's files: not wired yet.
+    saveFile: (_file: AppFile) => Promise.reject(new Error('saveFile is not available yet.')),
+    saveFiles: (_files: AppFile[]) => Promise.reject(new Error('saveFiles is not available yet.')),
+    openFile: (_file: AppFile) => Promise.reject(new Error('openFile is not available yet.')),
     /**
      * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
      * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).

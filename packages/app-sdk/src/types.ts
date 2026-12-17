@@ -24,6 +24,17 @@ export interface AppItemData {
   url?: string
   /** Its page in the app (a route of its router): a click on the pill opens it there. */
   path?: string
+  /** An item that is a file (an email's attachment, SDK 1.4): it goes into the chat as the file itself, an upload. */
+  file?: AppFile
+}
+
+/** A file a page hands Renshi (SDK 1.4): to save, to open, or as an item. */
+export interface AppFile {
+  name: string
+  /** Its media type: `application/pdf`. */
+  type?: string
+  /** Its bytes, base64. */
+  data: string
 }
 
 /** `AttachToChatButton`'s props (SDK 1.3). */
