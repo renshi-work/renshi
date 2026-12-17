@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PermissionRequest } from '../../../../shared/core/transcript'
-import { isPermission, permissionKey, type KeyPress } from './ask-keys'
+import { isPermission, permissionKey, userKey, type KeyPress } from './ask-keys'
 
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...extra })
 const always = { canAlwaysAllow: true }
@@ -47,5 +47,24 @@ describe('isPermission', () => {
     expect(isPermission({ ...base, questions: [] } as unknown as PermissionRequest)).toBe(false)
     expect(isPermission({ ...base, appKey: {} } as unknown as PermissionRequest)).toBe(false)
     expect(isPermission(undefined)).toBe(false)
+  })
+})
+
+describe('userKey', () => {
+  const inFrame = { closest: (selector: string) => (selector === '[data-app-frame]' ? {} : null) }
+  const inChat = { closest: () => null }
+
+  it('takes the user\'s own keys on Renshi', () => {
+    expect(userKey({ isTrusted: true, target: inChat as never })).toBe(true)
+    expect(userKey({ isTrusted: true, target: null })).toBe(true)
+  })
+
+  it('refuses a key a script made: a page in the chat cannot press Enter for the user', () => {
+    expect(userKey({ isTrusted: false, target: inChat as never })).toBe(false)
+    expect(userKey({ isTrusted: false, target: null })).toBe(false)
+  })
+
+  it('refuses a key from inside an app\'s frame', () => {
+    expect(userKey({ isTrusted: true, target: inFrame as never })).toBe(false)
   })
 })

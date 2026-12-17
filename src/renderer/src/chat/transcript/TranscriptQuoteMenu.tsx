@@ -7,6 +7,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/component
 import { ButtonShortcut } from '@/components/ButtonShortcut'
 import { QuoteCommentForm } from '@/chat/transcript/QuoteCommentForm'
 import { useTranscriptSelection } from '@/chat/transcript/use-transcript-selection'
+import { userKey } from '@/chat/composer/ask-keys'
 import { isMac } from '@/lib/platform'
 import { ariaShortcut } from '@/lib/shortcuts'
 import { caretRef, paintQuote, type TranscriptSelection } from '@/chat/transcript/transcript-quote'
@@ -53,7 +54,7 @@ export function TranscriptQuoteMenu({
   useEffect(() => {
     if (!selection || form || disabled) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyC' || !e.altKey || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey)) return
+      if (e.code !== 'KeyC' || !e.altKey || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey) || !userKey(e)) return
       e.preventDefault()
       reply()
     }
