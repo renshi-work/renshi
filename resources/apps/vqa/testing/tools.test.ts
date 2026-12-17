@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FAKE_PLAYWRIGHT, plan } from './fixtures/playwright'
 import { fakeHost, fakeSession, type FakeSession } from './fixtures/session'
+import { said } from './fixtures/tools'
 import { createTesting } from './testing'
 import { toolsOf } from './tools'
+
+// Renshi gives `tool()` to the app's program; here it is what it is there for a page's or an agent's call: the definition.
+vi.mock('@renshi/server', () => ({ tool: <Def>(def: Def) => def }))
+
 
 const sessions: FakeSession[] = []
 afterEach(async () => void (await Promise.all(sessions.splice(0).map((s) => s.dispose()))))
@@ -24,7 +29,7 @@ function project() {
 describe("the agent's tools", () => {
   it('list the tests with their ids, and find them by words and tags', async () => {
     const { tools, agent } = project()
-    const answer = tools.list_test_cases.forAgent(await tools.list_test_cases.run({ query: '@smoke' }, agent))
+    const answer = await said(tools.list_test_cases, await tools.list_test_cases.run({ query: '@smoke' }, agent))
     expect(answer.text).toMatch(/^# Playwright tests \(playwright\.config\.ts\)\n1 of 2 tests match "@smoke"\./)
     expect(answer.text).toMatch(/- \w{24} · Money back › Refunds · tests\/pay\.spec\.ts:4 · @smoke$/m)
   })
@@ -34,11 +39,11 @@ describe("the agent's tools", () => {
     const { cases } = await tools.list_test_cases.run({}, agent)
     const result = await tools.run_tests.run({ caseIds: cases.tests.map((t) => t.id) }, agent)
     expect(result.view).toMatchObject({ number: 1, status: 'failed', startedBy: 'agent', counts: { total: 2, failed: 1, passed: 1 } })
-    const answer = tools.run_tests.forAgent(result)
+    const answer = await said(tools.run_tests, result)
     expect(answer.text).toContain('# Test batch 1: All tests. 1 of 2 failed\nStarted by an agent.')
     expect(answer.text).toContain('## The heading “Thank you” never appeared\n- Pays (tests/pay.spec.ts:1, id ')
     expect(answer.text).toContain(`- Everything Playwright printed: ${session.filesDir}/batches/`)
-    expect(answer.open).toEqual({ label: 'Open batch 1', path: '/batches/1' })
+    expect(answer.open).toEqual({ label: 'Show in Testing', path: '/batches/1' })
     // The agent's batch runs on the session's environment, without a card.
     expect(session.asked.at(-1)?.environment).toBeUndefined()
   })
@@ -66,13 +71,13 @@ describe("the agent's tools", () => {
     const { view } = await tools.run_tests.run({ all: true }, page)
     expect(view).toMatchObject({ number: 1, status: 'starting', startedBy: 'person' })
     await testing.runs.wait(session.id, 1, 20_000)
-    expect(tools.list_test_batches.forAgent(await tools.list_test_batches.run({}, agent)).text).toContain('- 1 · All tests · 1 of 2 failed · by the user')
+    expect((await said(tools.list_test_batches, await tools.list_test_batches.run({}, agent))).text).toContain('- 1 · All tests · 1 of 2 failed · by the user')
     const read = await tools.read_test_batch.run({ batch: 1 }, agent)
     const id = read.view.results[0].id
-    const one = tools.read_test_result.forAgent(await tools.read_test_result.run({ batch: 1, test: id }, agent))
+    const one = await said(tools.read_test_result, await tools.read_test_result.run({ batch: 1, test: id }, agent))
     expect(one.text).toMatch(/^# Pays\ntests\/pay\.spec\.ts:1 · batch 1 · failed\nFailure: The heading “Thank you” never appeared/)
     expect(one.text).toContain("Code, tests/pay.spec.ts:1 (it failed at line 1)\n```\n   1 > test('Pays', () => {")
-    expect(one.open).toEqual({ label: 'Open in Testing', path: `/batches/1/${id}` })
+    expect(one.open).toEqual({ label: 'Show in Testing', path: `/batches/1/${id}` })
     await expect(tools.read_test_batch.run({ batch: 9 }, agent)).rejects.toThrow('There is no batch 9 in this session.')
   })
 

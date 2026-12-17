@@ -33,7 +33,7 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   as the agent got it, Catch-up notes and briefing included, and what its process was given after Claude Code's own system
   prompt. `try-examples/context-knows.cjs` reads them (an agent told of a settings change).
 - To drive the chat's tools (the agent's browser), send Claude Code `try-tools: [{"server":"playwright","tool":
-  "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers and replies with their text.
+  "browser_navigate","args":{"url":"…"}}, …]`: the fake calls each on the chat's MCP servers (a row each in the chat, as Claude Code's) and replies with their text.
 - The user's own MCP servers (the list behind the message box's MCP icon) come from the JSON file `RENSHI_TRY_MCP` names,
   read at each request: write it again in the check to play a sign-in (its keys: the top of `fake-agent.cjs`). Run such a
   check with a throwaway `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME` (the list reads the agents' files), and

@@ -31,6 +31,6 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
   a `Host` so its tests run a fake session with real commands. Playwright runs as the session's jobs, with `reporter.ts`
   (CommonJS, 1.40+) writing files that `batches.ts` reads every 300 ms; `words.ts` makes its messages plain, each rule tried
   on messages recorded from 1.45 to 1.66.
-- Testing's `tools.ts` are the tools of pages and agents alike (named for agents in its `mcp` folder), `agent-text.ts` what
-  agents read. `real.test.ts` and `set-up.test.ts` need a real Playwright (`RENSHI_PLAYWRIGHT`); the latter runs the code
+- Testing's `tools.ts` are the tools of pages and agents alike (`tool()`, exported for agents by `mcp/tests.ts`; pages
+  call `mcp.tests`, typed in `app.tsx`), `agent-text.ts` what agents read. Its tests mock `@renshi/server`'s `tool()`. `real.test.ts` and `set-up.test.ts` need a real Playwright (`RENSHI_PLAYWRIGHT`); the latter runs the code
   of the `practices.md` both skills carry, as written.

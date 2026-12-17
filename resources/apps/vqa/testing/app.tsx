@@ -2,6 +2,13 @@ import { server, useData } from '@renshi/app'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@renshi/ui'
 import type { Cases } from './types'
 
+// `mcp.tests` in the pages: the tools of mcp/tests.ts, typed from the module.
+declare module '@renshi/app-sdk' {
+  interface AppMcpServers {
+    tests: typeof import('./mcp/tests')
+  }
+}
+
 /**
  * For now the tests as plain text: the screens (test cases, results, a failure) come next, built on `types.ts`, the
  * tools of `tools.ts` and the functions of server.ts.

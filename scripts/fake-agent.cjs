@@ -123,8 +123,13 @@ function claudeStream() {
     record(text, systemAppend)
     // The prompt may come after the briefing's notes: the command is its last `try-tools:` line onwards.
     const at = text.lastIndexOf('try-tools:')
-    const reply = at < 0 ? cannedReply() : await callTools(servers, text.slice(at + 'try-tools:'.length))
     const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
+    // Each call is told as Claude Code tells it, so the chat shows its row: the call, then its result.
+    const told = {
+      called: (id, name, input) => say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use', usage } }),
+      ended: (id, text, isError) => say({ type: 'user', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text }], is_error: isError }] } })
+    }
+    const reply = at < 0 ? cannedReply() : await callTools(servers, text.slice(at + 'try-tools:'.length), told)
     say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } })
     say({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session, uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [] })
   }
@@ -157,7 +162,7 @@ function cannedReply() {
 }
 
 /** Calls each `{ server, tool, args }` of the JSON array in order, through the MCP SDK's client; their text under a heading each. */
-async function callTools(servers, json) {
+async function callTools(servers, json, told) {
   let calls
   try {
     calls = JSON.parse(json)
@@ -177,8 +182,11 @@ async function callTools(servers, json) {
         await client.connect(new StreamableHTTPClientTransport(new URL(url)))
         clients[server] = client
       }
-      const result = await clients[server].callTool({ name: tool, arguments: args ?? {} }, undefined, { timeout: 60_000 })
+      const id = `toolu_${randomUUID().replace(/-/g, '')}`
+      told.called(id, `mcp__${server}__${tool}`, args ?? {})
+      const result = await clients[server].callTool({ name: tool, arguments: args ?? {} }, undefined, { timeout: 60_000 }).catch((e) => ({ content: [{ type: 'text', text: e.message || String(e) }], isError: true }))
       const text = (result.content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+      told.ended(id, text, !!result.isError)
       parts.push(`## ${tool}${result.isError ? ' (error)' : ''}\n${text}`)
     } catch (e) {
       parts.push(`## ${tool} (error)\n${e.message || e}`)

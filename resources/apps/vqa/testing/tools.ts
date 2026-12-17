@@ -1,4 +1,5 @@
-import type { AppSession, ToolContext, ToolDef } from '@renshi/app-sdk/server'
+import type { AppSession, ToolContext } from '@renshi/app-sdk/server'
+import { tool } from '@renshi/server'
 import { z } from 'zod'
 import { batchesText, batchText, casesText, failurePictures, firstFailureFiles, MAX_TOLD, resultText } from './agent-text'
 import { findTestCases } from './catalog'
@@ -34,7 +35,7 @@ const answerOf = ({ view, failures }: { view: BatchView; failures: TestResult[] 
   text: batchText(view, failures),
   images: failurePictures(failures),
   files: firstFailureFiles(failures),
-  open: { label: `Open batch ${view.number}`, path: batchPath(view.number) }
+  open: { label: 'Show in Testing', path: batchPath(view.number) }
 })
 
 export function toolsOf(testing: () => Testing) {
@@ -42,7 +43,7 @@ export function toolsOf(testing: () => Testing) {
     query: z.string().optional().describe('Words to match, e.g. "login" or "@smoke"'),
     refresh: z.boolean().optional().describe('List the tests again, after adding or renaming some')
   })
-  const list_test_cases = {
+  const list_test_cases = tool<typeof casesInput, { cases: Cases; found: TestCase[]; query?: string }>({
     title: 'List the test cases',
     description:
       "List the project's Playwright tests with the ids run_tests takes. Filter with a query: every word must be in the test's describe and title, its file or its tags (\"login\", \"checkout @smoke\"). Answers from the last listing while no test file changed.",
@@ -65,7 +66,7 @@ export function toolsOf(testing: () => Testing) {
       return { cases, found: findTestCases(cases.tests, query), query }
     },
     forAgent: ({ cases, found, query }) => ({ text: casesText(cases, found, query) })
-  } satisfies ToolDef<typeof casesInput, { cases: Cases; found: TestCase[]; query?: string }>
+  })
 
   const runInput = z.object({
     caseIds: z.array(z.string()).optional().describe('Ids from list_test_cases'),
@@ -76,7 +77,7 @@ export function toolsOf(testing: () => Testing) {
       .describe("The name of another of the project's environments, only when the user asks for it: the user is then asked. Without it, the session's own."),
     waitSeconds: WAIT.optional().describe('How long to wait for the results, 240 s (the most) by default; 0 returns at once')
   })
-  const run_tests = {
+  const run_tests = tool<typeof runInput, { view: BatchView; failures: TestResult[] }>({
     title: 'Run tests',
     description:
       "Run tests of the project's Playwright suite as a test batch, on the session's environment and with its variables; the user follows it live in Testing. Use it whenever the user asks to run tests. Waits for the results (up to waitSeconds) and returns each failure with its error, step, code and the paths of its picture, video and trace. Batches run at the same time, except those whose config starts the project's web server: they take turns.",
@@ -94,10 +95,10 @@ export function toolsOf(testing: () => Testing) {
       return told(t, session, await t.reads.batch(session, row.number))
     },
     forAgent: answerOf
-  } satisfies ToolDef<typeof runInput, { view: BatchView; failures: TestResult[] }>
+  })
 
   const waitInput = z.object({ batch: BATCH, timeoutSeconds: WAIT.optional().describe('How long to wait, 240 s (the most) by default') })
-  const wait_for_test_batch = {
+  const wait_for_test_batch = tool<typeof waitInput, { view: BatchView; failures: TestResult[] }>({
     title: 'Wait for a test batch',
     description: 'Wait for a test batch to end and return its results, or its progress when it still runs as the wait ends.',
     input: waitInput,
@@ -110,20 +111,20 @@ export function toolsOf(testing: () => Testing) {
       return told(t, session, await t.reads.batch(session, batch))
     },
     forAgent: answerOf
-  } satisfies ToolDef<typeof waitInput, { view: BatchView; failures: TestResult[] }>
+  })
 
   const listInput = z.object({})
-  const list_test_batches = {
+  const list_test_batches = tool<typeof listInput, BatchRow[]>({
     title: 'List the test batches',
     description: "List this session's test batches, the latest first: number, name, how it went, environment, who started it.",
     input: listInput,
     readOnly: true,
     run: async (_input, context): Promise<BatchRow[]> => testing().reads.list(sessionOf(context)),
     forAgent: (rows) => ({ text: batchesText(rows) })
-  } satisfies ToolDef<typeof listInput, BatchRow[]>
+  })
 
   const batchInput = z.object({ batch: BATCH })
-  const read_test_batch = {
+  const read_test_batch = tool<typeof batchInput, { view: BatchView; failures: TestResult[] }>({
     title: 'Read a test batch',
     description: 'Read a test batch of this session: each failure with its error, step, code and the paths of its files, and the other tests in a line each.',
     input: batchInput,
@@ -134,12 +135,14 @@ export function toolsOf(testing: () => Testing) {
       return told(t, session, await t.reads.batch(session, batch))
     },
     forAgent: answerOf
-  } satisfies ToolDef<typeof batchInput, { view: BatchView; failures: TestResult[] }>
+  })
 
-  const stop_test_batch = {
+  const stop_test_batch = tool<typeof batchInput, BatchView>({
     title: 'Stop a test batch',
     description: 'Stop a test batch that runs or waits. The tests that ended are kept; those cut off did not run.',
     input: batchInput,
+    // It stops what the agent or the user started, and runs nothing: a change, never the project's code.
+    asks: 'never',
     async run({ batch }, context): Promise<BatchView> {
       const session = sessionOf(context)
       const t = testing()
@@ -148,10 +151,10 @@ export function toolsOf(testing: () => Testing) {
       return t.reads.batch(session, batch)
     },
     forAgent: (view) => ({ text: batchText(view, []) })
-  } satisfies ToolDef<typeof batchInput, BatchView>
+  })
 
   const resultInput = z.object({ batch: BATCH, test: z.string().describe('The id of the test, from read_test_batch or list_test_cases') })
-  const read_test_result = {
+  const read_test_result = tool<typeof resultInput, TestResult>({
     title: 'Read a test result',
     description:
       "Read one test of a batch whole: its steps, every try, the error, the code around the failing line, the browser's console errors and failed requests, what the test and the project's server printed, the files changed since it last passed, and the paths of its picture, video and trace.",
@@ -163,9 +166,9 @@ export function toolsOf(testing: () => Testing) {
       images: result.projects
         .flatMap((p) => p.tries.flatMap((t) => t.pictures.map((f) => f.path)))
         .slice(0, 3),
-      open: { label: 'Open in Testing', path: batchPath(result.batch.number, result.test.id) }
+      open: { label: 'Show in Testing', path: batchPath(result.batch.number, result.test.id) }
     })
-  } satisfies ToolDef<typeof resultInput, TestResult>
+  })
 
   return { list_test_cases, run_tests, wait_for_test_batch, list_test_batches, read_test_batch, stop_test_batch, read_test_result }
 }

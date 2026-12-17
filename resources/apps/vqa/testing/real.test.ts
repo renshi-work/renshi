@@ -2,12 +2,15 @@ import { existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeHost, fakeSession, type FakeSession } from './fixtures/session'
 import { shop } from './fixtures/shop'
+import { said } from './fixtures/tools'
 import { createTesting } from './testing'
 import { toolsOf } from './tools'
 import { batchSummary } from './words'
+
+vi.mock('@renshi/server', () => ({ tool: <Def>(def: Def) => def }))
 
 /**
  * Testing with the real Playwright and a real browser. Not part of `pnpm test`, as Playwright is no dependency of Renshi:
@@ -133,7 +136,7 @@ describe.skipIf(!modules)('with the real Playwright', () => {
     // The agent reads the same, the two equal failures in one block, with one picture of them.
     const testing = { lists, runs, reads, forget: () => undefined }
     const tools = toolsOf(() => testing)
-    const answer = tools.read_test_batch.forAgent(await tools.read_test_batch.run({ batch: 1 }, { session, caller: { kind: 'agent', chat: 'c' }, signal: new AbortController().signal }))
+    const answer = await said(tools.read_test_batch, await tools.read_test_batch.run({ batch: 1 }, { session, caller: { kind: 'agent', chat: 'c' }, signal: new AbortController().signal }))
     expect(answer.text).toContain('## 2 tests: The order total is €50.00, expected €45.00')
     expect(answer.text).toMatch(/At the step “Check the total” \(tests\/checkout\/basket\.spec\.ts:\d+\)/)
     expect(answer.images).toHaveLength(1)
