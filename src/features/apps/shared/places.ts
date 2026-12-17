@@ -23,6 +23,10 @@ export const viewProjects = (view: Pick<AppView, 'project' | 'projects'>): strin
 export const projectProblem = (manifest: Rules | undefined, project: ProjectFacts | undefined): string | undefined =>
   manifest?.repository && !project?.git ? 'Not a Git repository' : undefined
 
+/** What an app needs that a project is not, as a row that cannot open there says it; undefined when it can be there. */
+export const projectNeed = (manifest: Rules | undefined, project: ProjectFacts | undefined): string | undefined =>
+  projectProblem(manifest, project) && 'Needs a Git repository'
+
 /** Whether a view shows in the sessions of a project (its path, or No project's). `known`: the project, when it is one. */
 export const viewInProject = (view: Pick<AppView, 'place' | 'project' | 'projects'>, project: string, manifest: Rules | undefined, known: ProjectFacts | undefined): boolean =>
   view.place === 'sessions' && (viewProjects(view)?.includes(project) ?? true) && !projectProblem(manifest, known)

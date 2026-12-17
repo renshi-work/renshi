@@ -104,8 +104,8 @@ export const selectItemAndFile = (item: RevealItem): Partial<TabSelection> =>
   item.file === undefined ? { selected: item.id } : { selected: item.id, open: { id: item.id, file: item.file } }
 
 /**
- * Tabs a feature adds to a session's workspace while Renshi runs, after the fixed ones in the launcher and the + menu (the
- * apps' views placed in sessions, the apps' pages opened in this one). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a
+ * Tabs a feature adds to a session's workspace while Renshi runs, among the fixed ones in the launcher and the + menu,
+ * before Files (the apps' views placed in sessions, the apps' pages opened in this one). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a
  * pill shows one by its value.
  */
 export interface DynamicWorkspaceTabs {
@@ -123,6 +123,8 @@ export interface DynamicWorkspaceTab {
   name: string
   /** The app it belongs to (the palette's grey word). */
   app: string
+  /** What its app does, in its words: the palette finds it by them too. */
+  description?: string
   /** Its mark, before its name; `shown` on the pill shown (an app's logo then in full colour). */
   icon: (shown?: boolean) => ReactNode
   /** Its name on its pill (or a field renaming it). */
@@ -133,6 +135,11 @@ export interface DynamicWorkspaceTab {
   rename?: () => void
   /** Open only, never listed: the launcher, the + menu and the palette leave it out. */
   unlisted?: boolean
+  /**
+   * Why it cannot open in this session ("Needs a Git repository"): never a pill, nor in the launcher or the + menu; the
+   * palette lists it greyed with this reason. Its value is not a pill's.
+   */
+  unavailable?: string
   /** The user closed its pill. */
   onClosed?: () => void
   /** Its content while it shows. */

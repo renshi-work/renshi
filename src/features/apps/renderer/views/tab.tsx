@@ -1,7 +1,7 @@
 import type { DynamicWorkspaceTabs } from '@/workspace/tab-entry'
 import { renshiProjects } from '../runtime/app-runtime'
 import { appManifest, onAppsChange } from '../use-apps'
-import { placedViews, startRenaming, type ViewSession } from './app-views'
+import { placedViews, startRenaming, unavailableViews, type ViewSession } from './app-views'
 import { AppViewHost } from './AppViewHost'
 import { AppViewLabel, AppViewMark } from './AppViewPill'
 import { AppViewPlaceMenuItems } from './AppViewPlaceMenuItems'
@@ -14,7 +14,8 @@ let version = 0
 /**
  * The views placed in a session's workspace (this project's sessions or every session's): one pill each once opened,
  * `app:<view id>`. Double-click or F2 renames it in place; right-click has Rename, Remove from Sessions and App settings.
- * One removed from the project while its tab was open keeps it until it is closed (`RemovedView`), listed nowhere.
+ * One removed from the project while its tab was open keeps it until it is closed (`RemovedView`), listed nowhere. One
+ * whose app needs what this project is not (a Git repository) is only a greyed row of the palette, saying so.
  */
 export const appViewTabs: DynamicWorkspaceTabs = {
   // What an app allows comes with the apps, a folder becoming a Git repository with the projects.
@@ -35,6 +36,7 @@ export const appViewTabs: DynamicWorkspaceTabs = {
         value: viewPill(view.id),
         name: view.name,
         app: installation.name,
+        description: appManifest(installation.app)?.description,
         icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
         label: () => <AppViewLabel installation={installation} view={view} />,
         menu: () => <AppViewPlaceMenuItems installation={installation} view={view} sessionId={sessionId} menu="context" />,
@@ -50,6 +52,17 @@ export const appViewTabs: DynamicWorkspaceTabs = {
         label: () => <span className="max-w-32 truncate">{view.name}</span>,
         menu: () => null,
         panel: () => <RemovedView installation={installation} view={view} project={project} />
+      })),
+      ...unavailableViews(settings, session).map(({ installation, view, why }) => ({
+        value: `app:off:${view.id}`,
+        name: view.name,
+        app: installation.name,
+        description: appManifest(installation.app)?.description,
+        unavailable: why,
+        icon: () => <AppViewMark installation={installation} view={view} />,
+        label: () => <span className="max-w-32 truncate">{view.name}</span>,
+        menu: () => null,
+        panel: () => null
       }))
     ]
   }

@@ -308,7 +308,7 @@ function OpenWorkspacePanel({
   const viewsKey = extraTabs.map((t) => t.value).join(' ')
   useEffect(() => {
     const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
-    dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
+    dispatch({ type: 'pruneAbsent', absent, appViews: now.flatMap((t) => (t.unavailable ? [] : [t.value])) })
   }, [dispatch, absent, viewsKey, meta.id, meta.project])
   // The agent may ask which app's page is on screen ("this one").
   useShownAppPage(meta.id, !pills.hidden && target?.kind === 'app' ? target.value : null)

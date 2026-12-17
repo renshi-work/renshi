@@ -66,8 +66,9 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 - `OpenInBrowserContext` (`open-in-browser.ts`) lets a `PageLink` (Captures, Downloads) open its URL in a new tab of
   the browser on screen or shown last, else a new Private browser. Nothing follows the active chat.
 - The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only with a
-  Playwright config), Files, Changes, Notes, Context; then the apps' views and the Terminal
-  (`src/features/terminal/CLAUDE.md`). The launcher and the + menu leave out a tab its `offered` holds back (Captures
+  Playwright config), the apps' views (one + menu section with the tabs), Files, Changes, Notes, Context; then the
+  Terminal (`src/features/terminal/CLAUDE.md`). A feature's tab that cannot open in this session (`unavailable`: a view
+  needing a Git repository) is only the palette's greyed row, saying why. The launcher and the + menu leave out a tab its `offered` holds back (Captures
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
   open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. Where a list sits is
   its own header's menu, never the bar's (`list-tab/CLAUDE.md`).

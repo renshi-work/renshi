@@ -14,3 +14,5 @@ groups; from the first letter, one ranked list without groups. Everything it lis
 - `focus.ts` – where the keyboard was when the palette opened, read before it takes the focus; main says when that was
   a browser's page (`{ type: 'palette', page: true }`). It decides the context line, "This tab" and the ranking.
 - A command's name starts with what it does ("Open changes"), as in the menus and Settings → Keyboard shortcuts.
+- A row that cannot run here (`unavailable`: an app's view outside a repository) is found by typing only, greyed, saying
+  why in place of its keys.

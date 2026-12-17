@@ -33,7 +33,7 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
@@ -816,7 +816,12 @@ function registerIpc() {
       setTargetBranch: (id, branch) => sessions().session(id).setTargetBranch(branch),
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
-      branchSeen: (id) => sessions().find(id)?.syncCheckedOut(),
+      branchSeen: (id) => {
+        const session = sessions().find(id)
+        session?.syncCheckedOut()
+        // A folder that became a repository: what needs one comes to its sessions.
+        if (session && !session.meta.worktree) void noticeRepository(session.meta.project).catch(() => {})
+      },
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
     })
   )

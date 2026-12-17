@@ -15,8 +15,9 @@ Actions `app.view.save` / `app.view.remove` / `app.view.order` (main's `settings
   among each other in the row (core's `SidebarViewsRow`, `movedViewOrder`, `APP_VIEW_DRAG_TYPE`), or ⌥← / ⌥→ with an
   `aria-live` "‹name›, 2 of 3"; a lone view does not drag. Rename on a logo opens the name field under it. It opens screen
   `app-view`, whose row is the window's title bar. A view saved with the old place `inbox` goes last in the sidebar.
-- Sessions: a workspace view per placed view (`appViewTabs`), listed in the launcher and the + menu after the fixed
-  tabs; once opened, a pill with the view's icon (manifest `views`, matched by path: `viewDef`), else the app's logo, and
+- Sessions: a workspace view per placed view (`appViewTabs`), listed in the launcher and the + menu before Files, found
+  in ⌘K by its app's description too; where its app cannot be (`unavailableViews`: no repository) only a greyed ⌘K row
+  says "Needs a Git repository". Once opened, a pill with the view's icon (manifest `views`, matched by path: `viewDef`), else the app's logo, and
   its name (`AppViewPill.tsx`), renamed in place. Each session is on its own page of it.
 - A view taken out of a project whose session has its tab open (`removed-views.ts`): the tab stays and says so, with "Show
   it here again" (`RemovedView`); in the session it was removed from, it closes.

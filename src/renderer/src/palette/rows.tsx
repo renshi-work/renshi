@@ -57,6 +57,8 @@ export interface PaletteRow extends Rankable {
   project?: string
   /** `detail` says which one it is, not only its kind: shown in every group too. */
   named?: boolean
+  /** Why it cannot run here ("Needs a Git repository"): greyed, this said in place of its keys, never picked. */
+  unavailable?: string
   command: PaletteCommand
 }
 
@@ -135,16 +137,7 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
       case 'tab':
         return tabRow(item.tab)
       case 'app':
-        return commandRow({
-          id: `view:${item.view.value}`,
-          area: 'workspace',
-          label: `Open ${item.view.name}`,
-          keywords: [item.view.app, 'show', 'view'],
-          detail: item.view.app,
-          named: true,
-          icon,
-          command: { type: 'open-view', value: item.view.value }
-        })
+        return viewRow(item.view, icon)
       case 'terminal':
         return commandRow({ id: 'view:terminal', area: 'terminal', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
       case 'run':
@@ -152,6 +145,28 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
     }
   })
 }
+
+/**
+ * "Open ‹view›": found by its name, its app's and what its app does. The app's name is its grey word, unless the view
+ * has that name. One that cannot open in this session (`unavailable`) says why, greyed.
+ */
+function viewRow(view: DynamicWorkspaceTab, icon: ReactNode): PaletteRow {
+  const named = view.name !== view.app
+  return commandRow({
+    id: `view:${view.value}`,
+    area: 'workspace',
+    label: `Open ${view.name}`,
+    keywords: [view.app, ...(view.description ? [view.description] : []), 'show', 'view'],
+    ...(named ? { detail: view.app, named: true } : { detail: '' }),
+    ...(view.unavailable && { unavailable: view.unavailable }),
+    icon,
+    command: { type: 'open-view', value: view.value }
+  })
+}
+
+/** The views placed in this session's project that its app cannot show here: found by name, greyed, saying why. */
+const unavailableViewRows = ({ active, views }: Pick<RowSources, 'active' | 'views'>): PaletteRow[] =>
+  active ? views.filter((view) => view.unavailable).map((view) => viewRow(view, view.icon())) : []
 
 /** The commands that have a key (SHORTCUT_COMMANDS), where they make sense now. */
 function shortcutRows(state: PaletteState, labels: Partial<Record<keyof typeof SHORTCUTS, string>>): PaletteRow[] {
@@ -366,6 +381,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'hide' ? { ...row, icon: <PanelLeftCloseIcon /> } : row))
   return [
     ...openRows(src),
+    ...unavailableViewRows(src),
     // Held back by the + menu until they hold something, yet found by name.
     ...(active ? WORKSPACE_TABS.filter((tab) => src.unoffered.includes(tab) && !src.absent.includes(tab)).map(tabRow) : []),
     ...commands,

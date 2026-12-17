@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NavigationType } from 'react-router'
 import type { AppInstallation, AppView } from '../../shared'
-import { ViewHistory, forgetSessionViews, movedViewOrder, placedViews, viewHistory, viewPath, viewSlot } from './app-views'
+import { ViewHistory, forgetSessionViews, movedViewOrder, placedViews, unavailableViews, viewHistory, viewPath, viewSlot } from './app-views'
 
 const view = (id: string, place: AppView['place'], project?: string): AppView => ({ id, name: id, place, project, path: '/' })
 const installation = (id: string, views: AppView[]): AppInstallation => ({ id, app: 'vqa/linear', name: id, createdAt: 0, views })
@@ -75,6 +75,17 @@ describe('view order and places', () => {
     expect(placedViews(settings).map((v) => v.view.id)).toEqual(['j1', 'l1'])
     expect(inSession('/shop')).toEqual(['l2', 'j2'])
     expect(inSession('/blog')).toEqual(['j2'])
+  })
+
+  it('a view whose app needs a repository: in a repository placed, elsewhere only said unavailable; never where it was taken out', () => {
+    const apps = { apps: [{ ...installation('Testing', [view('t1', 'sessions', '/shop')]), app: 'vqa/testing' }, installation('Jira', [view('j2', 'sessions')])], viewOrder: [] }
+    const at = (project: string, git: boolean) => {
+      const session = { project, known: { path: project, name: project, addedAt: 0, git }, manifest: (app: string) => (app === 'vqa/testing' ? { name: 'Testing', repository: true } : undefined) }
+      return [placedViews(apps, session).map((v) => v.view.id), unavailableViews(apps, session).map((v) => `${v.view.id}: ${v.why}`)]
+    }
+    expect(at('/shop', true)).toEqual([['t1', 'j2'], []])
+    expect(at('/shop', false)).toEqual([['j2'], ['t1: Needs a Git repository']])
+    expect(at('/blog', false)).toEqual([['j2'], []])
   })
 
   it('moves a dragged view before or after another', () => {

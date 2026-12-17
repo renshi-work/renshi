@@ -316,9 +316,9 @@ function WorkspaceToggle({ shown, onToggle }: { shown: boolean; onToggle: () => 
   )
 }
 
-/** The + menu's sections: New browser, the tabs, the apps' views, Terminal and Run. */
+/** The + menu's sections: New browser, the tabs with the apps' views among them, Terminal and Run. */
 function menuGroups(items: WorkspaceLaunchItem[]): WorkspaceLaunchItem[][] {
-  const section = (item: WorkspaceLaunchItem) => (item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind)
+  const section = (item: WorkspaceLaunchItem) => (item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind === 'app' ? 'tab' : item.kind)
   const groups: WorkspaceLaunchItem[][] = []
   items.forEach((item, i) => {
     if (i > 0 && section(item) === section(items[i - 1])) groups.at(-1)!.push(item)

@@ -1,7 +1,7 @@
 import { createContext, useSyncExternalStore, type DragEvent } from 'react'
 import { FolderIcon, PanelLeftIcon, type LucideIcon } from 'lucide-react'
 import type { InitialEntry, NavigationType } from 'react-router'
-import { projectsLabel, viewInProject, viewProjects, type AppInstallation, type AppManifest, type AppPlace, type AppsSettingsPart, type AppView } from '../../shared'
+import { projectNeed, projectsLabel, viewInProject, viewProjects, type AppInstallation, type AppManifest, type AppPlace, type AppsSettingsPart, type AppView } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { SettingsPageId } from '@/settings/page-ids'
@@ -329,6 +329,19 @@ export const placedViews = (settings: Settings, session?: ViewSession): PlacedVi
   allViews(settings).filter(({ installation, view }) =>
     session ? viewInProject(view, session.project, session.manifest(installation.app), session.known) : view.place === 'sidebar'
   )
+
+/**
+ * The views placed in a project's sessions (or every session's) that cannot show in this one, with why, as the palette
+ * says it ("Needs a Git repository"): their app needs what the session's project is not. A view taken out of the
+ * project is not one: the user chose that.
+ */
+export function unavailableViews(settings: Settings, session: ViewSession): (PlacedView & { why: string })[] {
+  return allViews(settings).flatMap(({ installation, view }) => {
+    if (view.place !== 'sessions' || !(viewProjects(view)?.includes(session.project) ?? true)) return []
+    const why = projectNeed(session.manifest(installation.app), session.known)
+    return why ? [{ installation, view, why }] : []
+  })
+}
 
 export const PLACE_NAMES: Record<AppPlace, string> = { sidebar: 'Sidebar', sessions: 'Sessions' }
 
