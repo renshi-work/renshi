@@ -380,8 +380,8 @@ async function walk(app, win, errors, page) {
       await rows.filter({ hasText: /^Marketplace/ }).click()
       await (await find(win.getByRole('button', { name: 'Linear', exact: true }), "Linear's card")).click()
       // About (its only tab while it is not installed, so no tab row): the facts beside the description.
-      await find(win.getByText('Publisher', { exact: true }), "the About tab's facts")
-      await find(win.getByText('Included with Renshi', { exact: true }), "the included app's source")
+      await find(win.getByText('Made by', { exact: true }), "the About tab's facts")
+      await find(win.getByText('Comes with Renshi', { exact: true }), "the included app's version")
     })
     await step('settings back', async () => {
       await win.locator('button[title="Back (Esc)"]').click()
