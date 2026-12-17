@@ -1,5 +1,7 @@
 import type {
   AppAccountInfo,
+  AskAgentOptions,
+  AskAgentResult,
   AppFile,
   AppModule,
   AttachToChatButtonProps,
@@ -8,6 +10,7 @@ import type {
   PageCommandGroup,
   PageToolCall,
   QueryOptions,
+  ScreenContext,
   StartSessionOptions,
   ViewSession,
   WriteError,
@@ -18,6 +21,7 @@ import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../
 import { errorMessage } from '@/lib/errors'
 import { toast } from 'sonner'
 import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
+import { clippedSet } from '../screen'
 import { EmbeddedContext } from './embedded'
 import { legacyApi } from './legacy-api'
 import type { PageLink, RenshiSession, ViewDraft } from './page-link'
@@ -484,8 +488,8 @@ function moduleOf(runtime: AppRuntime) {
       // Checked by the parent (`frame.ts`): a count.
       ...(typeof problems === 'number' && problems > 0 && { problems }),
       ...(file && { file: fileOf(file) }),
-      // SDK 1.6: a selection or a search (checked by the parent, `frame.ts`).
-      ...(set && { set })
+      // SDK 1.6: a selection or a search, cut to its limits (the parent checks the rest, `frame.ts`).
+      ...(set && { set: clippedSet(set) })
     }
   }
   /**
@@ -538,6 +542,41 @@ function moduleOf(runtime: AppRuntime) {
       )
     })
     useEffect(() => () => commands.drop(slot), [commands, slot])
+  }
+
+  /**
+   * What the page shows now (SDK 1.6): one per page, the last mounted that says something wins (`frame/screen.ts`).
+   * Declared again each render; its `item` is asked only when the user takes it. Unmounted or hidden, it goes.
+   */
+  function useScreenContext(context: ScreenContext | null) {
+    const screen = link.screen
+    const [slot] = useState(() => screen.slot())
+    useEffect(() => {
+      screen.set(
+        slot,
+        context && {
+          ...context,
+          item: async () => {
+            try {
+              return await context.item()
+            } catch (err) {
+              runtime.error(`useScreenContext: ${errorMessage(err)}`)
+              throw err
+            }
+          }
+        }
+      )
+    })
+    useEffect(() => () => screen.drop(slot), [screen, slot])
+  }
+
+  /**
+   * Renshi's Ask agent box over the page (SDK 1.6), from the user's press: the item given, else what is on screen (Renshi
+   * asks the page for it), with the words. The chat it went to, null when the user closed it.
+   */
+  const askAgent = async (options: AskAgentOptions = {}): Promise<AskAgentResult | null> => {
+    const asked = await link.ask(options.item ? itemOf(options.item) : undefined, options.prompt)
+    return asked && { session: asked.session, chat: asked.chat }
   }
 
   /**
@@ -637,10 +676,10 @@ function moduleOf(runtime: AppRuntime) {
     useAccounts: (): AppAccountInfo[] => NO_ACCOUNTS,
     // wave 1: A accounts (op `openAccount`, on the user's press)
     openAccountDialog: async (): Promise<string | null> => null,
-    // wave 1: B screen context (ops `screen` / `screenItem`, `frame/screen.ts`)
-    useScreenContext: () => {},
-    // wave 1: B Ask agent (op `ask`, on the user's press)
-    askAgent: async () => null,
+    // B screen context (ops `screen` / `screenItem`, `frame/screen.ts`)
+    useScreenContext,
+    // B Ask agent (op `ask`, on the user's press)
+    askAgent,
     // wave 1: C own-tool pages (op `toolCall`, down `toolCall`)
     useToolCall: <Data = unknown>(): PageToolCall<Data> | undefined => undefined,
     // wave 1: C own-tool pages (ops `chatMessage`, `modelContext`)

@@ -6,6 +6,7 @@ import {
   type DropEffect,
   type EffectAllowed,
   type FrameBuild,
+  type FrameAsked,
   type FrameDown,
   type FrameGeometry,
   type FrameOp,
@@ -27,6 +28,25 @@ import { QueryShare } from './query-share'
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
 export const GRANT_MS = 2 * 60_000
+/** How long Renshi waits for a page to make its screen context's item. */
+export const SCREEN_ITEM_MS = 15_000
+/** ⌘J sent down to a page (`editorKey` `ask`) counts as the user's key for an `ask` that comes back this soon. */
+export const ASK_KEY_MS = 2_000
+
+/** What a page shows now (`useScreenContext`), as it declared it: without its item. */
+export type FrameScreen = NonNullable<FrameOps['screen']['context']>
+
+/** A page's Ask agent (`ask`): the item it gave (else what is on screen, made on demand) and its words. */
+export interface FrameAsk {
+  /** The item the page gave: already this frame's app's. */
+  object: AppObject | null
+  /** What is on screen, when no item was given: its pill shows this, `item` makes it. */
+  screen: FrameScreen | null
+  prompt?: string
+  /** The screen context's item, made by the page now (null when it has none any more). */
+  item(): Promise<AppObject | null>
+}
+
 /** The page box, in the frame's coordinates or the window's. */
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -83,6 +103,10 @@ export interface AppFrameHostUi {
   onCommands?(groups: DeclaredGroup[]): void
   /** `?` on a page with commands: Renshi's sheet of its keys. */
   onShortcuts?(): void
+  /** SDK 1.6: what the page shows now (`useScreenContext`), or nothing. */
+  onScreen?(context: FrameScreen | null): void
+  /** SDK 1.6: Ask agent, on the user's press or ⌘J: Renshi's box; where the words went, null when closed. */
+  onAsk?(ask: FrameAsk): Promise<FrameAsked | null>
 }
 
 /** The port's parent end (a `MessagePort`; a test's own). */
@@ -161,6 +185,13 @@ export class AppFrameHost {
   /** The page as main knows it: its server.ts calls end with it. */
   private page = crypto.randomUUID()
   private called = false
+  /** SDK 1.6: what the page last said it shows (`screen`). */
+  private shown: FrameScreen | null = null
+  /** The page's answers Renshi waits for (`screenItem`), by request. */
+  private screenAsks = new Map<number, { resolve: (item: AppObject | null) => void; reject: (err: Error) => void }>()
+  private screenAsked = 0
+  /** When ⌘J was last sent down to the page (`editorKey` `ask`). */
+  private askKeyAt = -Infinity
 
   constructor(
     private source: AppSource,
@@ -235,8 +266,34 @@ export class AppFrameHost {
     this.post({ type: 'reload' })
   }
 
+  /** What the page shows now (`useScreenContext`), as it last said: null for nothing. */
+  get screen(): FrameScreen | null {
+    return this.shown
+  }
+
+  /**
+   * The screen context's item, made by the page now (the user takes it: the chat's suggestion, Ask agent): this frame's
+   * app's, never a source the page names. Null when the page has none any more; rejects when it fails or is too slow.
+   */
+  screenItem(): Promise<AppObject | null> {
+    const request = ++this.screenAsked
+    return new Promise<AppObject | null>((resolve, reject) => {
+      const timer = setTimeout(() => settle(() => reject(new Error('The page did not answer.'))), SCREEN_ITEM_MS)
+      const settle = (done: () => void) => {
+        clearTimeout(timer)
+        if (this.screenAsks.delete(request)) done()
+      }
+      this.screenAsks.set(request, {
+        resolve: (item) => settle(() => resolve(item)),
+        reject: (err) => settle(() => reject(err))
+      })
+      this.post({ type: 'screenItem', request })
+    })
+  }
+
   dispose() {
     this.closed = true
+    for (const { reject } of [...this.screenAsks.values()]) reject(new Error('Renshi closed the page.'))
     appsClient.frameFiles(this.files, null)
     if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
@@ -250,7 +307,10 @@ export class AppFrameHost {
 
   /** For the app's other frames (and the query share). */
   post(message: FrameDown) {
-    if (!this.closed) this.port.postMessage(message)
+    if (this.closed) return
+    // ⌘J went to the page: its Ask agent in return is the user's key (`ask`).
+    if (message.type === 'editorKey' && message.key === 'ask') this.askKeyAt = performance.now()
+    this.port.postMessage(message)
   }
 
   /** A session's app items, only the page's own app's: a page sees which sessions hold its items, never another app's. */
@@ -453,14 +513,30 @@ export class AppFrameHost {
         // wave 1: A accounts (on the user's press: `install/AccountDialog.tsx`; answers the account's id or null)
         return null
       case 'screen':
-        // wave 1: B screen context (the commands store keeps it per place: `screenFor(sessionId)`)
-        return
-      case 'screenItem':
-        // wave 1: B screen context (answers the down `screenItem` request: `frame/screen.ts`)
-        return
-      case 'ask':
-        // wave 1: B Ask agent (on the user's press: `renderer/ask/AskAgentBox`; answers `FrameAsked` or null)
-        return null
+        // B: the commands store keeps it per place (`screenFor(sessionId)`).
+        this.shown = op.context
+        return ui.onScreen?.(op.context)
+      case 'screenItem': {
+        // B: the answer to Renshi's request (`screenItem`), made this frame's app's item.
+        const waiting = this.screenAsks.get(op.request)
+        if (!waiting) return
+        if (op.error) return waiting.reject(new Error(op.error))
+        return waiting.resolve(op.item && appObject(op.item, this.source, this.sessionId))
+      }
+      case 'ask': {
+        // B: Renshi's Ask agent box (`renderer/ask/AskAgentBox`), only on the user's press or the ⌘J Renshi sent.
+        const keyed = performance.now() - this.askKeyAt <= ASK_KEY_MS
+        if (!keyed && !ui.userActed?.()) throw new Error('askAgent works only when the user presses something in the page.')
+        this.askKeyAt = -Infinity
+        if (!ui.onAsk) return null
+        const object = op.item ? appObject(op.item, this.source, this.sessionId) : null
+        return ui.onAsk({
+          object,
+          screen: object ? null : this.shown,
+          ...(op.prompt !== undefined && { prompt: op.prompt }),
+          item: () => (object ? Promise.resolve(object) : this.shown ? this.screenItem() : Promise.resolve(null))
+        })
+      }
       case 'toolCall':
         // wave 1: C own-tool pages (the call of the result frame: `FrameToolCall`, null outside a chat)
         return null

@@ -1,8 +1,9 @@
 import type { PageSession, StartSessionOptions } from '@renshi/app-sdk'
 import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
-import type { FrameAttached, FrameChat } from '../../shared/frame'
+import type { FrameAsked, FrameAttached, FrameChat } from '../../shared/frame'
 import type { PageCommands } from '../commands'
+import type { PageScreen } from '../screen'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
 
@@ -91,6 +92,10 @@ export interface PageLink {
   dragEnd(): void
   /** `useCommands`' declarations (SDK 1.3), kept with their `run`s; Renshi lists and runs them, `keys.ts` matches their keys. */
   readonly commands: PageCommands
+  /** SDK 1.6: what the page shows now (`useScreenContext`), kept with its `item`; Renshi asks for the item when taken. */
+  readonly screen: PageScreen
+  /** SDK 1.6: Renshi's Ask agent box over the page, with the item (none: the screen context's) and words; where it went. */
+  ask(item?: AppItemData, prompt?: string): Promise<FrameAsked | null>
 
   // ---- state kept with Renshi
   /** A `useViewState` value: undefined when none was saved. */

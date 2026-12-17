@@ -10,6 +10,7 @@ import type { MessagePart } from '../../shared/core/transcript'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
 import { hasUntrusted, untrusted, UNTRUSTED_RULE } from '../../shared/core/untrusted'
 import { attachableImages, attachablePrompt, attachableTitleBy } from '../attachables'
+import type { PromptServer } from '../attachables/kind'
 
 export interface OutgoingInput {
   /** What the user wrote, with each Attachment where they put it. */
@@ -18,6 +19,8 @@ export interface OutgoingInput {
   attachables: Attachable[]
   /** The chat has the app's tools (not "No profile"): some sections word themselves by them. */
   appTools: boolean
+  /** The apps' servers the chat's agent has now: an app item's set names the one that reads the rest. */
+  servers?: PromptServer[]
   /** Catch-up notes in the order they go before the words; empty ones are left out. */
   notes: string[]
   /** The words start with a command ("/renshi:login"), which the agent only sees at the very start: the notes go last. */
@@ -48,7 +51,7 @@ function messageImages(artifacts: Attachable[]): string[] {
  * Builds the Outgoing message for one user message. Reads the image files' presence on disk, nothing else. What others
  * wrote (a ticket, a page) goes to the agent fenced (`untrusted`), the rule line before the first fence.
  */
-export function outgoingMessage({ parts, attachables, appTools, notes, command }: OutgoingInput): OutgoingMessage {
+export function outgoingMessage({ parts, attachables, appTools, servers, notes, command }: OutgoingInput): OutgoingMessage {
   const sent = attachables.filter((a) => !attachableWithheld(a))
   const label = (a: Attachable) => `Attachment ${attachables.indexOf(a) + 1}`
   const words = () =>
@@ -66,7 +69,7 @@ export function outgoingMessage({ parts, attachables, appTools, notes, command }
       .join('')
       .trim()
   const images = messageImages(sent)
-  const sections = sent.map((a) => attachablePrompt(a, appTools, label(a), images.length > 0))
+  const sections = sent.map((a) => attachablePrompt(a, appTools, label(a), images.length > 0, servers))
   const message = [words(), ...sections]
   const paragraphs = (command ? [...message, ...notes] : [...notes, ...message]).filter(Boolean)
   const first = paragraphs.findIndex(hasUntrusted)

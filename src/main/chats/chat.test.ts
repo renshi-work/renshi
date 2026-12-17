@@ -1335,6 +1335,31 @@ describe('retry', () => {
   })
 })
 
+describe('sendOwn (an app’s Ask agent)', () => {
+  it('sends only its own words and attachments: the draft’s stay in the draft', async () => {
+    const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
+    t.chat.attached = ['u2']
+    await t.chat.sendOwn([{ artifactId: 'u1' }, { text: ' Which are unpaid?' }])
+    expect(t.items('user')[0]).toMatchObject({ text: expect.stringContaining('Which are unpaid?'), artifacts: [{ id: 'u1' }] })
+    expect(t.chat.attached).toEqual(['u2'])
+    expect(t.meta.status).toBe('running')
+  })
+
+  it('queues it while the agent works, the draft untouched', async () => {
+    const t = open({ attachables: [unsentUpload('u1')] })
+    await t.chat.send([{ text: 'First' }])
+    t.chat.attached = ['u1']
+    await t.chat.sendOwn([{ text: 'Draft replies' }])
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Draft replies' }]])
+    expect(t.chat.attached).toEqual(['u1'])
+  })
+
+  it('refuses nothing to send', async () => {
+    const t = open()
+    await expect(t.chat.sendOwn([{ text: '  ' }, { artifactId: 'gone' }])).rejects.toThrow('Write a message')
+  })
+})
+
 describe('branches', () => {
   it('a turn’s end keeps where the agent’s conversation was (Claude Code), for a branch to copy up to', async () => {
     const t = open()

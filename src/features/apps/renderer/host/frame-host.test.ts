@@ -588,3 +588,54 @@ describe("AppFrameHost: the page's commands", () => {
     expect(onShortcuts).toHaveBeenCalledOnce()
   })
 })
+
+describe('AppFrameHost: what the page shows, and Ask agent (SDK 1.6)', () => {
+  const selection = {
+    kind: 'selection' as const,
+    label: '12 selected',
+    count: 12,
+    item: () => ({ title: '12 selected', text: '', set: { of: 'selection' as const, count: 12, at: 1, rows: [{ id: 't1', title: 'Invoice 2291' }] } })
+  }
+
+  it("reaches the place without its item, then gives the item as the frame's app when Renshi asks", async () => {
+    const onScreen = vi.fn()
+    const { host, link } = await frame(linear, { onScreen }, 's1')
+    link.screen.set(link.screen.slot(), selection)
+    await tick()
+    expect(onScreen).toHaveBeenLastCalledWith({ kind: 'selection', label: '12 selected', count: 12 })
+    expect(host.screen).toEqual({ kind: 'selection', label: '12 selected', count: 12 })
+    const object = await host.screenItem()
+    expect(object).toMatchObject({ title: '12 selected', source: linear, sessionId: 's1', set: { of: 'selection', count: 12 } })
+  })
+
+  it("opens Ask agent only on the user's press or the ⌘J Renshi sent, with what is on screen made on demand", async () => {
+    let pressed = false
+    const onAsk = vi.fn(async (ask: { item(): Promise<unknown> }) => {
+      await ask.item()
+      return { session: 's2', chat: 's2-c1' }
+    })
+    const { host, link } = await frame(linear, { onAsk, userActed: () => pressed })
+    link.screen.set(link.screen.slot(), selection)
+    await tick()
+    await expect(link.ask(undefined, 'Which are unpaid?')).rejects.toThrow(/presses/)
+    expect(onAsk).not.toHaveBeenCalled()
+    pressed = true
+    await expect(link.ask(undefined, 'Which are unpaid?')).resolves.toEqual({ session: 's2', chat: 's2-c1' })
+    expect(onAsk).toHaveBeenLastCalledWith(expect.objectContaining({ object: null, screen: { kind: 'selection', label: '12 selected', count: 12 }, prompt: 'Which are unpaid?' }))
+    // ⌘J: Renshi sends the key down, the page opens Ask agent on its screen context.
+    pressed = false
+    host.post({ type: 'editorKey', key: 'ask' })
+    await tick()
+    await tick()
+    expect(onAsk).toHaveBeenCalledTimes(2)
+    // The key counts once.
+    await expect(link.ask()).rejects.toThrow(/presses/)
+  })
+
+  it("hands a given item as the frame's app, whatever source the page names", async () => {
+    const onAsk = vi.fn(async () => null)
+    const { raw } = await frame(linear, { onAsk, userActed: () => true })
+    await rawAsk(raw, { op: 'ask', id: 3, item: { title: 'Re: Q3', text: 'Hi', source: jira } })
+    expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ object: expect.objectContaining({ title: 'Re: Q3', source: linear }), screen: null }))
+  })
+})

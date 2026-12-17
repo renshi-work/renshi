@@ -1292,7 +1292,9 @@ export class Chat implements RunnerHost {
       const command = COMMAND_PREFIX[this.meta.provider] === '/' ? COMMAND.exec(text)?.[1] : undefined
       // The Catch-up notes, in this order (each one updates what the next message compares against).
       const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes, command: !!command })
+      // The servers this process has: an app item's set names the one that reads the rest.
+      const servers = this.given.connectors.servers.map(({ installationId, server, name }) => ({ installationId, server, name }))
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, notes, command: !!command })
       reachedAgent = true
       await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {
@@ -1338,6 +1340,22 @@ export class Chat implements RunnerHost {
     if (!parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Nothing of that message is left to send.')
     if (this.meta.status !== 'running') return this.deliver(parts, { own: true })
     this.queue.push({ id: randomUUID(), parts, createdAt: Date.now() })
+    this.host.session.activity('sent')
+    this.emitQueue()
+    this.host.ledger.changed()
+  }
+
+  /**
+   * A message made elsewhere than the message box (an app's Ask agent, `apps.ask`): only its own `parts` go, the draft's
+   * words and attachments stay in the draft. Queued while the agent works, like any message. Not for a session still
+   * being made (a draft): its first message is the message box's.
+   */
+  async sendOwn(parts: MessagePart[]) {
+    if (this.host.session.place) throw new Error('This session has not started yet: write in its message box.')
+    const own = parts.filter(queuedPart).filter((p) => !('artifactId' in p) || !!this.host.ledger.find(p.artifactId))
+    if (!own.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
+    if (this.meta.status !== 'running') return this.deliver(own, { own: true })
+    this.queue.push({ id: randomUUID(), parts: own, createdAt: Date.now() })
     this.host.session.activity('sent')
     this.emitQueue()
     this.host.ledger.changed()

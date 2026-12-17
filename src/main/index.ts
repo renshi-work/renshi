@@ -811,7 +811,8 @@ function registerIpc() {
       attachFile: async (chatId, file) => {
         const [id] = await sessions().chatSession(chatId).uploads.add(chatId, [file])
         return id
-      }
+      },
+      sendOwn: (chatId, parts) => sessions().chat(chatId).sendOwn(parts)
     })
   )
   contracts.implement(

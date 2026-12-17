@@ -1,4 +1,6 @@
 import type { ChatId } from '../../../shared/core/ids'
+import type { MessagePart } from '../../../shared/core/transcript'
+import { askAgent } from './ask'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
 import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
@@ -53,6 +55,8 @@ export interface AppsHandlersHost {
   track(event: 'tests_run', properties: { cases: number }): void
   /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
   attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
+  /** SDK 1.6: a message of its own in that chat (`Chat.sendOwn`): queued while the agent works, the draft left alone. */
+  sendOwn(chatId: ChatId, parts: MessagePart[]): Promise<void>
 }
 
 /** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */
@@ -132,8 +136,8 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     addAccount: () => notBuilt('addAccount'),
     // wave 1: A accounts (`keys/keys.ts` `removeAccount`)
     removeAccount: () => notBuilt('removeAccount'),
-    // wave 1: B Ask agent (`Chat.sendOwn`)
-    ask: () => notBuilt('ask'),
+    // B Ask agent: the item kept in the session (not in the draft), then the message with it and the words.
+    ask: (chatId, object, prompt) => askAgent(host, chatId, object, prompt),
     // wave 1: D1 writing help (`main/write.ts` `writeText`, `writeText` events)
     write: () => notBuilt('write'),
     // wave 1: D1 writing help (aborts the write's signal)

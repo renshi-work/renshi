@@ -13,7 +13,7 @@ import { annotationKind, recordingKind, screenshotKind } from '../../features/ca
 import { attachableDir } from '../sessions/files'
 import { appItemKind } from '../../features/apps/main'
 import { quoteKind } from '../../features/quotes/main'
-import type { MainKind } from './kind'
+import type { MainKind, PromptServer } from './kind'
 
 /** Every kind's main entry: a new kind fails typecheck until it is listed here. */
 export const MAIN_KINDS = {
@@ -43,10 +43,10 @@ const mainKind = <A extends Attachable>(a: A): Omit<MainKind<A>, 'folder'> => (i
 /**
  * An attached Attachable's section of the message. `label` ("Attachment 2") prefixes its heading, so the agent ties it
  * to the "[Attachment 2: …]" where the user put it in the text. `inlineImages` is false when the message sends its
- * images as paths only.
+ * images as paths only. `servers`: the apps' servers the chat's agent has (`PromptContext.servers`).
  */
-export function attachablePrompt(a: Attachable, appTools?: boolean, label?: string, inlineImages = true): string {
-  const section = mainKind(a).prompt(a, { appTools, inlineImages })
+export function attachablePrompt(a: Attachable, appTools?: boolean, label?: string, inlineImages = true, servers?: PromptServer[]): string {
+  const section = mainKind(a).prompt(a, { appTools, inlineImages, ...(servers && { servers }) })
   return label ? section.replace(/^# /m, `# ${label} · `) : section
 }
 

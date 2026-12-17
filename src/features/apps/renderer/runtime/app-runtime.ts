@@ -87,7 +87,7 @@ export const renshiProjects = { subscribe: (listener: () => void) => subscribePr
  * page shows in, `sessionId`, never the page). A file's name, type and bytes only: main makes it an upload (SDK 1.4).
  */
 export function appObject(item: AppItemData, source: AppSource, sessionId?: string): AppObject {
-  const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
+  const { title, id, key, kind, meta, text, url, path, files, image, problems, file, set } = item
   return {
     title,
     text,
@@ -101,6 +101,8 @@ export function appObject(item: AppItemData, source: AppSource, sessionId?: stri
     ...(image && { image }),
     ...(problemCount(problems) && { problems: problemCount(problems) }),
     ...(file && { file: fileOf(file) }),
+    // SDK 1.6: a selection or a search (checked by `shared/frame.ts` when it came from a page).
+    ...(set && { set }),
     source,
     ...(sessionId && { sessionId })
   }

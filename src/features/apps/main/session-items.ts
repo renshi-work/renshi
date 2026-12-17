@@ -8,6 +8,7 @@ import { retryLocked } from '../../../main/platform'
 import { appItemOrigin, tellAppOfSession } from './apps'
 import { copyItemFiles, moveItemFiles, planItemFiles } from './files/item-files'
 import { appFileRoots } from './files/page-files'
+import { SET_IDS_FILE, SET_IDS_INLINE } from './kind'
 
 /** What a session gives its apps' items: its ledger's app items, and itself as an app's server.ts sees it. */
 export interface SessionAppItemsHost {
@@ -29,11 +30,14 @@ export interface SessionAppItemsHost {
 export class SessionAppItems {
   constructor(private host: SessionAppItemsHost) {}
 
-  /** An app's item going out with the chat's next message: its content as the app gave it. The new attachable's id. */
-  attach(chatId: ChatId, object: AppObject, started?: boolean): string {
+  /**
+   * An app's item going out with the chat's next message: its content as the app gave it. The new attachable's id.
+   * `draft` false: kept in the session only, for a message that carries it itself (`Chat.sendOwn`, Ask agent).
+   */
+  attach(chatId: ChatId, object: AppObject, started?: boolean, { draft = true }: { draft?: boolean } = {}): string {
     const id = randomUUID()
     const createdAt = Date.now()
-    const { title, id: ownId, key, kind, meta, text, url, path, problems, source, sessionId } = object
+    const { title, id: ownId, key, kind, meta, text, url, path, problems, set, source, sessionId } = object
     const files = planItemFiles(object, object.files || object.image ? [sessionId, this.host.session().id].map((session) => appFileRoots({ source, sessionId: session })) : [])
     const dir = this.host.attachables.folder('app-item', id, createdAt)
     const { kept, leftOut } = copyItemFiles(dir, files)
@@ -45,10 +49,12 @@ export class SessionAppItems {
       ...appItemOrigin(source),
       source: appKey(source),
       ...(started && { started }),
-      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), ...(problemCount(problems) && { problems: problemCount(problems) }), ...kept },
+      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), ...(problemCount(problems) && { problems: problemCount(problems) }), ...(set && { set }), ...kept },
       ...(leftOut && { leftOut })
     }
-    this.add(chatId, item)
+    // A set's many ids go to the agent as a file (`kind.ts`): one per line.
+    if (set?.ids && set.ids.length > SET_IDS_INLINE) retryLocked(() => writeFileSync(join(dir, SET_IDS_FILE), `${set.ids!.join('\n')}\n`))
+    this.add(chatId, item, draft)
     return id
   }
 
@@ -84,10 +90,10 @@ export class SessionAppItems {
     return items.size ? [...items.values()] : undefined
   }
 
-  private add(chatId: ChatId, item: AppItem) {
+  private add(chatId: ChatId, item: AppItem, draft = true) {
     retryLocked(() => writeFileSync(join(item.dir, 'item.json'), JSON.stringify(item, null, 2)))
     item.capturedIn ??= chatId
-    this.host.attachables.add(item, chatId)
+    this.host.attachables.add(item, draft ? chatId : null)
     this.host.attachables.changed()
     if (item.started) this.tell(item)
   }
