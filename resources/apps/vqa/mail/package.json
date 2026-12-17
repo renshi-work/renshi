@@ -23,7 +23,7 @@
   },
   "renshi": {
     "id": "vqa/mail",
-    "sdk": "^1.4",
+    "sdk": "^1.6",
     "name": "Mail",
     "icon": "icon.svg",
     "settings": true,
@@ -54,6 +54,15 @@
         "hosts": ["imaps://{{IMAP_SERVER}}", "smtps://{{SMTP_SERVER}}"]
       }
     ],
+    "accounts": { "keys": ["MAIL_ADDRESS", "IMAP_SERVER", "SMTP_SERVER", "MAIL_PASSWORD"], "label": "MAIL_ADDRESS", "noun": "mailbox", "plural": "Mailboxes" },
+    "write": true,
+    "mcp": {
+      "mail": {
+        "tools": "mcp/mail.ts",
+        "about": "Find, read and file the user's email in every mailbox of Mail, and draft replies into the mailbox's Drafts for the user to review in the chat. Sending asks the user each time.",
+        "always": true
+      }
+    },
     "pages": [{ "name": "Conversation", "path": "/:box/:thread" }]
   }
 }

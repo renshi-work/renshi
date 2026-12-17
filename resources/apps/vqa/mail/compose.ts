@@ -3,40 +3,80 @@ import { createTransport } from 'nodemailer'
 import PostalMime from 'postal-mime'
 import { randomUUID } from 'node:crypto'
 import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
-import { SMTP, imap, isGmail, myAddress, withFolder } from './imap'
+import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
 import { escapeHtml, forwardSubject, htmlText, replySubject, textHtml } from './text'
-import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
+import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
 
 /**
- * Messages being written. Each change is kept here at once (`drafts`), and in the mailbox's Drafts now and then and
- * when it is closed, replacing the copy before. Sending goes over a connection Renshi signs in (`mailConnection`).
+ * Messages being written, each from one mailbox (`account`). Each change is kept here at once (`drafts`), and in that
+ * mailbox's Drafts now and then and when it is closed (the agent's at once), replacing the copy before. Sending goes
+ * over a connection Renshi signs in to that mailbox's server (`mailConnection`).
  */
 
 export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [] }
 export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
 
+/** A mailbox's name shown to others and its signature: the first one's are `Prefs.name` and `signature`. */
+export function accountPrefs(account: AccountId, all = prefs()): { name: string; signature: string } {
+  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature }
+  return { name: '', signature: '', ...all.accounts?.[account] }
+}
+
+/** Where a new message goes from outside a mailbox's place: the Default mark, else the first mailbox. */
+export function defaultAccount(): AccountId {
+  const chosen = prefs().defaultAccount
+  return chosen && accountIds().includes(chosen) ? chosen : firstAccount()
+}
+
+/** Why a mailbox cannot send now (its password refused, a key missing), else undefined. */
+export function cannotSend(account: AccountId): string | undefined {
+  const known = mailAccounts().find((a) => a.id === account)
+  if (!known) return 'This mailbox is no longer in Mail.'
+  const address = known.label || known.values.MAIL_ADDRESS || 'This mailbox'
+  if (known.state === 'refused') return `The password of ${address} was refused: change it in Settings, Mail.`
+  if (known.state === 'missing') return `${address} is missing its password: add it in Settings, Mail.`
+  return undefined
+}
+
 interface DraftRecord {
   id: string
+  /** The mailbox whose Drafts keep its copy (`folder`, `uid`). */
+  account: AccountId
   draft: string
   folder: string | null
   uid: number | null
   updatedAt: number
+  revision: number
+  by: 'user' | 'agent'
+  previous: string | null
 }
 
+const DRAFT_COLUMNS = 'id, account, draft, folder, uid, updated_at AS updatedAt, revision, by, previous'
+
 function draftRecord(id: string): DraftRecord | undefined {
-  return db.query<DraftRecord>('SELECT id, draft, folder, uid, updated_at AS updatedAt FROM drafts WHERE id = ?', [id])[0]
+  return db.query<DraftRecord>(`SELECT ${DRAFT_COLUMNS} FROM drafts WHERE id = ?`, [id])[0]
 }
 
 function fromRecord(r: DraftRecord): Draft {
   // A draft from before several mailboxes is the first one's.
-  return { account: FIRST_ACCOUNT, ...(JSON.parse(r.draft) as Omit<Draft, 'id' | 'account'> & Partial<Pick<Draft, 'account'>>), id: r.id, savedAt: r.updatedAt, saved: r.uid != null }
+  const kept = JSON.parse(r.draft) as Omit<Draft, 'id' | 'account'> & Partial<Pick<Draft, 'account'>>
+  return {
+    account: r.account,
+    ...kept,
+    id: r.id,
+    savedAt: r.updatedAt,
+    saved: r.uid != null,
+    revision: r.revision,
+    by: r.by,
+    ...(r.previous != null && { previous: r.previous })
+  }
 }
 
 /** Every message being written, the latest first: the bars at the bottom right, after a reload too. */
 export function openDrafts(): Draft[] {
-  return db.query<DraftRecord>('SELECT id, draft, folder, uid, updated_at AS updatedAt FROM drafts ORDER BY updated_at DESC').map(fromRecord)
+  return db.query<DraftRecord>(`SELECT ${DRAFT_COLUMNS} FROM drafts ORDER BY updated_at DESC`).map(fromRecord)
 }
 
 export function draftOf(id: string): Draft | undefined {
@@ -44,7 +84,7 @@ export function draftOf(id: string): Draft | undefined {
   return r && fromRecord(r)
 }
 
-const me = async () => (await myAddress())?.toLowerCase()
+const me = async (account: AccountId) => (await myAddress(account))?.toLowerCase()
 const notMe = (address: string | undefined) => (p: Person) => !address || p.address.toLowerCase() !== address
 const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
 
@@ -76,30 +116,56 @@ async function fieldsOf(kind: DraftKind, message: MessageRecord | undefined, add
   return { to, cc, subject, attachments }
 }
 
-/** A new message, a reply, a reply to all or a forward of `about`, kept at once. */
-export async function startDraft(kind: DraftKind, about?: number): Promise<Draft> {
-  const { signature } = prefs()
+/**
+ * A new message, a reply, a reply to all or a forward of `about`, kept at once. Its mailbox: the answered message's,
+ * else `account` (the place's), else the default.
+ */
+export function startDraft(kind: DraftKind, about?: number, account?: AccountId): Promise<Draft> {
+  return newDraft(kind, about, account)
+}
+
+async function newDraft(kind: DraftKind, about?: number, account?: AccountId, agent?: string): Promise<Draft> {
   const message = about != null ? messageRecord(about) : undefined
   if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
+  const from = message?.account ?? (account && accountIds().includes(account) ? account : defaultAccount())
+  const { signature } = accountPrefs(from)
   const draft: Draft = {
     id: randomUUID(),
-    // wave 1: M1 (a reply's mailbox is its message's; a new one's the place's, else the default)
-    account: FIRST_ACCOUNT,
+    account: from,
     kind,
     ...(message && { thread: message.thread, about: message.id }),
-    ...(await fieldsOf(kind, message, await me())),
+    ...(await fieldsOf(kind, message, await me(from))),
     bcc: [],
-    html: signatureHtml(signature),
+    html: `${agent ?? ''}${signatureHtml(signature)}`,
     quote: kind !== 'new'
   }
-  return saveDraft(draft)
+  if (agent === undefined) return saveDraft(draft)
+  await saveDraft(draft)
+  db.run("UPDATE drafts SET by = 'agent' WHERE id = ?", [draft.id])
+  await keepOnServer(draft.id)
+  return draftOf(draft.id)!
+}
+
+/**
+ * The agent's reply in a conversation: to its last message the user can answer, the recipients from the thread (never
+ * the agent's choice), the agent's text over the signature. Kept in the mailbox's Drafts at once.
+ */
+export async function agentReply(thread: string, html: string, { all = false } = {}): Promise<Draft> {
+  const last = db.query<{ id: number }>(
+    `SELECT m.id FROM messages m WHERE m.thread = ? AND m.draft = 0
+       AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.account = m.account AND f.path = m.folder AND f.role IN ('drafts', 'trash', 'spam'))
+     ORDER BY m.date DESC, m.id DESC LIMIT 1`,
+    [thread]
+  )[0]
+  if (!last) throw new Error(`Conversation ${thread} has no message to answer here.`)
+  return newDraft(all ? 'replyAll' : 'reply', last.id, undefined, html)
 }
 
 /** What a reply, a reply to all and a forward of `about` hold: the writing's corner menu switches between them. */
 export async function draftKinds(about: number): Promise<Record<Exclude<DraftKind, 'new'>, KindFields>> {
   const message = messageRecord(about)
   if (!message) throw new Error('This message is no longer here.')
-  const address = await me()
+  const address = await me(message.account)
   return {
     reply: await fieldsOf('reply', message, address),
     replyAll: await fieldsOf('replyAll', message, address),
@@ -107,21 +173,62 @@ export async function draftKinds(about: number): Promise<Record<Exclude<DraftKin
   }
 }
 
-/** Keeps a draft here; `server`: in the mailbox's Drafts too (now and then, and when it is closed). */
+/**
+ * Keeps a draft as the page has it; `server`: in the mailbox's Drafts too (now and then, and when it is closed). Its
+ * `by` and `previous` are kept as given (the review's Keep sends no `previous`); its `revision` is the server's: only
+ * the agent's change adds one (`writeDraft`).
+ */
 export async function saveDraft(draft: Draft, { server = false } = {}): Promise<Draft> {
-  const { id, savedAt: _savedAt, saved: _saved, ...rest } = draft
+  const { id, savedAt: _savedAt, saved: _saved, revision: _revision, by, previous, ...rest } = draft
+  const before = draftOf(id)
   const now = Date.now()
   // The files added are the database's (`addAttachment` may answer after the page sent this): the page's list keeps
   // their order and the forwarded ones.
   const files = db.query<DraftAttachment>('SELECT id, name, type, size FROM draft_files WHERE draft = ?', [id])
   const kept = rest.attachments.filter((a) => a.id.startsWith('fwd:') || files.some((f) => f.id === a.id))
   const attachments = [...kept, ...files.filter((f) => !kept.some((a) => a.id === f.id))]
+  const account = rest.account && accountIds().includes(rest.account) ? rest.account : (before?.account ?? defaultAccount())
   db.run(
-    'INSERT INTO drafts (id, draft, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at',
-    [id, JSON.stringify({ ...rest, attachments }), now]
+    'INSERT INTO drafts (id, account, draft, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at',
+    [id, account, JSON.stringify({ ...rest, account, attachments }), now]
   )
+  db.run('UPDATE drafts SET by = ?, previous = ? WHERE id = ?', [by ?? before?.by ?? 'user', previous ?? null, id])
   if (server) await keepOnServer(id)
   return draftOf(id)!
+}
+
+/**
+ * A change of a draft's text or subject by the agent (`update_draft`: a new revision, kept with the text before, for
+ * the review's diff and Revert) or the user (Revert: the same revision). `revision`: the one the agent's change was
+ * made on; another one since refuses it.
+ */
+export async function writeDraft(id: string, change: { html?: string; subject?: string }, { by, revision, server = by === 'agent' }: { by: 'user' | 'agent'; revision?: number; server?: boolean }): Promise<Draft> {
+  const record = draftRecord(id)
+  if (!record) throw new Error('This draft is no longer here: it was sent or discarded.')
+  if (revision !== undefined && revision !== record.revision) {
+    throw new Error(`This draft changed since revision ${revision} (it is at ${record.revision}): read it again with review_status before changing it.`)
+  }
+  const draft = fromRecord(record)
+  const { id: _id, savedAt: _s, saved: _v, revision: _r, by: _b, previous: _p, ...rest } = draft
+  const next = { ...rest, ...(change.html !== undefined && { html: change.html }), ...(change.subject !== undefined && { subject: change.subject }) }
+  db.run('UPDATE drafts SET draft = ?, updated_at = ?, revision = revision + ?, by = ?, previous = ? WHERE id = ?', [
+    JSON.stringify(next),
+    Date.now(),
+    by === 'agent' ? 1 : 0,
+    by,
+    by === 'agent' ? draft.html : null,
+    id
+  ])
+  if (server) await keepOnServer(id)
+  return draftOf(id)!
+}
+
+/** Puts back the text before the agent's last change (the review's Revert). */
+export async function revertDraft(id: string): Promise<Draft> {
+  const draft = draftOf(id)
+  if (!draft) throw new Error('This draft is no longer here: it was sent or discarded.')
+  if (draft.previous === undefined) return draft
+  return writeDraft(id, { html: draft.previous }, { by: 'user', server: true })
 }
 
 /** Each draft's saves to the server, one after the other: two at once would each leave a copy. */
@@ -140,27 +247,33 @@ const draftMessageId = (id: string) => `<draft-${id}@mail.renshi>`
 
 async function replaceOnServer(id: string) {
   const record = draftRecord(id)
-  const folder = folderOf('drafts')?.path
-  if (!record || !folder) return
+  if (!record) return
+  const draft = fromRecord(record)
+  const account = draft.account
+  const folder = folderOf(account, 'drafts')?.path
+  if (!folder) return
   const messageId = draftMessageId(id)
-  const raw = await compose(fromRecord(record), { forDrafts: true, messageId })
+  const raw = await compose(draft, { forDrafts: true, messageId })
   // The copies there before this one: the one saved last, and any a server without UIDPLUS left unnamed.
-  const before = await withFolder(folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
-  const flow = await imap()
+  const before = await withFolder(account, folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
+  const flow = await imap(account)
   const appended = await flow.append(folder, raw, ['\\Draft', '\\Seen'])
   let uid = appended ? (appended.uid ?? null) : null
   if (uid == null) {
-    const now = await withFolder(folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
+    const now = await withFolder(account, folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
     uid = (now || []).filter((u) => !(before || []).includes(u)).sort((a, b) => b - a)[0] ?? null
   }
   const old = new Set<number>((before || []).filter((u) => u !== uid))
-  if (record.uid != null && record.folder === folder && record.uid !== uid) old.add(record.uid)
-  if (old.size) await withFolder(folder, (f) => f.messageDelete([...old].join(','), { uid: true })).catch(() => undefined)
-  else if (record.uid != null && record.folder && record.folder !== folder) {
-    await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true })).catch(() => undefined)
+  const same = record.account === account && record.folder === folder
+  if (record.uid != null && same && record.uid !== uid) old.add(record.uid)
+  if (old.size) await withFolder(account, folder, (f) => f.messageDelete([...old].join(','), { uid: true })).catch(() => undefined)
+  if (record.uid != null && record.folder && !same) {
+    // Written elsewhere, or its From changed to another mailbox: the copy there goes.
+    await withFolder(record.account, record.folder, (f) => f.messageDelete(String(record.uid), { uid: true })).catch(() => undefined)
+    await syncFolder(record.account, record.folder).catch(() => undefined)
   }
-  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [folder, uid, id])
-  await syncFolder(folder).catch(() => undefined)
+  db.run('UPDATE drafts SET account = ?, folder = ?, uid = ? WHERE id = ?', [account, folder, uid, id])
+  await syncFolder(account, folder).catch(() => undefined)
 }
 
 /** Discards a draft, here and in the mailbox's Drafts. */
@@ -170,32 +283,36 @@ export async function discardDraft(id: string): Promise<void> {
   const record = draftRecord(id)
   db.run('DELETE FROM drafts WHERE id = ?', [id])
   db.run('DELETE FROM draft_files WHERE draft = ?', [id])
-  if (record?.uid != null && record.folder) {
-    await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true }))
+  if (!record) return
+  const account = record.account
+  if (record.uid != null && record.folder) {
+    await withFolder(account, record.folder, (f) => f.messageDelete(String(record.uid), { uid: true }))
   }
   // Copies a server without UIDPLUS left unnamed.
-  const drafts = folderOf('drafts')?.path
-  if (record && drafts) {
-    const left = await withFolder(drafts, (f) => f.search({ header: { 'message-id': draftMessageId(id) } }, { uid: true })).catch(() => false as const)
-    if (left && left.length) await withFolder(drafts, (f) => f.messageDelete(left.join(','), { uid: true })).catch(() => undefined)
+  const drafts = folderOf(account, 'drafts')?.path
+  if (drafts) {
+    const left = await withFolder(account, drafts, (f) => f.search({ header: { 'message-id': draftMessageId(id) } }, { uid: true })).catch(() => false as const)
+    if (left && left.length) await withFolder(account, drafts, (f) => f.messageDelete(left.join(','), { uid: true })).catch(() => undefined)
   }
-  const touched = record?.folder ?? (record ? drafts : undefined)
-  if (touched) await syncFolder(touched).catch(() => undefined)
+  const touched = record.folder ?? drafts
+  if (touched) await syncFolder(account, touched).catch(() => undefined)
 }
 
 /** A draft written elsewhere (in the mailbox's Drafts), opened to go on with it. */
 export async function draftFromMessage(messageId: number): Promise<Draft> {
-  const kept = db.query<{ id: string }>('SELECT drafts.id FROM drafts JOIN messages ON messages.folder = drafts.folder AND messages.uid = drafts.uid WHERE messages.id = ?', [messageId])[0]
+  const kept = db.query<{ id: string }>(
+    'SELECT drafts.id FROM drafts JOIN messages ON messages.account = drafts.account AND messages.folder = drafts.folder AND messages.uid = drafts.uid WHERE messages.id = ?',
+    [messageId]
+  )[0]
   if (kept) return draftOf(kept.id)!
   const message = messageRecord(messageId)
   if (!message) throw new Error('This draft is no longer here.')
-  const source = await sourceOf(message.folder, message.uid)
+  const source = await sourceOf(message.account, message.folder, message.uid)
   const body = await readSource(source)
-  const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE message_id = ? LIMIT 1', [message.inReplyTo])[0] : undefined
+  const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE account = ? AND message_id = ? LIMIT 1', [message.account, message.inReplyTo])[0] : undefined
   const draft: Draft = {
     id: randomUUID(),
-    // wave 1: M1 (the message's mailbox)
-    account: FIRST_ACCOUNT,
+    account: message.account,
     kind: parent ? 'reply' : 'new',
     thread: message.thread,
     ...(parent && { about: parent.id }),
@@ -218,7 +335,7 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
     }
   }
   await saveDraft(draft)
-  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [message.folder, message.uid, draft.id])
+  db.run('UPDATE drafts SET account = ?, folder = ?, uid = ? WHERE id = ?', [message.account, message.folder, message.uid, draft.id])
   return draftOf(draft.id)!
 }
 
@@ -258,17 +375,20 @@ export async function sendDraft(id: string): Promise<{ said: string; thread?: st
   const record = draftRecord(id)
   if (!record) throw new Error('This draft is no longer here.')
   const draft = fromRecord(record)
+  const account = draft.account
+  const refused = cannotSend(account)
+  if (refused) throw new Error(refused)
   const problem = draftProblem(draft)
   if (problem) throw new Error(problem)
   // One Message-ID and Date for what goes and the copy kept in Sent: a reply to it finds its conversation.
-  const address = await myAddress()
+  const address = await myAddress(account)
   const mail = await mailOptions(draft, { messageId: `<${randomUUID()}@${address?.split('@')[1] || 'mail.renshi'}>`, date: new Date() })
   const transport = createTransport({
     host: 'mail',
     port: 465,
     secure: true,
     getSocket: (_options: unknown, done: (err: Error | null, socket?: unknown) => void) => {
-      mailConnection(SMTP).then(
+      mailConnection(toward(SMTP, account)).then(
         (connection) => done(null, { connection, secured: true }),
         (err: Error) => done(err)
       )
@@ -279,19 +399,21 @@ export async function sendDraft(id: string): Promise<{ said: string; thread?: st
   } finally {
     transport.close()
   }
-  const flow = await imap()
-  const sent = folderOf('sent')?.path
+  const flow = await imap(account)
+  const sent = folderOf(account, 'sent')?.path
   if (sent && !isGmail(flow)) {
     const raw = await build(mail)
     await flow.append(sent, raw, ['\\Seen']).catch(() => undefined)
   }
   if (draft.about != null && draft.kind !== 'forward') {
     const about = messageRecord(draft.about)
-    if (about) await withFolder(about.folder, (f) => f.messageFlagsAdd(String(about.uid), ['\\Answered'], { uid: true })).catch(() => undefined)
+    if (about) await withFolder(about.account, about.folder, (f) => f.messageFlagsAdd(String(about.uid), ['\\Answered'], { uid: true })).catch(() => undefined)
   }
+  // Every agent's set that holds it says so (`agent-sets.ts`).
+  db.run("UPDATE agent_set_items SET state = 'sent' WHERE draft = ?", [id])
   await discardDraft(id).catch(() => undefined)
   noteSent([...draft.to, ...draft.cc, ...draft.bcc])
-  if (sent) await syncFolder(sent).catch(() => undefined)
+  if (sent) await syncFolder(account, sent).catch(() => undefined)
   return { said: 'Sent', ...(draft.thread && { thread: draft.thread }) }
 }
 
@@ -307,12 +429,14 @@ function noteSent(to: Person[]) {
 
 /** Nodemailer's message: the From with the name shown to others, the quote and the forwarded files. */
 async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }: MailOptions) {
-  const address = await myAddress()
+  const address = await myAddress(draft.account)
   if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
-  const { name } = prefs()
+  const { name } = accountPrefs(draft.account)
   const about = draft.about != null ? messageRecord(draft.about) : undefined
   let html = draft.html
   if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
+  // What goes is read by other mail programs: the editor's spacing written on each paragraph and quote.
+  if (!forDrafts) html = emailHtml(html)
   const attachments = []
   for (const a of draft.attachments) {
     if (a.id.startsWith('fwd:')) {
@@ -371,6 +495,30 @@ async function quoteOf(about: MessageRecord, forward: boolean): Promise<string> 
     return `<br><div class="forward">---------- Forwarded message ---------<br>From: ${escapeHtml(personLine(from))}<br>Date: ${escapeHtml(when)}<br>Subject: ${escapeHtml(about.subject)}<br>To: ${escapeHtml(to)}<br><br>${inner}</div>`
   }
   return `<br><div class="quote">On ${escapeHtml(when)}, ${escapeHtml(personLine(from))} wrote:<br><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${inner}</blockquote></div>`
+}
+
+const BLOCK_STYLE: Record<string, string> = {
+  p: 'margin:0',
+  blockquote: 'margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex',
+  ul: 'margin:0;padding-left:1.5em',
+  ol: 'margin:0;padding-left:1.5em'
+}
+
+/**
+ * The editor's HTML as mail programs show it alike: each paragraph, quote and list with its margins inline (they drop a
+ * style sheet, and give `p` a margin of their own), an empty paragraph kept as a line.
+ */
+export function emailHtml(html: string): string {
+  return html
+    .replace(/<p(\s[^>]*)?>\s*<\/p>/gi, (_whole, attrs: string | undefined) => `<p${attrs ?? ''}><br></p>`)
+    .replace(/<(p|blockquote|ul|ol)(\s[^>]*)?>/gi, (_whole, tag: string, attrs: string | undefined) => {
+      const style = BLOCK_STYLE[tag.toLowerCase()]
+      const rest = attrs ?? ''
+      const own = /\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i.exec(rest)
+      if (!own) return `<${tag}${rest} style="${style}">`
+      const value = (own[2] ?? own[3] ?? '').trim()
+      return `<${tag}${rest.replace(own[0], ` style="${style};${value.replace(/"/g, '&quot;')}"`)}>`
+    })
 }
 
 /** People to suggest in To: those written to most, then from. */
