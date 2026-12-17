@@ -77,19 +77,18 @@ export const REMOTE_WAIT_MS = 5_000
 /** A base fetched this recently is not fetched again. */
 const FRESH_MS = 60_000
 
-/** Each base's last fetch, by repository and base: running, or ended at `doneAt`. */
+/** Each fetch's last run, by repository and what it fetches: running, or ended at `doneAt`. */
 const fetches = new Map<string, { done: Promise<boolean>; doneAt?: number }>()
 
 /**
- * Brings a base branch up to date ahead of a new session (it creates nothing): the fetch running for it, or the one
- * that ended less than a minute ago, else a new one. Resolves to whether the remote answered; a failure is tried again.
+ * The fetch running under `key`, or the one that ended less than a minute ago, else `run` anew. Resolves to whether
+ * the remote answered; a failure is tried again next time.
  */
-export function prepareBase(root: string, base: string): Promise<boolean> {
-  const key = `${root}\n${base}`
+export function freshFetch(key: string, run: () => Promise<boolean>): Promise<boolean> {
   const last = fetches.get(key)
   if (last && (last.doneAt === undefined || Date.now() - last.doneAt < FRESH_MS)) return last.done
   const fetch: { done: Promise<boolean>; doneAt?: number } = {
-    done: fetchBase(root, base).then((answered) => {
+    done: run().then((answered) => {
       if (answered) fetch.doneAt = Date.now()
       else if (fetches.get(key) === fetch) fetches.delete(key)
       return answered
@@ -98,6 +97,12 @@ export function prepareBase(root: string, base: string): Promise<boolean> {
   fetches.set(key, fetch)
   return fetch.done
 }
+
+/**
+ * Brings a base branch up to date ahead of a new session (it creates nothing): the fetch running for it, or the one
+ * that ended less than a minute ago, else a new one. Resolves to whether the remote answered; a failure is tried again.
+ */
+export const prepareBase = (root: string, base: string): Promise<boolean> => freshFetch(`${root}\n${base}`, () => fetchBase(root, base))
 
 /** The worktree `createWorktree` is about to make: `cwd` is there already, empty and its own. */
 export interface PlannedWorktree {

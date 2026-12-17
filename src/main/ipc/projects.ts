@@ -1,5 +1,5 @@
 import type { ProjectsCalls } from '../../shared/contracts/projects'
-import type { GithubRepo, Project } from '../../shared/core/projects'
+import type { BranchRow, GithubRepo, Project } from '../../shared/core/projects'
 import type { Handlers } from '../../shared/ipc-contract'
 
 /** What the `projects` handlers need from the app. */
@@ -18,6 +18,10 @@ export interface ProjectsHandlersDeps {
     checkedOut(path: string): string | undefined
     hasCommits(path: string): Promise<boolean> | boolean
     branches(path: string): Promise<string[]>
+    /** With where each branch is checked out. */
+    branchList(path: string): Promise<BranchRow[]>
+    /** Fetches origin; whether it answered. */
+    fetchBranches(path: string): Promise<boolean>
   }
   githubRepos(): Promise<{ repos: GithubRepo[]; error?: string }>
   githubUser(): Promise<string | null>
@@ -49,6 +53,8 @@ export function projectsHandlers(deps: ProjectsHandlersDeps): Handlers<ProjectsC
     checkedOut: (path) => (git(path) ? (deps.git.checkedOut(path) ?? null) : null),
     hasCommits: (path) => (git(path) ? deps.git.hasCommits(path) : false),
     branches: (path) => (git(path) ? deps.git.branches(path) : []),
+    branchList: (path) => (git(path) ? deps.git.branchList(path) : []),
+    fetchBranches: (path) => (git(path) ? deps.git.fetchBranches(path) : false),
     githubRepos: () => deps.githubRepos(),
     githubUser: () => deps.githubUser(),
     signInGithub: () => deps.signInGithub()
