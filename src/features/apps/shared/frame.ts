@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import { commandKeys } from './commands'
-import { appFileSchema, appFilesSchema } from './files'
+import { APP_FILE_MAX_BYTES, APP_FILES_MAX, APP_FILES_MAX_BYTES } from './files'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppView, SessionAppItem } from './types'
 
@@ -22,6 +22,28 @@ const rect = z.object({ x: z.number(), y: z.number(), width: z.number(), height:
 const point = { x: z.number(), y: z.number() }
 
 /** An item as the page hands it over (`AppItemData` of @renshi/app-sdk): never with a `source`, the parent adds its own. */
+// The files' schemas live here, not in files.ts: the preload reads `./index`, and zod is not in its sandbox.
+/** The base64 length of `bytes` bytes, padded. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+
+/** A file as a page sends it: a name, a media type, its bytes as base64 (checked again in main as they are decoded). */
+export const appFileSchema = z.object({
+  name: z.string().max(1_000),
+  type: z.string().max(200).optional(),
+  data: z
+    .string()
+    .max(base64Length(APP_FILE_MAX_BYTES), `is over ${APP_FILE_MAX_BYTES / 1024 / 1024} MB`)
+    .refine((data) => BASE64.test(data) && data.length % 4 !== 1, 'is not base64')
+})
+
+/** `saveFiles`' files: one at least, under the count and the bytes in all. */
+export const appFilesSchema = z
+  .array(appFileSchema)
+  .min(1)
+  .max(APP_FILES_MAX)
+  .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= base64Length(APP_FILES_MAX_BYTES), `are over ${APP_FILES_MAX_BYTES / 1024 / 1024} MB in all`)
+
 const item = z.object({
   title: text(2_000),
   id: text(500).optional(),

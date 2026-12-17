@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import type { AppFile } from '@renshi/app-sdk'
 import { fileExtension, OPENABLE_EXTENSIONS } from '../../files/shared'
 
@@ -15,27 +14,6 @@ export const APP_FILE_MAX_BYTES = 50 * 1024 * 1024
 /** `saveFiles`: at most this many files, and bytes in all. */
 export const APP_FILES_MAX = 100
 export const APP_FILES_MAX_BYTES = 200 * 1024 * 1024
-
-/** The base64 length of `bytes` bytes, padded. */
-const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
-
-/** A file as a page sends it: a name, a media type, its bytes as base64 (checked again in main as they are decoded). */
-export const appFileSchema = z.object({
-  name: z.string().max(1_000),
-  type: z.string().max(200).optional(),
-  data: z
-    .string()
-    .max(base64Length(APP_FILE_MAX_BYTES), `is over ${APP_FILE_MAX_BYTES / 1024 / 1024} MB`)
-    .refine((data) => BASE64.test(data) && data.length % 4 !== 1, 'is not base64')
-})
-
-/** `saveFiles`' files: one at least, under the count and the bytes in all. */
-export const appFilesSchema = z
-  .array(appFileSchema)
-  .min(1)
-  .max(APP_FILES_MAX)
-  .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= base64Length(APP_FILES_MAX_BYTES), `are over ${APP_FILES_MAX_BYTES / 1024 / 1024} MB in all`)
 
 /** A name's longest form, in UTF-8 bytes: file systems take 255. */
 const NAME_BYTES = 240
