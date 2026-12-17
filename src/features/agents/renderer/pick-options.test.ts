@@ -45,7 +45,7 @@ describe('pickAgent', () => {
   const settings = { agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }
   it('starts on the agent’s defaults and says what its permissions become', () => {
     expect(pickAgent(TEST_CATALOGS, settings, opus, 'ask', 'codex')).toEqual({
-      value: { provider: 'codex', ...DEFAULT_AGENTS.codex, fast: false },
+      value: { provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium', fast: false },
       dropped: 'Codex cannot ask first. It runs Sandboxed.'
     })
     expect(pickAgent(TEST_CATALOGS, settings, opus, 'bypass', 'codex').dropped).toBeUndefined()

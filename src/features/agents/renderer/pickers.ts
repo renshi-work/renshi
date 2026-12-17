@@ -11,7 +11,8 @@ import {
   modelLabel,
   permissionLabel,
   permissionModes,
-  sessionDefaults,
+  resolvedDefaults,
+  startingEffort,
   type AgentCatalogs,
   type AgentSettings,
   type LoadoutModel,
@@ -70,7 +71,7 @@ export function permissionNote(
 /** "Claude Code: Auto · Codex: Sandboxed": what each of `agents` runs with when new sessions start on `mode`, on its default model. */
 export function defaultPermissionLine(catalogs: AgentCatalogs, settings: AgentSettings, mode: PermissionMode, agents: ProviderId[]): string {
   return agents
-    .map((id) => `${AGENT_NAMES[id]}: ${permissionLabel(id, agentPermission(id, mode, modelCapabilities(catalogs, id, sessionDefaults(settings, id).model)))}`)
+    .map((id) => `${AGENT_NAMES[id]}: ${permissionLabel(id, agentPermission(id, mode, modelCapabilities(catalogs, id, resolvedDefaults(settings, id, catalogs).model)))}`)
     .join(' · ')
 }
 
@@ -84,9 +85,13 @@ export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string
   return [levels && effortLabel(effort), fast && 'Fast'].filter(Boolean).join(' · ')
 }
 
-/** A model added to the loadout: its agent's default effort, fitted to it, and no Fast until the user asks for it. */
+/**
+ * A model added to the loadout: its agent's picked effort, else the model's default as the agent says, else Medium,
+ * fitted to it, and no Fast until the user asks for it.
+ */
 export function newSlot(catalogs: AgentCatalogs, settings: AgentSettings, provider: ProviderId, model: string): LoadoutModel {
-  return fitOptions(catalogs, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false })
+  const effort = agentDefaults(settings.agents, provider).effort || startingEffort(catalogs, provider, model)
+  return fitOptions(catalogs, { provider, model, effort, fast: false })
 }
 
 /** Drag-and-drop type of a model dragged into (or within) the loadout. */

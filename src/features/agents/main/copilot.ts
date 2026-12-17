@@ -17,7 +17,7 @@ import type { AgentCommand, BackgroundTask, PermissionMode } from '../../../shar
 import { isNoProfile } from '../../../shared/core/no-profile'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
+import { agentPermission, fitEffort, launchOptions } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
 import { COPILOT_PAGES, CopilotPages, copilotWholeResult } from './copilot-pages'
 import { writesAgentConfig, writesInside } from './agent-config'
@@ -338,7 +338,7 @@ export class CopilotRunner implements Runner {
     const { model, effort } = launchOptions(settings, agentCatalogs(), chat)
     this.model = model
     this.toldNoVision = false
-    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || sessionDefaults(settings, 'copilot').effort, effort)
+    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || effort || '', effort)
     await abandoned()
 
     // The app's own servers this chat's profile gets and the installed apps' connectors, then the user's own connector

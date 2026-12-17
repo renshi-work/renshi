@@ -164,9 +164,9 @@ export type AgentAction =
 /** What a chat runs on, as the model pickers show it. */
 export interface ModelValue {
   provider: ProviderId
-  /** Always a concrete model id: callers fill in the app's default (`agentDefaults`). */
+  /** A model id, filled in by callers (`resolvedDefaults`); `''`: the CLI's default, its list not read yet. */
   model: string
-  /** Always a concrete effort level, like `model`. */
+  /** An effort level, like `model`. */
   effort: string
   fast: boolean
 }

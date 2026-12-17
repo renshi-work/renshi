@@ -39,7 +39,7 @@ const { CATALOGS } = vi.hoisted(() => {
     claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
     { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
   ]
-  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [] }, codex: loading, copilot: loading, deepseek: loading } }
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [], defaultModel: 'claude-opus-4-6' }, codex: loading, copilot: loading, deepseek: loading } }
 })
 vi.mock('../../features/agents/main', async (original) => ({ ...(await original<object>()), agentCatalogs: () => CATALOGS }))
 // The context folder: what is written of each briefing is kept here, nothing on disk.
@@ -1057,6 +1057,20 @@ describe('a new agent process', () => {
 })
 
 describe('a chat’s model, options and permissions', () => {
+  it('a chat on the agent’s default takes the CLI’s once its list is read, before the agent starts', async () => {
+    const t = open({ chat: { model: '', effort: '' } })
+    await t.chat.send([{ text: 'First' }])
+    expect([t.meta.model, t.meta.effort]).toEqual(['claude-opus-4-6', 'medium'])
+    expect(t.runners).toHaveLength(1)
+  })
+
+  it('a chat on the agent’s default whose list cannot be read ends its turn saying so, with no agent started', async () => {
+    const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
+    await t.chat.send([{ text: 'First' }])
+    expect(t.runners).toHaveLength(0)
+    expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
+  })
+
   const modes = (t: ReturnType<typeof open>) => [t.meta.permissionMode, t.meta.chosenPermission]
 
   it('an old Codex chat saved with a mode Codex lacks opens Sandboxed, its choice kept for another agent', () => {

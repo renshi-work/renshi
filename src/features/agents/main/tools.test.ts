@@ -91,10 +91,10 @@ describe('set_default_models', () => {
     })
   })
 
-  it('what is left out stays as the loadout has it, else the agent’s default effort with Fast off', async () => {
+  it('what is left out stays as the loadout has it, else the model’s default effort with Fast off', async () => {
     const h = await harness(withLoadout(opus()))
     await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5' }, { provider: 'claude', model: 'claude-sonnet-5' })
-    expect(h.writes[0].action).toMatchObject({ loadout: [opus(), { model: 'claude-sonnet-5', effort: DEFAULT_AGENTS.claude.effort, fast: false }] })
+    expect(h.writes[0].action).toMatchObject({ loadout: [opus(), { model: 'claude-sonnet-5', effort: 'high', fast: false }] })
     await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5', fast: false })
     expect(h.writes[1].action).toMatchObject({ loadout: [opus({ fast: false })] })
   })

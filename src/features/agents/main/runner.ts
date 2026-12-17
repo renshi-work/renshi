@@ -177,6 +177,8 @@ export interface RunnerHost {
   toolInBackground(id: string): void
   notice(level: 'info' | 'error', text: string): void
   setProviderSessionId(id: string): void
+  /** The model the agent picked for a chat started on its CLI's default (`chat.model` empty): the chat records it. */
+  adoptModel(model: string): void
   /**
    * The agent's own id of the conversation's last message so far (Claude Code's message uuid), so a branched chat can
    * copy the conversation up to there (`forkConversation`). Agents in `EXACT_BRANCH` only.

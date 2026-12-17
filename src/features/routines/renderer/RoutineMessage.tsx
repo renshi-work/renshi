@@ -7,7 +7,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { shortcutLabel } from '@/lib/shortcuts'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { AgentPicker, ModelPicker, pickAgent, PermissionsMenu, tellDropped, useCatalogs } from '../../agents/renderer'
-import { chatModel, chatPermission, sessionDefaults, type ModelValue } from '../../agents/shared'
+import { chatModel, chatPermission, resolvedDefaults, type ModelValue } from '../../agents/shared'
 import type { RoutineState } from '../shared'
 import { changeRoutine, saveMessage } from './actions'
 import { dropDraft, keepDraft, useMessageDraft } from './place'
@@ -98,8 +98,9 @@ function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettin
   const { provider } = routine
   const value: ModelValue = {
     provider,
-    model: chatModel(settings, routine),
-    effort: routine.effort ?? sessionDefaults(settings, provider).effort,
+    // Never picked: the CLI's default once its list is read (main takes it when the run starts).
+    model: chatModel(settings, { provider, model: routine.model || resolvedDefaults(settings, provider, catalogs).model }),
+    effort: routine.effort || resolvedDefaults(settings, provider, catalogs).effort,
     fast: !!routine.fast
   }
   const chosen = routine.permissionMode

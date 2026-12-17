@@ -13,6 +13,7 @@ export {
   ACCOUNT_WORKSPACES,
   INSTALL_DOCS,
   BETA_AGENTS,
+  MODELS_FROM_CHATS,
   NODE_DOWNLOAD,
   agentList,
   PLAIN_SKILL_NAMES,
@@ -33,7 +34,9 @@ export {
   fieldValue,
   launchOptions,
   missingFields,
+  resolvedDefaults,
   sessionDefaults,
+  startingEffort,
   type ConnectionDef,
   type ConnectionField
 } from './connections'

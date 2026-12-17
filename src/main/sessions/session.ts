@@ -32,7 +32,7 @@ import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
 import { SessionQuotes } from '../../features/quotes/main'
-import { sessionDefaults } from '../../features/agents/shared'
+import { resolvedDefaults } from '../../features/agents/shared'
 import { resolveProfile } from '../../shared/profiles'
 import { SessionAgentArtifacts } from '../../features/agent-artifacts/main'
 import { ensureFilesDir } from './files'
@@ -93,7 +93,8 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const provider = opts.provider ?? settings.defaultProvider
   const chatId = randomUUID() as ChatId
   const now = Date.now()
-  const defaults = sessionDefaults(settings, provider)
+  // Never picked: the CLI's default once read, else empty until the first message (`Chat.resolveModel`).
+  const defaults = resolvedDefaults(settings, provider, agentCatalogs())
   const model = opts.model?.trim() || defaults.model
   // Fitted to the model its connection runs for it (a cloud's alias).
   const runs = chatModel(settings, { provider, model })

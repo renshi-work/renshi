@@ -12,6 +12,7 @@ import {
   fitOptions,
   launchOptions,
   modelCapabilities,
+  startingEffort,
   LOADOUT_SIZE,
   PROVIDER_IDS,
   activeConnection,
@@ -93,7 +94,7 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
         return fitOptions(catalogs, {
           provider: m.provider,
           model,
-          effort: m.effort || saved?.effort || settings.agents[m.provider].effort,
+          effort: m.effort || saved?.effort || settings.agents[m.provider].effort || startingEffort(catalogs, m.provider, model),
           fast: m.fast ?? saved?.fast ?? false
         })
       })

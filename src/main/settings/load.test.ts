@@ -14,6 +14,18 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('starts a new install on no model: each agent’s CLI default, once read', () => {
+    const fresh = settingsFromFile({})
+    expect(fresh.loadout).toEqual([])
+    expect(Object.values(fresh.agents).map((a) => a.model)).toEqual(['', '', '', ''])
+  })
+
+  it('keeps the models a file saved, as picked', () => {
+    const saved = settingsFromFile({ agents: { codex: { model: 'gpt-6-sol', effort: 'low' } }, loadout: [{ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: false }] })
+    expect(saved.agents.codex).toMatchObject({ model: 'gpt-6-sol', effort: 'low' })
+    expect(saved.loadout).toEqual([{ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: false }])
+  })
+
   describe('the default permission mode', () => {
     it('is Auto on a new install', () => {
       expect(settingsFromFile({})).toMatchObject({ defaultPermissionMode: 'auto', autoPermissionDefault: true })

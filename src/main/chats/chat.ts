@@ -7,7 +7,7 @@ import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
+import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
@@ -16,7 +16,7 @@ import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
@@ -864,6 +864,12 @@ export class Chat implements RunnerHost {
     this.agentRef = ref
   }
 
+  adoptModel(model: string) {
+    if (this.meta.model || !model) return
+    this.meta.model = model
+    this.touch()
+  }
+
   setProviderSessionId(id: string) {
     if (this.meta.providerSessionId === id) return
     this.meta.providerSessionId = id
@@ -1282,6 +1288,7 @@ export class Chat implements RunnerHost {
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
+      await this.resolveModel()
       this.adoptLegacyBriefing()
       const news = this.news()
       if (news.restart) this.restartAgent()
@@ -1419,13 +1426,14 @@ export class Chat implements RunnerHost {
       meta.effort = defaults.effort
       meta.fast = defaults.fast || undefined
     }
-    // Clearing the model or effort means the app's default, never the CLI's.
-    if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
-    if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
+    // Clearing the model or effort means the agent's default: the one picked, else the CLI's once read.
+    const defaults = () => resolvedDefaults(getSettings(), meta.provider, agentCatalogs())
+    if (options.model !== undefined) meta.model = options.model || defaults().model
+    if (options.effort !== undefined) meta.effort = options.effort || defaults().effort
     if (options.fast !== undefined) meta.fast = options.fast || undefined
     // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
     if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
-      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
+      const effort = meta.effort || defaults().effort
       const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
       meta.effort = fitted.effort
       meta.fast = fitted.fast || undefined
@@ -1449,6 +1457,25 @@ export class Chat implements RunnerHost {
     }
     this.applying = Promise.all([this.applying, this.applyToAgent(change)])
     return !!profile
+  }
+
+  /**
+   * A chat on its agent's default model when none was picked (`model` empty: a routine, an agent's tool, a message sent
+   * before the list came) takes the CLI's default once its list is read; no runner is given an empty model. An agent
+   * whose models only a chat tells (DeepSeek) picks its own. A read that fails ends the turn in the agent's words.
+   */
+  private async resolveModel() {
+    const { provider } = this.meta
+    if (chatModel(getSettings(), this.meta) || MODELS_FROM_CHATS[provider]) return
+    await refreshCatalog(provider)
+    const catalog = agentCatalogs()[provider]
+    const { model, effort } = resolvedDefaults(getSettings(), provider, agentCatalogs())
+    if (!model) throw new Error(`Could not read ${AGENT_NAMES[provider]}’s models${catalog.error ? `: ${catalog.error}` : '.'}`)
+    // No process has the chat yet (or it restarts for the model): set, not configured.
+    const fitted = fitOptions(agentCatalogs(), { provider, model: chatModel(getSettings(), { provider, model }), effort: this.meta.effort || effort, fast: !!this.meta.fast })
+    Object.assign(this.meta, { model, effort: fitted.effort, fast: fitted.fast || undefined })
+    this.fitPermission(this.meta.chosenPermission ?? this.meta.permissionMode)
+    this.touch()
   }
 
   /** Settles once every change so far is on the agent process, or waits for a new one. */

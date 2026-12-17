@@ -29,7 +29,7 @@ import {
   modelUnlisted,
   providerName,
   providerUsable,
-  sessionDefaults,
+  resolvedDefaults,
   type LoadoutModel,
   type ModelValue
 } from '../shared'
@@ -76,7 +76,7 @@ export function ModelPicker({
     settings.connections,
     [
       // The agent's default, even one typed in settings.json outside the lists.
-      { provider, id: sessionDefaults(settings, provider).model },
+      { provider, id: resolvedDefaults(settings, provider, catalogs).model },
       { provider, id: value.model }
     ],
     provider
