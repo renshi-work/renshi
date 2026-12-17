@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
 import type { EnvVar } from '../../../shared/core/projects'
+import type { ProjectTests } from '../../../features/tests/shared'
 import type { Settings } from '../../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { SettingsToolsContext } from './context'
@@ -52,14 +53,15 @@ async function harness({
   worktree = true,
   project = PROJECT,
   environment,
-  startUrl
-}: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean; project?: string; environment?: { id: string; name: string }; startUrl?: string } = {}): Promise<Harness> {
+  startUrl,
+  tests
+}: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean; project?: string; environment?: { id: string; name: string }; startUrl?: string; tests?: ProjectTests } = {}): Promise<Harness> {
   const approve = vi.fn(async () => answer)
   const fail = async (): Promise<never> => {
     throw new Error('not in this test')
   }
   const ctx: SettingsToolsContext = {
-    session: { id: 's1', title: 'S', project, cwd: PROJECT, createdAt: 0, updatedAt: 0, environment, startUrl, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
+    session: { id: 's1', title: 'S', project, cwd: PROJECT, createdAt: 0, updatedAt: 0, environment, startUrl, tests, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
     chat: { permissionMode },
     signal: new AbortController().signal,
     approve,
@@ -140,6 +142,16 @@ describe('set_new_session_folder', () => {
     expect(isError).toBe(true)
     expect(text).toContain('declined')
     expect(store.settings.projects[PROJECT]?.worktrees).toBeUndefined()
+  })
+
+  it('get_project_settings names the Playwright configs of the session\'s folder, not only the project folder\'s', async () => {
+    const deep = 'envs/dev/app/tests/e2e/playwright.config.ts'
+    store.settings.projects[PROJECT] = { testConfig: deep }
+    const h = await harness({ tests: { framework: 'playwright', configs: ['playwright.config.ts', deep] } })
+    const { text } = await h.call('get_project_settings')
+    expect(text).toContain(`Configs found in this session's folder: playwright.config.ts, ${deep}. In use: ${deep}`)
+    const none = await (await harness()).call('get_project_settings')
+    expect(none.text).toContain("No playwright.config found in this session's folder.")
   })
 
   it('is no longer USER ONLY in get_project_settings', async () => {

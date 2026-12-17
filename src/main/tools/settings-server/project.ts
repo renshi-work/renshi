@@ -12,6 +12,7 @@ import { ignoredFiles } from '../../platform/git'
 import { getProject } from '../../projects/projects'
 import { getSettings } from '../../settings'
 import { projectIdentities } from '../../../features/browsers/main'
+import { pickConfig } from '../../../features/tests/main'
 import {
   bookmarksOf,
   checkLanguage,
@@ -257,9 +258,9 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
   )
   field(
     'set_test_config',
-    'Pick the Playwright config the Test Cases tab uses, when the project has several (see get_project_settings).',
+    "Pick the Playwright config the Test Cases tab uses, when the session's folder has several (see get_project_settings).",
     'config',
-    'Path relative to the project, as listed; empty = the shallowest one',
+    "Path relative to the session's folder, as listed; empty = the shallowest one",
     'Playwright config',
     'project-tests',
     'testConfig'
@@ -456,7 +457,14 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     }
   }
   block('Run command', own.runScript, 'project-run')
-  lines.push('', '## Playwright tests', info?.tests?.configs.length ? `Configs found: ${info.tests.configs.join(', ')}. In use: ${own.testConfig ?? info.tests.configs[0]}` : 'No playwright.config found in the project folder (each session looks in its own).', `Settings: ${settingsLink({ kind: 'project', row: 'project-tests' })}`)
+  // The configs this session's tests run with are its own folder's (a draft's: the project folder's).
+  const tests = ctx.session.draft ? info?.tests : ctx.session.tests
+  lines.push(
+    '',
+    '## Playwright tests',
+    tests?.configs.length ? `Configs found in this session's folder: ${tests.configs.join(', ')}. In use: ${pickConfig(tests, own.testConfig)}` : "No playwright.config found in this session's folder.",
+    `Settings: ${settingsLink({ kind: 'project', row: 'project-tests' })}`
+  )
   block('App repository', own.appRepository, 'project-app-repo')
   block('Project instructions', own.instructions, 'project-notes')
   lines.push(

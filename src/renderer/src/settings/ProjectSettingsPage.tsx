@@ -20,12 +20,14 @@ import type { AvailableVariable } from '@/settings/VariableSelect'
 import { VariablesGrid, type VariableFocus } from '@/settings/VariablesGrid'
 import { ProjectAvatar, projectColorClass } from '@/components/ProjectAvatar'
 import { useProjects } from '@/hooks/use-projects'
+import { useSessionList } from '@/store/sessions/hooks'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { projectName } from '@/lib/sessions'
 import { initials, PROJECT_COLOR_NAMES, projectAvatar } from '@/lib/project-avatar'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
 import { testsClient } from '../../../features/tests/renderer'
+import { projectConfigs } from '../../../features/tests/shared'
 import { projectsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -101,8 +103,11 @@ export function ProjectSettingsPage({
   const avatarLetters = projectAvatar(info?.name ?? projectName(cwd), cwd, project.avatar).letters
   const git = !!info?.git
   const tests = info?.tests
+  // The configs to choose from: the project folder's and its sessions' own (another branch may have others).
+  const sessions = useSessionList()
+  const configs = projectConfigs(tests, sessions.filter((s) => s.project === cwd))
   // The one sessions use: the saved choice while it still exists, else the shallowest.
-  const testConfig = project.testConfig && tests?.configs.includes(project.testConfig) ? project.testConfig : tests?.configs[0]
+  const testConfig = project.testConfig && configs.includes(project.testConfig) ? project.testConfig : configs[0]
   const [detecting, setDetecting] = useState(false)
   const pickAppRepository = async () => {
     const folder = await systemClient.pickFolder()
@@ -269,13 +274,13 @@ export function ProjectSettingsPage({
               }
             >
               <div className="flex items-center gap-2">
-                {tests && tests.configs.length > 1 && (
+                {configs.length > 1 && (
                   <Select value={testConfig} onValueChange={(testConfig) => save({ testConfig })}>
                     <SelectTrigger className="w-56">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {tests.configs.map((config) => (
+                      {configs.map((config) => (
                         <SelectItem key={config} value={config}>
                           <span className="font-mono text-xs">{config}</span>
                         </SelectItem>
@@ -283,7 +288,7 @@ export function ProjectSettingsPage({
                     </SelectContent>
                   </Select>
                 )}
-                {tests?.configs.length === 1 && <code className="font-mono text-xs text-muted-foreground">{tests.configs[0]}</code>}
+                {configs.length === 1 && <code className="font-mono text-xs text-muted-foreground">{configs[0]}</code>}
                 <Button
                   variant="outline"
                   size="sm"
