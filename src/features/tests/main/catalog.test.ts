@@ -75,6 +75,17 @@ describe('detectTests', () => {
     })
   })
 
+  it('skips large non-source folders and stops after a number of folders', async () => {
+    for (const dir of ['venv', 'env', 'target', '__pycache__', 'Pods', 'bower_components', 'tmp']) touch(dir, 'playwright.config.ts')
+    expect(await detectTests(root)).toBeUndefined()
+    touch('a', 'playwright.config.ts')
+    touch('b', 'playwright.config.ts')
+    // Two folders read: the root and one of `a` and `b`, so one of the two configs.
+    const capped = await detectTests(root, 2)
+    expect(capped?.configs.length).toBe(1)
+    expect((await detectTests(root))?.configs).toEqual([join('a', 'playwright.config.ts'), join('b', 'playwright.config.ts')])
+  })
+
   it('finds nothing in a folder without one', async () => {
     touch('src', 'index.ts')
     expect(await detectTests(root)).toBeUndefined()

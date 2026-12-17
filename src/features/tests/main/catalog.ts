@@ -10,14 +10,37 @@ import type { ProjectTests, TestCase, TestCatalog } from '../shared'
  */
 
 const CONFIG_NAMES = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'].map((ext) => `playwright.config.${ext}`)
-const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', 'vendor', ...FILES_FOLDERS, '.context', '.playwright-mcp', 'coverage'])
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'out',
+  '.next',
+  'vendor',
+  ...FILES_FOLDERS,
+  '.context',
+  '.playwright-mcp',
+  'coverage',
+  'venv',
+  'env',
+  'target',
+  '__pycache__',
+  'Pods',
+  'bower_components',
+  'tmp'
+])
 /** How many folders down a config is looked for (`envs/dev/app/tests/e2e/playwright.config.ts` is 5). */
 const MAX_DEPTH = 6
+/** How many folders one look reads at most (it runs at every turn's end): a huge tree is only partly searched. */
+export const MAX_FOLDERS = 3000
 
 /** Finds Playwright config files in a folder (a project's, a session's), shallowest first. */
-export async function detectTests(projectPath: string): Promise<ProjectTests | undefined> {
+export async function detectTests(projectPath: string, maxFolders = MAX_FOLDERS): Promise<ProjectTests | undefined> {
   const configs: string[] = []
+  let visited = 0
   const walk = async (dir: string, depth: number) => {
+    if (visited++ >= maxFolders) return
     let entries
     try {
       entries = await readdir(dir, { withFileTypes: true })
