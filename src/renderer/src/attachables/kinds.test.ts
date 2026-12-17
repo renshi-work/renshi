@@ -33,7 +33,10 @@ describe('renderer Attachable kinds', () => {
     expect([...FIXTURE_KINDS].sort()).toEqual(Object.keys(KINDS).sort())
   })
   it('labels', () => expect(each((a) => attachableKindLabel(a.kind))).toMatchSnapshot())
-  it('tab labels', () => expect(each(attachableTabLabel)).toMatchSnapshot())
+  it('tab labels', () => {
+    mocked.readSettings.mockReturnValue(DEFAULT_SETTINGS)
+    expect(each(attachableTabLabel)).toMatchSnapshot()
+  })
   it('summaries', () => expect(each(attachableSummary)).toMatchSnapshot())
   it('thumbnails', () => expect(each((a) => attachableThumbnail(a) ?? null)).toMatchSnapshot())
   it('mention groups', () => expect(each(mentionGroup)).toMatchSnapshot())
@@ -105,6 +108,7 @@ describe('renderer kind questions (K1)', () => {
     // Installed and down: the tabs of before are back, and open them.
     mocked.readSettings.mockReturnValue({ ...DEFAULT_SETTINGS, apps: [testing('It did not build.')] })
     expect(openAction(batch, ctx)).toBe('reveal')
+    expect([attachableTabLabel(batch), attachableTabLabel(cases)]).toEqual(['Test Results', 'Test Cases'])
     // Testing cannot be in a project that is no repository: there it is as if not installed.
     mocked.readProjects.mockReturnValueOnce([{ path: '/repo', git: false }])
     expect(typeof openAction(batch, ctx)).toBe('function')

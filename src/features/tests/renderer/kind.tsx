@@ -4,7 +4,7 @@ import type { OpenAction, OpenContext, RendererKind } from '@/attachables/kind'
 import { readProjects } from '@/hooks/use-projects'
 import { readSettings } from '@/hooks/use-settings'
 import { openTakenOverPage } from '../../apps/renderer'
-import { TESTING_APP, testingDown } from '../../apps/shared'
+import { TESTING_APP, testingCannotStart, testingDown } from '../../apps/shared'
 import { CaptureAttachmentDetails } from '@/chat/composer/CaptureAttachmentDetails'
 import { batchSummary, isImage, testTitlePath } from './lib'
 
@@ -26,11 +26,14 @@ function openOld(path: string, kept: string, { sessionId, project }: OpenContext
   return () => openTakenOverPage(sessionId, { app: TESTING_APP, appName: 'Testing', path, kept })
 }
 
+/** The tab a pill says it opens in: Testing's, or the old one while it stands in (its pills are of the session on screen). */
+const openedIn = (old: string) => (testingCannotStart(readSettings().apps) ? old : 'Testing')
+
 /** A test batch, as the renderer shows it: its pill opens it in Testing (or Test Results, while it stands in). */
 export const testBatchRendererKind: RendererKind<TestBatch> = {
   label: 'Test batch',
   icon: FlaskConicalIcon,
-  tabLabel: () => 'Test Results',
+  tabLabel: () => openedIn('Test Results'),
   summary: batchSummary,
   // The screenshot of the first failure, when Playwright took one.
   thumbnail: (a) => a.runs.flatMap((r) => (r.status === 'failed' ? r.results : [])).flatMap((r) => r.attachments).find((x) => isImage(x.contentType))?.path,
@@ -45,7 +48,7 @@ export const testBatchRendererKind: RendererKind<TestBatch> = {
 export const testCasesRendererKind: RendererKind<TestCaseSelection> = {
   label: 'Test cases',
   icon: ListChecksIcon,
-  tabLabel: () => 'Test Cases',
+  tabLabel: () => openedIn('Test Cases'),
   summary: (a) => a.cases.map(({ test, run }) => `${testTitlePath(test)}${run ? ` (${run.status})` : ''}`).join(', '),
   reveal: () => ({ tab: 'tests' }),
   open: (a, ctx) => openOld('/cases', a.cases.length === 1 ? a.cases[0].test.title : `${a.cases.length} test cases`, ctx),

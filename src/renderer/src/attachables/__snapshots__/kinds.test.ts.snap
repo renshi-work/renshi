@@ -74,8 +74,8 @@ exports[`renderer Attachable kinds > summaries 1`] = `
 
 exports[`renderer Attachable kinds > tab labels 1`] = `
 {
-  "batch": "Test Results",
-  "cases": "Test Cases",
+  "batch": "Testing",
+  "cases": "Testing",
   "dl": "Downloads",
   "dl-broken": "Downloads",
   "issue": "Linear · Acme",

@@ -112,3 +112,15 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
   `run_tests` reaches Testing; Codex 0.175.0 lists them, deferred behind its tool search (Codex has one switch for every
   server, so `always` cannot reach it). Copilot and DeepSeek were not installed where this was run.
 - With real models, on the person's own sign-in: `pnpm check:agents claude codex --real-model`. Not run here.
+
+## Seen in the built app
+
+`pnpm build`, then the built app on throwaway data folders with the fake agents (no message sent):
+- A new user gets Testing, its view in sessions. An old user without a proof does not; Testing is in the Marketplace
+  (included). An old user who chose a config gets it, the config as Testing's setting for that project.
+- An old user's session holding a batch of before, sent in a message: at the next launch Testing comes (the batch is the
+  proof); the pill "Test batch #1" opens Testing's `/batches/1` with that batch (1 of 2 failed, its failure in words).
+- Testing uninstalled: the pill opens "Testing is not installed. Batch 1 is kept in this session. Install Testing to
+  see it."; installed again, the pill opens the batch in Testing.
+- Testing's program broken on purpose (a copy of the built app whose `resources` hold a Testing that throws): the pill
+  opens the old Test Results tab, under "Testing could not start … It does not build: …".

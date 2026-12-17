@@ -30,6 +30,16 @@ export const testingInstallation = (apps: Apps): AppInstallation | undefined => 
 export function testingDown(apps: Apps, project: string, known: Pick<Project, 'path' | 'git'> | undefined): string | undefined {
   const installation = testingInstallation(apps)
   if (!installation || !appInProject(installation, project, TESTING_RULES, known)) return undefined
+  return startError(installation)
+}
+
+/** Why Testing, installed, cannot start anywhere, whatever the project. */
+export const testingCannotStart = (apps: Apps): string | undefined => {
+  const installation = testingInstallation(apps)
+  return installation && startError(installation)
+}
+
+function startError(installation: AppInstallation): string | undefined {
   const state = connectorOf({ connectors: savedConnectors(installation) }, TESTING_SERVER)
   return state && !state.off && state.error ? state.error : undefined
 }
