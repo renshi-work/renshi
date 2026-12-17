@@ -27,7 +27,6 @@ function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<Ses
   const deps: SessionsHandlersDeps = {
     manager: () => m,
     openPath: vi.fn(async () => ''),
-    defaultProvider: () => 'claude',
     telemetryProfile: (id) => (id?.startsWith('builtin:') ? id : 'custom'),
     track: vi.fn(),
     ...patch
@@ -36,16 +35,24 @@ function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<Ses
 }
 
 describe('sessionsHandlers', () => {
-  it('counts a created session, and a quick start only when it made one', async () => {
-    const { handlers, deps, manager } = handlersWith()
+  it('counts a created session once it exists, and a quick start only when it made one, from its first chat', async () => {
+    const chatOf = (id: string, provider: string, profile: string) =>
+      ({ ...meta(id), activeChat: `${id}-c1`, chats: [{ id: `${id}-c1`, sessionId: id, provider, model: 'opus', profile }] }) as unknown as SessionMeta
+    const { handlers, deps, manager } = handlersWith({ create: vi.fn(async () => chatOf('s2', 'claude', 'builtin:qa')) })
     await handlers.create(OPTS)
     expect(await handlers.quickStart(OPTS)).toEqual(meta('s1'))
-    vi.mocked(manager.quickStart).mockResolvedValueOnce({ meta: meta('s3'), created: true })
+    vi.mocked(manager.quickStart).mockResolvedValueOnce({ meta: chatOf('s3', 'codex', 'mine'), created: true })
     await handlers.quickStart({ ...OPTS, provider: 'codex', profile: 'mine' })
     expect(vi.mocked(deps.track).mock.calls).toEqual([
-      ['session_created', { agent: 'claude', model: 'opus', profile: 'builtin:qa' }],
-      ['session_created', { agent: 'codex', model: 'opus', profile: 'custom', blank: true }]
+      ['session_created', { cli: 'claude', session_id: 's2', chat_id: 's2-c1', model: 'opus', profile: 'builtin:qa', by: 'user' }],
+      ['session_created', { cli: 'codex', session_id: 's3', chat_id: 's3-c1', model: 'opus', profile: 'custom', by: 'user', blank: true }]
     ])
+  })
+
+  it('counts nothing when the session could not be made', async () => {
+    const { handlers, deps } = handlersWith({ create: vi.fn(async () => Promise.reject(new Error('Could not create the separate copy'))) })
+    await expect(handlers.create(OPTS)).rejects.toThrow('separate copy')
+    expect(deps.track).not.toHaveBeenCalled()
   })
 
   it('deletes and makes a session again through the manager (which closes its terminals)', async () => {

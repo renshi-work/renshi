@@ -4,24 +4,16 @@ import type { SessionContext } from '../core/context'
 import type { ChatId } from '../core/ids'
 import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../core/sessions'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../core/transcript'
+import type { SentVia } from '../core/telemetry'
 import { defineContract } from '../ipc-contract'
-
-/**
- * Where a sent message comes from, carried by the `message_sent` event: the message box (and its queue), a new session's
- * or chat's first message (sent by main), an app starting a session on its items, a branch status button's prompt, or an
- * app shared from the publish or include dialog.
- */
-export const MESSAGE_SOURCES = ['composer', 'first_message', 'app_start', 'branch_action', 'app_share'] as const
-export type MessageSource = (typeof MESSAGE_SOURCES)[number]
-
-/** `message_sent`'s properties: the source when it is one of the list (it may come from the renderer), else none. */
-export const messageSentProperties = (source: unknown): { source: MessageSource } | undefined =>
-  MESSAGE_SOURCES.includes(source as MessageSource) ? { source: source as MessageSource } : undefined
 
 /** A session's chats: their messages, settings, tabs and queue: `window.api.chats`. Chat ids are unique across sessions. */
 export interface ChatsCalls {
-  /** A string is one text part (the browser's Reply); attached items not in the parts go after them. */
-  send(chatId: ChatId, message: string | MessagePart[], source: MessageSource): Promise<void>
+  /**
+   * A string is one text part (the browser's Reply); attached items not in the parts go after them. `via`: what the
+   * person pressed (`message_sent`'s `sent_via`).
+   */
+  send(chatId: ChatId, message: string | MessagePart[], via: SentVia): Promise<void>
   interrupt(chatId: ChatId): Promise<void>
   /** Changes a chat's agent, model or permissions; the next message restarts its agent with them. */
   configure(chatId: ChatId, options: ChatOptionsPatch): Promise<void>

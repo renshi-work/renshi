@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MessageSource } from '../../shared/contracts/chats'
+import type { SentVia } from '../../shared/core/telemetry'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, NewChatOptions } from '../../shared/core/sessions'
 import { chatsHandlers, type ChatHandle, type ChatsHandlersDeps, type ChatsManager } from './chats'
@@ -16,7 +16,7 @@ const EMAIL = { key: 'TEST_EMAIL', scope: 'project' as const }
 function fakeChat(id: ChatId): FakeChat {
   return {
     id,
-    meta: { id } as ChatMeta,
+    meta: { id, sessionId: 's1', provider: 'claude' } as ChatMeta,
     state: () => ({ items: [] }) as unknown as ChatData,
     configure: vi.fn(() => false),
     commands: async () => [],
@@ -65,7 +65,6 @@ function handlersWith(patch: Partial<ChatsHandlersDeps<FakeChat>> = {}) {
   }
   const deps: ChatsHandlersDeps<FakeChat> = {
     manager: () => manager,
-    defaultProvider: () => 'claude',
     telemetryProfile: (id) => (id?.startsWith('builtin:') ? id : 'custom'),
     track: vi.fn(),
     ...patch
@@ -74,30 +73,27 @@ function handlersWith(patch: Partial<ChatsHandlersDeps<FakeChat>> = {}) {
 }
 
 describe('chatsHandlers', () => {
-  it('sends parts as they are and a string as one text part, counting each message with its source', async () => {
-    const { handlers, deps, chat } = handlersWith()
-    await handlers.send(A, 'Looks good', 'branch_action')
-    await handlers.send(A, 'Fix it', 'app_start')
-    await handlers.send(A, [{ text: 'See ' }, { artifactId: 'x1' }], 'composer')
-    expect(vi.mocked(chat(A).send).mock.calls).toEqual([[[{ text: 'Looks good' }]], [[{ text: 'Fix it' }]], [[{ text: 'See ' }, { artifactId: 'x1' }]]])
-    expect(vi.mocked(deps.track).mock.calls).toEqual([
-      ['message_sent', { source: 'branch_action' }],
-      ['message_sent', { source: 'app_start' }],
-      ['message_sent', { source: 'composer' }]
+  it('sends parts as they are and a string as one text part, from a person with what they pressed', async () => {
+    const { handlers, chat } = handlersWith()
+    await handlers.send(A, 'Looks good', 'branch_button')
+    await handlers.send(A, [{ text: 'See ' }, { artifactId: 'x1' }], 'message_box')
+    expect(vi.mocked(chat(A).send).mock.calls).toEqual([
+      [[{ text: 'Looks good' }], { by: 'user', via: 'branch_button' }],
+      [[{ text: 'See ' }, { artifactId: 'x1' }], { by: 'user', via: 'message_box' }]
     ])
   })
 
-  it('counts a message with no source, or one outside the list, without a source', async () => {
-    const { handlers, deps } = handlersWith()
-    await handlers.send(A, 'Hi', undefined as unknown as MessageSource)
-    await handlers.send(A, 'Hi', 'https://example.com' as MessageSource)
-    expect(vi.mocked(deps.track).mock.calls).toEqual([['message_sent', undefined], ['message_sent', undefined]])
+  it('leaves out a sent_via it does not know (the renderer names it; smoke calls name none)', async () => {
+    const { handlers, chat } = handlersWith()
+    await handlers.send(A, 'Hi', undefined as unknown as SentVia)
+    await handlers.send(A, 'Hi', 'https://example.com' as SentVia)
+    expect(vi.mocked(chat(A).send).mock.calls.map(([, origin]) => origin)).toEqual([{ by: 'user' }, { by: 'user' }])
   })
 
   it('refuses a message while the session changes its environment or branch, counting nothing', () => {
     const { handlers, deps, owner, chat } = handlersWith()
     owner.placeChanging = true
-    expect(() => handlers.send(A, 'Hi', 'composer')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
+    expect(() => handlers.send(A, 'Hi', 'message_box')).toThrow('The session is still changing its environment or branch. Send again in a moment.')
     expect(chat(A).send).not.toHaveBeenCalled()
     expect(deps.track).not.toHaveBeenCalled()
   })
@@ -116,13 +112,6 @@ describe('chatsHandlers', () => {
     expect(deps.track).not.toHaveBeenCalled()
   })
 
-  it('counts nothing for a message the chat refuses', async () => {
-    const { handlers, deps, chat } = handlersWith()
-    vi.mocked(chat(A).send).mockRejectedValueOnce(new Error('Write a message or attach something first.'))
-    await expect(handlers.send(A, [{ artifactId: 'gone' }], 'composer')).rejects.toThrow('Write a message or attach something first.')
-    expect(deps.track).not.toHaveBeenCalled()
-  })
-
   it('counts a retry only once the chat accepts it', async () => {
     const { handlers, deps, chat } = handlersWith()
     vi.mocked(chat(A).retry).mockRejectedValueOnce(new Error('That message is no longer in this chat.'))
@@ -130,12 +119,12 @@ describe('chatsHandlers', () => {
     expect(() => handlers.retry('s1-c9' as ChatId, 'i1')).toThrow('That chat is closed or no longer exists.')
     expect(deps.track).not.toHaveBeenCalled()
     await handlers.retry(A, 'i1')
-    expect(deps.track).toHaveBeenCalledWith('message_retried')
+    expect(deps.track).toHaveBeenCalledWith('message_retried', { cli: 'claude', session_id: 's1', chat_id: A })
   })
 
   it('counts nothing for a message to a closed chat', () => {
     const { handlers, deps } = handlersWith()
-    expect(() => handlers.send('s1-c9' as ChatId, 'Hi', 'composer')).toThrow('That chat is closed or no longer exists.')
+    expect(() => handlers.send('s1-c9' as ChatId, 'Hi', 'message_box')).toThrow('That chat is closed or no longer exists.')
     expect(deps.track).not.toHaveBeenCalled()
   })
 
@@ -145,14 +134,14 @@ describe('chatsHandlers', () => {
     expect(deps.track).not.toHaveBeenCalled()
     vi.mocked(chat(A).configure).mockReturnValueOnce(true)
     await handlers.configure(A, { profile: 'builtin:general' })
-    expect(deps.track).toHaveBeenCalledWith('chat_profile_changed', { profile: 'builtin:general' })
+    expect(deps.track).toHaveBeenCalledWith('chat_profile_changed', { cli: 'claude', session_id: 's1', chat_id: A, profile: 'builtin:general' })
   })
 
   it("opens a chat through its session, counting only a new one, and gives back the chat's meta", async () => {
     const { handlers, deps, owner, chat } = handlersWith()
     const options = { model: 'opus', profile: 'mine' } as NewChatOptions
-    expect(await handlers.create('s1', options)).toEqual({ meta: { id: B }, created: true })
-    expect(deps.track).toHaveBeenCalledWith('chat_created', { agent: 'claude', model: 'opus', profile: 'custom' })
+    expect(await handlers.create('s1', options)).toEqual({ meta: chat(B).meta, created: true })
+    expect(deps.track).toHaveBeenCalledWith('chat_created', { cli: 'claude', session_id: 's1', chat_id: B, model: 'opus', profile: 'custom' })
     owner.newChat.mockReturnValueOnce({ chat: chat(A), created: false })
     await handlers.create('s1', options)
     expect(deps.track).toHaveBeenCalledTimes(1)

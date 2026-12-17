@@ -40,13 +40,16 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 ## Events
 
 - Every event carries `app_version`, `build` (`release` when packaged, `dev` in `pnpm dev`; Sentry's `environment` too)
-  and the OS.
+  and the OS. One about a chat carries `chatTelemetry`: `cli` (the `ProviderId`; older versions: `agent`) and the random
+  `session_id` and `chat_id` (`routine_run`: `session_id`). `by` says who caused it: `user`, `routine` (a routine's
+  run, whoever started it: `routine_run.by`), or on a turn `agent` (it began one by itself).
 - Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
-  the list. `agent_turn_ended` carries agent and its version, model, effort, permissions, profile, connection, outcome, a failed
+  the list. `agent_turn_ended` carries `by` (whose message started it), `cli_version`, model, effort, permissions, profile, connection, outcome, a failed
   one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
-- `message_sent` is counted once the chat accepts the message, with its `source` (`MessageSource`: composer,
-  first_message, app_start, branch_action, app_share; `messageSentProperties`), by the `chats.send` handler and by
-  `sendFirstMessage` (not a routine's run: `routine_run`); a queued message counts once, when queued. Events with none (older versions): "unknown".
+- `message_sent` is counted by `Chat` once the message is in the transcript (a queued one when it goes out; never a
+  retry, `message_retried`): `by`, `sent_via` (`SENT_VIA`, what the person pressed, named by the renderer and checked by
+  `userSent`; `none` for a routine), `starts_session`, `starts_chat` (a branch's copied turns are not its own), `queued`,
+  `sent_early` ("Stop and send"), `attachment_count`. Each send passes a `MessageOrigin`. Older versions: none of these.
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
   `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`

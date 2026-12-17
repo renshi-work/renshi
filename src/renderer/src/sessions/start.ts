@@ -6,7 +6,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { CreateSessionOptions, SessionMeta, SessionPlaceChange } from '../../../shared/core/sessions'
 import type { MessagePart } from '../../../shared/core/transcript'
-import type { MessageSource } from '../../../shared/contracts/chats'
+import type { SentVia } from '../../../shared/core/telemetry'
 import type { Project } from '../../../shared/core/projects'
 import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
 import type { Settings } from '../../../shared/app-settings'
@@ -86,7 +86,7 @@ export interface StarterPorts {
     blank(): string[]
     forget(id: string): void
     /** Sends a first message; a failure gives it back to the page, and says why. */
-    send(draft: { id: string; chatId: ChatId; name?: string }, doc: DraftDoc, parts: MessagePart[], source: MessageSource): Promise<boolean>
+    send(draft: { id: string; chatId: ChatId; name?: string }, doc: DraftDoc, parts: MessagePart[], via: SentVia): Promise<boolean>
   }
   /** The first message of "Create app": the build-app skill called the agent's way. */
   buildAppPrompt(provider: ProviderId): string
@@ -205,7 +205,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     const doc = pills.length ? ports.drafts.parts(parts, (id) => titles.get(id) ?? '') : ports.drafts.text(prompt)
     if (!send) return ports.drafts.put(activeChat, doc)
     // Not awaited: the page opens on the message while its session is made.
-    void ports.unsent.send({ id, chatId: activeChat, name: isNoProject(place) ? undefined : place.name }, doc, parts, 'app_start')
+    void ports.unsent.send({ id, chatId: activeChat, name: isNoProject(place) ? undefined : place.name }, doc, parts, 'app_button')
   }
 
   /**

@@ -69,20 +69,15 @@ import { chatHost } from './chat-host'
 import type { SessionSlice } from './slice'
 import type { SessionManager } from './manager'
 import { errorMessage } from '../../shared/core/errors'
-import { messageSentProperties } from '../../shared/contracts/chats'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 
 /** The words of a new chat's first message. */
 const firstWords = (opts: ChatOptions) => opts.prompt?.trim() || undefined
 
-/**
- * A new chat's first message, once its folder exists; counted (`first_message`) once the chat accepts it, unless
- * `byRenshi` (a routine's run, which `routine_run` counts: no person sent it).
- */
-export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions, byRenshi = false) {
+/** A new chat's first message, once its folder exists. `origin`: who sent it and with what (`message_sent`, counted by the chat). */
+export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions, origin: MessageOrigin) {
   const prompt = firstWords(opts)
-  if (!prompt) return
-  await chat.send([{ text: prompt }])
-  if (!byRenshi) track('message_sent', messageSentProperties('first_message'))
+  if (prompt) await chat.send([{ text: prompt }], origin)
 }
 
 /** "Login checks 2" for a branch of "Login checks" (the next number no chat of the session has). */
@@ -617,7 +612,8 @@ export class Session {
     if (openChats(this.meta).length >= MAX_OPEN_CHATS) throw new Error('Close a chat to open another.')
     const chat = this.addChat(newChatMeta(this.meta.id, nextSlot(this.meta.chats), opts), { items: [], attached: [] })
     // Errors end up in the transcript as a notice.
-    void sendFirstMessage(chat, opts).catch((err: unknown) => chat.notice('error', errorMessage(err)))
+    // A chat made in main has no first message today (the tabs' + gives none); one would be a person's.
+    void sendFirstMessage(chat, opts, { by: 'user' }).catch((err: unknown) => chat.notice('error', errorMessage(err)))
     return chat
   }
 

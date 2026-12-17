@@ -82,7 +82,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Sending
 
-- `chats.send(chatId, parts | string, 'composer')`. Main sends the items in part order, then the attached ones not in the
+- `chats.send(chatId, parts | string, 'message_box')`. Main sends the items in part order, then the attached ones not in the
   parts, each numbered: "[Attachment 2: login.png]" in the text (a left-out upload adds "(not sent: too large)") and
   "# Attachment 2 · …" on its section.
 - The transcript item keeps `text` (the words only, pills as their titles: `messageWords`) and `parts` (only when a

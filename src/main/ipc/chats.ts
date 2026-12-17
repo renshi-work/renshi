@@ -1,10 +1,12 @@
 import type { VariableAt } from '../../shared/variables'
-import { messageSentProperties, type ChatsCalls } from '../../shared/contracts/chats'
+import type { ChatsCalls } from '../../shared/contracts/chats'
+import { chatTelemetry, userSent } from '../../shared/core/telemetry'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../../shared/core/sessions'
 import type { MessagePart } from '../../shared/core/transcript'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 import type { Handlers } from '../../shared/ipc-contract'
 
 /** The session a chat belongs to, as the `chats` handlers use it (`Session`). `C` is the chat type (`Chat`). */
@@ -26,7 +28,7 @@ export interface ChatHandle {
   commands(): Promise<AgentCommand[]>
   context(): SessionContext | Promise<SessionContext>
   rename(name: string): void
-  send(parts: MessagePart[]): Promise<void>
+  send(parts: MessagePart[], origin: MessageOrigin): Promise<void>
   interrupt(): Promise<void> | void
   resumeQueue(): void
   sendQueuedNow(messageId: string): Promise<void>
@@ -56,8 +58,6 @@ export interface ChatsManager<C extends ChatHandle> {
 export interface ChatsHandlersDeps<C extends ChatHandle> {
   /** The session manager; throws while the window is closed. */
   manager(): ChatsManager<C>
-  /** The agent a chat starts on when its options name none. */
-  defaultProvider(): string
   /** A profile id as telemetry may carry it ('none', a starter's id or 'custom'). */
   telemetryProfile(id: string | undefined): string
   track(event: string, properties?: Record<string, string | number | boolean | undefined>): void
@@ -73,16 +73,13 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
     return target
   }
   return {
-    send(chatId, message, source) {
-      // Counted once the chat accepts it (it rejects only a message that never went out); a source outside the list (it
-      // comes from the renderer, smoke calls without one) is left out, like older versions.
-      return sendingChat(chatId)
-        .send(typeof message === 'string' ? [{ text: message }] : message)
-        .then(() => deps.track('message_sent', messageSentProperties(source)))
-    },
+    // The chat counts it (`message_sent`) once it is in its transcript; a `via` outside the list (it comes from the
+    // renderer; smoke calls name none) is left out.
+    send: (chatId, message, via) => sendingChat(chatId).send(typeof message === 'string' ? [{ text: message }] : message, userSent(via)),
     interrupt: (chatId) => chat(chatId).interrupt(),
     configure(chatId, options) {
-      if (chat(chatId).configure(options)) deps.track('chat_profile_changed', { profile: deps.telemetryProfile(options.profile) })
+      const target = chat(chatId)
+      if (target.configure(options)) deps.track('chat_profile_changed', { ...chatTelemetry(target.meta), profile: deps.telemetryProfile(options.profile) })
     },
     commands: (chatId) => chat(chatId).commands(),
     context: (chatId) => chat(chatId).context(),
@@ -91,7 +88,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
       const { chat: opened, created } = deps.manager().session(sessionId).newChat(options)
       if (created) {
         deps.track('chat_created', {
-          agent: options.provider ?? deps.defaultProvider(),
+          ...chatTelemetry(opened.meta),
           model: options.model,
           profile: deps.telemetryProfile(options.profile)
         })
@@ -120,11 +117,12 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
     async branch(chatId, itemId, where) {
       const source = chat(chatId)
       const branched = await deps.manager().chatSession(chatId).branchChat(source, itemId, where)
-      deps.track('chat_branched', { agent: branched.meta.provider, edit: where === 'before', exact: branched.meta.branch?.note?.kind === 'exact' })
+      deps.track('chat_branched', { ...chatTelemetry(branched.meta), edit: where === 'before', exact: branched.meta.branch?.note?.kind === 'exact' })
       return branched.meta
     },
     retry(chatId, itemId) {
-      return chat(chatId).retry(itemId).then(() => deps.track('message_retried'))
+      const target = chat(chatId)
+      return target.retry(itemId).then(() => deps.track('message_retried', chatTelemetry(target.meta)))
     },
     continueWithVariables: (chatId, entered) => sendingChat(chatId).continueWithVariables(entered)
   }

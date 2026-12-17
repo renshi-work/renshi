@@ -84,7 +84,7 @@ export function BranchStatus({
     onShowChanges()
   }
 
-  const ask = (prompt: string) => act(() => chatsClient.send(chatId, prompt, 'branch_action'))
+  const ask = (prompt: string) => act(() => chatsClient.send(chatId, prompt, 'branch_button'))
 
   const action = (() => {
     switch (state.action) {

@@ -37,7 +37,7 @@ export function IncludeAppDialog({
     setBusy(true)
     setError('')
     try {
-      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId), 'app_share')
+      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId), 'share_dialog')
       onOpenChange(false)
     } catch (err) {
       setError(errorMessage(err))

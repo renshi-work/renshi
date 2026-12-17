@@ -29,6 +29,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
         return session.meta.draft ? (words: string, parts: MessagePart[]) => manager.drafts.place(session, words, parts) : undefined
       },
       beforeFirstSend: () => session.beforeFirstSend(),
+      othersStarted: () => session.meta.chats.some((c) => c.id !== chat.id && (!!c.closedAt || !!session.chats.get(c.id)?.started)),
       beforeSend: (attachables) => session.beforeSend(chat.id, attachables),
       sliceNotes: () => session.sliceNotes(chat.id),
       turnEnded: () => session.turnEnded(chat.id),

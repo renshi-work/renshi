@@ -78,7 +78,7 @@ const { configureApps } = await import('../../features/apps/main')
 configureApps({ settings: () => state.settings, folderArtifacts: () => [], ownPorts: () => [], sessions: () => [], projects: () => [] } as unknown as Parameters<typeof configureApps>[0])
 const { setHistoryRoot } = await import('../../features/browsers/main')
 setHistoryRoot(join(root, 'history'))
-const { fakeRunner } = await import('../chats/test-host')
+const { BOX, fakeRunner } = await import('../chats/test-host')
 const { SessionManager } = await import('./manager')
 const { flushSessions } = await import('./store')
 
@@ -276,7 +276,7 @@ describe("a draft's first message", () => {
     const d = await written(app)
     d.session.apps.attach(d.chatId, item)
     expect(told).toEqual([])
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
 
     const [meta] = d.manager.list()
     expect(meta).toMatchObject({ id: d.id, activeChat: d.chatId, title: 'Fix the coupon', worktree: { branch: 'fix-the-coupon', base: 'main' }, project: app })
@@ -300,7 +300,11 @@ describe("a draft's first message", () => {
     expect(runners[0].sent[0].text).toContain(upload.path.slice(meta.cwd.length + 1))
     expect(existsSync(staged(d.id))).toBe(false)
     expect(savedSessions().some((f) => f.startsWith(d.id))).toBe(true)
-    expect(tracked.filter(([e]) => e === 'session_created')).toEqual([['session_created', expect.objectContaining({ agent: 'claude' })]])
+    expect(tracked.filter(([e]) => e === 'session_created')).toEqual([['session_created', expect.objectContaining({ cli: 'claude', session_id: d.id, by: 'user' })]])
+    // Its message starts the session; the paste, the file and the app's item go with it.
+    expect(tracked.filter(([e]) => e === 'message_sent')).toEqual([
+      ['message_sent', expect.objectContaining({ by: 'user', sent_via: 'message_box', starts_session: true, starts_chat: true, queued: false, attachment_count: 3 })]
+    ])
     expect(told).toEqual([expect.objectContaining({ id: d.id })])
   })
 
@@ -309,7 +313,7 @@ describe("a draft's first message", () => {
     const d = await written(app)
     writeFileSync(join(app, 'notes.txt'), 'local')
     const ref = d.session.projectFiles.attach(d.chatId, join(app, 'notes.txt'))
-    await d.chat.send([{ text: 'Read ' }, { artifactId: ref }])
+    await d.chat.send([{ text: 'Read ' }, { artifactId: ref }], BOX)
     expect(d.session.attachables.find(ref)).toMatchObject({ path: join(app, 'notes.txt') })
   })
 
@@ -318,7 +322,7 @@ describe("a draft's first message", () => {
     const plain = project('plain', { git: false })
     const manager = launch()
     for (const d of [await written(app, manager, { worktree: false }), await written(plain, manager)]) {
-      await d.chat.send(d.parts)
+      await d.chat.send(d.parts, BOX)
       expect(rows(d.chat.items)).toEqual(['user'])
       const { project: path, cwd, worktree } = d.meta
       expect(cwd).toBe(path)
@@ -332,7 +336,7 @@ describe("a draft's first message", () => {
     const app = project('app')
     state.settings.renameBranches = false
     const d = await written(app)
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.meta.worktree?.branch).not.toContain('coupon')
     expect(branches(app)).toContain(d.meta.worktree?.branch)
   })
@@ -343,13 +347,13 @@ describe("a draft's first message", () => {
     const good = workspaces
     writeFileSync(join(root, `file${count}`), '')
     workspaces = join(root, `file${count}`, 'in')
-    const failed = await d.chat.send(d.parts).then(() => undefined, (e: Error) => e)
+    const failed = await d.chat.send(d.parts, BOX).then(() => undefined, (e: Error) => e)
     expect(failed?.message).toMatch(/\S/)
     expect(failed?.message).not.toContain('Could not create the separate copy')
     nothingMade(d, app)
     expect(events.filter((e) => e.type === 'chats:state')).toHaveLength(1)
     workspaces = good
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.manager.list()).toHaveLength(1)
     expect(rows(d.chat.items)).toEqual(['user', 'New branch'])
   })
@@ -360,21 +364,21 @@ describe("a draft's first message", () => {
     // The session's chats cannot be written: a file has their folder's name.
     mkdirSync(join(userData, 'sessions'), { recursive: true })
     writeFileSync(join(userData, 'sessions', d.id), '')
-    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow()
     nothingMade(d, app)
     const spy = vi.spyOn(d.session.uploads, 'copied').mockRejectedValueOnce(new Error('ENOSPC'))
-    await expect(d.chat.send(d.parts)).rejects.toThrow('ENOSPC')
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow('ENOSPC')
     spy.mockRestore()
     nothingMade(d, app)
     expect(folders()).toBeLessThanOrEqual(1)
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.manager.list()).toHaveLength(1)
   })
 
   it('what is attached while the session is made lands in its folder, for the next message', async () => {
     const app = project('app')
     const d = await written(app)
-    const sending = d.chat.send(d.parts)
+    const sending = d.chat.send(d.parts, BOX)
     const ref = d.session.projectFiles.attach(d.chatId, join(app, 'src'))
     const [late] = await d.session.uploads.add(d.chatId, [{ text: 'Late' }])
     await sending
@@ -388,7 +392,7 @@ describe("a draft's first message", () => {
     const environment = { id: 'staging', name: 'Staging', url: 'https://old.example.com' }
     const app = project('app', { settings: { environments: [environment] } as ProjectSettings })
     const d = await written(app)
-    const sending = d.chat.send(d.parts)
+    const sending = d.chat.send(d.parts, BOX)
     state.settings.projects[app] = { environments: [{ ...environment, url: 'https://new.example.com' }] } as ProjectSettings
     await sending
     expect(d.meta).toMatchObject({ environment: { id: 'staging' }, startUrl: 'https://new.example.com' })
@@ -397,7 +401,7 @@ describe("a draft's first message", () => {
   it('two Sends make one session', async () => {
     const app = project('app')
     const d = await written(app)
-    const results = await Promise.allSettled([d.chat.send(d.parts), d.chat.send(d.parts)])
+    const results = await Promise.allSettled([d.chat.send(d.parts, BOX), d.chat.send(d.parts, BOX)])
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
     expect(d.manager.list()).toHaveLength(1)
     expect(branches(app)).toHaveLength(2)
@@ -409,7 +413,7 @@ describe("a draft's first message", () => {
     // As the copy exists and nothing is saved yet: the window closes there.
     const copied = vi.spyOn(d.session.uploads, 'copied').mockImplementation(async () => d.manager.shutdown())
     managers.splice(0)
-    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow()
     copied.mockRestore()
     const message = readFileSync(join(staged(d.id), 'message.json'), 'utf8')
     // A harder stop: not even the undo ran.
@@ -422,7 +426,7 @@ describe("a draft's first message", () => {
     expect(branches(app)).toEqual(['main'])
     expect(existsSync(copy.cwd)).toBe(false)
     expect(next.get(d.id)).toMatchObject({ chats: { [d.chatId]: { items: [], attached: [d.upload, d.ref] } } })
-    await next.chat(d.chatId).send(back.parts)
+    await next.chat(d.chatId).send(back.parts, BOX)
     expect(next.list()).toMatchObject([{ id: d.id }])
     expect(await next.drafts.returned()).toEqual([])
   })
@@ -454,7 +458,7 @@ describe("a draft's first message", () => {
   it('a session saved before the app stopped is kept, and its message does not come back', async () => {
     const app = project('app')
     const d = await written(app)
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     flushSessions()
     const { cwd, worktree } = d.meta
     mkdirSync(staged(d.id), { recursive: true })
@@ -473,7 +477,7 @@ describe("a draft's first message", () => {
     const good = workspaces
     writeFileSync(join(root, `file${count}`), '')
     workspaces = join(root, `file${count}`, 'in')
-    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow()
     workspaces = good
     d.manager.windowReloaded()
     expect(d.manager.drafts.has(other.id)).toBe(false)
@@ -498,7 +502,7 @@ describe('a draft in No project', () => {
     await expect(d.manager.reconfigure(d.id, { worktree: true })).rejects.toThrow('No project')
     expect(existsSync(noProject)).toBe(false)
 
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.manager.list()).toMatchObject([{ id: d.id, project: NO_PROJECT, cwd: d.cwd, title: 'A timer app' }])
     expect(d.manager.list()[0]).not.toHaveProperty('draft')
     const { path } = d.session.uploads.get(d.upload)
@@ -513,24 +517,24 @@ describe('a draft in No project', () => {
   it('a failure leaves no folder and gives the message back; the next Send works', async () => {
     const d = await written()
     const spy = vi.spyOn(d.session.uploads, 'copied').mockRejectedValueOnce(new Error('ENOSPC'))
-    await expect(d.chat.send(d.parts)).rejects.toThrow('ENOSPC')
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow('ENOSPC')
     spy.mockRestore()
     expect(readdirSync(noProject)).toEqual([])
     // Once its files are in: the session cannot be saved.
     mkdirSync(join(userData, 'sessions'), { recursive: true })
     writeFileSync(join(userData, 'sessions', d.id), '')
-    await expect(d.chat.send(d.parts)).rejects.toThrow()
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow()
     expect(readdirSync(noProject)).toEqual([])
     expect(d.chat).toMatchObject({ items: [], attached: [d.upload] })
     expect(d.session.uploads.get(d.upload).path.startsWith(staged(d.id))).toBe(true)
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.manager.list()).toMatchObject([{ id: d.id }])
   })
 
   it('refuses a folder inside a git repository, leaving nothing there', async () => {
     noProject = join(project('app'), 'no-project')
     const d = await written()
-    await expect(d.chat.send(d.parts)).rejects.toThrow('is inside a git repository.')
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow('is inside a git repository.')
     expect(readdirSync(noProject)).toEqual([])
     expect(d.manager.drafts.has(d.id)).toBe(true)
   })
@@ -544,7 +548,7 @@ describe('a draft in No project', () => {
       const next = launch()
       expect(await next.drafts.returned()).toMatchObject([{ meta: { id: d.id, project: NO_PROJECT }, parts: d.parts }])
       expect(existsSync(d.cwd)).toBe(other)
-      await next.chat(d.chatId).send(d.parts)
+      await next.chat(d.chatId).send(d.parts, BOX)
       expect(next.list()).toMatchObject([{ id: d.id, cwd: d.cwd }])
       expect(existsSync(join(d.cwd, 'work.txt'))).toBe(other)
       await next.delete(d.id)

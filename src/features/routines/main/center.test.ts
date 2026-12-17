@@ -745,7 +745,7 @@ it('counts what happens, never in words', async () => {
   s.center.delete(s.routine.id)
   expect(s.log.tracked).toEqual([
     ['routine_created', { by: 'agent', kind: 'daily', tell: 'finds' }],
-    ['routine_run', { by: 'schedule', outcome: 'done', late: false, quiet: true }],
+    ['routine_run', { by: 'schedule', outcome: 'done', late: false, quiet: true, session_id: 's1' }],
     ['routine_deleted', {}]
   ])
 })

@@ -680,14 +680,13 @@ function registerIpc() {
     sessionsHandlers({
       manager: sessions,
       openPath: (path) => shell.openPath(path),
-      defaultProvider: () => getSettings().defaultProvider,
       telemetryProfile,
       track
     })
   )
   contracts.implement(
     CONTRACTS.chats,
-    chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
+    chatsHandlers({ manager: sessions, telemetryProfile, track })
   )
   /** Adds a project; a new one starts without the apps shown in "All projects" (`app.views.pin`). */
   async function pinningViews(add: () => Promise<Project>): Promise<Project> {

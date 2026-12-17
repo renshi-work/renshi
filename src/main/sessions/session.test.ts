@@ -27,8 +27,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
-const { track } = vi.hoisted(() => ({ track: vi.fn() }))
-vi.mock('../telemetry', () => ({ track, reportError: () => {}, appLog: { error: () => {}, line: () => {} } }))
+vi.mock('../telemetry', () => ({ track: () => {}, reportError: () => {}, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
@@ -140,21 +139,15 @@ afterAll(() => {
 })
 
 describe('a new chat\'s first message', () => {
-  it('is counted as first_message once the chat accepts it, and not when it refuses it or there is none', async () => {
-    track.mockClear()
+  it('goes out with who sent it and with what, and not at all when there is none', async () => {
     const send = vi.fn(async () => {})
-    await sendFirstMessage({ send }, { prompt: ' Check the login ' })
-    expect(send).toHaveBeenCalledWith([{ text: 'Check the login' }])
-    expect(track.mock.calls).toEqual([['message_sent', { source: 'first_message' }]])
-    track.mockClear()
-    await sendFirstMessage({ send }, { prompt: '  ' })
-    send.mockRejectedValueOnce(new Error('Write a message or attach something first.'))
-    await expect(sendFirstMessage({ send }, { prompt: 'Hi' })).rejects.toThrow('Write a message')
-    expect(track).not.toHaveBeenCalled()
-    // A routine's run: sent by Renshi, counted by routine_run only.
-    await sendFirstMessage({ send }, { prompt: 'Daily triage' }, true)
-    expect(send).toHaveBeenLastCalledWith([{ text: 'Daily triage' }])
-    expect(track).not.toHaveBeenCalled()
+    await sendFirstMessage({ send }, { prompt: ' Check the login ' }, { by: 'user', via: 'setup_project_button' })
+    await sendFirstMessage({ send }, { prompt: '  ' }, { by: 'user' })
+    await sendFirstMessage({ send }, { prompt: 'Daily triage' }, { by: 'routine', via: 'none' })
+    expect(send.mock.calls).toEqual([
+      [[{ text: 'Check the login' }], { by: 'user', via: 'setup_project_button' }],
+      [[{ text: 'Daily triage' }], { by: 'routine', via: 'none' }]
+    ])
   })
 })
 
