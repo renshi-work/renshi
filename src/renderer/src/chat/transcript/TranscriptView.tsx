@@ -9,7 +9,8 @@ import { MessageScrollerItem } from '@renshi/design/components/message-scroller'
 import { AppMark } from '@/components/AppMark'
 import { AssistantMessage, Notice, UserMessage } from '@/chat/transcript/TranscriptItems'
 import { TurnImages } from '@/chat/transcript/ToolImages'
-import { turnImages } from '@/chat/transcript/tool-images'
+import { turnImages, turnPages } from '@/chat/transcript/tool-images'
+import { ResultFrames } from '@/chat/transcript/ResultFrames'
 import { TurnFold } from '@/chat/transcript/TurnFold'
 import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
 import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
@@ -263,8 +264,13 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
       )
     })
   }
+  // The pages MCP servers shipped, one frame a server, outside the fold (it would load them again at each opening).
+  const pages = turnPages(turn).map((group) => ({ key: `${turn.id}:page:${group.server}`, node: <ResultFrames chatId={chatId} sessionId={sessionId} cwd={cwd} group={group} /> }))
+  blocks.push(...pages)
   const images = turnImages(turn).length ? { key: `${turn.id}:images`, node: <TurnImages turn={turn} sessionId={sessionId} /> } : undefined
   if (images) blocks.push(images)
+  // Kept in the same element live and finished, with the actions or without: in another one they would load again.
+  const steady: Array<{ node: ReactNode }> = [...pages, ...(images ? [images] : [])]
   for (const item of turn.errors) if (item !== turn.preparationError) pushError(item)
   const actions = turnActions(turn, answerKey, onAction, onReport)
   const answerActions = actions.filter((a) => a.kind !== 'retry' && a.kind !== 'report')
@@ -279,9 +285,8 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
     })
   }
   const last = blocks.at(-1)
-  if (last && last !== images && actions.length && last.key !== user?.id) last.node = withActions(last.node, actions)
-  // In the same element with the row as without: put in another one when the turn ends, the images would load again.
-  if (images) images.node = withActions(images.node, last === images ? actions : [])
+  if (last && !steady.includes(last) && actions.length && last.key !== user?.id) last.node = withActions(last.node, actions)
+  for (const block of steady) block.node = withActions(block.node, last === block ? actions : [])
   return blocks
 }
 

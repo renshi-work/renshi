@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ArrowUpIcon, SquareIcon } from 'lucide-react'
+import { AppWindowIcon, ArrowUpIcon, SquareIcon, XIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
@@ -63,7 +63,7 @@ import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/
 import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
 import { isQuote } from '../../../features/quotes/shared'
 import { useStableCallback } from '@/hooks/use-stable-callback'
-import { drafts, onDraftPut, putDraft } from '@/chat/chats'
+import { drafts, onDraftPut, onPageDraft, putDraft } from '@/chat/chats'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
 import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
@@ -252,6 +252,8 @@ function ChatView({
   // The queued message being edited in place (↑ in an empty message box asks for the last one).
   const [editingQueued, setEditingQueued] = useState<string | null>(null)
   const [draft] = useState(() => drafts.get(chat.id))
+  /** What a server's page wrote in the message box, until it is sent, emptied or dismissed: its label says so. */
+  const [pageDraft, setPageDraft] = useState<{ server: string; text: string } | null>(null)
   const editorRef = useRef<Editor | null>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   // What the "/" menu and the Send button follow.
@@ -346,8 +348,10 @@ function ChatView({
     })
   }
   const onDraftChange = (doc: JSONContent, change: PillChange) => {
-    if (editorRef.current?.isEmpty) drafts.delete(chat.id)
-    else drafts.set(chat.id, doc)
+    if (editorRef.current?.isEmpty) {
+      drafts.delete(chat.id)
+      setPageDraft(null)
+    } else drafts.set(chat.id, doc)
     if (session.draft && !change.sync) unsent.clearError(session.id)
     setPillOrder(change.ids)
     for (const { id, attach } of changeRequests(change, attachedRef.current, intents.current)) request(id, attach)
@@ -514,6 +518,26 @@ function ChatView({
   // "No profile" has no Renshi's browser: its links open in the main one.
   const linkBrowsers = useSessionLinkBrowsers({ sessionId: session.id, open: hasAppTools(profile) ? onOpenInApp : undefined, onSettings })
   const showChat = useStableCallback((chatId: ChatId) => onShowChat(chatId))
+  // A page in the thread writes a message: in an empty box it is the box's text, else it goes after it. Never sent.
+  useEffect(
+    () =>
+      onPageDraft((chatId, text, server) => {
+        const editor = editorRef.current
+        if (chatId !== chat.id || !editor) return
+        if (editor.isEmpty) replaceText(editor, text)
+        else editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(`\n${text}`).content ?? [])
+        editor.commands.focus('end')
+        setPageDraft({ server, text })
+      }),
+    [chat.id]
+  )
+  const dismissPageDraft = () => {
+    const editor = editorRef.current
+    // Only its own words go with it: what the user wrote stays.
+    if (editor && pageDraft && editor.getText().trim() === pageDraft.text.trim()) resetDraft(editor, textDoc())
+    setPageDraft(null)
+    editor?.commands.focus('end')
+  }
   // Edit's new chat gets its draft from here, mounted or not.
   useEffect(
     () =>
@@ -942,6 +966,22 @@ function ChatView({
                   onEdit={(id, parts) => queueAction(chatsClient.editQueued(chat.id, id, parts))}
                   onResume={() => queueAction(chatsClient.resumeQueue(chat.id))}
                 />
+                {pageDraft && (
+                  <div className="flex min-w-0 px-3 pt-2.5">
+                    <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/60 py-0.5 pr-1 pl-2 text-xs text-muted-foreground">
+                      <AppWindowIcon aria-hidden className="size-3.5 shrink-0" />
+                      <span className="truncate">{`Written by ${pageDraft.server}’s page · not sent`}</span>
+                      <button
+                        type="button"
+                        aria-label="Discard what the page wrote"
+                        onClick={dismissPageDraft}
+                        className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    </span>
+                  </div>
+                )}
                 <MessageEditor
                   content={draft}
                   // Opening a session (a new one included) puts the caret here.

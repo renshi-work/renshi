@@ -32,7 +32,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   stays in sight under that message, the script's failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
   turn also keeps its answer (the assistant items after its last call). The rest folds into `TurnFold` when it holds
-  two items or a note (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
+  two items, a note or a call with a page (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
 - A live turn keeps everything after its first call in the fold, messages after the latest call included (another
   call may follow; they do not count for folding), so the thread never moves a message into the fold. A turn with no
   call yet streams its answer outside, where it stays as the `lead` once a call comes.

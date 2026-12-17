@@ -3,8 +3,8 @@
 A page an MCP server ships for a tool's result (MCP Apps, SEP-1865), shown in a frame of its own. Nobody reviewed it: it
 is treated as hostile. Why it is built this way: `docs/adr/0011-a-servers-page-runs-in-a-frame-of-its-own.md`.
 
-This feature is given a page and shows it. Getting pages from the agents, keeping them with the chat and placing them in
-the transcript are not here yet, so nothing mounts it.
+It shows a page in a frame (below), and in a chat (In a chat) gets it from the agent, keeps it beside the chat and gives
+it to the transcript.
 
 ## What it offers
 
@@ -59,8 +59,30 @@ the transcript are not here yet, so nothing mounts it.
 - `main/watch.ts` also says that a page did not load, or that its process ended: Electron has no event for the second, so
   it looks at its frames every two seconds.
 
+## In a chat
+
+- An agent's pages come from its runner's `Runner.pages`, a `ResultSource` (`page(tool)`, `read`, `tools`, `call`): one
+  small source per agent. Only Claude Code has one (`ClaudePages`, features/agents' `main/claude-pages.ts`): what its `init`
+  says it does (`CLAUDE_PAGES`), else rows as before. Codex, Copilot and DeepSeek have none.
+- `main/chat-results.ts`, one `ChatResults` per core `Chat`: at a call's start it asks whether the call's server ships a
+  page, marks the row (`AgentItem.page`, so the transcript gives it a frame at once) and reads the page; at its end it
+  keeps the whole result. `main/store.ts` keeps them in `<session data>/tool-pages/`, never in the transcript: a call's
+  file by a hash of its id, a page by a hash of itself, `SESSION_RESULTS_MAX_BYTES` a session, swept with its chat.
+- `main/handlers.ts`, the contract: `open` registers a kept page again (a chat reopened, a session back on screen: the tool
+  is never called again), `result`, `height`, `callTool` (only `callableByPage` tools; the user is asked as for the
+  agent's own calls, the card saying a page asked), `readResource` (`ui://`, the call's server), `failed`. A chat's pages
+  are revoked as it goes (`revokeOwned`).
+- The window: `useCallPage` and `callRequests`; core's `chat/transcript/ResultFrames.tsx` puts one frame per server and
+  turn above the answer, a tab per call, and in a failed one's place its saved images or its row.
+- `main/watch.ts` also hears the image requests of a page shown again from a saved result (`PageSource.reopened`;
+  never a call's first showing: a fresh result's addresses cannot have expired). Once all have ended, none loaded and
+  `PICTURES_MS` passed since the first lost: all refused (401, 403, 404, 410, ORB) is `expired` (kept: not shown again),
+  else `offline` (tried again next time). The call's saved images take its place; without any the page stays.
+- Telemetry: `tool_page_read`, `tool_page_call`, `tool_page_failed`, with flags and reasons only.
+
 ## Trying it
 
+- `pnpm try` with the fake Claude Code: `try-pages.json` and a call's `result` (`scripts/fake-agent.cjs`).
 - DevTools' keys reach a page without Electron's `before-input-event`, so a script's Enter counts as no press; its mouse
   does count. `webContents.sendInputEvent` is the reverse.
 - `eval` run through DevTools passes the page's CSP: test it from a timer of the page.

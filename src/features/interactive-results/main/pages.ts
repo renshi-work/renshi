@@ -38,6 +38,11 @@ export interface PageSource {
   html: string
   /** `_meta.ui.csp` of the page's resource. */
   csp?: DeclaredSites
+  /**
+   * Shown again from a saved result (a chat that came back), not at its call's first showing: only then may its pictures'
+   * addresses have expired (`main/watch.ts`).
+   */
+  reopened?: boolean
 }
 
 export type Registered = { page: ResultPage } | { failed: ResultFailure }
@@ -46,6 +51,7 @@ interface Held {
   owner: ResultOwner
   body: Uint8Array<ArrayBuffer>
   csp: string
+  reopened: boolean
 }
 
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff' } })
@@ -54,15 +60,20 @@ const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'con
 export class ResultPages {
   private held = new Map<string, Held>()
 
-  register({ owner, html, csp }: PageSource): Registered {
+  register({ owner, html, csp, reopened = false }: PageSource): Registered {
     if (this.held.size >= LIMITS.pages) return { failed: 'too-many' }
     if (html.length > LIMITS.pageBytes) return { failed: 'too-large' }
     const body = new TextEncoder().encode(html)
     if (body.byteLength > LIMITS.pageBytes) return { failed: 'too-large' }
     const sites = pageSites(csp)
     const url = `${RESULT_SCHEME}://${resultHost(owner)}/${randomUUID()}`
-    this.held.set(url, { owner, body, csp: pageCsp(sites) })
+    this.held.set(url, { owner, body, csp: pageCsp(sites), reopened })
     return { page: { url, sites: siteNames(sites) } }
+  }
+
+  /** Whether its pictures are judged: a page shown again from a saved result (`PageSource.reopened`). */
+  judgesPictures(url: string): boolean {
+    return this.held.get(url)?.reopened === true
   }
 
   /** Whether `url` is one of these pages, exactly as handed out. */

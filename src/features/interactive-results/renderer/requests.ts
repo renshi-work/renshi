@@ -1,4 +1,4 @@
-import { LIMITS, type ResultContent, type ResultResource, type ResultTool } from '../shared'
+import { callableByPage, LIMITS, type ResultContent, type ResultResource, type ResultTool } from '../shared'
 import type { Presses } from './presses'
 import { Rate } from './rate'
 
@@ -19,8 +19,7 @@ export class Refused extends Error {
   readonly code = -32000
 }
 
-/** Whether a page may call this tool: its server says so, or says nothing. */
-export const callableByPage = ({ visibility }: ResultTool) => !visibility || visibility.includes('app')
+export { callableByPage }
 
 /** The address of a link a page may open, or undefined: `http(s)`, with no user name that could pass for the site. */
 export function pageLink(url: unknown): string | undefined {

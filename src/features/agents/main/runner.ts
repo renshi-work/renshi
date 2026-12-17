@@ -1,6 +1,7 @@
 import type { McpUrls } from '../../../shared/core/app-servers'
 import type { AgentCommand, AgentItem, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../../shared/core/agents'
 import type { AgentProfile } from '../../../shared/core/profiles'
+import type { ResultContent as WholeResult, ResultSource } from '../../interactive-results/shared'
 import type { TurnErrorCause } from './tested-versions'
 
 /** What a runner reads of its session (core's `SessionMeta` has it). */
@@ -34,7 +35,7 @@ type ToolRow = Extract<AgentItem, { kind: 'tool' }>
  * What a runner writes with `upsert`: its words, a notice, or a tool call still running. A call ends through
  * `toolEnded` and goes on in the background through `toolInBackground`, never by sending its row again.
  */
-export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background' | 'images'> & { status: 'running' })
+export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background' | 'images' | 'page'> & { status: 'running' })
 
 /** How a tool call ended, as the agent reports it. */
 export interface ToolResult {
@@ -47,6 +48,8 @@ export interface ToolResult {
   parent?: string
   /** Its name and input, when the agent reports the whole call at its end (Codex): they replace the row's. */
   call?: { name: string; input: unknown }
+  /** An MCP tool's result whole, as MCP gives it, for the page its server ships (features/interactive-results). */
+  whole?: WholeResult
 }
 
 /** A command as a running Claude Code reports it (`supportedCommands()`): core's `fromReported` puts it in our shape. */
@@ -195,12 +198,13 @@ export interface RunnerHost {
    * (its account, a limit, the provider's service).
    */
   turnEnded(error?: string, cause?: TurnErrorCause): void
-  /** Ask the user whether a tool call may run. */
+  /** Ask the user whether a tool call may run. `page`: a server's page asked for it, not the agent (that server's name). */
   requestPermission(
     toolName: string,
     input: unknown,
     canAlwaysAllow: boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    asker?: { page: string }
   ): Promise<'allow' | 'always' | 'deny'>
   /**
    * Asks the user the agent's questions (never an approval: asked in every permission mode). One list of chosen labels
@@ -245,6 +249,8 @@ export interface Runner {
   checkMcpServers?(reconnect: boolean): Promise<void>
   /** Starts the sign-in to one of its MCP servers: the address to open in the browser ('' when it was signed in already). */
   signInMcpServer?(name: string): Promise<string>
+  /** The pages its MCP servers ship for their tools' results (features/interactive-results); absent: it shows none. */
+  readonly pages?: ResultSource
 }
 
 export function truncate(text: string, max = 6000): string {

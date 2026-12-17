@@ -45,6 +45,10 @@ export type ResultFailure =
   | 'flood'
   /** It has its result and says it has nothing to show. */
   | 'empty'
+  /** None of its pictures loads: their server refuses them (their addresses expired). */
+  | 'expired'
+  /** None of its pictures loads: their server is not reached. */
+  | 'offline'
 
 /** A press or key as main saw it, before any page did. */
 export type FrameInput =
@@ -74,4 +78,50 @@ export interface ResultTool {
 /** MCP's `ReadResourceResult`. */
 export interface ResultResource {
   contents: { uri: string; mimeType?: string; text?: string; blob?: string; _meta?: Record<string, unknown> }[]
+}
+
+/** Where a tool's page is: its server, as the chat's agent names it, and the page's `ui://` address there. */
+export interface ToolPageRef {
+  server: string
+  uri: string
+}
+
+/**
+ * What one agent gives for pages, one small source each (Claude Code's: agents/main/claude-pages.ts). Each method reads
+ * the agent as it is now: one not running, or one too old for a step, throws.
+ */
+export interface ResultSource {
+  /** The page a call of `tool` (as its row names it: `mcp__<server>__<tool>`) shows, or undefined. Never throws. */
+  page(tool: string): Promise<ToolPageRef | undefined>
+  /** Reads a `ui://` resource of `server` with the user's sign-in. */
+  read(server: string, uri: string): Promise<ResultResource>
+  /** The server's tools, as a page sees them. */
+  tools(server: string): Promise<ResultTool[]>
+  /** Calls a tool of `server` for its page, the user asked as for any call of the agent's. A refusal throws. */
+  call(server: string, tool: string, args: Record<string, unknown>): Promise<ResultContent>
+}
+
+/** A call with a page as the chat keeps it beside its transcript: never in the transcript, which goes to the window. */
+export interface SavedCall {
+  server: string
+  uri: string
+  /** The call's arguments, whole: what the page is sent. */
+  input: Record<string, unknown>
+  /** Its result once it ended, whole. */
+  result?: ResultContent
+  /** The page's last height. */
+  height?: number
+  /** None of its pictures loads any more (their addresses expired): the call's saved images show from then on. */
+  expired?: true
+}
+
+/** A call's page, opened for the window: an address that answers until it is closed. */
+export type OpenedCall =
+  | { page: ResultPage; server: string; input: Record<string, unknown>; result?: ResultContent; height?: number; tools: ResultTool[] }
+  | { failed: ResultFailure | 'missing' }
+
+/** One call of a chat. */
+export interface CallRef {
+  chatId: ChatId
+  callId: string
 }

@@ -28,7 +28,7 @@ export function OpenLinksIn({ mainBrowser }: { mainBrowser: string | null }) {
       label="Open links in"
       description={
         <>
-          For links in a chat. <Kbd>{shortcutLabel('mod')}</Kbd>-click a chat link to open it in {value === 'main' ? <>Renshi&apos;s</> : 'your main'} browser instead.
+          For links in a chat, and in pages that MCP servers show there. <Kbd>{shortcutLabel('mod')}</Kbd>-click a chat link to open it in {value === 'main' ? <>Renshi&apos;s</> : 'your main'} browser instead.
           {deleted !== undefined && (
             <span className="mt-1.5 block text-foreground">{deleted ? <>&ldquo;{deleted}&rdquo;</> : 'That identity'} was deleted. Links open in a Private browser.</span>
           )}

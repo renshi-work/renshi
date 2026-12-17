@@ -49,7 +49,7 @@ import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
 import { mcpServersHandlers } from '../features/mcp-servers/main'
-import { ResultPages, resultFrameKind, serveResultPages, watchResultPages } from '../features/interactive-results/main'
+import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -332,7 +332,11 @@ async function createWindow({ hidden = false } = {}) {
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
   // The apps' connectors listed again: tools their vendor added, a connector that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
-  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id), routines })
+  manager = new SessionManager(win, {
+    closeTerminals: (id) => terminals.closeSession(id),
+    routines,
+    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
+  })
   await manager.start()
   win.on('closed', () => {
     windowKept = false
@@ -691,7 +695,16 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.updates, updatesHandlers(updater))
-  contracts.implement(CONTRACTS.interactiveResults, {})
+  contracts.implement(
+    CONTRACTS.interactiveResults,
+    resultsHandlers({
+      chat: (chatId) => {
+        const chat = sessions().chat(chatId)
+        return { sessionId: chat.session.id, results: chat.results }
+      },
+      pages: resultPages
+    })
+  )
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,

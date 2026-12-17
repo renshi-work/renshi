@@ -41,7 +41,7 @@ function ToolIcon({ kind, name = '' }: { kind: ToolKind; name?: string }) {
 }
 
 /** The words of a call's row: a shell call's description alone (else its command), or a label and a short target. */
-function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?: ReturnType<typeof quoteMark> }) {
+function ToolCallLine({ tool, cwd, mark, note }: { tool: ToolItem; cwd: string; mark?: ReturnType<typeof quoteMark>; note?: string }) {
   const kind = toolKind(tool.name)
   const status = tool.status === 'running' ? 'running' : tool.status === 'error' && !tool.stopped ? 'error' : undefined
   if (kind === 'shell') {
@@ -60,6 +60,7 @@ function ToolCallLine({ tool, cwd, mark }: { tool: ToolItem; cwd: string; mark?:
       <ToolIcon kind={kind} name={tool.name} />
       <TraceTitle variant="strong" className="shrink-0">{toolLabel(tool.name)}</TraceTitle>
       {target && <TraceDescription variant={MONO[kind] || PREPARATION[tool.name] ? 'mono' : 'default'} className="min-w-0 shrink truncate">{target}</TraceDescription>}
+      {note && <TraceDescription className="shrink-0">· {note}</TraceDescription>}
     </TraceLine>
   )
 }
@@ -122,27 +123,30 @@ export function toolCopyActions(tool: ToolItem, children?: ToolItem[]): MessageA
   return toolCopies(tool, children).map(({ label, text }) => ({ kind: 'copy', label, run: () => copyText(text) }))
 }
 
-/** One tool call: a quiet, compact row that opens to its input and output; right-click copies its command, path or output. */
-export function ToolCallRow({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
+/**
+ * One tool call: a quiet, compact row that opens to its input and output; right-click copies its command, path or output.
+ * `note`: a word after it ("its page did not load").
+ */
+export function ToolCallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   return (
     <MessageActionMenu actions={toolCopyActions(tool)}>
-      <ToolCallBody tool={tool} cwd={cwd} sessionId={sessionId} />
+      <ToolCallBody tool={tool} cwd={cwd} sessionId={sessionId} note={note} />
     </MessageActionMenu>
   )
 }
 
-function ToolCallBody({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
+function ToolCallBody({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   if (ASK_TOOLS.has(tool.name)) return <AskedRow tool={tool} />
-  return <CallRow tool={tool} cwd={cwd} sessionId={sessionId} />
+  return <CallRow tool={tool} cwd={cwd} sessionId={sessionId} note={note} />
 }
 
-function CallRow({ tool, cwd, sessionId }: { tool: ToolItem; cwd: string; sessionId: string }) {
+function CallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; sessionId: string; note?: string }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => id === tool.id, () => setOpen(true))
   const mark = quoteMark(tool.id, 'tool', tool.name)
-  if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} />
-  const line = <ToolCallLine tool={tool} cwd={cwd} />
+  if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} note={note} />
+  const line = <ToolCallLine tool={tool} cwd={cwd} note={note} />
   const images = rowImages(tool)
 
   return (
