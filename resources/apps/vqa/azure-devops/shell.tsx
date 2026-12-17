@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
+import { cn, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Skeleton, toast } from '@renshi/ui'
 import { db, server, setCount, setTitle, useData, useEmbedded, useQuery, useRefresh, useStored } from '@renshi/app'
 import { CheckIcon, PlusIcon, SearchIcon, SquarePenIcon } from 'lucide-react'
 import { Backlog } from './backlog'
@@ -10,6 +10,8 @@ import { FilterBar } from './filter-bar'
 import { AllItems, GroupedList, LoadMore } from './list'
 import { findView, hasColumns, narrowed, queryKey, querySearch, readQuery, sectionsOf, viewPath } from './listing'
 import { NewItemDialog } from './new-item'
+import { ItemView } from './item'
+import { PanelContext, SidePanel, usePanel, usePanelState, usePanelWidth, withItem } from './panel'
 import { asAdoError, attempt, Trouble } from './parts'
 import { useItemSessions } from './sessions'
 import { AppContext, useApp, useList, useNewView, useOpenItem, type AppShared, type Created } from './shared'
@@ -192,6 +194,7 @@ export function ViewPage() {
   const { slug = '' } = useParams()
   const { views, scope, noScope } = useApp()
   const navigate = useNavigate()
+  const panel = usePanelState()
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
@@ -214,7 +217,11 @@ export function ViewPage() {
   return (
     <div ref={setRoot} className="flex min-h-0 flex-1 flex-col">
       {noScope && <Trouble error={noScope.error} onRetry={noScope.retry} className="m-3 w-auto" />}
-      {view && !!scope?.length && <ViewContent view={view} scope={scope} narrow={narrow} />}
+      {view && !!scope?.length && (
+        <PanelContext.Provider value={panel}>
+          <ViewContent view={view} scope={scope} narrow={narrow} />
+        </PanelContext.Provider>
+      )}
       {scope?.length === 0 && (
         <Empty>
           <EmptyHeader>
@@ -231,11 +238,20 @@ export function ViewPage() {
   )
 }
 
-function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narrow: boolean }) {
+function ViewContent({ view, scope, narrow: narrowPage }: { view: View; scope: Scope[]; narrow: boolean }) {
   const { saveView, patched, counts, counted } = useApp()
   const location = useLocation()
-  const { search } = location
   const navigate = useNavigate()
+  // The work item in the side panel stays while the list's filters change (each change keeps it in the path).
+  const panel = usePanel()!
+  const search = withItem(location.search)
+  const go = (next: string) => void navigate({ search: withItem(next, panel.id) }, { replace: true, state: panel.id !== undefined && panel.list ? { list: panel.list } : null })
+  // The list, beside the panel: narrow when the panel leaves it little room. Narrower than both, the panel is over it.
+  const [body, setBody] = useState<HTMLElement | null>(null)
+  const room = useWidth(body)
+  const [panelWidth] = usePanelWidth(room)
+  const over = narrowPage || room < NARROW
+  const narrow = narrowPage || (panel.id !== undefined && !over && room - panelWidth < NARROW)
   const newView = useNewView()
   const [facet, setFacet] = useState<Facet | null>(null)
   const [creating, setCreating] = useState(false)
@@ -255,7 +271,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     if (!created) return
     setNaming({ id: view.id, empty: created.empty })
     if (created.edit) setEditing(view.id)
-    void navigate({ search }, { replace: true, state: null })
+    go(search)
     // Once per view made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [created])
@@ -265,7 +281,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   // A search finds something in the tab and leaves it as it was: only other filters are the tab's to save.
   const edited = querySearch(view, { ...query, text: view.text }) !== ''
   /** Refines this page: the same entry in the history, a new query. */
-  const setQuery = (next: Partial<Query>) => void navigate({ search: querySearch(view, { ...query, ...next }) }, { replace: true })
+  const setQuery = (next: Partial<Query>) => go(querySearch(view, { ...query, ...next }))
   const list = useList<Loaded>(view.id, JSON.stringify([view.id, queryKey(query), scope]), !changed, () => load(view, query, scope))
   const { query: shown = query, backlog, page } = list.value ?? {}
   const items = page?.items.map(patched)
@@ -287,7 +303,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
   }, [counts, view.id])
 
   // Out of editing, clearing goes back to the view's own filters; editing, it leaves none but the projects.
-  const clear = () => (isEditing ? setQuery({ text: '', filters: { project: query.filters.project } }) : void navigate({ search: '' }, { replace: true }))
+  const clear = () => (isEditing ? setQuery({ text: '', filters: { project: query.filters.project } }) : go(''))
   /** Its own filters, on screen to change; what changed on it since stays, the search goes (it is never saved). */
   const edit = (v: View) => {
     setFacet(null)
@@ -301,7 +317,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     if (keep && changed) {
       saveView({ ...view, filters: query.filters })
     }
-    void navigate({ search: '' }, { replace: true })
+    go('')
   }
 
   const more = page?.next && (
@@ -338,7 +354,7 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
     <>
       <ViewTabs
         view={view}
-        narrow={narrow}
+        narrow={narrowPage}
         naming={naming?.id}
         setNaming={(id) => {
           if (!id && naming?.empty) setFacet('state')
@@ -356,40 +372,66 @@ function ViewContent({ view, scope, narrow }: { view: View; scope: Scope[]; narr
           </Tip>
         }
       />
-      <FilterBar
-        view={view}
-        query={query}
-        changed={edited}
-        editing={isEditing}
-        narrow={narrow}
-        waiting={list.waiting}
-        source={sourceOf(view, adoQuery && queries.data?.find((q) => q.id === adoQuery.id)?.name)}
-        facet={facet}
-        setFacet={setFacet}
-        onText={(text) => setQuery({ text })}
-        onFilters={(filters) => setQuery({ filters })}
-        onEnter={(text) => {
-          const id = itemId(text)
-          if (id) open(id)
-          else if (items?.length === 1 && !list.waiting && text.trim() === query.text) open(items[0].id)
-        }}
-        onSave={() => {
-          const saved = { ...view, filters: query.filters }
-          saveView(saved)
-          void navigate({ search: querySearch(saved, query) }, { replace: true })
-        }}
-        onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden, sort: view.sort }, false)}
-        onDone={doneEditing}
-      />
-      {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
-      {!(list.error && !list.value) && (
-        <div key={view.id} className={columns ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
-          {content()}
+      <div ref={setBody} className="relative flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <FilterBar
+            view={view}
+            query={query}
+            changed={edited}
+            editing={isEditing}
+            narrow={narrow}
+            waiting={list.waiting}
+            source={sourceOf(view, adoQuery && queries.data?.find((q) => q.id === adoQuery.id)?.name)}
+            facet={facet}
+            setFacet={setFacet}
+            onText={(text) => setQuery({ text })}
+            onFilters={(filters) => setQuery({ filters })}
+            onEnter={(text) => {
+              const id = itemId(text)
+              if (id) open(id)
+              else if (items?.length === 1 && !list.waiting && text.trim() === query.text) open(items[0].id)
+            }}
+            onSave={() => {
+              const saved = { ...view, filters: query.filters }
+              saveView(saved)
+              go(querySearch(saved, query))
+            }}
+            onSaveAs={(name) => newView({ name, base: query.base, adoQuery: query.adoQuery, text: view.text, filters: query.filters, layout: view.layout, group: view.group, hierarchy: view.hierarchy, hidden: view.hidden, sort: view.sort }, false)}
+            onDone={doneEditing}
+          />
+          {list.error && <Trouble error={list.error} onRetry={list.retry} stale={list.value && list.at} className="m-3 w-auto" />}
+          {!(list.error && !list.value) && (
+            <div
+              key={view.id}
+              // Beside the panel, the list's scrollbars would stand in the middle of the window: it scrolls without them.
+              className={cn('flex min-h-0 flex-1 flex-col', !columns && 'overflow-y-auto', panel.id !== undefined && 'scrollbar-none **:scrollbar-none')}
+            >
+              {content()}
+            </div>
+          )}
         </div>
-      )}
+        {panel.id !== undefined && room > 0 && (
+          <SidePanel room={room} over={over}>
+            {/* A board has no keys of its own to move: J and K step in the panel. */}
+            <ItemView id={panel.id} from={panel.list} panel={panel} stepKeys={columns} />
+          </SidePanel>
+        )}
+      </div>
       <NewItemDialog open={creating} onOpenChange={setCreating} project={query.filters.project?.[0]} onCreated={list.retry} />
     </>
   )
+}
+
+/** An element's width, followed as it changes; 0 until it is measured. */
+function useWidth(el: HTMLElement | null) {
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [el])
+  return width
 }
 
 /** An empty list: Clear filters when what was added to the view (or, editing, any filter) left nothing. */

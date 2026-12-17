@@ -20,8 +20,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
   Field,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
+  FieldSeparator,
   Input,
   Popover,
   PopoverContent,
@@ -50,6 +52,7 @@ import {
   LayersIcon,
   ListFilterIcon,
   ListOrderedIcon,
+  Maximize2Icon,
   PanelLeftIcon,
   PanelRightIcon,
   PencilLineIcon,
@@ -60,6 +63,7 @@ import {
 import { ado } from './data'
 import { ToolbarSearch } from './toolbar-search'
 import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, queryKey, sectionsOf, SORTS, stateColumn, viewPath } from './listing'
+import { OTHER_CLICK, useOpenIn, type OpenIn } from './panel'
 import { MoreRow, SearchEmpty, StateMark } from './parts'
 import { useLoaded } from './states'
 import { useListSearch } from './list-search'
@@ -369,9 +373,34 @@ function DisplayMenu({ view }: { view: View }) {
               </ToggleGroup>
             </Field>
           )}
+          <FieldSeparator />
+          <OpenInField />
         </FieldGroup>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** How a click opens a work item, for every view: the side panel or its page. */
+function OpenInField() {
+  const [openIn, setOpenIn] = useOpenIn()
+  return (
+    <Field>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel>Open in</FieldLabel>
+        <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Open work items in" value={openIn} onValueChange={(v) => v && setOpenIn(v as OpenIn)}>
+          <ToggleGroupItem value="panel">
+            <PanelRightIcon />
+            Side panel
+          </ToggleGroupItem>
+          <ToggleGroupItem value="page">
+            <Maximize2Icon />
+            Full page
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <FieldDescription>{OTHER_CLICK} opens a work item the other way.</FieldDescription>
+    </Field>
   )
 }
 

@@ -50,8 +50,11 @@ import type { ListSearch } from './list-search'
 import { AdoError, toneOf, type ItemType, type Person, type State } from './types'
 import { Button, CommandGroup } from './ui'
 
-/** The history state of a link to a work item: the list it is opened from, for previous / next. */
-export type ItemLinkState = { list: { name: string; ids: number[] } } | null
+/**
+ * The history state of a link to a work item: the list it is opened from, for previous / next, and (opened from a view)
+ * that view's path, where the work item's page goes back to show it in the side panel.
+ */
+export type ItemLinkState = { list: { name: string; ids: number[]; path?: string } } | null
 
 /** A load that keeps Azure DevOps' error whole (useQuery only keeps its message), and when it started. */
 export type Loaded<T> = { value: T; at: number; error?: undefined } | { error: AdoError; value?: undefined }

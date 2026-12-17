@@ -8,6 +8,7 @@ import { ItemContextMenu, type Ranked } from './menu'
 import { PersonMark, PRIORITIES, PriorityMark, SEVERITIES, SeverityMark, StateMark, TypeMark } from './parts'
 import { SessionsMark } from './sessions'
 import { indent } from './listing'
+import { howOf, type How } from './panel'
 import { useApp } from './shared'
 import type { Column, View, WorkItem } from './types'
 import { Badge, Button } from './ui'
@@ -66,7 +67,8 @@ export function ItemRow({
   end: RowEnd
   hidden?: View['hidden']
   narrow: boolean
-  onOpen: () => void
+  /** A click: the user's way, or the other one (panel.tsx). */
+  onOpen: (how?: How) => void
   place?: RowPlace
   depth?: number
   fold?: RowFold
@@ -77,7 +79,7 @@ export function ItemRow({
   // Dragged onto a chat's message box, the work item becomes an attachment there.
   const toChat = draggable(workItemItem(item))
   return (
-    <ItemContextMenu item={item} ranked={place.ranked}>
+    <ItemContextMenu item={item} ranked={place.ranked} onOpen={onOpen}>
       <Item
         size="xs"
         variant={focused ? 'muted' : 'default'}
@@ -95,7 +97,7 @@ export function ItemRow({
           place.onDrop?.()
         }}
         className={cn('relative min-h-9 cursor-default flex-nowrap rounded-none border-b-border/60 px-3 py-1 hover:bg-muted/50', !!depth && indent(depth), place.lifted && 'opacity-40')}
-        onClick={onOpen}
+        onClick={(e) => onOpen(howOf(e))}
       >
         {place.line && <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-info', place.line === 'before' ? '-top-px' : '-bottom-px')} />}
         {fold !== undefined && (fold ? <FoldButton folded={fold.folded} onFold={fold.onFold} name={item.title} /> : <FoldSpace />)}

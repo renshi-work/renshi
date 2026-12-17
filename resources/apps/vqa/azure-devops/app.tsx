@@ -6,7 +6,8 @@ import { AdoShell, FirstView, ViewPage } from './shell'
 /**
  * Azure Boards, as a tester needs it. Every page is its path (Renshi's row shows it and a view saves it):
  *
- *   /views/my-bugs     a tab, the user's, by its name (listing.ts has the query)
+ *   /views/my-bugs     a tab, the user's, by its name (listing.ts has the query); ?item=123 shows that work item in
+ *                      the side panel, beside the list (panel.tsx)
  *   /items/123         one work item; ?comment= outlines a comment of it
  *   /settings          the projects and teams to list, shown by Renshi under Settings → Azure DevOps (the manifest's "settings")
  */

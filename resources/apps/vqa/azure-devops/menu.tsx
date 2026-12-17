@@ -16,10 +16,11 @@ import {
   toast
 } from '@renshi/ui'
 import { attachToChat, openUrl, startSession, useChatOnScreen } from '@renshi/app'
-import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PaperclipIcon, PlayIcon, PlusIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowRightIcon, ArrowUpToLineIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, Maximize2Icon, PanelRightIcon, PaperclipIcon, PlayIcon, PlusIcon, RotateCwIcon, UserIcon, UserXIcon } from 'lucide-react'
 import { ado } from './data'
 import { workItemItem } from './items'
 import { sprintLeft } from './listing'
+import { OTHER_CLICK, useOpenIn, usePanel, type OpenIn } from './panel'
 import { sayRefused } from './parts'
 import { useApp } from './shared'
 import { StateItems, useLoaded, useSetState, useStates } from './states'
@@ -53,12 +54,17 @@ export function useItemUrl() {
   return (item: WorkItem) => ('url' in item ? (item as ItemDetail).url : me?.org ? `https://dev.azure.com/${encodeURIComponent(me.org)}/${encodeURIComponent(item.project)}/_workitems/edit/${item.id}` : undefined)
 }
 
-/** The work item's menu on a right-click, the menu key or Shift+F10 over `children`. `ranked`: the backlog's rows. */
-export function ItemContextMenu({ item, ranked, children }: { item: WorkItem; ranked?: Ranked; children: ReactNode }) {
+/**
+ * The work item's menu on a right-click, the menu key or Shift+F10 over `children`. `ranked`: the backlog's rows.
+ * `onOpen`: a list's row, which opens it either way on a view's page.
+ */
+export function ItemContextMenu({ item, ranked, onOpen, children }: { item: WorkItem; ranked?: Ranked; onOpen?: (how: OpenIn) => void; children: ReactNode }) {
+  const panel = usePanel()
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
+      <ContextMenuContent className={onOpen && panel ? 'w-64' : 'w-56'}>
+        {onOpen && panel && <OpenItems onOpen={onOpen} />}
         <Items kit={CONTEXT} item={item} ranked={ranked} />
       </ContextMenuContent>
     </ContextMenu>
@@ -74,6 +80,27 @@ export function ItemMenuItems({ item, shortcuts, comments }: { item: WorkItem; s
 }
 
 type Comments = Parameters<typeof workItemItem>[2]
+
+/** Both ways to open it, a click's way marked with its key and the other one with its click. */
+function OpenItems({ onOpen }: { onOpen: (how: OpenIn) => void }) {
+  const [openIn] = useOpenIn()
+  const hint = (way: OpenIn) => <ContextMenuShortcut>{way === openIn ? 'Enter' : OTHER_CLICK}</ContextMenuShortcut>
+  return (
+    <>
+      <ContextMenuItem onSelect={() => onOpen('panel')}>
+        <PanelRightIcon />
+        Open in side panel
+        {hint('panel')}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => onOpen('page')}>
+        <Maximize2Icon />
+        Open as full page
+        {hint('page')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+    </>
+  )
+}
 
 // ---- the items, for a context menu or a dropdown ----
 

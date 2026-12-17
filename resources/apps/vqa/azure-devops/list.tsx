@@ -6,6 +6,7 @@ import { ado } from './data'
 import { ancestorsOf, groupItems, indent, narrowed, shortcutKey, treeLines, type ItemGroup, type TreeRow } from './listing'
 import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './parts'
 import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
+import { usePanel } from './panel'
 import { useApp, useOpenItem } from './shared'
 import type { Grouping, Page, Query, View, WorkItem } from './types'
 import { Button } from './ui'
@@ -47,14 +48,17 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
   const lines = (s: Section): (Partial<TreeLine> & { id: number })[] => s.tree ?? s.items.map((i) => ({ id: i.id, item: i }))
   const ids = sections.flatMap((s) => lines(s).map((l) => l.id))
   const open = useOpenItem(name, ids)
+  // With a work item in the side panel, the panel follows the highlight.
+  const panel = usePanel()
+  const move = (to: number | undefined) => to !== undefined && (panel?.id !== undefined ? open(to, 'panel') : setFocus(to))
 
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => {
       if (!shortcutKey(e)) return
       const at = focus !== undefined ? ids.indexOf(focus) : -1
-      if (e.key === 'ArrowDown' || e.key === 'j') setFocus(ids[Math.min(at + 1, ids.length - 1)])
-      else if (e.key === 'ArrowUp' || e.key === 'k') setFocus(ids[Math.max(at - 1, 0)])
+      if (e.key === 'ArrowDown' || e.key === 'j') move(ids[Math.min(at + 1, ids.length - 1)])
+      else if (e.key === 'ArrowUp' || e.key === 'k') move(ids[Math.max(at - 1, 0)])
       else if (e.key === 'Enter' && at >= 0) open(ids[at])
       else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && at >= 0) openMenuOf(ids[at])
       else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && at >= 0) {
@@ -63,7 +67,7 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
         const { fold, item } = line
         if (e.key === 'ArrowRight') fold?.folded && fold.onFold()
         else if (fold && !fold.folded) fold.onFold()
-        else if (item?.parent !== undefined && ids.includes(item.parent)) setFocus(item.parent)
+        else if (item?.parent !== undefined && ids.includes(item.parent)) move(item.parent)
       } else return
       e.preventDefault()
     }
@@ -77,7 +81,7 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
       {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
       {lines(s).map((l) =>
         l.item ? (
-          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} hidden={hidden} narrow={narrow} onOpen={() => open(l.id)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
+          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} hidden={hidden} narrow={narrow} onOpen={(how) => open(l.id, how)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
         ) : (
           <UnreadRow key={l.id} id={l.id} depth={l.depth ?? 0} fold={l.fold ?? null} />
         )

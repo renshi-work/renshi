@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useRefresh, useStored } from '@renshi/app'
 import { attempt, type ItemLinkState } from './parts'
 import { itemPath } from './items'
 import { freeName, viewPath } from './listing'
+import { useOpenIn, usePanel, withItem, type How } from './panel'
 import type { useItemSessions } from './sessions'
 import { DEFAULT_SORT, type AdoError, type Person, type Scope, type View, type WorkItem } from './types'
 
@@ -56,14 +57,30 @@ export function useNewView() {
   }
 }
 
-/** Opens a work item from a list, which goes along for previous / next. */
+/**
+ * Opens a work item from a list, which goes along for previous / next: in the view's side panel or as its page, the way
+ * the user picked (panel.tsx), unless `how` says otherwise. Out of a view's page it is always a page.
+ */
 export function useOpenItem(name: string, ids: number[]) {
   const { setFocus } = useApp()
   const navigate = useNavigate()
-  return (id: number) => {
+  const panel = usePanel()
+  const [openIn] = useOpenIn()
+  const { pathname, search } = useLocation()
+  return (id: number, how?: How) => {
     setFocus(id)
-    void navigate(itemPath(id), { state: { list: { name, ids: ids.slice(0, 500) } } satisfies ItemLinkState })
+    const list = { name, ids: ids.slice(0, 500), ...(panel && { path: pathname + withItem(search) }) }
+    const way = how === 'other' ? (openIn === 'panel' ? 'page' : 'panel') : (how ?? openIn)
+    if (panel && way === 'panel') panel.show(id, list)
+    else void navigate(itemPath(id), { state: { list } satisfies ItemLinkState })
   }
+}
+
+/** Opens a work item from another one's page: in the side panel when that one is in it. */
+export function useGoToItem() {
+  const panel = usePanel()
+  const navigate = useNavigate()
+  return (id: number) => (panel?.id !== undefined ? panel.show(id) : void navigate(itemPath(id)))
 }
 
 interface Kept<T> {

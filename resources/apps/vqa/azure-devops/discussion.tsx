@@ -124,7 +124,6 @@ export function Discussion({
               <Skeleton className="h-12 w-full" />
             </div>
           )}
-          {first && !comments.length && <span className="text-sm text-muted-foreground">No comment yet</span>}
           {comments.map((c) => (
             <CommentRow key={c.id} item={item} comment={c} marked={String(c.id) === marked} />
           ))}

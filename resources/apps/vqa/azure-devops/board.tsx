@@ -8,6 +8,7 @@ import { workItemItem } from './items'
 import { boardColumns, groupItems, inTreeOrder, lanesOf, queryKey, sortItems, type ItemGroup } from './listing'
 import { Ancestors, GroupLabel, useParents, useScrollToFocus } from './list'
 import { ItemContextMenu } from './menu'
+import { howOf, type How } from './panel'
 import { attempt, StateMark, TypeMark } from './parts'
 import { CardAssignee, CardEffort, CardPriority, CardSeverity, CardTags, useCardEdits } from './card-fields'
 import { SessionsMark } from './sessions'
@@ -96,7 +97,7 @@ export function Board({
       item={item}
       hidden={hidden}
       lifted={lifted?.item.id === item.id}
-      onOpen={() => open(item.id)}
+      onOpen={(how) => open(item.id, how)}
       onLift={() => lift(item)}
       onDrop={() => {
         setLifted(null)
@@ -280,7 +281,7 @@ const ColumnName = ({ column, onFold }: { column: State & { items: WorkItem[] };
  * A work item on the board: its type, id and title, and the fields the view shows (Display), each edited where it shows
  * (card-fields.tsx); one its type has but the work item leaves empty shows while the card is hovered.
  */
-function ItemCard({ item, hidden, lifted, onOpen, onLift, onDrop }: { item: WorkItem; hidden: View['hidden']; lifted: boolean; onOpen: () => void; onLift: () => void; onDrop: () => void }) {
+function ItemCard({ item, hidden, lifted, onOpen, onLift, onDrop }: { item: WorkItem; hidden: View['hidden']; lifted: boolean; onOpen: (how?: How) => void; onLift: () => void; onDrop: () => void }) {
   const { sessions, focus } = useApp()
   const edits = useCardEdits(item)
   const shows = (f: CardField) => !hidden.includes(`card:${f}`)
@@ -292,7 +293,7 @@ function ItemCard({ item, hidden, lifted, onOpen, onLift, onDrop }: { item: Work
   // A card goes to a column, or to a chat as any work item does.
   const toChat = draggable(workItemItem(item))
   return (
-    <ItemContextMenu item={item}>
+    <ItemContextMenu item={item} onOpen={onOpen}>
       <div
         role="button"
         tabIndex={0}
@@ -308,8 +309,8 @@ function ItemCard({ item, hidden, lifted, onOpen, onLift, onDrop }: { item: Work
           toChat.onDragEnd()
           onDrop()
         }}
-        onClick={onOpen}
-        onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}
+        onClick={(e) => onOpen(howOf(e))}
+        onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(howOf(e))}
         className={cn(
           'group/card flex shrink-0 cursor-default flex-col gap-1.5 rounded-lg border bg-card p-2 text-sm outline-none hover:border-input focus-visible:ring-2 focus-visible:ring-ring',
           lifted && 'opacity-45'
