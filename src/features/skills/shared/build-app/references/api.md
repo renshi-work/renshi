@@ -213,9 +213,10 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `openUrl(url)`: opens a page in the user's browser.
 - Into a chat:
   - `draggable(item)`: props for an element the user drags onto a chat's message box: `<div {...draggable(issueItem(issue))}>`. The pill lands where it is dropped. Not on a `Link` or `<a>`: a link drags its own address too. A draggable row opens with `onClick={() => navigate(…)}`.
-  - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
-  - `attachToChat(item)`: the same from code.
-  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
+  - `<AttachToChatButton item={item} size? variant? iconOnly? />` (SDK 1.3, `"sdk": "^1.3"`): "Attach to chat" with a paperclip, for an item's page or toolbar and for a selection. With no chat in progress its press starts a session with the item (its tooltip says "Start a session with this ‹kind›"); when the only chat in progress is the one on screen it goes there; otherwise it shows a chevron and its press lists "New session", then "Chats in progress", each with its status dot and its project, the one on screen first. Into a chat not on screen the page stays and a toast "Attached" names the chat, with Open. `size`: `'xs'`, `'sm'` (default) or `'default'`; `variant`: `'ghost'` (default, in a toolbar) or `'outline'` (beside outlined buttons); `iconOnly`: the paperclip alone, for a narrow toolbar. The pill lands at the end of the message. Prefer it to your own button: the choice and the chats are Renshi's.
+  - `<AttachToChatMenuItem object={item} />`: the same choice inside a `DropdownMenuContent` (an item's ⋯): one item when its press has one place to go, else a submenu of "New session" and the chats in progress. Only in a `DropdownMenu`. Use it where the item has a ⋯ menu and no room for the button.
+  - `attachToChat(item, chat?)`: the same from code: into the chat given (an id), else the one on screen; with none on screen, or `'new'` (SDK 1.3), a new session starts with it.
+  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` goes into one rather than starting a session.
 
 ## Renshi
 - `useProjects()` → `Project[]`: the user's local projects (`{ path, name, git, github?, addedAt }`), most recent first. `path` identifies a project everywhere.

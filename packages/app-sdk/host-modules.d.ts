@@ -90,6 +90,7 @@ declare module '@renshi/ui' {
 
 declare module '@renshi/app' {
   import type { AppModule } from '@renshi/app-sdk'
+  export const AttachToChatButton: AppModule['AttachToChatButton']
   export const AttachToChatMenuItem: AppModule['AttachToChatMenuItem']
   export const addAppView: AppModule['addAppView']
   /** @deprecated Use the other members; `api` is not part of SDK 2. */

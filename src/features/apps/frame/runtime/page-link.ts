@@ -1,6 +1,7 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
 import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
+import type { FrameAttached, FrameChat } from '../../shared/frame'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
 
@@ -40,8 +41,8 @@ export interface PageLink {
   /** The installation's views (none for a preview). */
   useViews(): AppView[]
   useChatOnScreen(): boolean
-  /** The open chats `AttachToChatMenuItem` lists. */
-  useChats(): { id: string; name: string }[]
+  /** The chats in progress `AttachToChatButton` and `AttachToChatMenuItem` list, the one on screen first. */
+  useChats(): FrameChat[]
   /** The project of the session a preview is built in. */
   currentProject(): string | undefined
 
@@ -52,8 +53,10 @@ export interface PageLink {
   call(name: string, args: unknown[]): Promise<unknown>
   report(report: AppReport): void
   startSession(item: AppItemData | null, options: StartSessionOptions): Promise<string | undefined>
-  openSession(id: string): void
-  attach(item: AppItemData, chat?: string): void
+  /** `chat`: that chat of it, activated. */
+  openSession(id: string, chat?: string): void
+  /** Into the chat named, else the one on screen; `'new'` or neither starts a session. The chat it went into, else null. */
+  attach(item: AppItemData, chat?: string): Promise<FrameAttached | null>
   addView(view: ViewDraft): void
   renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>

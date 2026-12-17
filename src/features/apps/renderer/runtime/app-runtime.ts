@@ -2,6 +2,7 @@ import type { StartSessionOptions } from '@renshi/app-sdk'
 import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
+import type { FrameAttached } from '../../shared/frame'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
 import type { RenshiSession } from '../../frame/runtime/page-link'
 import { applySettings } from '@/hooks/use-settings'
@@ -25,8 +26,13 @@ export interface ViewActions {
    */
   start(objects: AppObject[], options: StartSessionOptions): Promise<string | undefined>
   open(sessionId: string): void
-  /** Into a chat: the one given, else the one on screen. */
-  attach(object: AppObject, chat?: ChatId): void
+  /** Shows that chat: its session opens on it, the caret in its composer. */
+  openChat(chat: ChatId): void
+  /**
+   * Into a chat: the one given, else the one on screen; `'new'`, or none on screen, starts a session with it (`start`).
+   * The chat it went into (`shown`: it is on screen; else nothing moved), undefined when it went into none.
+   */
+  attach(object: AppObject, chat?: ChatId | 'new'): Promise<FrameAttached | undefined>
 }
 
 let actions: ViewActions | null = null
@@ -124,8 +130,10 @@ export function appActions(source: AppSource, builtIn?: string) {
     report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       actions?.start(item ? [appObject(item, source)] : [], options) ?? Promise.resolve(undefined),
-    openSession: (id: string) => actions?.open(id),
-    attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source), chat as ChatId | undefined),
+    openSession: (id: string, chat?: string) => (chat ? actions?.openChat(chat as ChatId) : actions?.open(id)),
+    /** The chat it went into, null when none (a session started with it, or no chat). */
+    attach: async (item: AppItemData, chat?: string): Promise<FrameAttached | null> =>
+      (await actions?.attach(appObject(item, source), chat as ChatId | 'new' | undefined)) ?? null,
     /** `path`: the page it shows moved (its app's link to it changed with its name). */
     renameView: async (id: string, name: string, path?: string) => {
       if (!installationId || !name.trim()) return

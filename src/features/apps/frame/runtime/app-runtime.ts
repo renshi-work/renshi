@@ -1,8 +1,9 @@
-import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type { AppModule, AttachToChatButtonProps, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
-import { AttachToChatItems } from './AttachToChatItems'
+import { toast } from 'sonner'
+import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
 import { EmbeddedContext } from './embedded'
 import { legacyApi } from './legacy-api'
 import type { PageLink, RenshiSession, ViewDraft } from './page-link'
@@ -424,11 +425,28 @@ function moduleOf(runtime: AppRuntime) {
     const { title, id, key, kind, meta, text, url, path } = item
     return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
   }
-  const attachToChat = (item: AppItemData, chat?: string) => link.attach(itemOf(item), chat)
+  /**
+   * Into the chat named, else the one on screen; `'new'`, or neither, starts a session with it. Into a chat not on screen,
+   * the page stays: "Attached" names the chat, with Open.
+   */
+  const attachToChat = (item: AppItemData, chat?: string) => {
+    link
+      .attach(itemOf(item), chat)
+      .then((done) => {
+        if (done && !done.shown)
+          toast('Attached', { description: done.name, action: { label: 'Open', onClick: () => link.openSession(done.session, done.chat) } })
+      })
+      .catch((err) => runtime.error(`attachToChat: ${errorMessage(err)}`))
+  }
 
-  /** "Attach to chat" for a DropdownMenu: the chat on screen, else a submenu of the open chats. */
+  /** "Attach to chat" for a DropdownMenu: one item when its press has one place to go, else a submenu of the chats in progress. */
   function AttachToChatMenuItem({ object }: { object: AppItemData }) {
-    return createElement(AttachToChatItems, { onScreen: link.useChatOnScreen(), chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
+    return createElement(AttachToChatItems, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
+  }
+
+  /** "Attach to chat" as a button (SDK 1.3): a new session with the item, the chat on screen, or a menu of the chats in progress. */
+  function AttachToChatButtonOf({ item, size, variant, iconOnly }: AttachToChatButtonProps) {
+    return createElement(AttachToChatButton, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(item, chat), kind: item.kind, size, variant, iconOnly })
   }
 
   let hostApi: object | undefined
@@ -454,10 +472,11 @@ function moduleOf(runtime: AppRuntime) {
       onDragStart: (e: DragEvent) => link.dragStart(itemOf(item), e.dataTransfer),
       onDragEnd: () => link.dragEnd()
     }),
-    /** Into the chat on screen, or the one given. */
+    /** Into the chat given, else the one on screen, else a new session with it. */
     attachToChat,
-    /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item when a chat is on screen, else a submenu of the open chats. */
+    /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item, else a submenu of "New session" and the chats in progress. */
     AttachToChatMenuItem,
+    AttachToChatButton: AttachToChatButtonOf,
     /** Whether a chat is on screen: where `attachToChat` goes. */
     useChatOnScreen: () => link.useChatOnScreen(),
     useLinkedSessions,

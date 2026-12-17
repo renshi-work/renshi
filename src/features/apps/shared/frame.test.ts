@@ -15,20 +15,33 @@ describe('parseFrameOp', () => {
   it('refuses a payload that does not match its op', () => {
     expect(parseFrameOp({ op: 'fetch', id: 1, request: { url: 42 } }).ok).toBe(false)
     expect(parseFrameOp({ op: 'sql', id: 1, request: { op: 'drop', sql: 'x' } }).ok).toBe(false)
-    expect(parseFrameOp({ op: 'attach', item: { title: 'x' } }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'attach', id: 1, item: { title: 'x' } }).ok).toBe(false)
   })
 
   it('refuses an asking op without an id', () => {
     expect(parseFrameOp({ op: 'call', name: 'list', args: [] })).toEqual({ ok: false, error: '"call" needs an id.' })
+    // attach answers the chat it went into (the button's toast names it).
+    expect(parseFrameOp({ op: 'attach', item: { title: 't', text: 'x' } })).toEqual({ ok: false, error: '"attach" needs an id.' })
+  })
+
+  it("attach names a chat, 'new' (a new session with the item) or none (the chat on screen); openSession may name its chat", () => {
+    for (const chat of ['c1', 'new', undefined])
+      expect(parseFrameOp({ op: 'attach', id: 1, item: { title: 't', text: 'x' }, ...(chat && { chat }) })).toEqual({
+        ok: true,
+        op: { op: 'attach', id: 1, item: { title: 't', text: 'x' }, ...(chat && { chat }) }
+      })
+    expect(parseFrameOp({ op: 'attach', id: 1, item: { title: 't', text: 'x' }, chat: 7 }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'openSession', session: 's1', chat: 's1-c2' })).toEqual({ ok: true, op: { op: 'openSession', session: 's1', chat: 's1-c2' } })
   })
 
   it('keeps only the fields the op names: a page never sends a source', () => {
     const parsed = parseFrameOp({
       op: 'attach',
+      id: 4,
       item: { title: 'ACM-1', text: 'body', source: { kind: 'installation', installationId: 'other' } },
       source: { kind: 'installation', installationId: 'other' }
     })
-    expect(parsed).toEqual({ ok: true, op: { op: 'attach', item: { title: 'ACM-1', text: 'body' } } })
+    expect(parsed).toEqual({ ok: true, op: { op: 'attach', id: 4, item: { title: 'ACM-1', text: 'body' } } })
     const fetched = parseFrameOp({ op: 'fetch', id: 3, request: { url: 'https://api.linear.app/graphql', method: 'POST', body: '{}' }, key: 'installation:x' })
     expect(fetched).toEqual({ ok: true, op: { op: 'fetch', id: 3, request: { url: 'https://api.linear.app/graphql', method: 'POST', body: '{}' } } })
   })
@@ -43,8 +56,8 @@ describe('parseFrameOp', () => {
       legacyEvents: { on: true },
       report: { report: { at: 1, settled: true, errors: [], requests: [{ method: 'GET', url: 'u', status: 200, ms: 3 }] } },
       startSession: { item: null, options: { prompt: 'hi' } },
-      openSession: { session: 's1' },
-      attach: { item: { title: 't', text: 'x' }, chat: 'c1' },
+      openSession: { session: 's1', chat: 's1-c2' },
+      attach: { item: { title: 't', text: 'x' }, chat: 'new' },
       addView: { view: { name: 'Mine', path: '/issues', place: 'sidebar' } },
       renameView: { view: 'v', name: 'n' },
       removeView: { view: 'v' },

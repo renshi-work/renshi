@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Attachable } from './attachables'
 import { FIXTURES } from './attachables/test-fixtures'
-import { NEW_APP_TITLE, NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
+import { NEW_APP_TITLE, NEW_SESSION_TITLE, SETTLE_AFTER_MS, chatBarLayout, chatTargetName, chatClosable, chatEmpty, chatUnsentBranch, needsYou, sessionBlank, sessionMovable, sessionStarted, settleRefusal, shouldAutoSettle } from './chats'
 import type { ChatId } from './core/ids'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 
@@ -185,5 +185,14 @@ describe('chatEmpty', () => {
   it('holds for a fresh chat, never for a branch, even one with nothing copied', () => {
     expect(chatEmpty(chat, { items: [] })).toBe(true)
     expect(chatEmpty({ ...chat, branch: { from: 'c0' as ChatId, fromName: 'Chat 0', items: 0 } }, { items: [] })).toBe(false)
+  })
+})
+
+describe('chatTargetName', () => {
+  it("is the session's title, with the chat's name only while several chats are open", () => {
+    const meta = (chats: Partial<ChatMeta>[]) => ({ title: 'Guest checkout', chats }) as SessionMeta
+    expect(chatTargetName(meta([{ name: 'Chat 1' }]), { name: 'Chat 1' })).toBe('Guest checkout')
+    expect(chatTargetName(meta([{ name: 'Chat 1' }, { name: 'Repro', closedAt: 1 }]), { name: 'Chat 1' })).toBe('Guest checkout')
+    expect(chatTargetName(meta([{ name: 'Chat 1' }, { name: 'Repro' }]), { name: 'Repro' })).toBe('Guest checkout › Repro')
   })
 })

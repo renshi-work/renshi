@@ -26,6 +26,18 @@ export interface AppItemData {
   path?: string
 }
 
+/** `AttachToChatButton`'s props (SDK 1.3). */
+export interface AttachToChatButtonProps {
+  /** What goes into the chat (or the new session). */
+  item: AppItemData
+  /** The button's size, as `Button`'s: `sm` by default. */
+  size?: 'xs' | 'sm' | 'default'
+  /** `ghost` (a toolbar, the default) or `outline` (beside other outlined buttons). */
+  variant?: 'ghost' | 'outline'
+  /** The paperclip alone (and the chevron when it lists chats), named by its tooltip: for a narrow toolbar. */
+  iconOnly?: boolean
+}
+
 /** A Renshi session on an item (`useLinkedSessions`). */
 export interface LinkedSession {
   id: string

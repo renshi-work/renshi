@@ -100,8 +100,13 @@ export const FRAME_OPS = {
     item: item.nullable(),
     options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
   }),
-  openSession: z.object({ session: text(200) }),
-  attach: z.object({ item, chat: text(200).optional() }),
+  /** `chat`: that chat of it, activated (the Open of `AttachToChatButton`'s toast). */
+  openSession: z.object({ session: text(200), chat: text(200).optional() }),
+  /**
+   * An item into a chat: the one named, else the one on screen; `'new'`, or no chat named and none on screen, starts a
+   * session with it (`startSession`'s way). Answers `FrameAttached` when it went into a chat.
+   */
+  attach: z.object({ item, chat: z.union([z.literal('new'), text(200)]).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
@@ -196,6 +201,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'call',
   'legacyApi',
   'startSession',
+  'attach',
   'renameView',
   'removeView',
   'focus',
@@ -235,14 +241,38 @@ export interface FrameSession {
   unread: boolean
 }
 
+/** A chat in progress a page can attach an item to (`AttachToChatButton`, `AttachToChatMenuItem`). */
+export interface FrameChat {
+  id: string
+  /** The session's title; "Session › Chat" when it has several open chats. */
+  name: string
+  session: string
+  /** Its project's name ("No project" there). */
+  project: string
+  /** As its dot shows it: at work, waiting on the user, stopped with an error, done and not seen yet, at rest. */
+  status: 'running' | 'waiting' | 'error' | 'done' | 'idle'
+  /** The chat on screen, where an attach with no chat named goes. */
+  onScreen: boolean
+}
+
+/** `attach`'s answer when the item went into a chat (null when a session started with it, or nothing happened). */
+export interface FrameAttached {
+  session: string
+  chat: string
+  /** The chat's name, as `FrameChat` has it. */
+  name: string
+  /** It is on screen (the session shows, the chat activated): nothing to open. */
+  shown: boolean
+}
+
 /** What Renshi shows a page and may change while it runs. */
 export interface FrameState {
   sessions: FrameSession[]
   projects: Project[]
   /** The installation's views (none for a preview). */
   views: AppView[]
-  /** The open chats `AttachToChatMenuItem` lists. */
-  chats: { id: string; name: string }[]
+  /** The chats in progress, the one on screen first, then the latest sessions' (at most 12). */
+  chats: FrameChat[]
   chatOnScreen: boolean
   /** The project of the session a preview is built in. */
   currentProject?: string

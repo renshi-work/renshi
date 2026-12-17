@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { StartSessionOptions } from '@renshi/app-sdk'
 import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
-import type { FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { dragItem } from '../drag'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
@@ -81,8 +81,8 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,
-    openSession: (session: string) => port.tell('openSession', { session }),
-    attach: (item: AppItemData, chat?: string) => port.tell('attach', { item, ...(chat !== undefined && { chat }) }),
+    openSession: (session: string, chat?: string) => port.tell('openSession', { session, ...(chat !== undefined && { chat }) }),
+    attach: (item: AppItemData, chat?: string) => port.ask('attach', { item, ...(chat !== undefined && { chat }) }) as Promise<FrameAttached | null>,
     addView: (view: ViewDraft) => port.tell('addView', { view }),
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),

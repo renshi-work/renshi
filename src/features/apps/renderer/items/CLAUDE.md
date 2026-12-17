@@ -8,7 +8,12 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   (`pages/CLAUDE.md`); an item without a path opens the app, and once the app is uninstalled, its `url` in the browser.
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
   by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
-- `AttachToChatMenuItem` (for a DropdownMenu): one item when a chat is on screen, else a submenu of the open chats.
+- Attach to chat (`frame/runtime/AttachToChat.tsx`, on `FrameState.chats`: the chats in progress, the one on screen
+  first, each with its dot and project): `AttachToChatButton` (SDK 1.3) and `AttachToChatMenuItem` (a DropdownMenu's)
+  make the same choice. No chat in progress: their press starts a session with the item ("Start a session with this
+  ‹kind›"); only the chat on screen: it goes there; else they list "New session" and the chats. `attachToChat` with no
+  chat named and none on screen starts a session too (`attach` with `chat: 'new'`). Into a chat not on screen the page
+  stays: the frame's toast "Attached" names it, its Open shows that chat (`openSession` with `chat`).
 - `startSession(item | null, { prompt, project, send })`: asks for the project, then opens its new session
   page with the pill then the app's words in the box, not sent; with `send` they go at once. Dismissed, it resolves
   to undefined.
