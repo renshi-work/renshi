@@ -53,6 +53,8 @@ export interface OpenContext {
   sent: boolean
   /** The session whose chat shows it. */
   sessionId: string
+  /** Its project (a path, or No project's). */
+  project: string
   /** The computer's default browser (features cannot import `@/lib/clients`). */
   openExternal(url: string): void
 }

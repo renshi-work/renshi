@@ -1,6 +1,8 @@
-import type { StartSessionOptions } from '@renshi/app-sdk'
-import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
+import type { PageSession, StartSessionOptions } from '@renshi/app-sdk'
+import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
+import type { FrameAttached, FrameChat } from '../../shared/frame'
+import type { PageCommands } from '../commands'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
 
@@ -40,30 +42,55 @@ export interface PageLink {
   /** The installation's views (none for a preview). */
   useViews(): AppView[]
   useChatOnScreen(): boolean
-  /** The open chats `AttachToChatMenuItem` lists. */
-  useChats(): { id: string; name: string }[]
+  /** The chats in progress `AttachToChatButton` and `AttachToChatMenuItem` list, the one on screen first. */
+  useChats(): FrameChat[]
   /** The project of the session a preview is built in. */
   currentProject(): string | undefined
+  /** A setting Renshi draws: its value here (a switch: on or off), undefined while nothing is set. */
+  useSetting(id: string): AppSettingValue | undefined
+  /** The session whose tab shows the page, for an app with `"session": true`. */
+  useSession(): PageSession | undefined
 
   // ---- calls, made as the app
   fetch(request: AppFetchRequest): Promise<AppFetchResponse>
   fetchDataUrl(request: AppFetchRequest): Promise<string>
   sql(request: AppSqlRequest): Promise<unknown>
   call(name: string, args: unknown[]): Promise<unknown>
+  /** A tool of one of the app's own servers. */
+  tool(server: string, name: string, input: unknown): Promise<unknown>
   report(report: AppReport): void
   startSession(item: AppItemData | null, options: StartSessionOptions): Promise<string | undefined>
-  openSession(id: string): void
-  attach(item: AppItemData, chat?: string): void
+  /** `chat`: that chat of it, activated. */
+  openSession(id: string, chat?: string): void
+  /** Into the chat named, else the one on screen; `'new'` or neither starts a session. The chat it went into, else null. */
+  attach(item: AppItemData, chat?: string): Promise<FrameAttached | null>
+  composeSkill(skill: string, text?: string): Promise<'written' | 'off' | undefined>
   addView(view: ViewDraft): void
   renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>
   openAppSettings(): void
+  openVariables(names: string[], environment?: string): void
+  openEnvironments(): void
   openUrl(url: string): void
+  /** Where the page finds one of the app's files, in its own origin. */
+  fileUrl(path: string): string
+  readFile(path: string): Promise<string>
+  /** A file or folder of the session, in its Files tab. */
+  showInFiles(path: string, line?: number): Promise<void>
+  showInFolder(path: string): Promise<void>
+  /** SDK 1.4's files: saved where the user picks, or opened in the computer's app (each on the user's press). */
+  /** The user's press taken now for a file the page is still fetching: a grant the file op then names. */
+  filePress(): Promise<string>
+  saveFile(file: AppFile, grant?: string): Promise<boolean>
+  saveFiles(files: AppFile[], grant?: string): Promise<boolean>
+  openFile(file: AppFile, grant?: string): Promise<void>
   setCount(count: number | undefined): void
   setTitle(title: string | undefined): void
   /** An item's drag starts: what the message box reads at the drop. */
   dragStart(item: AppItemData, data: DataTransfer): void
   dragEnd(): void
+  /** `useCommands`' declarations (SDK 1.3), kept with their `run`s; Renshi lists and runs them, `keys.ts` matches their keys. */
+  readonly commands: PageCommands
 
   // ---- state kept with Renshi
   /** A `useViewState` value: undefined when none was saved. */

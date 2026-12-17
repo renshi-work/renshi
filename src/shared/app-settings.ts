@@ -106,8 +106,10 @@ export interface Settings {
   apps: AppInstallation[]
   /** What each app's notifications do, and the saved views of the Notifications screen. */
   notifications: NotificationSettings
-  /** Apps' previews in sessions, before their first installation: their own keys and connector (`AppPreviewState`). */
+  /** Apps' previews in sessions, before their first installation: their own keys and servers (`AppPreviewState`). */
   appPreviews?: Record<string, AppPreviewState>
+  /** Included apps marked preinstalled that were installed, or left out, once (features/apps): none comes back by itself. */
+  preinstalledApps?: string[]
   /** The Git repositories apps are shared from. */
   appRepositories: AppRepository[]
   /** The order the user dragged the views into (view ids, every place); views not in it follow, by installation. */

@@ -33,11 +33,11 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@renshi/ui'
-import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useEmbedded, useQuery } from '@renshi/app'
+import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useCommands, useEmbedded, useQuery } from '@renshi/app'
 import { format, formatDistanceToNow } from 'date-fns'
 import { BoxIcon, CalendarIcon, ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PlayIcon, PlusIcon, TriangleIcon } from 'lucide-react'
 import { addComment, commentItem, issueItem, knowFiles, loadIssue, PRIORITIES, withFiles, type Change, type Issue, type IssueDetail, type IssueInput, type Meta } from './data'
-import { KIND_KEYS, listOrder, shortcutKey, type IssueLinkState } from './listing'
+import { kindCommands, listOrder, type IssueLinkState } from './listing'
 import { issueOptions, kindInput, kindValue, KIND_PLACEHOLDER, type Kind } from './options'
 import { CommentCard, Picker, PriorityIcon, StateIcon, UserAvatar } from './parts'
 import { SessionsSection } from './sessions'
@@ -95,22 +95,19 @@ export function IssuePage() {
 
   useEffect(() => setMenu(null), [key])
 
-  // Keyboard, as in Linear: j/k (↑/↓) previous / next issue, Esc back, s/p/a/l/m/e change a property.
-  // In Notifications the keys are the list's.
-  useEffect(() => {
-    if (embedded) return
-    const onKey = (e: KeyboardEvent) => {
-      if (!shortcutKey(e)) return
-      if (e.key === 'j' || e.key === 'ArrowDown') next?.()
-      else if (e.key === 'k' || e.key === 'ArrowUp') prev?.()
-      else if (e.key === 'Escape') back()
-      else if (KIND_KEYS[e.key]) setMenu(KIND_KEYS[e.key])
-      else return
-      e.preventDefault()
+  // Keyboard, as in Linear: j/k (↑/↓) previous / next issue, Esc back, s/p/a/l/m/e change a property. Renshi runs the
+  // keys and lists them in ⌘K and on the ? sheet; in Notifications the keys are the list's.
+  useCommands([
+    {
+      title: 'This issue',
+      commands: [
+        ...(next ? [{ id: 'next', label: 'Next issue', icon: 'chevron-down', keys: ['j', 'down'], run: next }] : []),
+        ...(prev ? [{ id: 'previous', label: 'Previous issue', icon: 'chevron-up', keys: ['k', 'up'], run: prev }] : []),
+        { id: 'back', label: 'Back to the list', icon: 'arrow-left', keys: 'esc', run: back },
+        ...(issue ? kindCommands(setMenu) : [])
+      ]
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  ])
 
   const nav = (
     <>

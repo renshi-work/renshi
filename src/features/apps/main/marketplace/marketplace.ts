@@ -32,9 +32,9 @@ import { applySettingsAction, appsHost, getSettings } from '../host'
 import { buildApp as compileApp, iconData, manifestFile, readManifest, readStrictManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
 import { isAllowed, restartApp, startPreviewData, stopAppServer } from '../apps'
-import { appDataDir, appFolder, appManifest, installation } from '../keys/holders'
+import { appDataDir, appFolder, appManifest, holder, installation } from '../keys/holders'
 import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../keys/keys'
-import { withFreshServer } from '../server/server'
+import { appJobsEnded, withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
 import { isLicenseFile, isUnreviewed } from './facts'
 import { changedMigration, nextMigration, prepareMigration, triedMigrations, tryMigrations, type PreparedMigration } from '../data/migrations'
@@ -65,6 +65,7 @@ import {
   ROOT_APP
 } from '../sharing/repositories'
 import { appOfFiles, artifactApp, installationsOf, isLastEdited, moveArtifacts, setArtifactApp } from '../sharing/sources'
+import { noteAppSkills, readAppSkills } from '../skills'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -148,25 +149,34 @@ const installationsOfApp = (appId: string) => getSettings().apps.filter((a) => a
 
 const updating = new Set<string>()
 
-function localApps(): { id: string; dir: string; manifest: AppManifest }[] {
-  return [includedAppsDir(), userAppsDir()].flatMap((root) => {
-    if (!existsSync(root)) return []
-    const folders = (dir: string) =>
-      readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-        .map((e) => e.name)
-    return folders(root).flatMap((publisher) =>
-      folders(join(root, publisher)).flatMap((name) => {
-        const dir = join(root, publisher, name)
-        try {
-          return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
-        } catch {
-          // A broken manifest: not listed.
-          return []
-        }
-      })
-    )
-  })
+const localApps = (): LocalApp[] => [includedAppsDir(), userAppsDir()].flatMap(appsIn)
+
+/** The apps shipped with Renshi. */
+export const includedApps = (): LocalApp[] => appsIn(includedAppsDir())
+
+interface LocalApp {
+  id: string
+  dir: string
+  manifest: AppManifest
+}
+
+function appsIn(root: string): LocalApp[] {
+  if (!existsSync(root)) return []
+  const folders = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+  return folders(root).flatMap((publisher) =>
+    folders(join(root, publisher)).flatMap((name) => {
+      const dir = join(root, publisher, name)
+      try {
+        return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
+      } catch {
+        // A broken manifest: not listed.
+        return []
+      }
+    })
+  )
 }
 
 const aboutOf = (dir: string) => {
@@ -386,9 +396,12 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
   if (build.error) throw new UpdateFailed(build.error)
   const installations = installationsOfApp(appId)
   const prepared: PreparedMigration[] = []
+  const sources = installations.map((found) => ({ kind: 'installation' as const, installationId: found.id }))
+  // Their jobs end first: a test run is not cut short by an update.
+  await appJobsEnded(sources)
   // Their server hosts write from processes of their own: gone first. Then, from here to the end of the block, nothing
   // else runs: no write can fall between a copy and the database it replaces.
-  await Promise.all(installations.map((found) => stopAppServer({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(stopAppServer))
   try {
     for (const found of installations) {
       const error = tryMigrations(staged, dataOf(found.id), appDir(appId))
@@ -413,22 +426,24 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
       console.warn(`Update of ${appId}:`, err)
     }
   }
-  await Promise.all(installations.map((found) => restartApp({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(restartApp))
   const now = Date.now()
   for (const { id } of installations) {
     const found = installation(id)
     if (found) applySettingsAction({ type: 'app.save', installation: { ...found, updatedAt: now } })
   }
+  noteAppSkills()
   return connectNew(installations.map((a) => a.id))
 }
 
-/** A connector an update brought (or changed) signs in now; the installations that have one for the first time. */
+/** The servers an update brought (or changed) sign in now; the installations that have tools of one for the first time. */
 async function connectNew(ids: string[]): Promise<string[]> {
   const added: string[] = []
   for (const id of ids) {
-    const had = !!installation(id)?.connector?.tools
+    const listed = () => Object.entries(holder(id)?.connectors ?? {}).flatMap(([name, state]) => (state.tools ? [name] : []))
+    const had = listed()
     await refreshConnector(id)
-    if (!had && installation(id)?.connector?.tools) added.push(id)
+    if (listed().some((name) => !had.includes(name))) added.push(id)
   }
   return added
 }
@@ -485,6 +500,8 @@ async function assertReady(dir: string, installations: AppInstallation[], of?: A
   } catch (err) {
     throw new Refused(`${errorMessage(err)}\nAsk the agent to fix it.`)
   }
+  const { problems } = readAppSkills(dir)
+  if (problems.length) throw new Refused(`Its skills need fixing:\n${problems.map((p) => `- ${p}`).join('\n')}\nAsk the agent to fix them.`)
   const next = await nextMigration(dir).catch((err) => {
     console.warn(`Tables of ${dir}:`, err)
     throw new Refused('Its schema.ts does not work. Ask the agent to check it again.')
@@ -640,6 +657,7 @@ export async function installAppFiles(sessionId: string, artifactId: string): Pr
   for (const { system: _was, ...other } of installed) {
     applySettingsAction({ type: 'app.save', installation: { ...other, updatedAt: now, ...(allowed && { system: true as const }) } })
   }
+  noteAppSkills()
   changed()
   return { ok: true, app: appId, connectorAdded: await connectNew(installed.map((a) => a.id)) }
 }

@@ -5,8 +5,11 @@ import { shortcutLabel } from '@/lib/shortcuts'
 const KINDS = ['command', 'session', 'chat', 'setting', 'artifact', 'project'] as const
 export type RowKind = (typeof KINDS)[number]
 
-/** The part of the app a row belongs to; the focused one's rows come first at equal match. */
-export type RowArea = 'chat' | 'app' | 'sessions' | 'workspace' | 'terminal' | 'browser' | 'document' | 'session' | 'settings'
+/**
+ * The part of the app a row belongs to; the focused one's rows come first at equal match. `app` is Renshi's own
+ * (Notifications, the Marketplace…); `page`, the commands of the app's page on screen (`useCommands`).
+ */
+export type RowArea = 'chat' | 'app' | 'page' | 'sessions' | 'workspace' | 'terminal' | 'browser' | 'document' | 'session' | 'settings'
 
 /** What ranking reads of a row. */
 export interface Rankable {
@@ -33,7 +36,13 @@ const NAMES: Record<string, string[]> = {
   pageup: ['pageup', 'pgup'],
   pagedown: ['pagedown', 'pgdn']
 }
-const keyNames = (keys: string) => keys.split('+').flatMap((k) => NAMES[k] ?? [k])
+/** A shortcut's keys by name: each step's ("g i" is a sequence, an app command's). */
+const keyNames = (keys: string) =>
+  keys
+    .trim()
+    .split(/\s+/)
+    .flatMap((step) => (step === '+' ? ['+'] : step.split('+')))
+    .flatMap((k) => NAMES[k] ?? [k])
 
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 

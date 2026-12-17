@@ -56,10 +56,12 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
 
   // What describeKeys is asked about: the plain fields as the user left them (never what it filled itself).
   const asked = Object.fromEntries(defs.filter((def) => !isSecretKey(def) && own(def).trim()).map((def) => [def.name, own(def).trim()]))
-  // Asked from the start: before an address, it shows the site keys alone (the rest depends on it).
-  const describable = !!options.of && !only && !none && defs.some((def) => def.format === 'site')
-  const addressed = defs.some((def) => def.format === 'site' && !!asked[def.name] && !!siteOf(asked[def.name]))
-  const askKey = describable ? JSON.stringify(addressed ? asked : {}) : ''
+  // Asked from the start: before an address, it shows the site keys alone (the rest depends on it). An app without site
+  // keys (an email and a password) is asked once a plain value is typed; before, its first plain key and its secrets show.
+  const hasSites = defs.some((def) => def.format === 'site')
+  const describable = !!options.of && !only && !none
+  const addressed = hasSites ? defs.some((def) => def.format === 'site' && !!asked[def.name] && !!siteOf(asked[def.name])) : Object.keys(asked).length > 0
+  const askKey = !describable ? '' : hasSites ? JSON.stringify(addressed ? asked : {}) : addressed ? JSON.stringify(asked) : ''
   // Whose describeKeys: as text, so an AppSource made afresh at each render asks nothing again.
   const of = options.of === undefined ? '' : JSON.stringify(options.of)
   // The first ask goes at once; then typing waits for a pause.
@@ -87,9 +89,15 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const described = askKey ? (description?.answer ?? null) : null
   const pending = !!askKey && description?.for !== askKey
 
-  // Until the first answer, the site keys alone (what an app with describeKeys shows before an address).
-  const show = askKey && !description ? defs.filter((def) => def.format === 'site').map((def) => def.name) : described?.show
-  const shownNames = new Set(defs.map((def) => def.name).filter((name) => (!only || only.includes(name)) && (!show || show.includes(name))))
+  // Until the first answer, the site keys alone (what an app with describeKeys shows before an address), or the first plain
+  // key and the secrets of an app without one.
+  const firstPlain = defs.find((def) => !isSecretKey(def))
+  const before = hasSites ? defs.filter((def) => def.format === 'site') : defs.filter((def) => isSecretKey(def) || def === firstPlain)
+  const show = describable && (!askKey || !description) ? before.map((def) => def.name) : described?.show
+  // A key its check refused shows, even one the description hid (a mail server found from the address, refused).
+  const shownNames = new Set(
+    defs.map((def) => def.name).filter((name) => (!only || only.includes(name)) && (!show || show.includes(name) || refused.names.includes(name)))
+  )
   const shown = defs.filter((def) => shownNames.has(def.name))
   // Filled only where the user has not typed, and not over a saved value for the same site.
   const filled = (def: AppKeyDef) =>
@@ -99,8 +107,10 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const typed: Record<string, string> = {}
   for (const def of defs) {
     if (only && !only.includes(def.name)) continue
-    const value = shownNames.has(def.name) ? text(def).trim() : ''
-    // A field not shown is not kept: an optional one is cleared, any other keeps what it had.
+    // A field not shown is not kept (an optional one is cleared, any other keeps what it had), unless the app's description
+    // fills it: a value found from what was typed (a mail server), shown in the secret's "Goes only to".
+    const found = !isSecretKey(def) ? described?.fill?.[def.name]?.trim() : undefined
+    const value = shownNames.has(def.name) ? text(def).trim() : (found ?? '')
     if (value || isOptionalKey(def)) typed[def.name] = value
   }
   const kept = (def: AppKeyDef) => !only && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)

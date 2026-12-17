@@ -40,6 +40,7 @@ asarUnpack:
 extraResources:
   - from: resources/apps
     to: apps
+    filter: ['**/*', '!CLAUDE.md']
   # Renshi's own license, notice and trademark policy travel with every copy (the dependencies' go in
   # THIRD-PARTY-NOTICES.txt beside them: scripts/after-pack.cjs).
   - from: LICENSE

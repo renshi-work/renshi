@@ -7,7 +7,7 @@ import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nati
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
-import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
+import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
@@ -20,7 +20,7 @@ import { settingsHandlers } from './ipc/settings'
 import { systemHandlers } from './ipc/system'
 import { attachablesHandlers } from './ipc/attachables'
 import { attachableMainFile } from './attachables'
-import { attachableTitle } from '../shared/attachables'
+import { attachableTitle, type Attachable } from '../shared/attachables'
 import { CONTRACTS } from '../shared/contracts'
 import { downloadsHandlers } from '../features/downloads/main'
 import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
@@ -34,8 +34,9 @@ import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
+import type { Project } from '../shared/core/projects'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
 import { claimFrameSlots } from './shell/frame-slots'
@@ -48,7 +49,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
-import { mcpServersHandlers } from '../features/mcp-servers/main'
+import { cleanError, mcpServersHandlers } from '../features/mcp-servers/main'
 import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
@@ -65,10 +66,16 @@ import {
   appNotificationSources,
   appsHandlers,
   appKeyInUse,
+  appPageClosed,
+  appToolFile,
   captureWindow,
   checkInstalledKeys,
   configureApps,
+  pushServerLists,
+  endPrograms,
+  installPreinstalledApps,
   noteClaudeServers,
+  noteAppSkills,
   onPreviewSourcesChange,
   previewAlertSettings,
   previewNotificationSources,
@@ -77,9 +84,10 @@ import {
   serveAppFrames,
   setPreviewNotificationCheck,
   setServerNotifications,
-  startUpdateChecks
+  startUpdateChecks,
+  tellAppsSessionDeleted
 } from '../features/apps/main'
-import { appKey } from '../features/apps/shared'
+import { appKey, sessionInfo, type UsageFacts } from '../features/apps/shared'
 import { secretStore } from './shell/secrets'
 import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
 import { AGENT_NAMES } from '../features/agents/shared'
@@ -330,10 +338,11 @@ async function createWindow({ hidden = false } = {}) {
 
   // Keys a service stopped accepting show on their installation's page.
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
-  // The apps' connectors listed again: tools their vendor added, a connector that went down.
+  // The apps' servers listed again: tools a vendor added, a server that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
   manager = new SessionManager(win, {
     closeTerminals: (id) => terminals.closeSession(id),
+    deleted: (id) => void tellAppsSessionDeleted(id),
     routines,
     chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
   })
@@ -350,6 +359,7 @@ async function createWindow({ hidden = false } = {}) {
 
   onWindowReload(win.webContents, () => {
     own.pageGone()
+    appPageClosed()
     resultPages.revokeAll()
     manager?.windowReloaded()
   })
@@ -371,6 +381,21 @@ async function showWindow() {
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
+}
+
+/** What the saved sessions and settings say the user did before this version (the apps that come preinstalled). */
+function usedBefore(from: SessionManager): UsageFacts {
+  const { onboarded, projects } = getSettings()
+  const all = from.list()
+  const has = (kind: Attachable['kind'], sent = false) =>
+    all.some((meta) => from.session(meta.id).attachables.list.some((a) => a.kind === kind && (!sent || ('sent' in a && !!a.sent))))
+  return {
+    newUser: !onboarded && !all.length,
+    testBatch: has('test-batch'),
+    // Went out with a message: one only ticked and taken off again is no proof.
+    testCases: has('test-cases', true),
+    testConfig: Object.values(projects).some((p) => !!p.testConfig)
+  }
 }
 
 /** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
@@ -459,14 +484,40 @@ configureApps({
   projects: () => listProjects(),
   // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
   sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
+  session: (id) => {
+    if (manager?.drafts.has(id)) return 'draft'
+    const session = manager?.find(id)
+    if (!session) return undefined
+    return {
+      info: async () => {
+        const { meta } = session
+        const branch = checkedOut(meta.cwd) ?? (await nodeGit.status(meta.cwd).catch(() => null))?.branch
+        return sessionInfo(meta, getSettings().projects[meta.project], branch ?? undefined)
+      },
+      folder: session.meta.cwd,
+      jobs: session.jobs,
+      marks: session.marks,
+      oldTestBatches: (output) => session.tests.kept(output)
+    }
+  },
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
+  folderArtifacts: (sessionId) => manager?.find(sessionId)?.agentArtifacts.store.list.filter((a) => a.type === 'folder').map((a) => a.id) ?? [],
+  skills: getSettings,
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
+  sessionFolders(sessionId, make) {
+    const session = sessions().find(sessionId)
+    if (!session) return undefined
+    return { folder: session.meta.cwd, files: make ? ensureFilesDir(session.filesDir) : session.filesDir }
+  },
+  showInFolder: (path) => shell.showItemInFolder(path),
   dataChanged: (key) => events.apps.data({ key }),
   changed: () => events.apps.changed({}),
   openPages: (request) => events.apps.openPages(request),
   connectorUsed: (call) => events.apps.connectorUsed(call),
+  previewLook: (change) => events.apps.previewLook(change),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
+  cleanError: (text, known) => cleanError(text, known),
   capture: (rect) => captureWindow(appWindow(), rect)
 })
 
@@ -638,12 +689,25 @@ function registerIpc() {
     CONTRACTS.chats,
     chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
   )
+  /** Adds a project; a new one starts without the apps shown in "All projects" (`app.views.pin`). */
+  async function pinningViews(add: () => Promise<Project>): Promise<Project> {
+    const before = listProjects().map((p) => p.path)
+    const project = await add()
+    if (!before.includes(project.path)) {
+      try {
+        applySettingsAction({ type: 'app.views.pin', projects: before })
+      } catch (err) {
+        console.warn('Could not keep the apps to the projects there before:', err)
+      }
+    }
+    return project
+  }
   contracts.implement(
     CONTRACTS.projects,
     projectsHandlers({
       list: () => sessions().projects(),
-      add: addProject,
-      clone: cloneProject,
+      add: (path) => pinningViews(() => addProject(path)),
+      clone: (repo, parentDir) => pinningViews(() => cloneProject(repo, parentDir)),
       async remove(path) {
         await sessions().removeProject(path)
         routines.forgetProject(path)
@@ -742,7 +806,12 @@ function registerIpc() {
     CONTRACTS.apps,
     appsHandlers({
       pendingKeys: (requestId) => sessions().pendingAppKeys(requestId),
-      sessionApps: (chatId) => sessions().chatSession(chatId).apps
+      sessionApps: (chatId) => sessions().chatSession(chatId).apps,
+      track,
+      attachFile: async (chatId, file) => {
+        const [id] = await sessions().chatSession(chatId).uploads.add(chatId, [file])
+        return id
+      }
     })
   )
   contracts.implement(
@@ -876,7 +945,12 @@ function registerIpc() {
       setTargetBranch: (id, branch) => sessions().session(id).setTargetBranch(branch),
       git: nodeGit,
       pullRequestSeen: (id, state) => sessions().find(id)?.pullRequestSeen(state),
-      branchSeen: (id) => sessions().find(id)?.syncCheckedOut(),
+      branchSeen: (id) => {
+        const session = sessions().find(id)
+        session?.syncCheckedOut()
+        // A folder that became a repository: what needs one comes to its sessions.
+        if (session && !session.meta.worktree) void noticeRepository(session.meta.project).catch(() => {})
+      },
       pullRequestMerged: (id) => void sessions().find(id)?.readPullRequest()
     })
   )
@@ -892,6 +966,7 @@ function registerIpc() {
     })
   )
   app.on('will-quit', () => terminals.closeAll())
+  app.on('will-quit', endPrograms)
   contracts.implement(
     CONTRACTS.browsers,
     browsersHandlers({
@@ -957,6 +1032,7 @@ app.whenReady().then(async () => {
   checkContracts()
   try {
     recoverApps()
+    noteAppSkills()
   } catch (err) {
     console.warn('Apps:', err)
   }
@@ -969,6 +1045,7 @@ app.whenReady().then(async () => {
   setTimeout(warmUpBrowsers, 5000)
   // Every change (a screen, the agent's tools, main itself) reaches the renderer.
   onSettingsChange((settings) => events.settings.changed({ settings }))
+  onSettingsChange(pushServerLists)
   onProjectsChange((projects) => events.projects.changed({ projects }))
   onHistoryChange(() => manager?.events.browsers.history({}))
   // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
@@ -980,6 +1057,14 @@ app.whenReady().then(async () => {
         return serveSessionFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
       case 'tool':
         return serveSessionFile(request, (id, file) => sessions().session(id).toolImages.servedFile(file))
+      case 'app-tool':
+        // A file an app's tool showed on a chat's row: app-tool/<session>/<chat>/<item>/<its place in the row>.
+        return serveSessionFile(request, (id, place) => {
+          const [chatId, itemId, index] = place.split('/')
+          const item = [...sessions().session(id).chats.values()].find((c) => c.meta.id === chatId)?.items.find((i) => i.id === itemId)
+          if (item?.kind !== 'tool' || !item.app) throw new Error('No such row.')
+          return appToolFile(id, item.app, Number(index))
+        })
       default:
         return serveArtifactFile(request, (id, artifactId, host) =>
           host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
@@ -1027,6 +1112,7 @@ app.whenReady().then(async () => {
   routines.start()
   app.on('will-quit', () => routines.stop())
   await createWindow({ hidden: getSettings().openAtLogin && openedAtLogin(process.argv) })
+  void installPreinstalledApps(() => usedBefore(sessions())).catch((err) => console.warn('Preinstalled apps:', err))
   // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.
   notifications.start()
   previewNotifications.start()

@@ -47,7 +47,7 @@ export function claudeMcpServers(servers: Partial<Record<AppServer, string>>, co
     const timeout = APP_SERVER_TIMEOUT_S[name]
     config[name] = { type: 'http', url, ...(timeout && { timeout: timeout * 1000 }), ...(name !== 'settings' && { alwaysLoad: true }) }
   }
-  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
+  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000, ...(c.always && { alwaysLoad: true }) }
   return config
 }
 
@@ -311,7 +311,7 @@ export class ClaudeRunner implements Runner {
     // The app's own servers this chat's profile gets.
     const servers = chatMcpServers(this.host.profile, this.host.mcpUrls)
     // The installed apps' connectors this agent uses (deferred, like the settings tools); its own connector to the
-    // same service is left out of this process when the user picked the app's (Settings → Apps → Connector).
+    // same service is left out of this process when the user picked the app's (the app's Tools tab).
     const connectors = this.host.connectors()
     this.servers = [...Object.keys(servers), ...connectors.servers.map((c) => c.name)]
     this.connectorNames = new Set(connectors.servers.map((c) => c.name))
@@ -679,7 +679,7 @@ export class ClaudeRunner implements Runner {
   }
 
   /**
-   * The servers the user's Claude Code connects by itself, for the Connector tab and the next chats' choice. Read a
+   * The servers the user's Claude Code connects by itself, for the apps' Tools tab and the next chats' choice. Read a
    * little after start, when the remote ones (claude.ai's connectors) had time to connect.
    */
   private noteOwnServers() {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { FilePenIcon, FileTextIcon, GitBranchIcon, GlobeIcon, MessageCircleQuestionIcon, SearchIcon, TerminalIcon, WrenchIcon, type LucideIcon } from 'lucide-react'
 import { ToolPayloadBlock } from '@/chat/transcript/ToolPayloadBlock'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
@@ -12,6 +12,8 @@ import type { AgentQuestion } from '../../../../shared/core/agents'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 import { useRevealItem } from '@/chat/transcript/use-reveal-item'
 import { homeDir } from '@/lib/clients'
+import { AppToolAnswer } from '../../../../features/apps/renderer'
+import { TranscriptPlaceContext } from '@/chat/transcript/transcript-place'
 
 
 const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
@@ -144,6 +146,7 @@ function CallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; 
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => id === tool.id, () => setOpen(true))
+  const place = useContext(TranscriptPlaceContext)
   const mark = quoteMark(tool.id, 'tool', tool.name)
   if (tool.status === 'running') return <ToolCallLine tool={tool} cwd={cwd} mark={mark} note={note} />
   const line = <ToolCallLine tool={tool} cwd={cwd} note={note} />
@@ -159,6 +162,7 @@ function CallRow({ tool, cwd, sessionId, note }: { tool: ToolItem; cwd: string; 
             {images.length > 0 && <ToolThumbnails title={toolLabel(tool.name)} images={images} sessionId={sessionId} />}
           </ToolPayloadBlock>
         )}
+        {tool.app && place && <AppToolAnswer row={tool.app} sessionId={place.sessionId} chatId={place.chatId} itemId={tool.id} />}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )

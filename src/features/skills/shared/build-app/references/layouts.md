@@ -1,5 +1,20 @@
 # Pages to start from
 
+Choose by what the person does on the page, not by what the API returns:
+
+| They come to | Start from |
+|---|---|
+| pick something out of many and act on it | 1. List with filters; 2. Grouped, when the groups mean something |
+| go through items one by one and read them (messages, requests, reviews) | `page-reader.md`: list and open item side by side |
+| compare many fields across items | 3. Table |
+| move items through stages | 4. Board |
+| know whether something needs them | `page-dashboard.md`: a few numbers, a trend, what to do now |
+| write, create or change something | `page-form.md` |
+| read and work on one item | 8. An item's page |
+| set the app up | A settings page |
+
+An app often has two of these, each on its route. Take the structure, change the content: a recipe's columns, badges and labels are examples, not a list to fill.
+
 Each recipe is a page (a route's element) around the shared parts below. Swap `loadItems` for the real query (see api.md) and keep the routes, the toolbar, the frame, the states and the row actions.
 
 ## The shared parts
@@ -19,6 +34,7 @@ export const routes: RouteObject[] = [
 
 ```tsx
 // params.ts: the page's query, defaults left out of the path; a change replaces the page.
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 export function useParam(name: string, fallback = ''): [string, (value: string) => void] {
@@ -42,6 +58,31 @@ export function useParamList(name: string): [string[], (values: string[]) => voi
       return p
     }, { replace: true })
   return [params.getAll(name), set]
+}
+
+/** The search field of a page: it shows every key at once and writes `?q=` a moment after the last one. */
+export function useSearchBox(name = 'q') {
+  const [q, setQ] = useParam(name)
+  const [typed, type] = useState(q)
+  const write = useRef(setQ)
+  write.current = setQ
+  // Our own writes come back as a new `q` later than the keys: only someone else's (Back, a cleared filter) goes to the field.
+  const ours = useRef<string[]>([])
+  useEffect(() => {
+    const at = ours.current.indexOf(q)
+    if (at >= 0) ours.current.splice(0, at + 1)
+    else type(q)
+  }, [q])
+  useEffect(() => {
+    if (typed === (ours.current.at(-1) ?? q)) return
+    const timer = setTimeout(() => {
+      ours.current.push(typed)
+      write.current(typed)
+    }, 200)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed])
+  return { q, typed, type }
 }
 ```
 
@@ -103,7 +144,7 @@ export function filterItems(items: Item[], query: URLSearchParams): Item[] {
 // row.tsx
 import type { MouseEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Item as Row, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@renshi/ui'
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger, Item as Row, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@renshi/ui'
 import { AttachToChatMenuItem, draggable, openUrl, startSession } from '@renshi/app'
 import { ExternalLinkIcon, MoreHorizontalIcon, PlayIcon } from 'lucide-react'
 import { issueItem, type Item } from './data'
@@ -138,12 +179,14 @@ export function ItemRow({ item }: { item: Item }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => startSession(issueItem(item), { prompt: 'Write test cases for it.' })}>Write test cases</DropdownMenuItem>
-            <AttachToChatMenuItem object={issueItem(item)} />
-            <DropdownMenuItem onSelect={() => openUrl(item.url)}>
-              <ExternalLinkIcon />
-              Open in Linear
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => startSession(issueItem(item), { prompt: 'Write test cases for it.' })}>Write test cases</DropdownMenuItem>
+              <AttachToChatMenuItem object={issueItem(item)} />
+              <DropdownMenuItem onSelect={() => openUrl(item.url)}>
+                <ExternalLinkIcon />
+                Open in Linear
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       </ItemActions>
@@ -158,25 +201,20 @@ export function ItemRow({ item }: { item: Item }) {
 
 ```tsx
 // list.tsx
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle, AppToolbar, AppToolbarSpacer, Button, Checkbox, Empty, EmptyContent, EmptyHeader, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, ItemGroup, Label, Skeleton, ViewLayout, ViewLayoutContent, ViewLayoutMain, ViewLayoutSection, ViewLayoutSidebar } from '@renshi/ui'
 import { setCount, setTitle, useQuery } from '@renshi/app'
 import { SearchIcon } from 'lucide-react'
 import { filterItems, loadItems } from './data'
-import { useParam, useParamList } from './params'
+import { useParamList, useSearchBox } from './params'
 import { ItemRow } from './row'
 
 export function ItemList() {
   const navigate = useNavigate()
   const [query] = useSearchParams()
-  const [q, setQ] = useParam('q')
+  const search = useSearchBox()
   const [statuses, setStatuses] = useParamList('status')
-  // The field types into its own state; the query follows (and Back brings its search back).
-  const [search, setSearch] = useState(q)
-  useEffect(() => {
-    setSearch(q)
-  }, [q])
   const { data, error, loading } = useQuery(loadItems)
   const all = data ?? []
   const shown = useMemo(() => filterItems(all, query), [all, query])
@@ -198,7 +236,7 @@ export function ItemList() {
       <AppToolbar>
         <InputGroup className="w-56">
           <InputGroupAddon><SearchIcon /></InputGroupAddon>
-          <InputGroupInput placeholder="Search" value={search} onChange={(e) => { setSearch(e.target.value); setQ(e.target.value) }} />
+          <InputGroupInput placeholder="Search" aria-label="Search" value={search.typed} onChange={(e) => search.type(e.target.value)} />
         </InputGroup>
         <AppToolbarSpacer />
         <span className="text-xs text-muted-foreground tabular-nums">{shown.length} of {all.length}</span>
@@ -248,8 +286,10 @@ const [folded, setFolded] = useStored<string[]>('folded', [])
 <Select value={group} onValueChange={setGroup}>
   <SelectTrigger size="sm" className="w-36"><SelectValue /></SelectTrigger>
   <SelectContent>
-    <SelectItem value="status">Status</SelectItem>
-    <SelectItem value="priority">Priority</SelectItem>
+    <SelectGroup>
+      <SelectItem value="status">Status</SelectItem>
+      <SelectItem value="priority">Priority</SelectItem>
+    </SelectGroup>
   </SelectContent>
 </Select>
 // In ViewLayoutContent, one block per group:
@@ -344,17 +384,21 @@ const [layout, setLayout] = useParam('layout', 'list')
 
 ## 5. Summary cards above a list
 
+Only when people act on the numbers; each one filters the list it sits on. For a page of numbers: `page-dashboard.md`.
+
 ```tsx
 <ViewLayoutContent>
-  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div className="@container">
+  <div className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
     {[['Open', open.length], ['In review', review.length], ['Blocked', blocked.length], ['Points left', points]].map(([label, value]) => (
       <Card key={label} size="sm">
         <CardHeader>
           <CardDescription>{label}</CardDescription>
-          <CardTitle className="text-2xl font-semibold tabular-nums">{value}</CardTitle>
         </CardHeader>
+        <CardContent className="text-2xl font-semibold tabular-nums">{value}</CardContent>
       </Card>
     ))}
+  </div>
   </div>
   <ItemGroup className="gap-2">…</ItemGroup>
 </ViewLayoutContent>
@@ -442,8 +486,8 @@ const config = { open: { label: 'Open', color: 'var(--chart-1)' }, done: { label
 // detail.tsx
 import { useEffect, useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Alert, AlertDescription, AlertTitle, AppToolbar, AppToolbarSpacer, Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, Item as Row, ItemActions, ItemContent, ItemGroup, ItemTitle, Skeleton, ViewLayout, ViewLayoutContent, ViewLayoutMain, ViewLayoutSection } from '@renshi/ui'
-import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useQuery } from '@renshi/app'
+import { Alert, AlertDescription, AlertTitle, AppToolbar, AppToolbarSpacer, Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger, Item as Row, ItemActions, ItemContent, ItemGroup, ItemTitle, Skeleton, ViewLayout, ViewLayoutContent, ViewLayoutMain, ViewLayoutSection } from '@renshi/ui'
+import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useCommands, useQuery } from '@renshi/app'
 import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon, MoreHorizontalIcon, PlayIcon } from 'lucide-react'
 import { filterItems, issueItem, linear, loadItems } from './data'
 
@@ -484,15 +528,17 @@ export function ItemPage() {
   useEffect(() => {
     setTitle(item ? item.key + ' ' + item.title : key)
   }, [item, key])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
-      back()
+  // ⌘K, the keys and the `?` sheet (api.md): Renshi leaves them alone while the user types or a menu is open.
+  useCommands([
+    {
+      title: 'This item',
+      commands: [
+        ...(prev ? [{ id: 'previous', label: 'Previous item', icon: 'chevron-up', keys: 'k', run: prev }] : []),
+        ...(next ? [{ id: 'next', label: 'Next item', icon: 'chevron-down', keys: 'j', run: next }] : []),
+        { id: 'back', label: 'Back to the list', icon: 'arrow-left', keys: 'esc', run: back }
+      ]
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  ])
   // Renshi's "This item can't be opened".
   if (item === null && !loading) throw new Response(null, { status: 404 })
 
@@ -540,7 +586,9 @@ export function ItemPage() {
                                   <Button size="icon-sm" variant="ghost" aria-label="More"><MoreHorizontalIcon /></Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <AttachToChatMenuItem object={object} />
+                                  <DropdownMenuGroup>
+                                    <AttachToChatMenuItem object={object} />
+                                  </DropdownMenuGroup>
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </ItemActions>
@@ -562,7 +610,7 @@ export function ItemPage() {
 
 ## A settings page
 
-`"settings": true` in the manifest and a `/settings` route: a plain form (no toolbar), saved with `useStored`. Renshi shows it in Settings → Apps without its row; the app's other pages read the same values.
+For a few simple choices, declare them in the manifest instead (`settings` as a list, api.md): Renshi draws them. For anything more, `"settings": true` in the manifest and a `/settings` route: a plain form (no toolbar), saved with `useStored`. Renshi shows it in Settings → Apps without its row; the app's other pages read the same values.
 
 ```tsx
 // settings.tsx

@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { AlertCircleIcon, InfoIcon } from 'lucide-react'
 import type { Attachable } from '../../../../shared/attachables'
+import { NEEDS_NEWER } from '../../../../shared/core/newer'
 import type { MessagePart } from '../../../../shared/core/transcript'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Bubble, BubbleContent } from '@renshi/design/components/bubble'
@@ -141,7 +142,7 @@ function InlineUserMessage({
             <BubbleContent variant="sent" className="whitespace-pre-wrap">
               {/* A pill is taller than a line of text: room for it on every line. */}
               <div className="leading-6">
-                {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
+                {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : <span key={i} className="text-muted-foreground">[{NEEDS_NEWER}]</span>))}
                 {after.map((a) => (
                   <span key={a.id}>
                     {' '}

@@ -10,9 +10,11 @@ export { notificationsApps } from './notifications'
 // What core hands the apps (App, main.tsx): Renshi's sessions, projects and actions, the chat on screen, `@renshi/app`'s api.
 export { setViewActions, setViewProjects, setViewSessions } from './runtime/app-runtime'
 export { appViewActions, setAppViewActions, setChatOnScreen, type AppOpenedFrom } from './views/app-views'
+export { noteAppSession } from './host/frame-session'
 
 // An app's page in a session's tab, the links that open one, the one on screen ("this one").
-export { openAppPages } from './pages/app-pages'
+export { openAppPages, openTakenOverPage } from './pages/app-pages'
+export { AppToolAnswer } from './connector/AppToolAnswer'
 export { useAppLinks } from './pages/use-app-links'
 export { useShownAppPage } from './pages/use-shown-app-page'
 
@@ -27,6 +29,12 @@ export { AppViewBarButton } from './views/AppViewBarButton'
 export { AppLogo } from './AppLogo'
 export { AppViewLogo } from './views/AppViewLogo'
 export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type ViewRowDrag } from './views/app-views'
+
+// What the page on screen can do (`useCommands`): ⌘K's rows, its `?` sheet (App mounts it), Settings → Shortcuts.
+export { pageOnScreen, runCommand as runAppCommand, showShortcuts as showAppShortcuts, usePlaceCommands, type AppPlace } from './commands/store'
+export { AppShortcutsSheet } from './commands/AppShortcutsSheet'
+export { AppKeysSettings } from './commands/AppKeysSettings'
+export type { DeclaredCommand, DeclaredGroup } from '../shared/commands'
 
 // Starting a session on an app's items, dragging them to the composer.
 export { likelyFirst, rememberStartProject } from './items/start-session'

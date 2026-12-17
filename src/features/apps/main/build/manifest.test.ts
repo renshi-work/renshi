@@ -27,6 +27,34 @@ describe('checkManifest', () => {
     expect(check({}).manifest).not.toHaveProperty('system')
   })
 
+  it('takes the views an app brings, where they may go, and what it needs', () => {
+    const { manifest, problems } = check({ session: true, repository: true, single: true, places: ['sessions'], views: [{ name: 'Testing', path: '/', icon: 'flask-conical' }] })
+    expect(problems).toEqual([])
+    expect(manifest).toMatchObject({ session: true, repository: true, single: true, places: ['sessions'], views: [{ name: 'Testing', path: '/', icon: 'flask-conical' }] })
+    expect(problemsOf({ views: [{ name: 'A', path: 'x' }] })).toEqual([expect.stringMatching(/^renshi\.views\[0\]\.path: /)])
+    expect(problemsOf({ views: [{ name: 'A', path: '/' }, { name: 'B', path: '/' }] })).toEqual(['renshi.views[1]: "/" is already there'])
+    expect(problemsOf({ places: ['dock'] })).toEqual([expect.stringMatching(/^renshi\.places\[0\]: /)])
+    expect(problemsOf({ places: [] })).toHaveLength(1)
+    expect(problemsOf({ session: 'yes' })).toEqual(['renshi.session: true or false'])
+  })
+
+  it('takes settings as a page of the app (true) or as a list Renshi draws', () => {
+    expect(check({ settings: true }).manifest).toMatchObject({ settings: true })
+    const config = { id: 'config', label: 'Playwright config', type: 'choice', per: 'project', empty: 'Found automatically', choices: 'server' }
+    const { manifest, problems } = check({ settings: [config, { id: 'remind', label: 'Remind me', type: 'switch' }] })
+    expect(problems).toEqual([])
+    expect(manifest.settings).toBeUndefined()
+    expect(manifest.fields).toEqual([config, { id: 'remind', label: 'Remind me', type: 'switch' }])
+    expect(problemsOf({ settings: [{ id: 'a', label: 'A', type: 'choice' }] })).toEqual([expect.stringMatching(/^renshi\.settings\[0\]\.choices: /)])
+    expect(problemsOf({ settings: [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }] })).toEqual(['renshi.settings[1]: "a" is already there'])
+  })
+
+  it('lets only an included app come already installed', () => {
+    expect(check({ id: 'vqa/testing', preinstalled: true }).manifest.preinstalled).toBe(true)
+    expect(check({ id: 'acme/testing', preinstalled: true }).manifest.preinstalled).toBeUndefined()
+    expect(problemsOf({ preinstalled: true })).toEqual(['renshi.preinstalled: only an app shipped with Renshi may say it'])
+  })
+
   it("reads package.json's license as written, and ignores one that is not a string", () => {
     expect(check({ license: ' MIT ' }).manifest.license).toBe('MIT')
     expect(check({ license: 'SEE LICENSE IN LICENSE.md' }).manifest.license).toBe('SEE LICENSE IN LICENSE.md')
@@ -74,6 +102,40 @@ describe('checkManifest', () => {
     expect(problemsOf({ keys, mcp: { url: '{{SITE}}' } })).toEqual([])
     for (const url of ['{{TOKEN}}/mcp', '{{EMAIL}}/mcp', '{{NOPE}}/mcp', '{{SITE}}/{{TOKEN}}', '{{SITE}}.evil.com/mcp', 'http://acme.com/mcp'])
       expect(problemsOf({ keys, mcp: { url } })).toEqual([expect.stringMatching(/^renshi\.mcp\.url: .*site key of this app/)])
+  })
+
+  it('reads one server alone as the default one, and several by their names', () => {
+    const url = 'https://mcp.linear.app/mcp'
+    expect(check({ mcp: { url } }).manifest.mcp).toEqual({ default: { url } })
+    const mcp = {
+      releases: { tools: 'mcp/releases.ts', about: 'The releases and what blocks them', always: true },
+      linear: { url, headers: { Authorization: 'Bearer {{LINEAR}}' } },
+      catalogue: { package: 'pg-mcp', bin: 'pg', args: ['--read-only'], env: { DATABASE_URL: '{{DB}}', MODE: '{{MODE}}' } }
+    }
+    const { manifest, problems } = check({ keys: [{ name: 'LINEAR' }, { name: 'DB', local: true }, { name: 'MODE', secret: false }], dependencies: { 'pg-mcp': '^1' }, mcp })
+    expect(problems).toEqual([])
+    expect(manifest.mcp).toEqual(mcp)
+    expect(Object.keys(manifest.mcp!)).toEqual(['releases', 'linear', 'catalogue'])
+    expect(check({}).manifest).not.toHaveProperty('mcp')
+  })
+
+  it('names what is wrong with a server, and keeps the others', () => {
+    const url = 'https://mcp.example.com/mcp'
+    const of = (def: unknown, rest: object = {}) => problemsOf({ ...rest, mcp: { ok: { url }, x: def } })
+    expect(of({ url: 'http://x.com' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.url: /)])
+    expect(of({})).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of('mcp/x.ts')).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of({ url, tools: 'mcp/x.ts' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x: one of "url"/)])
+    expect(of({ url, about: 'x'.repeat(301) })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.about: at most 300/)])
+    for (const tools of ['../x.ts', '/etc/x.ts', 'C:\\x.ts', 'mcp/x.json']) expect(of({ tools })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.tools: /)])
+    expect(of({ package: 'pg-mcp' })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.package: one of the app's "dependencies"/)])
+    const dependencies = { 'pg-mcp': '1' }
+    const keys = [{ name: 'DB' }]
+    expect(of({ package: 'pg-mcp', env: { URL: '{{DB}}' } }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.env\.URL: .*"local": true/)])
+    expect(of({ package: 'pg-mcp', env: { URL: '{{NOPE}}' } }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.env\.URL: .*not a key/)])
+    expect(of({ package: 'pg-mcp', args: ['{{DB}}'] }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.args\[0\]: /)])
+    for (const name of ['Linear', '1x', 'a-b', 'x'.repeat(21)]) expect(problemsOf({ mcp: { [name]: { url } } })).toEqual([expect.stringMatching(/is not a server's name/)])
+    expect(check({ mcp: { ok: { url }, x: {} } }).manifest.mcp).toEqual({ ok: { url } })
   })
 
   it('gives a key without hosts the site beside a site-based connector', () => {
@@ -133,6 +195,7 @@ describe('checkManifest', () => {
     expect(included('jira').problems).toEqual([])
     expect(included('odoo').problems).toEqual([])
     expect(included('azure-devops').problems).toEqual([])
+    expect(included('mail').problems).toEqual([])
   })
 
   it('finds an item of Linear, Jira and Odoo by its web addresses', () => {

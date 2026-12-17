@@ -467,7 +467,7 @@ export function ArtifactsPanel({
           }}
         />
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <FileHeader {...header} onBack={onBack} />
           {appFacts && <div className="truncate px-3 pb-2 text-xs text-muted-foreground tabular-nums">{appFacts}</div>}
           {error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>}

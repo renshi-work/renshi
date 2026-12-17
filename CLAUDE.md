@@ -1,7 +1,7 @@
 # Renshi
 
 Renshi's desktop app (formerly vQA, and before that "Our Conductor"). Electron (electron-vite) + React 19 +
-TypeScript 7. Package manager: pnpm. Every name says renshi / Renshi: the `.renshi/` folder where a session works,
+TypeScript 7, pnpm. Every name says renshi / Renshi: the `.renshi/` folder where a session works,
 the `renshi-artifact://` and `renshi://` schemes, `persist:renshi-*` partitions, `renshi:*` localStorage keys, the
 `RENSHI_*` variables, the `renshi` skills plugin (`/renshi:<skill>`), `@renshi/*` packages, `~/renshi/` for clones and
 worktrees.
@@ -32,16 +32,15 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 - `pnpm dev` – run the app
 - `pnpm typecheck` – TypeScript (main + renderer)
 - `pnpm typecheck:apps` – the included apps against `@renshi/app-sdk`'s declarations
-- `pnpm lint` / `pnpm lint:fix` – ESLint incl. Tailwind/design-token rules and the style (single quotes, no semicolons; no formatter)
-- `pnpm test` – Vitest, the `*.test.ts` files (Feature modules)
-- `pnpm check` – typecheck (app and included apps) + lint + test (before finishing any change)
-- `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, tabs, a browser, terminal, Settings, palette), prints errors
-  (more calls: paths under `window.api`, JSON arguments: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
-- `pnpm try <check>` – after `pnpm build`: a few lines that drive the built app (`scripts/CLAUDE.md`)
-- `pnpm check:agents` – the installed CLIs on a mock model (`scripts/CLAUDE.md`)
-- `pnpm dist` – build the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`,
-  `dist:linux`)
-- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): in `pnpm dev`, macOS names the menu bar and Dock after it
+- `pnpm lint` / `pnpm lint:fix` – ESLint: Tailwind and design-token rules, style (single quotes, no semicolons; no formatter)
+- `pnpm test` – Vitest, the `*.test.ts` files (see Feature modules)
+- `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
+- `pnpm smoke` – after `pnpm build`: launches it on a throwaway data folder, calls the contracts, walks the UI (session, tabs, a browser, terminal, Settings, palette), prints errors
+  (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
+- `pnpm try <check>` – after `pnpm build`: lines that drive the app (`scripts/CLAUDE.md`)
+- `pnpm check:agents`, `pnpm check:playwright` – the installed CLIs on a mock model, the real Playwright (`scripts/CLAUDE.md`)
+- `pnpm dist` – build the installers for the current OS into `dist/` (also `dist:mac`, `dist:win`, `dist:linux`)
+- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`
 
 ## Platforms
 
@@ -61,6 +60,7 @@ Core, `src/main/`:
 - `index.ts` – the entry and composition root: the window, the IPC handlers, the services wired together.
 - `sessions/` – `Session`, `SessionManager`, the store, the briefing, the context folder, the Attachables ledger: `sessions/CLAUDE.md`.
 - `chats/` – `Chat` (runner, queues, transcript) and the "/" commands: `chats/CLAUDE.md`.
+- `jobs/` – the commands run for a session: `jobs/CLAUDE.md`.
 - `tools/` – the agent's MCP servers, the gating table, the `settings` server: `tools/CLAUDE.md`.
 - `projects/` – projects, worktrees, environments, variables, HTTP sign-in: `projects/CLAUDE.md`.
 - `settings/` – the one write path for settings: `settings/CLAUDE.md`.
@@ -77,20 +77,20 @@ Core, `src/shared/` – `core/` types and helpers, the composition files, the IP
 
 Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `agents` – the runners for Claude Code, Codex, Copilot and DeepSeek, statuses, connections, models, pickers.
-- `onboarding` – the first launch, the startup checks, adding a project.
+- `onboarding` – the first launch, startup checks, adding a project.
 - `browsers` – session browsers, identities, tabs, history, bookmarks, the agent's browser tools.
 - `captures` – element comments, screenshots, recordings, the Captures tab.
 - `uploads`, `downloads` – what the user gives the agent, what the browsers download.
 - `agent-artifacts` – the Artifacts tab, comments, versions, the artifact tools.
-- `tests` – Playwright suites, Test Cases and Test Results; `findings` – checks, bugs, the report.
+- `tests` – the Playwright tabs before Testing; `findings` – checks, bugs, the report.
 - `changes` – git status, diffs, commit, the pull request, `BranchStatus`; `terminal` – the Terminal pill and Run.
 - `project-files` – the Files tab, the @ file search, file refs; `notes` – the Notes tab; `find` – find and replace.
 - `links` – links in the chat and the message box; `open-in` – the session's folder in another app.
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
-- `skills` – the library, built-in skills, tools; `mcp-servers` – a chat's; `interactive-results` – MCP servers' pages.
-- `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
+- `skills` – the library, built-ins, tools; `mcp-servers` – a chat's; `interactive-results` – MCP servers' pages.
+- `apps` – apps the agent writes: building, running, keys, MCP servers, sharing, Marketplace, views.
 - `notifications` – what installed apps report; `updates` – the app's own; `star-prompt` – the GitHub star toast.
-- `routines` – messages Renshi sends by itself at their times, each in a new session.
+- `routines` – messages Renshi sends by itself at set times, each in a new session.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
@@ -150,13 +150,15 @@ with its own `CLAUDE.md`.
 - Need a new color? Add a CSS variable in `:root` and `.dark` in `theme.css` and expose it in `@theme inline`
   as `--color-<name>`. Then `bg-<name>` / `text-<name>` become valid.
 
-## Conventions from the shadcn skill (`.claude/skills/shadcn`)
+## Designing a screen: the `renshi-ui` skill
+
+From shadcn's:
 
 - `className` is for layout; a look is a variant (`packages/design/CLAUDE.md`).
 - `flex gap-*` not `space-*`; `size-*` for equal width/height; `truncate`; `cn()` for conditionals.
 - Forms: `FieldGroup` + `Field`; option sets: `ToggleGroup`; callouts: `Alert`; empty states: `Empty`;
   loading: `Skeleton` / `Spinner`; separators: `Separator`; status chips: `Badge`.
-- Dialogs/Sheets always get a `DialogTitle` (use `sr-only` if hidden).
+- Dialogs/Sheets always get a `DialogTitle` (`sr-only` if hidden).
 
 ## Release
 

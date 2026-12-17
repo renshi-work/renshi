@@ -1,9 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { toolUi, type CallRow, type ConnectorSource, type ResultContent, type ResultResource, type ResultTool, type ToolPageRef } from '../../../interactive-results/shared'
-import { toolAccess } from '../../shared'
+import { connectorOf, toolAccess } from '../../shared'
 import { holder } from '../keys/holders'
 import type { ChatConnector } from './agent-connectors'
-import { callConnectorTool, connectorLive, readConnectorResource, type ConnectorTarget } from './connector'
+import { asksOf, callConnectorTool, connectorLive, readConnectorResource, type ConnectorTarget } from './connector'
 
 /**
  * The `_meta` key under which an agent sends a call's id with `tools/call`: its row's id. Proven with the real CLIs
@@ -18,8 +18,8 @@ const KEPT = 50
 
 /** What the chat's pages of its connectors need of it. */
 export interface ConnectorPagesHost {
-  /** The connectors its agent was given (or would get now), by the name it knows each under. */
-  connectors(): Array<Pick<ChatConnector, 'installationId' | 'name'>>
+  /** The apps' servers its agent was given (or would get now), by the name it knows each under. */
+  connectors(): Array<Pick<ChatConnector, 'installationId' | 'server' | 'name'>>
   /** What a call goes through: the chat's permission mode and its asking. */
   target(): ConnectorTarget
   /** The agent's calls still running, as their rows have them. */
@@ -65,13 +65,13 @@ export class ConnectorPages implements ConnectorSource {
   constructor(private host: ConnectorPagesHost) {}
 
   /** The connector a server's name is (DeepSeek's may be cut), as the agent names it. */
-  private connector(server: string): Pick<ChatConnector, 'installationId' | 'name'> | undefined {
+  private connector(server: string): Pick<ChatConnector, 'installationId' | 'server' | 'name'> | undefined {
     const all = this.host.connectors()
     return all.find((c) => c.name === server) ?? (server.length === DEEPSEEK_NAME ? all.find((c) => c.name.startsWith(server)) : undefined)
   }
 
   /** The connector and tool a row's name (`mcp__<server>__<tool>`) calls, with the server's name as the row has it. */
-  private ofRow(name: string): { connector: Pick<ChatConnector, 'installationId' | 'name'>; server: string; tool: string } | undefined {
+  private ofRow(name: string): { connector: Pick<ChatConnector, 'installationId' | 'server' | 'name'>; server: string; tool: string } | undefined {
     for (const connector of this.host.connectors()) {
       for (const server of new Set([connector.name, connector.name.slice(0, DEEPSEEK_NAME)])) {
         const prefix = `mcp__${server}__`
@@ -88,7 +88,7 @@ export class ConnectorPages implements ConnectorSource {
   async page(tool: string): Promise<ToolPageRef | undefined> {
     const found = this.ofRow(tool)
     if (!found) return undefined
-    const live = await connectorLive(found.connector.installationId).catch(() => undefined)
+    const live = await connectorLive(found.connector.installationId, found.connector.server).catch(() => undefined)
     const listed = live?.tools.find((t) => t.name === found.tool)
     const uri = listed && toolUi(listed).uri
     return uri ? { server: found.server, uri } : undefined
@@ -97,16 +97,17 @@ export class ConnectorPages implements ConnectorSource {
   async read(server: string, uri: string): Promise<ResultResource> {
     const connector = this.connector(server)
     if (!connector) throw new Error(`No connector ${server} in this chat.`)
-    return (await readConnectorResource(connector.installationId, uri)) as ResultResource
+    return (await readConnectorResource(connector.installationId, connector.server, uri, this.host.target().sessionId)) as ResultResource
   }
 
   async tools(server: string): Promise<ResultTool[]> {
     const connector = this.connector(server)
     if (!connector) return []
-    const { tools } = await connectorLive(connector.installationId)
-    const state = holder(connector.installationId)?.connector
+    const state = connectorOf(holder(connector.installationId), connector.server)
+    if (state?.off) return []
+    const { tools } = await connectorLive(connector.installationId, connector.server)
     return tools.flatMap((t) => {
-      if (toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true }) === 'off') return []
+      if (toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true, asks: asksOf(t) }) === 'off') return []
       const { visibility } = toolUi(t)
       return [{ name: t.name, ...(visibility && { visibility }) }]
     })
@@ -116,7 +117,7 @@ export class ConnectorPages implements ConnectorSource {
     const connector = this.connector(server)
     if (!connector) throw new Error(`No connector ${server} in this chat.`)
     // Asked as any call of the chat: a question still open when the chat closes is denied with it.
-    const answer = await callConnectorTool(connector.installationId, connector.name, this.host.target(), { name: tool, args, page: true }, new AbortController().signal)
+    const answer = await callConnectorTool(connector.installationId, connector.server, connector.name, this.host.target(), { name: tool, args, page: true }, new AbortController().signal)
     return asResult(answer)
   }
 

@@ -19,6 +19,7 @@ import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
 import { RoutineRunLine } from '../../../../features/routines/renderer'
 import { openFeedback, useFeedbackAvailable } from '../../../../features/feedback/renderer'
+import { TranscriptPlaceContext } from '@/chat/transcript/transcript-place'
 
 interface QuickPrompt {
   label: string
@@ -104,8 +105,9 @@ export const TranscriptView = memo(function TranscriptView({
   // The turns copied from the chat it was branched from: every item among its first `branch.items`.
   const copied = useMemo(() => copiedIds(items, branch), [branch, items])
   const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
+  const place = useMemo(() => ({ sessionId, chatId }), [sessionId, chatId])
   return (
-    <>
+    <TranscriptPlaceContext value={place}>
       {turns.length === 0 && (
         <MessageScrollerItem className="my-auto">
           <Empty className="animate-in p-0 duration-500 fade-in slide-in-from-bottom-2">
@@ -153,7 +155,7 @@ export const TranscriptView = memo(function TranscriptView({
           <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />
         </MessageScrollerItem>
       )}
-    </>
+    </TranscriptPlaceContext>
   )
 })
 

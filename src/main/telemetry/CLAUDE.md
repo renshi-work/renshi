@@ -48,7 +48,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   first_message, app_start, branch_action, app_share; `messageSentProperties`), by the `chats.send` handler and by
   `sendFirstMessage`; a queued message counts once, when queued. Events with none (older versions): "unknown".
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
-  `custom` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
+  `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`
   (`src/shared/telemetry.ts`) does not allow. A new event from the interface needs its `UiEvent` member and its allowed
   values there.

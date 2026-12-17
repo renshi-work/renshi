@@ -216,12 +216,16 @@ export type LaunchItem<V> =
   | { kind: 'terminal' }
   | { kind: 'run' }
 
+/** The fixed tab the apps' views come before in the launcher and the + menu: they sit where the test tabs are, after Uploads. */
+const VIEWS_BEFORE: WorkspaceTab = 'files'
+
 /**
  * What the workspace can open, in the launcher's and the + menu's fixed order: New browser, the fixed tabs offered (all
- * but `unoffered`: those the session lacks or that hold nothing yet), the apps' views (a tab that is only ever open,
- * `unlisted`, left out), Terminal, and Run when `withRun` (the + menu).
+ * but `unoffered`: those the session lacks or that hold nothing yet) with the apps' views among them, before Files (a tab
+ * that is only ever open, `unlisted`, or that cannot open here, `unavailable`, left out), Terminal, and Run when
+ * `withRun` (the + menu).
  */
-export function launchItems<V extends { value: string; unlisted?: boolean }>({
+export function launchItems<V extends { value: string; unlisted?: boolean; unavailable?: string }>({
   unoffered,
   appViews,
   withRun = false
@@ -230,10 +234,16 @@ export function launchItems<V extends { value: string; unlisted?: boolean }>({
   appViews: readonly V[]
   withRun?: boolean
 }): LaunchItem<V>[] {
+  const tabs = WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) }))
+  const views = appViews.filter((view) => !view.unlisted && !view.unavailable).map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey }))
+  const after = WORKSPACE_TABS.indexOf(VIEWS_BEFORE)
+  const at = tabs.findIndex((item) => item.kind === 'tab' && WORKSPACE_TABS.indexOf(item.tab) >= after)
+  const place = at === -1 ? tabs.length : at
   return [
     { kind: 'new-browser' },
-    ...WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) })),
-    ...appViews.filter((view) => !view.unlisted).map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey })),
+    ...tabs.slice(0, place),
+    ...views,
+    ...tabs.slice(place),
     { kind: 'terminal' },
     ...(withRun ? [{ kind: 'run' } as const] : [])
   ]

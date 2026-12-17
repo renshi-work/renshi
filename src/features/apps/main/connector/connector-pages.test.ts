@@ -17,10 +17,11 @@ const TOOLS = [
   { name: 'remove_chart', inputSchema: { type: 'object' } }
 ]
 
-vi.mock('../keys/holders', () => ({ holder: () => ({ connector: state.connector }) }))
+vi.mock('../keys/holders', () => ({ holder: () => ({ connectors: state.connector && { default: state.connector } }) }))
 vi.mock('./connector', () => ({
+  asksOf: () => undefined,
   connectorLive: async () => ({ tools: TOOLS }),
-  readConnectorResource: async (id: string, uri: string) => ({ contents: [{ uri, text: id }] }),
+  readConnectorResource: async (id: string, server: string, uri: string, sessionId: string) => ({ contents: [{ uri, text: `${id} ${server} ${sessionId}` }] }),
   callConnectorTool: async (...args: unknown[]) => (state.calls.push(args), { content: [{ type: 'text', text: 'saved' }], _meta: { x: 1 } })
 }))
 
@@ -33,10 +34,10 @@ let running: CallRow[]
 const pages = () =>
   new ConnectorPages({
     connectors: () => [
-      { installationId: 'h1', name: 'charts_acme' },
-      { installationId: 'h2', name: LONG }
+      { installationId: 'h1', server: 'default', name: 'charts_acme' },
+      { installationId: 'h2', server: 'charts', name: LONG }
     ],
-    target: () => ({ permissionMode: () => 'ask', apps: {} }) as never,
+    target: () => ({ sessionId: 's1', permissionMode: () => 'ask', apps: {} }) as never,
     running: () => running
   })
 const answer = (text: string) => ({ content: [{ type: 'text' as const, text }] })
@@ -58,7 +59,7 @@ describe('a tool’s page', () => {
     const cut = LONG.slice(0, 32)
     expect(await source.page(`mcp__${cut}__show_chart`)).toEqual({ server: cut, uri: 'ui://charts/chart.html' })
     expect(source.owns(cut) && source.owns('charts_acme') && !source.owns('other')).toBe(true)
-    expect(await source.read(cut, 'ui://charts/chart.html')).toEqual({ contents: [{ uri: 'ui://charts/chart.html', text: 'h2' }] })
+    expect(await source.read(cut, 'ui://charts/chart.html')).toEqual({ contents: [{ uri: 'ui://charts/chart.html', text: 'h2 charts s1' }] })
   })
 
   it('gives the page the tools it may see, none set Off', async () => {
@@ -73,7 +74,7 @@ describe('a tool’s page', () => {
 
   it('calls a tool for the page through the connector’s rules, as a page’s call', async () => {
     expect(await pages().call('charts_acme', 'save_chart', { city: 'Ghent' })).toEqual({ content: [{ type: 'text', text: 'saved' }], _meta: { x: 1 } })
-    expect(state.calls[0].slice(0, 4)).toEqual(['h1', 'charts_acme', expect.anything(), { name: 'save_chart', args: { city: 'Ghent' }, page: true }])
+    expect(state.calls[0].slice(0, 5)).toEqual(['h1', 'default', 'charts_acme', expect.anything(), { name: 'save_chart', args: { city: 'Ghent' }, page: true }])
     await expect(pages().call('other', 'save_chart', {})).rejects.toThrow()
   })
 })

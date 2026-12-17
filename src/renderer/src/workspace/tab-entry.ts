@@ -41,6 +41,8 @@ export type WorkspaceSession = Pick<SessionData, 'meta' | 'artifacts' | 'agentAr
 export interface TabSession {
   data: WorkspaceSession
   project: Project | undefined
+  /** The installed apps (the test tabs stand in for the Testing app only while it cannot start). */
+  apps: Settings['apps']
 }
 
 /** What decides whether the launcher and the + menu offer a tab. */
@@ -79,6 +81,10 @@ export interface WorkspaceTabPanelProps<C extends WorkspaceTabContext = Workspac
 export interface RevealItem {
   id: string
   file?: string
+  /** Files: the line to show in it. */
+  line?: number
+  /** Files: it is a folder, opened in the tree. */
+  folder?: boolean
 }
 
 export interface TabSelection {
@@ -86,6 +92,8 @@ export interface TabSelection {
   selected: string | null
   /** A file or folder to open inside a folder item: a new object per request. */
   open: { id: string; file: string } | null
+  /** Files: a line of the selected file, or a folder of the tree, to show once: a new object per request. */
+  goTo?: { path: string; line: number } | { folder: string }
 }
 
 export const NO_SELECTION: TabSelection = { selected: null, open: null }
@@ -98,8 +106,8 @@ export const selectItemAndFile = (item: RevealItem): Partial<TabSelection> =>
   item.file === undefined ? { selected: item.id } : { selected: item.id, open: { id: item.id, file: item.file } }
 
 /**
- * Tabs a feature adds to a session's workspace while Renshi runs, after the fixed ones in the launcher and the + menu (the
- * apps' views placed in sessions, the apps' pages opened in this one). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a
+ * Tabs a feature adds to a session's workspace while Renshi runs, among the fixed ones in the launcher and the + menu,
+ * before Files (the apps' views placed in sessions, the apps' pages opened in this one). ./tabs.ts lists them in `DYNAMIC_WORKSPACE_TABS`; a
  * pill shows one by its value.
  */
 export interface DynamicWorkspaceTabs {
@@ -117,6 +125,8 @@ export interface DynamicWorkspaceTab {
   name: string
   /** The app it belongs to (the palette's grey word). */
   app: string
+  /** What its app does, in its words: the palette finds it by them too. */
+  description?: string
   /** Its mark, before its name; `shown` on the pill shown (an app's logo then in full colour). */
   icon: (shown?: boolean) => ReactNode
   /** Its name on its pill (or a field renaming it). */
@@ -127,6 +137,11 @@ export interface DynamicWorkspaceTab {
   rename?: () => void
   /** Open only, never listed: the launcher, the + menu and the palette leave it out. */
   unlisted?: boolean
+  /**
+   * Why it cannot open in this session ("Needs a Git repository"): never a pill, nor in the launcher or the + menu; the
+   * palette lists it greyed with this reason. Its value is not a pill's.
+   */
+  unavailable?: string
   /** The user closed its pill. */
   onClosed?: () => void
   /** Its content while it shows. */

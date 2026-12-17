@@ -210,6 +210,13 @@ describe('briefingChanges', () => {
       expect(pending(skills(skill), skills(skill, other))).toEqual([{ label: 'Skills', detail: 'pay' }])
     })
 
+    it('moved to a folder of the session (an app built in it brings some): the list again, nothing for the Context tab', () => {
+      const moved: Sections = { skills: { skills: [skill], dir: '/plugins/own' } }
+      expect(note(skills(skill), moved)).toContain('<section>\n# skills\nNew text.\n</section>')
+      expect(pending(skills(skill), moved)).toEqual([])
+      expect(loaded(skills(skill), moved)).toBeUndefined()
+    })
+
     it("what the agent never sees, and an update of Renshi's own skills, are no change", () => {
       expect(tell(skills(skill), skills({ ...skill, id: 'x' }))).toEqual([])
       const own = { ...skill, id: BUILTIN_SKILLS[0].id }
@@ -224,7 +231,7 @@ describe('briefingChanges', () => {
       ['signIns', { signIns: { signIns: [{ place: 'https://b.test', usernameVariable: 'U', passwordVariable: 'P' }] } }, { label: 'HTTP sign-in', detail: 'https://b.test' }, 'HTTP sign-in'],
       ['appRepository', { appRepository: { path: '/b' } }, { label: 'App repository', detail: '/b' }, 'app repository'],
       ['instructions', { instructions: { text: 'French first.' } }, { label: 'Project instructions' }, 'project instructions'],
-      ['tools', { tools: { connectors: [{ name: 'jira', label: 'Jira' }] } }, { label: 'Connectors', detail: 'Jira, Linear removed' }, 'connectors'],
+      ['tools', { tools: { connectors: [{ name: 'jira', label: 'Jira' }] } }, { label: 'Tools', detail: 'Jira, Linear removed' }, 'tools'],
       ['tools', { tools: { connectors: everything.tools!.connectors, pages: 'Tickets' } }, { label: 'Installed apps' }, 'installed apps']
     ])('%s', (id, now, listed, line) => {
       const [change] = tell({ [id]: everything[id] }, now)

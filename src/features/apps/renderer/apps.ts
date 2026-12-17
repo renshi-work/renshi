@@ -1,19 +1,27 @@
 import { toast } from 'sonner'
 import { AGENT_NAMES } from '../../agents/shared'
 import {
+  connectorOf,
   connectorSummary,
   isAppFiles,
   isOptionalKey,
+  isRemoteServer,
   isSecretKey,
   refusedKeys,
   refusedLines,
+  runningServers,
+  savedConnectors,
+  serverService,
+  toolAccess,
   type AgentConnectors,
+  type AppConnectorState,
   type AppInstallation,
   type AppItem,
   type AppKeyCheck,
   type AppKeyDef,
   type AppManifest,
   type AppObject,
+  type AppServerDef,
   type AppsSettingsPart,
   type ConnectorUse
 } from '../shared'
@@ -92,40 +100,74 @@ export function appKeyState(keys: AppKeyDef[], holder: { keys?: string[]; keyChe
   return { refused, refusedLine, missing, connected }
 }
 
-/** Which connector an agent uses: the app's when it has none of its own, else the user's pick (its own by default). */
-export const connectorUseOf = (installation: AppInstallation, provider: ProviderId, hasOwn: boolean): ConnectorUse =>
-  hasOwn ? (installation.connector?.agents?.[provider] ?? 'own') : 'ours'
+/** Which server an agent uses for a service: the app's when it has none of its own, else the user's pick (its own by default). */
+export const connectorUseOf = (state: AppConnectorState | undefined, provider: ProviderId, hasOwn: boolean): ConnectorUse =>
+  hasOwn ? (state?.agents?.[provider] ?? 'own') : 'ours'
+
+const names = (providers: ProviderId[]) => new Intl.ListFormat('en-GB').format(providers.map((p) => AGENT_NAMES[p]))
+
+/** The last line of a vendor's server: "Claude Code uses its own · Codex and Copilot use this one". */
+export function agentsLine(agents: ProviderId[], usesOwn: (provider: ProviderId) => boolean): string {
+  const own = agents.filter(usesOwn)
+  const ours = agents.filter((p) => !usesOwn(p))
+  if (!own.length && ours.length > 1) return 'Every agent uses this one'
+  return [
+    ...(own.length ? [`${names(own)} ${own.length > 1 ? 'use their' : 'uses its'} own`] : []),
+    ...(ours.length ? [`${names(ours)} ${ours.length > 1 ? 'use' : 'uses'} this one`] : [])
+  ].join(' · ')
+}
+
+/** Where a server is, beside its name: a vendor's host ("mcp.linear.app"), "On this computer" for a package. */
+export function serverPlace(def: AppServerDef, values: Record<string, string> = {}): string | undefined {
+  if ('package' in def) return 'On this computer'
+  if (!isRemoteServer(def)) return undefined
+  try {
+    return new URL(def.url.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? '')).host
+  } catch {
+    return undefined
+  }
+}
 
 /**
- * The install toast's line: what the agent may now do through the connector ("The agent reads freely, asks
- * before 9 changes"), or, when every agent set up keeps its own, that ("Claude Code keeps its own Linear
- * connector"). Undefined for an app without a connector, or one that listed no tools.
+ * The install toast's line: what the agent may now do with the app's tools ("The agent reads freely, asks before 9
+ * changes"), or, when every agent set up keeps its own server to the service, that ("Claude Code keeps its own Linear
+ * tools"). Undefined for an app without servers, or whose servers listed no tools.
  */
-export function connectorInstalledLine(installation: AppInstallation, service: string, agents: ProviderId[], own: AgentConnectors): string | undefined {
-  const summary = connectorSummary(installation.connector)
-  if (!summary) return undefined
-  const keep = agents.filter((p) => connectorUseOf(installation, p, !!own[p]) === 'own')
-  if (agents.length && keep.length === agents.length) {
-    const names = keep.map((p) => AGENT_NAMES[p])
-    const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
-    return `${who} ${names.length > 1 ? 'keep their' : 'keeps its'} own ${service} connector`
+export function connectorInstalledLine(installation: AppInstallation, manifest: Pick<AppManifest, 'name' | 'mcp'>, agents: ProviderId[], own: AgentConnectors): string | undefined {
+  const found = { connectors: savedConnectors(installation) }
+  const servers = runningServers(manifest).flatMap(({ name }) => {
+    const state = connectorOf(found, name)
+    return state?.tools?.length && !state.off ? [{ name, state }] : []
+  })
+  if (!servers.length) return undefined
+  const keeps = (name: string, state: AppConnectorState) => agents.length > 0 && agents.every((p) => connectorUseOf(state, p, !!own[name]?.[p]) === 'own')
+  const given = servers.filter(({ name, state }) => !keeps(name, state))
+  if (!given.length) {
+    const services = new Intl.ListFormat('en-GB').format(servers.map(({ name }) => serverService(manifest, name)))
+    return `${names(agents)} ${agents.length > 1 ? 'keep their' : 'keeps its'} own ${services} tools`
   }
+  // All of them in one line: a tool's name is one server's only.
+  const all = given.flatMap(({ name, state }) => (state.tools ?? []).map((tool) => ({ key: `${name}/${tool.name}`, tool, access: toolAccess(state, tool) })))
+  const summary = connectorSummary({
+    tools: all.map(({ key, tool }) => ({ ...tool, name: key })),
+    access: Object.fromEntries(all.map(({ key, access }) => [key, access]))
+  })
   return `The agent ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`
 }
 
 /**
- * After an install (or an "Update app" that brought a connector), for an app with a connector: one toast saying what
- * the agent may now do through it (or that the agents keep their own), whose Review opens the installation's Connector tab.
+ * After an install (or an "Update app" that brought a server), for an app with servers: one toast saying what the
+ * agent may now do with their tools (or that the agents keep their own), whose Review opens the installation's Tools tab.
  */
 export async function announceInstalled(installation: AppInstallation, manifest: AppManifest, agents: ProviderId[], updated = false) {
-  if (!manifest.mcp) return
+  if (!runningServers(manifest).length) return
   const own = await appsClient.agentConnectors(installation.id).catch(() => ({}))
-  const line = connectorInstalledLine(installation, manifest.name, agents, own)
+  const line = connectorInstalledLine(installation, manifest, agents, own)
   if (!line) return
-  // "Update app" that brought a connector: the same toast, named after each installation it reached.
+  // "Update app" that brought a server: the same toast, named after each installation it reached.
   toast(updated ? `${installation.name} updated` : `${manifest.name} installed`, {
     toasterId: RENSHI_TOASTER,
     description: line,
-    action: { label: 'Review', onClick: () => appViewActions()?.settings(installation.id, 'tab:connector') }
+    action: { label: 'Review', onClick: () => appViewActions()?.settings(installation.id, 'tab:tools') }
   })
 }
