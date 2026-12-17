@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { appKey, type AppSource } from '../../shared'
 import { AppFrame } from './AppFrame'
+import type { FrameResult } from './frame-host'
 
 /** What the place showing the app puts in Renshi's row (AppBar). */
 export interface AppHostBar {
@@ -54,6 +55,11 @@ export interface AppHostProps {
   inScroller?: boolean
   /** The session whose workspace shows the page: its files are within the app's reach (a preview's own session is). */
   sessionId?: string
+  /**
+   * SDK 1.6: the page shows an own tool's call in a chat (`AppResult`), embedded: it reads the call (`useToolCall`),
+   * may send the user's message and tell the agent. Such a frame gets no Renshi key and sends none up.
+   */
+  result?: FrameResult
 }
 
 /**

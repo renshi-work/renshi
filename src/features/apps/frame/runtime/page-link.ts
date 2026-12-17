@@ -5,6 +5,7 @@ import type { FrameAttached, FrameChat } from '../../shared/frame'
 import type { PageCommands } from '../commands'
 import type { LegacyApiHost } from './legacy-api'
 import type { QueryCache } from './query-cache'
+import type { ChatPageLink } from './tool-call'
 
 /**
  * A session as the apps read it: what App hands over (`setViewSessions`) of core's `SessionMeta`, its status worked out
@@ -106,4 +107,8 @@ export interface PageLink {
   queries(build: string): QueryCache
   /** What `api` (deprecated) reads; `refused` puts a refusal in the page's report. */
   legacy(refused: (message: string) => void): LegacyApiHost
+
+  // ---- SDK 1.6
+  /** C: a page shown in a chat for its app's own tool's call (`useToolCall`, `chat`, `useChatWorking`); absent: none. */
+  readonly chatPage?: ChatPageLink
 }

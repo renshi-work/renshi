@@ -2,6 +2,7 @@ import { appKey, type AppObject, type AppSource } from '../../shared'
 import {
   ASKING_OPS,
   parseFrameOp,
+  type FrameToolCall,
   type DragData,
   type DropEffect,
   type EffectAllowed,
@@ -83,7 +84,32 @@ export interface AppFrameHostUi {
   onCommands?(groups: DeclaredGroup[]): void
   /** `?` on a page with commands: Renshi's sheet of its keys. */
   onShortcuts?(): void
+  /** SDK 1.6: the page shows an own tool's call in a chat (none elsewhere), as it is now. */
+  result?(): FrameResult | undefined
 }
+
+/**
+ * SDK 1.6: what a frame that shows an own tool's call in a chat (`AppResult`) has of it: the call, the chat's agent at
+ * work, and the chat's ends the page's `chat` reaches (`chat.send`, `chat.setContext`).
+ */
+export interface FrameResult {
+  call: FrameToolCall
+  working: boolean
+  /** The user's message in the chat (main tags it as from the app). */
+  send(text: string): Promise<void>
+  /** The words, in the chat's message box: what a page sends without the user's press, or a preview's. */
+  draft(text: string): void
+  setContext(text: string): Promise<void>
+  /** Whether one of the app's own tools writes (not `readOnly`): from a chat's frame only on the user's press. */
+  writes(server: string, name: string): boolean
+  onTitle?(title: string | undefined): void
+  onHeight?(height: number): void
+  /** Escape the page left: the keyboard goes back to Renshi's frame around it. */
+  onEscape?(): void
+}
+
+/** A page in a chat sends the user's message at most this often. */
+export const CHAT_MESSAGE_EVERY_MS = 3_000
 
 /** The port's parent end (a `MessagePort`; a test's own). */
 export interface ParentPort {
@@ -161,6 +187,8 @@ export class AppFrameHost {
   /** The page as main knows it: its server.ts calls end with it. */
   private page = crypto.randomUUID()
   private called = false
+  /** When the page in a chat last sent (or drafted) a message (`chat.send`). */
+  private lastMessage = -Infinity
 
   constructor(
     private source: AppSource,
@@ -314,6 +342,8 @@ export class AppFrameHost {
         return calls.call(op.name, op.args)
       case 'tool':
         this.called = true
+        // In a chat, a tool that writes runs on the user's press only: the agent's words may be what the page shows.
+        if (ui.result?.()?.writes(op.server, op.name)) this.needPress(`The tool ${op.name}, from a page in a chat,`)
         return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
@@ -429,6 +459,9 @@ export class AppFrameHost {
       case 'height':
         return ui.onHeight?.(op.height)
       case 'key':
+        // A page in a chat sends Renshi no key (one could stand for the user's Enter on a card): its Escape only gives
+        // the keyboard back.
+        if (ui.result?.()) return op.key === 'Escape' && !op.field ? ui.result()?.onEscape?.() : undefined
         return ui.onKey?.(op)
       case 'history':
         return ui.onHistory?.(op.action)
@@ -462,14 +495,17 @@ export class AppFrameHost {
         // wave 1: B Ask agent (on the user's press: `renderer/ask/AskAgentBox`; answers `FrameAsked` or null)
         return null
       case 'toolCall':
-        // wave 1: C own-tool pages (the call of the result frame: `FrameToolCall`, null outside a chat)
-        return null
+        // C: the call of the result frame; null outside a chat.
+        return ui.result?.()?.call ?? null
       case 'chatMessage':
-        // wave 1: C own-tool pages (sent after a press in a result frame, else a draft; ≤1 per 3 s)
-        throw new Error('chat.send works only in a page that shows in a chat.')
-      case 'modelContext':
-        // wave 1: C own-tool pages (`ChatApps.contextNote()`)
-        return
+        return this.chatMessage(op.text)
+      case 'modelContext': {
+        // C: kept with the call, told with the next message (`ChatApps.contextNote`); never a preview's (the agent's code).
+        const result = ui.result?.()
+        if (!result) throw new Error('chat.setContext works only in a page that shows in a chat.')
+        if (this.source.kind !== 'installation') throw new Error('A preview’s page tells the agent nothing.')
+        return result.setContext(op.text)
+      }
       case 'write':
         // wave 1: D1 writing help (manifest `write`, the user's press or key, `apps.write` with `writeText` down)
         throw new Error('write() is not available in this Renshi yet.')
@@ -485,6 +521,20 @@ export class AppFrameHost {
       default:
         return op satisfies never
     }
+  }
+
+  /**
+   * C (`chat.send`): the user's message in the chat the page shows in, sent only on their press in this frame and from
+   * an installed app; else it waits in the message box. One every `CHAT_MESSAGE_EVERY_MS`.
+   */
+  private async chatMessage(text: string) {
+    const result = this.ui.result?.()
+    if (!result) throw new Error('chat.send works only in a page that shows in a chat.')
+    const now = Date.now()
+    if (now - this.lastMessage < CHAT_MESSAGE_EVERY_MS) throw new Error('chat.send sends one message every 3 seconds at most.')
+    this.lastMessage = now
+    if (this.source.kind !== 'installation' || !this.ui.userActed?.()) return result.draft(text)
+    return result.send(text)
   }
 
   /** What moves the user elsewhere happens on their press in this page, never on the page's own. */

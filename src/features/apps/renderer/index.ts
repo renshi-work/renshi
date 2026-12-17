@@ -15,6 +15,7 @@ export { noteAppSession } from './host/frame-session'
 // An app's page in a session's tab, the links that open one, the one on screen ("this one").
 export { openAppPages, openTakenOverPage } from './pages/app-pages'
 export { AppToolAnswer } from './connector/AppToolAnswer'
+export { AppResult } from './connector/AppResult'
 export { useAppLinks } from './pages/use-app-links'
 export { useShownAppPage } from './pages/use-shown-app-page'
 

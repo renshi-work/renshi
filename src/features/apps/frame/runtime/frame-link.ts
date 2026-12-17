@@ -8,6 +8,7 @@ import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
 import { SharedQueryCache } from './shared-queries'
+import { chatPageLink } from './tool-call'
 
 const ignore = () => undefined
 
@@ -160,6 +161,7 @@ export function frameLink(
       caches.set(build, cache)
       return cache
     },
+    chatPage: chatPageLink(port, () => state, subscribe),
     legacy: (refused: (message: string) => void): LegacyApiHost => ({
       homeDir: start.homeDir,
       listProjects: () => read('listProjects'),
