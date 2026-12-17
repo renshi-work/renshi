@@ -18,8 +18,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 - The same for every agent: the message box and the model / effort / permission pickers never lock.
   While the agent works Stop always shows, Send beside it once the box holds anything (`composer-buttons.ts`): it
-  queues the message (`Chat.send` → `enqueue`); its attachments leave the draft with it, inline, and stay attached so
-  the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
+  reads "Add to queue" (unless paused) and queues the message (`Chat.send` → `enqueue`); its attachments leave
+  the draft with it, inline, and stay attached so the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
   a reload pauses the queue (Resume).
 - Rows: Send now ("Stop and send" while the agent works: the turn stops, this one goes first, the queue carries on),
   Edit in place (a small `MessageEditor`; only the attachments it had), Remove. ↑ in an empty box edits the
