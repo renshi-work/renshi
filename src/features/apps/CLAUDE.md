@@ -10,7 +10,8 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   An app may have several (not a `single` one). Its `slug`, made of its name at install, is fixed (`shared/names.ts`).
 - **View** (`AppView`): a page of an installation placed in the sidebar or in sessions (all, or some projects'). A view IS
   its path (pathname + search): the path carries everything the page needs. Where an app's may be (`places`,
-  `repository`), and in which projects it is (`appInProject`): `shared/places.ts`.
+  `repository`), and in which projects it is (`appInProject`): `shared/places.ts`. "All projects" means those there
+  now: a project added later starts without it (`app.views.pin`, main's `pinViews`).
 - **App setting** (`AppManifest.fields`, manifest `settings` as a list): drawn by Renshi, its values kept per installation
   or project, or a preview's own (`shared/setting-values.ts`). `settings: true` = the app's own `/settings` page.
 - **Preview**: the app as a session's folder artifact, before Install. `AppSource` = a preview or an installation,

@@ -36,6 +36,7 @@ import { createNotificationCenter, electronNotifications, notificationsHandlers 
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
+import type { Project } from '../shared/core/projects'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
 import { claimFrameSlots } from './shell/frame-slots'
@@ -687,12 +688,25 @@ function registerIpc() {
     CONTRACTS.chats,
     chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
   )
+  /** Adds a project; a new one starts without the apps shown in "All projects" (`app.views.pin`). */
+  async function pinningViews(add: () => Promise<Project>): Promise<Project> {
+    const before = listProjects().map((p) => p.path)
+    const project = await add()
+    if (!before.includes(project.path)) {
+      try {
+        applySettingsAction({ type: 'app.views.pin', projects: before })
+      } catch (err) {
+        console.warn('Could not keep the apps to the projects there before:', err)
+      }
+    }
+    return project
+  }
   contracts.implement(
     CONTRACTS.projects,
     projectsHandlers({
       list: () => sessions().projects(),
-      add: addProject,
-      clone: cloneProject,
+      add: (path) => pinningViews(() => addProject(path)),
+      clone: (repo, parentDir) => pinningViews(() => cloneProject(repo, parentDir)),
       async remove(path) {
         await sessions().removeProject(path)
         routines.forgetProject(path)

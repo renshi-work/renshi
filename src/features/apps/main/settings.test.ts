@@ -72,3 +72,24 @@ describe("an app's servers", () => {
     expect(() => appSettingsPatch(settings, { type: 'app.connector.seen', installation: 'nope', server: 'default' })).toThrow(/not installed/)
   })
 })
+
+describe('app.views.pin', () => {
+  const view = (id: string, place: 'sessions' | 'sidebar', projects?: string[]) => ({ id, name: id, path: '/', place, ...(projects && { projects }) })
+  const testing = { ...jira, id: 'i2', app: 'vqa/testing', views: [view('all', 'sessions'), view('shop', 'sessions', ['/shop']), view('side', 'sidebar')] }
+  const facts = (repository?: boolean) => ({ manifest: () => ({ repository }) as never, project: (path: string) => ({ path, name: path, addedAt: 1, git: path !== '/notes' }) })
+  const pin = (projects: string[], repository?: boolean) => appSettingsPatch({ ...settings, apps: [testing] }, { type: 'app.views.pin', projects }, facts(repository))
+
+  it('keeps a view in "All projects" to those there before, so a new project starts without it', () => {
+    expect(pin(['/shop', '/notes']).apps?.[0].views).toEqual([view('all', 'sessions', ['/shop', '/notes', 'no-project']), view('shop', 'sessions', ['/shop']), view('side', 'sidebar')])
+  })
+
+  it('leaves out the projects the app cannot be in', () => {
+    expect(pin(['/shop', '/notes'], true).apps?.[0].views[0].projects).toEqual(['/shop'])
+  })
+
+  it('changes nothing for a first project, nor when no view is in "All projects"', () => {
+    expect(pin([])).toEqual({})
+    expect(pin(['no-project'])).toEqual({})
+    expect(appSettingsPatch({ ...settings, apps: [jira] }, { type: 'app.views.pin', projects: ['/shop'] }, facts())).toEqual({})
+  })
+})

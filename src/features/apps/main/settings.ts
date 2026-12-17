@@ -19,11 +19,14 @@ import {
   isPreviewHolder,
   previewInstallation,
   previewSource,
+  projectProblem,
   SERVER_NAME,
   settingProblem,
   viewProblem,
+  viewProjects,
   withSetting
 } from '../shared'
+import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
 import type { Project } from '../../../shared/core/projects'
 import { knownProject } from './host'
 import { holderManifest } from './keys/holders'
@@ -56,6 +59,8 @@ export function appSettingsPatch(settings: Settings, action: AppAction, facts: A
       return saveAppSetting(settings, action, facts)
     case 'app.preinstalled':
       return { preinstalledApps: [...new Set([...(settings.preinstalledApps ?? []), ...action.apps])] }
+    case 'app.views.pin':
+      return pinViews(settings, action.projects, facts)
     case 'app.connector.access':
       return connectorAccess(settings, action.installation, action.server, action.access)
     case 'app.connector.agent':
@@ -144,6 +149,28 @@ export function saveAppView(settings: Settings, installation: string, asked: App
   if (problem) throw new Error(problem)
   const view = cleanView(asked)
   return saveApp(settings, { ...found, views: before ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })
+}
+
+/**
+ * A project was added: each sessions view in "All projects" keeps to the projects there before (`projects`, No project
+ * too) that its app can be in, so the new one starts without it. Nothing changes when there were none: a first project
+ * gets what was installed before it.
+ */
+export function pinViews(settings: Settings, projects: string[], facts: AppFacts): Partial<Settings> {
+  if (!projects.some((p) => !isNoProject(p))) return {}
+  let changed = false
+  const apps = settings.apps.map((app) => {
+    const manifest = facts.manifest(app.id)
+    const allowed = [...new Set([...projects, NO_PROJECT])].filter((p) => !projectProblem(manifest, isNoProject(p) ? undefined : facts.project(p)))
+    if (!allowed.length) return app
+    const views = app.views.map((view) => {
+      if (view.place !== 'sessions' || viewProjects(view)) return view
+      changed = true
+      return { ...view, projects: allowed }
+    })
+    return { ...app, views }
+  })
+  return changed ? { apps } : {}
 }
 
 /** One of the settings Renshi draws for an app: an installation's, or a preview's own (started from the installation's it runs as). */

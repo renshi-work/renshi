@@ -127,6 +127,11 @@ export type AppAction =
   | { type: 'app.setting'; installation: string; id: string; project?: string; value: AppSettingValue | null }
   /** Included apps marked preinstalled this Renshi decided about (main only). */
   | { type: 'app.preinstalled'; apps: string[] }
+  /**
+   * A project was added (main only): the sessions views in "All projects" keep to `projects`, those there before, so a
+   * new project starts without them.
+   */
+  | { type: 'app.views.pin'; projects: string[] }
   /** The views in the order they show (a drag in the sidebar). */
   | { type: 'app.view.order'; views: string[] }
   /**

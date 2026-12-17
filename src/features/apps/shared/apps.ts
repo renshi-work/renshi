@@ -375,7 +375,7 @@ export interface AppPreviewState {
  * `keyHosts` or a preview's `installation`, which decide where keys go; main writes them through `saveHolder`. And what
  * main alone decides (`app.preinstalled`).
  */
-export const MAIN_ONLY_APP_ACTIONS: readonly string[] = ['app.save', 'app.preview.save', 'app.move', 'app.preinstalled']
+export const MAIN_ONLY_APP_ACTIONS: readonly string[] = ['app.save', 'app.preview.save', 'app.move', 'app.preinstalled', 'app.views.pin']
 
 /** A preview's holder id (`artifact:<session>:<artifact>`, its `appKey`); an installation's is its own id. */
 export const previewHolderId = (sessionId: string, artifactId: string) => appKey({ kind: 'artifact', sessionId, artifactId })
