@@ -123,7 +123,7 @@ function Result({ page, server, asked, input, outcome, tools = NO_TOOLS, height:
       tabIndex={-1}
       aria-label={`Interactive result from ${server}`}
       aria-busy={!shown}
-      className="min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <ResultHeader server={server} asked={asked} sites={page.sites} />
       <div className="px-1.5 pb-1.5">

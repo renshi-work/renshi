@@ -25,12 +25,14 @@ function Sites({ sites }: { sites: readonly string[] }) {
   const more = sites.length - listed.length
   return (
     <Tooltip>
-      <TooltipTrigger
-        type="button"
-        aria-label={`Loads from ${[...listed, ...(more ? [`${more} more`] : [])].join(', ')}`}
-        className="-mr-1 ml-1 shrink-0 cursor-default rounded-md px-1 py-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        Loads from {sites[0]} and {sites.length - 1} more
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Loads from ${[...listed, ...(more ? [`${more} more`] : [])].join(', ')}`}
+          className="-mr-1 ml-1 shrink-0 cursor-default rounded-md px-1 py-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          Loads from {sites[0]} and {sites.length - 1} more
+        </button>
       </TooltipTrigger>
       <TooltipContent align="end" side="bottom" className="flex-col items-start gap-0.5">
         {listed.map((site) => (
