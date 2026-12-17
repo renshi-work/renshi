@@ -185,8 +185,31 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 
 ## The page
 - `setTitle(title)`: the page's name ("Assigned", "ENG-12 Login fails"). The user's "Add as view" names the new view with it, and an item opened in a session has it on its tab: start an item's with its key, then its title, and give the key alone until it has loaded. Call it in an effect on every page, with what the page shows.
-- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): the keys are the list's.
+- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): `useCommands`' keys do nothing there.
 - `setCount(n)`: the number on a sidebar view's logo in the sidebar's footer bar (and on its row in the bar's ⋯ menu). Count what waits for the user (not everything loaded); `undefined` hides it.
+
+## What the page can do: `useCommands` (SDK 1.3)
+- `useCommands(groups)` (an app using it says `"sdk": "^1.3"`): what the user can do on the page now, as titled groups of `{ id, label, icon?, keys?, run }`. From that one declaration Renshi lists them in ⌘K (the page's groups first, each row with its key), runs their keys on the page, shows them on its `?` sheet, and lists the keys in Settings → Shortcuts. Never listen to keys yourself (`keydown` on `window` or `document`): declare them here.
+  - Call it in each component that owns actions, with what it shows now; it is declared again each render and taken back when the component unmounts. A page's groups come before its layout's: the conversation's "This conversation", then the shell's "Mail".
+  - `title`: what the group acts on, in sentence case ("This conversation", "3 conversations", "Mail"); ⌘K shows it lower case after the app's name when searching ("Mail · this conversation").
+  - `id`: stable for the same action across pages and groups (`'archive'`): Renshi remembers the user's recent picks by it. `label`: starts with the verb, and says the state it leads to ("Mark as unread" on a read item). `icon`: a lucide name in kebab case (`'reply-all'`).
+  - `keys`: one key or a list (`['enter', 'o']`): a key with shift or not (`'e'`, `'shift+u'`, `'#'`, `'?'`, `'/'`, `'enter'`, `'esc'`, `'up'`), or two in a row (`'g i'`, shown "G then I", the second within a second). Letters in lower case; a character that is not a letter is the one typed (`'#'`, not `'shift+3'`). Never `mod`, `ctrl` or `alt`: those are Renshi's, such a key is dropped. A key that starts a sequence (`g`) is no key of its own.
+  - The keys work while the page has the keyboard, never while the user types in a field or a menu or dialog of the page is open, and not in Notifications (`useEmbedded()`). Enter and Space on a focused button press the button. `?` opens Renshi's sheet of the keys unless a command has it.
+  - `run()`: what the command does, the same as the page's button for it. An error it throws goes in the page's report.
+
+```tsx
+useCommands([
+  {
+    title: 'This conversation',
+    commands: [
+      { id: 'reply', label: 'Reply', icon: 'reply', keys: 'r', run: () => setReplying(true) },
+      { id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: archive },
+      { id: 'read', label: unread ? 'Mark as read' : 'Mark as unread', icon: 'mail', keys: unread ? 'shift+i' : 'shift+u', run: toggleRead }
+    ]
+  },
+  { title: 'Mail', commands: [{ id: 'inbox', label: 'Go to Inbox', icon: 'inbox', keys: 'g i', run: () => navigate('/inbox') }] }
+])
+```
 
 ## Sessions and chats
 - An **item** is what the app hands to Renshi, the same shape for an issue, a comment, a test run or anything else:
