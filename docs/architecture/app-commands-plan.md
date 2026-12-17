@@ -55,6 +55,8 @@ How it works:
     `chat: 'new'`. `AttachToChatButton` is drawn in the frame with `@renshi/ui` parts.
 17. **`KeysDescription` gets `steps?: string[]`** in both of its types (`packages/app-sdk/src/types.ts`,
     `shared/apps.ts`); `keysDescription` keeps at most 6, each cut at 200 characters; `AppKeyFields` draws them.
+    An app without a site key (an email and a password) is asked as soon as a plain value is typed, its `fetch`
+    reaching nowhere; before, only an address in a site key started it.
 18. **Linear moves its keys to `useCommands`** (list: J/K, ↵/O, /, S P A L M E; issue: J/K, Esc, S P A L M E), and drops its
     own key listeners. It proves the API and puts Linear in Settings → Shortcuts.
 
