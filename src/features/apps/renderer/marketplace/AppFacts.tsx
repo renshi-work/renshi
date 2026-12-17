@@ -19,7 +19,7 @@ function PublisherInitial({ app }: { app: AppListing }) {
   )
 }
 
-/** Who publishes an app, with its initial: "Neocap SRL", "Mara Keller", "You"; "Unknown" with no initial. */
+/** Who publishes an app, with its initial: "Renshi", "Mara Keller", "You"; "Unknown" with no initial. */
 export function AppPublisher({ app }: { app: AppListing }) {
   const name = appPublisher(app)
   if (!name) return <span>Unknown</span>

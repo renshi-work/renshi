@@ -20,7 +20,7 @@ export function appSource(app: Pick<AppListing, 'id' | 'included' | 'repository'
   return { kind: 'repository', text: 'Git repository' }
 }
 
-/** "Neocap SRL", "Mara Keller", "You" for the user's own app; undefined when nobody is named. */
+/** "Renshi", "Mara Keller", "You" for the user's own app; undefined when nobody is named. */
 export function appPublisher(app: Pick<AppListing, 'id' | 'author'>): string | undefined {
   if (isOwnUnshared(app)) return 'You'
   return app.author?.trim() || undefined

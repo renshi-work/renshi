@@ -6,11 +6,11 @@ const listing = (app: Partial<AppListing> & { id: string }): AppListing => ({ ma
 const acme = { id: 'acme', name: 'acme/renshi-apps', url: 'https://github.com/acme/renshi-apps' }
 
 describe('the facts of an app', () => {
-  it('included: Neocap SRL, included with Renshi, its license', () => {
-    const app = listing({ id: 'vqa/linear', included: true, author: 'Neocap SRL', manifest: { name: 'Linear', license: 'Apache-2.0' } })
+  it('included: Renshi, included with Renshi, its license', () => {
+    const app = listing({ id: 'vqa/linear', included: true, author: 'Renshi', manifest: { name: 'Linear', license: 'Apache-2.0' } })
     expect(appSource(app)).toEqual({ kind: 'included', text: 'Included with Renshi' })
-    expect(appPublisher(app)).toBe('Neocap SRL')
-    expect(appFactLine(app)).toEqual(['Neocap SRL', 'Included with Renshi', 'Apache-2.0'])
+    expect(appPublisher(app)).toBe('Renshi')
+    expect(appFactLine(app)).toEqual(['Renshi', 'Included with Renshi', 'Apache-2.0'])
   })
 
   it('the user’s own, never shared: you, not shared, no license', () => {

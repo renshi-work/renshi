@@ -629,7 +629,7 @@ export interface AppListing {
   icon?: string
   /** Its README.md: what it does, for the About tab. */
   about?: string
-  /** Who publishes it ("Mara Keller", "Neocap SRL" for the included apps); unset for the user's own apps that were never shared. */
+  /** Who publishes it ("Mara Keller", "Renshi" for the included apps); unset for the user's own apps that were never shared. */
   author?: string
   /** A LICENSE, LICENCE or COPYING file (`.md`, `.txt` too) at the app's root. */
   licenseFile?: boolean

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
-  "author": "Neocap SRL",
+  "author": "Renshi",
   "description": "Runs the project's Playwright tests, shows what failed and why, and lets the agent run and write them.",
   "scripts": {
     "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
