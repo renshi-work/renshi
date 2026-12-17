@@ -16,7 +16,7 @@ import { dropDraft, keepDraft, useMessageDraft } from './place'
  * What the routine sends, in a box like the composer's: the message, changed in place (Cancel and Save come with the
  * first change), and the pickers of what a run starts with, each saved at once.
  */
-export function RoutineMessage({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId) => void }) {
+export function RoutineMessage({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId, target?: string) => void }) {
   const draft = useMessageDraft(routine.id)
   const text = draft?.text ?? routine.message
   const changed = draft !== undefined
@@ -92,7 +92,7 @@ export function RoutineMessage({ routine, onSettings }: { routine: RoutineState;
 }
 
 /** The agent, its model and its permissions: a run's chat starts on them. */
-function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId) => void }) {
+function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId, target?: string) => void }) {
   const settings = useSettings()
   const catalogs = useCatalogs()
   const { provider } = routine
@@ -126,7 +126,7 @@ function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettin
           tellDropped(dropped)
         }}
         onEditDefaults={() => onSettings('models')}
-        onConfigure={() => onSettings('agents')}
+        onConfigure={() => onSettings('agents', `agent:${routine.provider}`)}
       />
       <PermissionsMenu
         // Its notes are about a chat that began; what each mode does is all a routine needs.
