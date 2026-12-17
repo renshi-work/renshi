@@ -22,38 +22,44 @@ const SKIPPED_DIRS = new Set([
   '.context',
   '.playwright-mcp',
   'coverage',
-  'venv',
-  'env',
   'target',
   '__pycache__',
   'Pods',
-  'bower_components',
-  'tmp'
+  'bower_components'
 ])
+/** A Python virtual environment (whatever its name: `venv`, `env`…) holds this file: its packages are not looked in. */
+const VENV_MARKER = 'pyvenv.cfg'
 /** How many folders down a config is looked for (`envs/dev/app/tests/e2e/playwright.config.ts` is 5). */
 const MAX_DEPTH = 6
 /** How many folders one look reads at most (it runs at every turn's end): a huge tree is only partly searched. */
 export const MAX_FOLDERS = 3000
 
-/** Finds Playwright config files in a folder (a project's, a session's), shallowest first. */
+/**
+ * Finds Playwright config files in a folder (a project's, a session's), shallowest first. Folders are read level by
+ * level, so when `maxFolders` runs out it is the deepest that go unread, never a shallow config beside a big folder.
+ */
 export async function detectTests(projectPath: string, maxFolders = MAX_FOLDERS): Promise<ProjectTests | undefined> {
   const configs: string[] = []
+  let level = [projectPath]
   let visited = 0
-  const walk = async (dir: string, depth: number) => {
-    if (visited++ >= maxFolders) return
-    let entries
-    try {
-      entries = await readdir(dir, { withFileTypes: true })
-    } catch {
-      return
+  for (let depth = 0; level.length && depth <= MAX_DEPTH; depth++) {
+    const next: string[] = []
+    for (const dir of level) {
+      if (visited++ >= maxFolders) break
+      let entries
+      try {
+        entries = await readdir(dir, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      if (entries.some((e) => e.isFile() && e.name === VENV_MARKER)) continue
+      for (const e of entries) if (e.isFile() && CONFIG_NAMES.includes(e.name)) configs.push(relative(projectPath, join(dir, e.name)))
+      for (const e of entries) {
+        if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) next.push(join(dir, e.name))
+      }
     }
-    for (const e of entries) if (e.isFile() && CONFIG_NAMES.includes(e.name)) configs.push(relative(projectPath, join(dir, e.name)))
-    if (depth >= MAX_DEPTH) return
-    for (const e of entries) {
-      if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) await walk(join(dir, e.name), depth + 1)
-    }
+    level = next.sort()
   }
-  await walk(projectPath, 0)
   if (!configs.length) return undefined
   configs.sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b))
   return { framework: 'playwright', configs }

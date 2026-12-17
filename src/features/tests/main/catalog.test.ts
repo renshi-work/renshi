@@ -75,15 +75,27 @@ describe('detectTests', () => {
     })
   })
 
-  it('skips large non-source folders and stops after a number of folders', async () => {
-    for (const dir of ['venv', 'env', 'target', '__pycache__', 'Pods', 'bower_components', 'tmp']) touch(dir, 'playwright.config.ts')
+  it('skips large non-source folders and Python virtual environments, whatever their name', async () => {
+    for (const dir of ['target', '__pycache__', 'Pods', 'bower_components']) touch(dir, 'playwright.config.ts')
+    touch('venv', 'pyvenv.cfg')
+    touch('venv', 'lib', 'playwright.config.ts')
+    touch('env', 'pyvenv.cfg')
+    touch('env', 'playwright.config.ts')
     expect(await detectTests(root)).toBeUndefined()
-    touch('a', 'playwright.config.ts')
-    touch('b', 'playwright.config.ts')
-    // Two folders read: the root and one of `a` and `b`, so one of the two configs.
-    const capped = await detectTests(root, 2)
-    expect(capped?.configs.length).toBe(1)
-    expect((await detectTests(root))?.configs).toEqual([join('a', 'playwright.config.ts'), join('b', 'playwright.config.ts')])
+    // A plain folder named env or tmp is looked in.
+    rmSync(join(root, 'env'), { recursive: true })
+    touch('env', 'dev_aws', 'mygenie', 'tests', 'e2e', 'playwright.config.ts')
+    touch('tmp', 'playwright.config.ts')
+    expect((await detectTests(root))?.configs).toEqual([join('tmp', 'playwright.config.ts'), join('env', 'dev_aws', 'mygenie', 'tests', 'e2e', 'playwright.config.ts')])
+  })
+
+  it('stops after a number of folders, the deepest first: a big folder never hides a shallow config beside it', async () => {
+    for (let i = 0; i < 30; i++) mkdirSync(join(root, 'apps', `app${i}`, 'src'), { recursive: true })
+    touch('apps', 'app0', 'src', 'playwright.config.ts')
+    touch('e2e', 'playwright.config.ts')
+    // The root, apps, e2e, then 17 of the 30 apps: e2e's config is found, nothing two levels down is.
+    expect((await detectTests(root, 20))?.configs).toEqual([join('e2e', 'playwright.config.ts')])
+    expect((await detectTests(root))?.configs).toEqual([join('e2e', 'playwright.config.ts'), join('apps', 'app0', 'src', 'playwright.config.ts')])
   })
 
   it('finds nothing in a folder without one', async () => {

@@ -1,7 +1,7 @@
 # Tests
 
 The project's Playwright suite, run from Renshi. `detectTests` lists the `playwright.config.*` files of a folder (six
-folders down, `MAX_FOLDERS` read at most, big non-source folders skipped). `SessionMeta.tests` is the session's own
+folders down, level by level, `MAX_FOLDERS` read at most; big non-source folders and Python virtual environments skipped). `SessionMeta.tests` is the session's own
 (`Session.seedTests` before a new one's first message; `Session.syncTests` the first time one is shown or sent to in
 a launch, at a turn's end, when the branch checked out moves): a worktree's branch may have one the project folder
 lacks. `Project.tests` is the project folder's (added, 2 s after launch).
