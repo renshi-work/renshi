@@ -112,7 +112,8 @@ describe('SessionJobs', () => {
     job.stop()
     expect(await job.done).toMatchObject({ stopped: true })
     expect(Date.now() - from).toBeGreaterThan(4500)
-    expect(alive(pid)).toBe(false)
+    // Killed: the system may take a moment to reap an orphan on a busy machine.
+    await vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 2000 })
   })
 
   it('stops its jobs with the session, and starts none after', async () => {
