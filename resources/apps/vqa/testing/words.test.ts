@@ -124,6 +124,10 @@ it.each([
   ["locator('[data-testid=\"orderTotal\"]')", 'the order total'],
   ["getByLabel('E-mail')", 'the field “E-mail”'],
   ["getByText('Free delivery')", 'the text “Free delivery”'],
+  // A pattern no one can read: what holds the text names it.
+  ["getByRole('listitem').filter({ has: getByRole('heading', { name: 'MacBook Pro' }) }).getByText(/^\\d+$/)", 'the text of the list item “MacBook Pro”'],
+  ["locator('div').filter({ hasText: /^Subtotal/ }).getByText(/^(€[\\d,]+\\.\\d{2}|Free)$/)", 'the text of the element “Subtotal”'],
+  ['getByText(/^\\d+$/)', 'the text'],
   ["getByAltText('Blue shirt')", 'the picture “Blue shirt”'],
   ["locator('.thanks > h1')", 'the element “.thanks > h1”'],
   ["locator('#frame').contentFrame().getByRole('textbox', { name: 'It\\'s mine' })", 'the field “It\'s mine”']

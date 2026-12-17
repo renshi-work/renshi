@@ -58,7 +58,11 @@ function text(args: string): string | undefined {
   const quoted = /^\s*(['"`])((?:\\.|(?!\1).)*)\1/s.exec(args)
   if (quoted) return quoted[2].replace(/\\(.)/g, '$1')
   const pattern = /^\s*\/((?:\\.|[^/])*)\/[a-z]*/.exec(args)
-  return pattern?.[1].replace(/\\(.)/g, '$1').replace(/^\^|\$$/g, '')
+  if (!pattern) return undefined
+  const source = pattern[1].replace(/^\^|\$$/g, '')
+  // A pattern that is more than words (`/^\d+$/`, `/(€[\d,]+|Free)/`) says nothing to a person.
+  if (/(?<!\\)[[\](){}|+*?.]|\\[dDwWsSbB]/.test(source)) return undefined
+  return source.replace(/\\(.)/g, '$1')
 }
 
 const option = (args: string, name: string) => {
@@ -102,7 +106,11 @@ interface Thing {
 
 /** What a locator points at: the last call that names something; `first()`, `nth(1)` and the like say nothing to a person. */
 function thing(locator: string): Thing {
-  const all = calls(locator)
+  return thingOf(calls(locator), locator || undefined)
+}
+
+/** `whole`: what to call it when no call names anything (the locator as written); else what a filter says. */
+function thingOf(all: Call[], whole?: string): Thing {
   let label: string | undefined
   for (let i = all.length - 1; i >= 0; i--) {
     const { name, args } = all[i]
@@ -112,11 +120,14 @@ function thing(locator: string): Thing {
         if (first) return { noun: first }
         break
       case 'filter':
-        label ??= option(args, 'hasText')
+        // `filter({ has: getByRole('heading', { name: 'MacBook' }) })`: the name of what it holds tells it apart too.
+        label ??= option(args, 'hasText') ?? (/\bhas:/.test(args) ? option(args, 'name') : undefined)
         break
       case 'getByRole':
         return { noun: ROLES[first ?? ''] ?? idWords(first ?? 'element'), label: option(args, 'name') ?? label }
       case 'getByText':
+        // A text found by a pattern no one can read: the text of what holds it.
+        if (!first && i > 0) return { noun: `text of the ${named(thingOf(all.slice(0, i)))}` }
         return { noun: 'text', label: first }
       case 'getByLabel':
       case 'getByPlaceholder':
@@ -133,7 +144,7 @@ function thing(locator: string): Thing {
       }
     }
   }
-  return { noun: 'element', label: locator || undefined }
+  return { noun: 'element', label: whole ?? label }
 }
 
 const named = ({ noun, label }: Thing) => `${noun}${label ? ` “${cut(label, 60)}”` : ''}`

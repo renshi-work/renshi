@@ -298,7 +298,8 @@ Checked by running Playwright 1.66 on a failing test.
 
 `playwright trace` exists from 1.59 (1.58 does not have it); before that the view goes without. `trace open` writes a
 `.playwright-cli` folder where it runs, so it runs in the app's data folder, never in the session's. It is run once per failure,
-when the failure is opened, and a passing test has no trace (`retain-on-failure`). Not available: coverage, which test covers which file, results of other sessions or of CI.
+when the result is opened. Testing runs with `--trace=on`, so a passing test has its trace too and shows the page at each step
+(decided after the build: a passed result showed only its step names). Not available: coverage, which test covers which file, results of other sessions or of CI.
 
 The headline ("The order total is €50.00, expected €45.00") is made by rule from the message: one rule per matcher, the element named by
 its label, role or test id. A message no rule knows shows its first line. Tests with the same matcher, element, expected and

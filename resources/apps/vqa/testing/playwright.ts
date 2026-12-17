@@ -53,7 +53,7 @@ export function listCommand(p: Installed, o: { config: string; reporter: string;
 export function runCommand(p: Installed, o: { config: string; reporter: string; dir: string; filters: string[]; environment?: string; title: string; key: string; traceReader?: string }): SessionCommand {
   return {
     command: 'node',
-    args: [p.cli, 'test', `--config=${o.config}`, `--reporter=list,${o.reporter}`, `--output=${join(o.dir, 'output')}`, '--trace=retain-on-failure', ...o.filters],
+    args: [p.cli, 'test', `--config=${o.config}`, `--reporter=list,${o.reporter}`, `--output=${join(o.dir, 'output')}`, '--trace=on', ...o.filters],
     env: { ...ENV, RENSHI_TESTING_DIR: o.dir, ...(o.traceReader && { RENSHI_TESTING_TRACES: JSON.stringify([o.traceReader, p.cli, p.version]) }) },
     environment: o.environment,
     log: join(o.dir, 'output.log'),

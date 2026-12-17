@@ -127,6 +127,17 @@ describe.skipIf(!modules)('with the real Playwright', () => {
     }
     expect((await reads.result(session, 1, id)).traceToRead).toBeUndefined()
 
+    // A test that passed shows the page at each step too: Testing runs with `--trace=on`.
+    const passed = view.results.find((r) => r.verdict === 'passed')!.id
+    const unread = await reads.result(session, 1, passed)
+    expect(!!unread.projects[0].tries[0].trace).toBe(true)
+    if (unread.traceToRead) {
+      await reads.readTrace(session, 1, passed)
+      const shown = (await reads.result(session, 1, passed)).projects[0].tries[0]
+      expect(shown.steps.length).toBeGreaterThan(0)
+      expect(shown.steps.every((s) => s.picture && existsSync(s.picture))).toBe(true)
+    }
+
     // What is typed in a field, and the address of the site, are in nothing Testing wrote.
     const { dir } = runs.find(session.id, 1)!
     for (const name of readdirSync(join(dir, 'results')).filter((n) => n.endsWith('.json'))) expect(readFileSync(join(dir, 'results', name), 'utf8')).not.toContain('hunter2')

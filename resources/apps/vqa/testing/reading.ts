@@ -227,13 +227,20 @@ export function reading(host: Host, lists: Listings, runs: Batches) {
     return entry.verdict === 'running' ? one : { ...one, verdict: entry.verdict === 'failed' ? 'failed' : 'not-run', durationMs: entry.durationMs ?? 0 }
   }
 
-  /** The tries of a result whose trace has facts nobody read yet: the last failed one of each browser, three at most. */
+  /**
+   * The tries of a result whose trace has facts nobody read yet: of each browser the last failed one, else its last (a
+   * passing test has a trace too: Testing runs with `--trace=on`, so its steps show the page), three at most.
+   */
   function traces(row: BatchRecord, result: ResultRecord): number[] {
     const version = installedPlaywrightVersion(row)
     if (!version || !readsTraces(version)) return []
+    const failed = new Map<string, number>()
     const last = new Map<string, number>()
-    for (const t of result.tries) if (t.verdict === 'failed') last.set(t.project, t.n)
-    return [...last.values()].slice(0, 3).filter((n) => !traceFacts(row.dir, n) && rawTry(row.dir, n)?.files.some((f) => f.name === 'trace'))
+    for (const t of result.tries) {
+      last.set(t.project, t.n)
+      if (t.verdict === 'failed') failed.set(t.project, t.n)
+    }
+    return [...last].map(([project, n]) => failed.get(project) ?? n).slice(0, 3).filter((n) => !traceFacts(row.dir, n) && rawTry(row.dir, n)?.files.some((f) => f.name === 'trace'))
   }
   const folders = new Map<string, string>()
   const installedPlaywrightVersion = (row: BatchRecord) => {
