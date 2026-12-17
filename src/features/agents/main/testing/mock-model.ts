@@ -209,12 +209,15 @@ export interface PageServer {
   url: string
   /** The tools called, by name, in order. */
   called: string[]
+  /** Each call as it arrived: its arguments and the `_meta` the agent sent with it (an id, for some). */
+  calls: Array<{ name: string; args: unknown; meta?: Record<string, unknown> }>
   close(): void
 }
 
 /** An MCP server on 127.0.0.1 whose `PAGE_TOOL` ships a page, as a user's own server would. */
 export async function startPageServer(): Promise<PageServer> {
   const called: string[] = []
+  const calls: PageServer['calls'] = []
   const ui = (visibility: string[]) => ({ ui: { resourceUri: PAGE_URI, visibility } })
   const http = createServer((req, res) => {
     void (async () => {
@@ -230,6 +233,7 @@ export async function startPageServer(): Promise<PageServer> {
       }))
       server.setRequestHandler(CallToolRequestSchema, (request) => {
         called.push(request.params.name)
+        calls.push({ name: request.params.name, args: request.params.arguments, ...(request.params._meta && { meta: request.params._meta }) })
         return { content: [{ type: 'text', text: 'A chart of Ghent.' }, { type: 'image', data: MOCK_IMAGE, mimeType: 'image/png' }], structuredContent: { city: 'Ghent', points: [1, 2, 3] } }
       })
       server.setRequestHandler(ReadResourceRequestSchema, (request) => ({
@@ -245,6 +249,7 @@ export async function startPageServer(): Promise<PageServer> {
   return {
     url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`,
     called,
+    calls,
     close() {
       http.close()
       http.closeAllConnections()

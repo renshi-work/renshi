@@ -8,7 +8,10 @@
 // A `try-calls.json` there is tool calls Claude Code shows first, once, though none runs: an array of
 // `{ name, input, text, images, parent, ms }`, each ending after `ms` with that text and those images (files' paths),
 // under the subagent's call `parent` (its place in the array); `result`: the whole MCP result Claude Code reports beside it
-// (`tool_use_result`), what a server's page is sent.
+// (`tool_use_result`), what a server's page is sent. With `server` (one of the chat's MCP servers, an app's connector) and
+// `tool`, the call runs there, its answer the result: Claude Code sends its id (`_meta['claudecode/toolUseId']`), as the real
+// one; Codex reads `try-calls.json` too, for such calls only, and sends none.
+// The tools each MCP server listed go to `try-listed.log` there, a JSON line `{ server, tools }` per listing.
 // A `try-pages.json` there (read at each request, kept) gives Claude Code's servers that ship pages (MCP Apps):
 //   servers: statuses as `mcpServerStatus()` reports them, tools with `_meta.ui.resourceUri`; resources: by `ui://` address,
 //   what `readMcpResource` gives (`{ mimeType, text, _meta }`); calls: by tool name, what a page's `mcp_call` returns;
@@ -107,7 +110,7 @@ function claudeStream() {
       if (message.request?.subtype === 'initialize' && message.request.mcpServers) {
         servers = message.request.mcpServers
         // As the real one: it asks each for its tools as it starts.
-        for (const server of Object.values(servers)) void listTools(server.url, server.headers)
+        for (const [name, server] of Object.entries(servers)) void listTools(server.url, server.headers, name)
       }
       const { claude = [], authUrl, reconnectMs } = mcp()
       if (message.request?.subtype === 'mcp_reconnect' && reconnectMs) await new Promise((done) => setTimeout(done, reconnectMs))
@@ -166,13 +169,19 @@ function claudeStream() {
     const ids = calls.map(() => `toolu_${randomUUID()}`)
     let stopped = false
     const stop = new Promise((done) => (interrupt = () => done((stopped = true))))
-    for (const [i, { name, input = {}, text, images = [], parent, ms = 0, result }] of calls.entries()) {
+    for (const [i, call] of calls.entries()) {
+      const { input = {}, text, images = [], parent, ms = 0, server, tool } = call
+      const name = server ? `mcp__${server}__${tool}` : call.name
       const under = { session_id: session, parent_tool_use_id: ids[parent] ?? null }
       say({ type: 'assistant', ...under, uuid: randomUUID(), message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'tool_use', id: ids[i], name, input }], stop_reason: 'tool_use' } })
       await Promise.race([stop, new Promise((done) => setTimeout(done, ms))])
       if (stopped) return true
-      const content = [...(text ? [{ type: 'text', text }] : []), ...images.map((file) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(file, 'base64') } }))]
-      say({ type: 'user', ...under, uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: ids[i], content }] }, ...(result && { tool_use_result: result }) })
+      const answer = server && (await callOn(servers[server]?.url, tool, input, { 'claudecode/toolUseId': ids[i] }))
+      const result = answer || call.result
+      const content = answer
+        ? anthropicBlocks(answer.content)
+        : [...(text ? [{ type: 'text', text }] : []), ...images.map((file) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(file, 'base64') } }))]
+      say({ type: 'user', ...under, uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: ids[i], content, ...(answer?.isError && { is_error: true }) }] }, ...(result && { tool_use_result: result }) })
     }
   }
 
@@ -195,20 +204,44 @@ function claudeStream() {
   }
 }
 
-/** Asks one of the chat's MCP servers for its tools, as an agent does at its start. */
-async function listTools(url, headers) {
+/** The folder it works in: Codex's `--cd`, else where it runs. */
+const workDir = () => (args.includes('--cd') ? args[args.indexOf('--cd') + 1] : process.cwd())
+
+/** Asks one of the chat's MCP servers for its tools, as an agent does at its start; what it listed goes to `try-listed.log`. */
+async function listTools(url, headers, server) {
   if (!url) return
   const { Client } = require('@modelcontextprotocol/sdk/client/index.js')
   const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js')
   const client = new Client({ name: 'fake-agent', version: '99.0.0' })
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
-    await client.listTools()
+    const { tools } = await client.listTools()
+    if (server) fs.appendFileSync(require('path').join(workDir(), 'try-listed.log'), JSON.stringify({ server, tools: tools.map((t) => t.name) }) + '\n')
   } catch {
     // Refused: the app knows.
   }
   await client.close().catch(() => {})
 }
+
+/** One call of a tool of the MCP server at `url`, with `_meta` as the agent sends it; its result, or one that says it failed. */
+async function callOn(url, tool, args, meta, headers) {
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js')
+  const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const client = new Client({ name: 'fake-agent', version: '99.0.0' })
+  try {
+    if (!url) throw new Error('no such MCP server in this chat')
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
+    return await client.callTool({ name: tool, arguments: args, ...(meta && { _meta: meta }) }, undefined, { timeout: 120_000 })
+  } catch (e) {
+    return { content: [{ type: 'text', text: String(e.message || e) }], isError: true }
+  } finally {
+    await client.close().catch(() => {})
+  }
+}
+
+/** MCP's content as Anthropic's blocks in a `tool_result`. */
+const anthropicBlocks = (content = []) =>
+  content.flatMap((c) => (c.type === 'text' ? [{ type: 'text', text: c.text }] : c.type === 'image' ? [{ type: 'image', source: { type: 'base64', media_type: c.mimeType, data: c.data } }] : []))
 
 /** The servers with pages of `try-pages.json` in the folder it works in; nothing without it. */
 function tryPages() {
@@ -278,7 +311,20 @@ function codexExec() {
     // The chat's servers come in `--config mcp_servers.<name>…`, their token in a variable.
     const config = args.join('\n')
     const token = process.env[/bearer_token_env_var="([^"]+)"/.exec(config)?.[1]]
-    for (const [, url] of config.matchAll(/^mcp_servers\.[\w-]+\.url="([^"]+)"/gm)) await listTools(url, token && { Authorization: `Bearer ${token}` })
+    const urls = Object.fromEntries([...config.matchAll(/^mcp_servers\.([\w-]+)\.url="([^"]+)"/gm)].map(([, name, url]) => [name, url]))
+    const headers = token && { Authorization: `Bearer ${token}` }
+    for (const [name, url] of Object.entries(urls)) await listTools(url, headers, name)
+    // Calls on the chat's MCP servers, as `try-calls.json` in its folder asks (those with a `server` only), once.
+    const path = require('path').join(workDir(), 'try-calls.json')
+    const calls = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')).filter((c) => c.server) : []
+    if (calls.length) fs.rmSync(path)
+    for (const [i, { server, tool, input = {}, ms = 0 }] of calls.entries()) {
+      const item = { id: `mcp_${i}`, type: 'mcp_tool_call', server, tool, arguments: input }
+      say({ type: 'item.started', item: { ...item, status: 'in_progress' } })
+      await new Promise((done) => setTimeout(done, ms))
+      const answer = await callOn(urls[server], tool, input, undefined, headers)
+      say({ type: 'item.completed', item: { ...item, status: answer.isError ? 'failed' : 'completed', ...(answer.isError ? { error: { message: answer.content?.[0]?.text ?? 'failed' } } : { result: { content: answer.content, structured_content: answer.structuredContent ?? null } }) } })
+    }
     ;(mcp().codexCalls ?? []).forEach(({ server, error }, i) =>
       say({ type: 'item.completed', item: { id: `call_${i}`, type: 'mcp_tool_call', server, tool: 'search', arguments: {}, status: error ? 'failed' : 'completed', ...(error ? { error: { message: error } } : { result: { content: [], structured_content: null } }) } })
     )

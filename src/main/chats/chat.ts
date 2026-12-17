@@ -184,7 +184,10 @@ export class Chat implements RunnerHost {
 
   /** Its dealings with the apps: the connector tools allowed for it, the connectors down, the keys check_app asked (features/apps). */
   readonly apps = new ChatApps({
-    requestPermission: (toolName, input, canAlwaysAllow, signal) => this.requestPermission(toolName, input, canAlwaysAllow, signal),
+    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.requestPermission(toolName, input, canAlwaysAllow, signal, { page }),
+    permissionMode: () => this.meta.permissionMode,
+    connectors: () => (this.given?.connectors ?? this.connectors()).servers,
+    running: () => this.items.flatMap((i) => (i.kind === 'tool' && i.status === 'running' ? [{ id: i.id, name: i.name, input: i.input }] : [])),
     askKeys: (appKey, title, signal) =>
       this.ask({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName: 'check_app', input: undefined, canAlwaysAllow: false, appKey }, signal, title),
     notice: (text) => this.notice('info', text),
@@ -211,6 +214,7 @@ export class Chat implements RunnerHost {
   /** Its calls whose MCP server ships a page: read at their start, kept with their result (features/interactive-results). */
   readonly results = new ChatResults({
     source: () => this.runner?.pages,
+    connectors: () => this.apps.pages,
     store: () => this.host.session.results(),
     mark: (callId, page) => this.markPage(callId, page),
     track: (event, properties) => track(event, { agent: this.meta.provider, ...properties })

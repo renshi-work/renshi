@@ -5,7 +5,19 @@ export type * from './types'
 export { LIMITS } from './limits'
 
 /** Whether a page may call this tool: its server says so, or says nothing. */
-export const callableByPage = ({ visibility }: ResultTool) => !visibility || visibility.includes('app')
+export const callableByPage = ({ visibility }: Pick<ResultTool, 'visibility'>) => !visibility || visibility.includes('app')
+
+/** Whether the agent is offered this tool: the standard keeps one its server reserves for its page (`['app']`) from it. */
+export const offeredToModel = ({ visibility }: Pick<ResultTool, 'visibility'>) => !visibility || visibility.includes('model')
+
+/** A tool's `_meta.ui` as its server lists it: its page (`resourceUri`; the flat `ui/resourceUri` deprecated) and `visibility`. */
+export function toolUi(tool: { _meta?: Record<string, unknown> }): { uri?: string; visibility?: string[] } {
+  const meta = tool._meta ?? {}
+  const ui = meta.ui && typeof meta.ui === 'object' ? (meta.ui as { resourceUri?: unknown; visibility?: unknown }) : {}
+  const uri = typeof ui.resourceUri === 'string' ? ui.resourceUri : typeof meta['ui/resourceUri'] === 'string' ? meta['ui/resourceUri'] : undefined
+  const visibility = Array.isArray(ui.visibility) ? ui.visibility.filter((v): v is string => typeof v === 'string') : undefined
+  return { ...(uri && /^ui:\/\/\S+$/.test(uri) && { uri }), ...(visibility && { visibility }) }
+}
 
 /** What the window asks of a chat's pages. Main finds the call's server itself: the window never names one. */
 export interface InteractiveResultsCalls {

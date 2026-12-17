@@ -64,6 +64,10 @@ it to the transcript.
 - An agent's pages come from its runner's `Runner.pages`, a `ResultSource` (`page(tool)`, `read`, `tools`, `call`): one
   small source per agent. Only Claude Code has one (`ClaudePages`, features/agents' `main/claude-pages.ts`): what its `init`
   says it does (`CLAUDE_PAGES`), else rows as before. Codex, Copilot and DeepSeek have none.
+- The installed apps' connectors, which Renshi itself is the client of, have their own: features/apps' `ConnectorPages`
+  (`chat.apps.pages`, a `ConnectorSource`), whatever the agent. `ChatResults` asks it for its servers' calls (`owns`)
+  and the runner's for the rest, so a runner's source never sees a connector's call. A connector's row keeps the whole
+  result that passed through the connector (`ConnectorSource.result`), not the agent's copy of it (DeepSeek's is text).
 - `main/chat-results.ts`, one `ChatResults` per core `Chat`: at a call's start it asks whether the call's server ships a
   page, marks the row (`AgentItem.page`, so the transcript gives it a frame at once) and reads the page; at its end it
   keeps the whole result. `main/store.ts` keeps them in `<session data>/tool-pages/`, never in the transcript: a call's

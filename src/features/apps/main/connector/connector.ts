@@ -2,7 +2,8 @@ import { appVersion } from '../electron'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type ReadResourceResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { callableByPage, offeredToModel, toolUi } from '../../../interactive-results/shared'
 import type { PermissionMode } from '../../../../shared/core/agents'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { isNoProfile } from '../../../../shared/core/no-profile'
@@ -36,6 +37,18 @@ const FRESH_MS = 10 * 60_000
 const CONNECT_TIMEOUT_MS = 20_000
 /** A tool call may wait for a slow service, not forever. */
 const CALL_TIMEOUT_MS = 5 * 60_000
+
+/**
+ * What Renshi tells the vendor's server it can do besides tools: show the pages a server ships with its tools' results
+ * (MCP Apps, SEP-1865, `io.modelcontextprotocol/ui`). A server may then list tools only a page calls, and give pages.
+ */
+export const CONNECTOR_CAPABILITIES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }
+
+/** Whether the agent is offered a tool: not one its server reserves for its page (`_meta.ui.visibility` without `model`). */
+export const forAgent = (tool: Tool) => offeredToModel(toolUi(tool))
+
+/** Whether a page may call a tool: one its server lets pages call (`visibility` with `app`, or none). */
+export const forPage = (tool: Tool) => callableByPage(toolUi(tool))
 
 /** The connector an installation's app declares, if any (a manifest that cannot be read has none). */
 export function connectorDef(found: Pick<AppInstallation, 'app'>): AppConnectorDef | undefined {
@@ -78,7 +91,7 @@ async function connect(installationId: string): Promise<Live> {
   if (!def) throw new Error(`${holderName(installationId)} has no connector.`)
   // The keys' own rule: `mcp.url` must be one of the hosts of every secret its headers use.
   const { url, headers } = filledRequest(def.url, def.headers, holderScope(installationId))
-  const client = new Client({ name: 'Renshi', version: appVersion() })
+  const client = new Client({ name: 'Renshi', version: appVersion() }, { capabilities: CONNECTOR_CAPABILITIES })
   // Said, not left to the SDK's default: a redirect to another origin would take the keyed headers along.
   const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers }, redirectPolicy: 'same-origin' })
   const timeout = AbortSignal.timeout(CONNECT_TIMEOUT_MS)
@@ -186,7 +199,7 @@ export interface ConnectorTarget {
   /** The chat's permission mode now (Full access asks nothing). */
   permissionMode(): PermissionMode
   /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a connector down. */
-  apps: Pick<ChatApps, 'approveTool' | 'connectorDown'>
+  apps: Pick<ChatApps, 'approveTool' | 'connectorDown' | 'pages'>
 }
 
 const text = (message: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: message }], ...(isError && { isError }) })
@@ -219,10 +232,58 @@ function noteCall(installationId: string, tool: Tool | undefined, answer: CallTo
   })
 }
 
+/** A call through the connector: the agent's, or a page's of that server (`page`: the card says the page asked). */
+export interface ConnectorCall {
+  name: string
+  args: Record<string, unknown>
+  page?: boolean
+}
+
 /**
- * The connector as one chat's agent sees it, under `serverName` (`linear_globex`): the vendor's tools minus
- * those set Off; a call to a tool set Ask waits for the user (not in Full access). The vendor's answer goes back
- * as it came.
+ * Calls a tool of the connector under its rules, for the agent or for a page: a tool Off, or not for that caller (the
+ * agent never calls one reserved for the page, a page only one it may), is refused; one set Ask waits for the user
+ * (not in Full access), the card naming a page that asked. The vendor's answer comes back as it came. Throws, in the
+ * caller's words, when it does not run or the vendor failed.
+ */
+export async function callConnectorTool(installationId: string, serverName: string, target: ConnectorTarget, call: ConnectorCall, signal: AbortSignal): Promise<CallToolResult> {
+  const service = holderManifest(installationId)?.name ?? 'the service'
+  let current: Live
+  try {
+    current = await connectorLive(installationId)
+  } catch (err) {
+    throw new Error(`The ${holderName(installationId)} connector is unavailable: ${downReason(failure(err), service)}.`, { cause: err })
+  }
+  const { name, args, page } = call
+  const tool = current.tools.find((t) => t.name === name)
+  const state = holder(installationId)?.connector
+  const allowed = tool && (page ? forPage(tool) : forAgent(tool))
+  const access = allowed ? toolAccess(state, { name, readOnly: tool.annotations?.readOnlyHint === true }) : 'off'
+  if (access === 'off') throw new Error(`No tool "${name}" on this connector.`)
+  if (access === 'ask' && target.permissionMode() !== 'bypass') {
+    const ok = await target.apps.approveTool(`mcp__${serverName}__${name}`, args, signal, page ? serverName : undefined)
+    if (!ok) throw new Error('The user declined. Do not retry this call unless they ask you to.')
+  }
+  try {
+    const answer = (await current.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
+    noteCall(installationId, tool, answer)
+    return answer
+  } catch (err) {
+    // A dropped connection: the next call connects again.
+    if (live.get(installationId) === current) resetConnector(installationId)
+    throw new Error(`${service}: ${errorMessage(err)}`, { cause: err })
+  }
+}
+
+/** A resource of the connector's server (a page's `ui://` address), read with the holder's keys. */
+export async function readConnectorResource(installationId: string, uri: string): Promise<ReadResourceResult> {
+  const { client } = await connectorLive(installationId)
+  return client.readResource({ uri }, { timeout: CONNECT_TIMEOUT_MS })
+}
+
+/**
+ * The connector as one chat's agent sees it, under `serverName` (`linear_globex`): the vendor's tools minus those set
+ * Off and those reserved for its pages; a call goes through `callConnectorTool` and is noted for the chat
+ * (`ConnectorPages.called`), which matches it to its row for the page.
  */
 export function connectorServer(installationId: string, serverName: string, target: ConnectorTarget, signal: AbortSignal): Server {
   const server = new Server({ name: serverName, version: appVersion() }, { capabilities: { tools: {} } })
@@ -235,7 +296,7 @@ export function connectorServer(installationId: string, serverName: string, targ
       const { tools } = await connectorLive(installationId)
       const state = holder(installationId)?.connector
       return {
-        tools: tools.filter((t) => toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true }) !== 'off')
+        tools: tools.filter((t) => forAgent(t) && toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true }) !== 'off')
       }
     } catch (err) {
       const why = failure(err)
@@ -245,30 +306,16 @@ export function connectorServer(installationId: string, serverName: string, targ
   })
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params
-    let current: Live
+    const { name, arguments: args, _meta } = request.params
+    const noted = target.apps.pages.called({ server: serverName, tool: name, args: args ?? {}, meta: _meta })
+    let answer: CallToolResult
     try {
-      current = await connectorLive(installationId)
+      answer = await callConnectorTool(installationId, serverName, target, { name, args: args ?? {} }, signal)
     } catch (err) {
-      return text(`The ${named()} connector is unavailable: ${downReason(failure(err), service())}.`, true)
+      answer = text(errorMessage(err), true)
     }
-    const tool = current.tools.find((t) => t.name === name)
-    const state = holder(installationId)?.connector
-    const access = tool ? toolAccess(state, { name, readOnly: tool.annotations?.readOnlyHint === true }) : 'off'
-    if (access === 'off') return text(`No tool "${name}" on this connector.`, true)
-    if (access === 'ask' && target.permissionMode() !== 'bypass') {
-      const ok = await target.apps.approveTool(`mcp__${serverName}__${name}`, args ?? {}, signal)
-      if (!ok) return text('The user declined. Do not retry this call unless they ask you to.', true)
-    }
-    try {
-      const answer = (await current.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
-      noteCall(installationId, tool, answer)
-      return answer
-    } catch (err) {
-      // A dropped connection: the next call connects again.
-      if (live.get(installationId) === current) resetConnector(installationId)
-      return text(`${service()}: ${errorMessage(err)}`, true)
-    }
+    noted(answer)
+    return answer
   })
 
   return server
