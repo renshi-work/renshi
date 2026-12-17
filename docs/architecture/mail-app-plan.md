@@ -1,6 +1,6 @@
 # Mail: an included app for any mailbox
 
-Status: agreed on 2026-12-16, designed (74 screens, "Renshi Mail" on claude.ai), first review's comments applied on 2026-12-17; multitasking still open. Ticket: DUC-1467.
+Status: agreed on 2026-12-16, designed (79 screens, "Renshi Mail" on claude.ai), the review's comments applied on 2026-12-17. Ticket: DUC-1467.
 
 ## What it is
 
@@ -62,7 +62,8 @@ once and stays readable offline. Archive and the rest show at once and go back i
 - The open conversation's actions (Archive, Delete, Move to, Mark as unread, Star, Attach to chat, ⋯) are in the row over it; a
   message's own are in its ⋯. Reply, the only filled button, is under the last message and opens in that place. Reply
   all shows only with someone else to answer.
-- New message takes the reading pane (`/new`), the whole pane under 768 px.
+- New message (and its drafts) is a window docked at the bottom middle: the list and the conversation stay usable
+  behind it. Minimised, it is a bar there, several side by side. In a session's pane it takes the pane's width.
 - Archive, delete, move and discard act at once with Undo. Only "Delete for good", in Trash, asks.
 - A notification, a chip in a chat and a linked session are about the conversation, not one message.
 - No "Found:" line at sign-in: "Goes only to imap…, smtp…" already says it.
@@ -72,6 +73,9 @@ once and stays readable offline. Archive and the rest show at once and go back i
   session"; with none it is a plain button that starts a session with the email. Several selected: the same button.
 - The usual mail apps' keys (J/K, E, #, V, S, ⇧U, R, A, F, C, /, G then I…, Z), each in its button's tooltip, all on
   one sheet opened by `?`.
+- ⌘K opens on what Mail shows: "This conversation" (or "3 conversations", or "This message" while writing), then
+  "Mail", then Renshi's own. Every row shows its key, so the palette is where keys are learnt. Typed, Mail's commands
+  rank with Renshi's and the sessions, each saying where it acts.
 - Gmail and Google Workspace: three numbered steps under the App password field, and the line about 2-Step
   Verification. Google's own refusal of an account password is said under the field.
 - Renshi's Install dialog drops Source, Publisher and License (they are on the app's page); "Not reviewed by Renshi"
@@ -80,9 +84,14 @@ once and stays readable offline. Archive and the rest show at once and go back i
 ## Framework changes this needs
 
 - `AttachToChatButton` in `@renshi/app`: core's `AddToChatButton` for an app item (today apps only get the menu item).
-- An app declares its keys (manifest or SDK); Renshi lists them under the app in Settings, Shortcuts.
+- **Commands**: an app's page declares what it can do now (label, icon, key, group: "This conversation", "Mail"), as
+  what is on screen changes. From that one declaration Renshi binds the keys while the page has the focus (never
+  while typing, never over Renshi's own), opens ⌘K on those groups with the context line naming the app and the
+  item, ranks them while typing, draws the `?` sheet, and lists them under the app in Settings, Shortcuts.
 - `describeKeys` gains numbered `steps` beside its `line`.
 - `InstallAppDialog` without `AppFactRows`.
+
+Later, not in this build: ⌘-click on an app's item opens it apart (a tab or another way, to decide).
 
 ## Not in the first version
 
