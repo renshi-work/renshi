@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { PopoverAnchor } from '@renshi/design/components/popover'
-import { BrowserNameField, NewBrowserItems, NewIdentityPopover, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { BrowserNameField, NewBrowserItems, NewIdentityPopover, useNewIdentityNaming, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { ChatBadge } from '@/chat/ChatBadge'
 import { useReorderDrag } from '@/hooks/use-reorder-drag'
 import { pillKeyMove } from '@/lib/pill-keys'
@@ -96,7 +96,7 @@ export function WorkspacePills({
   // Hidden, the tabs share the bar with the chats and the button weighs in the sharing: no width is sure to come back.
   const overflow = useRowOverflow(row, hidden ? 0 : ALL_TABS_WIDTH)
   const { over, dragProps } = useReorderDrag<PillKey>(WORKSPACE_PILL_DRAG_TYPE, (key, target, side) => dispatch({ type: 'reorder', key, target, side }))
-  const [naming, setNaming] = useState(false)
+  const { naming, setNaming, onNewIdentity, onCloseAutoFocus } = useNewIdentityNaming()
 
   const pillElement = (key: PillKey) => list.current?.querySelector<HTMLElement>(`[data-workspace-pill="${CSS.escape(key)}"]`)
   /** How a tab looks on its pill (`active`: the one shown) and in All tabs; null while nothing is known of it. */
@@ -267,8 +267,8 @@ export function WorkspacePills({
                 </Button>
               </DropdownMenuTrigger>
             </PopoverAnchor>
-            {/* Focus goes to the name field, not back to the +, when "New identity…" closes the menu. */}
-            <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={(e) => naming && e.preventDefault()}>
+            {/* After "New identity…" (in the submenu: picking closes the whole menu), the menu closed opens the name field. */}
+            <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
               {menuGroups(items).map((group, i) => (
                 <DropdownMenuGroup key={i}>
                   {i > 0 && <DropdownMenuSeparator />}
@@ -282,7 +282,7 @@ export function WorkspacePills({
                             {label}
                           </DropdownMenuSubTrigger>
                           <DropdownMenuSubContent className="w-52">
-                            <NewBrowserItems project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} onNewIdentity={() => setNaming(true)} />
+                            <NewBrowserItems project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} onNewIdentity={onNewIdentity} />
                           </DropdownMenuSubContent>
                         </DropdownMenuSub>
                       )
