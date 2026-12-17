@@ -447,13 +447,12 @@ function codexLogin() {
  * else is refused.
  */
 function copilotServer() {
-  const MODELS = ['claude-opus-5.5', 'claude-haiku-4.5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6.1-terra'].map((id) => ({
-    id,
-    name: id,
-    capabilities: { supports: { vision: true, reasoningEffort: true }, limits: {} },
-    supportedReasoningEfforts: ['low', 'medium', 'high'],
-    defaultReasoningEffort: 'medium'
-  }))
+  // Haiku takes no effort level, as Copilot lists it.
+  const MODELS = ['claude-opus-5.5', 'claude-haiku-4.5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6.1-terra'].map((id) =>
+    id === 'claude-haiku-4.5'
+      ? { id, name: id, capabilities: { supports: { vision: true, reasoningEffort: false }, limits: {} } }
+      : { id, name: id, capabilities: { supports: { vision: true, reasoningEffort: true }, limits: {} }, supportedReasoningEfforts: ['low', 'medium', 'high'], defaultReasoningEffort: 'medium' }
+  )
   let apps = false
   const answers = {
     connect: () => ({ ok: true, protocolVersion: 4, version: '99.0.0' }),
