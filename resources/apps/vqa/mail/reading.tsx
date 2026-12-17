@@ -263,7 +263,7 @@ export function BodyView({ id, body, sender }: { id: number; body: MessageBody; 
 /** "Download message": its source, saved where the user picks. */
 export async function download(id: number) {
   try {
-    await saveFile(await mail.messageSource(id))
+    await saveFile(mail.messageSource(id))
   } catch (err) {
     toast.error('Could not save the message', { description: err instanceof Error ? err.message : String(err) })
   }

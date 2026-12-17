@@ -72,6 +72,7 @@ export async function syncFolder(path: string): Promise<number> {
     let oldest = record.oldest
     let complete = !!record.complete
     if (!box.exists) {
+      db.run('DELETE FROM bodies WHERE message_id IN (SELECT id FROM messages WHERE folder = ?)', [path])
       db.run('DELETE FROM messages WHERE folder = ?', [path])
       oldest = null
       complete = true
@@ -86,10 +87,12 @@ export async function syncFolder(path: string): Promise<number> {
         const got = (await copyMessages(flow, path, `${record.uidNext}:*`, true, me)).filter((uid) => uid >= record.uidNext!)
         arrived = got.length
       }
-      await syncFlags(flow, path, oldest, record.modseq, box.highestModseq, box.noModseq)
+      // From the oldest kept here, a search's older finds included: they change and go like the rest.
+      const low = Math.min(oldest, db.query<{ low: number | null }>('SELECT min(uid) AS low FROM messages WHERE folder = ?', [path])[0]?.low ?? oldest)
+      await syncFlags(flow, path, low, record.modseq, box.highestModseq, box.noModseq)
       // What is gone from the server (expunged here, moved elsewhere).
-      const there = new Set((await flow.search({ uid: `${oldest}:*` }, { uid: true })) || [])
-      const here = db.query<{ id: number; uid: number }>('SELECT id, uid FROM messages WHERE folder = ? AND uid >= ?', [path, oldest])
+      const there = new Set((await flow.search({ uid: `${low}:*` }, { uid: true })) || [])
+      const here = db.query<{ id: number; uid: number }>('SELECT id, uid FROM messages WHERE folder = ? AND uid >= ?', [path, low])
       const gone = here.filter((m) => !there.has(m.uid)).map((m) => m.id)
       forgetMessages(gone)
     }

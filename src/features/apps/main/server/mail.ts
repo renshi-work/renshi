@@ -128,7 +128,7 @@ async function addressOf(target: Target, scope: FetchScope | undefined): Promise
   }
   if (renshiPorts().includes(port) && isLocalAddress(address)) throw new MailError('MAIL_REFUSED', `Renshi does not let an app reach Renshi's own port ${port}.`)
   if (scope?.refuseLocal && isPrivateAddress(address)) {
-    scope.refuseLocal(`${mailServerLabel(target.server, target.protocol)}:${port}`)
+    scope.refuseLocal(`${host.includes(':') ? `[${host}]` : host}:${port}`)
     throw new MailError('MAIL_REFUSED', `Renshi does not let this app connect to this computer or its local network (${host}:${port}) until the user allows it.`)
   }
   return address

@@ -185,6 +185,14 @@ describe('the addresses', () => {
     expect(cleanSrcset('data:image/png;base64,AA 1x, https://img.example/b.png 2x', false)).toEqual({ value: 'data:image/png;base64,AA 1x', blocked: 1 })
     expect(cleanSrcset('https://img.example/b.png 2x', true)).toEqual({ value: 'https://img.example/b.png 2x', blocked: 0 })
   })
+
+  it('a srcset is read as the browser reads it: no remote picture hides after a comma without a space', () => {
+    const sneaky = 'data:image/gif;base64,R0lGOD 1x,https://tracker.example/p.png?u=1 2x'
+    expect(cleanSrcset(sneaky, false)).toEqual({ value: 'data:image/gif;base64,R0lGOD 1x', blocked: 1 })
+    // Descriptors that are not a width or density take the candidate away.
+    expect(cleanSrcset('data:image/png;base64,AA https://tracker.example/q.png', false)).toEqual({ blocked: 0 })
+    expect(cleanSrcset('data:image/png;base64,AA,, https://img.example/c.png 3x', true)).toEqual({ value: 'data:image/png;base64,AA, https://img.example/c.png 3x', blocked: 0 })
+  })
 })
 
 describe('cleanCss', () => {

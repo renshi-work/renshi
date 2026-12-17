@@ -64,9 +64,11 @@ export interface PageLink {
   openAppSettings(): void
   openUrl(url: string): void
   /** SDK 1.4's files: saved where the user picks, or opened in the computer's app (each on the user's press). */
-  saveFile(file: AppFile): Promise<boolean>
-  saveFiles(files: AppFile[]): Promise<boolean>
-  openFile(file: AppFile): Promise<void>
+  /** The user's press taken now for a file the page is still fetching: a grant the file op then names. */
+  filePress(): Promise<string>
+  saveFile(file: AppFile, grant?: string): Promise<boolean>
+  saveFiles(files: AppFile[], grant?: string): Promise<boolean>
+  openFile(file: AppFile, grant?: string): Promise<void>
   setCount(count: number | undefined): void
   setTitle(title: string | undefined): void
   /** An item's drag starts: what the message box reads at the drop. */

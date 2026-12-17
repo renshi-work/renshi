@@ -98,9 +98,10 @@ export function frameLink(
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),
-    saveFile: (file: AppFile) => port.ask('saveFile', { file }) as Promise<boolean>,
-    saveFiles: (files: AppFile[]) => port.ask('saveFiles', { files }) as Promise<boolean>,
-    openFile: async (file: AppFile) => void (await port.ask('openFile', { file })),
+    filePress: () => port.ask('filePress', {}) as Promise<string>,
+    saveFile: (file: AppFile, grant?: string) => port.ask('saveFile', { file, ...(grant && { grant }) }) as Promise<boolean>,
+    saveFiles: (files: AppFile[], grant?: string) => port.ask('saveFiles', { files, ...(grant && { grant }) }) as Promise<boolean>,
+    openFile: async (file: AppFile, grant?: string) => void (await port.ask('openFile', { file, ...(grant && { grant }) })),
     setCount: (count: number | undefined) => port.tell('setCount', { count }),
     setTitle: (title: string | undefined) => port.tell('setTitle', { title }),
     // The drag relay (../drag.ts) hands the item to Renshi with the drag's start; Renshi names its app. In the page the drag

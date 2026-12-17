@@ -168,9 +168,11 @@ export const FRAME_OPS = {
    * SDK 1.4's files, each on the user's press in the frame: saved where they pick (Renshi's Save dialog; a folder for
    * several, no file written over), or opened in the computer's app for its kind (documents and pictures only).
    */
-  saveFile: z.object({ file: appFileSchema }),
-  saveFiles: z.object({ files: appFilesSchema }),
-  openFile: z.object({ file: appFileSchema }),
+  /** The user's press taken now, for a file whose bytes come later: a grant the next file op names (`filePress`). */
+  filePress: z.object({}),
+  saveFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
+  saveFiles: z.object({ files: appFilesSchema, grant: text(64).optional() }),
+  openFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
   /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
@@ -265,6 +267,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'legacyApi',
   'startSession',
   'attach',
+  'filePress',
   'saveFile',
   'saveFiles',
   'openFile',

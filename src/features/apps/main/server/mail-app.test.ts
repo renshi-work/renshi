@@ -13,11 +13,13 @@ import { startServerHost, type ServerHost } from './process'
  * Mail's server.ts (resources/apps/vqa/mail) in a confined host, against a real Dovecot: only when RENSHI_DOVECOT says
  * where, `imap-port,smtp-port[,password]` on this computer, both offering STARTTLS (any user, that password), e.g. Dovecot 2.4 in Docker:
  *
- *   RENSHI_DOVECOT=41143,41587 ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/mail-app.test.ts
+ *   RENSHI_DOVECOT=41143,41587 [RENSHI_MAILPIT=48025] ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/mail-app.test.ts
  *
  * Each run signs in as a new user, so its mailbox starts empty.
  */
 const DOVECOT = process.env.RENSHI_DOVECOT
+/** Mailpit's web port, when the Dovecot's submissions go there: what was delivered is compared with Sent. */
+const MAILPIT = process.env.RENSHI_MAILPIT
 const [IMAP_PORT, SMTP_PORT, PASSWORD = 's3cret "p\\a'] = (DOVECOT ?? '').split(',')
 const USER = `sam.${Date.now().toString(36)}@harbourline.example`
 const APP = join(import.meta.dirname, '../../../../../resources/apps/vqa/mail')
@@ -198,20 +200,44 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     const draft = await call<{ id: string; to: { address: string }[]; subject: string }>('startDraft', 'reply', conv.last)
     expect(draft.to.map((p) => p.address)).toEqual(['aleksandra@northwind.example'])
     expect(draft.subject).toBe('Re: Meridian arrival moved to Tuesday')
-    const saved = await call<{ saved: boolean }>('saveDraft', { ...draft, html: '<p>Both plugs are free.</p>' }, { server: true })
+    // Someone whose name has a comma: one recipient, not two.
+    const withComma = { ...draft, cc: [{ name: 'Doe, Ann', address: 'ann.doe@northwind.example' }] }
+    const saved = await call<{ saved: boolean }>('saveDraft', { ...withComma, html: '<p>Both plugs are free.</p>' }, { server: true })
     expect(saved.saved).toBe(true)
+    // Two saves at once (the timer and closing the window) leave one copy.
+    await Promise.all([1, 2].map(() => call('saveDraft', { ...withComma, html: '<p>Both plugs are free.</p>' }, { server: true })))
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(1)
     const kinds = await call<Record<string, { to: { address: string }[]; subject: string }>>('draftKinds', conv.last)
     expect(kinds.reply.to.map((p) => p.address)).toEqual(['aleksandra@northwind.example'])
     expect(kinds.forward).toMatchObject({ to: [], subject: 'Fwd: Re: Meridian arrival moved to Tuesday' })
     await call('addAttachment', draft.id, 'plan.txt', 'text/plain', Buffer.from('berth 4').toString('base64'))
     // A save the page sent before the file was in keeps it.
-    const resaved = await call<{ attachments: { name: string }[] }>('saveDraft', { ...draft, html: '<p>Both plugs are free.</p>' })
+    const resaved = await call<{ attachments: { name: string }[] }>('saveDraft', { ...withComma, html: '<p>Both plugs are free.</p>' })
     expect(resaved.attachments.map((a) => a.name)).toEqual(['plan.txt'])
     expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sent', thread })
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(0)
     const after = await call<{ messages: { mine: boolean; folder: string }[] }>('conversation', thread, { box: 'inbox' })
     expect(after.messages.map((m) => m.folder)).toEqual(['Inbox', 'Sent', 'Inbox', 'Sent'])
+    // The copy in Sent is the message that went: the same Message-ID, so a reply to it finds this conversation.
+    const flow = await direct()
+    const lock = await flow.getMailboxLock('Sent')
+    let kept: string | undefined
+    let cc: string | undefined
+    try {
+      for await (const m of flow.fetch('*', { envelope: true })) {
+        kept = m.envelope?.messageId
+        cc = m.envelope?.cc?.map((p) => `${p.name}|${p.address}`).join(';')
+      }
+    } finally {
+      lock.release()
+      await flow.logout()
+    }
+    expect(cc).toBe('Doe, Ann|ann.doe@northwind.example')
+    if (MAILPIT) {
+      const got = (await (await fetch(`http://127.0.0.1:${MAILPIT}/api/v1/messages?limit=1`)).json()) as { messages: { MessageID: string; Cc: { Name: string; Address: string }[] }[] }
+      expect(`<${got.messages[0].MessageID}>`).toBe(kept)
+      expect(got.messages[0].Cc).toEqual([{ Name: 'Doe, Ann', Address: 'ann.doe@northwind.example' }])
+    }
   }, 30_000)
 
   it('opens a draft written elsewhere with its files', async () => {

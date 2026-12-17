@@ -121,30 +121,63 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
   return draftOf(id)!
 }
 
+/** Each draft's saves to the server, one after the other: two at once would each leave a copy. */
+const serverSaves = new Map<string, Promise<void>>()
+
 /** The draft's copy in the mailbox's Drafts, replacing the one before. */
-async function keepOnServer(id: string) {
+function keepOnServer(id: string): Promise<void> {
+  const next = (serverSaves.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => replaceOnServer(id))
+  serverSaves.set(id, next)
+  void next.finally(() => serverSaves.get(id) === next && serverSaves.delete(id)).catch(() => undefined)
+  return next
+}
+
+/** The Message-ID every copy of a draft carries in Drafts: how its old copies are found without UIDPLUS. */
+const draftMessageId = (id: string) => `<draft-${id}@mail.renshi>`
+
+async function replaceOnServer(id: string) {
   const record = draftRecord(id)
   const folder = folderOf('drafts')?.path
   if (!record || !folder) return
-  const raw = await compose(fromRecord(record), { forDrafts: true })
+  const messageId = draftMessageId(id)
+  const raw = await compose(fromRecord(record), { forDrafts: true, messageId })
+  // The copies there before this one: the one saved last, and any a server without UIDPLUS left unnamed.
+  const before = await withFolder(folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
   const flow = await imap()
   const appended = await flow.append(folder, raw, ['\\Draft', '\\Seen'])
-  if (record.uid != null && record.folder) {
+  let uid = appended ? (appended.uid ?? null) : null
+  if (uid == null) {
+    const now = await withFolder(folder, (f) => f.search({ header: { 'message-id': messageId } }, { uid: true })).catch(() => [] as number[])
+    uid = (now || []).filter((u) => !(before || []).includes(u)).sort((a, b) => b - a)[0] ?? null
+  }
+  const old = new Set<number>((before || []).filter((u) => u !== uid))
+  if (record.uid != null && record.folder === folder && record.uid !== uid) old.add(record.uid)
+  if (old.size) await withFolder(folder, (f) => f.messageDelete([...old].join(','), { uid: true })).catch(() => undefined)
+  else if (record.uid != null && record.folder && record.folder !== folder) {
     await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true })).catch(() => undefined)
   }
-  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [folder, appended ? (appended.uid ?? null) : null, id])
+  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [folder, uid, id])
   await syncFolder(folder).catch(() => undefined)
 }
 
 /** Discards a draft, here and in the mailbox's Drafts. */
 export async function discardDraft(id: string): Promise<void> {
+  // A save still going would put a copy back after this.
+  await serverSaves.get(id)?.catch(() => undefined)
   const record = draftRecord(id)
   db.run('DELETE FROM drafts WHERE id = ?', [id])
   db.run('DELETE FROM draft_files WHERE draft = ?', [id])
   if (record?.uid != null && record.folder) {
     await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true }))
-    await syncFolder(record.folder).catch(() => undefined)
   }
+  // Copies a server without UIDPLUS left unnamed.
+  const drafts = folderOf('drafts')?.path
+  if (record && drafts) {
+    const left = await withFolder(drafts, (f) => f.search({ header: { 'message-id': draftMessageId(id) } }, { uid: true })).catch(() => false as const)
+    if (left && left.length) await withFolder(drafts, (f) => f.messageDelete(left.join(','), { uid: true })).catch(() => undefined)
+  }
+  const touched = record?.folder ?? (record ? drafts : undefined)
+  if (touched) await syncFolder(touched).catch(() => undefined)
 }
 
 /** A draft written elsewhere (in the mailbox's Drafts), opened to go on with it. */
@@ -222,7 +255,9 @@ export async function sendDraft(id: string): Promise<{ said: string; thread?: st
   const draft = fromRecord(record)
   const problem = draftProblem(draft)
   if (problem) throw new Error(problem)
-  const mail = await mailOptions(draft, {})
+  // One Message-ID and Date for what goes and the copy kept in Sent: a reply to it finds its conversation.
+  const address = await myAddress()
+  const mail = await mailOptions(draft, { messageId: `<${randomUUID()}@${address?.split('@')[1] || 'mail.renshi'}>`, date: new Date() })
   const transport = createTransport({
     host: 'mail',
     port: 465,
@@ -266,7 +301,7 @@ function noteSent(to: Person[]) {
 }
 
 /** Nodemailer's message: the From with the name shown to others, the quote and the forwarded files. */
-async function mailOptions(draft: Draft, { forDrafts = false }: { forDrafts?: boolean }) {
+async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }: MailOptions) {
   const address = await myAddress()
   if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
   const { name } = prefs()
@@ -288,9 +323,12 @@ async function mailOptions(draft: Draft, { forDrafts = false }: { forDrafts?: bo
   const refs = about ? [...(about.refs ? about.refs.split(' ') : []), ...(about.messageId ? [about.messageId] : [])] : []
   return {
     from: name.trim() ? { name: name.trim(), address } : address,
-    to: draft.to.map(personLine),
-    cc: draft.cc.map(personLine),
-    bcc: draft.bcc.map(personLine),
+    // As objects: a name with a comma or a quote ("Doe, John") written as a line would split into two addresses.
+    to: draft.to.map(recipient),
+    cc: draft.cc.map(recipient),
+    bcc: draft.bcc.map(recipient),
+    ...(messageId && { messageId }),
+    ...(date && { date }),
     subject: draft.subject,
     html,
     text: htmlText(html),
@@ -305,7 +343,15 @@ async function build(mail: Awaited<ReturnType<typeof mailOptions>>): Promise<Buf
   return info.message as Buffer
 }
 
-async function compose(draft: Draft, options: { forDrafts?: boolean }): Promise<Buffer> {
+interface MailOptions {
+  forDrafts?: boolean
+  messageId?: string
+  date?: Date
+}
+
+const recipient = (p: Person) => (p.name ? { name: p.name, address: p.address } : p.address)
+
+async function compose(draft: Draft, options: MailOptions): Promise<Buffer> {
   return build(await mailOptions(draft, options))
 }
 

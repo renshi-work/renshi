@@ -21,6 +21,11 @@ import { QueryCache, queryCacheKey } from './query-cache'
 
 export type { LinkedSession, ViewSession }
 
+/** A value now, or one on its way. */
+type Later<T> = T | Promise<T>
+
+const isPromise = <T,>(value: Later<T>): value is Promise<T> => typeof (value as { then?: unknown } | null)?.then === 'function'
+
 function viewSession(s: RenshiSession): ViewSession {
   return {
     id: s.id,
@@ -487,6 +492,16 @@ function moduleOf(runtime: AppRuntime) {
     useEffect(() => () => commands.drop(slot), [commands, slot])
   }
 
+  /**
+   * A file given at once, or a promise of it (a mail's attachment still downloading): then the press is taken now, while
+   * it is fresh, and the file goes when it arrived.
+   */
+  function withPress<T, R>(value: Later<T>, send: (got: T, grant?: string) => Promise<R>): Promise<R> {
+    if (!isPromise(value)) return send(value)
+    const grant = link.filePress()
+    return Promise.all([value, grant]).then(([got, granted]) => send(got, granted))
+  }
+
   let hostApi: object | undefined
 
   return {
@@ -530,11 +545,11 @@ function moduleOf(runtime: AppRuntime) {
     openAppSettings: () => link.openAppSettings(),
     openUrl: (url: string) => link.openUrl(url),
     /** SDK 1.4: Renshi's Save dialog, the name proposed; false when the user cancels. From a press, the bytes at hand. */
-    saveFile: (file: AppFile) => link.saveFile(fileOf(file)),
+    saveFile: (file: Later<AppFile>) => withPress(file, (got, grant) => link.saveFile(fileOf(got), grant)),
     /** SDK 1.4: a folder the user picks, each file under a free name. */
-    saveFiles: (files: AppFile[]) => link.saveFiles(files.map(fileOf)),
+    saveFiles: (files: Later<AppFile[]>) => withPress(files, (got, grant) => link.saveFiles(got.map(fileOf), grant)),
     /** SDK 1.4: a document or a picture in the computer's app for its kind; rejects any other kind ("Save it to open it"). */
-    openFile: (file: AppFile) => link.openFile(fileOf(file)),
+    openFile: (file: Later<AppFile>) => withPress(file, (got, grant) => link.openFile(fileOf(got), grant)),
     /**
      * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
      * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).

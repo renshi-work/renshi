@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bundleServerHost } from './host-bundle'
 import { openMail } from './mail'
 import { scriptedMailServer } from './mail-test-server'
-import { hostEnv, hostFlags, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
+import { hostEnv, hostFlags, MAIL_CONNECTIONS, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
 import type { FromHost, Refusal, ToHost } from './remote'
 
 describe('flags and env per tier', () => {
@@ -166,6 +166,7 @@ exports.mailSend = async () => {
 exports.mailParse = async () => (await require('postal-mime').default.parse('Subject: Hi\r\nFrom: Ann <ann@mail.example>\r\n\r\nThere')).from
 exports.mailRefused = () => renshi.mailConnection({ ...mailbox('imap'), server: 'imap.elsewhere.example' }).then(() => 'opened', (e) => e.code)
 exports.mailServers = (address) => renshi.mailServers(address)
+exports.mailMany = async (n) => (await Promise.allSettled(Array.from({ length: n }, () => renshi.mailConnection(mailbox('imap'))))).map((r) => (r.status === 'rejected' ? r.reason.message : 'opened'))
 exports.git = () => require('node:child_process').execFileSync('git', ['branch', '--format=%(refname:short)'], { encoding: 'utf8' })
 `
 
@@ -297,6 +298,14 @@ describe.skipIf(!NODE)('the server host process', { timeout: 30_000 }, () => {
     } finally {
       await Promise.all([imap.close(), smtp.close()])
     }
+  })
+
+  it('opens at most MAIL_CONNECTIONS at once, those still signing in counted', async () => {
+    let asked = 0
+    const h = host({ preview: false, mail: () => (asked++, new Promise((_, reject) => setTimeout(() => reject(new Error('signing in failed')), 200))) })
+    const results = (await h.call(['mailMany'], [12])) as string[]
+    expect(asked).toBe(MAIL_CONNECTIONS)
+    expect(results.filter((r) => r.startsWith('At most'))).toHaveLength(12 - MAIL_CONNECTIONS)
   })
 
   it('confined: no file outside its folders, no command, worker or addon', async () => {

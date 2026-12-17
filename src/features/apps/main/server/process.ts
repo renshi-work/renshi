@@ -339,6 +339,7 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       forked.on('exit', (code, signal) => {
         for (const socket of mails.get(forked)?.values() ?? []) socket.destroy()
         mails.delete(forked)
+        openings.delete(forked)
         fail(new Error(`The app's server stopped before it was ready (${signal ?? `exit code ${code}`}).`))
         if (child === forked) {
           child = undefined
@@ -356,10 +357,14 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
 
   /** Each child's mail connections, by the child's id for them: main's signed-in sockets, their bytes relayed. */
   const mails = new Map<ChildProcess, Map<number, Duplex>>()
+  /** The ids of each child's connections still signing in. */
+  const openings = new Map<ChildProcess, Set<number>>()
 
   function relayMail(to: ChildProcess, message: Extract<FromHost, { type: 'mail-open' | 'mail-write' | 'mail-end' | 'mail-close' | 'find-mail-servers' }>) {
     const open = mails.get(to) ?? new Map<number, Duplex>()
     mails.set(to, open)
+    const opening = openings.get(to) ?? new Set<number>()
+    openings.set(to, opening)
     switch (message.type) {
       case 'find-mail-servers':
         if (!options.mailServers) return post(to, { type: 'mail-servers', id: message.id, error: { message: 'No mail here.' } })
@@ -371,11 +376,14 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       case 'mail-open': {
         const id = message.id
         if (!options.mail) return post(to, { type: 'mail-opened', id, error: { message: 'No mail connection here.', code: 'MAIL_REFUSED' } })
-        if (open.size >= MAIL_CONNECTIONS || open.has(id)) {
+        // Those still signing in count: a child opening many at once without waiting gets no more.
+        if (open.size + opening.size >= MAIL_CONNECTIONS || open.has(id) || opening.has(id)) {
           return post(to, { type: 'mail-opened', id, error: { message: `At most ${MAIL_CONNECTIONS} mail connections at once.`, code: 'MAIL_REFUSED' } })
         }
+        opening.add(id)
         options.mail(message.req).then(
           ({ socket, start, secure, user, server }) => {
+            opening.delete(id)
             if (!to.connected || to.exitCode !== null || to.signalCode !== null) return socket.destroy()
             open.set(id, socket)
             post(to, { type: 'mail-opened', id, start, secure, user, server })
@@ -389,7 +397,10 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
               post(to, { type: 'mail-closed', id, ...(error && { error }) })
             })
           },
-          (err: unknown) => post(to, { type: 'mail-opened', id, error: toWireError(err) })
+          (err: unknown) => {
+            opening.delete(id)
+            post(to, { type: 'mail-opened', id, error: toWireError(err) })
+          }
         )
         return
       }

@@ -82,16 +82,39 @@ export function imageUrl(url: string, show: boolean): { url?: string; blocked: b
   return { blocked: false }
 }
 
-/** A `srcset`: its candidates whose pictures may load. */
+/** A `srcset`'s candidates as the browser reads them (HTML's parsing): the address up to a space, its descriptors to a comma. */
+export function srcsetCandidates(value: string): { url: string; descriptors: string[] }[] {
+  const out: { url: string; descriptors: string[] }[] = []
+  let at = 0
+  while (at < value.length) {
+    while (at < value.length && /[\s,]/.test(value[at])) at++
+    if (at >= value.length) break
+    let end = at
+    while (end < value.length && !/\s/.test(value[end])) end++
+    let url = value.slice(at, end)
+    at = end
+    let descriptors: string[] = []
+    if (/,+$/.test(url)) url = url.replace(/,+$/, '')
+    else {
+      let stop = value.indexOf(',', at)
+      if (stop < 0) stop = value.length
+      descriptors = value.slice(at, stop).trim().split(/\s+/).filter(Boolean)
+      at = stop + 1
+    }
+    if (url) out.push({ url, descriptors })
+  }
+  return out
+}
+
+/** A `srcset`: its candidates whose pictures may load; one with anything but a width or density goes. */
 export function cleanSrcset(value: string, show: boolean): { value?: string; blocked: number } {
   let blocked = 0
   const kept: string[] = []
-  for (const candidate of value.split(/,\s+/)) {
-    const [url, ...rest] = candidate.trim().split(/\s+/)
-    if (!url) continue
+  for (const { url, descriptors } of srcsetCandidates(value)) {
     const r = imageUrl(url, show)
     if (r.blocked) blocked++
-    if (r.url) kept.push([r.url, ...rest].join(' '))
+    if (!r.url || !descriptors.every((d) => /^\d+(\.\d+)?[wx]$/.test(d))) continue
+    kept.push([r.url, ...descriptors].join(' '))
   }
   return { ...(kept.length && { value: kept.join(', ') }), blocked }
 }

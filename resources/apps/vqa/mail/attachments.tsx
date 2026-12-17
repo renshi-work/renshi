@@ -28,10 +28,8 @@ export function Attachments({ messageId, list, subject }: { messageId: number; l
     }
     return found
   }
-  const saveAll = () =>
-    Promise.all(list.map(bytes))
-      .then((files) => saveFiles(files))
-      .catch(failed('Could not save the attachments'))
+  // The promise goes as it is: Renshi takes the press now, the bytes when they arrived (a large file takes a while).
+  const saveAll = () => saveFiles(Promise.all(list.map(bytes))).catch(failed('Could not save the attachments'))
   return (
     <div className="flex flex-wrap items-center gap-2">
       {list.map((a) => (
@@ -49,8 +47,8 @@ export function Attachments({ messageId, list, subject }: { messageId: number; l
 function AttachmentChip({ attachment: a, bytes, subject }: { attachment: AttachmentInfo; bytes: () => Promise<File>; subject: string }) {
   const [file, setFile] = useState<File | 'failed'>()
   const Icon = a.type.startsWith('image/') ? ImageIcon : FileTextIcon
-  const open = () => bytes().then(openFile).catch(failed(`Could not open ${a.name}`))
-  const save = () => bytes().then(saveFile).catch(failed(`Could not save ${a.name}`))
+  const open = () => openFile(bytes()).catch(failed(`Could not open ${a.name}`))
+  const save = () => saveFile(bytes()).catch(failed(`Could not save ${a.name}`))
   return (
     <ButtonGroup className="max-w-full min-w-0">
       <Button variant="outline" size="sm" className="min-w-0" onClick={() => void open()}>

@@ -56,7 +56,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void storage.set(k, v)
 })
 
-const { AppFrameHost, refreshApp } = await import('./frame-host')
+const { AppFrameHost, GRANT_MS, refreshApp } = await import('./frame-host')
 const { setViewActions } = await import('../runtime/app-runtime')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
@@ -175,6 +175,34 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     expect(apps.saveFiles).toHaveBeenCalledWith(linear, [file, file])
     expect(await rawAsk(raw, { op: 'openFile', id: 72, file })).toMatchObject({ ok: true })
     expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+  })
+
+  it('keeps a press for a file still on its way: once, for a while, and only given on a press', async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'reefer-plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    expect(await rawAsk(raw, { op: 'filePress', id: 90 })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    acted = true
+    const granted = (await rawAsk(raw, { op: 'filePress', id: 91 })) as { ok: true; value: string }
+    expect(granted.ok).toBe(true)
+    // The bytes arrive after the press is gone: the grant stands for it, once.
+    acted = false
+    vi.mocked(apps.openFile).mockClear()
+    expect(await rawAsk(raw, { op: 'openFile', id: 92, file, grant: granted.value })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'openFile', id: 93, file, grant: granted.value })).toMatchObject({ ok: false })
+    expect(await rawAsk(raw, { op: 'saveFile', id: 94, file, grant: 'made-up' })).toMatchObject({ ok: false })
+    // Kept a while only.
+    acted = true
+    const later = (await rawAsk(raw, { op: 'filePress', id: 95 })) as { ok: true; value: string }
+    acted = false
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + GRANT_MS + 1)
+      expect(await rawAsk(raw, { op: 'saveFile', id: 96, file, grant: later.value })).toMatchObject({ ok: false })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("hands an item that is a file over with its bytes, only on the user's press", async () => {
