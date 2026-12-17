@@ -207,9 +207,9 @@ export class AppFrameHost {
     this.post({ type: 'navigate', to, ...(replace && { replace }) })
   }
 
-  /** Runs one of the page's commands (⌘K), by the id it declared. */
-  command(id: string) {
-    this.post({ type: 'command', id })
+  /** Runs one of the page's commands (⌘K), by the id it declared, in its group. */
+  command(id: string, group?: string) {
+    this.post({ type: 'command', id, ...(group !== undefined && { group }) })
   }
 
   /** Reload in Renshi's row: the page remounts and every page of the app asks its keyed queries again. */

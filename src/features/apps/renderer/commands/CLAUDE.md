@@ -11,9 +11,10 @@ row, never mod, ctrl or alt). This folder is where the window keeps them.
   `PlaceLive` asks the place what only it knows when the palette opens: on screen, when the keyboard was last in its frame
   (`FramePlace.focusedAt`). `pageOnScreen` = "the page": on screen, the keyboard there now or last.
 - ⌘K: App reads `pageOnScreen` as the palette opens (`palette/focus.ts`, area `app`); a row runs
-  `{ type: 'app-command', place, id }` through `dispatch` to `runCommand`, which pushes `{ type: 'command', id }` down.
-- `?` on a page with commands (`shortcuts` op, only on the user's key: `UserActs.heardKey`) or the palette's
+  `{ type: 'app-command', place, id, group }` through `dispatch` to `runCommand`, which pushes `{ type: 'command', id,
+  group }` down once the palette closed, the frame given the keyboard (an id may be in several groups).
+- `?` on a page with keyed commands (`shortcuts` op, only on the user's key: `UserActs.heardKey`) or the palette's
   "‹App›'s keyboard shortcuts" open `AppShortcutsSheet`, mounted once by App: one column per group with keys.
 - Settings → Shortcuts (`AppKeysSettings`): each installation's keys as its pages last declared them, kept in
-  `localStorage` (`renshi:app-keys:<installation>`, a group declared again replaces its own). An app never opened is not
-  listed.
+  `localStorage` (`renshi:app-keys:<installation>`, a group declared again replaces its own and counts as new; 12 groups
+  of 40 keys at most). An app never opened is not listed. A frame that loads again drops its place's commands.

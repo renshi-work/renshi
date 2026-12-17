@@ -36,7 +36,7 @@ export type PaletteOnly =
   | { type: 'reload-page' }
   | { type: 'find-in-page' }
   /** One of the commands an app's page declared (`useCommands`): its place (the window's command store's) runs it. */
-  | { type: 'app-command'; place: string; id: string }
+  | { type: 'app-command'; place: string; id: string; group?: string }
   /** Renshi's sheet of the page's keys, as its `?` opens it. */
   | { type: 'app-shortcuts'; place: string }
 
@@ -91,7 +91,7 @@ export interface CommandPorts {
   newRoutine(): void
   showApp(installation: string): void
   /** Runs command `id` of the app's page in `place` (features/apps' command store). */
-  runAppCommand(place: string, id: string): void
+  runAppCommand(place: string, id: string, group?: string): void
   /** The `?` sheet of the app's page in `place`. */
   showAppShortcuts(place: string): void
   /** `page`: the keyboard was in a browser's page. */
@@ -248,7 +248,7 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'find-in-page':
       return p.post({ kind: 'find-in-page' })
     case 'app-command':
-      return p.runAppCommand(command.place, command.id)
+      return p.runAppCommand(command.place, command.id, command.group)
     case 'app-shortcuts':
       return p.showAppShortcuts(command.place)
     case 'compose':

@@ -1,6 +1,6 @@
 import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGeometry, liftedStyle, OVERLAY_PAD, type Rect } from '../../frame/geometry'
 import type { DropEffect, FrameGeometry, FrameOps } from '../../shared/frame'
-import { isTextField } from '@/chat/composer/ask-keys'
+import { isTextField, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { overlayOpen } from '@/hooks/use-overlay-open'
 import { systemClient } from '@/lib/clients'
 import { PageDragOut, relayRenshiDrags, type DragPlace } from './drag-relay'
@@ -300,10 +300,12 @@ export class FramePlace implements DragPlace {
       // Renshi's overlays, not the pages' own (each holds one while open).
       if (overlayOpen([...mounted].filter((place) => place.popup).length)) return
       const { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat } = e
+      // Enter or Space on Renshi's focused button or link pressed it: no page's command takes it too.
+      const pressed = (key === 'Enter' || key === ' ') && e.target instanceof Element && pressesOnEnter(e.target)
       for (const place of mounted) {
         if (!place.hearsRenshiKeys()) continue
         place.acts.keyed(performance.now())
-        place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented })
+        place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented || pressed })
       }
     })
   }

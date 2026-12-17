@@ -1,6 +1,14 @@
 import type { PageCommand, PageCommandGroup } from '@renshi/app-sdk'
 import { commandKeys, pressedStep, SEQUENCE_MS, type DeclaredGroup, type KeyPress } from '../shared/commands'
 
+/** What the `commands` op takes at most (`shared/frame.ts`'s `commandGroups`). */
+export const LIMITS = { groups: 20, commands: 200, text: 200, icon: 100 }
+
+const clip = (value: unknown, max: number) => {
+  const text = String(value ?? '')
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
 /**
  * The page's commands (`useCommands`, SDK 1.3), kept in its frame with their `run`s: each `useCommands` holds a slot,
  * the latest mounted first (a page's own groups before its layout's: "This conversation", then "Mail"). Renshi gets
@@ -44,9 +52,14 @@ export class PageCommands {
       .filter((g) => g.commands.length)
   }
 
-  /** The command `id` declared now; false when there is none (gone since Renshi listed it). */
-  run(id: string): boolean {
-    const command = this.commands().find((c) => c.id === id)
+  /**
+   * The command `id` declared now, in the group titled `group` when there is one (an id may be in several: "Archive" of
+   * "This conversation" and of "3 conversations"); false when there is none (gone since Renshi listed it).
+   */
+  run(id: string, group?: string): boolean {
+    const groups = this.groups()
+    const command =
+      groups.find((g) => g.title === group)?.commands.find((c) => c.id === id) ?? groups.flatMap((g) => g.commands).find((c) => c.id === id)
     if (!command) return false
     command.run()
     return true
@@ -58,9 +71,10 @@ export class PageCommands {
    */
   press(e: KeyPress): boolean {
     const step = pressedStep(e)
+    // No step (Shift alone, a key with mod): a sequence waiting for "g ?" still waits.
+    if (!step) return false
     const pending = this.pending
     this.pending = null
-    if (!step) return false
     const now = this.now()
     const commands = this.commands().map((c) => ({ command: c, keys: commandKeys(c.keys) }))
     if (pending && now - pending.at <= SEQUENCE_MS) {
@@ -74,7 +88,7 @@ export class PageCommands {
     }
     const hit = commands.find((c) => c.keys.includes(step))
     if (hit) return this.runCommand(hit.command)
-    if (step === '?' && commands.length) {
+    if (step === '?' && commands.some((c) => c.keys.length)) {
       this.shortcuts()
       return true
     }
@@ -99,14 +113,20 @@ export class PageCommands {
     })
   }
 
+  /** Cut to what the `commands` op takes (`shared/frame.ts`): one long label must not lose the page all its commands. */
   private publish() {
-    const declared: DeclaredGroup[] = this.groups().map((g) => ({
-      title: g.title,
-      commands: g.commands.map(({ id, label, icon, keys }) => {
-        const checked = commandKeys(keys)
-        return { id, label, ...(icon && { icon }), ...(checked.length && { keys: checked }) }
-      })
-    }))
+    const declared: DeclaredGroup[] = this.groups()
+      .slice(0, LIMITS.groups)
+      .map((g) => ({
+        title: clip(g.title, LIMITS.text),
+        commands: g.commands
+          .filter((c) => typeof c.id === 'string' && c.id && c.id.length <= LIMITS.text)
+          .slice(0, LIMITS.commands)
+          .map(({ id, label, icon, keys }) => {
+            const checked = commandKeys(keys)
+            return { id, label: clip(label, LIMITS.text), ...(typeof icon === 'string' && icon && icon.length <= LIMITS.icon && { icon }), ...(checked.length && { keys: checked }) }
+          })
+      }))
     const json = JSON.stringify(declared)
     if (json === this.sent) return
     this.sent = json

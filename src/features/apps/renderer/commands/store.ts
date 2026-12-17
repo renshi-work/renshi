@@ -26,8 +26,8 @@ export interface PlaceLive {
   keyboardAt(): number
   /** The keyboard is in its frame now. */
   focused(): boolean
-  /** Runs one of its commands (the `command` push to its frame). */
-  run(id: string): void
+  /** Runs one of its commands (the `command` push to its frame), of the group titled `group`. */
+  run(id: string, group?: string): void
 }
 
 /** The keys an installation's pages declared, by group title, as Settings → Shortcuts lists them. */
@@ -40,6 +40,8 @@ export const savedKeysKey = (installation: string) => `renshi:app-keys:${install
 
 /** At most this many groups kept per installation: the latest declared stay. */
 const KEPT_GROUPS = 12
+/** At most this many keyed commands kept per group: Renshi's localStorage is shared by all of it. */
+const KEPT_COMMANDS = 40
 
 const places = new Map<string, AppPlace>()
 const live = new Map<string, PlaceLive>()
@@ -110,16 +112,16 @@ export function pageOnScreen(): AppPlace | undefined {
   return best?.place
 }
 
-/** Runs command `id` of the place's page (⌘K), if it is still there. */
-export function runCommand(place: string, id: string) {
-  live.get(place)?.run(id)
+/** Runs command `id` of the place's page (⌘K), in its group, if it is still there. */
+export function runCommand(place: string, id: string, group?: string) {
+  live.get(place)?.run(id, group)
 }
 
 // ---- Renshi's `?` sheet: the page's keys, one column per group
 
 /** Opens the sheet on the place's commands (its page's `?`, or the palette's row). */
 export function showShortcuts(place: string) {
-  if (!places.get(place)?.groups.length || sheet === place) return
+  if (!places.get(place)?.groups.some((g) => g.commands.some((c) => c.keys?.length)) || sheet === place) return
   sheet = place
   changed()
 }
@@ -147,10 +149,14 @@ export function readSavedKeys(installation: string): SavedKeys {
 /** The commands with keys, by group: a group declared again replaces what was kept under its title. */
 export function mergeKeys(saved: SavedKeys, groups: DeclaredGroup[]): SavedKeys {
   const declared = groups
-    .map((g) => ({ title: g.title, commands: g.commands.flatMap((c) => (c.keys?.length ? [{ label: c.label, keys: c.keys }] : [])) }))
+    .map((g) => ({ title: g.title, commands: g.commands.flatMap((c) => (c.keys?.length ? [{ label: c.label, keys: c.keys }] : [])).slice(0, KEPT_COMMANDS) }))
     .filter((g) => g.commands.length)
   const byTitle = new Map(saved.groups.map((g) => [g.title, g]))
-  for (const g of declared) byTitle.set(g.title, g)
+  // Declared again, a group moves to the end: the oldest go first.
+  for (const g of declared) {
+    byTitle.delete(g.title)
+    byTitle.set(g.title, g)
+  }
   return { groups: [...byTitle.values()].slice(-KEPT_GROUPS) }
 }
 

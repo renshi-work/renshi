@@ -182,7 +182,7 @@ describe("an app's page on screen", () => {
       ['This conversation', [['Reply', 'r'], ['Archive', 'e'], ['Attach to chat…', undefined]]],
       ['Mail', [['New message', 'c'], ['Go to Inbox', 'g i'], ['Mail’s keyboard shortcuts', '?']]]
     ])
-    expect(groups[0].rows[1]).toMatchObject({ id: 'app-command:mail-1:archive', command: { type: 'app-command', place: 'p1', id: 'archive' } })
+    expect(groups[0].rows[1]).toMatchObject({ id: 'app-command:mail-1:This conversation:archive', command: { type: 'app-command', place: 'p1', id: 'archive', group: 'This conversation' } })
     expect(groups[1].rows[2].command).toEqual({ type: 'app-shortcuts', place: 'p1' })
     // A page without keys has no sheet to open.
     expect(pageGroups({ ...mail, groups: [{ title: 'Mail', commands: [{ id: 'new', label: 'New message' }] }] })[0].rows.map((r) => r.label)).toEqual(['New message'])

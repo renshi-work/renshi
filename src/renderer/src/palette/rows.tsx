@@ -161,8 +161,8 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
   })
 }
 
-/** A page's row ids: by its installation (a preview's by its app's name), stable for the recent picks. */
-const pageRowId = (page: AppPlace, id: string) => `app-command:${page.installation ?? page.name}:${id}`
+/** A page's row ids: by its installation (a preview's by its app's name) and group, stable for the recent picks. */
+const pageRowId = (page: AppPlace, group: string, id: string) => `app-command:${page.installation ?? page.name}:${group}:${id}`
 
 /**
  * The page's groups as the palette opens on them, in the page's order, each command with its key; the last group ends
@@ -176,14 +176,14 @@ export function pageGroups(page: AppPlace | undefined): RowGroup[] {
       heading: group.title,
       rows: group.commands.map((command) =>
         commandRow({
-          id: pageRowId(page, command.id),
+          id: pageRowId(page, group.title, command.id),
           area: 'page',
           label: command.label,
           keywords: [page.name, group.title],
           keys: command.keys?.[0],
           icon: <NamedIcon name={command.icon} fallback={null} />,
           detail: `${page.name} · ${group.title.toLowerCase()}`,
-          command: { type: 'app-command', place: page.place, id: command.id }
+          command: { type: 'app-command', place: page.place, id: command.id, group: group.title }
         })
       )
     })

@@ -63,7 +63,7 @@ export function frameLink(
     for (const cache of caches.values()) cache.stale()
   })
   // ⌘K ran one of the page's commands.
-  port.on('command', ({ id }) => void commands.run(id))
+  port.on('command', ({ id, group }) => void commands.run(id, group))
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })

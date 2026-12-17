@@ -60,8 +60,8 @@ describe("the window's command store", () => {
   it('runs a command through its place, and opens the `?` sheet only on a page with commands', () => {
     const now = live()
     openPlace('a', { name: 'Mail' }, now)
-    runCommand('a', 'archive')
-    expect(now.run).toHaveBeenCalledWith('archive')
+    runCommand('a', 'archive', 'This conversation')
+    expect(now.run).toHaveBeenCalledWith('archive', 'This conversation')
     runCommand('gone', 'archive')
     showShortcuts('a')
     const sheet = vi.fn()
@@ -90,6 +90,25 @@ describe("the window's command store", () => {
     openPlace('b', { name: 'Preview' }, live())
     declare('b', mail)
     expect([...saved.keys()]).toEqual([savedKeysKey('i1')])
+  })
+
+  it('opens no sheet on a page whose commands have no keys', () => {
+    openPlace('k', { name: 'Mail' }, live())
+    declare('k', [{ title: 'Mail', commands: [{ id: 'compose', label: 'Compose' }] }])
+    const sheet = vi.fn()
+    const off = subscribe(sheet)
+    showShortcuts('k')
+    expect(sheet).not.toHaveBeenCalled()
+    off()
+  })
+
+  it('drops the groups declared longest ago, a group declared again counting as new', () => {
+    const keyed = (title: string) => ({ title, commands: [{ id: 'x', label: 'X', keys: ['x'] }] })
+    const old = { groups: ['Mail', ...Array.from({ length: 11 }, (_, i) => `${i + 1} conversations`)].map((t) => ({ title: t, commands: [{ label: 'X', keys: ['x'] }] })) }
+    const merged = mergeKeys(old, [keyed('Mail'), keyed('12 conversations')])
+    expect(merged.groups).toHaveLength(12)
+    expect(merged.groups.map((g) => g.title)).toContain('Mail')
+    expect(merged.groups.map((g) => g.title)).not.toContain('1 conversations')
   })
 
   it('reads kept keys that do not parse as none', () => {

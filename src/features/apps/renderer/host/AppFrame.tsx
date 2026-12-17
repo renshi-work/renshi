@@ -227,10 +227,11 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const reconnect = (shown: Mounted) => {
     shown.place.host?.dispose()
     shown.place.host = null
-    // Its overlays, watched links and missing item went with the page.
+    // Its overlays, watched links, missing item and commands went with the page.
     shown.place.setOverlay(null)
     setLinks([])
     setMissing(false)
+    declare(placeId, [])
     const ready = latest.current.build
     if (!ready || ready.error) return
     connect(shown, Promise.resolve()).catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
@@ -294,9 +295,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         keyboardAt: () => mount.current?.place.focusedAt ?? -Infinity,
         focused: () => mount.current?.place.focused() ?? false,
         // The page's own run may focus a field in it: a cross-origin frame may only while it has the keyboard.
-        run: (id) => {
+        run: (id, group) => {
           mount.current?.place.takeKeyboard()
-          host()?.command(id)
+          host()?.command(id, group)
         }
       }
     )

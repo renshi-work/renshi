@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PageCommandGroup } from '@renshi/app-sdk'
+import { parseFrameOp } from '../shared/frame'
 import { PageCommands } from './commands'
 
 const press = (key: string, shiftKey = false) => ({ key, shiftKey, metaKey: false, ctrlKey: false, altKey: false })
@@ -109,5 +110,49 @@ describe("a page's keys", () => {
     expect(commands.press(press('?', true))).toBe(true)
     expect(help.commands[0].run).toHaveBeenCalledOnce()
     expect(shortcuts).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a sequence waiting through Shift, so "g ?" completes', () => {
+    const { commands, flush } = page()
+    const help = group('Mail', ['help', 'g ?'])
+    commands.set(commands.slot(), [help])
+    flush()
+    expect(commands.press(press('g'))).toBe(true)
+    expect(commands.press(press('Shift', true))).toBe(false)
+    expect(commands.press(press('?', true))).toBe(true)
+    expect(help.commands[0].run).toHaveBeenCalledOnce()
+  })
+
+  it('leaves ? to the page when none of its commands has a key', () => {
+    const { commands, flush, shortcuts } = page()
+    commands.set(commands.slot(), [group('Mail', ['compose'])])
+    flush()
+    expect(commands.press(press('?', true))).toBe(false)
+    expect(shortcuts).not.toHaveBeenCalled()
+  })
+
+  it('runs an id declared in two groups in the group named', () => {
+    const { commands, flush } = page()
+    const one = group('This conversation', ['archive', 'e'])
+    const many = group('3 conversations', ['archive'])
+    commands.set(commands.slot(), [one, many])
+    flush()
+    expect(commands.run('archive', '3 conversations')).toBe(true)
+    expect(many.commands[0].run).toHaveBeenCalledOnce()
+    expect(one.commands[0].run).not.toHaveBeenCalled()
+    // A group gone since: the first of that id.
+    expect(commands.run('archive', 'Gone')).toBe(true)
+    expect(one.commands[0].run).toHaveBeenCalledOnce()
+  })
+
+  it('cuts what it sends to what the op takes: one long label loses nothing else', () => {
+    const { commands, sent, flush } = page()
+    const long = 'Reply to ' + 'x'.repeat(400)
+    commands.set(commands.slot(), [{ title: 'Mail', commands: [{ id: 'reply', label: long, run: vi.fn() }, { id: 'x'.repeat(300), label: 'Too long an id', run: vi.fn() }] }])
+    flush()
+    const [groups] = sent as { commands: { id: string; label: string }[] }[][]
+    expect(groups[0].commands).toHaveLength(1)
+    expect(groups[0].commands[0].label).toHaveLength(200)
+    expect(parseFrameOp({ op: 'commands', groups })).toMatchObject({ ok: true })
   })
 })

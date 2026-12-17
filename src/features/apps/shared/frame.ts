@@ -424,7 +424,8 @@ export type FrameDown =
   | { type: 'outsidePress' }
   | ({ type: 'key' } & FrameKey)
   /** Runs one of the page's commands (⌘K): the `id` it declared. */
-  | { type: 'command'; id: string }
+  /** Run the page's command `id`, of the group titled `group` (⌘K's row). */
+  | { type: 'command'; id: string; group?: string }
   /**
    * Edit › Undo / Redo with the focus in the frame (the menu takes ⌘Z before the page sees it): the frame dispatches it as
    * the key on its focused element, and sends back `history` when nothing prevented it.
