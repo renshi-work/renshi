@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
@@ -59,8 +59,8 @@ export function ImageLightbox({
             width={image.width}
             height={image.height}
             // At most twice its size: an icon is not blown up to the window's.
-            style={{ maxHeight: image.height && image.height * 2 }}
-            className="min-h-0 w-full rounded-md border bg-muted object-contain"
+            style={image.height ? ({ '--lightbox-max': `${image.height * 2}px` } as CSSProperties) : undefined}
+            className="max-h-(--lightbox-max) min-h-0 w-full rounded-md border bg-muted object-contain"
           />
         )}
         {images.length > 1 && index !== null && (
