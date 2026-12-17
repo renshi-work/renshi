@@ -33,14 +33,24 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
   typed for the pages.
 - `settings.tsx` (`/settings`, in Settings, Apps): name, signature and remote images saved as typed (`setPrefs`, after a
   400 ms pause and as the page goes), the servers from `account()`, Change key = `openAppSettings()` (Renshi's dialog).
-- `types.ts` is the contract between both sides; `text.ts` is pure.
+- `folders.tsx` (the column, else a select in the list's toolbar), `list.tsx` (toolbar or the selection's bar, search,
+  notes over the rows, states, "More"; the selection's ⌘K group), `row.tsx`, `conversation.tsx` (toolbar, head, the
+  messages: closed runs of five or more fold, the newest and the unread open; "This conversation"), `message.tsx`,
+  `attachments.tsx` (bytes from `attachment`, kept while open), `keys.tsx` (the "Mail" group, mounted first so it
+  comes last), `parts.tsx` (tooltips with keys, session dots, Move to, Delete for good), `items.ts` (what a chat gets).
+- A stranger's HTML (`reading.tsx`): parsed inert by DOMParser, cleaned by `safe-html.ts` (pure: no script, frame,
+  plugin, form, `on*`, `javascript:`; remote pictures, CSS `url()` and `@import` dropped until shown; no rule on
+  `:host`), shown in a shadow root in a box with `contain: content` that clips; links go to `openUrl` or a new
+  message, never the frame. HTML that sets its own colours or tables shows on white (`isDesigned`).
 - Writing, `compose/`: `compose.tsx` (`useCompose`; `ComposeProvider` holds the drafts open, saves each a second after a
   change and in Drafts after 30 s of changes and on close, sends, discards with Undo), `writer.tsx` (one form, under the
-  message or in a window), `dock.tsx` (the window, the bars, ⌘K's "This message"), `recipients.tsx`, `attachments.tsx`;
-  `people.ts` is pure. Open windows are kept in `useStored('compose.windows')`; a reply kept as a draft shows under its
-  message again when its conversation opens. A draft's added files are the database's: `saveDraft` keeps them.
+  message or in a window), `dock.tsx` (the window, the bars, ⌘K's "This message"), `recipients.tsx`, `attachments.tsx`.
+  Open windows are kept in `useStored('compose.windows')`; a reply kept as a draft shows under its message again when
+  its conversation opens. A draft's added files are the database's: `saveDraft` keeps them.
+- `types.ts` is the contract between both sides; `text.ts`, `format.ts`, `safe-html.ts` and `compose/people.ts` are pure.
 
 ## Tests
 
 `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
-`RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-compose.test.ts` the writing's pure parts.
+`RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-pages.test.ts` and `mail-compose.test.ts` the pages' pure
+parts (the sanitiser on a tree of its own, times, people).

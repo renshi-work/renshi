@@ -5,6 +5,7 @@ import { setCount, useData, useEmbedded, useQuery, useSessions } from '@renshi/a
 import { mail } from './calls'
 import { ComposeDock, ComposeProvider } from './compose/compose'
 import { FolderNav } from './folders'
+import { MailCommands } from './keys'
 import { ListColumn } from './list'
 import { BOX_NAMES, conversationPath, placePath, type Action, type Box, type Folders, type ListPage, type ListRow, type Place, type Problem } from './types'
 
@@ -57,8 +58,15 @@ export interface Mail {
   pathOf: (thread?: string) => string
   open: (thread?: string, options?: { replace?: boolean }) => void
   /** The Renshi sessions on each conversation. */
-  sessionsOf: (thread: string) => { id: string; title: string; status: string; project?: string }[]
+  sessionsOf: (thread: string) => { id: string; title: string; status: string; unread: boolean; project?: string }[]
   embedded: boolean
+  /** The row J / K moved to while no conversation is open (Enter opens it). */
+  focus?: string
+  setFocus: (thread: string | undefined) => void
+  /** Undo of the last action that has one (Z). */
+  undoLast?: () => void
+  /** Older conversations: the list shows more of the copy, and asks the server for older ones. */
+  more: () => Promise<void>
 }
 
 const MailContext = createContext<Mail | null>(null)
@@ -113,7 +121,9 @@ export function MailShell() {
 
   const folders = useData(() => mail.folders(), [])
   // The local copy, at once; the server's news rewrites it and this reads again.
-  const listed = useData(() => mail.list(place, { unread: unreadTab, q, limit: 200 }), [placeKey, unreadTab, q])
+  const [limit, setLimit] = useState(200)
+  useEffect(() => setLimit(200), [placeKey])
+  const listed = useData(() => mail.list(place, { unread: unreadTab, q, limit }), [placeKey, unreadTab, q, limit])
   // A search also asks the server, whose answer replaces the copy's.
   const [debounced, setDebounced] = useState(q)
   useEffect(() => {
@@ -168,6 +178,24 @@ export function MailShell() {
   )
   const open = useCallback((t?: string, { replace = false } = {}) => navigate(pathOf(t), { replace }), [navigate, pathOf])
 
+  const [focus, setFocus] = useState<string>()
+  const [lastUndo, setLastUndo] = useState<string>()
+  const undoWith = useCallback(
+    (token: string) => {
+      setLastUndo((was) => (was === token ? undefined : was))
+      mail.undo(token).then(
+        () => void sync(),
+        (err: unknown) => toast.error(err instanceof Error ? err.message : String(err))
+      )
+    },
+    [sync]
+  )
+  const more = useCallback(async () => {
+    setLimit((n) => n + 200)
+    await mail.more(place)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeKey])
+
   const counter = useRef(0)
   const act = useCallback(
     async (threads: string[], action: Action, { quiet = false } = {}) => {
@@ -177,17 +205,13 @@ export function MailShell() {
       const drop = () => setPending((p) => p.filter((x) => x.id !== id))
       try {
         const done = await mail.act(place, threads, action)
+        if (done.undo && !quiet) setLastUndo(done.undo)
         if (!quiet) {
           toast(done.said, {
             ...(done.undo && {
               action: {
                 label: 'Undo',
-                onClick: () => {
-                  mail.undo(done.undo!).then(
-                    () => void sync(),
-                    (err: unknown) => toast.error(err instanceof Error ? err.message : String(err))
-                  )
-                }
+                onClick: () => undoWith(done.undo!)
               }
             })
           })
@@ -206,7 +230,7 @@ export function MailShell() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [placeKey, sync]
+    [placeKey, sync, undoWith]
   )
 
   const links = useData(() => mail.sessionLinks(), [])
@@ -216,7 +240,7 @@ export function MailShell() {
       (links.data ?? [])
         .filter((l) => l.thread === t)
         .flatMap((l) => sessions.filter((s) => s.id === l.sessionId))
-        .map((s) => ({ id: s.id, title: s.title, status: s.status, project: (s as { project?: string }).project })),
+        .map((s) => ({ id: s.id, title: s.title, status: s.status, unread: s.unread, project: s.project })),
     [links.data, sessions]
   )
 
@@ -246,7 +270,11 @@ export function MailShell() {
     pathOf,
     open,
     sessionsOf,
-    embedded
+    embedded,
+    focus,
+    setFocus,
+    ...(lastUndo && { undoLast: () => undoWith(lastUndo) }),
+    more
   }
 
   // In Renshi's Notifications the conversation shows alone.
@@ -255,6 +283,8 @@ export function MailShell() {
     <MailContext.Provider value={value}>
       <ComposeProvider>
         <div ref={root} className="relative flex h-full min-h-0 w-full min-w-0" data-path={location.pathname}>
+          {/* First: its "Mail" group comes after what the list and the conversation declare. */}
+          {!embedded && <MailCommands />}
           {width === 'wide' && !embedded && <FolderNav />}
           {!alone && <ListColumn />}
           {(width !== 'narrow' || thread || embedded) && <Outlet />}
