@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolPage } from '../../../shared/core/agents'
-import type { ResultResource, ResultSource } from '../shared'
+import type { CallRow, ConnectorSource, ResultContent, ResultResource, ResultSource } from '../shared'
 import { ChatResults, resourcePage } from './chat-results'
 import { ResultStore } from './store'
 
@@ -143,5 +143,74 @@ describe('ChatResults', () => {
     await expect(chat.readResource('toolu_1', 'https://mobbin.com/')).rejects.toThrow()
     await expect(chat.readResource('toolu_1', 'file:///etc/passwd')).rejects.toThrow()
     expect(read).toEqual([`claude.ai Mobbin ${URI}`, 'claude.ai Mobbin ui://mobbin/other.html'])
+  })
+})
+
+describe('ChatResults with the apps’ connectors', () => {
+  const chart: CallRow = { id: 'call_1', name: 'mcp__charts_acme__show_chart', input: { city: 'Ghent' } }
+  const PASSED: ResultContent = { content: [{ type: 'text', text: 'A chart' }], structuredContent: { points: [1, 2] }, _meta: { at: 1 } }
+
+  /** The connector `charts_acme`, its tool `show_chart` with a page; `asked` lists who was asked what. */
+  function connector(asked: string[], over: Partial<ConnectorSource> = {}): ConnectorSource {
+    return {
+      owns: (server) => server === 'charts_acme',
+      page: async (tool) => (asked.push(`connector page ${tool}`), tool === chart.name ? { server: 'charts_acme', uri: 'ui://charts/chart.html' } : undefined),
+      read: async (_server, uri) => (asked.push(`connector read ${uri}`), html()),
+      tools: async () => [{ name: 'show_chart' }, { name: 'save_chart', visibility: ['app'] }],
+      call: async (server, tool, args) => (calls.push([server, tool, args]), { content: [{ type: 'text', text: 'saved' }] }),
+      result: (row) => (asked.push(`connector result ${row.id}`), row.id === chart.id ? PASSED : undefined),
+      ...over
+    }
+  }
+
+  const composed = (asked: string[], from: Partial<ConnectorSource> = {}) =>
+    new ChatResults({
+      source: () => source({ page: async (tool) => (asked.push(`agent page ${tool}`), undefined), call: async () => (asked.push('agent call'), { content: [] }) }),
+      connectors: () => connector(asked, from),
+      store: () => store,
+      mark: (callId, page) => marks.push([callId, page]),
+      track: (event) => events.push(event)
+    })
+
+  it('asks the connector, never the agent, for a connector’s call, and keeps the result that passed through it', async () => {
+    const asked: string[] = []
+    const chat = composed(asked)
+    chat.started(chart)
+    // The agent's own result (DeepSeek's: text only) gives way to the whole one.
+    await chat.ended('call_1', { output: 'A chart', error: false })
+    expect(asked).toEqual([`connector page ${chart.name}`, 'connector read ui://charts/chart.html', 'connector result call_1'])
+    expect(marks).toEqual([['call_1', { server: 'charts_acme' }]])
+    expect((await chat.call('call_1'))?.result).toEqual(PASSED)
+  })
+
+  it('keeps the agent’s result when none was matched to the row', async () => {
+    const chat = composed([], { result: () => undefined })
+    chat.started(chart)
+    await chat.ended('call_1', { result: { content: [], structuredContent: { from: 'agent' } }, error: false })
+    expect((await chat.call('call_1'))?.result).toEqual({ content: [], structuredContent: { from: 'agent' } })
+  })
+
+  it('asks the agent for the calls of its own servers, and leaves a connector’s tool without a page alone', async () => {
+    const asked: string[] = []
+    const chat = composed(asked)
+    chat.started(search)
+    chat.started({ id: 'call_2', name: 'mcp__charts_acme__list_charts', input: {} })
+    await chat.load('toolu_1')
+    await chat.load('call_2')
+    expect(asked).toEqual([`agent page ${search.name}`, 'connector page mcp__charts_acme__list_charts'])
+  })
+
+  it('sends a page’s tool call and reads through the connector, whether the agent runs or not', async () => {
+    const asked: string[] = []
+    const chat = composed(asked)
+    chat.started(chart)
+    await chat.load('call_1')
+    const stopped = new ChatResults({ source: () => undefined, connectors: () => connector(asked), store: () => store, mark: () => {}, track: () => {} })
+    expect(await stopped.tools('charts_acme')).toEqual([{ name: 'show_chart' }, { name: 'save_chart', visibility: ['app'] }])
+    expect(await stopped.callTool('call_1', 'save_chart', { city: 'Ghent' })).toEqual({ content: [{ type: 'text', text: 'saved' }] })
+    await stopped.readResource('call_1', 'ui://charts/other.html')
+    expect(calls).toEqual([['charts_acme', 'save_chart', { city: 'Ghent' }]])
+    expect(asked).not.toContain('agent call')
+    expect(asked).toContain('connector read ui://charts/other.html')
   })
 })

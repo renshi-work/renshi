@@ -127,7 +127,8 @@ Two things Mobbin taught us:
 | Full result | `tool_use_result` | `structured_content`, `_meta` | Yes | Text only | Yes |
 | A tool call from the page | Yes, asks the user as usual | Yes, but asks nobody | Yes, but asks nobody | No | Yes, with our own Ask / Off rules |
 
-All proven by running them, except the last column: that one ran on a small copy of the connector's code. Sign-in reuse
+All proven by running them. The last column first ran on a small copy of the connector's code; step E built it, and
+`pnpm try` shows it with the fakes of Claude Code and Codex. Sign-in reuse
 is proven for Claude Code only. For DeepSeek, only the connectors of installed apps can show a page.
 
 `CLAUDE_CODE_MCP_APPS_HOST` is not documented and `readMcpResource` is marked alpha. Both can change in an update, so a
@@ -222,7 +223,9 @@ An installed app that knows a link still opens it first, as today.
 - Stop offering the agent the tools a server reserves for its page (`visibility: ['app']`). The standard requires it,
   and today they are offered.
 - Match a call to its row. Claude Code and Copilot send the call's id; Codex and DeepSeek need a match on the server,
-  tool and arguments.
+  tool and arguments. Proven by `pnpm check:agents` with Claude Code 2.1.346 (`claudecode/toolUseId`), Copilot 1.0.128
+  (`com.github.copilot/toolCallId`), Codex 0.175.0 and DeepSeek 0.3.0-rc.3 (no id: Codex's `_meta` names its own call,
+  not the row's).
 
 ## Build order
 

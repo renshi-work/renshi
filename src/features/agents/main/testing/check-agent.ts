@@ -79,7 +79,18 @@ interface AgentTrial {
   asks: 'always' | 'outside' | 'never'
   /** An agent that shows MCP servers' pages: the user's own server put in its config before it starts, and its pages. */
   pages?: { serve(env: Env, url: string): void; source(trial: Trial): ResultSource }
+  /** The call of the connector's tool, for a CLI that offers MCP tools another way than by name. */
+  connectorCall?: MockCall
 }
+
+/** An installed app's connector, as the runners are given one (features/apps' `chatConnectors`): a server with a page. */
+const CONNECTOR = 'check_connector'
+/** Where an agent puts a call's id in `tools/call`'s `_meta` (features/apps' `CALL_ID_META`, which matches a call to its row). */
+const CALL_ID_META = ['claudecode/toolUseId', 'com.github.copilot/toolCallId']
+
+/** JSON with every object's keys sorted. */
+const canonical = (value: unknown) =>
+  JSON.stringify(value ?? {}, (_, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v))
 
 /** A Claude Agent SDK message's type, or `system/subtype`. */
 type ClaudeEvent = SDKMessage extends infer M ? (M extends { type: 'system'; subtype: infer S extends string } ? `system/${S}` : M extends { type: infer T } ? T : never) : never
@@ -177,6 +188,7 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
       ]
     },
     imageCall: { tool: 'exec', input: `await tools.mcp__qa__${IMAGE_TOOL}({}); text('shown')` },
+    connectorCall: { tool: 'exec', input: `await tools.mcp__${CONNECTOR}__${PAGE_TOOL}({ city: 'Ghent' }); text('shown')` },
     asks: 'never'
   },
   copilot: {
@@ -289,11 +301,14 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     COPILOT_HOME: folder('home/.copilot'),
     HTTPS_PROXY: mock.url,
     HTTP_PROXY: mock.url,
-    NO_PROXY: '127.0.0.1,localhost'
+    NO_PROXY: '127.0.0.1,localhost',
+    // Claude Code offers the model the connectors' tools by name, not behind its tool search: the mock calls them so.
+    ENABLE_TOOL_SEARCH: 'false'
   }
 
   const pageServer: PageServer | undefined = agent.pages ? await startPageServer() : undefined
   if (pageServer) agent.pages?.serve(env, pageServer.url)
+  const connector = await startPageServer()
 
   const fake = fakeRunnerHost(id)
   const tools = `${mock.url}/mcp/mock-token`
@@ -312,6 +327,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
       return chat
     },
     mcpUrls: { browser: `${tools}/browser`, report: `${tools}/report`, settings: `${tools}/settings`, apps: `${tools}/app`, token: 'mock-token' },
+    connectors: () => ({ servers: [{ name: CONNECTOR, url: connector.url }], exclude: [] }),
     env: () => ({ ...env }),
     skillsPluginDir: () => folder('plugin'),
     briefing: () => 'You are being checked.',
@@ -406,7 +422,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         if (!agent.pages) return null
         const source = agent.pages.source(trial)
         const message = 'Show the chart.'
-        mock.callOnce(message, [{ tool: PAGE_TOOL, input: { city: 'Ghent' } }])
+        mock.callOnce(message, [{ tool: `${PAGE_SERVER}__${PAGE_TOOL}`, input: { city: 'Ghent' } }])
         decision = 'allow'
         const before = fake.calls.length
         await send(message)
@@ -444,6 +460,27 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         const done = await source.call(PAGE_SERVER, PAGE_ONLY_TOOL, { city: 'Ghent' })
         if (!pageServer.called.includes(PAGE_ONLY_TOOL) || !done.structuredContent) throw new Error(`the allowed call did not run: ${JSON.stringify(done).slice(0, 300)}`)
         return 'refused, then allowed'
+      }
+    ],
+    [
+      "matches a connector's call to its row",
+      async () => {
+        const message = 'Chart it through the app.'
+        const input = { city: 'Ghent' }
+        mock.callOnce(message, [...(agent.connectorCall ? [agent.connectorCall] : []), { tool: `${CONNECTOR}__${PAGE_TOOL}`, input }, { tool: PAGE_TOOL, input }])
+        decision = 'allow'
+        const before = fake.items.length
+        await send(message)
+        await ended.promise
+        const name = `mcp__${CONNECTOR}__${PAGE_TOOL}`
+        const row = fake.items.slice(before).find((i) => i.kind === 'tool' && i.name === name)
+        const call = connector.calls.at(-1)
+        if (row?.kind !== 'tool' || !call) throw new Error(`no ${row ? 'call reached the connector' : `row ${name}`}: ${JSON.stringify(fake.items.slice(before)).slice(0, 300)}`)
+        const key = CALL_ID_META.find((k) => call.meta?.[k] !== undefined)
+        if (key && call.meta?.[key] === row.id) return `by its id, _meta["${key}"]`
+        if (key) throw new Error(`it sends _meta["${key}"] = ${JSON.stringify(call.meta?.[key])}, not its row's id ${row.id}`)
+        if (canonical(call.args) === canonical(row.input)) return `by server, tool and arguments (no id in its _meta: ${Object.keys(call.meta ?? {}).join(', ') || 'none'})`
+        throw new Error(`neither an id nor the same arguments: the call ${JSON.stringify(call)}, the row ${JSON.stringify(row.input)}`)
       }
     ],
     [
@@ -486,6 +523,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
     await setTimeout(3000)
     mock.close()
     pageServer?.close()
+    connector.close()
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
   return result

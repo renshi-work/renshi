@@ -101,6 +101,25 @@ export interface ResultSource {
   call(server: string, tool: string, args: Record<string, unknown>): Promise<ResultContent>
 }
 
+/** A call of the agent's, as its transcript row has it. */
+export interface CallRow {
+  id: string
+  /** `mcp__<server>__<tool>`. */
+  name: string
+  input: unknown
+}
+
+/**
+ * The pages of the servers Renshi itself is the client of (the installed apps' connectors: features/apps), whatever the
+ * chat's agent: a `ResultSource` for the servers it `owns`, which also saw each call's whole result pass.
+ */
+export interface ConnectorSource extends ResultSource {
+  /** `server`, as the agent names it, is one of the chat's connectors. */
+  owns(server: string): boolean
+  /** The whole result of the row's call as the server gave it, once that call ended; undefined when none is matched to it. */
+  result(row: CallRow): ResultContent | undefined
+}
+
 /** A call with a page as the chat keeps it beside its transcript: never in the transcript, which goes to the window. */
 export interface SavedCall {
   server: string

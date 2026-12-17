@@ -1,5 +1,5 @@
 import type { McpServerStatus, Query } from '@anthropic-ai/claude-agent-sdk'
-import type { ResultContent, ResultResource, ResultSource, ResultTool, ToolPageRef } from '../../interactive-results/shared'
+import { toolUi, type ResultContent, type ResultResource, type ResultSource, type ResultTool, type ToolPageRef } from '../../interactive-results/shared'
 
 /** How Claude Code names a server in its tool names (`claude.ai Linear` → `claude_ai_Linear`). */
 export const claudeServerKey = (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -24,15 +24,6 @@ export interface ClaudePagesHost {
   capabilities(): ReadonlySet<string>
   /** One of the app's own servers or the apps' connectors: their pages are not Claude Code's to show. */
   own(server: string): boolean
-}
-
-/** A tool's `_meta.ui`, as Claude Code passes it on (`resourceUri`, `visibility`; the flat `ui/resourceUri` deprecated). */
-function toolUi(tool: { _meta?: Record<string, unknown> }): { uri?: string; visibility?: string[] } {
-  const meta = tool._meta ?? {}
-  const ui = meta.ui && typeof meta.ui === 'object' ? (meta.ui as { resourceUri?: unknown; visibility?: unknown }) : {}
-  const uri = typeof ui.resourceUri === 'string' ? ui.resourceUri : typeof meta['ui/resourceUri'] === 'string' ? meta['ui/resourceUri'] : undefined
-  const visibility = Array.isArray(ui.visibility) ? ui.visibility.filter((v): v is string => typeof v === 'string') : undefined
-  return { ...(uri && /^ui:\/\/\S+$/.test(uri) && { uri }), ...(visibility && { visibility }) }
 }
 
 /**
