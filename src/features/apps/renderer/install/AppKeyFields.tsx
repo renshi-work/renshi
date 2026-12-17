@@ -6,7 +6,8 @@ import { keyRefusedLine, secretWord } from '../apps'
 
 /**
  * Every key an app asks for that the form shows, in its order. Keys checked together have one refusal, under the one
- * the check names, else the secret one; the app's `describeKeys` adds its hints, its problem and one line under them.
+ * the check names, else the secret one; the app's `describeKeys` adds its hints, its problem, numbered steps and one
+ * line under them.
  */
 export function AppKeyFields({ form, placeholder, autoFocus }: { form: AppKeysForm; /** A secret key's. */ placeholder: (def: AppKeyDef) => string; autoFocus?: boolean }) {
   const { defs, shown, refused, refusedLines, described } = form
@@ -44,6 +45,13 @@ export function AppKeyFields({ form, placeholder, autoFocus }: { form: AppKeysFo
           onChange={(text) => form.set(def, text)}
         />
       ))}
+      {!!described?.steps?.length && (
+        <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
+          {described.steps.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      )}
       {described?.line && <FieldDescription>{described.line}</FieldDescription>}
     </>
   )

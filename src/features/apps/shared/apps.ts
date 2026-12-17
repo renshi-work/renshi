@@ -164,6 +164,8 @@ export interface KeysDescription {
   hints?: Record<string, string>
   /** One quiet line under the fields: "Odoo 19". */
   line?: string
+  /** Numbered steps above the line, for a key that must be fetched from the service (at most 6). */
+  steps?: string[]
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }

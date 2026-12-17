@@ -342,10 +342,11 @@ export async function checkKeys() {
 ```
 
 ### Shaping the key fields from the site (optional)
-An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it, debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
+An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it (an app without site keys: once a plain value is typed, its `fetch` reaching nowhere), debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
 - `show`: the keys to show (absent = all); a key not shown is neither required nor saved, so hide only `optional` ones.
 - `fill`: values for plain fields the user has not typed in (a database name); `choices`: a select when several.
 - `hints`: a quiet word after a label (`{ ODOO_LOGIN: 'Odoo 18 and earlier' }`); `line`: one quiet line under the fields ("Odoo 19").
+- `steps` (SDK 1.3): up to 6 numbered steps above the line, for a key the user must fetch from the service ("Press Get one", "Name it Renshi and press Create", "Paste it here").
 - `problem: { key, line }`: said under that field ("No Odoo at this address."); Install stays off.
 If it throws or takes over 15 s, every field shows as it is.
 
