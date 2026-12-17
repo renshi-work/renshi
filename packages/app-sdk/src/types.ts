@@ -31,6 +31,11 @@ export interface AppItemData {
   files?: string[]
   /** Its picture (SDK 1.3: png, jpeg, gif, webp, up to 8 MB), shown on the pill: a path as in `files`. */
   image?: string
+  /**
+   * How many things went wrong in it (SDK 1.3: a batch's failed tests): above 0, its pill has a red dot. As it is when
+   * handed over: the pill does not follow the app afterwards.
+   */
+  problems?: number
 }
 
 /** A Renshi session on an item (`useLinkedSessions`). */

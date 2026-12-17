@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatId } from '../../../shared/core/ids'
 import type { AttachablesView } from '../../../main/attachables/kind'
-import { appKey, appOfKey, type AppItem, type AppObject, type SessionAppItem } from '../shared'
+import { appKey, appOfKey, problemCount, type AppItem, type AppObject, type SessionAppItem } from '../shared'
 import { retryLocked } from '../../../main/platform'
 import { appItemOrigin, tellAppOfSession } from './apps'
 import { copyItemFiles, moveItemFiles, planItemFiles } from './files/item-files'
@@ -33,7 +33,7 @@ export class SessionAppItems {
   attach(chatId: ChatId, object: AppObject, started?: boolean): string {
     const id = randomUUID()
     const createdAt = Date.now()
-    const { title, id: ownId, key, kind, meta, text, url, path, source, sessionId } = object
+    const { title, id: ownId, key, kind, meta, text, url, path, problems, source, sessionId } = object
     const files = planItemFiles(object, object.files || object.image ? [sessionId, this.host.session().id].map((session) => appFileRoots({ source, sessionId: session })) : [])
     const dir = this.host.attachables.folder('app-item', id, createdAt)
     const { kept, leftOut } = copyItemFiles(dir, files)
@@ -45,7 +45,7 @@ export class SessionAppItems {
       ...appItemOrigin(source),
       source: appKey(source),
       ...(started && { started }),
-      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), ...kept },
+      item: { title, text, ...(ownId && { id: ownId }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), ...(problemCount(problems) && { problems: problemCount(problems) }), ...kept },
       ...(leftOut && { leftOut })
     }
     this.add(chatId, item)

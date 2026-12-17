@@ -449,7 +449,7 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path, files, image } = item
+    const { title, id, key, kind, meta, text, url, path, files, image, problems } = item
     return {
       title,
       text,
@@ -460,7 +460,9 @@ function moduleOf(runtime: AppRuntime) {
       ...(url && { url }),
       ...(path && { path }),
       ...(files?.length && { files: [...files] }),
-      ...(image && { image })
+      ...(image && { image }),
+      // Checked by the parent (`frame.ts`): a count.
+      ...(typeof problems === 'number' && problems > 0 && { problems })
     }
   }
   const attachToChat = (item: AppItemData, chat?: string) => link.attach(itemOf(item), chat)

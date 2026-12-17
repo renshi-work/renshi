@@ -1,5 +1,5 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppPageCall, type PagePlace, type AppSource } from '../../shared'
+import { appKey, problemCount, type AppItemData, type AppNoKey, type AppObject, type AppPageCall, type PagePlace, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
@@ -81,7 +81,7 @@ export const renshiProjects = { subscribe: (listener: () => void) => subscribePr
  * page shows in, `sessionId`, never the page).
  */
 export function appObject(item: AppItemData, source: AppSource, sessionId?: string): AppObject {
-  const { title, id, key, kind, meta, text, url, path, files, image } = item
+  const { title, id, key, kind, meta, text, url, path, files, image, problems } = item
   return {
     title,
     text,
@@ -93,6 +93,7 @@ export function appObject(item: AppItemData, source: AppSource, sessionId?: stri
     ...(path && { path }),
     ...(files?.length && { files }),
     ...(image && { image }),
+    ...(problemCount(problems) && { problems: problemCount(problems) }),
     source,
     ...(sessionId && { sessionId })
   }

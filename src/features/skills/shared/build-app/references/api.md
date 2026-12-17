@@ -247,6 +247,7 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
   - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
   - `attachToChat(item)`: the same from code.
   - An item may bring `files` (up to 10 of 50 MB, 100 MB in all) and `image` (its picture on the pill, 8 MB): paths of the app's files as above, copied when it is attached; the agent is told where the copies are. A file that cannot come is left out, and the user and the agent are told.
+  - `problems` (SDK 1.3): how many things went wrong in it (a batch's failed tests); above 0 its pill has a red dot. Set it as it is when handed over: the pill keeps it.
   - `composeSkill(name, { text }?)`: writes the call of one of the app's own skills (below), then `text`, in the message box of the chat on screen, before what is typed; the user sends it. Only from a press (`onClick`), else it throws. → a promise of `'written'`, `'off'` (the user turned the skill off: say so, and that Settings → Skills turns it on) or `undefined` (no chat on screen).
   - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
 

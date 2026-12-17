@@ -749,6 +749,7 @@ export function appSlug(name: string): string {
 export const APP_OBJECT_DRAG_TYPE = 'application/x-renshi-app-object'
 
 export type { AppItemData } from '../../../shared/core/app-items'
+export { problemCount } from '../../../shared/core/app-items'
 
 /** An item crossing from an app to Renshi (the drag's data, "Attach to chat", `startSession`): main names the app and installation. */
 export interface AppObject extends AppItemData {

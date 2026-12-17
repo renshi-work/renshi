@@ -34,7 +34,8 @@ const item = z.object({
   path: text(8_000).optional(),
   /** Files of the app (main checks where they are, how many and how big: `main/files/item-files.ts`). */
   files: z.array(text(8_000)).max(100).optional(),
-  image: text(8_000).optional()
+  image: text(8_000).optional(),
+  problems: z.number().int().min(0).max(1_000_000).optional()
 })
 
 const request = z.object({
