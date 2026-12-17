@@ -281,7 +281,7 @@ describe('the queue', () => {
     ])
   })
 
-  it('a message is not counted when the chat refuses it, nor a retry or variables entered (no message)', async () => {
+  it('a message is not counted when the chat refuses it, nor a retry, variables entered (no message) or a queued one removed', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish('Overloaded')
@@ -289,6 +289,8 @@ describe('the queue', () => {
     tracked.length = 0
     await expect(t.chat.send([{ text: '  ' }], BOX)).rejects.toThrow('Write a message')
     await t.chat.retry(t.items('user')[0].id)
+    await t.chat.send([{ text: 'Never mind' }], BOX)
+    t.chat.removeQueued(t.chat.queue[0].id)
     t.runner().finish()
     await flush()
     expect(tracked.map(([event]) => event)).toEqual(['agent_turn_ended'])

@@ -31,6 +31,7 @@ import type { RoutineCenter } from '../../features/routines/main'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { chatTelemetry, ROUTINE_SENT, userSent } from '../../shared/core/telemetry'
+import type { CausedBy } from '../../shared/core/telemetry-events'
 import { reportError, track } from '../telemetry'
 import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { flushSessions, loadSessions, removeSession } from './store'
@@ -61,7 +62,7 @@ export interface SessionManagerHooks {
  * `session_created` for a session made in main (a draft's first message, a routine's run; the window's others: the
  * `sessions` handlers): its first chat's CLI, model and profile, the ids, and who made it.
  */
-function trackSessionCreated(chat: ChatMeta, by: 'user' | 'routine') {
+function trackSessionCreated(chat: ChatMeta, by: CausedBy) {
   track('session_created', { ...chatTelemetry(chat), model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)), by })
 }
 

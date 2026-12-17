@@ -1,5 +1,6 @@
 /**
- * Usage events the interface may send.
+ * Usage events the interface may send, and what usage events about a chat say: who sent a message and with what
+ * (`MessageOrigin`), and the chat's ids (`chatTelemetry`). Every event's properties: `telemetry-events.ts`.
  */
 import type { ProviderId } from './agents'
 

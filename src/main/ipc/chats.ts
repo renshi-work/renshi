@@ -1,12 +1,11 @@
 import type { VariableAt } from '../../shared/variables'
 import type { ChatsCalls } from '../../shared/contracts/chats'
-import { chatTelemetry, userSent } from '../../shared/core/telemetry'
+import { chatTelemetry, userSent, type MessageOrigin } from '../../shared/core/telemetry'
 import type { AgentCommand } from '../../shared/core/agents'
 import type { SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../../shared/core/sessions'
 import type { MessagePart } from '../../shared/core/transcript'
-import type { MessageOrigin } from '../../shared/core/telemetry'
 import type { Handlers } from '../../shared/ipc-contract'
 import type { Track } from '../../shared/core/telemetry-events'
 

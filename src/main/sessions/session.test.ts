@@ -43,6 +43,7 @@ const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<s
 vi.mock('../projects/worktrees', async (importOriginal) => ({ ...(await importOriginal<object>()), nameBranch: renameBranch }))
 
 const { Session, sendFirstMessage } = await import('./session')
+const { chatHost } = await import('./chat-host')
 const { nodeGit } = await import('../../features/changes/main')
 const { flushSessions } = await import('./store')
 const { notesFiles } = await import('../../features/notes/main')
@@ -148,6 +149,20 @@ describe('a new chat\'s first message', () => {
       [[{ text: 'Check the login' }], { by: 'user', via: 'setup_project_button' }],
       [[{ text: 'Daily triage' }], { by: 'routine', via: 'none' }]
     ])
+  })
+})
+
+describe('a message that starts the session (`starts_session`)', () => {
+  it('is the first said in any of its chats, open or closed; a chat closed with only a draft does not count', async () => {
+    const { session, meta, manager } = open({ chats: 3 })
+    const [first, second, third] = meta.chats
+    const others = () => chatHost(session, manager, first).session.othersStarted()
+    expect(await session.closeChat(session.chats.get(third.id)!, true)).toEqual({ deleted: false })
+    expect(others()).toBe(false)
+    say(session, second.id)
+    expect(others()).toBe(true)
+    await session.closeChat(session.chats.get(second.id)!, false)
+    expect(others()).toBe(true)
   })
 })
 

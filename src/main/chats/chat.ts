@@ -6,7 +6,7 @@ import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { chatTelemetry, type MessageOrigin } from '../../shared/core/telemetry'
-import type { TrackArgs } from '../../shared/core/telemetry-events'
+import type { CausedBy, TrackArgs } from '../../shared/core/telemetry-events'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
@@ -236,7 +236,7 @@ export class Chat implements RunnerHost {
    * The turn in progress, for its usage event: when it started, where its transcript items start, its tokens, and who
    * started it (`agent`: the agent began one by itself, as after background work ended; a retry is the user's).
    */
-  private turn?: { start: number; from: number; usage?: TurnUsage; by: 'user' | 'routine' | 'agent' }
+  private turn?: { start: number; from: number; usage?: TurnUsage; by: CausedBy | 'agent' }
 
 
   /** What every usage event about this chat carries: its CLI and the random ids of its session and itself. */
@@ -1288,7 +1288,8 @@ export class Chat implements RunnerHost {
     let reachedAgent = false
     // Before its own item is written (a draft's first message is in the transcript already: `itemId`).
     const startsChat = !this.items.slice(this.meta.branch?.items ?? 0).some((i) => i.kind === 'user' && i.id !== itemId)
-    this.turn = { start: Date.now(), from: this.items.length, by: origin?.by ?? 'user' }
+    const by = origin?.by ?? 'user'
+    this.turn = { start: Date.now(), from: this.items.length, by }
     this.setStatus('running')
     try {
       const artifacts = known
@@ -1323,7 +1324,7 @@ export class Chat implements RunnerHost {
       this.touch()
       const skills = sessionSkills(this.session)
       const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], skills)
-      if (skill) track('skill_used', { ...this.telemetryIds(), skill, by: origin?.by ?? 'user' })
+      if (skill) track('skill_used', { ...this.telemetryIds(), skill, by })
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
