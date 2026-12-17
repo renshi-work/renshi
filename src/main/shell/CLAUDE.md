@@ -17,6 +17,14 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
   `'unsafe-inline'`: only Renshi's own scripts run in the window, app pages run in their frames), `frame-src
   renshi-artifact: renshi-app:`; images and media also from the legacy `vqa-artifact:`, still served. `pnpm dev` adds `'unsafe-inline'` for React Refresh (`window-csp.ts` `devWindowHtml`, a
   Vite html transform in `electron.vite.config.ts`).
+- The window's sandboxed frames: Electron has one slot each for the privileged schemes, the permission handlers and the
+  frame navigation guard, all filled by `frame-slots.ts`. A feature hands `index.ts` a `FrameKind` (its scheme, which
+  hosts are frames, what they may be granted, whether they move within their origin): that and the window's CSP
+  `frame-src` are all a new kind needs.
+- The rules between kinds (`frame-kinds.ts`, plain Node): only Renshi's document loads a kind's page, which then reaches
+  no other origin and no other frame; an address on a kind's scheme that the kind does not know loads nowhere and is
+  granted nothing. Frames of no kind (artifacts) keep Electron's own answers, and so does an `about:blank` frame a page
+  makes: its requests name no kind, only its checks do.
 - Launch switches (`launch-switches.ts`): a packaged build removes `--remote-debugging-*` and switches that weaken
   its pages and requests (`--disable-web-security`, proxies, `--ignore-certificate-errors`; `--no-sandbox` but on
   Linux, where the AppImage's launcher passes it) before `ready`, and its inspect fuse is off (`electronFuses` in

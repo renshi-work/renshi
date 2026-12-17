@@ -38,6 +38,7 @@ import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, ge
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
+import { claimFrameSlots } from './shell/frame-slots'
 import { guardClose, Leaving } from './shell/leaving'
 import { hideWindow, keepsWindow } from './shell/kept-window'
 import { AT_LOGIN, followLoginSetting, openedAtLogin } from './shell/login-item'
@@ -59,15 +60,13 @@ import { createTray } from './shell/tray'
 import { routinesHost } from './routines-host'
 import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
-  APP_FRAME_PRIVILEGES,
-  APP_FRAME_SCHEME,
+  appFrameKind,
   appNotificationSources,
   appsHandlers,
   appKeyInUse,
   captureWindow,
   checkInstalledKeys,
   configureApps,
-  guardAppFrames,
   noteClaudeServers,
   onPreviewSourcesChange,
   previewAlertSettings,
@@ -171,13 +170,15 @@ for (const name of scrubSwitches(app.isPackaged, (switchName) => app.commandLine
 
 // Artifact videos and images load from renshi-artifact:// (see serveArtifactFile), apps' pages from renshi-app://
 // (features/apps, docs/adr/0007); only the app window's (default) session handles them, not the embedded browsers'
-// partitions. Electron takes one call.
-protocol.registerSchemesAsPrivileged([
-  { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
-  { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  { scheme: APP_FRAME_SCHEME, privileges: APP_FRAME_PRIVILEGES }
-])
+// partitions.
+const guardFrames = claimFrameSlots(
+  [
+    { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
+    { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  ],
+  [appFrameKind]
+)
 
 let manager: SessionManager | null = null
 
@@ -254,7 +255,7 @@ async function createWindow({ hidden = false } = {}) {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
-  guardAppFrames(win.webContents)
+  guardFrames(win.webContents)
   // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
   // other request to record the screen (an app's frame, any page) is refused, as with no handler.
   win.webContents.session.setDisplayMediaRequestHandler((request, callback) =>
