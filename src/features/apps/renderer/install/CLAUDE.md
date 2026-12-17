@@ -10,9 +10,9 @@ The keys' model is `main/keys/CLAUDE.md`.
   `link`). Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
   field, else creates the installation with the checks. `useAppKeys` (also Change key and the composer's card) asks the
   app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed: fields
-  shown, filled, a select, hints, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".
-- The first Install shows the app's source, publisher and license above the name, and "Not reviewed by Renshi" when it
-  applies (`AppFactsBlock`, as Make my own copy).
+  shown, filled, a select, hints, numbered steps, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".
+- Install shows no source, publisher or license (they are on the app's page), only "Not reviewed by Renshi" when it
+  applies (`NotReviewed`); Make my own copy keeps them (`AppFactsBlock`).
 - With a connector the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
   brings a connector shows its twin.
 - The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Connector, the row only when there is
