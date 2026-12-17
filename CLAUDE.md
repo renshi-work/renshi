@@ -82,7 +82,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `captures` – element comments, screenshots, recordings, the Captures tab.
 - `uploads`, `downloads` – what the user gives the agent, what the browsers download.
 - `agent-artifacts` – the Artifacts tab, comments, versions, the artifact tools.
-- `tests` – Playwright suites, Test Cases and Test Results; `findings` – checks, bugs, the report.
+- `tests` – the Playwright tabs of before Testing; `findings` – checks, bugs, the report.
 - `changes` – git status, diffs, commit, the pull request, `BranchStatus`; `terminal` – the Terminal pill and Run.
 - `project-files` – the Files tab, the @ file search, file refs; `notes` – the Notes tab; `find` – find and replace.
 - `links` – links in the chat and the message box; `open-in` – the session's folder in another app.

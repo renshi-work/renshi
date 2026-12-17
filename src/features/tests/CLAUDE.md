@@ -1,9 +1,8 @@
 # Tests
 
-The project's Playwright suite, run from Renshi. `Project.tests` lists the project's `playwright.config.*` files
-(`detectTests`, run when a project is added and 2 s after launch; "Detect again" and the config choice
-`ProjectSettings.testConfig` are in Project settings). Projects with one get two workspace tabs, Test Cases and Test
-Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
+The project's Playwright suite, run from Renshi, before the Testing app took it over (below). `Project.tests` lists
+the project's `playwright.config.*` files (`detectTests`, run when a project is added and 2 s after launch). Two
+workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
 (`TestRun`) is one case's verdict in it, with a `TestRunResult` per Playwright project.
 
 ## How
@@ -60,6 +59,20 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
   `TestBatchesPanel` → `TestBatchView` (runs, per-project results, screenshots and videos over `renshi-artifact://`,
   traces in `playwright show-trace`, the output), helpers in `lib.ts`.
 
+## Since Testing
+
+Testing (`vqa/testing`, preinstalled) has the tests (plan `docs/architecture/app-powers-plan.md`, step 10). This
+feature stands in for it, until step 11 removes it, only where Testing is installed, in the session's project and
+cannot start (`testingDown`, `src/features/apps/shared/testing.ts`: its `tests` server's last listing failed): the two tabs (with
+an Alert saying why), the `qa` test tools (mcp.ts) and "# Automated tests" (briefing.ts) come back there, and Testing's
+server leaves those chats (`chatConnectors`); `appsNow` restarts an open chat when that changes. Never both, nothing
+where Testing is not installed.
+- The config is Testing's setting `config` per project (`testingConfig`); `ProjectSettings.testConfig` was its starting
+  value (`startingSettings`), kept `internal`, its row and `set_test_config` gone.
+- Old batches stay this feature's, read-only: Testing reads them through `session.oldTestBatches` (`SessionTests.kept`;
+  their folder is one of Testing's files, `appFileRoots`). A pill opens Testing's page, or its "not installed" tab
+  (`openTakenOverPage`); while standing in, the old tab.
+
 ## Its Attachable kinds
 
 `test-batch` (kept, never single-use; folder `test-batches`; its failed tests are its problems; the pill's thumbnail is
@@ -71,5 +84,4 @@ core's three kind registries.
 ## Still outside this folder
 
 The tab ids, labels and default slots (shared/core/workspace-tabs.ts); `Project.tests` (shared/core/projects.ts) and
-`detectProjectTests` / `detectAllProjectTests` (main/projects/projects.ts); `ProjectSettings.testConfig` and its Project settings
-row; Codex's shell environment policy (features/agents).
+`detectProjectTests` / `detectAllProjectTests` (main/projects/projects.ts); Codex's shell environment policy (features/agents).

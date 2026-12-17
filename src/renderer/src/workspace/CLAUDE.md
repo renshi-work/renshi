@@ -65,8 +65,8 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   (`launcherGap`): 48 px for the rail in a pane under 864 px, 192 px for the list under 1152 px.
 - `OpenInBrowserContext` (`open-in-browser.ts`) lets a `PageLink` (Captures, Downloads) open its URL in a new tab of
   the browser on screen or shown last, else a new Private browser. Nothing follows the active chat.
-- The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only with a
-  Playwright config), the apps' views (one + menu section with the tabs), Files, Changes, Notes, Context; then the
+- The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only
+  standing in for Testing), the apps' views (one + menu section with the tabs), Files, Changes, Notes, Context; then the
   Terminal (`src/features/terminal/CLAUDE.md`). A feature's tab that cannot open in this session (`unavailable`: a view
   needing a Git repository) is only the palette's greyed row, saying why. The launcher and the + menu leave out a tab its `offered` holds back (Captures
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an

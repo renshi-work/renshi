@@ -16,7 +16,8 @@ How server.ts runs at all (tiers, the child, its guards): `../CLAUDE.md`, "Runni
 - The child never names a session: it gets a `grant` per call (one shared by a session's page calls), and each method of
   its `session` object asks main with it (`SessionLink.ask`, `app-jobs.ts`). Main parses what comes (`SESSION_ASK`): a
   command's shape, `log` inside the data folder's `files` or `filesDir` wherever links lead, `key` made per installation, and runs
-  it through `SessionJobs` as the grant's caller. Variables give names only. A preview the user did not allow runs
+  it through `SessionJobs` as the grant's caller. Variables give names only. `oldTestBatches` gives Testing alone the
+  batches Renshi's built-in tests kept (`tookOverTests`), any other app none. A preview the user did not allow runs
   nothing and reads no name (`allowed()`; check_app asks, `needs.ts`' `session` line).
 
 ## The app's own tools

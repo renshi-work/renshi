@@ -47,7 +47,7 @@ always asked, project ones not in bypass chats (unless `alwaysAsk`); a decline t
 - `project.ts` (not registered in a No-project session, whose skill tools refuse the "this project" scope): `get_project_settings` (markdown, no secret values, a settings link per item); `set_environment`,
   `remove_environment` (never the last); `declare_variable` (never a value; scope `global` is app-wide);
   `set_http_sign_in`, `remove_http_sign_in`; `set_setup_script`, `set_run_command`, `set_project_instructions`,
-  `set_app_repository`, `set_test_config`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);
+  `set_app_repository`; `set_project_avatar`, `set_project_pinned` (the sidebar's chip);
   `run_setup_script` (the saved script in the session's worktree, `Session.runSetupForAgent`; at most 240 s
   per call, or for the run in progress; a new run asks first: `Chat.approveProjectCode`).
 - `project.ts`, too: `set_new_session_folder` (project folder or separate copy, git projects only; asked even in bypass

@@ -161,6 +161,8 @@ One execution of a selection of **Test cases**; itself an **Attachable**.
 One **Test case**'s verdict inside a **Test batch**.
 
 **Testing**:
-The included app that will take over the Playwright tabs: its cases and batches in one view of a **Session**, its tools for
+The included app that took over the Playwright tabs: its cases and batches in one view of a **Session**, its tools for
 the agents, its skills `testing:set-up` and `testing:write-tests`. A batch there runs on one environment, may wait its turn
-(two that start the project's web server never run together), and keeps every try of each test with its steps.
+(two that start the project's web server never run together), and keeps every try of each test with its steps. The
+batches run before it stay Renshi's, read-only, and Testing shows them; where it is installed and cannot start, the old
+Test Cases and Test Results tabs and test tools **stand in** for it.
