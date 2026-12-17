@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appsToPreinstall, undecidedApps } from './preinstalled'
+import { appsToPreinstall, includedAppOffered, undecidedApps } from './preinstalled'
 
 const none = { newUser: false, testBatch: false, testCases: false, testConfig: false }
 
@@ -19,5 +19,14 @@ describe('the included apps that come installed', () => {
 
   it('never a second time', () => {
     expect(appsToPreinstall(['vqa/testing'], ['vqa/testing'], { ...none, newUser: true })).toEqual([])
+  })
+})
+
+describe('an included app not ready yet', () => {
+  it('is offered in a development build, or once installed, and not otherwise', () => {
+    expect(includedAppOffered('vqa/testing', false, false)).toBe(false)
+    expect(includedAppOffered('vqa/testing', false, true)).toBe(true)
+    expect(includedAppOffered('vqa/testing', true, false)).toBe(true)
+    expect(includedAppOffered('vqa/linear', false, false)).toBe(true)
   })
 })

@@ -78,6 +78,7 @@ Read a folder's CLAUDE.md before changing its code.
 ## Included apps
 
 One marked `preinstalled` is installed once, at launch, for a new user or one who used what it took over
-(`shared/preinstalled.ts`, `main/preinstall.ts`); uninstalled, it does not come back.
+(`shared/preinstalled.ts`, `main/preinstall.ts`); uninstalled, it does not come back. One not ready yet is listed in the
+Marketplace in development builds only (`includedAppOffered`).
 
 `resources/apps/vqa/<name>/`: `resources/apps/CLAUDE.md`.

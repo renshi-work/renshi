@@ -20,6 +20,7 @@ import {
   type AppUpdateFailure,
   type AppUpdateResult,
   INCLUDED_PUBLISHER,
+  includedAppOffered,
   previewHolderId,
   refusedKeys,
   refusedLines,
@@ -200,6 +201,7 @@ export async function listApps(): Promise<AppListing[]> {
     const included = publisher === INCLUDED_PUBLISHER
     // What an uninstalled shared app leaves on this computer is not the app people get.
     if (!own && !included && !installed.has(id)) continue
+    if (included && !includedAppOffered(id, installed.has(id), import.meta.env.DEV)) continue
     const from = shared.get(id)
     const latest = from?.found
     const update = latest && isNewer(latest.version, manifest.version ?? '0') ? latest : undefined
