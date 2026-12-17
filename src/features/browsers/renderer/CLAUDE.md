@@ -75,7 +75,12 @@ registers the shown browser as the `workspace` find host (features/find).
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
 identities, each opening `IdentitySettings`, an identity's one editor (rename in place, its Description, its
 Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
-bookmarks, Clear sign-ins, Clear history, Delete), and the Private browsers' bookmarks. Project settings → Browser
+bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Private browsers' bookmarks.
+
+`OpenLinksIn` is the row; `link-browsers.tsx` gives the links of a chat and of the workspace their browsers
+(`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
+
+Project settings → Browser
 (`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
 identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

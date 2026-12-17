@@ -18,6 +18,7 @@ export {
   deleteIdentity,
   describeIdentity,
   identityUsed,
+  openLinksIn,
   projectIdentities,
   removeIdentity,
   renameIdentity,

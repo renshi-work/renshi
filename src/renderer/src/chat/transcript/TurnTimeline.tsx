@@ -12,13 +12,11 @@ import { isSubagentCall, type TimelineEntry } from '@/chat/transcript/transcript
 export const TurnTimeline = memo(function TurnTimeline({
   entries,
   cwd,
-  sessionId,
-  onOpenInApp
+  sessionId
 }: {
   entries: TimelineEntry[]
   cwd: string
   sessionId: string
-  onOpenInApp?: (href: string) => void
 }) {
   return (
     <Trace className="gap-1 py-0.5">
@@ -37,7 +35,7 @@ export const TurnTimeline = memo(function TurnTimeline({
           case 'note':
             return (
               <MessageActionMenu key={entry.id} actions={[{ kind: 'copy', label: 'Copy', run: () => copyText(entry.item.text) }]}>
-                <AgentNote itemId={entry.item.id} text={entry.item.text} onOpenInApp={onOpenInApp} />
+                <AgentNote itemId={entry.item.id} text={entry.item.text} />
               </MessageActionMenu>
             )
           case 'notice':
