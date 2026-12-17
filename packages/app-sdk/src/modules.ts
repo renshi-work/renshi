@@ -1,8 +1,11 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
 import type {
+  AppFile,
   AppItemData,
+  AttachToChatButtonProps,
   AppViewInfo,
   LinkedSession,
+  PageCommandGroup,
   ProjectInfo,
   QueryOptions,
   QueryState,
@@ -95,12 +98,25 @@ export interface AppModule {
   openSession(id: string): void
   /** `<div {...draggable(issue)}>`. */
   draggable(item: AppItemData): DraggableProps
-  /** Into the chat on screen, or the one given. */
+  /**
+   * Into the chat given, else the one on screen; with none on screen (or `'new'`, SDK 1.3) a new session starts with it.
+   * Into a chat not on screen the page stays, and a toast names the chat with Open.
+   */
   attachToChat(item: AppItemData, chat?: string): void
-  /** "Attach to chat" for a DropdownMenu. */
+  /** "Attach to chat" for a DropdownMenu: one item, or a submenu of "New session" and the chats in progress. */
   AttachToChatMenuItem: ComponentType<{ object: AppItemData }>
+  /**
+   * "Attach to chat" as a button (SDK 1.3): with no chat in progress it starts a session with the item; with only the chat
+   * on screen it goes there; otherwise its press lists "New session" and the chats in progress.
+   */
+  AttachToChatButton: ComponentType<AttachToChatButtonProps>
   /** Whether a chat is on screen: where `attachToChat` goes. */
   useChatOnScreen(): boolean
+  /**
+   * SDK 1.3: what the page can do now, declared again whenever what it shows changes (the innermost page's groups
+   * first). Renshi lists them in ⌘K, runs their keys on the page and shows them on `?`; unmounted or hidden, they go.
+   */
+  useCommands(groups: PageCommandGroup[]): void
   /** The sessions already on an item. */
   useLinkedSessions(): (item: { key: string }) => LinkedSession[]
   /** The installation's views (none in a preview). */
@@ -110,10 +126,22 @@ export interface AppModule {
   /** `path`: the page it shows now, when the app's link to it changed (a path made of its name). */
   renameAppView(id: string, name: string, path?: string): Promise<void>
   removeAppView(id: string): Promise<void>
-  /** The installation's page in Settings, where its key is changed. */
+  /** The installation's page in Settings, where its key is changed: its Change key dialog open (SDK 1.4). */
   openAppSettings(): void
   /** In the computer's browser. */
   openUrl(url: string): void
+  /**
+   * Saves a file where the user picks, in Renshi's Save dialog (SDK 1.4): false when they cancel. Call it from a press,
+   * with the file, or a promise of it when its bytes must be fetched first (taken within 2 minutes).
+   */
+  saveFile(file: AppFile | Promise<AppFile>): Promise<boolean>
+  /** Saves files in a folder the user picks (SDK 1.4): false when they cancel. Call it from a press, as `saveFile`. */
+  saveFiles(files: AppFile[] | Promise<AppFile[]>): Promise<boolean>
+  /**
+   * Opens a file in the computer's app for its kind (SDK 1.4): a document or a picture, never a program (it rejects
+   * then: save it instead). Call it from a press, as `saveFile`.
+   */
+  openFile(file: AppFile | Promise<AppFile>): Promise<void>
   /** Whether the page shows inside Renshi's Notifications screen. */
   useEmbedded(): boolean
   /** The count on a sidebar view's logo (the sidebar's footer bar and its ⋯ menu); undefined hides it. */

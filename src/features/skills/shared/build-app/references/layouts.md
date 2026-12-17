@@ -487,7 +487,7 @@ const config = { open: { label: 'Open', color: 'var(--chart-1)' }, done: { label
 import { useEffect, useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle, AppToolbar, AppToolbarSpacer, Button, ButtonGroup, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger, Item as Row, ItemActions, ItemContent, ItemGroup, ItemTitle, Skeleton, ViewLayout, ViewLayoutContent, ViewLayoutMain, ViewLayoutSection } from '@renshi/ui'
-import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useQuery } from '@renshi/app'
+import { AttachToChatMenuItem, draggable, openUrl, setTitle, startSession, useCommands, useQuery } from '@renshi/app'
 import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon, MoreHorizontalIcon, PlayIcon } from 'lucide-react'
 import { filterItems, issueItem, linear, loadItems } from './data'
 
@@ -528,15 +528,17 @@ export function ItemPage() {
   useEffect(() => {
     setTitle(item ? item.key + ' ' + item.title : key)
   }, [item, key])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
-      back()
+  // ⌘K, the keys and the `?` sheet (api.md): Renshi leaves them alone while the user types or a menu is open.
+  useCommands([
+    {
+      title: 'This item',
+      commands: [
+        ...(prev ? [{ id: 'previous', label: 'Previous item', icon: 'chevron-up', keys: 'k', run: prev }] : []),
+        ...(next ? [{ id: 'next', label: 'Next item', icon: 'chevron-down', keys: 'j', run: next }] : []),
+        { id: 'back', label: 'Back to the list', icon: 'arrow-left', keys: 'esc', run: back }
+      ]
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  ])
   // Renshi's "This item can't be opened".
   if (item === null && !loading) throw new Response(null, { status: 404 })
 

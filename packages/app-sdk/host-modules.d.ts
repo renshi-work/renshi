@@ -90,6 +90,7 @@ declare module '@renshi/ui' {
 
 declare module '@renshi/app' {
   import type { AppModule } from '@renshi/app-sdk'
+  export const AttachToChatButton: AppModule['AttachToChatButton']
   export const AttachToChatMenuItem: AppModule['AttachToChatMenuItem']
   export const addAppView: AppModule['addAppView']
   /** @deprecated Use the other members; `api` is not part of SDK 2. */
@@ -102,15 +103,19 @@ declare module '@renshi/app' {
   export const fetchDataUrl: AppModule['fetchDataUrl']
   export const openAppSettings: AppModule['openAppSettings']
   export const openSession: AppModule['openSession']
+  export const openFile: AppModule['openFile']
   export const openUrl: AppModule['openUrl']
   export const removeAppView: AppModule['removeAppView']
   export const renameAppView: AppModule['renameAppView']
+  export const saveFile: AppModule['saveFile']
+  export const saveFiles: AppModule['saveFiles']
   export const server: AppModule['server']
   export const setCount: AppModule['setCount']
   export const setTitle: AppModule['setTitle']
   export const startSession: AppModule['startSession']
   export const useAppViews: AppModule['useAppViews']
   export const useChatOnScreen: AppModule['useChatOnScreen']
+  export const useCommands: AppModule['useCommands']
   export const useData: AppModule['useData']
   export const useEmbedded: AppModule['useEmbedded']
   export const useLinkedSessions: AppModule['useLinkedSessions']
@@ -134,6 +139,8 @@ declare module '@renshi/server' {
   export const db: ServerModule['db']
   export const dir: ServerModule['dir']
   export const fetch: ServerModule['fetch']
+  export const mailConnection: ServerModule['mailConnection']
+  export const mailServers: ServerModule['mailServers']
   export const notifications: ServerModule['notifications']
   export const projects: ServerModule['projects']
   export const sessions: ServerModule['sessions']

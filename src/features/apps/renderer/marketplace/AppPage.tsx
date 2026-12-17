@@ -20,7 +20,7 @@ import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
-import { appViewActions } from '../views/app-views'
+import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
 import { appKeyState, keyConnectedLine, keyRefusedLine } from '../apps'
 import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -62,7 +62,8 @@ export function AppPage({
   const app = apps?.find((a) => a.id === (installation?.app ?? appId))
   const { update, dialog: updateDialog } = useAppUpdate(app)
   const [installing, setInstalling] = useState(false)
-  const [changing, setChanging] = useState(false)
+  // An app's `openAppSettings()` (its "Change key" button) opens on the dialog.
+  const [changing, setChanging] = useState(() => !!installationId && target?.id === CHANGE_KEY_TARGET)
   const [tab, setTab] = useState<AppTab>(
     () => targetTab(target?.id) ?? ((installationId && (localStorage.getItem(TAB_KEY(installationId)) as AppTab | null)) || 'about')
   )
@@ -71,6 +72,7 @@ export function AppPage({
     setSeenTarget(target.nonce)
     const next = targetTab(target.id)
     if (next) setTab(next)
+    if (installationId && target.id === CHANGE_KEY_TARGET) setChanging(true)
   }
 
   // Uninstalled, or its repository removed, while it shows: away. (Just installed, the settings may not have arrived yet.)
@@ -224,7 +226,7 @@ export function AppPage({
       </Tabs>
 
       {updateDialog}
-      {installation && changing && (
+      {installation && changing && keys.length > 0 && (
         <ChangeAppKeyDialog
           of={installation.app}
           holderId={installation.id}

@@ -6,6 +6,7 @@ import { TooltipProvider } from '@renshi/design/components/tooltip'
 import type { FrameBuild, FrameStart } from '../../shared/frame'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import type { PageCommands } from '../commands'
 import type { PageBox } from '../page-box'
 import type { FramePort } from '../port'
 import { AppRuntime } from './app-runtime'
@@ -58,8 +59,8 @@ function failed(err: unknown, built: string, runtime: AppRuntime, code?: BuildCo
  * gives everything the first render reads; the router reports each page (`location`), the parent moves it
  * (`navigate`, `reload`); an embedded page hands links elsewhere to Renshi (`leave`).
  */
-export function FramePage({ port, start, box }: { port: FramePort; start: FrameStart; box?: PageBox }) {
-  const link = useMemo(() => frameLink(port, start), [port, start])
+export function FramePage({ port, start, box, commands }: { port: FramePort; start: FrameStart; box?: PageBox; commands?: PageCommands }) {
+  const link = useMemo(() => frameLink(port, start, commands), [port, start, commands])
   const runtime = useMemo(() => new AppRuntime(link), [link])
   const state = useSyncExternalStore(link.subscribe, link.current)
   const [build, setBuild] = useState<FrameBuild>(start)

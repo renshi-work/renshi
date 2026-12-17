@@ -46,7 +46,7 @@ export function NotReviewedBadge() {
   return <Badge variant="outline">Not reviewed by Renshi</Badge>
 }
 
-/** Source, Publisher and License as rows, in Install and Make my own copy. */
+/** Source, Publisher and License as rows, in Make my own copy. */
 export function AppFactRows({ app }: { app: AppListing }) {
   const source = appSource(app)
   return (

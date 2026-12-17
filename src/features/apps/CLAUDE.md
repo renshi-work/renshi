@@ -101,8 +101,8 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
   change's kind for others (`activity.ts`).
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
-  or a module adding `/mcp`; elsewhere its Connector tab says "No MCP server at this address". Odoo lists only the
-  tools its administrator exposes.
-- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
-  their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:
-  Azure DevOps' own searches match only a name's start.
+  or a module adding `/mcp` (else its Connector tab says "No MCP server at this address"), with the tools its
+  administrator exposes.
+- Azure DevOps (Boards): keys `ADO_ORG` and `ADO_PAT`. Writes are JSON Patch, their text never carrying `{{`. No
+  connector: Microsoft's signs in with Entra ID only. People are found in Graph (its own search matches a name's start).
+- Mail (any IMAP / SMTP mailbox): `resources/apps/vqa/mail/CLAUDE.md`.

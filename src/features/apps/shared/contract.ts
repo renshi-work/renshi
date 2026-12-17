@@ -30,6 +30,7 @@ import type {
   PreviewLook
 } from './apps'
 import type { AppInstallation } from './types'
+import type { AppFile } from './files'
 
 /**
  * What the renderer asks of main about apps: `window.api.apps`. A running app's page (its build, `fetch` with its keys,
@@ -142,6 +143,14 @@ export interface AppsCalls {
   watchPreviewNotifications(holderId: string, version: string | null, showing: boolean): void
   /** Attaches an app's item (dropped, "Attach to chat", Start session) to the chat's next message: the new attachable's id. */
   attachItem(chatId: ChatId, object: AppObject, started?: boolean): Promise<string>
+  /**
+   * SDK 1.4's files, asked on the user's press in the app's page (`AppFrameHost`): `saveFile` in Renshi's Save dialog
+   * (false when cancelled), `saveFiles` in a folder the user picks, none written over; `openFile` in the computer's app
+   * for its kind, documents and pictures only, from a copy in the app's data folder.
+   */
+  saveFile(source: AppSource, file: AppFile): Promise<boolean>
+  saveFiles(source: AppSource, files: AppFile[]): Promise<boolean>
+  openFile(source: AppSource, file: AppFile): Promise<void>
   /** The app page on screen in a session's workspace changed; null when none is (the agent's `current_app_page` reads it). */
   pageShown(sessionId: string, page: ShownAppPage | null): void
 }
@@ -202,6 +211,9 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     agentConnectors: 'invoke',
     watchPreviewNotifications: 'send',
     attachItem: 'invoke',
+    saveFile: 'invoke',
+    saveFiles: 'invoke',
+    openFile: 'invoke',
     pageShown: 'send'
   },
   events: { changed: true, data: true, openPages: true, connectorUsed: true, previewLook: true }

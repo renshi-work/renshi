@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { activeChat } from '../../../shared/chats'
+import { activeChat, chatTargetName } from '../../../shared/chats'
 import { lastProjectProfile, resolveProfile } from '../../../shared/profiles'
 import { appItemTitle } from '../../../shared/core/messages'
 import type { ChatId } from '../../../shared/core/ids'
@@ -118,7 +118,13 @@ export interface SessionStarter {
   startFromApp(objects: AppObject[], options?: { project?: string; prompt?: string; send?: boolean }): Promise<string | undefined>
   buildApp(): void
   editApp(installation: AppInstallation, prompt?: string): Promise<void>
-  attachObject(object: AppObject, target?: ChatId): Promise<void>
+  /**
+   * Attach to chat: into `target`, else the chat on screen; `'new'`, or neither, starts a session with it
+   * (`startFromApp`). The chat it went into, undefined when none.
+   */
+  attachObject(object: AppObject, target?: ChatId | 'new'): Promise<AttachedChat | undefined>
+  /** Shows a chat: its session opens on it, the caret in its composer. */
+  showChat(chat: ChatId): Promise<void>
   /** A project was added; true when a "Start session" was waiting for it (it goes on there). */
   projectAdded(project: Project): boolean
   /** Adding a project was dismissed or failed: a "Start session" waiting for one ends. */
@@ -129,6 +135,15 @@ export interface SessionStarter {
   isReplacing(id: string): boolean
   /** The ports to use from now on. */
   connect(ports: StarterPorts): void
+}
+
+/** The chat an item was attached to; `shown`: its session is on screen (the chat activated), else nothing moved. */
+export interface AttachedChat {
+  session: string
+  chat: ChatId
+  /** As the apps' list of chats names it (`chatTargetName`). */
+  name: string
+  shown: boolean
 }
 
 /** The skill a "Create app" message calls, whatever the agent's way of writing it. */
@@ -319,6 +334,24 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     return choice
   }
 
+  /**
+   * An app's `startSession`: the new session page of `project`, else of the one the user picks; its first message
+   * written in the box (the item's pill, then the app's words), or sent with `send`.
+   */
+  const startFromApp: SessionStarter['startFromApp'] = async (objects, options = {}) => {
+    if (noAgentReady(ports.providers())) return void ports.showAgentSettings()
+    const project = ports.projects().find((p) => p.path === options.project) ?? (await pickStartProject(objects))
+    if (!project) return
+    const prompt = options.prompt?.trim() ?? ''
+    return openDraft(project, objects.length || prompt ? { appItems: objects, prompt, send: options.send } : undefined)
+  }
+
+  /** The chat activated in its session on screen, the caret in its composer. */
+  const showIn = async (session: SessionMeta, chat: ChatId) => {
+    if (session.activeChat !== chat) await ports.clients.chats.activate(chat)
+    ports.post(session.id, { kind: 'focus-chat', chat })
+  }
+
   return {
     openDraft,
     quickStart,
@@ -392,17 +425,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
       }
     },
 
-    /**
-     * An app's `startSession`: the new session page of `project`, else of the one the user picks; its first message
-     * written in the box (the item's pill, then the app's words), or sent with `send`.
-     */
-    async startFromApp(objects, options = {}) {
-      if (noAgentReady(ports.providers())) return void ports.showAgentSettings()
-      const project = ports.projects().find((p) => p.path === options.project) ?? (await pickStartProject(objects))
-      if (!project) return
-      const prompt = options.prompt?.trim() ?? ''
-      return openDraft(project, objects.length || prompt ? { appItems: objects, prompt, send: options.send } : undefined)
-    },
+    startFromApp,
 
     /**
      * "Create app" in the Marketplace: No project's new session page, its first message calling the skill. One already
@@ -441,21 +464,30 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
 
     /**
      * An app's item handed to a chat (Attach to chat): its pill at the end of the message. Into the chat given, else
-     * the one on screen; the session opens on it, the caret after the pill, so the user writes on.
+     * the one on screen, else a new session with it (the page stays: the app's toast offers Open). In the session on
+     * screen the chat is activated, the caret after the pill, so the user writes on.
      */
     async attachObject(object, target) {
-      const chatId = target ?? (ports.onSessionScreen() ? ports.openMeta()?.activeChat : undefined)
+      const chatId = target === 'new' ? undefined : (target ?? (ports.onSessionScreen() ? ports.openMeta()?.activeChat : undefined))
+      if (!chatId) return void (await startFromApp([object]))
       const session = ports.sessions().find((s) => s.chats.some((c) => c.id === chatId))
       const chatMeta = session?.chats.find((c) => c.id === chatId)
       if (!session || !chatMeta) return
       try {
         await ports.clients.apps.attachItem(chatMeta.id, object)
-        if (session.id !== ports.activeId()) await ports.open(session.id)
-        if (session.activeChat !== chatMeta.id) await ports.clients.chats.activate(chatMeta.id)
-        ports.post(session.id, { kind: 'focus-chat', chat: chatMeta.id })
+        const shown = ports.onSessionScreen() && ports.activeId() === session.id
+        if (shown) await showIn(session, chatMeta.id)
+        return { session: session.id, chat: chatMeta.id, name: chatTargetName(session, chatMeta), shown }
       } catch (err) {
         console.error('Attach to chat:', err)
       }
+    },
+
+    async showChat(chat) {
+      const session = ports.sessions().find((s) => s.chats.some((c) => c.id === chat))
+      if (!session) return
+      if (session.id !== ports.activeId() || !ports.onSessionScreen()) await ports.open(session.id)
+      await showIn(session, chat)
     },
 
     projectAdded(project) {

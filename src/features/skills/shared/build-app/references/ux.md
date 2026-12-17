@@ -49,7 +49,7 @@ An error says what happened and what to do next, in the user's words, with the b
 
 ## Keyboard and accessibility
 - Everything works with Tab, Enter and Esc: what opens on a click is a `Button`, a `Link`, or a `button` element, not a `div` with `onClick`. A row holding other buttons keeps one real control that opens it (its title).
-- Pages people live in get j / k to move, and a letter for the one or two main actions, shown in the button's tooltip with `Kbd`. Never while a field has the focus or a menu is open.
+- Pages people live in get j / k to move, and a letter for the one or two main actions, declared with `useCommands` (api.md) and shown in the button's tooltip with `Kbd`. Renshi never runs them while a field has the focus or a menu is open.
 - An icon alone has an `aria-label` and a tooltip. A colour or a dot alone also has a word (`sr-only` is enough).
 - The focus goes where the work goes: into the reply when it opens, back to the list when it closes.
 - `h1` for the item's title, `article` for each message or comment, `time` for dates.

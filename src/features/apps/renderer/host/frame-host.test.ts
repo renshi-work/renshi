@@ -18,9 +18,19 @@ const apps = vi.hoisted(() => ({
   sql: vi.fn(async () => [{ one: 1 }]),
   call: vi.fn(async () => 'called'),
   report: vi.fn(),
+  saveFile: vi.fn(async () => true),
+  saveFiles: vi.fn(async () => false),
+  openFile: vi.fn(async () => {}),
   on: vi.fn(hear('apps'))
 }))
-const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
+const actions = vi.hoisted(() => ({
+  start: vi.fn(async () => 's9'),
+  open: vi.fn(),
+  openChat: vi.fn(),
+  attach: vi.fn(async (_object: unknown, chat?: string): Promise<{ session: string; chat: string; name: string; shown: boolean } | undefined> =>
+    chat === 'new' ? undefined : { session: 's2', chat: chat ?? 's2-c1', name: 'Fix login', shown: false }
+  )
+}))
 vi.mock('../client', () => ({ appsClient: apps, agentArtifactsClient: { on: () => () => {} }, changesClient: {} }))
 vi.mock('@/lib/clients', () => ({
   settingsClient: { get: async () => ({ projects: {}, apps: [] }), on: hear('settings') },
@@ -46,7 +56,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void storage.set(k, v)
 })
 
-const { AppFrameHost, refreshApp } = await import('./frame-host')
+const { AppFrameHost, GRANT_MS, refreshApp } = await import('./frame-host')
 const { setViewActions } = await import('../runtime/app-runtime')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
@@ -111,11 +121,25 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
 
   it("hands an item to Renshi with the frame's app as its source", async () => {
     const { raw } = await frame(linear)
-    raw.postMessage({ op: 'attach', item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
-    await tick()
+    await rawAsk(raw, { op: 'attach', id: 97, item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
     expect(actions.attach).toHaveBeenCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'c1')
     await rawAsk(raw, { op: 'startSession', id: 93, item: { title: 'ACM-2', text: 'x', source: jira }, options: { prompt: 'fix it' } })
     expect(actions.start).toHaveBeenCalledWith([{ title: 'ACM-2', text: 'x', source: linear }], { prompt: 'fix it' })
+  })
+
+  it('answers attach with the chat the item went into, null when a session started with it; Open shows that chat', async () => {
+    const { link } = await frame(linear)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 's2-c2')).toEqual({ session: 's2', chat: 's2-c2', name: 'Fix login', shown: false })
+    expect(await link.attach({ title: 'ACM-1', text: 'body' })).toEqual({ session: 's2', chat: 's2-c1', name: 'Fix login', shown: false })
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, undefined)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 'new')).toBeNull()
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'new')
+    link.openSession('s2', 's2-c2')
+    link.openSession('s3')
+    await tick()
+    expect(actions.openChat).toHaveBeenCalledWith('s2-c2')
+    expect(actions.open).toHaveBeenCalledWith('s3')
+    expect(actions.open).not.toHaveBeenCalledWith('s2')
   })
 
   it("sends a session's first message at once only on the user's press in an installed app's page", async () => {
@@ -132,6 +156,66 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     const { raw: previewPage } = await frame(preview, { userActed: () => true })
     await rawAsk(previewPage, { ...start, id: 96 })
     expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+  })
+
+  it("saves and opens a page's files as its own app, only on the user's press in the page", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    // On its own, the page writes nothing anywhere and opens nothing.
+    for (const [i, ask] of [{ op: 'saveFile', file }, { op: 'saveFiles', files: [file] }, { op: 'openFile', file }].entries())
+      expect(await rawAsk(raw, { ...ask, id: 60 + i })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press in the page") })
+    expect(apps.saveFile).not.toHaveBeenCalled()
+    expect(apps.saveFiles).not.toHaveBeenCalled()
+    expect(apps.openFile).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { op: 'saveFile', id: 70, file: { ...file, path: '/etc' }, source: jira })).toMatchObject({ ok: true, value: true })
+    expect(apps.saveFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'saveFiles', id: 71, files: [file, file] })).toMatchObject({ ok: true, value: false })
+    expect(apps.saveFiles).toHaveBeenCalledWith(linear, [file, file])
+    expect(await rawAsk(raw, { op: 'openFile', id: 72, file })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+  })
+
+  it('keeps a press for a file still on its way: once, for a while, and only given on a press', async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'reefer-plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    expect(await rawAsk(raw, { op: 'filePress', id: 90 })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    acted = true
+    const granted = (await rawAsk(raw, { op: 'filePress', id: 91 })) as { ok: true; value: string }
+    expect(granted.ok).toBe(true)
+    // The bytes arrive after the press is gone: the grant stands for it, once.
+    acted = false
+    vi.mocked(apps.openFile).mockClear()
+    expect(await rawAsk(raw, { op: 'openFile', id: 92, file, grant: granted.value })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'openFile', id: 93, file, grant: granted.value })).toMatchObject({ ok: false })
+    expect(await rawAsk(raw, { op: 'saveFile', id: 94, file, grant: 'made-up' })).toMatchObject({ ok: false })
+    // Kept a while only.
+    acted = true
+    const later = (await rawAsk(raw, { op: 'filePress', id: 95 })) as { ok: true; value: string }
+    acted = false
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + GRANT_MS + 1)
+      expect(await rawAsk(raw, { op: 'saveFile', id: 96, file, grant: later.value })).toMatchObject({ ok: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("hands an item that is a file over with its bytes, only on the user's press", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const item = { title: 'Q3 plan.pdf', text: '', file: { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' } }
+    expect(await rawAsk(raw, { op: 'attach', id: 80, item })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    expect(await rawAsk(raw, { op: 'startSession', id: 81, item, options: {} })).toMatchObject({ ok: false })
+    expect(actions.attach).not.toHaveBeenCalled()
+    expect(actions.start).not.toHaveBeenCalled()
+    acted = true
+    await rawAsk(raw, { op: 'attach', id: 82, item, chat: 'c1' })
+    expect(actions.attach).toHaveBeenCalledWith({ ...item, source: linear }, 'c1')
   })
 
   it('refuses an op the table does not name, and a payload that does not match', async () => {
@@ -378,5 +462,35 @@ describe("data the agent changed through an installation's connector", () => {
     }
     await tick()
     expect(refreshed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("AppFrameHost: the page's commands", () => {
+  it('reach the place without their runs, the keys checked, none once they are taken back', async () => {
+    const onCommands = vi.fn()
+    const { link } = await frame(linear, { onCommands })
+    const archive = vi.fn()
+    const slot = link.commands.slot()
+    link.commands.set(slot, [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e', 'mod+e'], run: archive }] }])
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] }] }])
+    link.commands.drop(slot)
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([])
+    expect(archive).not.toHaveBeenCalled()
+  })
+
+  it("runs one in the page by the id the window pushes (⌘K), and hears the page's `?`", async () => {
+    const onShortcuts = vi.fn()
+    const { host, link, raw } = await frame(linear, { onShortcuts })
+    const archive = vi.fn()
+    link.commands.set(link.commands.slot(), [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', run: archive }] }])
+    host.command('archive')
+    host.command('gone')
+    await tick()
+    expect(archive).toHaveBeenCalledOnce()
+    raw.postMessage({ op: 'shortcuts' })
+    await tick()
+    expect(onShortcuts).toHaveBeenCalledOnce()
   })
 })

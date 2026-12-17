@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { fork, type ChildProcess } from 'node:child_process'
 import { mkdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { Duplex } from 'node:stream'
+import type { MailConnectionOptions, MailServers } from '@renshi/app-sdk/server'
 import type { AppFetchRequest, AppFetchResponse } from '../../shared'
 import type { AppServerBuild } from '../build/compile'
 import { linkLeaving } from '../build/links'
@@ -135,6 +137,13 @@ export interface ServerHostOptions {
   /** `fetch` of `@renshi/server`: main fills the keys of this holder, never of one the child names. */
   fetch(req: AppFetchRequest): Promise<AppFetchResponse>
   /**
+   * `mailConnection` of `@renshi/server`: a connection main signed in to with this holder's keys (`mail.ts` `openMail`).
+   * Its bytes are relayed to the child; none when the host gives no mail.
+   */
+  mail?(req: MailConnectionOptions): Promise<{ socket: Duplex; start: Buffer; secure: boolean; user?: string; server?: string }>
+  /** `mailServers` of `@renshi/server` (`mail-servers.ts`). */
+  mailServers?(address: string): Promise<MailServers>
+  /**
    * `notifications` of `@renshi/server`, run in the async context of the call it came during (the notification center's
    * check reads its own there). What it throws fails that call, as it threw inside server.ts when it ran in main.
    */
@@ -170,6 +179,9 @@ const TOLD: readonly Refusal['power'][] = ['commands', 'workers', 'inspector', '
 
 /** Contexts of the latest calls kept for notifications sent after their call answered (a timer it started). */
 const KEPT_CONTEXTS = 64
+
+/** Mail connections one child may have open at once. */
+export const MAIL_CONNECTIONS = 8
 
 export function startServerHost(options: ServerHostOptions): ServerHost {
   const callTimeout = options.callTimeout ?? CALL_TIMEOUT
@@ -301,6 +313,13 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
           case 'refused':
             refused(message.refusal)
             return
+          case 'mail-open':
+          case 'mail-write':
+          case 'mail-end':
+          case 'mail-close':
+          case 'find-mail-servers':
+            relayMail(forked, message)
+            return
           case 'notify': {
             const within = (message.call !== undefined && contexts.get(message.call)) || (<R>(fn: () => R) => fn())
             try {
@@ -318,6 +337,9 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
         }
       })
       forked.on('exit', (code, signal) => {
+        for (const socket of mails.get(forked)?.values() ?? []) socket.destroy()
+        mails.delete(forked)
+        openings.delete(forked)
         fail(new Error(`The app's server stopped before it was ready (${signal ?? `exit code ${code}`}).`))
         if (child === forked) {
           child = undefined
@@ -331,6 +353,70 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
         }
       })
     })
+  }
+
+  /** Each child's mail connections, by the child's id for them: main's signed-in sockets, their bytes relayed. */
+  const mails = new Map<ChildProcess, Map<number, Duplex>>()
+  /** The ids of each child's connections still signing in. */
+  const openings = new Map<ChildProcess, Set<number>>()
+
+  function relayMail(to: ChildProcess, message: Extract<FromHost, { type: 'mail-open' | 'mail-write' | 'mail-end' | 'mail-close' | 'find-mail-servers' }>) {
+    const open = mails.get(to) ?? new Map<number, Duplex>()
+    mails.set(to, open)
+    const opening = openings.get(to) ?? new Set<number>()
+    openings.set(to, opening)
+    switch (message.type) {
+      case 'find-mail-servers':
+        if (!options.mailServers) return post(to, { type: 'mail-servers', id: message.id, error: { message: 'No mail here.' } })
+        options.mailServers(String(message.address)).then(
+          (servers) => post(to, { type: 'mail-servers', id: message.id, servers }),
+          (err: unknown) => post(to, { type: 'mail-servers', id: message.id, error: toWireError(err) })
+        )
+        return
+      case 'mail-open': {
+        const id = message.id
+        if (!options.mail) return post(to, { type: 'mail-opened', id, error: { message: 'No mail connection here.', code: 'MAIL_REFUSED' } })
+        // Those still signing in count: a child opening many at once without waiting gets no more.
+        if (open.size + opening.size >= MAIL_CONNECTIONS || open.has(id) || opening.has(id)) {
+          return post(to, { type: 'mail-opened', id, error: { message: `At most ${MAIL_CONNECTIONS} mail connections at once.`, code: 'MAIL_REFUSED' } })
+        }
+        opening.add(id)
+        options.mail(message.req).then(
+          ({ socket, start, secure, user, server }) => {
+            opening.delete(id)
+            if (!to.connected || to.exitCode !== null || to.signalCode !== null) return socket.destroy()
+            open.set(id, socket)
+            post(to, { type: 'mail-opened', id, start, secure, user, server })
+            socket.on('data', (chunk: Buffer) => post(to, { type: 'mail-data', id, chunk }))
+            socket.resume()
+            let error: WireError | undefined
+            socket.on('error', (err) => (error = toWireError(err)))
+            socket.on('close', () => {
+              if (open.get(id) !== socket) return
+              open.delete(id)
+              post(to, { type: 'mail-closed', id, ...(error && { error }) })
+            })
+          },
+          (err: unknown) => {
+            opening.delete(id)
+            post(to, { type: 'mail-opened', id, error: toWireError(err) })
+          }
+        )
+        return
+      }
+      case 'mail-write':
+        open.get(message.id)?.write(Buffer.from(message.chunk.buffer, message.chunk.byteOffset, message.chunk.byteLength))
+        return
+      case 'mail-end':
+        open.get(message.id)?.end()
+        return
+      case 'mail-close': {
+        const socket = open.get(message.id)
+        open.delete(message.id)
+        socket?.destroy()
+        return
+      }
+    }
   }
 
   function settled() {
@@ -401,6 +487,7 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
   function stop(): Promise<void> {
     clearTimeout(idle)
     const was = child
+    for (const socket of (was && mails.get(was)?.values()) || []) socket.destroy()
     child = undefined
     running = undefined
     for (const [id, waiting] of pending) {

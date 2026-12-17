@@ -10,6 +10,7 @@ What to keep when you adapt it:
 - A row names the other person: in a Sent or Assigned list that is who it went to ("To Lena Vogt"), not "Me"; when the list does not say, ask for it with the rows on screen.
 - The actions stay there when the item itself does not load: one can still archive or delete it.
 - The text column is `max-w-2xl`; the pane takes the rest.
+- Its keys come from `useCommands`: the app's package.json says `"sdk": "^1.3"`.
 
 Folders or labels (more than 3 views): put them in a `ViewLayoutSidebar side="left"` that shows from `@6xl:`, and in a `Select` in the toolbar under that width. A reply is written under the last message (`page-form.md`), not in a dialog.
 
@@ -35,7 +36,7 @@ export const routes: RouteObject[] = [
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useOutlet, useParams } from 'react-router'
 import { Alert, AlertAction, AlertDescription, AlertTitle, AppToolbar, AppToolbarSpacer, Button, cn, Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Skeleton, Spinner, Tabs, TabsList, TabsTrigger, toast } from '@renshi/ui'
-import { draggable, setTitle, useQuery } from '@renshi/app'
+import { draggable, setTitle, useCommands, useQuery } from '@renshi/app'
 import { format, isThisYear, isToday } from 'date-fns'
 import { InboxIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { close, loadRequests, markRead, reopen, requestItem, type Request } from './data'
@@ -93,18 +94,21 @@ export function Reader() {
     }
   }
 
-  // j / k walk the list, Esc goes back to it; never while typing or with a menu open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
-      if (e.key === 'j') (at < 0 ? rows[0] && (() => open(rows[0].id)) : step(1))?.()
-      else if (e.key === 'k') step(-1)?.()
-      else if (e.key === 'Escape' && id) navigate({ pathname: '/requests', search })
+  // j / k walk the list, Esc goes back to it: Renshi runs the keys (never while typing or with a menu open) and lists
+  // them in ⌘K and on `?`.
+  const first = rows[0]
+  const next = at < 0 ? first && (() => open(first.id)) : step(1)
+  const previous = step(-1)
+  useCommands([
+    {
+      title: 'Requests',
+      commands: [
+        ...(next ? [{ id: 'next', label: 'Next request', icon: 'chevron-down', keys: 'j', run: next }] : []),
+        ...(previous ? [{ id: 'previous', label: 'Previous request', icon: 'chevron-up', keys: 'k', run: previous }] : []),
+        ...(id ? [{ id: 'back', label: 'Back to the list', icon: 'arrow-left', keys: 'esc', run: () => navigate({ pathname: '/requests', search }) }] : [])
+      ]
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  ])
   // The open row stays in sight as the keys move it.
   useEffect(() => {
     if (id) document.getElementById('row-' + id)?.scrollIntoView({ block: 'nearest' })

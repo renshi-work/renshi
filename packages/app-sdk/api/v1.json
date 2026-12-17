@@ -1,5 +1,5 @@
 {
-  "sdk": "1.2.0",
+  "sdk": "1.4.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },
@@ -366,6 +366,7 @@
       "useSidebar"
     ],
     "@renshi/app": [
+      "AttachToChatButton",
       "AttachToChatMenuItem",
       "addAppView",
       "api",
@@ -376,16 +377,20 @@
       "fetch",
       "fetchDataUrl",
       "openAppSettings",
+      "openFile",
       "openSession",
       "openUrl",
       "removeAppView",
       "renameAppView",
+      "saveFile",
+      "saveFiles",
       "server",
       "setCount",
       "setTitle",
       "startSession",
       "useAppViews",
       "useChatOnScreen",
+      "useCommands",
       "useData",
       "useEmbedded",
       "useLinkedSessions",
@@ -402,6 +407,8 @@
       "db",
       "dir",
       "fetch",
+      "mailConnection",
+      "mailServers",
       "notifications",
       "projects",
       "sessions",

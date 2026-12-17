@@ -1,8 +1,9 @@
-import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type { AppFile, AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
-import { AttachToChatItems } from './AttachToChatItems'
+import { toast } from 'sonner'
+import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
 import { EmbeddedContext } from './embedded'
 import { legacyApi } from './legacy-api'
 import type { PageLink, RenshiSession, ViewDraft } from './page-link'
@@ -19,6 +20,11 @@ import { QueryCache, queryCacheKey } from './query-cache'
  */
 
 export type { LinkedSession, ViewSession }
+
+/** A value now, or one on its way. */
+type Later<T> = T | Promise<T>
+
+const isPromise = <T,>(value: Later<T>): value is Promise<T> => typeof (value as { then?: unknown } | null)?.then === 'function'
 
 function viewSession(s: RenshiSession): ViewSession {
   return {
@@ -421,14 +427,79 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path } = item
-    return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
+    const { title, id, key, kind, meta, text, url, path, file } = item
+    return {
+      title,
+      text,
+      ...(id && { id }),
+      ...(key && { key }),
+      ...(kind && { kind }),
+      ...(meta && { meta }),
+      ...(url && { url }),
+      ...(path && { path }),
+      ...(file && { file: fileOf(file) })
+    }
   }
-  const attachToChat = (item: AppItemData, chat?: string) => link.attach(itemOf(item), chat)
+  /**
+   * Into the chat named, else the one on screen; `'new'`, or neither, starts a session with it. Into a chat not on screen,
+   * the page stays: "Attached" names the chat, with Open.
+   */
+  const attachToChat = (item: AppItemData, chat?: string) => {
+    link
+      .attach(itemOf(item), chat)
+      .then((done) => {
+        if (done && !done.shown)
+          toast('Attached', { description: done.name, action: { label: 'Open', onClick: () => link.openSession(done.session, done.chat) } })
+      })
+      .catch((err) => runtime.error(`attachToChat: ${errorMessage(err)}`))
+  }
 
-  /** "Attach to chat" for a DropdownMenu: the chat on screen, else a submenu of the open chats. */
+  /** "Attach to chat" for a DropdownMenu: one item when its press has one place to go, else a submenu of the chats in progress. */
   function AttachToChatMenuItem({ object }: { object: AppItemData }) {
-    return createElement(AttachToChatItems, { onScreen: link.useChatOnScreen(), chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
+    return createElement(AttachToChatItems, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
+  }
+
+  /** "Attach to chat" as a button (SDK 1.3): a new session with the item, the chat on screen, or a menu of the chats in progress. */
+  function AttachToChatButtonOf({ item, size, variant, iconOnly }: AttachToChatButtonProps) {
+    return createElement(AttachToChatButton, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(item, chat), kind: item.kind, size, variant, iconOnly })
+  }
+
+  /**
+   * What the page can do now (SDK 1.3), declared again each render: the runs stay here (`PageCommands`), the rest goes to
+   * Renshi when it changed. Unmounted or hidden (an <Activity>), they go. A run that fails goes in the page's report.
+   */
+  function useCommands(groups: PageCommandGroup[]) {
+    const commands = link.commands
+    const [slot] = useState(() => commands.slot())
+    useEffect(() => {
+      commands.set(
+        slot,
+        groups.map((group) => ({
+          title: group.title,
+          commands: group.commands.map((command) => ({
+            ...command,
+            run: () => {
+              try {
+                void Promise.resolve(command.run()).catch((err: unknown) => runtime.error(`useCommands(${command.id}): ${errorMessage(err)}`))
+              } catch (err) {
+                runtime.error(`useCommands(${command.id}): ${errorMessage(err)}`)
+              }
+            }
+          }))
+        }))
+      )
+    })
+    useEffect(() => () => commands.drop(slot), [commands, slot])
+  }
+
+  /**
+   * A file given at once, or a promise of it (a mail's attachment still downloading): then the press is taken now, while
+   * it is fresh, and the file goes when it arrived.
+   */
+  function withPress<T, R>(value: Later<T>, send: (got: T, grant?: string) => Promise<R>): Promise<R> {
+    if (!isPromise(value)) return send(value)
+    const grant = link.filePress()
+    return Promise.all([value, grant]).then(([got, granted]) => send(got, granted))
   }
 
   let hostApi: object | undefined
@@ -454,12 +525,14 @@ function moduleOf(runtime: AppRuntime) {
       onDragStart: (e: DragEvent) => link.dragStart(itemOf(item), e.dataTransfer),
       onDragEnd: () => link.dragEnd()
     }),
-    /** Into the chat on screen, or the one given. */
+    /** Into the chat given, else the one on screen, else a new session with it. */
     attachToChat,
-    /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item when a chat is on screen, else a submenu of the open chats. */
+    /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item, else a submenu of "New session" and the chats in progress. */
     AttachToChatMenuItem,
+    AttachToChatButton: AttachToChatButtonOf,
     /** Whether a chat is on screen: where `attachToChat` goes. */
     useChatOnScreen: () => link.useChatOnScreen(),
+    useCommands,
     useLinkedSessions,
     useAppViews: () => link.useViews(),
     /** Opens Renshi's Add view dialog, filled in: the user adds the view. */
@@ -471,6 +544,12 @@ function moduleOf(runtime: AppRuntime) {
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
     openUrl: (url: string) => link.openUrl(url),
+    /** SDK 1.4: Renshi's Save dialog, the name proposed; false when the user cancels. From a press, the bytes at hand. */
+    saveFile: (file: Later<AppFile>) => withPress(file, (got, grant) => link.saveFile(fileOf(got), grant)),
+    /** SDK 1.4: a folder the user picks, each file under a free name. */
+    saveFiles: (files: Later<AppFile[]>) => withPress(files, (got, grant) => link.saveFiles(got.map(fileOf), grant)),
+    /** SDK 1.4: a document or a picture in the computer's app for its kind; rejects any other kind ("Save it to open it"). */
+    openFile: (file: Later<AppFile>) => withPress(file, (got, grant) => link.openFile(fileOf(got), grant)),
     /**
      * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
      * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).
@@ -502,6 +581,9 @@ function moduleOf(runtime: AppRuntime) {
     }
   } satisfies AppModule
 }
+
+/** A page's file, its own fields only, the bytes as given (main checks them). */
+const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type !== undefined && { type }) })
 
 const viewSessions = new WeakMap<RenshiSession[], ViewSession[]>()
 /** The same array for the same sessions, so a view's effects on it run only when they change. */

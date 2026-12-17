@@ -2,7 +2,7 @@
  * The SDK's version: what an app's `renshi.sdk` range (package.json) is checked against. A minor adds names to the
  * modules (listed in api/v<major>.json), a major may remove or change them.
  */
-export const SDK_VERSION = '1.2.0'
+export const SDK_VERSION = '1.4.0'
 
 /** What an app without `renshi.sdk` is taken to need: the first SDK, frozen as api/v1.json. */
 export const DEFAULT_SDK_RANGE = '^1'

@@ -1,6 +1,6 @@
 import { attachedGeometry, attachedStyle, clipPath, edgesOf, intersect, liftedGeometry, liftedStyle, OVERLAY_PAD, sizedFrame, type Rect } from '../../frame/geometry'
 import type { DropEffect, FrameGeometry, FrameOps } from '../../shared/frame'
-import { isTextField } from '@/chat/composer/ask-keys'
+import { isTextField, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { overlayOpen } from '@/hooks/use-overlay-open'
 import { systemClient } from '@/lib/clients'
 import { PageDragOut, relayRenshiDrags, type DragPlace } from './drag-relay'
@@ -49,6 +49,8 @@ export class FramePlace implements DragPlace {
   private lift: Overlay = null
   /** Whether the user, not the page, acted in the frame. */
   private acts = new UserActs(renshiInput)
+  /** When Renshi's focus last went into the frame (`performance.now()`): the palette's "page" is the one that had it last. */
+  focusedAt = -Infinity
   /** Renshi is giving the page the focus it asked for (`grantFocus`): not the user's. */
   private asking = false
   private height: number | undefined
@@ -214,6 +216,11 @@ export class FramePlace implements DragPlace {
     return { x: rect.x * scale + at.x, y: rect.y * scale + at.y, width: rect.width * scale, height: rect.height * scale }
   }
 
+  /** The user picked one of the page's commands (⌘K): the keyboard goes into the frame, as their own act. */
+  takeKeyboard() {
+    this.frame.focus()
+  }
+
   /** A page's programmatic focus(): only while Renshi's own focus is free (on its body, or already this frame). */
   grantFocus(): boolean {
     const focused = document.activeElement
@@ -236,6 +243,21 @@ export class FramePlace implements DragPlace {
       active: navigator.userActivation.isActive,
       now: performance.now()
     }
+  }
+
+  /** Visible to the user now: shown, connected, not under another tab. */
+  onScreen(): boolean {
+    return this.facts().shown
+  }
+
+  /** The keyboard is in this frame now. */
+  focused(): boolean {
+    return document.activeElement === this.frame
+  }
+
+  /** A key of the user's just reached the page (`UserActs.heardKey`): not the page on its own. */
+  userKeyed(): boolean {
+    return this.acts.heardKey(this.facts())
   }
 
   /** The user just pressed or typed in this frame, on screen: not the page on its own, nor a press on Renshi. */
@@ -293,10 +315,12 @@ export class FramePlace implements DragPlace {
       // Renshi's overlays, not the pages' own (each holds one while open).
       if (overlayOpen([...mounted].filter((place) => place.popup).length)) return
       const { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat } = e
+      // Enter or Space on Renshi's focused button or link pressed it: no page's command takes it too.
+      const pressed = (key === 'Enter' || key === ' ') && e.target instanceof Element && pressesOnEnter(e.target)
       for (const place of mounted) {
         if (!place.hearsRenshiKeys()) continue
         place.acts.keyed(performance.now())
-        place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented })
+        place.host?.post({ type: 'key', key, code, altKey, ctrlKey, metaKey, shiftKey, repeat, prevented: e.defaultPrevented || pressed })
       }
     })
   }
@@ -328,7 +352,11 @@ export class FramePlace implements DragPlace {
 
   /** Renshi's focus went into a frame: the user's (a press, Tab), or the page's own that `grantFocus` is giving. */
   static focusIn() {
-    for (const place of mounted) if (document.activeElement === place.frame) place.acts.focused(performance.now(), place.asking)
+    for (const place of mounted) {
+      if (document.activeElement !== place.frame) continue
+      place.focusedAt = performance.now()
+      place.acts.focused(place.focusedAt, place.asking)
+    }
   }
 
   static modality(pointer: boolean) {

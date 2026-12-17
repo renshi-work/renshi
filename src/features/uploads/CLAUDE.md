@@ -16,6 +16,8 @@ All give the same pill in the composer:
   plain text (core: `use-file-attach`, `MessageEditor`).
 - drop from the OS: paths through the preload's `filePath` (`webUtils.getPathForFile`), bytes when there is none
   (`filesToItems`; Chromium's "image.png" gets an OS-style screenshot name).
+- an app's item that is a file (`AppItemData.file`, SDK 1.4): its bytes, through the apps' `attachItem`
+  (`src/features/apps/renderer/items/CLAUDE.md`), never a path.
 - the paperclip's "Upload from computer…" (`pick`) and "Screenshot the page" (`screenshot`, chats with a profile:
   the browser on screen, else the chat's current page; it never opens a browser).
 

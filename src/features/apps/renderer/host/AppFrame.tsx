@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
 import { appKey, type AppSource, type AppView } from '../../shared'
@@ -11,6 +11,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { appsClient } from '../client'
+import { closePlace, declare, openPlace, showShortcuts, updatePlace } from '../commands/store'
 import { renshiProjects, renshiSessions } from '../runtime/app-runtime'
 import { openAddView, setPageTitle, setViewCount, useChatOnScreen, ViewHistory, viewHistory } from '../views/app-views'
 import { AppBar, AppLocationContext } from './AppBar'
@@ -118,14 +119,17 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const placeRef = useRef<HTMLDivElement>(null)
   const mount = useRef<Mounted | null>(null)
   const host = () => mount.current?.place.host ?? null
+  /** This place in the window's command store (`commands/store.ts`): an embedded page has none, it leaves the keyboard alone. */
+  const placeId = useId()
 
   // ---- what the page reads of Renshi (FrameState), pushed when it changes
   const sessions = useSyncExternalStore(renshiSessions.subscribe, renshiSessions.get)
   const projects = useSyncExternalStore(renshiProjects.subscribe, renshiProjects.get)
   const settings = useSettings()
   const views = (source.kind === 'installation' && settings.apps.find((a) => a.id === source.installationId)?.views) || NO_VIEWS
-  const chats = useAttachableChats()
-  const chatOnScreen = useChatOnScreen() !== null
+  const onScreenChat = useChatOnScreen()
+  const chats = useAttachableChats(onScreenChat)
+  const chatOnScreen = onScreenChat !== null
   const renshiTheme = useRenshiTheme()
   // check_app's picture of a preview: its own width and theme for a moment.
   const look = usePreviewLook(key)
@@ -163,7 +167,13 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         if (own) own(count)
         else if (view) setViewCount(view, count)
       },
-      onTitle: (title) => latest.current.slot && setPageTitle(latest.current.slot, title),
+      onTitle: (title) => {
+        updatePlace(placeId, { title })
+        if (latest.current.slot) setPageTitle(latest.current.slot, title)
+      },
+      onCommands: (groups) => declare(placeId, groups),
+      // Only on the user's key: a page cannot open Renshi's sheet of its own accord.
+      onShortcuts: () => mount.current?.place.userKeyed() && showShortcuts(placeId),
       onAddView: (draft) => latest.current.slot && openAddView(latest.current.slot, draft),
       windowRect: (rect) => mount.current?.place.windowRect(rect),
       grantFocus: () => mount.current?.place.grantFocus() ?? false,
@@ -183,7 +193,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         if (mount.current) latest.current.opener.open(href)
       }
     }),
-    [history]
+    [history, placeId]
   )
 
   /**
@@ -221,10 +231,11 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const reconnect = (shown: Mounted) => {
     shown.place.host?.dispose()
     shown.place.host = null
-    // Its overlays, watched links and missing item went with the page.
+    // Its overlays, watched links, missing item and commands went with the page.
     shown.place.setOverlay(null)
     setLinks([])
     setMissing(false)
+    declare(placeId, [])
     const ready = latest.current.build
     if (!ready || ready.error) return
     connect(shown, Promise.resolve()).catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
@@ -277,6 +288,29 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   }, [])
 
   useLayoutEffect(() => mount.current?.place.setWidth(look?.width), [look?.width])
+  // ---- the place in the command store while it shows (hidden by an <Activity>, it is not "the page")
+  useEffect(() => {
+    if (embedded) return
+    const app = JSON.parse(sourceKey) as AppSource
+    openPlace(
+      placeId,
+      { installation: app.kind === 'installation' ? app.installationId : undefined, name: latest.current.build?.name ?? '', icon: latest.current.build?.icon },
+      {
+        onScreen: () => mount.current?.place.onScreen() ?? false,
+        keyboardAt: () => mount.current?.place.focusedAt ?? -Infinity,
+        focused: () => mount.current?.place.focused() ?? false,
+        // The page's own run may focus a field in it: a cross-origin frame may only while it has the keyboard.
+        run: (id, group) => {
+          mount.current?.place.takeKeyboard()
+          host()?.command(id, group)
+        }
+      }
+    )
+    return () => closePlace(placeId)
+  }, [embedded, sourceKey, placeId])
+  useEffect(() => {
+    if (build && !build.error) updatePlace(placeId, { name: build.name ?? '', icon: build.icon })
+  }, [build, placeId])
 
   // ---- the build (main keeps it: the frame's app.js is the one the window got). Asked also for a prepared spare:
   // the same code keeps its address (frame-builds.ts), so the running page goes on; changed code replaces it.
