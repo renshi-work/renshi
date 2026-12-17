@@ -63,13 +63,16 @@ export function BranchStep({
   const base = copy && 'base' in copy ? copy.base : undefined
   const existing = copy && 'existing' in copy ? copy.existing : undefined
   const picked = mode === 'new' ? base : existing
-  // The checked row is the one highlighted as the list opens; else the first.
-  const [highlighted] = useState(mode === 'new' ? (base ?? DEFAULT_ROW) : existing)
+  // The checked row is the one highlighted as the list opens, unless it is in use now: then the first free one.
+  const [value, setValue] = useState(mode === 'new' ? (base ?? DEFAULT_ROW) : (existing ?? ''))
+  const taken = !!groups && mode === 'existing' && groups.inUse.some((r) => r.name === value)
+  const highlighted = taken ? ((groups.free[0] ?? groups.remoteOnly[0])?.name ?? '') : value
 
   return (
     <Command
       className="p-0"
-      defaultValue={highlighted}
+      value={highlighted}
+      onValueChange={setValue}
       // The menu would take the letters for its own items; ← with nothing typed and Esc stay the menu's.
       onKeyDown={(e) => {
         if (e.key === 'Escape' || (e.key === 'ArrowLeft' && !search)) return
