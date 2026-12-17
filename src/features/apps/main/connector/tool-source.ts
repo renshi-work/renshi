@@ -21,8 +21,8 @@ export interface ToolCall {
 }
 
 /**
- * Where the tools of one server of one holder come from: the vendor (`remoteSource`), the app's own code, a program on
- * this computer. The proxy (connector.ts) does the rest for all of them alike: which tools the agent sees, asking first,
+ * Where the tools of one server of one holder come from: the vendor (`remoteSource`), a program on this computer
+ * (`packageSource`), the app's own code. The proxy (connector.ts) does the rest for all of them alike: which tools the agent sees, asking first,
  * the notice of a server that is down.
  */
 export interface ToolSource {
@@ -33,38 +33,57 @@ export interface ToolSource {
    * answers so (`isError`): a call that throws means the source itself is gone, and the next use opens another.
    */
   call(name: string, args: Record<string, unknown>, from: ToolCall): Promise<CallToolResult | AgentAnswer>
-  close(): void
+  /** Resolves once nothing of it runs. */
+  close(): void | Promise<void>
+  /** A session is over: what runs for it alone ends. */
+  endSession?(sessionId: string): void
+  /** Its tools change only with its app's files: not listed again while it is open. */
+  steady?: boolean
 }
 
-const CONNECT_TIMEOUT_MS = 20_000
+/** A source's own failure, in words for the user and the agent; the source itself goes on. */
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    /** It could not start: shown as its state, until a call works. */
+    readonly down = false
+  ) {
+    super(message)
+  }
+}
+
+export const CONNECT_TIMEOUT_MS = 20_000
 /** A tool call may wait for a slow service, not forever. */
-const CALL_TIMEOUT_MS = 5 * 60_000
+export const CALL_TIMEOUT_MS = 5 * 60_000
+
+/** Every tool a connected server has, page after page. */
+export async function listTools(client: Client): Promise<Tool[]> {
+  const tools: Tool[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listTools(cursor ? { cursor } : undefined)
+    tools.push(...page.tools)
+    cursor = page.nextCursor
+  } while (cursor)
+  return tools
+}
 
 /** The vendor's server, signed in with the holder's keys, which only main ever holds. */
 export async function remoteSource(holderId: string, def: AppConnectorDef): Promise<ToolSource> {
   // The keys' own rule: the server's url must be one of the hosts of every secret its headers use.
   const { url, headers } = filledRequest(def.url, def.headers, holderScope(holderId))
   const client = new Client({ name: 'Renshi', version: appVersion() })
-  const close = () => void client.close().catch(() => {})
+  const close = () => client.close().catch(() => {})
   try {
     // Said, not left to the SDK's default: a redirect to another origin would take the keyed headers along.
     const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers }, redirectPolicy: 'same-origin' })
     await client.connect(transport, { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS), timeout: CONNECT_TIMEOUT_MS })
   } catch (err) {
-    close()
+    void close()
     throw err
   }
   return {
-    async list() {
-      const tools: Tool[] = []
-      let cursor: string | undefined
-      do {
-        const page = await client.listTools(cursor ? { cursor } : undefined)
-        tools.push(...page.tools)
-        cursor = page.nextCursor
-      } while (cursor)
-      return tools
-    },
+    list: () => listTools(client),
     call: async (name, args, { signal }) => (await client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult,
     close
   }

@@ -109,7 +109,7 @@ export function mcpRows(input: RowsInput): McpServerRow[] {
     const connector = inUse(app)
     const id = idOf(app.id, app.server)
     const base = { id, name: app.label, ...(app.app && { app: app.app }), owner: 'app' as const, installation: app.id, place: { kind: 'app', installation: app.id } as McpPlace }
-    const where = app.app ? `A server of the app ${app.app}` : 'An app installed in Renshi'
+    const where = `${app.app ? `A server of the app ${app.app}` : 'An app installed in Renshi'}${app.local ? ', on this computer' : ''}`
     if (!connector && app.own) {
       if (!app.app) instead.set(id, `own:${app.own.name}`)
       // The running agent was given it and keeps it until its next start.

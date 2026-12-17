@@ -20,6 +20,10 @@
   the card's shown defs, or at `createInstallation` (a preview's move with its keys); never from a caller's `of`.
   `renshi/*` derive from the shipped manifest. A holder from before derives them once (`keyHostsOf`). The manifest gives
   every secret its hosts resolved, so the key fields show "Goes only to …" (`keyHostsLine`).
+- `local` (a secret one only): it may be written in the `env` of a package's server, so it leaves main for that program. The
+  programs join its hosts as `program:<package>` (`programPattern`, from the manifest's servers, never from `hosts`): frozen with
+  them, said with them ("Goes only to the program pg-mcp on this computer"), checked by `filledEnv`. A key entered before
+  its app gave it to the program is refused until Change key.
 - Holder (`holders.ts`): an installation, or a preview with no installation made from it (`Settings.appPreviews`, id =
   its `appKey` `artifact:<session>:<artifact>`). A preview whose installation exists borrows it (`fetchScope`). Keys,
   checks and the servers all take holders; the first Install (`createInstallation` with `builtIn`) moves the

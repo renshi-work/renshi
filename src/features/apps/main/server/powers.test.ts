@@ -56,6 +56,15 @@ describe("what an app's server code names", () => {
   })
 })
 
+describe("an app's programs", () => {
+  it('are told from its manifest, and leave its server.ts where it was', () => {
+    const uses = appUses('', undefined, { mcp: { db: { package: 'pg-mcp' }, linear: { url: 'https://mcp.linear.app/mcp' } } })
+    expect(uses).toEqual(['programs'])
+    expect(serverTier(uses)).toBe('confined')
+    expect(appUses('', undefined, { mcp: { linear: { url: 'https://mcp.linear.app/mcp' } } })).toEqual([])
+  })
+})
+
 describe("what an app's packages name", () => {
   it('finds native code, builtins and install scripts in every package', () => {
     const root = packagesFolder({

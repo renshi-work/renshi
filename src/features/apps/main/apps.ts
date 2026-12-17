@@ -19,6 +19,7 @@ import {
   choicesOf,
   cleanView,
   connectorsToSave,
+  localPrograms,
   previewHolderId,
   previewInstallation,
   savedConnectors,
@@ -367,7 +368,7 @@ export function restartApp(source: AppSource): Promise<void> {
  * the user allowed or declined its server.ts stay the preview's), or its artifact was deleted (everything goes).
  */
 export function forgetPreview(previewId: string, installed = false) {
-  resetConnector(previewId)
+  void resetConnector(previewId)
   keyStore.prune((id) => !id.startsWith(`${previewId}:`))
   const preview = getSettings().appPreviews?.[previewId]
   if (!preview) return
@@ -388,10 +389,8 @@ export function forgetPreview(previewId: string, installed = false) {
  */
 export async function uninstallApp(installationId: string) {
   const source: AppSource = { kind: 'installation', installationId }
-  const stopped = unloadServer(appKey(source))
-  resetConnector(installationId)
-  // Its server host lets go of the files first (Windows keeps an open one).
-  await stopped
+  // Its server host and its programs let go of the files first (Windows keeps an open one).
+  await Promise.all([unloadServer(appKey(source)), resetConnector(installationId)])
   const data = appDataDir(source)
   closeAppDb(data)
   running.delete(appKey(source))
@@ -408,18 +407,20 @@ export async function uninstallApp(installationId: string) {
 export const isAllowed = (source: AppSource): boolean => source.kind === 'artifact' && getSettings().appPreviews?.[appKey(source)]?.allowed === true
 
 /**
- * What a preview's server.ts needs beyond its confinement, in words for the user and the agent: what its confinement
- * refused since it was last asked, what its code and packages name beyond files (commands, native code…: Install keeps
- * it confined without the Allow), and its packages' install scripts that did not run. None once allowed, or with no
- * server.ts (pages need no script: they are bundled).
+ * What a preview needs beyond its confinement, in words for the user and the agent: the programs its manifest runs, what
+ * its server.ts's confinement refused since it was last asked, what its code and packages name beyond files (commands,
+ * native code…: Install keeps it confined without the Allow), and its packages' install scripts that did not run. None
+ * once allowed; the packages of an app with neither server.ts nor program need nothing (pages are bundled).
  */
 export async function previewNeeds(source: AppSource): Promise<string[]> {
   if (source.kind !== 'artifact' || isAllowed(source)) return []
-  const server = await buildServer(appFolder(source)).catch(() => undefined)
-  const packages = server?.packages && dirname(server.packages.manifest)
-  const scripts = packages ? scriptsToRun(packages) : []
-  const named = server ? namedNeeds(appUses(server.code, packages)) : []
-  return needLines([...previewRefusals(source), ...named], scripts, homedir())
+  const folder = appFolder(source)
+  const programs = localPrograms(holderManifest(appKey(source)))
+  const server = await buildServer(folder).catch(() => undefined)
+  const packages = server?.packages ?? (programs.length ? await appPackages(folder).catch(() => undefined) : undefined)
+  const root = packages && dirname(packages.manifest)
+  const named = server ? namedNeeds(appUses(server.code, root)) : []
+  return needLines([...previewRefusals(source), ...named], root ? scriptsToRun(root) : [], homedir(), programs)
 }
 
 /** The kinds of need the user declined a preview ("run commands"): kept with it, so asked again only for another. */

@@ -3,16 +3,26 @@
 An app's manifest names its servers (`mcp`: `AppServerDef` by name; `{ "url": … }` alone is `default`), given to the
 agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}}`; Linear's is
 `https://mcp.linear.app/mcp` with `Bearer {{LINEAR_API_KEY}}`), the app's own `tools`, an npm `package`.
-`runningServers` (shared) says which of them run: the vendors' for now. Another kind joins there and in `openSource`.
+`runningServers` (shared) says which of them run: the vendors' and the packages' for now. Another kind joins there and in
+`openSource`.
 
 - `tool-source.ts`: `ToolSource` is where a server's tools come from (`list`, `call`, `close`), opened per holder and
   server; `call` is told the session and chat (`ToolCall`), which an app never names. It answers in MCP's form, or with an
   `AgentAnswer` that `toolResult` turns into text and pictures (`files` and `open` are for the person: not used yet).
   `remoteSource`: one MCP `Client`, in main, its headers' keys filled there under the keys' host rule (`filledRequest`,
   `../keys/CLAUDE.md`): they never leave main.
+- `package-source.ts`: `packageSource`, a package's program (`program.ts`: its `bin`, run by Renshi's own Node over stdio, from
+  the installed `dependencies`). One per session that calls it, in the holder's `files/`; ended with the session
+  (`endSessionServers`), 5 minutes after its last call, by `resetConnector` (awaited before an uninstall deletes), at quit
+  (`endPrograms`), with what it started (its process group). Listing starts one for that alone; the list is kept until a
+  reset (`steady`), as listing again would end the sessions' programs.
+- A program starts only for `trustedCode`: an installation (`renshi.system` not false), a preview once allowed. It gets the
+  MCP SDK's few variables and the entry's `env` (`filledEnv`). Why it did not start is its last error on stderr
+  (`lastWords`) through `AppsHost.cleanError` (the chat list's), never logged; its answers have their keys put back as `{{NAME}}`. Its failures are
+  `SourceError`s: the source goes on, for the other sessions too; any other throw resets it.
 - `connector.ts`: the sources at work, by holder and server, so one that is down or reset touches no other. Tools are
   listed at install (`createInstallation` waits for it), 6 s after launch (`refreshConnectors`), on a key change and when a
-  listing is over 10 min old, never for a server turned off or lacking a key it names (`serverKeys`).
+  vendor's listing is over 10 min old, never for a server turned off or lacking a key it names (`serverKeys`).
 - What is kept: `AppInstallation.connectors` by server name (`AppConnectorState`: tools without schemas, `readOnly` from
   `readOnlyHint`, `addedAt` for "New", `access` per tool, `agents`, `error`, `off`). `connector` is the `default` one again,
   for an older Renshi: read only without `connectors` (`savedConnectors`), always written (`connectorsToSave`).

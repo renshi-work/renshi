@@ -14,6 +14,7 @@ import { emitter } from '../ipc/contract'
 import { closedChats, openChats, sessionMovable, shouldAutoSettle } from '../../shared/chats'
 import { defaultEnvironment, findEnvironment } from '../../shared/core/environments'
 import { contextDir, filesDir } from './briefing'
+import { endSessionServers } from '../../features/apps/main'
 import { capturesContract } from '../../features/captures/shared'
 import { clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
 import { browsersContract } from '../../features/browsers/shared'
@@ -492,6 +493,7 @@ export class SessionManager {
     if (!s) return
     const terminalsClosed = this.hooks.closeTerminals(id)
     this.tools.closeSession(id)
+    endSessionServers(id)
     s.dispose()
     for (const chatId of s.chats.keys()) this.unregister(chatId)
     this.sessions.delete(id)

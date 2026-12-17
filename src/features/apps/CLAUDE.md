@@ -17,8 +17,8 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   named by `appKey`.
 - **Holder** (`AppHolder`): who owns keys, their checks and the servers' state: an installation, or a preview not
   installed yet. The first Install moves them over.
-- **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab). A
-  vendor's is a **connector**; only those run yet.
+- **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab): a
+  vendor's (a **connector**) or an npm package run here.
 - **App page** (`AppPageDef`, manifest `pages`): a page that shows one item, and the item's address on the web, matched by
   `shared/pages.ts`: the item's links, chips and the agent open it in a session's tab. `docs/architecture/app-pages-plan.md`.
 - **App item** (`AppItemData`): anything an app hands to a chat; an Attachable of kind `app-item`.
@@ -48,8 +48,9 @@ Read a folder's CLAUDE.md before changing its code.
 ## Rules a change keeps
 
 - Keys never leave main: pages and server.ts write `{{NAME}}`, main fills it per request, a secret only toward the
-  hosts frozen when the user entered it (`main/keys/CLAUDE.md`). `keyValues`, `keyHosts` and a preview's
-  `installation` are main's to write: the window cannot send `MAIN_ONLY_APP_ACTIONS` (it renames with `app.rename`).
+  hosts frozen when the user entered it, or into the program a `local` key names (`main/keys/CLAUDE.md`). `keyValues`,
+  `keyHosts` and a preview's `installation` are main's to write: the window cannot send `MAIN_ONLY_APP_ACTIONS` (it
+  renames with `app.rename`).
 - Installations, views and followed repositories are `userOnly` for the agent: it builds, checks and edits apps, the
   user installs and places them; it changes the settings an app declares (`set_app_setting`). Previews' state is `internal`.
 - Nothing of a shared app is on this computer, or runs, before the user presses Install; a refused or cancelled

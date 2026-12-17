@@ -8,8 +8,8 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   secret variables (none may leave inside an app's files), the keychain store, projects, sessions, the contract's events…
 - `keys/holders.ts` is a leaf the rest reads (whose keys, data folder and servers). `apps.ts`: an app at work (the
   version it runs, building, server.ts calls, its database, installing, reports).
-- Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the apps' tools allowed, the server-down notices,
-  the keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
+- Per chat: `ChatApps` (`chat.apps`, `connector/chat-apps.ts`): the tools allowed, the server-down notices, the
+  keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
 - `skills.ts`: the skills apps bring (`src/features/skills/CLAUDE.md`). `tools.ts` (building apps), `page-tools.ts`: rows
   of core's `TOOL_GROUPS`. `handlers.ts`: the contract. `notification-sources.ts`: the notifications' hosts
@@ -74,7 +74,7 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
 ## The agent's tools
 
 - `check_app` (artifacts tools): compiles, shows the preview in the Artifacts tab (`page` sets its path), waits for a
-  settled report (each page change is a render), returns errors and requests (fenced: `check-report.ts`) and a
+  settled report (a page change is a render), returns errors and requests (fenced: `check-report.ts`) and a
   screenshot. It writes and tries migrations, asks for missing keys, runs the notifications check once in the
   previews' center (`previewNotificationLines`) and takes `whats_new` / `merged` (`sharing/CLAUDE.md`).
 - `call_app_api`: a service's API with the keys of the app being built (`path`; an installed app through `edit_app`).
@@ -85,8 +85,8 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   pages, by web link (`renshi.pages`) or path, in tabs of the session's workspace, unasked. A path
   never brings a `{{KEY}}`, however encoded; what the page on screen (`shown-page.ts`) says goes fenced. The briefing
   names the items (`appPagesBriefing`).
-- check_app's one question (`allow.ts`): when a preview's confinement refused something, its code
-  names more than files (`namedNeeds`) or its packages have install scripts not run, it asks once with `call_app_api`'s
-  card (not in Full access, where it allows), then renders again with all of Node; a Deny is kept with the preview
-  (`declined`), not asked again until something new. Fetch, db and notifications never ask. A child's refusal needs a
+- check_app's one question (`allow.ts`): when a preview runs a program (`localPrograms`: asked before it starts), its
+  confinement refused something, its code names more than files (`namedNeeds`) or its packages have install scripts not
+  run, it asks once with `call_app_api`'s card (Full access allows), then renders with all of Node; a Deny is kept
+  (`declined`), asked again only for something new. Fetch, db and notifications never ask. A child's refusal needs a
   known power, its example a plain shape (`knownRefusal`).

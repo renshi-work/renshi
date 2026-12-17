@@ -38,6 +38,20 @@ describe('keyHostPatterns', () => {
     expect(keyHostPatterns({ ...linearKey, hosts: ['https://api.linear.app'] }, {})).toEqual(['https://api.linear.app'])
     expect(keyHostPatterns({ name: 'SITE', format: 'site' }, {})).toEqual([])
   })
+
+  it("adds the programs a local key is given to, which an app's own hosts cannot name", () => {
+    const mcp: AppManifest['mcp'] = { db: { package: 'pg-mcp', env: { URL: 'postgres://{{TOKEN}}@db' } }, other: { package: 'other-mcp' } }
+    const local: AppKeyDef = { name: 'TOKEN', local: true }
+    expect(keyHostPatterns(local, { mcp })).toEqual(['program:pg-mcp'])
+    expect(keyHostPatterns({ name: 'TOKEN' }, { mcp })).toEqual([])
+    const resolved = { ...local, hosts: keyHostPatterns({ ...local, hosts: ['https://db.example'] }, { mcp }) }
+    expect(resolved.hosts).toEqual(['https://db.example', 'program:pg-mcp'])
+    // Read again with another manifest: what it names now, never what the list said.
+    expect(keyHostPatterns(resolved, { mcp })).toEqual(resolved.hosts)
+    expect(keyHostPatterns(resolved, {})).toEqual(['https://db.example'])
+    expect(allows(['program:pg-mcp'], 'https://pg-mcp/')).toBe(false)
+    expect(keyHostLabels(resolved.hosts)).toEqual(['db.example', 'the program pg-mcp on this computer'])
+  })
 })
 
 describe('serverKeys', () => {

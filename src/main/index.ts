@@ -44,7 +44,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
-import { mcpServersHandlers } from '../features/mcp-servers/main'
+import { cleanError, mcpServersHandlers } from '../features/mcp-servers/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -63,6 +63,7 @@ import {
   checkInstalledKeys,
   configureApps,
   pushServerLists,
+  endPrograms,
   guardAppFrames,
   installPreinstalledApps,
   noteClaudeServers,
@@ -435,6 +436,7 @@ configureApps({
   openPages: (request) => events.apps.openPages(request),
   connectorUsed: (call) => events.apps.connectorUsed(call),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
+  cleanError: (text, known) => cleanError(text, known),
   capture: (rect) => captureWindow(appWindow(), rect)
 })
 
@@ -811,6 +813,7 @@ function registerIpc() {
     })
   )
   app.on('will-quit', () => terminals.closeAll())
+  app.on('will-quit', endPrograms)
   contracts.implement(
     CONTRACTS.browsers,
     browsersHandlers({

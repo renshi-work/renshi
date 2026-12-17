@@ -1,4 +1,4 @@
-import { INCLUDED_PUBLISHER, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
+import { INCLUDED_PUBLISHER, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
 
@@ -16,7 +16,7 @@ export const placeholders = (text: string): string[] =>
 
 /** The keys one of an app's servers cannot do without: those its address, headers or variables name. One written in the app says itself which it lacks. */
 export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKeyDef[] {
-  const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : 'package' in server ? Object.values(server.env ?? {}) : []
+  const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : isPackageServer(server) ? Object.values(server.env ?? {}) : []
   const named = new Set(texts.flatMap(placeholders))
   return defs.filter((def) => named.has(def.name) && !isOptionalKey(def))
 }
@@ -126,13 +126,26 @@ const patternOf = (text: string): HostPattern | undefined => {
   return 'problem' in parsed ? undefined : parsed
 }
 
+const PROGRAM = 'program:'
+
+/**
+ * Where a `local` key goes beside its hosts: the program of an npm package, on this computer. Renshi's to add, from the
+ * servers that name the key: an app cannot write it in `hosts`.
+ */
+export const programPattern = (npmPackage: string) => `${PROGRAM}${npmPackage}`
+
+const keyPrograms = (def: AppKeyDef, manifest: Pick<AppManifest, 'mcp'>): string[] =>
+  def.local ? [...new Set(Object.values(manifest.mcp ?? {}).flatMap((server) => (isPackageServer(server) && serverKeys(server, [def]).length ? [programPattern(server.package)] : [])))] : []
+
 /**
  * Where a secret key may go, as patterns: its own `hosts`, or by default its `link`'s host (without `www.`) and that
- * host's subdomains, the origins of the app's remote servers and every site key's value. Empty for a key that is not secret.
+ * host's subdomains, the origins of the app's remote servers and every site key's value; then the programs it is given to
+ * (`programPattern`). Empty for a key that is not secret.
  */
 export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'keys' | 'mcp'>): string[] {
   if (!isSecretKey(def)) return []
-  if (def.hosts) return def.hosts.filter((h) => patternOf(h))
+  const programs = keyPrograms(def, manifest)
+  if (def.hosts) return [...def.hosts.filter((h) => patternOf(h)), ...programs]
   const out: string[] = []
   const add = (pattern: string) => {
     if (patternOf(pattern) && !out.includes(pattern)) out.push(pattern)
@@ -159,7 +172,7 @@ export function keyHostPatterns(def: AppKeyDef, manifest: Pick<AppManifest, 'key
     }
   }
   for (const site of manifest.keys ?? []) if (site.format === 'site') add(`{{${site.name}}}`)
-  return out
+  return [...out, ...programs]
 }
 
 /** Whether a request to `url` matches one of the patterns; `site(name)` gives a site key's value (an origin). */
@@ -187,10 +200,11 @@ export function hostAllowed(patterns: string[], url: URL, site: (name: string) =
 
 /**
  * The patterns as the user reads them: "api.linear.app, mcp.linear.app", "linear.app and its subdomains",
- * "acme.atlassian.net" for a site key (its value, else "the site you enter").
+ * "acme.atlassian.net" for a site key (its value, else "the site you enter"), "the program pg-mcp on this computer".
  */
 export function keyHostLabels(patterns: string[], site: (name: string) => string | undefined = () => undefined): string[] {
   const labels = patterns.flatMap((text): string[] => {
+    if (text.startsWith(PROGRAM)) return [`the program ${text.slice(PROGRAM.length)} on this computer`]
     const p = patternOf(text)
     if (!p) return []
     switch (p.kind) {

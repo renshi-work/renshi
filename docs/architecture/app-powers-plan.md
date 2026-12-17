@@ -84,8 +84,8 @@ it keeps. A server that is off is not given to the agent and not listed.
 `connectorServer` keeps the rest for all three: Allow / Ask / Off, the card, "Allow for this chat", the notice when a
 server is down, `noteCall`. Finding the agent's own server to the same service (`ownServer`) is for remote ones only.
 
-**Local packages.** Renshi runs the package's `bin` with its own Node (no `npx`, no download at start), in the app's
-package folder, one process per session that uses it. The MCP SDK gives such a process only a few variables (`PATH`,
+**Local packages.** Renshi runs the package's `bin` with its own Node (no `npx`, no download at start), in the
+installation's files folder (the packages' one is shared by apps), one process per session that uses it. The MCP SDK gives such a process only a few variables (`PATH`,
 `HOME`…), plus the entry's `env`. A secret key in that `env` leaves main, which today's rule forbids ("Keys never leave
 main"). Proposed: refused unless the key says `"local": true`, and its field then says the key is given to a program on
 this computer.

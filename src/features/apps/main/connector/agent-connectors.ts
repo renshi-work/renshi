@@ -9,6 +9,7 @@ import {
   connectorOf,
   DEFAULT_SERVER,
   installationSlug,
+  isPackageServer,
   isRemoteServer,
   serverService,
   siteOf,
@@ -354,6 +355,8 @@ export interface ChatApp extends ServerNames {
   server: string
   /** The service: "Linear". */
   service: string
+  /** A program on this computer (an npm package of the app), not a service elsewhere. */
+  local?: true
   /** Why its tools could not be listed (`AppConnectorState.error`). */
   error?: string
   /** The agent's own connector to the same service, when it has one. */
@@ -375,6 +378,7 @@ export function chatApps(provider: ProviderId, profile: AgentProfile, project: s
         server: name,
         ...serverNames(installed.id, name),
         service: serverService(manifest, name),
+        ...(isPackageServer(def) && { local: true as const }),
         ...(state?.error && { error: state.error }),
         ...(own && { own: { name: own.name } })
       }]

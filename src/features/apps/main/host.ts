@@ -52,6 +52,11 @@ export interface AppsHost {
   connectorUsed(call: AppsEvents['connectorUsed']): void
   /** Renshi's own loopback ports now (its MCP tool server, the agent's browser bridge): no app code may reach them. */
   ownPorts(): number[]
+  /**
+   * An error of a program on this computer as people may read it: addresses cut to their host, `known` values and what
+   * looks like a key hidden, files without their folders (the chat's MCP servers' rule). Nothing when it cannot be cleaned.
+   */
+  cleanError(text: string | undefined, known?: string[]): string | undefined
   /** A picture of part of the app window (CSS px), for check_app; undefined when there is no window. */
   capture(rect: { x: number; y: number; width: number; height: number }): Promise<Buffer | undefined>
 }

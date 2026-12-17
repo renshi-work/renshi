@@ -12,6 +12,7 @@ import {
   type ConnectorTool,
   type ServerNames,
   connectorOf,
+  isPackageServer,
   isPreviewHolder,
   isRemoteServer,
   previewSource,
@@ -27,7 +28,8 @@ import type { ChatSession } from './agent-connectors'
 import type { ChatApps } from './chat-apps'
 import { answerLinks } from './item-links'
 import { appInProject, holder, holderManifest, holderName, saveHolder } from '../keys/holders'
-import { remoteSource, toolResult, type ToolSource } from './tool-source'
+import { packageSource } from './package-source'
+import { remoteSource, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -70,20 +72,31 @@ export function missingServerKeys(holderId: string, def: AppServerDef): string[]
   return serverKeys(def, holderManifest(holderId)?.keys).flatMap((key) => (has.includes(key.name) ? [] : [key.label ?? key.name]))
 }
 
-/** Forgets a holder's live server, or all of them (a key changed, the installation went): the next use opens it again. */
-export function resetConnector(holderId: string, server?: string) {
+/**
+ * Forgets a holder's live server, or all of them (a key changed, the installation went): the next use opens it again.
+ * Resolves once what ran for them has ended.
+ */
+export async function resetConnector(holderId: string, server?: string): Promise<void> {
+  const closing: (void | Promise<void>)[] = []
   for (const key of new Set([...live.keys(), ...connecting.keys()])) {
     if (server ? key !== keyOf(holderId, server) : !key.startsWith(keyOf(holderId, ''))) continue
     const current = live.get(key)
     live.delete(key)
     connecting.delete(key)
-    current?.source.close()
+    closing.push(current?.source.close())
   }
+  await Promise.all(closing)
+}
+
+/** A session is over: the programs the apps' servers ran for it end. */
+export function endSessionServers(sessionId: string) {
+  for (const { source } of live.values()) source.endSession?.(sessionId)
 }
 
 /** The source of a server, by its kind. One that does not run yet (`runningServers`) is refused. */
 function openSource(holderId: string, def: AppServerDef): Promise<ToolSource> {
   if (isRemoteServer(def)) return remoteSource(holderId, def)
+  if (isPackageServer(def)) return packageSource(holderId, def)
   throw new Error('This version of Renshi does not run this kind of server.')
 }
 
@@ -95,13 +108,14 @@ async function connect(holderId: string, server: string): Promise<Live> {
   try {
     return { source, tools: await source.list(), at: Date.now() }
   } catch (err) {
-    source.close()
+    void source.close()
     throw err
   }
 }
 
 /** Why a connection failed, as `AppConnectorState.error` keeps it. */
 function failure(err: unknown): string {
+  if (err instanceof SourceError) return err.message
   const status = err instanceof StreamableHTTPError ? err.code : undefined
   if (status === 401 || status === 403) return 'refused'
   // Nothing at the address (an Odoo before 19.4 has no /mcp): a state, not a failure.
@@ -149,7 +163,7 @@ function record(holderId: string, server: string, result: { tools: Tool[] } | { 
 export async function connectorLive(holderId: string, server: string, fresh = false): Promise<Live> {
   const key = keyOf(holderId, server)
   const current = live.get(key)
-  if (current && !fresh && Date.now() - current.at < FRESH_MS) return current
+  if (current && !fresh && (current.source.steady || Date.now() - current.at < FRESH_MS)) return current
   let pending = connecting.get(key)
   if (!pending) {
     pending = connect(holderId, server)
@@ -170,12 +184,12 @@ export async function connectorLive(holderId: string, server: string, fresh = fa
     if (live.get(key) === next) return next
     // Reset while it connected (a key changed, the installation went): signed in with what no longer holds. Closed,
     // not left open, and the caller gets a connection made now.
-    next.source.close()
+    void next.source.close()
     if (!holder(holderId)) throw new Error('This app is not installed any more.')
     return connectorLive(holderId, server)
   }
   connecting.delete(key)
-  if (current && current !== next) current.source.close()
+  if (current && current !== next) void current.source.close()
   live.set(key, next)
   record(holderId, server, { tools: next.tools })
   return next
@@ -188,7 +202,7 @@ export async function connectorLive(holderId: string, server: string, fresh = fa
 export async function refreshConnector(holderId: string, server?: string): Promise<void> {
   const found = holder(holderId)
   if (!found) return
-  resetConnector(holderId, server)
+  void resetConnector(holderId, server)
   const servers = holderServers(holderId).filter(
     ({ name, def }) => (server ? name === server : !connectorOf(found, name)?.off) && !missingServerKeys(holderId, def).length
   )
@@ -212,8 +226,9 @@ export interface ConnectorTarget {
 
 const text = (message: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: message }], ...(isError && { isError }) })
 
-/** Why a server's tools are unavailable, in the chat's words. */
-export function downReason(error: string | undefined, service: string): string {
+/** Why a server's tools are unavailable, in the chat's words; `local`: a program on this computer. */
+export function downReason(error: string | undefined, service: string, local = false): string {
+  if (local) return `could not start. ${error}`
   if (error === 'refused') return `${service} does not accept the key`
   if (error === 'missing') return `${service} has no MCP server at this address`
   if (error === 'unreachable' || !error) return `could not reach ${service}`
@@ -249,6 +264,10 @@ export function connectorServer(holderId: string, server: string, serverName: st
   const proxy = new Server({ name: serverName, version: appVersion() }, { capabilities: { tools: {} } })
   /** "Linear": the service, for "could not reach Linear". */
   const service = () => serverService(holderManifest(holderId), server)
+  const down = (err: unknown) => {
+    const def = holderServer(holderId, server)
+    return downReason(failure(err), service(), !!def && isPackageServer(def))
+  }
   const title = () => serverTitle(serverNames(holderId, server))
   const state = () => connectorOf(holder(holderId), server)
   const accessOf = (tool: Tool) => toolAccess(state(), { name: tool.name, readOnly: tool.annotations?.readOnlyHint === true })
@@ -259,8 +278,7 @@ export function connectorServer(holderId: string, server: string, serverName: st
       const { tools } = await connectorLive(holderId, server)
       return { tools: tools.filter((t) => accessOf(t) !== 'off') }
     } catch (err) {
-      const why = failure(err)
-      if (why !== 'missing') target.apps.connectorDown(title(), downReason(why, service()))
+      if (failure(err) !== 'missing') target.apps.connectorDown(title(), down(err))
       return { tools: [] }
     }
   })
@@ -272,7 +290,7 @@ export function connectorServer(holderId: string, server: string, serverName: st
     try {
       current = await connectorLive(holderId, server)
     } catch (err) {
-      return text(`The tools of ${title()} are unavailable: ${downReason(failure(err), service())}.`, true)
+      return text(`The tools of ${title()} are unavailable: ${down(err)}.`, true)
     }
     const tool = current.tools.find((t) => t.name === name)
     const access = tool ? accessOf(tool) : 'off'
@@ -283,11 +301,16 @@ export function connectorServer(holderId: string, server: string, serverName: st
     }
     try {
       const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal }))
+      // A program that did not start for an earlier call did for this one.
+      if (state()?.error) record(holderId, server, { tools: current.tools })
       noteCall(holderId, tool, answer)
       return answer
     } catch (err) {
-      // A dropped connection: the next call connects again.
-      if (live.get(keyOf(holderId, server)) === current) resetConnector(holderId, server)
+      const running = live.get(keyOf(holderId, server)) === current
+      if (err instanceof SourceError) {
+        if (err.down && running) record(holderId, server, { error: err.message })
+        // A dropped connection: the next call connects again.
+      } else if (running) void resetConnector(holderId, server)
       return text(`${service()}: ${errorMessage(err)}`, true)
     }
   })

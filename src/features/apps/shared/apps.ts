@@ -192,17 +192,24 @@ export const DEFAULT_SERVER = 'default'
 export const SERVER_NAME = /^[a-z][a-z0-9_]{0,19}$/
 
 export const isRemoteServer = (def: AppServerDef): def is AppConnectorDef => 'url' in def
+/** One that is a program on this computer. */
+export const isPackageServer = (def: AppServerDef): def is AppPackageServerDef => 'package' in def
 
 /** A server an app declares, by its name. */
 export const appServer = (manifest: Pick<AppManifest, 'mcp'> | undefined, name: string): AppServerDef | undefined =>
   manifest?.mcp && Object.hasOwn(manifest.mcp, name) ? manifest.mcp[name] : undefined
 
 /**
- * The servers of an app that Renshi runs, in the manifest's order: those the agents get and the Tools tab shows. Only
- * the vendors' today; one of another kind joins with its source (main/connector/connector.ts `openSource`).
+ * The servers of an app that Renshi runs, in the manifest's order: those the agents get and the Tools tab shows. The
+ * vendors' and the packages' today; one of another kind joins with its source (main/connector/connector.ts `openSource`).
  */
 export const runningServers = (manifest: Pick<AppManifest, 'mcp'> | undefined): { name: string; def: AppServerDef }[] =>
-  Object.entries(manifest?.mcp ?? {}).flatMap(([name, def]) => (isRemoteServer(def) ? [{ name, def }] : []))
+  Object.entries(manifest?.mcp ?? {}).flatMap(([name, def]) => (isRemoteServer(def) || isPackageServer(def) ? [{ name, def }] : []))
+
+/** The npm packages an app runs as programs on this computer (its `package` servers), each once. */
+export const localPrograms = (manifest: Pick<AppManifest, 'mcp'> | undefined): string[] => [
+  ...new Set(Object.values(manifest?.mcp ?? {}).flatMap((def) => (isPackageServer(def) ? [def.package] : [])))
+]
 
 /** A name as people read it: "Release desk" for release_desk. */
 const inWords = (name: string) => {

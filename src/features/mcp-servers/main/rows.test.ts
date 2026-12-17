@@ -198,6 +198,12 @@ describe('an app with several servers', () => {
     expect(list[0]).toMatchObject({ reason: 'Failed. boom', where: 'A server of the app Release desk', place: { kind: 'app', installation: 'd' } })
     expect(list[5]).toMatchObject({ reason: 'Not used. Claude Code uses Linear · Release desk, installed in Renshi.' })
   })
+
+  it('says which is a program on this computer', () => {
+    const list = rows({ apps: [desk('postgres', 'Postgres', { local: true, error: 'DATABASE_URL is not set' }), { ...linear, local: true, error: 'It did not start' }] })
+    expect(list.find((r) => r.id === 'app:d:postgres')).toMatchObject({ status: 'failed', reason: 'Failed. DATABASE_URL is not set', where: 'A server of the app Release desk, on this computer' })
+    expect(list.find((r) => r.id === 'app:i1')?.where).toBe('An app installed in Renshi, on this computer')
+  })
 })
 
 it('problems come first by name, then the apps, the user’s by name, and ours', () => {
