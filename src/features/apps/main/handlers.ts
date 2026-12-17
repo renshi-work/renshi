@@ -6,7 +6,7 @@ import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
 import { locateSessionFile, readPageFile, setFrameFiles, showPageFile } from './files/page-files'
-import { applySettingsAction } from './host'
+import { applySettingsAction, appsHost, getSettings } from './host'
 import { appDataDir, appFolder, fetchScope } from './keys/holders'
 import { join } from 'node:path'
 import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files/handed-files'
@@ -42,6 +42,7 @@ import { appSkills, installNameProblem, sourceSkills } from './skills'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
+import { cancelWrite, writeForPage, type PageWriteHost } from './page-write'
 
 /** What main's side of the apps contract needs from the sessions. */
 export interface AppsHandlersHost {
@@ -134,12 +135,19 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     removeAccount: () => notBuilt('removeAccount'),
     // wave 1: B Ask agent (`Chat.sendOwn`)
     ask: () => notBuilt('ask'),
-    // wave 1: D1 writing help (`main/write.ts` `writeText`, `writeText` events)
-    write: () => notBuilt('write'),
-    // wave 1: D1 writing help (aborts the write's signal)
-    writeCancel: () => {}
+    // D1 writing help: the agents write (`AppsHost.write`), the answer so far goes out as `writeText`.
+    write: (source, request, write) => writeForPage(pageWriteHost(), source, request, write),
+    writeCancel: (write) => cancelWrite(write)
   }
 }
+
+/** What a page's `write` needs of the app: its manifest, its settings, the agents (through core). */
+const pageWriteHost = (): PageWriteHost => ({
+  manifest: (source) => readManifest(appFolder(source)),
+  settings: getSettings,
+  write: (request, options) => appsHost().write(request, options),
+  writeText: (event) => appsHost().writeText(event)
+})
 
 /** A call of the contract whose wave-1 task has not landed yet. */
 const notBuilt = (call: string): Promise<never> => Promise.reject(new Error(`apps.${call} is not built yet.`))

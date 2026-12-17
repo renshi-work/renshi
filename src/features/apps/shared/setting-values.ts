@@ -1,5 +1,6 @@
 import { previewHolderId, previewInstallation, type AppManifest, type AppSettingChoice, type AppSettingDef, type AppSource } from './apps'
 import type { AppsSettingsPart } from './types'
+import { appFields } from './writing'
 
 /**
  * The settings Renshi draws for an app (manifest `settings` as a list, `AppManifest.fields`): what is kept for an
@@ -45,8 +46,9 @@ export function settingsFor(fields: readonly AppSettingDef[] | undefined, values
 }
 
 /** Why a value cannot be a field's, undefined when it can (null: unset it). `server.ts`'s choices are checked where they are known. */
-export function settingProblem(manifest: Pick<AppManifest, 'name' | 'fields'> | undefined, id: string, project: string | undefined, value: unknown): string | undefined {
-  const field = manifest?.fields?.find((f) => f.id === id)
+export function settingProblem(manifest: Pick<AppManifest, 'name' | 'fields' | 'write'> | undefined, id: string, project: string | undefined, value: unknown): string | undefined {
+  // Renshi's own for the app (`renshi.writingAgent`) too.
+  const field = appFields(manifest).find((f) => f.id === id)
   if (!field) return `${manifest?.name ?? 'This app'} has no setting "${id}".`
   if (field.per === 'project' && !project) return `"${field.label}" is set for a project.`
   if (field.per !== 'project' && project) return `"${field.label}" is set for every project at once.`

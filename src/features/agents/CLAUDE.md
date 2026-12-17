@@ -14,8 +14,8 @@ chat. Also their connections, models, logos and pickers.
   keyed by agent is a `Record<ProviderId, …>` or an exhaustive `switch`: typecheck finds a new agent.
 - SDKs: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` and `@microsoft/copilot-sdk`, pinned exactly at 2.0.1 (a
   preview: read its installed types); `@agentclientprotocol/sdk` pinned exactly at 2.12.1 for DeepSeek (below).
-- Per-agent abilities are sets in `shared/agents.ts` (`SANDBOXED`, `AUTO_MODE`, `SUBAGENT_STOP`, `BACKGROUND_STOP`,
-  `ASK_TOOL`, `SKILLS_IN_BRIEFING`, `BETA_AGENTS`, `INSTALL_DOCS`…), never `provider === 'claude'` tests.
+- Per-agent abilities are sets in `shared/agents.ts` (`SANDBOXED`, `AUTO_MODE`, `ASK_TOOL`,
+  `WRITE_AGENTS`…), never `provider === 'claude'` tests.
 - Too old = `ProviderStatus.outdated`: Claude Code below its SDK's `claudeCodeVersion` (`main/tested-versions.ts`,
   read at build), Copilot by protocol (`copilotMismatch`), DeepSeek by its descriptor; `runnablePath` refuses it.
   Newer is not blocked: a failed turn gets a line (`newerThanTestedNote`). `agentVersion`: no process.
@@ -90,10 +90,11 @@ each process and when model or agent change (`chatPermission`). An account witho
 - `main/`: `configureAgents(AgentsHost)` once at startup, `createRunner(provider, host)` per chat, the settings actions
   and the `settings` server's agent tools (`main/CLAUDE.md`); `forkConversation` for the agents of `EXACT_BRANCH`
   (branches: `src/main/chats/CLAUDE.md`).
-- Session titles: `Session.adoptTitle` names a new session after its first message's words, then `titleFromMessage`
-  (`main/title.ts`) asks the sending agent's quick model (`TITLE_MODELS`), else another usable one's
-  (`titleProviders`), for 3–4 words (one turn, no tools, 45 s), kept if the name is unchanged. `TITLE_ASKERS`, none
-  for DeepSeek; a failure or a long answer (`cleanTitle`) keeps the words. Never in telemetry.
+- Quiet turns (`main/quiet-turn.ts`, `QUIET_ASKERS`, none for DeepSeek): one answer, no project, tools, thinking or
+  user config; Claude Code and Copilot stream (`onText`). Titles (`main/title.ts`): the chat's agent's quick model
+  (`TITLE_MODELS`), else another (`titleProviders`), 45 s; else the words stay (`cleanTitle`). Apps' writing help:
+  `main/write.ts` `writeText`, the app's `renshi.writingAgent` else `writingAgents`, low effort, 60 s, text fenced,
+  `cleanAnswer`. Telemetry: never text.
 
 ## Still outside this folder
 

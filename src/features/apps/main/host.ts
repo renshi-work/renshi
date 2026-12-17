@@ -1,7 +1,8 @@
-import type { ServerSession } from '@renshi/app-sdk'
+import type { ServerSession, WriteRequest } from '@renshi/app-sdk'
+import type { ProviderId } from '../../../shared/core/agents'
 import type { StoredSkills } from '../../skills/shared'
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
-import { appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart } from '../shared'
+import { appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart, type WriteOutcome } from '../shared'
 import { dataChanged } from './data/data'
 import type { SessionFolders } from './files/app-files'
 import type { AppHostSession } from './server/app-jobs'
@@ -68,6 +69,13 @@ export interface AppsHost {
   cleanError(text: string | undefined, known?: string[]): string | undefined
   /** A picture of part of the app window (CSS px), for check_app; undefined when there is no window. */
   capture(rect: { x: number; y: number; width: number; height: number }): Promise<Buffer | undefined>
+  /**
+   * A page's writing help (SDK 1.6, `page-write.ts`): the agents' `writeText` (apps never import the agents). `provider`:
+   * the app's `renshi.writingAgent`; `source`: the app's name, the fences' source. Never throws.
+   */
+  write(request: WriteRequest, options: { provider?: ProviderId; source: string; signal: AbortSignal; onText(html: string): void }): Promise<WriteOutcome>
+  /** The answer so far of a page's write (the contract's `writeText` event). */
+  writeText(event: AppsEvents['writeText']): void
 }
 
 export interface AppSecrets {

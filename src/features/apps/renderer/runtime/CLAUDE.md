@@ -48,3 +48,7 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
   `shared/frame.ts`. Until each wave-1 task lands they are stubs, marked `// wave 1: <task>` in `app-runtime.ts`,
   `frame-host.ts` and `main/handlers.ts`.
+- `write` (SDK 1.6, apps with `renshi.write`): `pageWrite` checks the limits, the frame's op `write` (its id names
+  `writeText` down and `writeCancel`) goes only on the user's press or a menu key the page claimed (`AppFrameHost`), main
+  checks the manifest (`main/page-write.ts`) and the agents write (`writeText` of `src/features/agents/main/write.ts`).
+  The kit's editor reports what the user did with it (`reportWriteOutcome`, `frame/runtime/writes.ts`): `app_write_outcome`.

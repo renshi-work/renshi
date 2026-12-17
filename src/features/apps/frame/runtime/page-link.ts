@@ -1,5 +1,6 @@
-import type { PageSession, StartSessionOptions } from '@renshi/app-sdk'
-import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
+import type { PageSession, StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
+import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem, WriteOutcome } from '../../shared'
+import type { WriteUse } from './writes'
 import type { Project } from '../../../../shared/core/projects'
 import type { FrameAttached, FrameChat } from '../../shared/frame'
 import type { PageCommands } from '../commands'
@@ -89,6 +90,13 @@ export interface PageLink {
   /** An item's drag starts: what the message box reads at the drop. */
   dragStart(item: AppItemData, data: DataTransfer): void
   dragEnd(): void
+  /**
+   * SDK 1.6's writing help, as main answers it (`apps.write`): `onText` hears the answer so far, `signal` cancels it.
+   * Rejects only when the op could not be sent or was refused as malformed.
+   */
+  write(request: WriteRequest, options: { signal?: AbortSignal; onText?: (html: string) => void }): Promise<WriteOutcome>
+  /** What the user did with the latest text `write` gave (for Renshi's counts, never the text): `writes.ts`. */
+  writeOutcome(outcome: WriteUse): void
   /** `useCommands`' declarations (SDK 1.3), kept with their `run`s; Renshi lists and runs them, `keys.ts` matches their keys. */
   readonly commands: PageCommands
 
