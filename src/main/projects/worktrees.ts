@@ -104,6 +104,8 @@ export interface PlannedWorktree {
   branch: string
   base: string
   cwd: string
+  /** The branch was there before: undoing the copy never deletes it. */
+  existing?: true
 }
 
 /** What `createWorktree` made, and the commit it starts from. */
@@ -159,7 +161,7 @@ export async function createWorktree(
  * that branch: anything else found there is somebody's and stays, but the empty folder claimed for it. `keepChanges`: a
  * finished copy holding changes stays too (it was left alone since, so they may be the user's).
  */
-export async function undoWorktree(root: string, { cwd, branch, base }: PlannedWorktree, { keepChanges = false } = {}): Promise<void> {
+export async function undoWorktree(root: string, { cwd, branch, base, existing }: PlannedWorktree, { keepChanges = false } = {}): Promise<void> {
   const found = await worktreeAt(root, cwd)
   if (found?.branch !== branch) {
     try {
@@ -174,7 +176,8 @@ export async function undoWorktree(root: string, { cwd, branch, base }: PlannedW
   await git(root, ['worktree', 'remove', '--force', '--force', cwd], 60_000).catch(() => {})
   rmSync(cwd, { recursive: true, force: true })
   await git(root, ['worktree', 'prune']).catch(() => {})
-  await deleteUntouched(root, branch, base)
+  // An existing branch is always "untouched" by that measure, and never ours to delete.
+  if (!existing) await deleteUntouched(root, branch, base)
 }
 
 /** Deletes a branch made for a copy that is gone; one holding commits its base does not have is somebody's, and stays. */
@@ -188,6 +191,7 @@ async function deleteUntouched(root: string, branch: string, base: string): Prom
 
 /** Gives a generated branch the session's title once there is one. Returns the new name, or null when unchanged. */
 export async function nameBranch(cwd: string, root: string, worktree: Worktree, title: string): Promise<string | null> {
+  if (worktree.existing) return null
   const slug = slugify(title)
   if (!slug) return null
   const branch = await freeBranch(root, slug)
@@ -195,10 +199,13 @@ export async function nameBranch(cwd: string, root: string, worktree: Worktree, 
   return branch
 }
 
-/** Removes the worktree and, when the settings say so, the branch Renshi created (`branch`), never one checked out later (`checkedOut`). */
+/**
+ * Removes the worktree and, when the settings say so, the branch Renshi created (`branch`), never one checked out later
+ * (`checkedOut`) nor one that was there before (`existing`).
+ */
 export async function disposeWorktree(root: string, cwd: string, worktree: Worktree): Promise<void> {
   await removeWorktree(root, cwd)
-  if (getSettings().deleteBranches) await deleteBranch(root, worktree.branch)
+  if (getSettings().deleteBranches && !worktree.existing) await deleteBranch(root, worktree.branch)
 }
 
 /** One run of the setup script: the script, whether it exited with 0, its output (last part only). */

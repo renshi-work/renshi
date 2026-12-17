@@ -11,7 +11,8 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 const root = mkdtempSync(join(tmpdir(), 'renshi-worktrees-'))
 vi.mock('electron', () => ({ app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' } }))
 vi.mock('../telemetry', () => ({ track: () => {}, reportError: () => {}, appLog: { error: () => {}, line: () => {} } }))
-vi.mock('../settings', () => ({ getSettings: () => ({ ...DEFAULT_SETTINGS, branchPrefix: 'none' }), agentEnv: () => process.env }))
+const overrides = vi.hoisted(() => ({}) as Record<string, unknown>)
+vi.mock('../settings', () => ({ getSettings: () => ({ ...DEFAULT_SETTINGS, branchPrefix: 'none', ...overrides }), agentEnv: () => process.env }))
 vi.mock('./projects', () => ({ workspacesDir: () => join(root, 'workspaces') }))
 const { fetchBase } = vi.hoisted(() => ({ fetchBase: vi.fn<(root: string, base: string) => Promise<boolean>>() }))
 vi.mock('../platform/git', async (importOriginal) => {
@@ -20,7 +21,7 @@ vi.mock('../platform/git', async (importOriginal) => {
   return { ...real, fetchBase }
 })
 
-const { createWorktree, prepareBase, undoWorktree } = await import('./worktrees')
+const { createWorktree, disposeWorktree, nameBranch, prepareBase, undoWorktree } = await import('./worktrees')
 const realFetch = fetchBase.getMockImplementation()!
 
 const git = (cwd: string, ...args: string[]) =>
@@ -49,6 +50,7 @@ beforeEach(() => {
   fetchBase.mockClear()
 })
 afterEach(() => {
+  for (const key of Object.keys(overrides)) delete overrides[key]
   vi.useRealTimers()
   fetchBase.mockImplementation(realFetch)
 })
@@ -211,5 +213,43 @@ describe('createWorktree', () => {
     await createWorktree(project as never, 'In French', undefined)
     vi.unstubAllEnvs()
     expect(readFileSync(seen, 'utf8').trim().split('\n')).toEqual(['en', 'initializing'])
+  })
+})
+
+describe('a branch that was there before the session', () => {
+  /** A copy on `feature`, a branch the user made, equal to its base (so "untouched" by the measure of a branch of ours). */
+  const existingCopy = () => {
+    git(project.path, 'branch', 'feature', 'origin/main')
+    const cwd = join(root, 'workspaces', `existing-${count}`)
+    git(project.path, 'worktree', 'add', cwd, 'feature')
+    return { cwd, branch: 'feature', base: 'origin/main', existing: true as const }
+  }
+
+  it('undoing the copy removes the folder and keeps the branch', async () => {
+    const planned = existingCopy()
+    await undoWorktree(project.path, planned)
+    expect(existsSync(planned.cwd)).toBe(false)
+    expect(git(project.path, 'branch', '--list', 'feature')).toContain('feature')
+  })
+
+  it('deleting its session keeps the branch, whatever Settings › Git says', async () => {
+    overrides.deleteBranches = true
+    const { cwd, ...worktree } = existingCopy()
+    await disposeWorktree(project.path, cwd, worktree)
+    expect(existsSync(cwd)).toBe(false)
+    expect(git(project.path, 'branch', '--list', 'feature')).toContain('feature')
+  })
+
+  it('is never renamed after the session', async () => {
+    const { cwd, ...worktree } = existingCopy()
+    expect(await nameBranch(cwd, project.path, { ...worktree, autoNamed: true }, 'Fix the login')).toBeNull()
+    expect(git(cwd, 'branch', '--show-current')).toBe('feature')
+  })
+
+  it('a branch Renshi made is still deleted with its session when Settings › Git says so', async () => {
+    overrides.deleteBranches = true
+    const made = await createWorktree(project as never, 'Made here', undefined)
+    await disposeWorktree(project.path, made.cwd, made.worktree)
+    expect(git(project.path, 'branch', '--list', 'made-here')).toBe('')
   })
 })
