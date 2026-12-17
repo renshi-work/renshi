@@ -29,8 +29,14 @@ const apps = vi.hoisted(() => ({
   saveFile: vi.fn(async () => true),
   saveFiles: vi.fn(async () => false),
   openFile: vi.fn(async () => {}),
+  // SDK 1.6's writing help: what main answers, held until the test says (`writeDone`).
+  write: vi.fn((_source: unknown, _request: unknown, _name: string) => new Promise((resolve) => writeDone.set(_name, resolve))),
+  writeCancel: vi.fn(),
   on: vi.fn(hear('apps'))
 }))
+const writeDone = vi.hoisted(() => new Map<string, (outcome: unknown) => void>())
+const tracked = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/telemetry', () => ({ trackUi: tracked }))
 const actions = vi.hoisted(() => ({
   start: vi.fn(async () => 's9'),
   open: vi.fn(),
@@ -70,6 +76,8 @@ vi.stubGlobal('localStorage', {
 
 const { AppFrameHost, GRANT_MS, refreshApp } = await import('./frame-host')
 const { setViewActions } = await import('../runtime/app-runtime')
+const { pageWrite } = await import('../../frame/runtime/app-runtime')
+const { reportWriteOutcome } = await import('../../frame/runtime/writes')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
 const { legacyApi } = await import('../../frame/runtime/legacy-api')
@@ -586,5 +594,101 @@ describe("AppFrameHost: the page's commands", () => {
     raw.postMessage({ op: 'shortcuts' })
     await tick()
     expect(onShortcuts).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the writing help (SDK 1.6 write)', () => {
+  const ask = { instruction: 'Shorter', text: '<p>Hello there</p>', format: 'html' as const }
+  const written = { ok: true, html: '<p>Hi</p>', agent: 'Claude Code' }
+  /** The name main got for the latest write (`<page>:<op id>`). */
+  const lastName = () => apps.write.mock.calls.at(-1)![2]
+
+  it('refuses a write the user did not ask for, without asking main', async () => {
+    const { link } = await frame(linear, { userActed: () => false })
+    await expect(pageWrite(link, ask)).rejects.toMatchObject({ code: 'not-allowed' })
+    expect(apps.write).not.toHaveBeenCalled()
+  })
+
+  it("asks main as the frame's app on the user's press, and gives what it wrote", async () => {
+    const { link } = await frame(linear, { userActed: () => true })
+    const result = pageWrite(link, ask)
+    await tick()
+    expect(apps.write).toHaveBeenCalledWith(linear, ask, expect.stringMatching(/^[\w-]+:\d+$/))
+    writeDone.get(lastName())!(written)
+    expect(await result).toEqual({ html: '<p>Hi</p>', agent: 'Claude Code' })
+  })
+
+  it("gives main's refusal with its code, and checks the limits before asking", async () => {
+    const { link } = await frame(linear, { userActed: () => true })
+    const result = pageWrite(link, ask)
+    await tick()
+    writeDone.get(lastName())!({ ok: false, code: 'signed-out', message: 'Claude Code is not signed in.' })
+    await expect(result).rejects.toMatchObject({ code: 'signed-out', message: 'Claude Code is not signed in.' })
+    apps.write.mockClear()
+    await expect(pageWrite(link, { ...ask, text: 'x'.repeat(20_001) })).rejects.toMatchObject({ code: 'too-long' })
+    await expect(pageWrite(link, { ...ask, instruction: ' ' })).rejects.toMatchObject({ code: 'failed' })
+    expect(apps.write).not.toHaveBeenCalled()
+  })
+
+  it('takes a menu key the page claimed (⌘J) as the user’s act', async () => {
+    const { host, link } = await frame(linear, { userActed: () => false })
+    host.post({ type: 'editorKey', key: 'ask' })
+    void pageWrite(link, ask).catch(() => {})
+    await tick()
+    expect(apps.write).toHaveBeenCalledOnce()
+  })
+
+  it('streams the answer so far to the frame that asked only', async () => {
+    const one = await frame(linear, { userActed: () => true })
+    const two = await frame(linear, { userActed: () => true })
+    const heardOne: string[] = []
+    const heardTwo: string[] = []
+    const first = pageWrite(one.link, ask, { onText: (html) => heardOne.push(html) })
+    await tick()
+    const name = lastName()
+    void pageWrite(two.link, ask, { onText: (html) => heardTwo.push(html) }).catch(() => {})
+    await tick()
+    emit('apps:writeText', { write: name, text: '<p>H' })
+    emit('apps:writeText', { write: 'another:1', text: '<p>nope' })
+    await tick()
+    expect(heardOne).toEqual(['<p>H'])
+    expect(heardTwo).toEqual([])
+    writeDone.get(name)!(written)
+    await first
+    // Nothing after the answer.
+    emit('apps:writeText', { write: name, text: '<p>late' })
+    await tick()
+    expect(heardOne).toEqual(['<p>H'])
+  })
+
+  it('cancels on the signal, and every running write when the page closes', async () => {
+    const { host, link } = await frame(linear, { userActed: () => true })
+    const abort = new AbortController()
+    void pageWrite(link, ask, { signal: abort.signal }).catch(() => {})
+    await tick()
+    const name = lastName()
+    abort.abort()
+    await tick()
+    expect(apps.writeCancel).toHaveBeenCalledWith(name)
+    void pageWrite(link, ask).catch(() => {})
+    await tick()
+    const other = lastName()
+    host.dispose()
+    expect(apps.writeCancel).toHaveBeenCalledWith(other)
+  })
+
+  it('counts what the user did with a write that answered, once, never the text', async () => {
+    const { link } = await frame(linear, { userActed: () => true })
+    reportWriteOutcome('accepted')
+    await tick()
+    expect(tracked).not.toHaveBeenCalled()
+    const result = pageWrite(link, ask)
+    await tick()
+    writeDone.get(lastName())!(written)
+    await result
+    reportWriteOutcome('discarded')
+    reportWriteOutcome('accepted')
+    await tick()
+    expect(tracked.mock.calls).toEqual([[{ event: 'app_write_outcome', outcome: 'discarded' }]])
   })
 })

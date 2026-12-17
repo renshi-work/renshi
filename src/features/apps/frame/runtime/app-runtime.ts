@@ -11,10 +11,14 @@ import type {
   StartSessionOptions,
   ViewSession,
   WriteError,
-  WriteErrorCode
+  WriteErrorCode,
+  WriteOptions,
+  WriteRequest,
+  WriteResult
 } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
-import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../../shared'
+import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest, WriteOutcome } from '../../shared'
+import { WRITE_CONTEXT_MAX, WRITE_INSTRUCTION_MAX, WRITE_TEXT_MAX } from '../../shared/frame'
 import { errorMessage } from '@/lib/errors'
 import { toast } from 'sonner'
 import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
@@ -647,8 +651,8 @@ function moduleOf(runtime: AppRuntime) {
     chat: NO_CHAT,
     // wave 1: C own-tool pages (`FrameState.chatWorking`)
     useChatWorking: () => false,
-    // wave 1: D1 writing help (ops `write`, `writeCancel`, down `writeText`)
-    write: () => Promise.reject(writeError('not-allowed', 'write() is not available in this Renshi yet.')),
+    // D1 writing help (ops `write`, `writeCancel`, down `writeText`)
+    write: (request: WriteRequest, options?: WriteOptions) => pageWrite(link, request, options),
     /**
      * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
      */
@@ -672,6 +676,40 @@ const NO_CHAT: PageChat = {
 
 /** `write`'s rejection: an Error with its `WriteErrorCode`. */
 export const writeError = (code: WriteErrorCode, message: string): WriteError => Object.assign(new Error(message), { code })
+
+/** Why `write` cannot ask this (SDK 1.6 limits, `shared/frame.ts`), as its rejection; undefined when it can. */
+export function writeRequestProblem(request: WriteRequest): WriteError | undefined {
+  if (!request || typeof request.instruction !== 'string' || !request.instruction.trim()) return writeError('failed', 'write() needs an instruction: what to write.')
+  if (request.format !== 'html') return writeError('failed', "write() writes HTML only: give format: 'html'.")
+  const context = (request.context ?? []).reduce((sum, part) => sum + (part?.label?.length ?? 0) + (part?.text?.length ?? 0), 0)
+  if (request.instruction.length > WRITE_INSTRUCTION_MAX) return writeError('too-long', `The instruction is over ${WRITE_INSTRUCTION_MAX} characters.`)
+  if ((request.text?.length ?? 0) > WRITE_TEXT_MAX) return writeError('too-long', `The text is over ${WRITE_TEXT_MAX} characters.`)
+  if (context > WRITE_CONTEXT_MAX) return writeError('too-long', `The context is over ${WRITE_CONTEXT_MAX} characters in all.`)
+  return undefined
+}
+
+/**
+ * `write` of `@renshi/app` (SDK 1.6): the limits checked here, then Renshi asks the user's agent (only on the user's
+ * press or key, only for an app with `write`: the parent and main decide). A refusal rejects with its `WriteErrorCode`.
+ */
+export async function pageWrite(link: Pick<PageLink, 'write'>, request: WriteRequest, options: WriteOptions = {}): Promise<WriteResult> {
+  const { signal, onText } = options
+  if (signal?.aborted) throw writeError('canceled', 'Stopped.')
+  const problem = writeRequestProblem(request)
+  if (problem) throw problem
+  const { instruction, text, context, format, preset } = request
+  let outcome: WriteOutcome
+  try {
+    outcome = await link.write(
+      { instruction, format, ...(text !== undefined && { text }), ...(context && { context: context.map(({ label, text: part }) => ({ label, text: part })) }), ...(preset && { preset }) },
+      { signal, ...(onText && { onText }) }
+    )
+  } catch (err) {
+    throw writeError('failed', errorMessage(err))
+  }
+  if (!outcome.ok) throw writeError(outcome.code, outcome.message)
+  return { html: outcome.html, agent: outcome.agent }
+}
 
 /** A page's file, its own fields only, the bytes as given (main checks them). */
 const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type !== undefined && { type }) })

@@ -11,6 +11,8 @@ export type UiEvent =
   | { event: 'onboarding_setup_choice'; choice: 'start' | 'skip' }
   | { event: 'setup_blocked'; missing: 'git' | 'agent' | 'git_and_agent' }
   | { event: 'star_prompt'; action: 'star' | 'dismiss' }
+  /** What the user did with what an app's writing help gave (SDK 1.6 `write`): never the text. */
+  | { event: 'app_write_outcome'; outcome: 'accepted' | 'discarded' | 'retried' }
 
 /** What this build sends to the Renshi team (main's `telemetryScope`): each flag follows its sender. */
 export interface TelemetryScope {

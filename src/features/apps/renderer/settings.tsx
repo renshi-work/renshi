@@ -10,6 +10,7 @@ import { useAppIcons, useAppKeyNames } from './use-app-icons'
 import { settingTarget } from './app-settings/AppSettingsCards'
 import { appListing, useApps } from './use-apps'
 import { useEnterAgain } from '../../vqa-import/renderer'
+import { appFields } from '../shared'
 
 /** Settings → Apps: the Marketplace (`apps`, an app not installed `marketplace:<id>`), then one page per installation (`app:<id>`). */
 export const appsSettingsGroup: SettingsPageGroupEntry = {
@@ -21,8 +22,8 @@ export const appsSettingsGroup: SettingsPageGroupEntry = {
       const listing = appListing(a.app)
       return [
         { id: 'app-page', page: appPage(a.id), label: a.name, keywords: 'app installed' },
-        // The settings Renshi draws for it, each by its own name.
-        ...(listing?.manifest.fields ?? []).map((field) => ({
+        // The settings Renshi draws for it, each by its own name ("Writing help" too, for an app with `write`).
+        ...appFields(listing?.manifest).map((field) => ({
           id: settingTarget(field.id),
           page: appPage(a.id),
           pageName: a.name,

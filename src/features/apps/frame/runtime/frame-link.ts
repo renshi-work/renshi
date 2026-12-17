@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { StartSessionOptions } from '@renshi/app-sdk'
-import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
+import type { StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
+import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest, type WriteOutcome } from '../../shared'
 import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
@@ -8,6 +8,7 @@ import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
 import { SharedQueryCache } from './shared-queries'
+import { setWriteOutcomes, type WriteUse } from './writes'
 
 const ignore = () => undefined
 
@@ -70,6 +71,31 @@ export function frameLink(
 
   const read = <T>(name: string, ...args: unknown[]) => port.ask('legacyApi', { name, args }) as Promise<T>
 
+  /** The latest write that answered with text: what the editor's report is about. */
+  let lastWrite: number | undefined
+  const writeOutcome = (outcome: WriteUse) => {
+    if (lastWrite === undefined) return
+    port.tell('writeOutcome', { write: lastWrite, outcome })
+    lastWrite = undefined
+  }
+  setWriteOutcomes(writeOutcome)
+
+  /** SDK 1.6's writing help: one asking op; the answer so far comes down under its id, a cancel names it. */
+  const write = async (request: WriteRequest, { signal, onText }: { signal?: AbortSignal; onText?: (html: string) => void }): Promise<WriteOutcome> => {
+    const { id, reply } = port.asked('write', { request, stream: !!onText })
+    const off = onText && port.on('writeText', (m) => m.write === id && !signal?.aborted && onText(m.text))
+    const cancel = () => port.tell('writeCancel', { write: id })
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      const outcome = (await reply) as WriteOutcome
+      if (outcome.ok) lastWrite = id
+      return outcome
+    } finally {
+      off?.()
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
+
   return {
     appKey: start.appKey,
     current: () => state,
@@ -101,6 +127,8 @@ export function frameLink(
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
+    write,
+    writeOutcome,
     openVariables: (names: string[], environment?: string) => port.tell('openVariables', { names, ...(environment !== undefined && { environment }) }),
     openEnvironments: () => port.tell('openEnvironments', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),

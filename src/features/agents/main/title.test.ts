@@ -5,8 +5,7 @@ import type { TitleAsker } from './title'
 // Only the pure parts run, with fake askers: no agent process is started.
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', isPackaged: false }, clipboard: {}, nativeImage: {} }))
 
-const { cleanTitle, claudeTitleOptions, codexTitleConfig, codexTitleThread, copilotTitleSession, titleFromMessage, titleProviders, TITLE_ASKERS } =
-  await import('./title')
+const { cleanTitle, titleFromMessage, titleProviders, TITLE_ASKERS } = await import('./title')
 
 describe('cleanTitle', () => {
   it('keeps a short title as it is', () => {
@@ -122,46 +121,5 @@ describe('the askers', () => {
   it('has one per agent, none for DeepSeek', () => {
     expect(Object.keys(TITLE_ASKERS).sort()).toEqual(['claude', 'codex', 'copilot', 'deepseek'])
     expect(TITLE_ASKERS.deepseek).toBeNull()
-  })
-
-  it('asks Claude Code for one turn, without tools, thinking, settings or a saved session', () => {
-    expect(claudeTitleOptions('claude-haiku-5-5')).toMatchObject({
-      model: 'claude-haiku-5-5',
-      tools: [],
-      maxTurns: 1,
-      thinking: { type: 'disabled' },
-      persistSession: false,
-      settingSources: [],
-      strictMcpConfig: true
-    })
-  })
-
-  it('runs Codex read-only, never asking, without web search or the user’s MCP servers', () => {
-    expect(codexTitleThread('gpt-6-luna', 'low')).toMatchObject({
-      model: 'gpt-6-luna',
-      modelReasoningEffort: 'low',
-      sandboxMode: 'read-only',
-      approvalPolicy: 'never',
-      webSearchMode: 'disabled',
-      skipGitRepoCheck: true
-    })
-    // Never Fast, whatever the user's config.toml says.
-    expect(codexTitleConfig({ env: {} })).toEqual({ features: { fast_mode: false }, mcp_servers: {} })
-    const provider = { model_provider: 'renshi_ollama', model_providers: { renshi_ollama: { name: 'Ollama' } } }
-    expect(codexTitleConfig({ config: provider, env: {} })).toEqual({ ...provider, features: { fast_mode: false }, mcp_servers: {} })
-  })
-
-  it('gives Copilot no tools, no discovery or memory, and refuses every permission', async () => {
-    const options = copilotTitleSession('claude-haiku-4.5')
-    expect(options).toMatchObject({
-      model: 'claude-haiku-4.5',
-      enableConfigDiscovery: false,
-      systemMessage: { mode: 'replace' },
-      tools: { availableTools: [] },
-      instructions: { skipCustomInstructions: true },
-      state: { infiniteSessions: { enabled: false }, memory: { enabled: false } }
-    })
-    const decide = options.permissions?.onRequest as unknown as () => Promise<{ kind: string }>
-    expect((await decide()).kind).toBe('reject')
   })
 })

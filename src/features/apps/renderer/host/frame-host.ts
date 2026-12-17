@@ -1,4 +1,4 @@
-import { appKey, type AppObject, type AppSource } from '../../shared'
+import { appKey, type AppObject, type AppSource, type WriteOutcome } from '../../shared'
 import {
   ASKING_OPS,
   parseFrameOp,
@@ -23,6 +23,8 @@ import { homeDir, settingsClient } from '@/lib/clients'
 import { agentArtifactsClient, appsClient } from '../client'
 import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-runtime'
 import { QueryShare } from './query-share'
+import { ACTIVATION_MS } from './user-acts'
+import { trackUi } from '@/lib/telemetry'
 
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
@@ -237,6 +239,9 @@ export class AppFrameHost {
 
   dispose() {
     this.closed = true
+    // The page is gone: nobody waits for what its agent writes.
+    for (const running of this.writes.values()) appsClient.writeCancel(running)
+    this.writes.clear()
     appsClient.frameFiles(this.files, null)
     if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
@@ -250,7 +255,10 @@ export class AppFrameHost {
 
   /** For the app's other frames (and the query share). */
   post(message: FrameDown) {
-    if (!this.closed) this.port.postMessage(message)
+    if (this.closed) return
+    // A menu key the page claimed (⌘J) is the user's act, as a press in the page is: it may ask the agent to write.
+    if (message.type === 'editorKey') this.keyGiven = performance.now()
+    this.port.postMessage(message)
   }
 
   /** A session's app items, only the page's own app's: a page sees which sessions hold its items, never another app's. */
@@ -470,20 +478,54 @@ export class AppFrameHost {
       case 'modelContext':
         // wave 1: C own-tool pages (`ChatApps.contextNote()`)
         return
+      // D1 writing help: on the user's press or key, main checks the manifest's `write` (`main/page-write.ts`).
       case 'write':
-        // wave 1: D1 writing help (manifest `write`, the user's press or key, `apps.write` with `writeText` down)
-        throw new Error('write() is not available in this Renshi yet.')
-      case 'writeCancel':
-        // wave 1: D1 writing help (`apps.writeCancel`)
+        return this.write(op.request, op.stream, op.id)
+      case 'writeCancel': {
+        const running = this.writes.get(op.write)
+        if (running) appsClient.writeCancel(running)
         return
+      }
       case 'writeOutcome':
-        // wave 1: D1 writing help (telemetry `app_write_outcome`)
+        // Counted once, for a write this frame made and got an answer to.
+        if (this.written.delete(op.write)) trackUi({ event: 'app_write_outcome', outcome: op.outcome })
         return
       case 'editorKeys':
         // wave 1: D2 editor (`system.setEditorKeys` while the frame has the focus; `editorKey` down)
         return
       default:
         return op satisfies never
+    }
+  }
+
+  /** The writes of this page running (by the op's id: main's name for each), and those answered, not yet counted. */
+  private writes = new Map<number, string>()
+  private written = new Set<number>()
+  /** When a menu key the page claimed was last sent down (`editorKey`). */
+  private keyGiven = -Infinity
+
+  /**
+   * The writing help (SDK 1.6): only on the user's press or key in this page (or a menu key it claimed), else refused.
+   * The answer so far comes down as `writeText` with the op's id when the page streams. Answers a `WriteOutcome`.
+   */
+  private async write(request: FrameOps['write']['request'], stream: boolean, id: number | undefined): Promise<WriteOutcome> {
+    if (id === undefined) throw new Error('write is asked, never told.')
+    const acted = this.ui.userActed?.() || performance.now() - this.keyGiven < ACTIVATION_MS
+    if (!acted) return { ok: false, code: 'not-allowed', message: 'write() works only from the user’s press or key in the page: call it in a button’s onClick.' }
+    const name = `${this.page}:${id}`
+    this.writes.set(id, name)
+    const off = stream ? appsClient.on('writeText', (e) => e.write === name && this.writes.has(id) && this.post({ type: 'writeText', write: id, text: e.text })) : undefined
+    try {
+      const outcome = await appsClient.write(this.source, request, name)
+      if (outcome.ok) {
+        this.written.add(id)
+        // A page that never says what the user did keeps only its latest few.
+        if (this.written.size > 20) this.written.delete(this.written.values().next().value!)
+      }
+      return outcome
+    } finally {
+      off?.()
+      this.writes.delete(id)
     }
   }
 

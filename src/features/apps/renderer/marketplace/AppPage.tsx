@@ -23,7 +23,7 @@ import { useSourceSkills } from '../skills/use-source-skills'
 import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
-import { holderById, runningServers } from '../../shared'
+import { appFields, holderById, runningServers } from '../../shared'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
 import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
@@ -118,7 +118,7 @@ export function AppPage({
   const tabs: AppTab[] = [
     ...(app ? (['about'] as const) : []),
     ...(installation ? (['views'] as const) : []),
-    ...(installation && (app?.manifest.settings || app?.manifest.fields?.length) ? (['settings'] as const) : []),
+    ...(installation && (app?.manifest.settings || appFields(app?.manifest).length) ? (['settings'] as const) : []),
     ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
     ...(brought ? (['skills'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
@@ -231,14 +231,16 @@ export function AppPage({
             <TabsContent value="views">
               <AppViewsTab installation={installation} manifest={app?.manifest} icon={app?.icon} onAdd={open} />
             </TabsContent>
-            <TabsContent value="settings">
-              {app?.manifest.fields?.length ? (
+            <TabsContent value="settings" className="flex flex-col gap-4">
+              {/* Renshi's cards (the app's own fields, "Writing help"), then an app's own settings page. */}
+              {app && appFields(app.manifest).length > 0 && (
                 <AppSettingsCards
                   manifest={app.manifest}
                   of={{ source: { kind: 'installation', installationId: installation.id }, holderId: installation.id, values: installation.settings }}
                   target={target}
                 />
-              ) : (
+              )}
+              {!app?.manifest.fields?.length && (
               <Card padding="none">
                 <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
               </Card>

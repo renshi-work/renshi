@@ -12,8 +12,8 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
 - `skills.ts`: the skills apps bring (`src/features/skills/CLAUDE.md`). `tools.ts` (building apps), `page-tools.ts`: rows
-  of core's `TOOL_GROUPS`. `handlers.ts`: the contract. `notification-sources.ts`: the notifications' hosts
-  (installations, and previews whose pane is up).
+  of core's `TOOL_GROUPS`. `handlers.ts`: the contract; `page-write.ts`: a page's `write`, checked, then
+  `AppsHost.write`. `notification-sources.ts`: the notifications' hosts (installations, previews whose pane is up).
 
 ## Where an app lives
 
@@ -29,8 +29,8 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   first one made from an artifact copies its preview's data and takes over its holder. `uninstallApp` removes it, its
   views, data and keys, not the app's folder; a `single` app's data stays (`uninstalled.json`) for its next installation,
   under the same id.
-- `settings.ts` holds views and settings to the manifest (`viewProblem`, `settingProblem`). `settingChoices` asks
-  server.ts; `settings-tools.ts` is the agent's `set_app_setting`.
+- `settings.ts` holds views and settings to the manifest (`viewProblem`, `settingProblem`; `appFields`).
+  `settingChoices` asks server.ts; `settings-tools.ts` is the agent's `set_app_setting`.
 - Older manifests (`LEGACY_APP_MANIFESTS`) are read, then moved into package.json at the next Install.
 
 ## Running an app
@@ -65,8 +65,7 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   index.js, unpacked from the asar) loads the module (Drizzle, date-fns, zod are its own: a confined child reads none of
   Renshi's node_modules), answers calls by path (`server/remote.ts`) and asks main for
   fetch and notifications; `server/guards.ts` keeps `node:sqlite` writing in the data folder, ATTACH off, sockets
-  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24+ (CI; locally
-  Electron as Node: `server/CLAUDE.md`).
+  off Renshi's ports (every tier), .asar archives closed (below `system`).
 - Every request an app makes, page or server.ts, goes out from main with the holder's keys filled in (`appFetch`,
   `server/fetch.ts`; `keys/CLAUDE.md`), never to Renshi's own ports, nor a confined preview's (`pageFetchScope`) to this
   computer or its network (`refuseLocal`), redirects and names resolving there included. Mail: `server/CLAUDE.md`.

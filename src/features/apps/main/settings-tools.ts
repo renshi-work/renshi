@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { toolRegistrar, text } from '../../../main/tools/registrar'
-import { settingValue, type AppAction, type AppInstallation, type AppSettingDef, type AppSettingValue } from '../shared'
+import { appFields, settingValue, type AppAction, type AppInstallation, type AppSettingDef, type AppSettingValue } from '../shared'
 import { settingChoices } from './apps'
 import { holderManifest, installationLabel, installationNamed } from './keys/holders'
 
@@ -25,7 +25,8 @@ export interface AppSettingToolsHost {
   write(change: AppSettingChange): Promise<unknown>
 }
 
-const fieldsOf = (found: AppInstallation): AppSettingDef[] => holderManifest(found.id)?.fields ?? []
+/** Its own settings, then Renshi's for it (`renshi.writingAgent` for an app with `write`). */
+const fieldsOf = (found: AppInstallation): AppSettingDef[] => appFields(holderManifest(found.id))
 const shown = (value: AppSettingValue | undefined) => (value === undefined ? '(not set)' : typeof value === 'boolean' ? (value ? 'on' : 'off') : value)
 
 function accepts(field: AppSettingDef): string {

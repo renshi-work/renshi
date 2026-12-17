@@ -18,11 +18,17 @@ export class FramePort {
 
   /** An op that answers (`ASKING_OPS`): its reply's value, or its refusal as an Error. */
   ask<K extends FrameOpName>(op: K, payload: FrameOps[K]): Promise<unknown> {
+    return this.asked(op, payload).reply
+  }
+
+  /** `ask`, with the op's id: what the parent's pushes about it (`writeText`) and later ops (`writeCancel`) name. */
+  asked<K extends FrameOpName>(op: K, payload: FrameOps[K]): { id: number; reply: Promise<unknown> } {
     const id = this.next++
-    return new Promise((resolve, reject) => {
+    const reply = new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject })
       this.port.postMessage({ ...payload, op, id })
     })
+    return { id, reply }
   }
 
   tell<K extends FrameOpName>(op: K, payload: FrameOps[K]) {
