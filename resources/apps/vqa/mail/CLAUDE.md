@@ -31,6 +31,8 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 - `app.tsx`: the paths. `shell.tsx` (`useMail`): the place, the list with actions shown before the server answers,
   selection, the width (folders from 1152 px, one column under 720), the server's news each minute. `calls.ts`: server.ts
   typed for the pages.
+- `settings.tsx` (`/settings`, in Settings, Apps): name, signature and remote images saved as typed (`setPrefs`, after a
+  400 ms pause and as the page goes), the servers from `account()`, Change key = `openAppSettings()` (Renshi's dialog).
 - `types.ts` is the contract between both sides; `text.ts` is pure.
 
 ## Tests
