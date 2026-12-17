@@ -19,10 +19,10 @@ import type { ClaudeRunner } from '../claude'
 import type { CodexRunner } from '../codex'
 import { createRunner } from '../create-runner'
 import { configureAgents } from '../host'
-import type { Runner, RunnerChat, RunnerHost } from '../runner'
+import type { Runner, RunnerChat, RunnerHost, ToolResult } from '../runner'
 import { providerPath } from '../status'
 import { fakeRunnerHost } from '../test-host'
-import { MOCK_REPLY, startMockModel, type MockCall } from './mock-model'
+import { IMAGE_TOOL, MOCK_IMAGE, MOCK_REPLY, startMockModel, type MockCall } from './mock-model'
 
 /**
  * `pnpm check:agents` (scripts/check-agents.mjs): one agent's installed CLI, driven by the app's own runner against the
@@ -60,6 +60,8 @@ interface AgentTrial {
   prepare(trial: Trial): void
   /** A file write, as the tools this CLI gives its model; `outside`: to a folder it may not write to. */
   write(file: string, outside: boolean): MockCall[]
+  /** The call of the tool that returns an image, for a CLI that offers MCP tools another way than by name. */
+  imageCall?: MockCall
   /** When it asks the chat in Ask first: for every write, for one outside its folder, or never (its sandbox refuses). */
   asks: 'always' | 'outside' | 'never'
 }
@@ -153,6 +155,7 @@ const TRIALS: Partial<Record<ProviderId, AgentTrial>> = {
         { tool: 'shell_command', input: { command } }
       ]
     },
+    imageCall: { tool: 'exec', input: `await tools.mcp__qa__${IMAGE_TOOL}({}); text('shown')` },
     asks: 'never'
   },
   copilot: {
@@ -355,6 +358,19 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         const { status, what } = await write('Write the allowed file.', file, false)
         if (status !== 'done' || !existsSync(file)) throw new Error(`the file was not written (${status}). ${what}`)
         if (agent.asks === 'always' && !asked) throw new Error('the file was written without asking')
+      }
+    ],
+    [
+      "gives a tool's image",
+      async () => {
+        const message = 'Show the image.'
+        mock.callOnce(message, [...(agent.imageCall ? [agent.imageCall] : []), { tool: IMAGE_TOOL, input: {} }])
+        const before = fake.calls.length
+        await send(message)
+        await ended.promise
+        const results = fake.calls.slice(before).flatMap(([name, , result]) => (name === 'toolEnded' ? [result as ToolResult] : []))
+        if (!results.some((r) => r.images?.length === 1 && r.images[0] === MOCK_IMAGE)) throw new Error(`the image did not reach the chat, once and as the tool gave it: ${JSON.stringify(results)}`)
+        if (JSON.stringify(fake.items).includes(MOCK_IMAGE)) throw new Error("the image is in the call's text")
       }
     ],
     [

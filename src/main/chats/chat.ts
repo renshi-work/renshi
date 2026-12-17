@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from '../../shared/core/agents'
+import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, PermissionMode, ProviderId, ToolImage, TurnUsage } from '../../shared/core/agents'
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolKind } from '../../features/agents/shared'
+import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
@@ -711,17 +711,29 @@ export class Chat implements RunnerHost {
     // A shell command may have written even when it failed; a failed edit wrote nothing.
     const kind = toolKind(result.call?.name || (existing?.kind === 'tool' ? existing.name : ''))
     if (kind === 'shell' || (kind === 'edit' && result.status === 'done')) this.agentWrote()
-    if (existing?.kind === 'tool') return this.write(this.ended(existing, result))
+    if (existing?.kind === 'tool') {
+      const kept = this.keptImages(result, { name: result.call?.name || existing.name, parent: existing.parent })
+      return this.write({ ...this.ended(existing, { ...result, ...kept }), ...(kept.images && { images: kept.images }) })
+    }
+    const { output, images } = this.keptImages(result, { name: result.call?.name ?? '', parent: result.parent })
     this.write({
       id,
       kind: 'tool',
       name: result.call?.name ?? '',
       input: result.call?.input,
       status: result.status,
-      ...(result.output !== undefined && { output: result.output }),
+      ...(output !== undefined && { output }),
+      ...(images && { images }),
       ts: Date.now(),
       ...(result.parent && { parent: result.parent })
     })
+  }
+
+  /** A result's output and the images its row keeps; where none shows (a file it read), an empty output says there was one. */
+  private keptImages(result: ToolResult, call: { name: string; parent?: string }): { output?: string; images?: ToolImage[] } {
+    if (!result.images?.length) return { output: result.output }
+    if (toolImagePlace(call) === 'none') return { output: result.output || '[image]' }
+    return { output: result.output, images: this.host.session.keepToolImages(result.images) }
   }
 
   toolInBackground(id: string) {

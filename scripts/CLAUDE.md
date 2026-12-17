@@ -40,6 +40,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   replace `shell.openExternal` and `shell.openPath` through `app.evaluate`, so nothing opens on the computer.
 - To make it ask for something (variables, by their `renshi://settings/…` links), write `try-reply.md` in the session's
   folder (`project`): Claude Code's next answer is its text, once.
+- To show tool calls and their results without a server (images, a subagent's, one that takes a while), write
+  `try-calls.json` there the same way (its fields: the top of `fake-agent.cjs`).
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.
@@ -50,7 +52,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 
 `pnpm check:agents [claude codex copilot deepseek]` (not part of `pnpm check`) drives each installed CLI with the app's
 real runner against a mock model on 127.0.0.1, in a throwaway home: it starts, its models are read (not Copilot's: they
-need a sign-in), a message is answered, Renshi's MCP servers connect, a tool runs, a refused one reads as failed.
+need a sign-in), a message is answered, Renshi's MCP servers connect, a tool runs, a tool's image arrives, a refused call reads as
+failed.
 `RENSHI_<AGENT>_PATH` picks another install; DeepSeek needs the script run with Node.js 24.22.3 or later. No account and no
 real model: the CLIs get the mock as their proxy, which refuses (and lists) any other address.
 

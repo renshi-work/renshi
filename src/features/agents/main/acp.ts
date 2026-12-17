@@ -32,7 +32,7 @@ import type { AcpLaunch } from './acp-launch'
 import { decide, diffInput, matchEffort, matchModel, optionOf, permissionPrompt, stopReasonText, toolOutput, toolRow, writesConfig, type AcpToolRow } from './acp-tools'
 import { briefedMessage } from './briefing'
 import { agentCatalogs, noteAgentModels, noteConnection } from './catalog'
-import type { Runner, RunnerChange, RunnerHost } from './runner'
+import type { Runner, RunnerChange, RunnerHost, ToolResult } from './runner'
 
 /** Thrown inside `start` when the chat was disposed meanwhile. */
 class Disposed extends Error {}
@@ -76,6 +76,8 @@ export class AcpRunner implements Runner {
   private turnTag = ''
   /** This turn's tool calls: the agent's name for each and its row (a permission request names only the call). */
   private calls = new Map<string, { raw: string; row: AcpToolRow }>()
+  /** The images each of this turn's calls sent so far (`callOutput`). */
+  private images = new Map<string, string[]>()
   /** The assistant message being written, until a tool call or the turn's end. */
   private message: { key: string; id: string; text: string } | null = null
   private messages = 0
@@ -369,6 +371,7 @@ export class AcpRunner implements Runner {
     } finally {
       turn.abort()
       this.prompting = false
+      this.images.clear()
       if (!this.disposed) {
         this.closeMessage()
         this.host.turnEnded(error)
@@ -407,7 +410,7 @@ export class AcpRunner implements Runner {
         this.calls.set(update.toolCallId, { raw, row })
         const status = rowStatus(update.status)
         if (status === 'running') this.host.upsert({ id: update.toolCallId, kind: 'tool', name: row.name, input: row.input, status, ts: Date.now() })
-        else this.host.toolEnded(update.toolCallId, { status, output: toolOutput(update), call: { name: row.name, input: row.input } })
+        else this.host.toolEnded(update.toolCallId, { status, ...this.callOutput(update), call: { name: row.name, input: row.input } })
         if (row.background) this.host.toolInBackground(update.toolCallId)
         return
       }
@@ -423,9 +426,9 @@ export class AcpRunner implements Runner {
         // An empty name or no input keeps what the row shows.
         const name = row && row !== call?.row ? row.name : ''
         const status = update.status ? rowStatus(update.status) : 'running'
-        const output = toolOutput(update)
+        const { output, images } = this.callOutput(update)
         if (status === 'running') this.host.upsert({ id: update.toolCallId, kind: 'tool', name, input, status, ...(output !== undefined && { output }), ts: Date.now() })
-        else this.host.toolEnded(update.toolCallId, { status, output, ...((name || input !== undefined) && { call: { name, input } }) })
+        else this.host.toolEnded(update.toolCallId, { status, output, images, ...((name || input !== undefined) && { call: { name, input } }) })
         return
       }
       case 'usage_update':
@@ -443,6 +446,13 @@ export class AcpRunner implements Runner {
         // Thoughts, plans, the session's title, a replayed user message: not shown.
         return
     }
+  }
+
+  /** A call's output in this update, with the images of its latest update that had any: the last one may not repeat them. */
+  private callOutput(update: Pick<ToolCallUpdate, 'toolCallId' | 'content' | 'rawOutput'>): Pick<ToolResult, 'output' | 'images'> {
+    const { output, images } = toolOutput(update)
+    if (images) this.images.set(update.toolCallId, images)
+    return { output, images: this.images.get(update.toolCallId) }
   }
 
   /** The row of a tool call as the agent describes it (in `tool_call`, a later `tool_call_update`, or a permission request). */

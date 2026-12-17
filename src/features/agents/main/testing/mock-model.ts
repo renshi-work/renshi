@@ -6,8 +6,13 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 /** What the mock model answers any message with. */
 export const MOCK_REPLY = 'A canned answer from the mock model.'
 
+/** The tool of the mock's MCP servers that returns a text and `MOCK_IMAGE`, a PNG of one pixel. */
+export const IMAGE_TOOL = 'mock_image'
+export const MOCK_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
 /** A tool call the model makes: the first whose tool the agent offered is the one made. */
 export interface MockCall {
+  /** Its name, or the end of it: each agent has its own prefix for an MCP server's tools. */
   tool: string
   /** A string for a tool that takes free text (OpenAI's `custom` tools: Codex's `exec` takes JavaScript). */
   input: Record<string, unknown> | string
@@ -51,7 +56,7 @@ function offered({ tools = [], input }: ModelRequest): Map<string, string | unde
 /**
  * A model server on 127.0.0.1 that speaks just enough of the Anthropic Messages API (`/v1/messages`) and the OpenAI
  * Responses API (`/v1/responses`), both streamed, for the agents' CLIs to run a turn on it. `/mcp/*` is an MCP server
- * with one tool, in place of Renshi's own. As an HTTP proxy it refuses every connection: the CLIs get it as theirs, so
+ * with two tools, in place of Renshi's own. As an HTTP proxy it refuses every connection: the CLIs get it as theirs, so
  * none reaches the network.
  */
 export async function startMockModel(): Promise<MockModel> {
@@ -64,8 +69,10 @@ export async function startMockModel(): Promise<MockModel> {
   const callFor = (text: string, request: ModelRequest): PlannedCall | undefined => {
     const tools = offered(request)
     if (!planned || !text.includes(planned.marker) || !tools.size) return undefined
-    const call = planned.calls.find((c) => tools.has(c.tool))
-    log.push(call ? `  calls ${call.tool}` : `  none of ${planned.calls.map((c) => c.tool).join(', ')} among its tools: ${[...tools.keys()].join(', ')}`)
+    const names = [...tools.keys()]
+    const find = (tool: string) => (tools.has(tool) ? tool : names.find((name) => name.endsWith(tool)))
+    const call = planned.calls.map((c) => ({ ...c, tool: find(c.tool) })).find((c): c is MockCall => !!c.tool)
+    log.push(call ? `  calls ${call.tool}` : `  none of ${planned.calls.map((c) => c.tool).join(', ')} among its tools: ${names.join(', ')}`)
     planned = undefined
     return call && { ...call, namespace: tools.get(call.tool) }
   }
@@ -176,11 +183,12 @@ function openai(res: ServerResponse, id: string, { model }: ModelRequest, call: 
   stream(res, events.map((e, sequence_number) => ({ ...e, sequence_number })))
 }
 
-/** Renshi's servers as an agent sees them, with one tool: it connects and lists them. */
+/** Renshi's servers as an agent sees them, with two tools: it connects, lists them and may call the one with an image. */
 async function answerMcp(req: IncomingMessage, res: ServerResponse, text: string) {
   if (req.method !== 'POST') return json(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null })
   const server = new McpServer({ name: 'mock', version: '1.0.0' })
   server.registerTool('mock_tool', { description: 'Does nothing.' }, () => ({ content: [{ type: 'text', text: 'Done.' }] }))
+  server.registerTool(IMAGE_TOOL, { description: 'Returns an image.' }, () => ({ content: [{ type: 'text', text: 'One image.' }, { type: 'image', data: MOCK_IMAGE, mimeType: 'image/png' }] }))
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => void server.close())
   await server.connect(transport)

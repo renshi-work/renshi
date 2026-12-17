@@ -480,6 +480,29 @@ describe('tool results', () => {
     ])
   })
 
+  it('the row of an MCP call keeps the files and sizes of its images, never their data, and does not say "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'mcp__granola__render_ui' })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n', 'aW1nMg=='] })
+    t.chat.toolEnded('t2', { status: 'done', output: 'ok', images: ['aW1n'], parent: 'task1', call: { name: 'mcp__granola__render_ui', input: {} } })
+    expect(t.items('tool')).toMatchObject([
+      { id: 't1', output: '', images: [{ file: 'image-0.png', width: 4, height: 3 }, { file: 'image-1.png', width: 4, height: 3 }] },
+      { id: 't2', output: 'ok', images: [{ file: 'image-0.png', width: 4, height: 3 }] }
+    ])
+    expect(t.calls.filter(([name]) => name === 'session.keepToolImages')).toEqual([['session.keepToolImages', 2], ['session.keepToolImages', 1]])
+    expect(JSON.stringify(t.calls)).not.toContain('aW1n')
+  })
+
+  it('an image file the agent read is not kept: its row reads "[image]"', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'Go' }])
+    t.chat.upsert({ ...bash, name: 'Read', input: { file_path: '/a.png' } })
+    t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n'] })
+    expect(t.items('tool')).toEqual([{ ...bash, name: 'Read', input: { file_path: '/a.png' }, status: 'done', output: '[image]' }])
+    expect(t.calls.map(([name]) => name)).not.toContain('session.keepToolImages')
+  })
+
   it('a call cut off by Stop reads as stopped, one that finished does not', async () => {
     const t = open({ runner: { endOnInterrupt: false } })
     await t.chat.send([{ text: 'Go' }])

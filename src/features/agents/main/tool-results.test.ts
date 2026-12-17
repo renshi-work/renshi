@@ -14,6 +14,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', isPackage
 const { ClaudeRunner } = await import('./claude')
 const { CodexRunner } = await import('./codex')
 const { CopilotRunner } = await import('./copilot')
+const { resultContent } = await import('./runner')
 
 type Feed = (message: unknown) => void
 
@@ -175,5 +176,48 @@ describe('Copilot', () => {
     const t = copilot()
     t.event(complete('x1', { success: false, error: { message: 'gone' } }))
     expect(t.rows()).toEqual([{ id: 'x1', kind: 'tool', name: '', input: undefined, status: 'error', output: 'gone' }])
+  })
+})
+
+/** The images each runner hands over with a result, apart from its text (`calls` holds what it gave the chat). */
+describe('images', () => {
+  const IMAGE = 'aW1hZ2U='
+  const ends = (t: { calls: unknown[][] }) => t.calls.filter(([name]) => name === 'toolEnded').map(([, id, end]) => [id, end])
+  const mcp = { type: 'image', data: IMAGE, mimeType: 'image/png' }
+
+  it('Claude Code: out of the result’s blocks, the text as it was', () => {
+    const t = claude()
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: IMAGE } }
+    t.feed(result('t1', [{ type: 'text', text: 'a' }, image, { type: 'text', text: 'b' }]))
+    t.feed(result('t2', [image, image], false, 'task1'))
+    expect(ends(t)).toEqual([
+      ['t1', { status: 'done', output: 'a\nb', images: [IMAGE] }],
+      ['t2', { status: 'done', output: '', images: [IMAGE, IMAGE], parent: 'task1' }]
+    ])
+  })
+
+  it('Claude Code: an image given by address has no data to keep, and says so', () => {
+    const t = claude()
+    t.feed(result('t1', [{ type: 'image', source: { type: 'url', url: 'https://a.com/b.png' } }]))
+    expect(ends(t)).toEqual([['t1', { status: 'done', output: '[image]' }]])
+  })
+
+  it('Codex: out of an MCP call’s result', () => {
+    const t = codex()
+    t.item({ id: 'i', type: 'mcp_tool_call', server: 'shots', tool: 'take', arguments: {}, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }, mcp] } }, true)
+    expect(ends(t)).toEqual([['turn1-i', { status: 'done', output: 'ok', images: [IMAGE], call: { name: 'mcp__shots__take', input: {} } }]])
+  })
+
+  it('Copilot: out of the contents', () => {
+    const t = copilot()
+    t.event(complete('c1', { success: true, result: { content: 'ok', contents: [mcp] } }))
+    expect(ends(t)).toEqual([['c1', { status: 'done', output: 'ok', images: [IMAGE] }]])
+  })
+
+  it('never leaves one in text shown as JSON, however deep it is', () => {
+    const { output, images } = resultContent({ ok: true, content: [mcp, { type: 'resource', resource: { mimeType: 'image/png', blob: IMAGE } }] })
+    expect(images).toEqual([IMAGE, IMAGE])
+    expect(output).toContain('"ok": true')
+    expect(output).not.toContain(IMAGE)
   })
 })

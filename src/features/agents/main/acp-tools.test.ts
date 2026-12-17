@@ -36,9 +36,17 @@ describe('toolRow', () => {
 
 describe('toolOutput and diffInput', () => {
   it('reads text content, else the raw output', () => {
-    expect(toolOutput({ content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] })).toBe('ok')
-    expect(toolOutput({ content: [], rawOutput: { exit: 0 } })).toBe('{\n  "exit": 0\n}')
-    expect(toolOutput({})).toBeUndefined()
+    expect(toolOutput({ content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] })).toEqual({ output: 'ok' })
+    expect(toolOutput({ content: [], rawOutput: { exit: 0 } })).toEqual({ output: '{\n  "exit": 0\n}' })
+    expect(toolOutput({})).toEqual({})
+  })
+
+  it('takes the images out of both', () => {
+    const image = { type: 'image' as const, data: 'aW1n', mimeType: 'image/png' }
+    expect(toolOutput({ content: [{ type: 'content', content: { type: 'text', text: 'ok' } }, { type: 'content', content: image }] })).toEqual({ output: 'ok', images: ['aW1n'] })
+    const raw = toolOutput({ rawOutput: { content: [image] } })
+    expect(raw.images).toEqual(['aW1n'])
+    expect(raw.output).not.toContain('aW1n')
   })
 
   it("fills Edit's input from a diff when the agent gave none", () => {

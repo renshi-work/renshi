@@ -5,6 +5,9 @@
 // sign-in check and DeepSeek prints the reply and exits (their chats end with an error). A Claude Code message starting `try-tools:` followed by a JSON array of
 // `{ server, tool, args }` calls those tools on the chat's MCP servers instead, and replies with what they returned. A `try-reply.md` in the folder it works in is
 // its next reply, once: an answer with links (the variables it asks for) keeps the message short.
+// A `try-calls.json` there is tool calls Claude Code shows first, once, though none runs: an array of
+// `{ name, input, text, images, parent, ms }`, each ending after `ms` with that text and those images (files' paths),
+// under the subagent's call `parent` (its place in the array).
 // The user's own MCP servers come from the JSON file $RENSHI_TRY_MCP, read at each request so a check can change it:
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
 //   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
@@ -78,6 +81,8 @@ function claudeStream() {
     { value: 'haiku', resolvedModel: 'claude-haiku-4-5-20251001', displayName: 'Haiku', description: '' }
   ]
   let servers = {}
+  /** Stop, while `showCalls` waits. */
+  let interrupt = () => {}
   // The briefing: on the command line, else in the SDK's initialize request.
   let systemAppend = option('--append-system-prompt')
   // One message at a time, in order: a tool call takes a while.
@@ -90,6 +95,7 @@ function claudeStream() {
       return
     }
     if (message.type === 'control_request') {
+      if (message.request?.subtype === 'interrupt') interrupt()
       if (message.request?.subtype === 'initialize') systemAppend = message.request.appendSystemPrompt ?? systemAppend
       // The chat's MCP servers come with initialize (`mcpServersDelivery: 'initialize'`).
       if (message.request?.subtype === 'initialize' && message.request.mcpServers) {
@@ -113,6 +119,21 @@ function claudeStream() {
   // The mode the SDK started it in (`--permission-mode`), as the real CLI reports it.
   const permissionMode = option('--permission-mode') || 'default'
 
+  /** Tool calls that never ran, with the results they are given; true once Stop cut them off. */
+  async function showCalls(calls) {
+    const ids = calls.map(() => `toolu_${randomUUID()}`)
+    let stopped = false
+    const stop = new Promise((done) => (interrupt = () => done((stopped = true))))
+    for (const [i, { name, input = {}, text, images = [], parent, ms = 0 }] of calls.entries()) {
+      const under = { session_id: session, parent_tool_use_id: ids[parent] ?? null }
+      say({ type: 'assistant', ...under, uuid: randomUUID(), message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'tool_use', id: ids[i], name, input }], stop_reason: 'tool_use' } })
+      await Promise.race([stop, new Promise((done) => setTimeout(done, ms))])
+      if (stopped) return true
+      const content = [...(text ? [{ type: 'text', text }] : []), ...images.map((file) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(file, 'base64') } }))]
+      say({ type: 'user', ...under, uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: ids[i], content }] } })
+    }
+  }
+
   async function answer(message) {
     if (!started) {
       started = true
@@ -121,11 +142,12 @@ function claudeStream() {
     const content = message.message?.content
     const text = typeof content === 'string' ? content : (content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
     record(text, systemAppend)
+    const stopped = await showCalls(JSON.parse(taken('try-calls.json') ?? '[]'))
     // The prompt may come after the briefing's notes: the command is its last `try-tools:` line onwards.
     const at = text.lastIndexOf('try-tools:')
-    const reply = at < 0 ? cannedReply() : await callTools(servers, text.slice(at + 'try-tools:'.length))
+    const reply = stopped ? '' : at < 0 ? (taken('try-reply.md') ?? REPLY) : await callTools(servers, text.slice(at + 'try-tools:'.length))
     const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
-    say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } })
+    if (!stopped) say({ type: 'assistant', session_id: session, uuid: randomUUID(), parent_tool_use_id: null, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } })
     say({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session, uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [] })
   }
 }
@@ -145,14 +167,14 @@ async function listTools(url, headers) {
   await client.close().catch(() => {})
 }
 
-/** The folder's `try-reply.md`, taken (the next message gets the canned line again), else the canned line. */
-function cannedReply() {
+/** A file of the folder it works in, removed as it is read, so it counts for one message; undefined without it. */
+function taken(file) {
   try {
-    const reply = fs.readFileSync('try-reply.md', 'utf8')
-    fs.rmSync('try-reply.md')
-    return reply
+    const text = fs.readFileSync(file, 'utf8')
+    fs.rmSync(file)
+    return text
   } catch {
-    return REPLY
+    return undefined
   }
 }
 

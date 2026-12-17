@@ -48,4 +48,13 @@ describe('copilotToolResult', () => {
     const failed = copilotToolResult({ toolCallId: 'c2', success: false, error: { message: 'boom' } } as End, 'p1')
     expect(failed).toEqual({ status: 'error', output: 'boom', parent: 'p1' })
   })
+
+  it('takes each image once: from what the tool returned, else from what the model was given', () => {
+    const image = { type: 'image', data: 'aW1n', mimeType: 'image/png' }
+    const given = [{ type: 'image', data: 'aW1n', mimeType: 'image/png' }, { type: 'resource', data: 'cGRm', mimeType: 'application/pdf' }]
+    const result = (r: object) => copilotToolResult({ toolCallId: 'c1', success: true, result: { content: 'ok', ...r } } as End)
+    expect(result({ contents: [{ type: 'text', text: 'ok' }, image], binaryResultsForLlm: given })).toEqual({ status: 'done', output: 'ok', images: ['aW1n'] })
+    expect(result({ contents: [{ type: 'text', text: 'ok' }], binaryResultsForLlm: given })).toEqual({ status: 'done', output: 'ok', images: ['aW1n'] })
+    expect(result({})).toEqual({ status: 'done', output: 'ok' })
+  })
 })

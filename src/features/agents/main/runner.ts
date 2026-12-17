@@ -34,13 +34,15 @@ type ToolRow = Extract<AgentItem, { kind: 'tool' }>
  * What a runner writes with `upsert`: its words, a notice, or a tool call still running. A call ends through
  * `toolEnded` and goes on in the background through `toolInBackground`, never by sending its row again.
  */
-export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background'> & { status: 'running' })
+export type RunnerItem = Exclude<AgentItem, { kind: 'tool' }> | (Omit<ToolRow, 'status' | 'stopped' | 'background' | 'images'> & { status: 'running' })
 
 /** How a tool call ended, as the agent reports it. */
 export interface ToolResult {
   status: 'done' | 'error'
   /** Without one the row keeps what it showed. */
   output?: string
+  /** The images it returned, base64 as the agent sent them: the chat keeps them as files. `output` never holds one. */
+  images?: string[]
   /** The call that started the subagent that made it: only for a call the chat never saw start. */
   parent?: string
   /** Its name and input, when the agent reports the whole call at its end (Codex): they replace the row's. */
@@ -249,16 +251,52 @@ export function truncate(text: string, max = 6000): string {
   return text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters)` : text
 }
 
-/** Flattens MCP / Anthropic tool-result content into display text. */
-export function contentToText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return content == null ? '' : JSON.stringify(content)
-  return content
-    .map((block: { type?: string; text?: string } | null) => {
-      if (block?.type === 'text') return block.text ?? ''
-      if (block?.type === 'image') return '[image]'
-      return ''
-    })
-    .filter(Boolean)
-    .join('\n')
+/** A tool result's content, its words apart from its images. */
+export interface ResultContent {
+  output: string
+  /** Each image's data, base64 as the agent sent it. */
+  images?: string[]
+}
+
+/** The base64 data of an image in a result: MCP's and ACP's `{ data, mimeType }` (`blob` in a resource), Anthropic's `{ source: { data, media_type } }`. */
+function imageData(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const v = value as { type?: unknown; data?: unknown; blob?: unknown; mimeType?: unknown; media_type?: unknown; source?: unknown }
+  if (v.type === 'image' && v.source) return imageData(v.source)
+  const image = v.type === 'image' || /^image\//i.test(String(v.mimeType ?? v.media_type ?? ''))
+  const data = v.data ?? v.blob
+  return image && typeof data === 'string' ? data : undefined
+}
+
+/**
+ * MCP / Anthropic tool-result content as display text and images. The images never stay in the text, even in content
+ * shown as JSON: it goes to the transcript and Send feedback. An image given by address, without data, reads "[image]".
+ */
+export function resultContent(content: unknown): ResultContent {
+  const images: string[] = []
+  const done = (output: string): ResultContent => ({ output: truncate(output), ...(images.length && { images }) })
+  if (typeof content === 'string') return done(content)
+  if (content === undefined || content === null) return done('')
+  if (!Array.isArray(content)) {
+    const text = JSON.stringify(
+      content,
+      (_key, value: unknown) => {
+        const data = imageData(value)
+        if (data === undefined) return value
+        images.push(data)
+        return { type: 'image' }
+      },
+      2
+    )
+    return done(text)
+  }
+  const text = content.map((block: { type?: string; text?: string } | null) => {
+    if (block?.type === 'text') return block.text ?? ''
+    if (block?.type !== 'image') return ''
+    const data = imageData(block)
+    if (data === undefined) return '[image]'
+    images.push(data)
+    return ''
+  })
+  return done(text.filter(Boolean).join('\n'))
 }
