@@ -1,0 +1,302 @@
+import { db, mailConnection } from '@renshi/server'
+import { createTransport } from 'nodemailer'
+import { randomUUID } from 'node:crypto'
+import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
+import { SMTP, imap, isGmail, myAddress, withFolder } from './imap'
+import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
+import { syncFolder } from './sync'
+import { escapeHtml, forwardSubject, htmlText, replySubject, textHtml } from './text'
+import { MAX_ATTACHMENTS_BYTES, personLine, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
+
+/**
+ * Messages being written. Each change is kept here at once (`drafts`), and in the mailbox's Drafts now and then and
+ * when it is closed, replacing the copy before. Sending goes over a connection Renshi signs in (`mailConnection`).
+ */
+
+export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [] }
+export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
+
+interface DraftRecord {
+  id: string
+  draft: string
+  folder: string | null
+  uid: number | null
+  updatedAt: number
+}
+
+function draftRecord(id: string): DraftRecord | undefined {
+  return db.query<DraftRecord>('SELECT id, draft, folder, uid, updated_at AS updatedAt FROM drafts WHERE id = ?', [id])[0]
+}
+
+function fromRecord(r: DraftRecord): Draft {
+  return { ...(JSON.parse(r.draft) as Omit<Draft, 'id'>), id: r.id, savedAt: r.updatedAt, saved: r.uid != null }
+}
+
+/** Every message being written, the latest first: the bars at the bottom right, after a reload too. */
+export function openDrafts(): Draft[] {
+  return db.query<DraftRecord>('SELECT id, draft, folder, uid, updated_at AS updatedAt FROM drafts ORDER BY updated_at DESC').map(fromRecord)
+}
+
+export function draftOf(id: string): Draft | undefined {
+  const r = draftRecord(id)
+  return r && fromRecord(r)
+}
+
+const me = async () => (await myAddress())?.toLowerCase()
+const notMe = (address: string | undefined) => (p: Person) => !address || p.address.toLowerCase() !== address
+const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
+
+/** A new message, a reply, a reply to all or a forward of `about`, kept at once. */
+export async function startDraft(kind: DraftKind, about?: number): Promise<Draft> {
+  const { signature } = prefs()
+  const message = about != null ? messageRecord(about) : undefined
+  if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
+  const address = await me()
+  let to: Person[] = []
+  let cc: Person[] = []
+  let subject = ''
+  if (message) {
+    const from = person(message.from)
+    const replyTo = people(message.replyTo)
+    const mine = !!address && from.address.toLowerCase() === address
+    if (kind === 'reply' || kind === 'replyAll') {
+      to = mine ? people(message.to) : replyTo.length ? replyTo : [from]
+      if (kind === 'replyAll') {
+        const others = [...(mine ? [] : people(message.to)), ...people(message.cc)].filter(notMe(address))
+        const known = new Set(to.map((p) => p.address.toLowerCase()))
+        cc = others.filter((p) => !known.has(p.address.toLowerCase()) && (known.add(p.address.toLowerCase()), true))
+      }
+      subject = replySubject(message.subject)
+    } else subject = forwardSubject(message.subject)
+  }
+  const attachments: DraftAttachment[] = []
+  if (kind === 'forward' && message) {
+    for (const a of (await bodyOf(message.id)).attachments) attachments.push({ id: `fwd:${message.id}:${a.ref}`, name: a.name, type: a.type, size: a.size })
+  }
+  const draft: Draft = {
+    id: randomUUID(),
+    kind,
+    ...(message && { thread: message.thread, about: message.id }),
+    to,
+    cc,
+    bcc: [],
+    subject,
+    html: signatureHtml(signature),
+    quote: kind !== 'new',
+    attachments
+  }
+  return saveDraft(draft)
+}
+
+/** Keeps a draft here; `server`: in the mailbox's Drafts too (now and then, and when it is closed). */
+export async function saveDraft(draft: Draft, { server = false } = {}): Promise<Draft> {
+  const { id, savedAt: _savedAt, saved: _saved, ...rest } = draft
+  const now = Date.now()
+  db.run(
+    'INSERT INTO drafts (id, draft, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at',
+    [id, JSON.stringify(rest), now]
+  )
+  if (server) await keepOnServer(id)
+  return draftOf(id)!
+}
+
+/** The draft's copy in the mailbox's Drafts, replacing the one before. */
+async function keepOnServer(id: string) {
+  const record = draftRecord(id)
+  const folder = folderOf('drafts')?.path
+  if (!record || !folder) return
+  const raw = await compose(fromRecord(record), { forDrafts: true })
+  const flow = await imap()
+  const appended = await flow.append(folder, raw, ['\\Draft', '\\Seen'])
+  if (record.uid != null && record.folder) {
+    await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true })).catch(() => undefined)
+  }
+  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [folder, appended ? (appended.uid ?? null) : null, id])
+  await syncFolder(folder).catch(() => undefined)
+}
+
+/** Discards a draft, here and in the mailbox's Drafts. */
+export async function discardDraft(id: string): Promise<void> {
+  const record = draftRecord(id)
+  db.run('DELETE FROM drafts WHERE id = ?', [id])
+  db.run('DELETE FROM draft_files WHERE draft = ?', [id])
+  if (record?.uid != null && record.folder) {
+    await withFolder(record.folder, (f) => f.messageDelete(String(record.uid), { uid: true }))
+    await syncFolder(record.folder).catch(() => undefined)
+  }
+}
+
+/** A draft written elsewhere (in the mailbox's Drafts), opened to go on with it. */
+export async function draftFromMessage(messageId: number): Promise<Draft> {
+  const kept = db.query<{ id: string }>('SELECT drafts.id FROM drafts JOIN messages ON messages.folder = drafts.folder AND messages.uid = drafts.uid WHERE messages.id = ?', [messageId])[0]
+  if (kept) return draftOf(kept.id)!
+  const message = messageRecord(messageId)
+  if (!message) throw new Error('This draft is no longer here.')
+  const body = await readSource(await sourceOf(message.folder, message.uid))
+  const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE message_id = ? LIMIT 1', [message.inReplyTo])[0] : undefined
+  const draft: Draft = {
+    id: randomUUID(),
+    kind: parent ? 'reply' : 'new',
+    thread: message.thread,
+    ...(parent && { about: parent.id }),
+    to: people(message.to),
+    cc: people(message.cc),
+    bcc: people(message.bcc),
+    subject: message.subject,
+    html: body.html ?? textHtml(body.text ?? ''),
+    quote: false,
+    attachments: []
+  }
+  await saveDraft(draft)
+  db.run('UPDATE drafts SET folder = ?, uid = ? WHERE id = ?', [message.folder, message.uid, draft.id])
+  return draftOf(draft.id)!
+}
+
+/** Adds a file to a draft (its bytes as base64: they cross as JSON). */
+export function addAttachment(draftId: string, name: string, type: string, base64: string): DraftAttachment {
+  const draft = draftOf(draftId)
+  if (!draft) throw new Error('This draft is no longer here.')
+  const data = Buffer.from(base64, 'base64')
+  const total = draft.attachments.reduce((sum, a) => sum + a.size, 0) + data.length
+  if (total > MAX_ATTACHMENTS_BYTES) throw new Error('Attachments go up to 25 MB in all.')
+  const attachment = { id: randomUUID(), name: name || 'attachment', type: type || 'application/octet-stream', size: data.length }
+  db.run('INSERT INTO draft_files (id, draft, name, type, size, data) VALUES (?, ?, ?, ?, ?, ?)', [attachment.id, draftId, attachment.name, attachment.type, attachment.size, data])
+  const { id, savedAt: _s, saved: _v, ...rest } = draft
+  db.run('UPDATE drafts SET draft = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, attachments: [...draft.attachments, attachment] }), Date.now(), id])
+  return attachment
+}
+
+export function removeAttachment(draftId: string, attachmentId: string) {
+  const draft = draftOf(draftId)
+  if (!draft) return
+  db.run('DELETE FROM draft_files WHERE id = ?', [attachmentId])
+  const { id, savedAt: _s, saved: _v, ...rest } = draft
+  db.run('UPDATE drafts SET draft = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, attachments: draft.attachments.filter((a) => a.id !== attachmentId) }), Date.now(), id])
+}
+
+/** What a draft's recipients must be before it goes. */
+export function draftProblem(draft: Draft): string | undefined {
+  const all = [...draft.to, ...draft.cc, ...draft.bcc]
+  if (!all.length) return 'Add someone to send it to.'
+  const bad = all.find((p) => !/^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/.test(p.address))
+  if (bad) return `${bad.address} is not an email address.`
+  return undefined
+}
+
+/** Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. */
+export async function sendDraft(id: string): Promise<{ said: string; thread?: string }> {
+  const record = draftRecord(id)
+  if (!record) throw new Error('This draft is no longer here.')
+  const draft = fromRecord(record)
+  const problem = draftProblem(draft)
+  if (problem) throw new Error(problem)
+  const mail = await mailOptions(draft, {})
+  const transport = createTransport({
+    host: 'mail',
+    port: 465,
+    secure: true,
+    getSocket: (_options: unknown, done: (err: Error | null, socket?: unknown) => void) => {
+      mailConnection(SMTP).then(
+        (connection) => done(null, { connection, secured: true }),
+        (err: Error) => done(err)
+      )
+    }
+  })
+  try {
+    await transport.sendMail(mail)
+  } finally {
+    transport.close()
+  }
+  const flow = await imap()
+  const sent = folderOf('sent')?.path
+  if (sent && !isGmail(flow)) {
+    const raw = await build(mail)
+    await flow.append(sent, raw, ['\\Seen']).catch(() => undefined)
+  }
+  if (draft.about != null && draft.kind !== 'forward') {
+    const about = messageRecord(draft.about)
+    if (about) await withFolder(about.folder, (f) => f.messageFlagsAdd(String(about.uid), ['\\Answered'], { uid: true })).catch(() => undefined)
+  }
+  await discardDraft(id).catch(() => undefined)
+  noteSent([...draft.to, ...draft.cc, ...draft.bcc])
+  if (sent) await syncFolder(sent).catch(() => undefined)
+  return { said: 'Sent', ...(draft.thread && { thread: draft.thread }) }
+}
+
+function noteSent(to: Person[]) {
+  for (const p of to) {
+    db.run(
+      `INSERT INTO contacts (address, name, sent, last_at) VALUES (?, ?, 1, ?)
+       ON CONFLICT(address) DO UPDATE SET sent = sent + 1, name = COALESCE(excluded.name, name), last_at = excluded.last_at`,
+      [p.address.toLowerCase(), p.name ?? null, Date.now()]
+    )
+  }
+}
+
+/** Nodemailer's message: the From with the name shown to others, the quote and the forwarded files. */
+async function mailOptions(draft: Draft, { forDrafts = false }: { forDrafts?: boolean }) {
+  const address = await myAddress()
+  if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
+  const { name } = prefs()
+  const about = draft.about != null ? messageRecord(draft.about) : undefined
+  let html = draft.html
+  if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
+  const attachments = []
+  for (const a of draft.attachments) {
+    if (a.id.startsWith('fwd:')) {
+      if (forDrafts) continue
+      const [, message, ref] = a.id.split(':')
+      const got = await attachmentOf(Number(message), ref)
+      attachments.push({ filename: a.name, contentType: a.type, content: Buffer.from(got.data, 'base64') })
+    } else {
+      const row = db.query<{ data: Uint8Array }>('SELECT data FROM draft_files WHERE id = ?', [a.id])[0]
+      if (row) attachments.push({ filename: a.name, contentType: a.type, content: Buffer.from(row.data) })
+    }
+  }
+  const refs = about ? [...(about.refs ? about.refs.split(' ') : []), ...(about.messageId ? [about.messageId] : [])] : []
+  return {
+    from: name.trim() ? { name: name.trim(), address } : address,
+    to: draft.to.map(personLine),
+    cc: draft.cc.map(personLine),
+    bcc: draft.bcc.map(personLine),
+    subject: draft.subject,
+    html,
+    text: htmlText(html),
+    attachments,
+    ...(about?.messageId && draft.kind !== 'forward' && { inReplyTo: `<${about.messageId}>`, references: refs.map((r) => `<${r}>`).join(' ') })
+  }
+}
+
+/** The message as bytes, for Drafts and Sent. */
+async function build(mail: Awaited<ReturnType<typeof mailOptions>>): Promise<Buffer> {
+  const info = await createTransport({ streamTransport: true, buffer: true, newline: 'windows' }).sendMail(mail)
+  return info.message as Buffer
+}
+
+async function compose(draft: Draft, options: { forDrafts?: boolean }): Promise<Buffer> {
+  return build(await mailOptions(draft, options))
+}
+
+/** "On ‹date›, ‹who› wrote:" and the answered message, or the forwarded one's header. */
+async function quoteOf(about: MessageRecord, forward: boolean): Promise<string> {
+  const body = await bodyOf(about.id).catch(() => undefined)
+  const inner = (body?.html ?? textHtml(body?.text ?? about.snippet)).replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+  const from = person(about.from)
+  const when = new Date(about.date).toUTCString()
+  if (forward) {
+    const to = people(about.to).map(personLine).join(', ')
+    return `<br><div class="forward">---------- Forwarded message ---------<br>From: ${escapeHtml(personLine(from))}<br>Date: ${escapeHtml(when)}<br>Subject: ${escapeHtml(about.subject)}<br>To: ${escapeHtml(to)}<br><br>${inner}</div>`
+  }
+  return `<br><div class="quote">On ${escapeHtml(when)}, ${escapeHtml(personLine(from))} wrote:<br><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${inner}</blockquote></div>`
+}
+
+/** People to suggest in To: those written to most, then from. */
+export function contactsLike(q: string, limit = 8): Person[] {
+  const like = `%${q.trim().toLowerCase().replace(/[%_]/g, (c) => `\\${c}`)}%`
+  return db
+    .query<{ address: string; name: string | null }>(
+      "SELECT address, name FROM contacts WHERE address LIKE ? ESCAPE '\\' OR lower(name) LIKE ? ESCAPE '\\' ORDER BY sent DESC, received DESC, last_at DESC LIMIT ?",
+      [like, like, limit]
+    )
+    .map((c) => ({ address: c.address, ...(c.name && { name: c.name }) }))
+}

@@ -98,7 +98,9 @@ class MailStream extends Duplex {
 
   constructor(
     private readonly id: number,
-    secure: boolean
+    secure: boolean,
+    /** Who main signed in as (\`MailConnection.user\`). */
+    readonly user?: string
   ) {
     super({ allowHalfOpen: false })
     this.encrypted = secure
@@ -291,7 +293,7 @@ function onMessage(message: ToHost) {
       const waiting = opening.get(message.id)
       opening.delete(message.id)
       if (!message.start) return waiting?.reject(fromWireError(message.error ?? { message: 'The mail connection failed.' }))
-      const stream = new MailStream(message.id, !!message.secure)
+      const stream = new MailStream(message.id, !!message.secure, message.user)
       mails.set(message.id, stream)
       stream.received(message.start)
       if (waiting) waiting.resolve(stream)

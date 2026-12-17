@@ -33,6 +33,12 @@ export interface MailConnectionOptions {
   password: string
 }
 
+/** A signed-in connection (`mailConnection`). */
+export interface MailConnection extends Duplex {
+  /** Who it signed in as: \`user\` filled in (the mailbox's address, for a From), absent when \`user\` held a secret. */
+  readonly user?: string
+}
+
 /**
  * Why `mailConnection` failed, as the error's `code`: the server refused the password (its words in the message),
  * could not be reached or did not speak, showed a certificate that does not check, Renshi refused the connection (a
@@ -72,7 +78,7 @@ export interface ServerModule {
    * It begins with a greeting as if the server had just answered: `* PREAUTH …` (IMAP) or `220 …` (SMTP). Give it to
    * ImapFlow (`transport`) or Nodemailer (`getSocket`), which Renshi provides. Rejects with a `MailErrorCode`.
    */
-  mailConnection(options: MailConnectionOptions): Promise<Duplex>
+  mailConnection(options: MailConnectionOptions): Promise<MailConnection>
   /** Where the mailbox of `address` is served, from a known provider, its domain's DNS, or a guess (SDK 1.4). */
   mailServers(address: string): Promise<MailServers>
 }

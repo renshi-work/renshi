@@ -75,7 +75,7 @@ export type ToHost =
   | { type: 'lists'; lists: ServerLists }
   | { type: 'ports'; ports: number[] }
   /** A mail connection signed in (`start`: its greeting and what followed), or why not. */
-  | { type: 'mail-opened'; id: number; start?: Uint8Array; secure?: boolean; error?: WireError }
+  | { type: 'mail-opened'; id: number; start?: Uint8Array; secure?: boolean; user?: string; error?: WireError }
   | { type: 'mail-data'; id: number; chunk: Uint8Array }
   /** The server ended it (`error`: it failed). */
   | { type: 'mail-closed'; id: number; error?: WireError }

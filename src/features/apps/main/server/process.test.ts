@@ -140,6 +140,11 @@ exports.fail = () => { throw Object.assign(new Error('nope'), { code: 'E_NOPE' }
 exports.read = (file) => fs.readFileSync(file, 'utf8')
 exports.forge = (refusal) => { process.send({ type: 'refused', refusal }); return 'sent' }
 const mailbox = (protocol) => ({ protocol, server: protocol === 'imap' ? '{{IMAP_SERVER}}' : '{{SMTP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' })
+exports.mailUser = async () => {
+  const stream = await renshi.mailConnection(mailbox('imap'))
+  stream.destroy()
+  return stream.user
+}
 exports.mailList = async () => {
   const { ImapFlow } = require('imapflow')
   const stream = await renshi.mailConnection(mailbox('imap'))
@@ -275,11 +280,12 @@ describe.skipIf(!NODE)('the server host process', { timeout: 30_000 }, () => {
     try {
       const h = host({ preview: false, mail: (req) => openMail(req, scope), mailServers: async () => ({ provider: 'google', source: 'provider' }) })
       expect(await h.call(['mailList'], [])).toContain('INBOX')
+      expect(await h.call(['mailUser'], [])).toBe('sam@mail.example')
       expect(await h.call(['mailSend'], [])).toEqual(['ann@mail.example'])
       expect(await h.call(['mailParse'], [])).toEqual({ name: 'Ann', address: 'ann@mail.example' })
       expect(await h.call(['mailRefused'], [])).toBe('MAIL_REFUSED')
       expect(await h.call(['mailServers'], ['sam@gmail.com'])).toEqual({ provider: 'google', source: 'provider' })
-      expect(imap.signIns).toEqual([{ user: 'sam@mail.example', password: 'pa ss"\\' }])
+      expect(imap.signIns).toEqual([0, 1].map(() => ({ user: 'sam@mail.example', password: 'pa ss"\\' })))
       expect(smtp.heard.some((line) => line.startsWith('DATA ') && line.includes('Subject: Hello'))).toBe(true)
     } finally {
       await Promise.all([imap.close(), smtp.close()])

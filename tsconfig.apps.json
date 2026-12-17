@@ -14,5 +14,5 @@
     "isolatedModules": true,
     "resolveJsonModule": true
   },
-  "include": ["resources/apps/vqa/linear/**/*", "resources/apps/vqa/jira/**/*", "resources/apps/vqa/odoo/**/*", "resources/apps/vqa/azure-devops/**/*", "packages/app-sdk/host-modules.d.ts"]
+  "include": ["resources/apps/vqa/linear/**/*", "resources/apps/vqa/jira/**/*", "resources/apps/vqa/odoo/**/*", "resources/apps/vqa/azure-devops/**/*", "resources/apps/vqa/mail/**/*", "packages/app-sdk/host-modules.d.ts"]
 }

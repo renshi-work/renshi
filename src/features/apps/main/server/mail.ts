@@ -33,6 +33,8 @@ export interface MailLink {
   start: Buffer
   /** Encrypted (false only on this computer). */
   secure: boolean
+  /** Who it signed in as, when \`user\` held no secret: the mailbox's own address for its From. */
+  user?: string
 }
 
 export const MAIL_TIMEOUT = 30_000
@@ -46,6 +48,8 @@ interface Target {
   user: string
   password: string
   secrets: string[]
+  /** \`user\` held a secret: it is not told back. */
+  secretUser: boolean
 }
 
 const PLACEHOLDER = /\{\{(?:basic:([A-Za-z_]\w*):)?([A-Za-z_]\w*)\}\}/g
@@ -73,6 +77,7 @@ function filledTarget(req: MailConnectionOptions, scope: FetchScope | undefined)
   const server = mailServerOf(named, req.protocol)
   if (!server) throw new MailError('MAIL_SERVER', `"${named}" is not a server: write it as imap.example.com:993.`)
   const secrets: string[] = []
+  const secretUser = [...req.user.matchAll(PLACEHOLDER)].some(([, user, name]) => [user, name].some((n) => n && isSecret(n)))
   for (const text of [req.user, req.password]) {
     for (const [, user, name] of text.matchAll(PLACEHOLDER)) {
       for (const n of [user, name]) if (n && isSecret(n) && !secrets.includes(n)) secrets.push(n)
@@ -84,7 +89,7 @@ function filledTarget(req: MailConnectionOptions, scope: FetchScope | undefined)
       throw new MailError('MAIL_REFUSED', `${name} only goes to ${keyHostsText(hosts, (n) => scope?.key?.(n))}, not ${mailServerLabel(server, req.protocol)}.`)
     }
   }
-  return { protocol: req.protocol, server, user: fill(req.user), password: fill(req.password), secrets }
+  return { protocol: req.protocol, server, user: fill(req.user), password: fill(req.password), secrets, secretUser }
 }
 
 /** Puts each secret back as `{{NAME}}` where a server's answer would show it. */
@@ -436,7 +441,8 @@ export async function openMail(
   const sockets: Duplex[] = []
   const signing = signIn(target, address, local, redact, (socket) => sockets.push(socket))
   try {
-    return await Promise.race([signing, timedOut])
+    const link = await Promise.race([signing, timedOut])
+    return target.secretUser ? link : { ...link, user: target.user }
   } catch (err) {
     // A sign-in still going when the time is up: its sockets go too.
     for (const socket of sockets) socket.destroy()

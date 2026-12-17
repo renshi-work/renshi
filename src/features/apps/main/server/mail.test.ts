@@ -79,6 +79,7 @@ describe('openMail, IMAP', () => {
     const server = await serve({ protocol: 'imap', security: 'direct' })
     const link = await openMail(imap, scope(server.port), { tlsPort: server.port })
     expect(link.secure).toBe(true)
+    expect(link.user).toBe(USER)
     expect(link.start.toString()).toMatch(/^\* PREAUTH \[CAPABILITY IMAP4REV1 IDLE UIDPLUS MOVE SPECIAL-USE\] /)
     expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
     expect(await answer(link, 'x1 NOOP\r\n')).toBe('x1 OK done\r\n')
@@ -103,6 +104,14 @@ describe('openMail, IMAP', () => {
     const quoted = await openMail(imap, { ...values, key: (name) => (name === 'MAIL_PASSWORD' ? 'a "b" \\c' : values.key!(name)) }, { tlsPort: ascii.port })
     expect(ascii.signIns).toEqual([{ user: USER, password: 'a "b" \\c' }])
     quoted.socket.destroy()
+  })
+
+  it('tells who it signed in as only when the user is no secret', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct', user: PASSWORD })
+    const link = await openMail({ ...imap, user: '{{MAIL_PASSWORD}}' }, scope(server.port), { tlsPort: server.port })
+    expect(server.signIns).toEqual([{ user: PASSWORD, password: PASSWORD }])
+    expect(link.user).toBeUndefined()
+    link.socket.destroy()
   })
 
   it("says a refused password with the server's words, and never the password", async () => {

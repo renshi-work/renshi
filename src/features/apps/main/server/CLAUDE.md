@@ -10,13 +10,14 @@ what main does for it beyond a request.
   own ports never), connects, encrypts (TLS at once on 993 / 465, else STARTTLS before anything else is sent), checks
   the certificate (Node's and the system's authorities), signs in (AUTHENTICATE PLAIN, else LOGIN; SMTP AUTH PLAIN,
   else LOGIN) and only then relays the stream to the child, starting with `* PREAUTH [CAPABILITY …]` or `220 …`. The
-  password never crosses to the child.
+  password never crosses to the child; the stream's `user` says who it signed in as, unless `user` held a secret.
 - The rules of a request (`../keys/CLAUDE.md`): `server` takes plain keys only; each secret in `user` / `password`
   goes only to a server its hosts name, `imaps://{{IMAP_SERVER}}` or `smtps://host:port` (`mailHostAllowed`,
   `shared/mail.ts`); none while `describeKeys` runs (`FetchScope.origins`). Only this computer may go unencrypted,
   its certificate unchecked (Proton Mail's bridge, a test server).
 - Its error's `code` says what failed: `MAIL_PASSWORD` (the server's words, a key echoed put back as `{{NAME}}`),
-  `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED` (Renshi), `MAIL_NO_KEY`. A sign-in has 30 s.
+  `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED` (Renshi), `MAIL_NO_KEY`. A sign-in has 30 s. A refused one reads
+  "‹server› refused the sign-in: ‹its words›".
 - The bytes cross the IPC channel (`remote.ts` `mail-*` messages; `process.ts` keeps at most 8 per child, closed
   with it). The child's stream (`MailStream`, `host-entry.ts`) is shaped as the socket ImapFlow (`transport`) and
   Nodemailer (`getSocket`) drive.
@@ -26,5 +27,6 @@ what main does for it beyond a request.
   Microsoft 365), then `imap.` / `smtp.` / `mail.` of the domain on the port that answers (no local address);
   Microsoft is named with no server. Kept 10 minutes per domain.
 - Tests: `mail.test.ts` against `mail-test-server.ts`, a scripted IMAP and SMTP server with its own certificate;
-  the relay in a confined child in `process.test.ts`, on Node 24+ (CI), locally
+  the relay in a confined child in `process.test.ts`, the Mail app on a real Dovecot in `mail-app.test.ts` (when
+  `RENSHI_DOVECOT` is set), on Node 24+ (CI), locally
   `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`.

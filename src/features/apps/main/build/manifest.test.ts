@@ -133,6 +133,7 @@ describe('checkManifest', () => {
     expect(included('jira').problems).toEqual([])
     expect(included('odoo').problems).toEqual([])
     expect(included('azure-devops').problems).toEqual([])
+    expect(included('mail').problems).toEqual([])
   })
 
   it('finds an item of Linear, Jira and Odoo by its web addresses', () => {
