@@ -865,3 +865,17 @@ describe('the title', () => {
     expect(titleFromMessage).not.toHaveBeenCalled()
   })
 })
+
+describe("a run's note", () => {
+  it("goes with its session's first chat only, before the slices'", () => {
+    const { session, meta, manager } = open({ chats: 2 })
+    const note = vi.fn(() => 'Nobody typed this.')
+    ;(manager as unknown as { routines: object }).routines = { note }
+    vi.spyOn(session.agentArtifacts, 'note').mockReturnValue('A file moved.')
+    expect(session.sliceNotes(meta.chats[0].id)).not.toContain('Nobody')
+    meta.routine = { id: 'r1', name: 'Tickets', run: 'run1', at: 1 }
+    expect(session.sliceNotes(meta.chats[0].id)).toMatch(/^Nobody typed this\./)
+    expect(session.sliceNotes(meta.chats[1].id)).not.toContain('Nobody')
+    expect(note).toHaveBeenCalledExactlyOnceWith(meta.id)
+  })
+})

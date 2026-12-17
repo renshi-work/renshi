@@ -90,6 +90,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `skills` – the library, built-in skills, tools; `mcp-servers` – a chat's.
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
 - `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
+- `routines` – messages Renshi sends by itself at their times, each in a new session.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
 - `feedback` – Send feedback, reported to Sentry.
 - `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
@@ -151,7 +152,7 @@ with its own `CLAUDE.md`.
 
 ## Conventions from the shadcn skill (`.claude/skills/shadcn`)
 
-- `className` is for layout; a look is a variant in `packages/design` (its CLAUDE.md), linted.
+- `className` is for layout; a look is a variant (`packages/design/CLAUDE.md`).
 - `flex gap-*` not `space-*`; `size-*` for equal width/height; `truncate`; `cn()` for conditionals.
 - Forms: `FieldGroup` + `Field`; option sets: `ToggleGroup`; callouts: `Alert`; empty states: `Empty`;
   loading: `Skeleton` / `Spinner`; separators: `Separator`; status chips: `Badge`.
@@ -174,7 +175,7 @@ with its own `CLAUDE.md`.
   and becomes latest once all succeed. Signing: Developer ID and notarization on macOS, Azure Trusted Signing on
   Windows, each only when its secrets are set. Without a Developer ID the mac build is ad-hoc signed
   and cannot update itself; unsigned Windows builds trigger SmartScreen.
-- Updates (the app's own, electron-updater, the toast, Settings → General's row): `src/features/updates/CLAUDE.md`.
+- Updates: `src/features/updates/CLAUDE.md`.
 
 ## TypeScript 7 note
 

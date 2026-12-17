@@ -44,6 +44,7 @@ Ours, on top of shadcn's:
   `InputGroup` `raised`; `FieldLabel` `option`; `FieldError` `size="sm"`.
 - `padding` on `Card`, `PopoverContent` and `TableCell`; `divider` on `TableHead` and `TableCell`; `TableRow` `static` /
   `section`; `Item` `row` / `row-link`.
+- `Toggle`: variants `find`, `solid`; sizes `xs`, `icon-xs`, `icon-sm`.
 - `Empty` `outline`, `EmptyMedia` `icon-lg`, `EmptyTitle` and `EmptyDescription` `size`; `CommandEmpty` `size="sm"`,
   `Command` `outline`; `Badge` `size="count"`.
 - `TraceTitle` `strong` / `mono`, `TraceDescription` `mono`; `BubbleContent` `sent`; `CodeBlock` `surface="card"`.

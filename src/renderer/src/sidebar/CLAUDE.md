@@ -3,7 +3,7 @@
 The app sidebar, after T3 Code's: a list of what needs the user, not a folder tree. Decided in the "Renshi Sidebar
 Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, agent or pull request on a card, no shortcut printed at rest (⌘1–9 show in the slot only while ⌘ / Ctrl is held: `useKeyHints`, `sessionShortcuts`).
 
-- `AppSidebar`: the title-bar row (the hide toggle), `SidebarViewsRow` (the Notifications bell, then every view
+- `AppSidebar`: the title-bar row (the hide toggle), `SidebarViewsRow` (the Notifications bell, the Routines alarm clock, then every view
   placed in the sidebar as its app's logo, each named in a tooltip after 0.1 s; it wraps, no overflow menu; drag or ⌥← ⌥→ reorders), then one line: the
   search field, `ProjectChip` and New session. Under it the cards where it is the user's turn, then Working and
   Settled at the bottom of the list area (each remembered open or closed in `PREFS`; Settled closed by default, 20
@@ -17,11 +17,11 @@ Redesign" v2 (9 Dec 2026): no project groups, no chat rows, no counts, branch, a
   searching. The sidebar scrolls to it once when it opens. A session being renamed shows the same way.
 - `SessionCard`: two lines (`lib/session-card.ts`): avatar, project and the time on line 1, the title on line 2 (bold
   when it is the user's turn). No status icon or word: the word is the slot's tooltip; while working, a pulsing dot
-  and the turn's length. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard
+  and the turn's length. An alarm clock before the time marks a session a routine started. `cardChat` is the chat the card speaks about and the one a click opens. Hover or keyboard
   focus swaps the time for Settle (or Unsettle); everything else is right-click (Shift+F10 too); rename is in place
   (F2, or double-click the title); "Deleting…" while the folder goes.
 - The search field (`search-focus.ts` for its shortcut, `searchSessions`) reads titles, project names and branches,
-  settled sessions included, under the chip's project; it offers Notifications or a view by its name first.
+  settled sessions included, under the chip's project; it offers Notifications, Routines or a view by its name first.
 - Keys inside the list: ↑ ↓ through every `data-nav` element (cards, group headers, results), ← → on a group header,
   F2, ⌘⌫ / Delete (the Delete confirmation), Esc back to the field. App shortcuts stay menu accelerators.
 - The chip's menu: search line, All projects and the projects (scrolling), then "No project" last (only while a

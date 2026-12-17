@@ -12,6 +12,8 @@ const toggleVariants = cva(
         outline: "border border-input bg-transparent hover:bg-muted",
         /* The find row's options (FindBar): pressed in the find colour, with an edge. */
         find: "bg-transparent text-muted-foreground aria-pressed:bg-find/30 aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-find/70 aria-pressed:ring-inset data-[state=on]:bg-find/30",
+        /* A choice of several at once (the days of a week): the chosen ones filled. */
+        solid: "border bg-transparent text-muted-foreground data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
       },
       size: {
         default:
@@ -20,6 +22,7 @@ const toggleVariants = cva(
         lg: "h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         /* Inside a field (the find row's options). */
         xs: "size-5.5 min-w-5.5 rounded-sm px-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-sm": "size-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-0 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5",
         /* Beside the find row's buttons. */
         "icon-xs": "size-6 min-w-6 rounded-[min(var(--radius-md),10px)] px-0 [&_svg:not([class*='size-'])]:size-3.5",
       },

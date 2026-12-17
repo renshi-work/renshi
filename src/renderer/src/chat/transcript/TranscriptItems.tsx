@@ -7,6 +7,7 @@ import { Bubble, BubbleContent } from '@renshi/design/components/bubble'
 import { Marker, MarkerContent, MarkerIcon } from '@renshi/design/components/marker'
 import { Message, MessageContent } from '@renshi/design/components/message'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { RoutineLinkCard } from '../../../../features/routines/renderer'
 import { AttachmentPill } from '@/chat/composer/AttachmentPill'
 import { bubbleParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
@@ -169,7 +170,7 @@ export const AssistantMessage = memo(function AssistantMessage({ itemId, text, o
     <Message {...quoteMark(itemId, 'agent')}>
       <MessageContent>
         <AnswerItemContext.Provider value={itemId}>
-          <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+          <MarkdownContent text={text} onOpenInApp={onOpenInApp} RoutineLink={RoutineLinkCard} />
         </AnswerItemContext.Provider>
       </MessageContent>
     </Message>

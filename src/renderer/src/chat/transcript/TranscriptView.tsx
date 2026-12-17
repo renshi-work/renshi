@@ -1,7 +1,7 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
 import type { ChatId } from '../../../../shared/core/ids'
-import type { ChatBranch } from '../../../../shared/core/sessions'
+import type { ChatBranch, SessionMeta } from '../../../../shared/core/sessions'
 import { MessageActionMenu, MessageActionRow, copyText, type MessageAction } from '@/chat/transcript/MessageActions'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
@@ -14,6 +14,7 @@ import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
 import { copiedIds, groupTurns, turnFolds, userMessageText, type Turn, type UserItem } from '@/chat/transcript/transcript'
 import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
+import { RoutineRunLine } from '../../../../features/routines/renderer'
 import { openFeedback, useFeedbackAvailable } from '../../../../features/feedback/renderer'
 
 interface QuickPrompt {
@@ -64,7 +65,8 @@ export const TranscriptView = memo(function TranscriptView({
   onQuickPrompt,
   onAction,
   branch,
-  onShowChat
+  onShowChat,
+  routine
 }: {
   /** The chat whose items this reads (the composer beside it does not). */
   chatId: ChatId
@@ -90,6 +92,8 @@ export const TranscriptView = memo(function TranscriptView({
   branch?: ChatBranch
   /** Shows a chat of the session (the marker's link). Stable. */
   onShowChat: (chatId: ChatId) => void
+  /** The routine that sent the chat's first message (a run's first chat only): a line above it. Stable. */
+  routine?: SessionMeta['routine']
 }) {
   const items = useChatItems(chatId)
   const turns = useMemo(() => groupTurns(items, running), [items, running])
@@ -132,7 +136,7 @@ export const TranscriptView = memo(function TranscriptView({
         </MessageScrollerItem>
       )}
       {turns.flatMap((turn, index) => [
-        ...turnBlocks(turn, ctx).map((block) => (
+        ...turnBlocks(turn, ctx, index === 0 ? routine : undefined).map((block) => (
           <MessageScrollerItem key={block.key} messageId={block.key} scrollAnchor={block.anchor} className={cn(index <= lastCopied && 'opacity-60')}>
             {block.node}
           </MessageScrollerItem>
@@ -216,8 +220,9 @@ function renderItem(
  * then the work (one folded line, live with the latest note and current call under it; or the lone row of a one-call
  * turn), the turn's errors and the answer. A finished turn ends in its actions' row (Copy · New chat from here, or Retry
  * when it was stopped or failed); the user's message has its own (Copy · Edit). Each also has them on right-click.
+ * `routine`: the routine that sent this turn's message.
  */
-function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
+function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routine']): Array<{ key: string; anchor?: boolean; node: ReactNode }> {
   const { chatId, sessionId, cwd, onOpenInApp, onOpenArtifact, onAction, onReport } = ctx
   const answerKey = `${chatId}:${turn.id}`
   const blocks: Array<{ key: string; anchor?: boolean; node: ReactNode }> = []
@@ -238,6 +243,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext): Array<{ key: string; anchor?
       anchor: true,
       node: (
         <div className="group/message flex flex-col gap-1">
+          {routine && <RoutineRunLine meta={{ routine }} />}
           <MessageActionMenu actions={actions}>{renderItem(sessionId, user, onOpenInApp, onOpenArtifact)}</MessageActionMenu>
           <MessageActionRow actions={actions} align="end" />
         </div>

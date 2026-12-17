@@ -119,9 +119,25 @@ export interface ClosingWindow {
   close(): void
 }
 
-/** Holds the window's close until `leaving` lets it go, then does what was asked: closes it, or quits. */
-export function guardClose(win: ClosingWindow, leaving: Leaving, app: { quitting(): boolean; quit(): void; stayed(): void }) {
+export interface ClosingApp {
+  quitting(): boolean
+  quit(): void
+  stayed(): void
+  /** Closing hides the window instead: a routine has a run to come. Never asked while the app quits. */
+  hides?(): boolean
+  hide?(): void
+}
+
+/**
+ * Holds the window's close until `leaving` lets it go, then does what was asked: closes it, or quits. A window that only
+ * hides loses no edits, so nothing is asked of it.
+ */
+export function guardClose(win: ClosingWindow, leaving: Leaving, app: ClosingApp) {
   win.on('close', (event) => {
+    if (!app.quitting() && app.hides?.()) {
+      event.preventDefault()
+      return app.hide?.()
+    }
     if (leaving.free) return
     event.preventDefault()
     const quitting = app.quitting()
