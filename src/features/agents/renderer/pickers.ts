@@ -51,7 +51,7 @@ export const DEFAULT_PERMISSION_CHOICES: PermissionMode[] = ['ask', 'acceptEdits
 const AGAIN: Record<PermissionMode, string> = { ask: 'asks first', acceptEdits: 'accepts edits', auto: 'runs on Auto', bypass: 'has Full access' }
 
 /**
- * The permissions menu's last line: why the model has no Auto, or which choice waits for another agent (one of the
+ * The permissions menu's last line: that the organization turned Full access off, why the model has no Auto, or which choice waits for another agent (one of the
  * `connected`). A started chat keeps its agent (`fixed`), so nothing waits there. "Sandboxed" is the `ask` mode: on an
  * agent that can ask, the same chat asks first.
  */
@@ -61,6 +61,7 @@ export function permissionNote(
   connected: ProviderId[]
 ): string | undefined {
   const { provider, model } = chat
+  if (catalogs[provider].policy?.fullAccess === false) return `Your organization turned off Full access for ${AGENT_NAMES[provider]}.`
   if (AUTO_MODE[provider] && !modelCapabilities(catalogs, provider, model).auto) {
     return `Auto is not available with ${modelLabel(catalogs, provider, model)}.${chat.chosen === 'auto' ? ' It comes back with a model that has it.' : ''}`
   }

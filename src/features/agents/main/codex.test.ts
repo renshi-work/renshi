@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentList } from './catalog/lists'
+import type { AgentCatalogs } from '../shared'
 import { TEST_CATALOGS } from '../shared/testing/catalogs'
 import type { RunnerChat } from './runner'
 
@@ -20,8 +21,8 @@ vi.mock('@openai/codex-sdk', () => ({
 }))
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/codex', onProviderStatuses: () => {} }))
 
-const account: { list: AgentList | undefined } = { list: undefined }
-vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list, agentCatalogs: () => TEST_CATALOGS }))
+const account: { list: AgentList | undefined; catalogs: AgentCatalogs } = { list: undefined, catalogs: TEST_CATALOGS }
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list, agentCatalogs: () => account.catalogs }))
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
@@ -185,6 +186,17 @@ describe('what a Codex chat starts with', () => {
       expect(codex.config).toHaveProperty('default_permissions', 'renshi')
     }
     expect((await start({ model: 'gpt-6-sol', permissionMode: 'bypass' })).thread.sandboxMode).toBe('danger-full-access')
+  })
+
+  it('a Full access the organization turned off runs in the sandbox', async () => {
+    account.catalogs = { ...TEST_CATALOGS, codex: { ...TEST_CATALOGS.codex, policy: { fullAccess: false } } }
+    try {
+      const { codex, thread } = await start({ model: 'gpt-6-sol', permissionMode: 'bypass' })
+      expect(thread.sandboxMode).toBeUndefined()
+      expect(codex.config).toHaveProperty('default_permissions', 'renshi')
+    } finally {
+      account.catalogs = TEST_CATALOGS
+    }
   })
 })
 

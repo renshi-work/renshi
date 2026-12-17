@@ -22,6 +22,12 @@ describe('permissions', () => {
     expect(note('claude', 'auto', { model: 'claude-opus-5-5' })).toBeUndefined()
   })
 
+  it('says the organization turned Full access off', () => {
+    const policed = { ...TEST_CATALOGS, codex: { ...TEST_CATALOGS.codex, policy: { fullAccess: false } } }
+    expect(permissionNote(policed, { provider: 'codex', model: 'gpt-6-sol', mode: 'ask', chosen: 'bypass' }, ['codex'])).toBe('Your organization turned off Full access for Codex.')
+    expect(permissionNote(policed, { provider: 'claude', model: 'claude-opus-5-5', mode: 'bypass' }, ['claude', 'codex'])).toBeUndefined()
+  })
+
   it('says which choice comes back with another connected agent', () => {
     expect(note('codex', 'ask', {}, ['claude', 'codex'])).toBe('Codex has no Ask first. Back on Claude Code, this chat asks first again.')
     expect(note('codex', 'ask', { chosen: 'acceptEdits' })).toBe('Codex has no Auto-accept edits. Back on Claude Code or Copilot, this chat accepts edits again.')

@@ -53,6 +53,8 @@ export interface ModelCapabilities {
   fast: boolean
   /** It runs in the agent's Auto permission mode (Claude Code's classifier). */
   auto: boolean
+  /** False when the user's organization turned Full access off (Codex's managed policy); absent: allowed. */
+  fullAccess?: boolean
 }
 
 /** An effort level as the agent names and describes it (ACP names its levels, Codex and ACP describe them). */

@@ -74,6 +74,17 @@ describe('permission modes', () => {
       for (const mode of ['ask', 'acceptEdits', 'auto'] as const)
         for (const auto of [true, false]) expect(agentPermission(provider, mode, { auto })).not.toBe('bypass')
   })
+  it('leaves Full access out when the organization turned it off', () => {
+    const policed = { ...TEST_CATALOGS, codex: { ...TEST_CATALOGS.codex, policy: { fullAccess: false } } }
+    expect(modelCapabilities(policed, 'codex', 'gpt-6-sol').fullAccess).toBe(false)
+    expect(modelCapabilities(TEST_CATALOGS, 'codex', 'gpt-6-sol')).not.toHaveProperty('fullAccess')
+    expect(permissionModes('codex', modelCapabilities(policed, 'codex', 'gpt-6-sol'))).toEqual(['ask'])
+    expect(permissionModes('codex', { auto: false, fullAccess: true })).toEqual(['ask', 'bypass'])
+    // A Full access saved before runs Sandboxed, and the choice is kept for when the policy changes.
+    expect(chatPermission(policed, 'codex', 'gpt-6-sol', 'bypass')).toEqual({ permissionMode: 'ask', chosenPermission: 'bypass' })
+    // Another agent is not concerned.
+    expect(chatPermission(policed, 'claude', 'claude-opus-5-5', 'bypass').permissionMode).toBe('bypass')
+  })
   it('a chat keeps the choice its agent does not offer', () => {
     expect(chatPermission(TEST_CATALOGS, 'codex', 'gpt-6-sol', 'auto')).toEqual({ permissionMode: 'ask', chosenPermission: 'auto' })
     expect(chatPermission(TEST_CATALOGS, 'codex', 'gpt-6-sol', 'bypass')).toEqual({ permissionMode: 'bypass', chosenPermission: undefined })

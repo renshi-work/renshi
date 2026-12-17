@@ -42,7 +42,8 @@ export const modelKnown = (catalogs: AgentCatalogs, provider: ProviderId, id: st
 
 export function modelCapabilities(catalogs: AgentCatalogs, provider: ProviderId, id: string): ModelCapabilities {
   const { efforts, defaultEffort, fast, auto } = knownModel(catalogs, provider, id) ?? unknownModel(provider)
-  return { efforts, ...(defaultEffort && { defaultEffort }), fast, auto }
+  const fullAccess = catalogs[provider].policy?.fullAccess !== false
+  return { efforts, ...(defaultEffort && { defaultEffort }), fast, auto, ...(!fullAccess && { fullAccess }) }
 }
 
 /** The model's name as its agent gives it; unknown ids are shown as they are. */
@@ -80,17 +81,23 @@ export function fitOptions<T extends { provider: ProviderId; model: string; effo
   return { ...value, effort: fitEffort(can, value.effort), fast: value.fast && can.fast }
 }
 
-/** The permission modes an agent offers, `auto` only when the model has it. `ask` is "Sandboxed" for an agent of `SANDBOXED`. */
-export function permissionModes(provider: ProviderId, can: Pick<ModelCapabilities, 'auto'>): PermissionMode[] {
-  if (SANDBOXED[provider]) return ['ask', 'bypass']
-  return AUTO_MODE[provider] && can.auto ? ['ask', 'acceptEdits', 'auto', 'bypass'] : ['ask', 'acceptEdits', 'bypass']
+type PermissionCaps = Pick<ModelCapabilities, 'auto' | 'fullAccess'>
+
+/**
+ * The permission modes an agent offers, `auto` only when the model has it, `bypass` unless the organization turned it
+ * off. `ask` is "Sandboxed" for an agent of `SANDBOXED`.
+ */
+export function permissionModes(provider: ProviderId, can: PermissionCaps): PermissionMode[] {
+  const modes: PermissionMode[] = SANDBOXED[provider] ? ['ask', 'bypass'] : AUTO_MODE[provider] && can.auto ? ['ask', 'acceptEdits', 'auto', 'bypass'] : ['ask', 'acceptEdits', 'bypass']
+  return can.fullAccess === false ? modes.filter((mode) => mode !== 'bypass') : modes
 }
 
 /**
  * The permission mode an agent runs with when `mode` was chosen: the same when it offers it, else the closest one that
- * lets it do no more. Auto becomes Auto-accept edits; an agent of `SANDBOXED` runs all but Full access in its sandbox.
+ * lets it do no more. Auto becomes Auto-accept edits; an agent of `SANDBOXED` runs all but Full access in its sandbox, and
+ * Full access too when its organization turned it off.
  */
-export function agentPermission(provider: ProviderId, mode: PermissionMode, can: Pick<ModelCapabilities, 'auto'> = { auto: AUTO_MODE[provider] }): PermissionMode {
+export function agentPermission(provider: ProviderId, mode: PermissionMode, can: PermissionCaps = { auto: AUTO_MODE[provider] }): PermissionMode {
   const offered = permissionModes(provider, can)
   if (offered.includes(mode)) return mode
   return mode === 'auto' && offered.includes('acceptEdits') ? 'acceptEdits' : 'ask'
