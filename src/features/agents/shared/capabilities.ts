@@ -17,8 +17,8 @@ export function effortLabel(effort: string): string {
 }
 
 /**
- * A model nobody describes (typed by the user, served by a gateway): no level or Fast is offered for it (none is made
- * up), and what was saved for it is kept as it is (`fitOptions`).
+ * A model nobody describes (typed by the user, served by a gateway): no level or Fast is offered, shown or sent for it
+ * (none is made up), and what was saved for it is kept as it is for the next model (`fitOptions`).
  */
 const unknownModel = (provider: ProviderId): ModelCapabilities => ({ efforts: [], fast: false, auto: AUTO_MODE[provider] })
 
@@ -84,7 +84,7 @@ export function fitEffort({ efforts, defaultEffort }: Pick<ModelCapabilities, 'e
 
 /**
  * The model's options a chat runs with: its effort and Fast, fitted to the model. A model no list knows keeps them as
- * they are: nothing says what it can do (`launchOptions` decides what is sent).
+ * they are, for the next model: none is shown or sent for it (`launchOptions`).
  */
 export function fitOptions<T extends { provider: ProviderId; model: string; effort: string; fast: boolean }>(catalogs: AgentCatalogs, value: T): T {
   if (!modelKnown(catalogs, value.provider, value.model)) return value

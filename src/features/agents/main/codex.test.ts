@@ -201,6 +201,31 @@ describe('what a Codex chat starts with', () => {
   })
 })
 
+describe('a Codex chat on Azure OpenAI', () => {
+  it('runs a deployment no list describes on its own default: no effort, no Fast, whatever the chat saved', async () => {
+    configureAgents({
+      settings: () => ({
+        agents: DEFAULT_AGENTS,
+        connections: { ...DEFAULT_CONNECTIONS, codex: { method: 'azure', values: { baseUrl: 'https://res.openai.azure.com/openai/v1' }, models: { azure: ['my-deployment'] } } }
+      }),
+      agentEnv: () => ({}),
+      secrets: { get: () => 'azure-key', set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+    // Codex is not asked for its models on Azure: its list is read and empty.
+    account.catalogs = { ...TEST_CATALOGS, codex: { state: 'live', models: [], complete: false, remembered: [] } }
+    try {
+      started.length = 0
+      await new CodexRunner(fakeRunnerHost('codex', { model: 'my-deployment', effort: 'xhigh', fast: true }).host).send('hi')
+      expect(started[0].thread.model).toBe('my-deployment')
+      expect(started[0].thread.modelReasoningEffort).toBeUndefined()
+      expect(started[0].codex.config).not.toHaveProperty('service_tier')
+    } finally {
+      account.catalogs = TEST_CATALOGS
+    }
+  })
+})
+
 describe('codexModelChoice', () => {
   const catalog = [
     { slug: 'gpt-reserve', visibility: 'hide', priority: 1 },

@@ -92,8 +92,8 @@ export function effortOptions(catalogs: AgentCatalogs, provider: ProviderId, mod
 /** "High · Fast": the options a model runs with, only those it has ("" for a model with none). */
 export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string {
   const { effort, fast } = fitOptions(catalogs, value)
-  const levels = modelCapabilities(catalogs, value.provider, value.model).efforts.length > 0
-  return [levels && effortName(catalogs, value.provider, value.model, effort), fast && fastOption(catalogs, value.provider, value.model).name].filter(Boolean).join(' · ')
+  const can = modelCapabilities(catalogs, value.provider, value.model)
+  return [can.efforts.length > 0 && effortName(catalogs, value.provider, value.model, effort), fast && can.fast && fastOption(catalogs, value.provider, value.model).name].filter(Boolean).join(' · ')
 }
 
 /**

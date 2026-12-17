@@ -119,10 +119,15 @@ describe('set_default_models', () => {
     expect(h.writes).toEqual([])
   })
 
-  it('any id goes on a connection whose own list is empty, its effort and Fast kept as asked: nothing says what it takes', async () => {
+  it('any id goes on a connection whose own list is empty, without effort or Fast: nothing says it has them', async () => {
     const h = await harness({ ...withLoadout(), connections: { ...DEFAULT_CONNECTIONS, codex: { ...DEFAULT_CONNECTIONS.codex, method: 'azure' } } })
-    await h.setDefaults({ provider: 'codex', model: 'my-deployment', effort: 'xhigh', fast: true })
-    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'my-deployment', effort: 'xhigh', fast: true }] })
+    expect((await h.setDefaults({ provider: 'codex', model: 'my-deployment', effort: 'xhigh' })).text).toContain('has no effort levels')
+    expect((await h.setDefaults({ provider: 'codex', model: 'my-deployment', fast: true })).text).toContain('has no fast mode')
+    expect(h.writes).toEqual([])
+    await h.setDefaults({ provider: 'codex', model: 'my-deployment' })
+    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'my-deployment', fast: false }] })
+    // The approval names no effort or Fast it would not run with.
+    expect(h.writes[0].change).toContain('Codex my-deployment;')
   })
 })
 

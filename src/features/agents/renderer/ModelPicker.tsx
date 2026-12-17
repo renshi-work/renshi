@@ -143,7 +143,7 @@ export function ModelPicker({
           {!value.model && !failed && <Spinner data-icon="inline-start" className="size-3" />}
           <span className={cn(narrow && 'min-w-0 truncate')}>{label}</span>
           {value.model && level && <span className={option}>{level}</span>}
-          {value.model && fast && <span className={option}>{speed.name}</span>}
+          {value.model && fast && hasFast && <span className={option}>{speed.name}</span>}
           <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </PopoverTrigger>

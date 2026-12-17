@@ -14,9 +14,9 @@ const { ModelPicker } = await import('./ModelPicker')
 const { CatalogError, CatalogLoading } = await import('./CatalogState')
 
 const MODEL = 'a-model-id-far-too-long-for-a-narrow-composer'
-const render = (narrow?: boolean, model = MODEL) =>
+const render = (narrow?: boolean, model = MODEL, more: { effort?: string; fast?: boolean } = {}) =>
   renderToStaticMarkup(
-    createElement(ModelPicker, { value: { provider: 'claude', model, effort: 'medium', fast: false }, permission: 'ask', onChange: () => {}, narrow })
+    createElement(ModelPicker, { value: { provider: 'claude', model, effort: 'medium', fast: false, ...more }, permission: 'ask', onChange: () => {}, narrow })
   )
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const failed = (error?: string): AgentCatalogs => ({ ...LOADING_CATALOGS, claude: { ...LOADING_CATALOGS.claude, state: 'failed', ...(error && { error }) } })
@@ -45,6 +45,13 @@ describe('ModelPicker', () => {
     expect(render()).not.toContain('lucide-triangle-alert')
     catalogs.now = failed()
     expect(render()).toContain('lucide-triangle-alert')
+  })
+})
+
+describe('a model no list describes', () => {
+  it('shows no effort or Fast on its button, as none is sent', () => {
+    catalogs.now = { ...TEST_CATALOGS, claude: { state: 'live', models: [], complete: false, remembered: [] } }
+    expect(text(render(false, 'my-gateway-model', { effort: 'xhigh', fast: true }))).toBe('my-gateway-model')
   })
 })
 

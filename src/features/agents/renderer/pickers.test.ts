@@ -56,6 +56,10 @@ describe('options', () => {
     expect(label('claude-opus-5-5', 'high')).toBe('High · Fast')
     expect(label('claude-opus-4-6', 'xhigh')).toBe('High')
     expect(label('claude-haiku-4-5', 'high')).toBe('')
+    // A deployment no list describes (Azure): no effort or Fast shown, as none is sent.
+    const azure: AgentCatalogs = { ...TEST_CATALOGS, codex: { state: 'live', models: [], complete: false, remembered: [] } }
+    expect(optionsLabel(azure, { provider: 'codex', model: 'my-deployment', effort: 'xhigh', fast: true })).toBe('')
+    expect(effortOptions(azure, 'codex', 'my-deployment')).toEqual([])
   })
 
   it('adds a loadout slot fitted to its model, without Fast', () => {

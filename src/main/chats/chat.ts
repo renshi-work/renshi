@@ -7,7 +7,7 @@ import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
+import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, modelKnown, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
@@ -1482,7 +1482,11 @@ export class Chat implements RunnerHost {
    */
   private async resolveModel() {
     const { provider } = this.meta
-    if (chatModel(getSettings(), this.meta) || MODELS_FROM_CHATS[provider]) return
+    if (MODELS_FROM_CHATS[provider]) return
+    const picked = chatModel(getSettings(), this.meta)
+    // A model no list describes yet: its agent's list says what it takes before it starts (none: no effort or Fast).
+    if (picked && agentCatalogs()[provider].state !== 'live' && !modelKnown(agentCatalogs(), provider, picked)) await refreshCatalog(provider).catch(() => {})
+    if (picked) return
     await refreshCatalog(provider)
     const catalog = agentCatalogs()[provider]
     const { model, effort } = resolvedDefaults(getSettings(), provider, agentCatalogs())
