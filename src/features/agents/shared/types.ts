@@ -55,10 +55,31 @@ export interface ModelCapabilities {
   auto: boolean
 }
 
+/** An effort level as the agent names and describes it (ACP names its levels, Codex and ACP describe them). */
+export interface EffortOption {
+  id: string
+  /** The agent's own name for it; absent: `effortLabel`. */
+  name?: string
+  description?: string
+}
+
+/** A model's Fast as the agent names it (Codex's `priority` service tier). */
+export interface FastOption {
+  name: string
+  description?: string
+}
+
 /** A model an agent lists, with what it can be asked for. */
 export interface CatalogModel extends ModelCapabilities {
   id: string
+  /** The agent's own name for it, untouched; the id when it gives none. */
   label: string
+  /** What the agent says of it, in its words (Claude Code, Codex, ACP; Copilot says nothing). */
+  description?: string
+  /** `efforts` with the agent's names and descriptions, when it gives any. */
+  effortOptions?: EffortOption[]
+  /** Fast as the agent names it, when it does; absent on a model with Fast: "Fast". */
+  fastOption?: FastOption
   /** Other names the agent knows it by (Claude Code's `opus` for the current Opus). */
   aliases?: string[]
   /** When it first appeared in the agent's list, for a model that came out after Renshi knew that list: "New" in the pickers. */

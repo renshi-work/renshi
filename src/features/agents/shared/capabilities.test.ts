@@ -48,7 +48,7 @@ describe('capabilities', () => {
     const catalogs = claudeLists([model('a', { efforts: ['low'] })])
     expect(fitOptions(catalogs, { provider: 'claude', model: 'a', effort: 'max', fast: true })).toEqual({ provider: 'claude', model: 'a', effort: 'low', fast: false })
   })
-  it('names the levels', () => expect([effortLabel('xhigh'), effortLabel('low')]).toEqual(['Extra high', 'Low']))
+  it('names the levels', () => expect([effortLabel('xhigh'), effortLabel('low'), effortLabel('ultra')]).toEqual(['Extra high', 'Low', 'Ultra']))
 })
 
 describe('permission modes', () => {

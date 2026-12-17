@@ -58,7 +58,7 @@ const codex = (id: string, label: string, defaultEffort = 'medium', has: Partial
   ...has
 })
 
-/** In Codex's order, with its display names. Its `ultra` effort is left out: see `HIDDEN_EFFORTS`. */
+/** In Codex's order, with its display names. */
 export const CODEX_MODELS: CatalogModel[] = [
   codex('gpt-6.3-astra', 'GPT-6.3-Astra'),
   codex('gpt-6.2-sol', 'GPT-6.2-Sol', 'low'),
@@ -119,9 +119,3 @@ export const FALLBACK_CATALOGS: AgentCatalogs = {
   copilot: fallback(COPILOT_MODELS),
   deepseek: fallback(DEEPSEEK_MODELS)
 }
-
-/**
- * Effort levels an agent lists that Renshi does not offer. Codex's `ultra` hands work to other agents by itself, which the
- * transcript does not show yet.
- */
-export const HIDDEN_EFFORTS: Record<ProviderId, string[]> = { claude: [], codex: ['ultra'], copilot: [], deepseek: [] }

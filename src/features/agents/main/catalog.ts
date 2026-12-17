@@ -235,8 +235,8 @@ function keep(provider: ProviderId, target: Pick<Target, 'agent' | 'connection' 
   const state = states[provider]
   const now = Date.now()
   const source = state.sources.get(target.connection)
-  const models = markNew(provider, answer, lists[provider][target.connection], now, source === undefined || source === target.source)
-  const list: SavedList = { executable: target.agent.path, version: target.agent.version, readAt: now, complete: answer.complete, models, ...(answer.hidden && { hidden: answer.hidden }) }
+  const models = markNew(answer, lists[provider][target.connection], now, source === undefined || source === target.source)
+  const list: SavedList = { executable: target.agent.path, version: target.agent.version, readAt: now, complete: answer.complete, models, ...(answer.hidden && { hidden: answer.hidden }), ...(answer.defaultModel && { defaultModel: answer.defaultModel }) }
   state.sources.set(target.connection, target.source)
   state.failedOn = undefined
   live.add(list)
@@ -291,7 +291,7 @@ export function noteAgentModels(provider: ProviderId, options: SessionConfigOpti
     const fingerprint = connectionFingerprint(provider)
     if (startedOn !== fingerprint) return
     const { agent, account } = states[provider]
-    const answer = acpModels(provider, options, modelId, listOf(provider)?.models)
+    const answer = acpModels(options, modelId, listOf(provider)?.models)
     if (!answer) return
     keep(provider, { agent: agent ?? { path: '', version: '' }, connection: connectionKey(provider), source: JSON.stringify([fingerprint, account]) }, answer)
     publish()

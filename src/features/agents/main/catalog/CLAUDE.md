@@ -7,7 +7,11 @@
 - A failed or empty read keeps the last good list and sets `failed`. An answer for a connection changed meanwhile is dropped.
 - `probes.ts` asks: Claude Code by a query that never sends a message (no token), Codex by `codex debug models`,
   Copilot by `listModels`. DeepSeek is never asked (it would save a session): its chats tell (`noteAgentModels`).
-- `lists.ts` reads the answers (pure). On an API key or a cloud Claude Code lists aliases only: not `complete`. Codex's
-  bundled list is not the account's (`accountCatalog`); `codexModelChoice` replaces a model the account lacks.
-- `newSince`: in this live list, not in the last one of the same connection, not shipped with Renshi (`shared/models.ts`).
+- `lists.ts` reads the answers (pure) in the agent's own words: names untouched (the id when it gives none),
+  descriptions, effort level names and descriptions (`effortOptions`), Codex's Fast tier (`fastOption`), every level it
+  lists (Codex's `ultra` too), the model it runs by default (`defaultModel`). Copilot's levels only when listed. On an
+  API key or a cloud Claude Code lists aliases only: not `complete`. Codex's bundled list is not the account's
+  (`accountCatalog`); `codexModelChoice` replaces a model the account lacks.
+- `saved.ts` `FORMAT` 2 keeps those words; format 1 is still read.
+- `newSince`: in this live list, not in the last one of the same connection.
 - Import from `../catalog`, never `./probes`, which imports the runners.
