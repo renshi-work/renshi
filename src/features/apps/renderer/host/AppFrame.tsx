@@ -293,7 +293,11 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         onScreen: () => mount.current?.place.onScreen() ?? false,
         keyboardAt: () => mount.current?.place.focusedAt ?? -Infinity,
         focused: () => mount.current?.place.focused() ?? false,
-        run: (id) => host()?.command(id)
+        // The page's own run may focus a field in it: a cross-origin frame may only while it has the keyboard.
+        run: (id) => {
+          mount.current?.place.takeKeyboard()
+          host()?.command(id)
+        }
       }
     )
     return () => closePlace(placeId)

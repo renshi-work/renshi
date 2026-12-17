@@ -201,6 +201,11 @@ export class FramePlace implements DragPlace {
     return { ...rect, x: rect.x + at.x, y: rect.y + at.y }
   }
 
+  /** The user picked one of the page's commands (⌘K): the keyboard goes into the frame, as their own act. */
+  takeKeyboard() {
+    this.frame.focus()
+  }
+
   /** A page's programmatic focus(): only while Renshi's own focus is free (on its body, or already this frame). */
   grantFocus(): boolean {
     const focused = document.activeElement

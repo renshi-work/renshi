@@ -74,6 +74,7 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & 
   const views = useDynamicWorkspaceTabs(props.active?.id, props.active?.project)
   const page = usePlaceCommands(props.page)
   const context = usePaletteContext(props, views, page)
+  const afterClose = useRef<PaletteCommand | null>(null)
   return (
     <CommandDialog
       open={open}
@@ -83,6 +84,13 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & 
       className="top-16 flex max-h-4/5 flex-col gap-0 sm:max-w-2xl motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none"
       // What the command put the caret in (the message box, a terminal) keeps it.
       onCloseAutoFocus={(e) => {
+        const command = afterClose.current
+        afterClose.current = null
+        if (command) {
+          e.preventDefault()
+          props.onCommand(command)
+          return
+        }
         const now = document.activeElement
         if (now && now !== document.body && !now.closest('[data-slot="dialog-content"]')) e.preventDefault()
       }}
@@ -94,7 +102,9 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & 
         place={page}
         onRun={(row) => {
           onOpenChange(false)
-          props.onCommand(row.command)
+          // A page's command runs once the palette let the focus go: its frame takes the keyboard for it.
+          if (row.command.type === 'app-command') afterClose.current = row.command
+          else props.onCommand(row.command)
         }}
       />
     </CommandDialog>

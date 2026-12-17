@@ -17,5 +17,6 @@ groups; from the first letter, one ranked list without groups. Everything it lis
   there or it is the screen, after the chat's when the keyboard is in the chat (`pageGroups`, `openingGroups`); each
   row with its key, the last group ending with "‹App›'s keyboard shortcuts". Typed, their grey words say where they act
   ("Mail · this conversation"), area `page`. The context line: project › session › the page's title, or outside a session
-  the app's logo, name › title.
+  the app's logo, name › title. Picked, a page's command runs once the palette closed (`onCloseAutoFocus`), its frame
+  given the keyboard first: a cross-origin frame's `focus()` works only while it has it.
 - A command's name starts with what it does ("Open changes"), as in the menus and Settings → Keyboard shortcuts.
