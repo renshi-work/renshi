@@ -58,7 +58,15 @@ export default function RichTextBody({
       onChange={(editor) => onChange(read(editor))}
       onReady={(editor) => {
         editor.on('blur', () => blur.current?.())
-        onReady?.({ insert: (html) => editor.chain().focus().insertContent(html).run(), focus: () => editor.commands.focus() })
+        onReady?.({
+          insert: (html) => editor.chain().focus().insertContent(html).run(),
+          focus: () => editor.commands.focus(),
+          // ---- SDK 1.6, wave 1: D2 editor (selection, proposals, Ask agent, formats); until then nothing happens.
+          selection: () => null,
+          propose: async () => 'discarded',
+          openAsk: () => {},
+          format: () => {}
+        })
       }}
     />
   )

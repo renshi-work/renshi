@@ -110,6 +110,13 @@ export interface AppManifest {
   /** That page must be filled before the app can work: an installation first opens there. */
   setup?: boolean
   /**
+   * SDK 1.6: the keys that make one account (a mailbox), so an installation may hold several (`AppInstallation.accounts`,
+   * `./accounts.ts`).
+   */
+  accounts?: AppAccountsDef
+  /** SDK 1.6: its pages may ask the user's agent to write (`write` of `@renshi/app`); Renshi adds the `renshi.writingAgent` setting. */
+  write?: boolean
+  /**
    * Its MCP servers, each under its own name: what gives the agents tools. One server alone may be written without a
    * name (`"mcp": { "url": … }`): it is read as `default`, the one that takes the installation's name.
    */
@@ -120,6 +127,18 @@ export interface AppManifest {
    * they did not, so it runs as the preview did (confined), whatever its code names. Never published.
    */
   system?: boolean
+}
+
+/** The keys of one account (`renshi.accounts`, SDK 1.6). */
+export interface AppAccountsDef {
+  /** The manifest's keys that make an account: `MAIL_ADDRESS`, `IMAP_SERVER`, `SMTP_SERVER`, `MAIL_PASSWORD`. */
+  keys: string[]
+  /** The plain key of the set that names an account: `MAIL_ADDRESS`. */
+  label: string
+  /** What one is called: "mailbox" ("account" without). */
+  noun?: string
+  /** Several, as a heading: "Mailboxes" ("Accounts" without). */
+  plural?: string
 }
 
 /** A view an app brings (`renshi.views`). */

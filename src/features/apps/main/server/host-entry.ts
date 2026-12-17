@@ -280,6 +280,8 @@ function load(config: HostConfig): { exports: unknown; tools: Record<string, Too
     },
     projects: () => lists.projects,
     sessions: () => lists.sessions,
+    // wave 1: A accounts (main fills `lists.accounts` from the installation).
+    accounts: () => lists.accounts ?? [],
     setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
     tool: ownTool,
     dir,

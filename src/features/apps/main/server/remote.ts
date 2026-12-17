@@ -1,4 +1,4 @@
-import type { ServerSession, SessionInfo } from '@renshi/app-sdk'
+import type { AppAccountInfo, ServerSession, SessionInfo } from '@renshi/app-sdk'
 import type { JobEnd, MailConnectionOptions, MailServers, ToolCaller } from '@renshi/app-sdk/server'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
 import type { AppFetchRequest, AppFetchResponse, AppSettingDef, AppSettingValues } from '../../shared'
@@ -27,6 +27,8 @@ export interface ServerLists {
   settings?: { fields: AppSettingDef[]; values?: AppSettingValues }
   projects: Project[]
   sessions: ServerSession[]
+  /** SDK 1.6: the installation's accounts (`accounts()`), never a secret. */
+  accounts?: AppAccountInfo[]
 }
 
 /** What the host needs to run one app's server.ts. */
@@ -87,9 +89,15 @@ export interface ListedTool {
   title?: string
   description: string
   readOnly?: boolean
-  asks: 'never' | 'each' | 'command'
+  asks: 'never' | 'each' | 'command' | 'always'
   /** Its `input` as JSON Schema. */
   inputSchema: Record<string, unknown>
+  /** SDK 1.6: the app's page that shows its call in the chat (`ToolDef.page`). */
+  page?: `/${string}`
+  /** SDK 1.6: who may call it; both when unset. A tool for `app` alone is never listed to the agent. */
+  visibility?: ('model' | 'app')[]
+  /** SDK 1.6: what it gives the agent is fenced as untrusted. */
+  untrusted?: true
 }
 
 /** An own server's tools, and what is wrong in its module (check_app says it). */

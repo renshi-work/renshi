@@ -147,6 +147,8 @@ export interface ToolContext {
   caller: ToolCaller
   /** The agent's turn was stopped, the page is gone, or the call went over its time. */
   signal: AbortSignal
+  /** SDK 1.6: the user was asked before this agent's call and allowed it (always so for `asks: 'always'`). */
+  asked?: boolean
 }
 
 /** What the agent gets of an answer; `files` and `open` are for the person only. */
@@ -176,9 +178,22 @@ export interface ToolDef<Input extends { _output: unknown } = { _output: unknown
   /**
    * When the user is asked before an agent's call (they can change it in the app's Tools tab): `never`, `each` call, or
    * `command`, only when it runs the project's code (`session.run`), once after an agent changed files. Without it,
-   * `never` for a `readOnly` tool, else `each`. A page's call never asks: the user pressed it.
+   * `never` for a `readOnly` tool, else `each`. A page's call never asks: the user pressed it. SDK 1.6: `always`, each
+   * call even in Full access, and the user cannot change it (sending an email).
    */
-  asks?: 'never' | 'each' | 'command'
+  asks?: 'never' | 'each' | 'command' | 'always'
+  /**
+   * SDK 1.6: a page of the app (a route without params: `/agent/review`) that shows the call in the chat, drawn by the
+   * app's own frame; it reads the call with `useToolCall`.
+   */
+  page?: `/${string}`
+  /**
+   * SDK 1.6: who may call it: the agent (`model`), the app's pages (`app`). Both by default; a tool for `app` alone is
+   * never listed to the agent (the buttons of its page).
+   */
+  visibility?: ('model' | 'app')[]
+  /** SDK 1.6: what it gives the agent is someone else's words (an email): Renshi fences it as untrusted. */
+  untrusted?: true
   run(input: Input['_output'], context: ToolContext): Promise<Result> | Result
   /** What the agent reads of the result; without it, the result as JSON. */
   forAgent?(result: Awaited<Result>): AgentAnswer | Promise<AgentAnswer>

@@ -32,7 +32,8 @@ import type {
   SourceSkills
 } from './apps'
 import type { AppSkill } from '../../skills/shared'
-import type { AppInstallation } from './types'
+import type { WriteRequest } from '@renshi/app-sdk'
+import type { AppAccountResult, AppInstallation, WriteOutcome } from './types'
 import type { AppFile } from './files'
 
 /** Which page calls its app's server.ts, as Renshi's window knows it: nothing the page says. */
@@ -190,6 +191,17 @@ export interface AppsCalls {
   openFile(source: AppSource, file: AppFile): Promise<void>
   /** The app page on screen in a session's workspace changed; null when none is (the agent's `current_app_page` reads it). */
   pageShown(sessionId: string, page: ShownAppPage | null): void
+  // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
+  /** A: one more account of an installation (its manifest's `accounts`), once the app's check accepts the keys typed; a label already there is refused. */
+  addAccount(installationId: string, typed: Record<string, string>): Promise<AppAccountResult>
+  /** A: removes an account after the first: its keys leave the keychain, server.ts hears `onAccountRemoved`. */
+  removeAccount(installationId: string, account: string): Promise<void>
+  /** B: Ask agent's words, with the item (none: the words alone), sent in that chat on their own (`Chat.sendOwn`): the draft's attachments stay. */
+  ask(chatId: ChatId, object: AppObject | null, prompt: string): Promise<void>
+  /** D: the writing help for an app with `write`, as `write` (the frame op's id): the answer so far comes as `writeText`. */
+  write(source: AppSource, request: WriteRequest, write: string): Promise<WriteOutcome>
+  /** D: that `write` is no longer wanted. */
+  writeCancel(write: string): void
 }
 
 export interface AppsEvents {
@@ -206,6 +218,8 @@ export interface AppsEvents {
   connectorUsed: { installationId: string; wrote: boolean; links: string[] }
   /** check_app shows an app being built (`appKey`) at a width or in a theme of its own, until null gives it back. */
   previewLook: { key: string; look: PreviewLook | null }
+  /** D (SDK 1.6): the answer so far of a `write`. */
+  writeText: { write: string; text: string }
 }
 
 export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
@@ -261,7 +275,12 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     saveFile: 'invoke',
     saveFiles: 'invoke',
     openFile: 'invoke',
-    pageShown: 'send'
+    pageShown: 'send',
+    addAccount: 'invoke',
+    removeAccount: 'invoke',
+    ask: 'invoke',
+    write: 'invoke',
+    writeCancel: 'send'
   },
-  events: { changed: true, data: true, openPages: true, connectorUsed: true, previewLook: true }
+  events: { changed: true, data: true, openPages: true, connectorUsed: true, previewLook: true, writeText: true }
 })

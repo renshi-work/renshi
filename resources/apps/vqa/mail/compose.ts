@@ -7,7 +7,7 @@ import { SMTP, imap, isGmail, myAddress, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
 import { escapeHtml, forwardSubject, htmlText, replySubject, textHtml } from './text'
-import { MAX_ATTACHMENTS_BYTES, personLine, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
+import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
 
 /**
  * Messages being written. Each change is kept here at once (`drafts`), and in the mailbox's Drafts now and then and
@@ -30,7 +30,8 @@ function draftRecord(id: string): DraftRecord | undefined {
 }
 
 function fromRecord(r: DraftRecord): Draft {
-  return { ...(JSON.parse(r.draft) as Omit<Draft, 'id'>), id: r.id, savedAt: r.updatedAt, saved: r.uid != null }
+  // A draft from before several mailboxes is the first one's.
+  return { account: FIRST_ACCOUNT, ...(JSON.parse(r.draft) as Omit<Draft, 'id' | 'account'> & Partial<Pick<Draft, 'account'>>), id: r.id, savedAt: r.updatedAt, saved: r.uid != null }
 }
 
 /** Every message being written, the latest first: the bars at the bottom right, after a reload too. */
@@ -82,6 +83,8 @@ export async function startDraft(kind: DraftKind, about?: number): Promise<Draft
   if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
   const draft: Draft = {
     id: randomUUID(),
+    // wave 1: M1 (a reply's mailbox is its message's; a new one's the place's, else the default)
+    account: FIRST_ACCOUNT,
     kind,
     ...(message && { thread: message.thread, about: message.id }),
     ...(await fieldsOf(kind, message, await me())),
@@ -191,6 +194,8 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
   const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE message_id = ? LIMIT 1', [message.inReplyTo])[0] : undefined
   const draft: Draft = {
     id: randomUUID(),
+    // wave 1: M1 (the message's mailbox)
+    account: FIRST_ACCOUNT,
     kind: parent ? 'reply' : 'new',
     thread: message.thread,
     ...(parent && { about: parent.id }),

@@ -448,6 +448,40 @@ export class AppFrameHost {
         return ui.onDrag?.({ op: op.op })
       case 'dragInEffect':
         return ui.onDragIn?.(op.effect)
+      // ---- SDK 1.6 (docs/architecture/mail-next-plan.md): parsed, then left alone until each wave-1 task builds its own.
+      case 'openAccount':
+        // wave 1: A accounts (on the user's press: `install/AccountDialog.tsx`; answers the account's id or null)
+        return null
+      case 'screen':
+        // wave 1: B screen context (the commands store keeps it per place: `screenFor(sessionId)`)
+        return
+      case 'screenItem':
+        // wave 1: B screen context (answers the down `screenItem` request: `frame/screen.ts`)
+        return
+      case 'ask':
+        // wave 1: B Ask agent (on the user's press: `renderer/ask/AskAgentBox`; answers `FrameAsked` or null)
+        return null
+      case 'toolCall':
+        // wave 1: C own-tool pages (the call of the result frame: `FrameToolCall`, null outside a chat)
+        return null
+      case 'chatMessage':
+        // wave 1: C own-tool pages (sent after a press in a result frame, else a draft; ≤1 per 3 s)
+        throw new Error('chat.send works only in a page that shows in a chat.')
+      case 'modelContext':
+        // wave 1: C own-tool pages (`ChatApps.contextNote()`)
+        return
+      case 'write':
+        // wave 1: D1 writing help (manifest `write`, the user's press or key, `apps.write` with `writeText` down)
+        throw new Error('write() is not available in this Renshi yet.')
+      case 'writeCancel':
+        // wave 1: D1 writing help (`apps.writeCancel`)
+        return
+      case 'writeOutcome':
+        // wave 1: D1 writing help (telemetry `app_write_outcome`)
+        return
+      case 'editorKeys':
+        // wave 1: D2 editor (`system.setEditorKeys` while the frame has the focus; `editorKey` down)
+        return
       default:
         return op satisfies never
     }

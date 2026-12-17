@@ -1,6 +1,7 @@
 /** The apps feature's shared side: its types, its rules, its contract and its Attachable kind (see ../CLAUDE.md). */
 export type * from './types'
 export * from './apps'
+export * from './accounts'
 export * from './keys'
 export * from './names'
 export * from './mail'

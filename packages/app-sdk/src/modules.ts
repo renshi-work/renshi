@@ -1,13 +1,19 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
 import type { AppMcp } from './session'
 import type {
+  AccountDialogOptions,
+  AppAccountInfo,
+  AskAgentOptions,
+  AskAgentResult,
   AppFile,
   AppItemData,
   AttachToChatButtonProps,
   AppViewInfo,
   LinkedSession,
   PageSession,
+  PageChat,
   PageCommandGroup,
+  PageToolCall,
   ProjectInfo,
   QueryOptions,
   QueryState,
@@ -15,8 +21,12 @@ import type {
   SettingValue,
   SqlParams,
   StartSessionOptions,
+  ScreenContext,
   ViewDraft,
-  ViewSession
+  ViewSession,
+  WriteOptions,
+  WriteRequest,
+  WriteResult
 } from './types'
 
 /**
@@ -203,6 +213,40 @@ export interface AppModule {
    * chosen (a switch: false). A field kept `"per": "project"` is the project's of the session the page shows in.
    */
   useSetting<T extends SettingValue = SettingValue>(id: string): T | undefined
+  /**
+   * SDK 1.6: the installation's accounts (manifest `accounts`: Mail's mailboxes), the first one first, followed as they
+   * change; none in a preview without keys.
+   */
+  useAccounts(): AppAccountInfo[]
+  /**
+   * SDK 1.6, from the user's press: Renshi's dialog that adds an account (none named), changes one's keys, or removes it
+   * (`remove`). Resolves to the account's id, null when the user cancels.
+   */
+  openAccountDialog(options?: AccountDialogOptions): Promise<string | null>
+  /**
+   * SDK 1.6: what the page shows now (one thing open, a selection, a search), for Ask agent and the chat's suggestion;
+   * null for nothing. One per page: the last mounted wins; unmounted, it goes.
+   */
+  useScreenContext(context: ScreenContext | null): void
+  /**
+   * SDK 1.6, from the user's press: Renshi's Ask agent box over the page, with the item (else the screen context) and
+   * the words. Resolves to the chat it was sent to, null when the user closed it.
+   */
+  askAgent(options?: AskAgentOptions): Promise<AskAgentResult | null>
+  /**
+   * SDK 1.6: in a page that shows in a chat as one of the app's own tools' (`ToolDef.page`), that call, followed as it
+   * runs; undefined anywhere else.
+   */
+  useToolCall<Data = unknown>(): PageToolCall<Data> | undefined
+  /** SDK 1.6: the chat an own tool's page shows in. */
+  readonly chat: PageChat
+  /** SDK 1.6: whether the agent of the chat the page shows in is at work (false outside a chat). */
+  useChatWorking(): boolean
+  /**
+   * SDK 1.6, for an app with `renshi.write`, from the user's press or key: the user's agent (Claude Code or Copilot) writes
+   * the text asked, nothing else. Rejects with a `WriteError`.
+   */
+  write(request: WriteRequest, options?: WriteOptions): Promise<WriteResult>
   /**
    * Renshi's own screens' calls (projects, sessions, git, settings…), untyped here.
    * @deprecated Use the members above; `api` is not part of SDK 2.

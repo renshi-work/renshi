@@ -126,9 +126,23 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     saveFile: (_source, file) => saveAppFile(file, pageFiles),
     saveFiles: (_source, files) => saveAppFiles(files, pageFiles),
     openFile: (source, file) => openAppFile(file, join(appDataDir(source), OPENED_FOLDER), pageFiles),
-    pageShown: (sessionId, page) => setShownPage(sessionId, page)
+    pageShown: (sessionId, page) => setShownPage(sessionId, page),
+    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
+    // wave 1: A accounts (`keys/keys.ts` `addAccount`)
+    addAccount: () => notBuilt('addAccount'),
+    // wave 1: A accounts (`keys/keys.ts` `removeAccount`)
+    removeAccount: () => notBuilt('removeAccount'),
+    // wave 1: B Ask agent (`Chat.sendOwn`)
+    ask: () => notBuilt('ask'),
+    // wave 1: D1 writing help (`main/write.ts` `writeText`, `writeText` events)
+    write: () => notBuilt('write'),
+    // wave 1: D1 writing help (aborts the write's signal)
+    writeCancel: () => {}
   }
 }
+
+/** A call of the contract whose wave-1 task has not landed yet. */
+const notBuilt = (call: string): Promise<never> => Promise.reject(new Error(`apps.${call} is not built yet.`))
 
 /**
  * The card's Save (or Skip, null) for the keys check_app waits on: refused by the app's own check, they leave the card

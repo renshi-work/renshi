@@ -1,4 +1,18 @@
-import type { AppFile, AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type {
+  AppAccountInfo,
+  AppFile,
+  AppModule,
+  AttachToChatButtonProps,
+  LinkedSession,
+  PageChat,
+  PageCommandGroup,
+  PageToolCall,
+  QueryOptions,
+  StartSessionOptions,
+  ViewSession,
+  WriteError,
+  WriteErrorCode
+} from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
@@ -455,7 +469,7 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
+    const { title, id, key, kind, meta, text, url, path, files, image, problems, file, set } = item
     return {
       title,
       text,
@@ -469,7 +483,9 @@ function moduleOf(runtime: AppRuntime) {
       ...(image && { image }),
       // Checked by the parent (`frame.ts`): a count.
       ...(typeof problems === 'number' && problems > 0 && { problems }),
-      ...(file && { file: fileOf(file) })
+      ...(file && { file: fileOf(file) }),
+      // SDK 1.6: a selection or a search (checked by the parent, `frame.ts`).
+      ...(set && { set })
     }
   }
   /**
@@ -616,6 +632,23 @@ function moduleOf(runtime: AppRuntime) {
     useStored,
     server,
     mcp,
+    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md): contracts only, each built by its wave-1 task.
+    // wave 1: A accounts (`installation.accounts`, pushed in `FrameState`)
+    useAccounts: (): AppAccountInfo[] => NO_ACCOUNTS,
+    // wave 1: A accounts (op `openAccount`, on the user's press)
+    openAccountDialog: async (): Promise<string | null> => null,
+    // wave 1: B screen context (ops `screen` / `screenItem`, `frame/screen.ts`)
+    useScreenContext: () => {},
+    // wave 1: B Ask agent (op `ask`, on the user's press)
+    askAgent: async () => null,
+    // wave 1: C own-tool pages (op `toolCall`, down `toolCall`)
+    useToolCall: <Data = unknown>(): PageToolCall<Data> | undefined => undefined,
+    // wave 1: C own-tool pages (ops `chatMessage`, `modelContext`)
+    chat: NO_CHAT,
+    // wave 1: C own-tool pages (`FrameState.chatWorking`)
+    useChatWorking: () => false,
+    // wave 1: D1 writing help (ops `write`, `writeCancel`, down `writeText`)
+    write: () => Promise.reject(writeError('not-allowed', 'write() is not available in this Renshi yet.')),
     /**
      * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
      */
@@ -628,6 +661,17 @@ function moduleOf(runtime: AppRuntime) {
     }
   } satisfies AppModule
 }
+
+const NO_ACCOUNTS: AppAccountInfo[] = []
+
+/** Outside a chat (and until wave 1 C builds it): nothing to send, nothing to tell. */
+const NO_CHAT: PageChat = {
+  send: () => Promise.reject(new Error('chat.send works only in a page that shows in a chat.')),
+  setContext: () => {}
+}
+
+/** `write`'s rejection: an Error with its `WriteErrorCode`. */
+export const writeError = (code: WriteErrorCode, message: string): WriteError => Object.assign(new Error(message), { code })
 
 /** A page's file, its own fields only, the bytes as given (main checks them). */
 const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type !== undefined && { type }) })

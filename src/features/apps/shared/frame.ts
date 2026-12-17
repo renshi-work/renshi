@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { PageSession } from '@renshi/app-sdk'
+import type { AppAccountInfo, PageSession } from '@renshi/app-sdk'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import { VARIABLE_NAME } from '../../../shared/variables'
@@ -47,6 +47,29 @@ export const appFilesSchema = z
   .max(APP_FILES_MAX)
   .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= base64Length(APP_FILES_MAX_BYTES), `are over ${APP_FILES_MAX_BYTES / 1024 / 1024} MB in all`)
 
+/** SDK 1.6's limits: a set's rows and ids, a screen context's ids, what a page tells a chat, what `write` takes. */
+export const SET_ROWS_MAX = 50
+export const SET_IDS_MAX = 10_000
+export const SCREEN_IDS_MAX = 50
+export const CHAT_MESSAGE_MAX = 4_000
+export const MODEL_CONTEXT_MAX = 2_000
+export const WRITE_INSTRUCTION_MAX = 2_000
+export const WRITE_TEXT_MAX = 20_000
+export const WRITE_CONTEXT_MAX = 40_000
+
+/** An item's set (SDK 1.6, `AppItemSet`): a selection or a search, its first rows, its ids, the tool that lists the rest. */
+const itemSet = z.object({
+  of: z.enum(['selection', 'search']),
+  count: z.number().int().min(0),
+  noun: text(100).optional(),
+  query: text(2_000).optional(),
+  scope: text(200).optional(),
+  at: z.number(),
+  rows: z.array(z.object({ id: text(500), title: text(2_000), line: text(2_000).optional() })).max(SET_ROWS_MAX),
+  ids: z.array(text(500)).max(SET_IDS_MAX).optional(),
+  rest: z.object({ server: text(20), tool: text(200), input: json }).optional()
+})
+
 const item = z.object({
   title: text(2_000),
   id: text(500).optional(),
@@ -61,8 +84,37 @@ const item = z.object({
   image: text(8_000).optional(),
   problems: z.number().int().min(0).max(1_000_000).optional(),
   /** An item that is a file (SDK 1.4): it goes into the chat as an upload of the session, never with a path. */
-  file: appFileSchema.optional()
+  file: appFileSchema.optional(),
+  /** SDK 1.6: a selection or a search. */
+  set: itemSet.optional()
 })
+
+/** What a page shows now (`useScreenContext`, SDK 1.6), without its `item`, which the frame makes when asked (`screenItem`). */
+const screenContext = z.object({
+  kind: z.enum(['item', 'selection', 'search']),
+  label: text(200),
+  count: z.number().int().min(0).optional(),
+  query: text(2_000).optional(),
+  scope: text(200).optional(),
+  ids: z.array(text(500)).max(SCREEN_IDS_MAX).optional()
+})
+
+/** `write`'s request (SDK 1.6, `WriteRequest`), under its limits. */
+export const writeRequestSchema = z.object({
+  instruction: z.string().trim().min(1).max(WRITE_INSTRUCTION_MAX),
+  text: text(WRITE_TEXT_MAX).optional(),
+  context: z
+    .array(z.object({ label: text(200), text: text(WRITE_CONTEXT_MAX) }))
+    .max(20)
+    .refine((parts) => parts.reduce((sum, p) => sum + p.label.length + p.text.length, 0) <= WRITE_CONTEXT_MAX, `is over ${WRITE_CONTEXT_MAX} characters in all`)
+    .optional(),
+  format: z.literal('html'),
+  preset: z.enum(['shorter', 'clearer', 'friendlier', 'fix', 'translate']).optional()
+})
+
+/** The Renshi menu keys a focused page claims (SDK 1.6): ⌘B for bold in a mail editor, ⌘J for Ask agent. */
+export const EDITOR_KEYS = ['bold', 'ask'] as const
+export type EditorKey = (typeof EDITOR_KEYS)[number]
 
 const request = z.object({
   url: text(64_000),
@@ -270,7 +322,36 @@ export const FRAME_OPS = {
   drop: z.object(point),
   dragEnd: z.object({}),
   /** A drag from Renshi (`dragIn`) over the page: what its element at the point allows ('none': it refuses it). */
-  dragInEffect: z.object({ effect: dropEffect })
+  dragInEffect: z.object({ effect: dropEffect }),
+  // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
+  /**
+   * A: Renshi's account dialog, only on the user's press: a new account (none named), one's keys, or its removal.
+   * Answers the account's id, null when cancelled.
+   */
+  openAccount: z.object({ account: text(64).optional(), remove: z.boolean().optional() }),
+  /** B: what the page shows now (`useScreenContext`), or nothing. */
+  screen: z.object({ context: screenContext.nullable() }),
+  /** B: the screen context's item, made for Renshi's `screenItem` request (null when the page has none any more). */
+  screenItem: z.object({ request: z.number().int().nonnegative(), item: item.nullable(), error: text(2_000).optional() }),
+  /** B: Renshi's Ask agent box, only on the user's press. Answers `FrameAsked`, null when the user closed it. */
+  ask: z.object({ item: item.optional(), prompt: text(100_000).optional() }),
+  /** C: the own tool's call the page shows in a chat (`FrameToolCall`), null outside one; then `toolCall` down as it changes. */
+  toolCall: z.object({}),
+  /** C: the user's message in the chat the page shows in (`chat.send`): sent after a press in the frame, else a draft. */
+  chatMessage: z.object({ text: z.string().trim().min(1).max(CHAT_MESSAGE_MAX) }),
+  /** C: what the page tells the agent with the next message (`chat.setContext`), the latest replacing the one before. */
+  modelContext: z.object({ text: text(MODEL_CONTEXT_MAX) }),
+  /**
+   * D: the writing help (`write`), only with the manifest's `write` and on the user's press or key. Answers `WriteResult`;
+   * `stream`: the answer so far comes down as `writeText` with this op's id.
+   */
+  write: z.object({ request: writeRequestSchema, stream: z.boolean() }),
+  /** D: the `write` whose op had this id is no longer wanted. */
+  writeCancel: z.object({ write: z.number().int().nonnegative() }),
+  /** D: what the user did with what `write` gave (for Renshi's counts, never the text). */
+  writeOutcome: z.object({ write: z.number().int().nonnegative(), outcome: z.enum(['accepted', 'discarded', 'retried']) }),
+  /** D: the menu keys the page claims while it has the focus (none: `[]`); Renshi sends them down as `editorKey`. */
+  editorKeys: z.object({ keys: z.array(z.enum(EDITOR_KEYS)).max(EDITOR_KEYS.length) })
 } as const
 
 export type FrameOpName = keyof typeof FRAME_OPS
@@ -302,7 +383,12 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'query',
   'favicon',
   'browsers',
-  'defaultBrowser'
+  'defaultBrowser',
+  'openAccount',
+  'ask',
+  'toolCall',
+  'chatMessage',
+  'write'
 ])
 
 /** The parent's answer to an asking op. */
@@ -359,6 +445,20 @@ export interface FrameAttached {
   shown: boolean
 }
 
+/** `ask`'s answer (SDK 1.6, `AskAgentResult`): the chat the words went to. */
+export interface FrameAsked {
+  session: string
+  chat: string
+}
+
+/** `toolCall`'s answer and the down `toolCall` (SDK 1.6, `PageToolCall`): the call a page in a chat shows. */
+export interface FrameToolCall {
+  tool: string
+  input: unknown
+  data?: unknown
+  status: 'running' | 'done' | 'failed'
+}
+
 /** What Renshi shows a page and may change while it runs. */
 export interface FrameState {
   sessions: FrameSession[]
@@ -381,6 +481,10 @@ export interface FrameState {
   text?: FrameText
   /** An <Activity> hides the page (a sidebar view kept while another shows). */
   hidden: boolean
+  /** SDK 1.6: the installation's accounts (`useAccounts`); none for a preview without keys. */
+  accounts?: AppAccountInfo[]
+  /** SDK 1.6: the agent of the chat the page shows in is at work (`useChatWorking`). */
+  chatWorking?: boolean
 }
 
 /** The inherited text metrics a page's place has in Renshi, as computed there (colors follow the theme by themselves). */
@@ -514,6 +618,15 @@ export type FrameDown =
   | { type: 'dragIn'; phase: 'over'; x: number; y: number; types: string[]; allowed: EffectAllowed }
   | { type: 'dragIn'; phase: 'leave' }
   | { type: 'dragIn'; phase: 'drop'; x: number; y: number; data: DragData; allowed: EffectAllowed }
+  // ---- SDK 1.6
+  /** B: make the screen context's item now: the frame answers with the `screenItem` op of the same `request`. */
+  | { type: 'screenItem'; request: number }
+  /** C: the call the page shows changed (its data came, it failed). */
+  | { type: 'toolCall'; call: FrameToolCall }
+  /** D: the answer so far of the `write` op with this id. */
+  | { type: 'writeText'; write: number; text: string }
+  /** D: a menu key the page claimed (`editorKeys`) was pressed. */
+  | { type: 'editorKey'; key: EditorKey }
 
 const envelope = z.object({ op: z.string(), id: z.number().int().nonnegative().optional() })
 
