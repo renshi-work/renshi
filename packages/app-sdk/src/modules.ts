@@ -1,5 +1,6 @@
 import type { ComponentType, DragEvent, ReactNode } from 'react'
 import type {
+  AppFile,
   AppItemData,
   AttachToChatButtonProps,
   AppViewInfo,
@@ -125,10 +126,22 @@ export interface AppModule {
   /** `path`: the page it shows now, when the app's link to it changed (a path made of its name). */
   renameAppView(id: string, name: string, path?: string): Promise<void>
   removeAppView(id: string): Promise<void>
-  /** The installation's page in Settings, where its key is changed. */
+  /** The installation's page in Settings, where its key is changed: its Change key dialog open (SDK 1.4). */
   openAppSettings(): void
   /** In the computer's browser. */
   openUrl(url: string): void
+  /**
+   * Saves a file where the user picks, in Renshi's Save dialog (SDK 1.4): false when they cancel. Call it from a press,
+   * with the file, or a promise of it when its bytes must be fetched first (taken within 2 minutes).
+   */
+  saveFile(file: AppFile | Promise<AppFile>): Promise<boolean>
+  /** Saves files in a folder the user picks (SDK 1.4): false when they cancel. Call it from a press, as `saveFile`. */
+  saveFiles(files: AppFile[] | Promise<AppFile[]>): Promise<boolean>
+  /**
+   * Opens a file in the computer's app for its kind (SDK 1.4): a document or a picture, never a program (it rejects
+   * then: save it instead). Call it from a press, as `saveFile`.
+   */
+  openFile(file: AppFile | Promise<AppFile>): Promise<void>
   /** Whether the page shows inside Renshi's Notifications screen. */
   useEmbedded(): boolean
   /** The count on a sidebar view's logo (the sidebar's footer bar and its ⋯ menu); undefined hides it. */

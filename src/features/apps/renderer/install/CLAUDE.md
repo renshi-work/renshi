@@ -8,9 +8,10 @@ The keys' model is `main/keys/CLAUDE.md`.
 - `InstallAppDialog` always opens, the first time too (mounted with a `key` per opening): "Install ‹app›", or "Add
   another ‹app›" with the name "‹app› 2" selected. Name, then one password field per key with Get a key (the key's
   `link`). Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
-  field, else creates the installation with the checks. `useAppKeys` (also Change key and the composer's card) asks the
-  app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed: fields
-  shown, filled, a select, hints, numbered steps, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".
+  field, else creates the installation with the checks.
+- `useAppKeys` (also Change key and the composer's card) asks the app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed (an app
+  without a site key: its first plain key): fields shown, filled, labels, Get one links, a select, hints, numbered steps,
+  a line, a problem (`main/keys/CLAUDE.md`). A refused key shows even when hidden. A key the preview already holds shows as its line with "Use another".
 - Install shows no source, publisher or license (they are on the app's page), only "Not reviewed by Renshi" when it
   applies (`NotReviewed`); Make my own copy keeps them (`AppFactsBlock`).
 - With a connector the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppKeyDef, AppManifest } from './apps'
-import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, refusedLines } from './keys'
+import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, mailHostAllowed, parseHostPattern, refusedLines } from './keys'
 
 const linearKey: AppKeyDef = { name: 'LINEAR_API_KEY', link: 'https://linear.app/settings/account/security' }
 const sentryKey: AppKeyDef = { name: 'SENTRY_TOKEN', link: 'https://www.sentry.io/settings/tokens' }
@@ -104,5 +104,36 @@ describe('optional keys', () => {
 
   it("refusedLines: the check's own words, under the key it names", () => {
     expect(refusedLines({ KEY: { ok: false, key: 'SITE', line: 'This Odoo plan has no API.' }, OTHER: { ok: false }, OK: { ok: true } })).toEqual({ SITE: 'This Odoo plan has no API.' })
+  })
+})
+
+describe('mail servers in hosts', () => {
+  const values: Record<string, string> = { IMAP_SERVER: 'imap.harbour.example:993', SMTP_SERVER: 'smtp.harbour.example' }
+  const value = (name: string) => values[name]
+  const patterns = ['imaps://{{IMAP_SERVER}}', 'smtps://{{SMTP_SERVER}}']
+
+  it('parses a server key or a server, and nothing else under imaps:// and smtps://', () => {
+    expect(parseHostPattern('imaps://{{IMAP_SERVER}}')).toEqual({ kind: 'mail', protocol: 'imap', key: 'IMAP_SERVER' })
+    expect(parseHostPattern('smtps://smtp.gmail.com')).toEqual({ kind: 'mail', protocol: 'smtp', server: { host: 'smtp.gmail.com', port: 465 } })
+    expect(parseHostPattern('imaps://imap.gmail.com/x')).toHaveProperty('problem')
+  })
+
+  it('lets a secret go to the server a plain key names, for that protocol and port only', () => {
+    expect(mailHostAllowed(patterns, 'imap', { host: 'imap.harbour.example', port: 993 }, value)).toBe(true)
+    expect(mailHostAllowed(patterns, 'smtp', { host: 'smtp.harbour.example', port: 465 }, value)).toBe(true)
+    expect(mailHostAllowed(patterns, 'imap', { host: 'imap.harbour.example', port: 143 }, value)).toBe(false)
+    expect(mailHostAllowed(patterns, 'smtp', { host: 'imap.harbour.example', port: 993 }, value)).toBe(false)
+    expect(mailHostAllowed(patterns, 'imap', { host: 'imap.harbour.example', port: 993 }, () => undefined)).toBe(false)
+  })
+
+  it('never lets a web request go to a mail server', () => {
+    expect(allows(patterns, 'https://imap.harbour.example:993/', values)).toBe(false)
+  })
+
+  it('reads as the servers typed, or says which one before', () => {
+    expect(keyHostLabels(patterns, value)).toEqual(['imap.harbour.example', 'smtp.harbour.example'])
+    expect(keyHostLabels(patterns)).toEqual(['the servers you enter'])
+    expect(keyHostLabels(['imaps://{{IMAP_SERVER}}'])).toEqual(['the incoming server you enter'])
+    expect(keyHostLabels(['imaps://127.0.0.1:1143'])).toEqual(['127.0.0.1:1143'])
   })
 })

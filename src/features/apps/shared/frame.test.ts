@@ -63,6 +63,10 @@ describe('parseFrameOp', () => {
       removeView: { view: 'v' },
       openAppSettings: {},
       openUrl: { url: 'https://linear.app' },
+      saveFile: { file: { name: 'a.pdf', type: 'application/pdf', data: 'JVBERi0=' } },
+      saveFiles: { files: [{ name: 'a.pdf', data: 'JVBERi0=' }] },
+      filePress: {},
+      openFile: { file: { name: 'a.pdf', data: 'JVBERi0=' } },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },
       commands: { groups: [{ title: 'This conversation', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] }] }] },
@@ -98,6 +102,32 @@ describe('parseFrameOp', () => {
       const parsed = parseFrameOp({ op, ...(ASKING_OPS.has(op as keyof typeof FRAME_OPS) && { id: 7 }), ...payload })
       expect(parsed, op).toMatchObject({ ok: true, op: { op } })
     }
+  })
+
+  it("carries an item's file and SDK 1.4's files as a name, a type and base64 bytes, nothing else", () => {
+    const file = { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0xLjQ=' }
+    expect(parseFrameOp({ op: 'attach', id: 1, item: { title: 'Q3 plan.pdf', text: '', file: { ...file, path: '/etc/passwd' } } })).toEqual({
+      ok: true,
+      op: { op: 'attach', id: 1, item: { title: 'Q3 plan.pdf', text: '', file } }
+    })
+    expect(parseFrameOp({ op: 'saveFile', id: 2, file: { ...file, folder: '/tmp' } })).toEqual({ ok: true, op: { op: 'saveFile', id: 2, file } })
+    // Asking: the page hears whether it was saved, or why not.
+    expect(parseFrameOp({ op: 'openFile', file })).toEqual({ ok: false, error: '"openFile" needs an id.' })
+    // Not base64, or no bytes at all.
+    expect(parseFrameOp({ op: 'saveFile', id: 3, file: { name: 'a.pdf', data: 'not base64!' } }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'saveFile', id: 3, file: { name: 'a.pdf' } }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'saveFiles', id: 4, files: [] }).ok).toBe(false)
+  })
+
+  it('refuses a file over 50 MB, and files over 200 MB in all', () => {
+    const big = 'A'.repeat(Math.ceil((50 * 1024 * 1024 + 3) / 3) * 4)
+    const parsed = parseFrameOp({ op: 'openFile', id: 1, file: { name: 'a.pdf', data: big } })
+    expect(parsed).toMatchObject({ ok: false, error: expect.stringContaining('over 50 MB') })
+    const part = 'A'.repeat(Math.ceil((40 * 1024 * 1024) / 3) * 4)
+    expect(parseFrameOp({ op: 'saveFiles', id: 2, files: Array.from({ length: 6 }, (_, i) => ({ name: `${i}.bin`, data: part })) })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('over 200 MB in all')
+    })
   })
 
   it("checks a command's keys: one with mod, ctrl or alt is dropped, the rest written the one way", () => {

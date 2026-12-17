@@ -1,4 +1,5 @@
 import { INCLUDED_PUBLISHER, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest } from './apps'
+import { mailServerLabel, mailServerOf, sameMailServer, type MailProtocol, type MailServer } from './mail'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
 
@@ -76,13 +77,19 @@ export const refusedLines = (checks: AppKeyChecks = {}): Record<string, string> 
  * - `origin`: `https://api.linear.app` (a port if it says one);
  * - `subdomains`: `https://*.linear.app`, any host under it, not the domain itself;
  * - `local`: `http://localhost`, `http://127.0.0.1`, `http://[::1]` (https too), with no port = any port;
- * - `site`: `{{JIRA_SITE}}`, the value of a site key of the same app (`format: "site"`).
+ * - `site`: `{{JIRA_SITE}}`, the value of a site key of the same app (`format: "site"`);
+ * - `mail`: `imaps://{{IMAP_SERVER}}` (a plain key's value, "host:port") or `smtps://smtp.example.com:465`, a mail
+ *   server main signs in to (`mailConnection`), never a web address.
  */
 export type HostPattern =
   | { kind: 'origin'; origin: string }
   | { kind: 'subdomains'; suffix: string; port: string }
   | { kind: 'local'; protocol: string; hostname: string; port?: string }
   | { kind: 'site'; key: string }
+  | { kind: 'mail'; protocol: MailProtocol; key: string }
+  | { kind: 'mail'; protocol: MailProtocol; server: MailServer }
+
+const MAIL_PATTERN = /^(imaps|smtps):\/\/(.*)$/i
 
 const SITE_PATTERN = /^\{\{([A-Za-z_]\w*)\}\}$/
 
@@ -90,6 +97,14 @@ const SITE_PATTERN = /^\{\{([A-Za-z_]\w*)\}\}$/
 export function parseHostPattern(text: string): HostPattern | { problem: string } {
   const site = SITE_PATTERN.exec(text)
   if (site) return { kind: 'site', key: site[1] }
+  const mail = MAIL_PATTERN.exec(text)
+  if (mail) {
+    const protocol: MailProtocol = mail[1].toLowerCase() === 'imaps' ? 'imap' : 'smtp'
+    const key = SITE_PATTERN.exec(mail[2])
+    if (key) return { kind: 'mail', protocol, key: key[1] }
+    const server = mailServerOf(mail[2], protocol)
+    return server ? { kind: 'mail', protocol, server } : { problem: `"${text}": a mail server is ${mail[1]}://host:port or ${mail[1]}://{{KEY}}.` }
+  }
   const wild = /^https:\/\/\*\.([^/:]+)(:\d+)?$/i.exec(text)
   if (wild) {
     const labels = wild[1].toLowerCase().split('.')
@@ -165,9 +180,30 @@ export function hostAllowed(patterns: string[], url: URL, site: (name: string) =
         const value = site(p.key)
         return !!value && siteOf(value) === url.origin
       }
+      case 'mail':
+        // A mail server is never a web address.
+        return false
     }
   })
 }
+
+/**
+ * Whether a secret may go to a mail server (`mailConnection`): one of the patterns names this protocol and this server,
+ * itself or as a plain key's value (`value(name)`, "host:port"). Encryption is main's to hold (`server/mail.ts`).
+ */
+export function mailHostAllowed(patterns: string[], protocol: MailProtocol, server: MailServer, value: (name: string) => string | undefined): boolean {
+  return patterns.some((text) => {
+    const p = patternOf(text)
+    if (p?.kind !== 'mail' || p.protocol !== protocol) return false
+    if ('server' in p) return sameMailServer(p.server, server)
+    const named = value(p.key)
+    const found = named === undefined ? undefined : mailServerOf(named, protocol)
+    return !!found && sameMailServer(found, server)
+  })
+}
+
+const INCOMING = 'the incoming server you enter'
+const OUTGOING = 'the outgoing server you enter'
 
 /**
  * The patterns as the user reads them: "api.linear.app, mcp.linear.app", "linear.app and its subdomains",
@@ -188,9 +224,17 @@ export function keyHostLabels(patterns: string[], site: (name: string) => string
         const value = site(p.key)
         return [value ? siteLabel(value) : 'the site you enter']
       }
+      case 'mail': {
+        if ('server' in p) return [mailServerLabel(p.server, p.protocol)]
+        const value = site(p.key)
+        const server = value === undefined ? undefined : mailServerOf(value.replace(/^[a-z][a-z\d+.-]*:\/\//i, ''), p.protocol)
+        return [server ? mailServerLabel(server, p.protocol) : p.protocol === 'imap' ? INCOMING : OUTGOING]
+      }
     }
   })
-  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2))))
+  // Two mail servers not entered yet read as one.
+  const both = labels.includes(INCOMING) && labels.includes(OUTGOING)
+  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2)))).flatMap((label) => (!both ? [label] : label === INCOMING ? ['the servers you enter'] : label === OUTGOING ? [] : [label]))
   return [...new Set(out.map((label) => (labels.includes(`*.${label}`) ? `${label} and its subdomains` : label)))]
 }
 

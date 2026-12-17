@@ -10,6 +10,8 @@
   it puts in an address or a body so it cannot bring a `{{KEY}}`.
 - `optional` (plain keys only): the forms do not require it, `{{NAME}}` without a value fills as '', a keyed header
   left empty is not sent; typed blank ('' in `typed`) clears it (`enteredKeys`). `keysComplete` ignores it.
+- A mail server in hosts (`imaps://{{IMAP_SERVER}}`, `smtps://host:port`) takes a secret only through
+  `mailConnection` (`../server/CLAUDE.md`), never a web request; "Goes only to" shows the server typed.
 - Hosts: a secret is filled only toward its hosts (`AppKeyDef.hosts`, else the default of `keyHostPatterns`:
   link host + subdomains, `mcp` origin, site keys), over https (http to loopback). `filled` decides the origin with plain
   keys in and `x` for secrets (a body's too), then checks it does not move once filled. Redirects are followed by hand
@@ -33,8 +35,10 @@
   once a site key holds an address (before that it answers the site keys alone, without asking the app), with the plain
   values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
   fields shown (others not required nor saved), fills untyped ones, gives choices, hints, numbered `steps`, a line, a
-  `problem` that blocks Install. An app without a site key is asked once a plain value is typed. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
+  `problem` that blocks Install. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
   plain key is saved ("Change ‹address›" shows the rest).
+- An app without a site key is asked once a plain value is typed (the form shows its first plain key and the secrets
+  until then). SDK 1.4: `labels`, `links` (https) per key; a hidden key `fill` gives is saved.
 - check_app asks for each missing key through the composer's `AskCard` (`PermissionRequest.appKey`,
   `chat.apps.askAppKeys`), once per key and chat. Save runs the check (`SessionManager.pendingAppKeys`); a refusal
   keeps the card up.

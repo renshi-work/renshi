@@ -24,6 +24,9 @@ import { agentArtifactsClient, appsClient } from '../client'
 import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-runtime'
 import { QueryShare } from './query-share'
 
+
+/** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
+export const GRANT_MS = 2 * 60_000
 /** The page box, in the frame's coordinates or the window's. */
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -304,6 +307,7 @@ export class AppFrameHost {
       }
       case 'startSession': {
         if (!op.item && !op.options.prompt?.trim()) throw new Error('startSession(null, …) needs a prompt.')
+        if (op.item?.file) this.pressed('startSession with a file')
         // Sent at once only on the user's press in an installed app's page; else the words wait in the composer, read
         // before they reach the agent (a page on its own, or a preview: the agent's code).
         const { send, ...options } = op.options
@@ -313,6 +317,8 @@ export class AppFrameHost {
       case 'openSession':
         return calls.openSession(op.session, op.chat)
       case 'attach':
+        // A file is written into the session: only on the user's press, as a drag out.
+        if (op.item.file) this.pressed('attachToChat with a file')
         return calls.attach(op.item, op.chat)
       case 'addView':
         if (this.source.kind === 'installation') ui.onAddView?.(op.view)
@@ -325,6 +331,17 @@ export class AppFrameHost {
         return calls.openAppSettings()
       case 'openUrl':
         return calls.openUrl(op.url)
+      case 'filePress':
+        return this.grantPress()
+      case 'saveFile':
+        this.pressed('saveFile', op.grant)
+        return calls.saveFile(op.file)
+      case 'saveFiles':
+        this.pressed('saveFiles', op.grant)
+        return calls.saveFiles(op.files)
+      case 'openFile':
+        this.pressed('openFile', op.grant)
+        return calls.openFile(op.file)
       case 'setCount':
         return ui.onCount?.(op.count)
       case 'setTitle':
@@ -396,6 +413,35 @@ export class AppFrameHost {
       default:
         return op satisfies never
     }
+  }
+
+  /**
+   * What writes a file or opens one needs the user's press in this frame, on screen (`user-acts.ts`): a page on its own
+   * gets this refusal. The press's activation lasts 5 s: the page has the bytes at hand before it asks.
+   */
+  private pressed(what: string, grant?: string) {
+    if (grant !== undefined && this.useGrant(grant)) return
+    if (!this.ui.userActed?.()) throw new Error(`${what} needs the user's press in the page: call it from a click, with the file at hand.`)
+  }
+
+  /** Presses taken for a file still on its way (`filePress`): each good once, for `GRANT_MS`. */
+  private grants = new Map<string, number>()
+
+  /** The user's press, kept for a file the page is still fetching (a mail's attachment): given only while the press is fresh. */
+  private grantPress(): string {
+    this.pressed('Opening or saving a file')
+    const now = Date.now()
+    for (const [id, until] of this.grants) if (until < now) this.grants.delete(id)
+    if (this.grants.size >= 8) throw new Error('Too many files waiting for the user’s press.')
+    const id = crypto.randomUUID()
+    this.grants.set(id, now + GRANT_MS)
+    return id
+  }
+
+  private useGrant(grant: string): boolean {
+    const until = this.grants.get(grant)
+    this.grants.delete(grant)
+    return until !== undefined && until >= Date.now()
   }
 
   /** `api` as legacy-api.ts makes it here: its reads, the settings' secret values blanked before they cross. */

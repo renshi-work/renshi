@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bundleServerHost } from './host-bundle'
-import { hostEnv, hostFlags, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
+import { openMail } from './mail'
+import { scriptedMailServer } from './mail-test-server'
+import { hostEnv, hostFlags, MAIL_CONNECTIONS, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
 import type { FromHost, Refusal, ToHost } from './remote'
 
 describe('flags and env per tier', () => {
@@ -137,6 +139,34 @@ exports.notificationActions = [{ id: 'close', run: (n, option) => n.id + ':' + o
 exports.fail = () => { throw Object.assign(new Error('nope'), { code: 'E_NOPE' }) }
 exports.read = (file) => fs.readFileSync(file, 'utf8')
 exports.forge = (refusal) => { process.send({ type: 'refused', refusal }); return 'sent' }
+const mailbox = (protocol) => ({ protocol, server: protocol === 'imap' ? '{{IMAP_SERVER}}' : '{{SMTP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' })
+exports.mailUser = async () => {
+  const stream = await renshi.mailConnection(mailbox('imap'))
+  stream.destroy()
+  return stream.user
+}
+exports.mailServer = async (protocol) => {
+  const stream = await renshi.mailConnection(mailbox(protocol))
+  stream.destroy()
+  return stream.server
+}
+exports.mailList = async () => {
+  const { ImapFlow } = require('imapflow')
+  const stream = await renshi.mailConnection(mailbox('imap'))
+  const client = new ImapFlow({ host: 'mail.example', port: 993, secure: true, logger: false, transport: { connect: (_o, done) => { setImmediate(done); return stream } } })
+  await client.connect()
+  const paths = (await client.list()).map((box) => box.path)
+  await client.logout()
+  return paths
+}
+exports.mailSend = async () => {
+  const transport = require('nodemailer').createTransport({ host: 'mail.example', port: 465, secure: true, getSocket: (_o, done) => renshi.mailConnection(mailbox('smtp')).then((connection) => done(null, { connection, secured: true }), done) })
+  return (await transport.sendMail({ from: 'sam@mail.example', to: 'ann@mail.example', subject: 'Hello', text: 'Hi' })).accepted
+}
+exports.mailParse = async () => (await require('postal-mime').default.parse('Subject: Hi\r\nFrom: Ann <ann@mail.example>\r\n\r\nThere')).from
+exports.mailRefused = () => renshi.mailConnection({ ...mailbox('imap'), server: 'imap.elsewhere.example' }).then(() => 'opened', (e) => e.code)
+exports.mailServers = (address) => renshi.mailServers(address)
+exports.mailMany = async (n) => (await Promise.allSettled(Array.from({ length: n }, () => renshi.mailConnection(mailbox('imap'))))).map((r) => (r.status === 'rejected' ? r.reason.message : 'opened'))
 exports.git = () => require('node:child_process').execFileSync('git', ['branch', '--format=%(refname:short)'], { encoding: 'utf8' })
 `
 
@@ -241,6 +271,41 @@ describe.skipIf(!NODE)('the server host process', { timeout: 30_000 }, () => {
     expect(await (exports.notificationActions as { run: (...a: unknown[]) => Promise<unknown> }[])[0].run({ id: 'n1' }, 'done')).toBe('n1:done')
     await expect(h.call(['fail'], [])).rejects.toMatchObject({ message: 'nope', code: 'E_NOPE' })
     expect(await attempt(h, 'readFile', join(dir, 'package.json'))).toBe('ok {"name":"probe"}')
+  })
+
+  it('confined: mail over connections main signed in to, with ImapFlow, Nodemailer and PostalMime of its own', async () => {
+    const imap = await scriptedMailServer({ protocol: 'imap', security: 'starttls', user: 'sam@mail.example', password: 'pa ss"\\' })
+    const smtp = await scriptedMailServer({ protocol: 'smtp', security: 'starttls', user: 'sam@mail.example', password: 'pa ss"\\' })
+    const values: Record<string, string> = {
+      MAIL_ADDRESS: 'sam@mail.example',
+      MAIL_PASSWORD: 'pa ss"\\',
+      IMAP_SERVER: `127.0.0.1:${imap.port}`,
+      SMTP_SERVER: `127.0.0.1:${smtp.port}`
+    }
+    const scope = { key: (n: string) => values[n], secret: (n: string) => n === 'MAIL_PASSWORD', hosts: () => ['imaps://{{IMAP_SERVER}}', 'smtps://{{SMTP_SERVER}}'] }
+    try {
+      const h = host({ preview: false, mail: (req) => openMail(req, scope), mailServers: async () => ({ provider: 'google', source: 'provider' }) })
+      expect(await h.call(['mailList'], [])).toContain('INBOX')
+      expect(await h.call(['mailUser'], [])).toBe('sam@mail.example')
+      expect(await h.call(['mailServer'], ['imap'])).toBe(`127.0.0.1:${imap.port}`)
+      expect(await h.call(['mailServer'], ['smtp'])).toBe(`127.0.0.1:${smtp.port}`)
+      expect(await h.call(['mailSend'], [])).toEqual(['ann@mail.example'])
+      expect(await h.call(['mailParse'], [])).toEqual({ name: 'Ann', address: 'ann@mail.example' })
+      expect(await h.call(['mailRefused'], [])).toBe('MAIL_REFUSED')
+      expect(await h.call(['mailServers'], ['sam@gmail.com'])).toEqual({ provider: 'google', source: 'provider' })
+      expect(imap.signIns).toEqual([0, 1, 2].map(() => ({ user: 'sam@mail.example', password: 'pa ss"\\' })))
+      expect(smtp.heard.some((line) => line.startsWith('DATA ') && line.includes('Subject: Hello'))).toBe(true)
+    } finally {
+      await Promise.all([imap.close(), smtp.close()])
+    }
+  })
+
+  it('opens at most MAIL_CONNECTIONS at once, those still signing in counted', async () => {
+    let asked = 0
+    const h = host({ preview: false, mail: () => (asked++, new Promise((_, reject) => setTimeout(() => reject(new Error('signing in failed')), 200))) })
+    const results = (await h.call(['mailMany'], [12])) as string[]
+    expect(asked).toBe(MAIL_CONNECTIONS)
+    expect(results.filter((r) => r.startsWith('At most'))).toHaveLength(12 - MAIL_CONNECTIONS)
   })
 
   it('confined: no file outside its folders, no command, worker or addon', async () => {

@@ -222,6 +222,7 @@ useCommands([
     assignee, labels, comments when loaded, and link (markdown). Build it from what the page already loaded: never fetch on
     drag. The pill's card shows its start, so put the description first.
   - `url`: its page on the web. `path`: its page in this app (`/issues/ENG-12`): a click on the pill opens it there.
+  - `file` (SDK 1.4, `"sdk": "^1.4"`): an item that IS a file (an email's attachment): `{ name, type?, data }`, its bytes as base64, 50 MB at most. It goes into the chat as the file itself (an upload the agent reads), not as a pill of the app; `title` is still required (the file's name). Attach it, start a session with it or drag it only from the user's press, with the bytes already loaded.
   - Offer items on rows and pages, and on their sub-objects (comments) too: `const item = issueItem(issue)` in data.ts, used everywhere below.
 - `startSession(item, options?)`: opens a new Renshi session with the item's pill in the composer, followed by `options.prompt`,
   for the user to send.
@@ -247,7 +248,14 @@ useCommands([
   - `useAppViews()` → `{ id, name, place, project?, path }[]`: `place` is `'sidebar'` or `'sessions'`, `path` the page it opens.
   - `addAppView({ name, path, place? })`: opens Renshi's Add view dialog, filled in; the user adds the view. Not on the `/settings` page nor in Notifications.
   - `renameAppView(id, name, path?)` (`path` when the page's own path changed with its name), `removeAppView(id)`.
-- `openAppSettings()`: the installation's page in Settings, where the user changes its keys (for a "Change token" button on a refused request). Nothing in a preview.
+- `openAppSettings()`: the installation's page in Settings with its Change key dialog open (SDK 1.4; before, the page alone), for a "Change key" button on a refused request or on the app's own `/settings`. Nothing in a preview.
+
+## Files (SDK 1.4)
+A file is `{ name, type?, data }`: its name (Renshi makes it safe: no folder, no leading dot), its media type (`application/pdf`), its bytes as base64. 50 MB a file. The page never names a path: the user picks where, or Renshi does. Each call needs the user's press in the page (a click handler), within a few seconds. When the bytes must be fetched first (an attachment), pass the promise itself, `openFile(download())`, not its result: Renshi takes the press at once and the file when it arrives, within 2 minutes.
+- `saveFile(file)` → `Promise<boolean>`: Renshi's Save dialog, the name proposed, in Downloads; `false` when the user cancels.
+- `saveFiles(files)` → `Promise<boolean>`: a folder the user picks, each file saved there under its name, a name already taken numbered ("report 2.pdf"): nothing is written over. 100 files, 200 MB in all.
+- `openFile(file)` → `Promise<void>`: opens a document or a picture (PDF, images, text, CSV, JSON, Office files) in the computer's app for it. Any other kind (a program, a script, HTML, an archive, no extension) rejects with "Renshi opens only documents and pictures from an app. Save it to open it.": show that, and offer Save.
+- An item that is a file: `file` on the item (above).
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.
 
@@ -321,6 +329,8 @@ const { data } = useQuery(() => server.branches(project), [project])
 - `projects()`: the user's projects; `sessions()`: Renshi's sessions (`{ id, title, project }`).
 - `notifications`: what the app reports to the user ("Background checks and notifications", below).
 - `dir`: the app's folder; `dataDir`: a folder for files the installation keeps.
+- `mailConnection({ protocol: 'imap' | 'smtp', server, user, password })` (SDK 1.4): a mailbox's connection, already encrypted and signed in by Renshi, so the password never reaches the app. Write keys as `{{NAME}}` (`server: '{{IMAP_SERVER}}'`, `password: '{{MAIL_PASSWORD}}'`); the secret's `hosts` name the servers it may go to, `"imaps://{{IMAP_SERVER}}"` and `"smtps://{{SMTP_SERVER}}"` (a plain key holding `host` or `host:port`). It resolves to a stream that starts with `* PREAUTH …` / `220 …`, whose `user` is who it signed in as (the mailbox's address, for a From; absent when `user` held a secret) and `server` the server reached, as people write it (`imap.example.com`, its port when not the usual one: for a settings page that shows where the mailbox is): give it to ImapFlow as `transport: { connect: (_o, done) => { mailConnection(…).then((s) => done(null, s), done) } }` (or open it first and return it), and to Nodemailer as `getSocket: (_o, cb) => mailConnection(…).then((connection) => cb(null, { connection, secured: true }), cb)`. `imapflow`, `nodemailer` and `postal-mime` are Renshi's own: list them in `dependencies`, nothing is installed. A failure's `code`: `MAIL_PASSWORD` (`message`: "‹server› refused the sign-in: ‹its words›"), `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED`, `MAIL_NO_KEY`. Only this computer may answer unencrypted (a local bridge).
+- `mailServers(address)` (SDK 1.4): the servers of an email address, `{ provider?, imap?, smtp?, source }` (`'provider'`, `'dns'`, `'guess'` or `'none'`; Microsoft is named with no servers: its mailboxes need its own sign-in).
 Everything else is Node: `node:fs`, `node:child_process`, any package. While you build the app, its server.ts keeps to its own folder, its packages and `dataDir`: running a command, reading or writing files elsewhere, native code, a local socket, a service on this computer or its network (`localhost`, `192.168.…`, by `fetch` too) and its packages' install scripts first need the user's yes. `check_app` asks the user once when the app tries one of them or its code names a command, native code or workers (until then the call fails with `ERR_ACCESS_DENIED`) and says what was answered; an app that only uses `fetch`, `db` and `notifications` never asks. Installed, it keeps what the user answered: allowed, all of Node; otherwise its own folders, as while you build it. Keep calls short and `await` the I/O: a call that runs past a minute is stopped.
 
 ### Sessions on an item
@@ -372,6 +382,8 @@ An app whose fields depend on the service at the typed address (its version, its
 - `hints`: a quiet word after a label (`{ ODOO_LOGIN: 'Odoo 18 and earlier' }`); `line`: one quiet line under the fields ("Odoo 19").
 - `steps` (SDK 1.3): up to 6 numbered steps above the line, for a key the user must fetch from the service ("Press Get one", "Name it Renshi and press Create", "Paste it here").
 - `problem: { key, line }`: said under that field ("No Odoo at this address."); Install stays off.
+- `labels` (SDK 1.4): a field's label for this address (`{ MAIL_PASSWORD: 'App password' }`); `links`: its Get one button, https only (`{ MAIL_PASSWORD: { label: 'Get one', url: 'https://…' } }`).
+- A hidden key that `fill` gives is saved too (SDK 1.4): a mail app hides its server fields and fills them from the address.
 If it throws or takes over 15 s, every field shows as it is.
 
 ### Background checks and notifications

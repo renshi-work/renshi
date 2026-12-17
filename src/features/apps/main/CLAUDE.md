@@ -65,11 +65,11 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   index.js, unpacked from the asar) loads the module (Drizzle and date-fns are its own: a confined child reads none of
   Renshi's node_modules), answers calls by path (`server/remote.ts`: functions cross as `{ $fn: path }`) and asks main for
   fetch and notifications; `server/guards.ts` keeps `node:sqlite` writing in the data folder, ATTACH off, sockets
-  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24+ (CI;
-  locally `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`).
+  off Renshi's ports (every tier), .asar archives closed (below `system`). Its process tests run on Node 24+ (CI; locally
+  Electron as Node: `server/CLAUDE.md`).
 - Every request an app makes, page or server.ts, goes out from main with the holder's keys filled in (`appFetch`,
   `server/fetch.ts`; `keys/CLAUDE.md`), never to Renshi's own ports, nor a confined preview's (`pageFetchScope`) to this
-  computer or its network (`refuseLocal`), redirects and names resolving there included.
+  computer or its network (`refuseLocal`), redirects and names resolving there included. Mail: `server/CLAUDE.md`.
 
 ## The agent's tools
 

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import { commandKeys } from './commands'
+import { APP_FILE_MAX_BYTES, APP_FILES_MAX, APP_FILES_MAX_BYTES } from './files'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppView, SessionAppItem } from './types'
 
@@ -21,6 +22,28 @@ const rect = z.object({ x: z.number(), y: z.number(), width: z.number(), height:
 const point = { x: z.number(), y: z.number() }
 
 /** An item as the page hands it over (`AppItemData` of @renshi/app-sdk): never with a `source`, the parent adds its own. */
+// The files' schemas live here, not in files.ts: the preload reads `./index`, and zod is not in its sandbox.
+/** The base64 length of `bytes` bytes, padded. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+
+/** A file as a page sends it: a name, a media type, its bytes as base64 (checked again in main as they are decoded). */
+export const appFileSchema = z.object({
+  name: z.string().max(1_000),
+  type: z.string().max(200).optional(),
+  data: z
+    .string()
+    .max(base64Length(APP_FILE_MAX_BYTES), `is over ${APP_FILE_MAX_BYTES / 1024 / 1024} MB`)
+    .refine((data) => BASE64.test(data) && data.length % 4 !== 1, 'is not base64')
+})
+
+/** `saveFiles`' files: one at least, under the count and the bytes in all. */
+export const appFilesSchema = z
+  .array(appFileSchema)
+  .min(1)
+  .max(APP_FILES_MAX)
+  .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= base64Length(APP_FILES_MAX_BYTES), `are over ${APP_FILES_MAX_BYTES / 1024 / 1024} MB in all`)
+
 const item = z.object({
   title: text(2_000),
   id: text(500).optional(),
@@ -29,7 +52,9 @@ const item = z.object({
   meta: text(2_000).optional(),
   text: text(1_000_000),
   url: text(8_000).optional(),
-  path: text(8_000).optional()
+  path: text(8_000).optional(),
+  /** An item that is a file (SDK 1.4): it goes into the chat as an upload of the session, never with a path. */
+  file: appFileSchema.optional()
 })
 
 const request = z.object({
@@ -139,6 +164,15 @@ export const FRAME_OPS = {
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
+  /**
+   * SDK 1.4's files, each on the user's press in the frame: saved where they pick (Renshi's Save dialog; a folder for
+   * several, no file written over), or opened in the computer's app for its kind (documents and pictures only).
+   */
+  /** The user's press taken now, for a file whose bytes come later: a grant the next file op names (`filePress`). */
+  filePress: z.object({}),
+  saveFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
+  saveFiles: z.object({ files: appFilesSchema, grant: text(64).optional() }),
+  openFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
   /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
@@ -233,6 +267,10 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'legacyApi',
   'startSession',
   'attach',
+  'filePress',
+  'saveFile',
+  'saveFiles',
+  'openFile',
   'renameView',
   'removeView',
   'focus',
