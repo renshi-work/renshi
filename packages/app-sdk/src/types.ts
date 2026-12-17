@@ -172,7 +172,7 @@ export interface AppKeyCheck {
  * a secret (a `{{SECRET}}` fails), and its `fetch` reaches only the typed site's origin.
  */
 export interface KeysDescription {
-  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved (hide only `optional` ones). */
+  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved, except one `fill` gives (SDK 1.4: a mail server found from the address). */
   show?: string[]
   /** Values for fields the user has not typed in (a database name). */
   fill?: Record<string, string>
@@ -184,6 +184,10 @@ export interface KeysDescription {
   line?: string
   /** SDK 1.3: numbered steps above the line, for a key that must be fetched from the service (at most 6). */
   steps?: string[]
+  /** SDK 1.4: a field's label instead of the manifest's: `{ MAIL_PASSWORD: 'App password' }`. */
+  labels?: Record<string, string>
+  /** SDK 1.4: where to get a key instead of its manifest `link`, and the link's words: `{ MAIL_PASSWORD: { label: 'Get one', url: 'https://…' } }` (https only). */
+  links?: Record<string, { label: string; url: string }>
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }

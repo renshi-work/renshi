@@ -1,4 +1,4 @@
-import { isSecretKey, keyHostLabels, siteOf, type AppKeyDef } from '../../shared'
+import { isSecretKey, keyHostLabels, parseHostPattern, siteOf, type AppKeyDef } from '../../shared'
 import { FieldDescription } from '@renshi/design/components/field'
 import { AppKeyField } from './AppKeyField'
 import type { AppKeysForm } from './use-app-keys'
@@ -21,6 +21,13 @@ export function AppKeyFields({ form, placeholder, autoFocus }: { form: AppKeysFo
     if (!field) return undefined
     return field.format === 'site' ? siteOf(form.text(field)) : form.text(field).trim() || undefined
   }
+  // A secret going only to mail servers nobody typed or found yet: no line until there is one to name.
+  const unknownServers = (def: AppKeyDef) =>
+    !!def.hosts?.length &&
+    def.hosts.every((host) => {
+      const pattern = parseHostPattern(host)
+      return 'kind' in pattern && pattern.kind === 'mail' && 'key' in pattern && !site(pattern.key) && !shown.some((d) => d.name === pattern.key)
+    })
   const refusal = (def: AppKeyDef) =>
     refused.includes(def.name)
       ? (refusedLines[def.name] ?? keyRefusedLine(def, false, shown))
@@ -39,8 +46,10 @@ export function AppKeyFields({ form, placeholder, autoFocus }: { form: AppKeysFo
           refused={refusal(def)}
           placeholder={!isSecretKey(def) ? def.placeholder : form.kept(def) ? '••••••••••••' : placeholder(def)}
           linkLabel={several && secretWord(def) === 'token' ? 'Create a token' : 'Get a key'}
-          goesTo={keyHostsLine(def, site)}
+          goesTo={unknownServers(def) ? undefined : keyHostsLine(def, site)}
           hint={described?.hints?.[def.name]}
+          label={described?.labels?.[def.name]}
+          link={described?.links?.[def.name]}
           choices={form.choices(def)}
           autoFocus={autoFocus && def === firstBlank}
           onChange={(text) => form.set(def, text)}

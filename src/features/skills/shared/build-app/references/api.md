@@ -321,6 +321,8 @@ const { data } = useQuery(() => server.branches(project), [project])
 - `projects()`: the user's projects; `sessions()`: Renshi's sessions (`{ id, title, project }`).
 - `notifications`: what the app reports to the user ("Background checks and notifications", below).
 - `dir`: the app's folder; `dataDir`: a folder for files the installation keeps.
+- `mailConnection({ protocol: 'imap' | 'smtp', server, user, password })` (SDK 1.4): a mailbox's connection, already encrypted and signed in by Renshi, so the password never reaches the app. Write keys as `{{NAME}}` (`server: '{{IMAP_SERVER}}'`, `password: '{{MAIL_PASSWORD}}'`); the secret's `hosts` name the servers it may go to, `"imaps://{{IMAP_SERVER}}"` and `"smtps://{{SMTP_SERVER}}"` (a plain key holding `host` or `host:port`). It resolves to a stream that starts with `* PREAUTH …` / `220 …`: give it to ImapFlow as `transport: { connect: (_o, done) => { mailConnection(…).then((s) => done(null, s), done) } }` (or open it first and return it), and to Nodemailer as `getSocket: (_o, cb) => mailConnection(…).then((connection) => cb(null, { connection, secured: true }), cb)`. `imapflow`, `nodemailer` and `postal-mime` are Renshi's own: list them in `dependencies`, nothing is installed. A failure's `code`: `MAIL_PASSWORD` (the server refused the sign-in; its words in `message`), `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED`, `MAIL_NO_KEY`. Only this computer may answer unencrypted (a local bridge).
+- `mailServers(address)` (SDK 1.4): the servers of an email address, `{ provider?, imap?, smtp?, source }` (`'provider'`, `'dns'`, `'guess'` or `'none'`; Microsoft is named with no servers: its mailboxes need its own sign-in).
 Everything else is Node: `node:fs`, `node:child_process`, any package. While you build the app, its server.ts keeps to its own folder, its packages and `dataDir`: running a command, reading or writing files elsewhere, native code, a local socket, a service on this computer or its network (`localhost`, `192.168.…`, by `fetch` too) and its packages' install scripts first need the user's yes. `check_app` asks the user once when the app tries one of them or its code names a command, native code or workers (until then the call fails with `ERR_ACCESS_DENIED`) and says what was answered; an app that only uses `fetch`, `db` and `notifications` never asks. Installed, it keeps what the user answered: allowed, all of Node; otherwise its own folders, as while you build it. Keep calls short and `await` the I/O: a call that runs past a minute is stopped.
 
 ### Sessions on an item
@@ -372,6 +374,8 @@ An app whose fields depend on the service at the typed address (its version, its
 - `hints`: a quiet word after a label (`{ ODOO_LOGIN: 'Odoo 18 and earlier' }`); `line`: one quiet line under the fields ("Odoo 19").
 - `steps` (SDK 1.3): up to 6 numbered steps above the line, for a key the user must fetch from the service ("Press Get one", "Name it Renshi and press Create", "Paste it here").
 - `problem: { key, line }`: said under that field ("No Odoo at this address."); Install stays off.
+- `labels` (SDK 1.4): a field's label for this address (`{ MAIL_PASSWORD: 'App password' }`); `links`: its Get one button, https only (`{ MAIL_PASSWORD: { label: 'Get one', url: 'https://…' } }`).
+- A hidden key that `fill` gives is saved too (SDK 1.4): a mail app hides its server fields and fills them from the address.
 If it throws or takes over 15 s, every field shows as it is.
 
 ### Background checks and notifications

@@ -132,7 +132,8 @@ describe('mail servers in hosts', () => {
 
   it('reads as the servers typed, or says which one before', () => {
     expect(keyHostLabels(patterns, value)).toEqual(['imap.harbour.example', 'smtp.harbour.example'])
-    expect(keyHostLabels(patterns)).toEqual(['the incoming server you enter', 'the outgoing server you enter'])
+    expect(keyHostLabels(patterns)).toEqual(['the servers you enter'])
+    expect(keyHostLabels(['imaps://{{IMAP_SERVER}}'])).toEqual(['the incoming server you enter'])
     expect(keyHostLabels(['imaps://127.0.0.1:1143'])).toEqual(['127.0.0.1:1143'])
   })
 })

@@ -160,6 +160,12 @@ describe('describeAppKeys', () => {
     const steps = ['Open the page', ' ', 'Name it Renshi ', 3, ...Array.from({ length: 8 }, (_, i) => `More ${i}`)]
     expect(keysDescription({ steps }, defs)).toEqual({ steps: ['Open the page', 'Name it Renshi', 'More 0', 'More 1', 'More 2', 'More 3'] })
     expect(keysDescription({ steps: 'Open the page' }, defs)).toEqual({})
+    // Labels and links: known keys only, a link over https only.
+    const links = { KEY: { label: 'Get one', url: 'https://myaccount.example/apppasswords' }, SITE: { label: 'x', url: 'http://plain.example' }, NOPE: { label: 'y', url: 'https://a.example' } }
+    expect(keysDescription({ labels: { KEY: ' App password ', NOPE: 'x' }, links }, defs)).toEqual({
+      labels: { KEY: 'App password' },
+      links: { KEY: { label: 'Get one', url: 'https://myaccount.example/apppasswords' } }
+    })
   })
 
   it('shows the site keys alone before an address is typed, without asking the app', async () => {

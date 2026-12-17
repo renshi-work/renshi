@@ -269,6 +269,17 @@ export function keysDescription(answer: unknown, defs: AppKeyDef[]): KeysDescrip
   const hints = record(raw.hints, names, text)
   const line = text(raw.line)
   const steps = Array.isArray(raw.steps) ? raw.steps.flatMap((step) => text(step) ?? []).slice(0, 6) : []
+  const labels = record(raw.labels, names, (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : undefined))
+  const links = record(raw.links, names, (v) => {
+    const link = v as { label?: unknown; url?: unknown } | null
+    if (!link || typeof link !== 'object' || typeof link.label !== 'string' || !link.label.trim() || typeof link.url !== 'string') return undefined
+    try {
+      const url = new URL(link.url)
+      return url.protocol === 'https:' ? { label: link.label.trim().slice(0, 30), url: url.href } : undefined
+    } catch {
+      return undefined
+    }
+  })
   const problem = raw.problem as { key?: unknown; line?: unknown } | undefined
   const problemLine = problem && typeof problem === 'object' && typeof problem.key === 'string' && names.has(problem.key) ? text(problem.line) : undefined
   return {
@@ -277,6 +288,8 @@ export function keysDescription(answer: unknown, defs: AppKeyDef[]): KeysDescrip
     ...(choices && { choices }),
     ...(hints && { hints }),
     ...(steps.length && { steps }),
+    ...(labels && { labels }),
+    ...(links && { links }),
     ...(line && { line }),
     ...(problemLine && { problem: { key: problem!.key as string, line: problemLine } })
   }

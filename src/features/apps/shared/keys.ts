@@ -202,6 +202,9 @@ export function mailHostAllowed(patterns: string[], protocol: MailProtocol, serv
   })
 }
 
+const INCOMING = 'the incoming server you enter'
+const OUTGOING = 'the outgoing server you enter'
+
 /**
  * The patterns as the user reads them: "api.linear.app, mcp.linear.app", "linear.app and its subdomains",
  * "acme.atlassian.net" for a site key (its value, else "the site you enter").
@@ -225,11 +228,13 @@ export function keyHostLabels(patterns: string[], site: (name: string) => string
         if ('server' in p) return [mailServerLabel(p.server, p.protocol)]
         const value = site(p.key)
         const server = value === undefined ? undefined : mailServerOf(value.replace(/^[a-z][a-z\d+.-]*:\/\//i, ''), p.protocol)
-        return [server ? mailServerLabel(server, p.protocol) : p.protocol === 'imap' ? 'the incoming server you enter' : 'the outgoing server you enter']
+        return [server ? mailServerLabel(server, p.protocol) : p.protocol === 'imap' ? INCOMING : OUTGOING]
       }
     }
   })
-  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2))))
+  // Two mail servers not entered yet read as one.
+  const both = labels.includes(INCOMING) && labels.includes(OUTGOING)
+  const out = labels.filter((label) => !(label.startsWith('*.') && labels.includes(label.slice(2)))).flatMap((label) => (!both ? [label] : label === INCOMING ? ['the servers you enter'] : label === OUTGOING ? [] : [label]))
   return [...new Set(out.map((label) => (labels.includes(`*.${label}`) ? `${label} and its subdomains` : label)))]
 }
 
