@@ -68,7 +68,7 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
 
 | Behaviour | Now | Checked |
 |---|---|---|
-| Test Cases and Test Results | Differs: one view, Testing, in sessions of any project; the two tabs only stand in | Code, `tabs.test.ts`; built app |
+| Test Cases and Test Results | Differs: one view, Testing, in sessions of Git projects and of those the user adds it to; the two tabs only stand in | Code, `tabs.test.ts`; built app |
 | Launcher, + and palette | Holds, as an app view | Built app |
 | Tree, search, filters, ticks, Run all, Run N, Stop | Holds | Code, `tree.test.ts` |
 | Case page: facts, history, code, Show in Files | Holds for runs made in Testing; old runs are not in a test's history | Code |
@@ -100,7 +100,7 @@ Where Testing is installed and cannot start, the built-in feature stands in, who
 | A batch's files | Holds, read by Testing through Renshi (it cannot write there) | Code, `session-tests.test.ts` |
 | `Project.tests`, `ProjectSettings.testConfig` | Holds, kept; `testConfig` is `internal` | Code |
 | After going back to an older Renshi | Old runs are there, Testing's are not (their files stay) | Release notes |
-| A non-Git project | Gained: Testing has no `repository` rule, so it works there too; only "files changed since" a run is missing, Git being what tells it | Code, `main/testing.test.ts` |
+| A non-Git project | Gained: Testing is not there by itself ("All projects" covers the Git ones), but the user can add it to such a project, where it works; only "files changed since" a run is missing | Code, `shared/places.test.ts` |
 
 ## Measured
 

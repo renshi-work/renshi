@@ -85,11 +85,15 @@ describe('installing an app', () => {
     expect(appInProject(made, NOTES.path)).toBe(false)
   })
 
-  it('refuses a place or a project its manifest does not allow, and leaves nothing', async () => {
+  it('refuses a place its manifest does not allow, and leaves nothing', async () => {
     await expect(createInstallation(DESK, { name: 'Desk', keys: {}, show: { place: 'sidebar' } })).rejects.toThrow('Release Desk only shows in sessions.')
-    await expect(install('Desk', [NOTES.path])).rejects.toThrow('Release Desk needs a Git repository: /work/notes is not one.')
     expect(settings.apps).toEqual([])
     expect(existsSync(join(paths.root, 'app-data'))).toBe(false)
+  })
+
+  it('goes into a project without Git when the user chooses it, though made for Git', async () => {
+    const made = await install('Desk', [NOTES.path])
+    expect(made.views.map((v) => v.projects)).toEqual([[NOTES.path]])
   })
 
   it('refuses a second one of an app installed once at most, and a short name another app has', async () => {

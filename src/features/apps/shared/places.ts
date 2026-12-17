@@ -19,17 +19,26 @@ export const sessionsOnly = (manifest: Rules | undefined): boolean => !appPlaces
 /** The projects a view shows in; undefined = every one. */
 export const viewProjects = (view: Pick<AppView, 'project' | 'projects'>): string[] | undefined => view.projects ?? (view.project ? [view.project] : undefined)
 
-/** Why an app cannot be in a project's sessions, as its greyed row says it; undefined when it can. `project`: undefined for No project. */
+/**
+ * Why "All projects" leaves a project out, as its row says it; undefined when it covers it. `project`: undefined for No
+ * project. An app made for Git repositories (`repository`) is in the others only when the user adds it there.
+ */
 export const projectProblem = (manifest: Rules | undefined, project: ProjectFacts | undefined): string | undefined =>
   manifest?.repository && !project?.git ? 'Not a Git repository' : undefined
 
-/** What an app needs that a project is not, as a row that cannot open there says it; undefined when it can be there. */
+/** Why a view in "All projects" is not in this project's sessions, as the palette's row says it; undefined when it is. */
 export const projectNeed = (manifest: Rules | undefined, project: ProjectFacts | undefined): string | undefined =>
-  projectProblem(manifest, project) && 'Needs a Git repository'
+  projectProblem(manifest, project) && 'Not a Git repository: add it to this project in the app’s Views'
 
-/** Whether a view shows in the sessions of a project (its path, or No project's). `known`: the project, when it is one. */
-export const viewInProject = (view: Pick<AppView, 'place' | 'project' | 'projects'>, project: string, manifest: Rules | undefined, known: ProjectFacts | undefined): boolean =>
-  view.place === 'sessions' && (viewProjects(view)?.includes(project) ?? true) && !projectProblem(manifest, known)
+/**
+ * Whether a view shows in the sessions of a project (its path, or No project's). `known`: the project, when it is one.
+ * "All projects" leaves out those `projectProblem` names; a project the user chose is always in.
+ */
+export const viewInProject = (view: Pick<AppView, 'place' | 'project' | 'projects'>, project: string, manifest: Rules | undefined, known: ProjectFacts | undefined): boolean => {
+  if (view.place !== 'sessions') return false
+  const chosen = viewProjects(view)
+  return chosen ? chosen.includes(project) : !projectProblem(manifest, known)
+}
 
 /**
  * Whether an app's tools and skills are in a project's chats. One that only allows sessions is where it has a view; any
@@ -40,18 +49,16 @@ export const appInProject = (installation: Pick<AppInstallation, 'views'>, proje
 
 /**
  * Why a view cannot be saved as it is, undefined when it can. What it already had stays allowed (`before`): an update
- * that narrows an app's places, or a project that is no longer a repository, never keeps a view from being renamed.
+ * that narrows an app's places never keeps a view from being renamed. Any project may be chosen, Git or not.
  */
-export function viewProblem(view: AppView, before: AppView | undefined, manifest: Rules & { name?: string } | undefined, projectOf: (path: string) => ProjectFacts | undefined): string | undefined {
+export function viewProblem(view: AppView, before: AppView | undefined, manifest: Rules & { name?: string } | undefined): string | undefined {
   const app = manifest?.name ?? 'This app'
   if (!APP_PLACES.includes(view.place)) return `Not a place for a view: "${String(view.place)}".`
   if (view.place !== before?.place && !appPlaces(manifest).includes(view.place)) return `${app} only shows in ${view.place === 'sidebar' ? 'sessions' : 'the sidebar'}.`
   const projects = viewProjects(view)
   if (!projects) return undefined
   if (!Array.isArray(projects) || !projects.length || projects.some((p) => typeof p !== 'string' || !p)) return 'Choose at least one project.'
-  const had = new Set(before && viewProjects(before))
-  const refused = projects.find((p) => !had.has(p) && projectProblem(manifest, projectOf(p)))
-  return refused && `${app} needs a Git repository: ${refused} is not one.`
+  return undefined
 }
 
 /** A view as it is saved: its projects in `projects`, each once, and none for the sidebar. */

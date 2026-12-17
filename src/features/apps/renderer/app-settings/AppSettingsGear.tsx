@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SettingsIcon } from 'lucide-react'
-import { projectProblem, type AppInstallation, type AppSettingDef } from '../../shared'
+import type { AppInstallation, AppSettingDef } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { Field, FieldLabel } from '@renshi/design/components/field'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
@@ -39,15 +39,15 @@ export function AppSettingsGear({ installation, slot, project }: { installation:
   }
   const fields = manifest?.fields ?? []
   if (!fields.length) return null
-  return <FieldsGear installation={installation} fields={fields} project={project} repository={manifest?.repository} />
+  return <FieldsGear installation={installation} fields={fields} project={project} />
 }
 
-function FieldsGear({ installation, fields, project, repository }: { installation: AppInstallation; fields: AppSettingDef[]; project?: string; repository?: boolean }) {
+function FieldsGear({ installation, fields, project }: { installation: AppInstallation; fields: AppSettingDef[]; project?: string }) {
   const [open, setOpen] = useState(false)
   useOverlayHold(open)
   const projects = useProjects()
   const known = projects.find((p) => p.path === project)
-  const perProject = known && !projectProblem({ repository }, known) ? fields.filter((f) => f.per === 'project') : []
+  const perProject = known ? fields.filter((f) => f.per === 'project') : []
   const appWide = fields.filter((f) => f.per !== 'project')
   const openInSettings = () => {
     setOpen(false)

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
-import { projectProblem, type AppManifest, type AppSettingDef } from '../../shared'
+import type { AppManifest, AppSettingDef } from '../../shared'
 import { Card } from '@renshi/design/components/card'
 import { FieldDescription, FieldTitle } from '@renshi/design/components/field'
 import { Separator } from '@renshi/design/components/separator'
@@ -28,7 +28,7 @@ export function AppSettingsCards({ manifest, of, target }: { manifest: Pick<AppM
 const LIT = ['bg-accent']
 
 function SettingCard({ manifest, of, field, asked }: { manifest: Pick<AppManifest, 'repository' | 'places'>; of: AppSettingOf; field: AppSettingDef; asked: number | undefined }) {
-  const projects = useProjects().filter((p) => !projectProblem(manifest, p))
+  const projects = useProjects()
   const card = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = card.current

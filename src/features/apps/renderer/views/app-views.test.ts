@@ -77,15 +77,18 @@ describe('view order and places', () => {
     expect(inSession('/blog')).toEqual(['j2'])
   })
 
-  it('a view whose app needs a repository: in a repository placed, elsewhere only said unavailable; never where it was taken out', () => {
-    const apps = { apps: [{ ...installation('Testing', [view('t1', 'sessions', '/shop')]), app: 'vqa/testing' }, installation('Jira', [view('j2', 'sessions')])], viewOrder: [] }
-    const at = (project: string, git: boolean) => {
+  it('a view of an app made for Git: in "All projects" only the Git ones, elsewhere said unavailable; a project chosen is in, Git or not', () => {
+    const testing = (v: AppView) => ({ apps: [{ ...installation('Testing', [v]), app: 'vqa/testing' }, installation('Jira', [view('j2', 'sessions')])], viewOrder: [] })
+    const at = (apps: ReturnType<typeof testing>, project: string, git: boolean) => {
       const session = { project, known: { path: project, name: project, addedAt: 0, git }, manifest: (app: string) => (app === 'vqa/testing' ? { name: 'Testing', repository: true } : undefined) }
       return [placedViews(apps, session).map((v) => v.view.id), unavailableViews(apps, session).map((v) => `${v.view.id}: ${v.why}`)]
     }
-    expect(at('/shop', true)).toEqual([['t1', 'j2'], []])
-    expect(at('/shop', false)).toEqual([['j2'], ['t1: Needs a Git repository']])
-    expect(at('/blog', false)).toEqual([['j2'], []])
+    const everywhere = testing(view('t1', 'sessions'))
+    expect(at(everywhere, '/shop', true)).toEqual([['t1', 'j2'], []])
+    expect(at(everywhere, '/notes', false)).toEqual([['j2'], ['t1: Not a Git repository: add it to this project in the app’s Views']])
+    const chosen = testing(view('t1', 'sessions', '/notes'))
+    expect(at(chosen, '/notes', false)).toEqual([['t1', 'j2'], []])
+    expect(at(chosen, '/blog', false)).toEqual([['j2'], []])
   })
 
   it('moves a dragged view before or after another', () => {

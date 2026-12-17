@@ -145,7 +145,7 @@ export function saveAppView(settings: Settings, installation: string, asked: App
   const found = settings.apps.find((a) => a.id === installation)
   if (!found) throw new Error('This app is not installed any more.')
   const before = found.views.find((v) => v.id === asked.id)
-  const problem = viewProblem(asked, before, facts.manifest(installation), facts.project)
+  const problem = viewProblem(asked, before, facts.manifest(installation))
   if (problem) throw new Error(problem)
   const view = cleanView(asked)
   return saveApp(settings, { ...found, views: before ? found.views.map((v) => (v.id === view.id ? view : v)) : [...found.views, view] })

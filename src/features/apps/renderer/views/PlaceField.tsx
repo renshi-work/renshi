@@ -67,7 +67,10 @@ function ProjectsValue({ projects }: { projects: string[] | undefined }) {
   )
 }
 
-/** All projects, or the ticked ones; what the app cannot work with is greyed, with the reason. Open while the user ticks. */
+/**
+ * All projects, or the ticked ones. A project "All projects" leaves out (no Git, for an app made for it) says why and can
+ * still be ticked. Open while the user ticks.
+ */
 export function ProjectsMenu({ manifest, projects, onChange, align = 'start', children }: { manifest: Rules; projects: string[] | undefined; onChange: (projects: string[] | undefined) => void; align?: 'start' | 'end'; children: ReactNode }) {
   const known = useProjects()
   const allowed = known.filter((p) => !projectProblem(manifest, p)).map((p) => p.path)
@@ -84,14 +87,13 @@ export function ProjectsMenu({ manifest, projects, onChange, align = 'start', ch
           return (
             <DropdownMenuCheckboxItem
               key={project.path}
-              disabled={!!problem}
-              checked={!problem && (projects?.includes(project.path) ?? true)}
+              checked={projects ? projects.includes(project.path) : !problem}
               onSelect={(e) => e.preventDefault()}
               onCheckedChange={() => onChange(toggledProjects(projects, project.path, allowed))}
             >
               <ProjectAvatar path={project.path} />
               <span className="min-w-0 truncate">{project.name}</span>
-              {problem && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{problem}</span>}
+              {problem && !projects?.includes(project.path) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{problem}</span>}
             </DropdownMenuCheckboxItem>
           )
         })}

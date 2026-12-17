@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { APP_PLACES, appPlaces, projectProblem, viewProjects, type AppInstallation, type AppPlace, type AppView } from '../../shared'
+import { APP_PLACES, appPlaces, viewProjects, type AppInstallation, type AppPlace, type AppView } from '../../shared'
 import { AppLogo } from '../AppLogo'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
@@ -116,13 +116,10 @@ function AddViewForm({
   // Taken once it shows this page (Sessions: in every session).
   const placeTaken = (place: AppPlace) => (place === 'sidebar' ? here.some((v) => v.place === 'sidebar') : inSessions.some((v) => !viewProjects(v)))
   const taken = ({ place, projects: of }: Where) => placeTaken(place) || (place === 'sessions' && !!of && of.every(shownIn))
-  // The projects given that exist, that the app can be in and that do not show the page yet, else every one.
+  // The projects given that exist and do not show the page yet, else every one.
   const choose = (place: AppPlace, prefer?: string[]): Where => {
     if (place !== 'sessions') return { place }
-    const of = prefer?.filter((path) => {
-      const known = projects.find((p) => p.path === path)
-      return known && !projectProblem(manifest, known) && !shownIn(path)
-    })
+    const of = prefer?.filter((path) => projects.some((p) => p.path === path) && !shownIn(path))
     return { place, ...(of?.length && { projects: of }) }
   }
 

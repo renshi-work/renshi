@@ -9,10 +9,12 @@ const folder = { path: '/notes', git: false }
 const desk = { name: 'Desk', places: ['sessions' as const], repository: true }
 
 describe('where an app is', () => {
-  it('in sessions only: the projects of its views, and only Git repositories when it needs one', () => {
+  it('in sessions only: the projects of its views; "All projects" of one made for Git is only the Git ones', () => {
     expect(appInProject({ views: [view()] }, '/shop', desk, repo)).toBe(true)
     expect(appInProject({ views: [view()] }, '/notes', desk, folder)).toBe(false)
     expect(appInProject({ views: [view()] }, NO_PROJECT, desk, undefined)).toBe(false)
+    // A project without Git the user chose: in.
+    expect(appInProject({ views: [view({ projects: ['/shop', '/notes'] })] }, '/notes', desk, folder)).toBe(true)
     expect(appInProject({ views: [view({ projects: ['/blog'] })] }, '/shop', desk, repo)).toBe(false)
     expect(appInProject({ views: [] }, '/shop', desk, repo)).toBe(false)
   })
@@ -31,13 +33,13 @@ describe('where an app is', () => {
 })
 
 describe('what main refuses of a view', () => {
-  const problem = (asked: AppView, before?: AppView) => viewProblem(asked, before, desk, (path) => [repo, folder].find((p) => p.path === path))
+  const problem = (asked: AppView, before?: AppView) => viewProblem(asked, before, desk)
 
-  it('a place or a project its app does not allow, and none at all', () => {
+  it('a place its app does not allow, and no project at all; a project without Git is the user\'s choice', () => {
     expect(problem(view())).toBeUndefined()
     expect(problem(view({ projects: ['/shop'] }))).toBeUndefined()
     expect(problem(view({ place: 'sidebar' }))).toBe('Desk only shows in sessions.')
-    expect(problem(view({ projects: ['/notes'] }))).toBe('Desk needs a Git repository: /notes is not one.')
+    expect(problem(view({ projects: ['/notes'] }))).toBeUndefined()
     expect(problem(view({ projects: [] }))).toBe('Choose at least one project.')
     expect(problem(view({ place: 'dock' as never }))).toBe('Not a place for a view: "dock".')
   })
@@ -45,8 +47,6 @@ describe('what main refuses of a view', () => {
   it('but never what the view already had: it can still be renamed', () => {
     const before = view({ place: 'sidebar' })
     expect(problem({ ...before, name: 'New' }, before)).toBeUndefined()
-    const there = view({ projects: ['/notes'] })
-    expect(problem({ ...there, name: 'New' }, there)).toBeUndefined()
   })
 })
 

@@ -97,7 +97,7 @@ export interface AppManifest {
   fields?: AppSettingDef[]
   /** Its tools and server.ts get the session they are called from, its folder and commands run there (SDK 1.3). */
   session?: boolean
-  /** Its views work only in sessions of a project in a Git repository. */
+  /** Made for Git repositories: "All projects" leaves out the others, where the user may still add its views. */
   repository?: boolean
   /** Where its views may be placed; unset = everywhere. */
   places?: AppPlace[]

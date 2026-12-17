@@ -439,7 +439,7 @@ function installProblem(appId: string, name: string, manifest: AppManifest, dir:
 function firstView(manifest: AppManifest, name: string, show: Pick<AppView, 'place' | 'projects'>): AppView {
   const [def] = manifest.views ?? []
   const view: AppView = { id: randomUUID(), name: def?.name ?? name, place: show.place, ...(show.projects && { projects: show.projects }), path: def?.path ?? '/' }
-  const problem = viewProblem(view, undefined, manifest, knownProject)
+  const problem = viewProblem(view, undefined, manifest)
   if (problem) throw new Error(problem)
   return cleanView(view)
 }

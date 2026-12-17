@@ -331,13 +331,13 @@ export const placedViews = (settings: Settings, session?: ViewSession): PlacedVi
   )
 
 /**
- * The views placed in a project's sessions (or every session's) that cannot show in this one, with why, as the palette
- * says it ("Needs a Git repository"): their app needs what the session's project is not. A view taken out of the
- * project is not one: the user chose that.
+ * The views in "All projects" that leave this one out, with why, as the palette says it: their app is made for Git
+ * repositories and the project is not one; the user can add it there. A view taken out of the project is not one: the
+ * user chose that.
  */
 export function unavailableViews(settings: Settings, session: ViewSession): (PlacedView & { why: string })[] {
   return allViews(settings).flatMap(({ installation, view }) => {
-    if (view.place !== 'sessions' || !(viewProjects(view)?.includes(session.project) ?? true)) return []
+    if (view.place !== 'sessions' || viewProjects(view)) return []
     const why = projectNeed(session.manifest(installation.app), session.known)
     return why ? [{ installation, view, why }] : []
   })
