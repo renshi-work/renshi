@@ -1,0 +1,248 @@
+import net from 'node:net'
+import { Duplex } from 'node:stream'
+import { ImapFlow } from 'imapflow'
+import nodemailer from 'nodemailer'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { FetchScope } from './fetch'
+import { setOwnPorts } from './fetch'
+import { MailError, openMail, type MailLink } from './mail'
+import { scriptedMailServer, type ScriptedServer, type ScriptOptions } from './mail-test-server'
+
+const PASSWORD = 's3cret "p\\a ünï'
+const USER = 'sam@mail.example'
+
+const servers: ScriptedServer[] = []
+afterEach(async () => {
+  setOwnPorts(() => [])
+  await Promise.all(servers.splice(0).map((s) => s.close()))
+})
+
+async function serve(options: Partial<ScriptOptions> & Pick<ScriptOptions, 'protocol' | 'security'>): Promise<ScriptedServer> {
+  const server = await scriptedMailServer({ user: USER, password: PASSWORD, ...options })
+  servers.push(server)
+  return server
+}
+
+/** The holder's keys as main fills them: an address and the servers plain, the password secret toward the servers. */
+function scope(port: number, hosts = ['imaps://{{IMAP_SERVER}}', 'smtps://{{SMTP_SERVER}}'], extra: Partial<FetchScope> = {}): FetchScope {
+  const values: Record<string, string> = { MAIL_ADDRESS: USER, MAIL_PASSWORD: PASSWORD, IMAP_SERVER: `127.0.0.1:${port}`, SMTP_SERVER: `127.0.0.1:${port}` }
+  return { key: (name) => values[name], secret: (name) => name === 'MAIL_PASSWORD', hosts: () => hosts, ...extra }
+}
+
+const imap = { protocol: 'imap' as const, server: '{{IMAP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' }
+const smtp = { protocol: 'smtp' as const, server: '{{SMTP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' }
+
+async function refusal(promise: Promise<unknown>): Promise<MailError> {
+  const err = await promise.then(
+    () => undefined,
+    (e: unknown) => e
+  )
+  expect(err).toBeInstanceOf(MailError)
+  return err as MailError
+}
+
+/** What server.ts gets, in one process: the stream with the greeting first (host-entry's `MailStream` does it over IPC). */
+function handed(link: MailLink): Duplex {
+  const { socket } = link
+  socket.on('error', () => {})
+  const stream = new Duplex({
+    read() {},
+    write(chunk, _encoding, done) {
+      socket.write(chunk, done)
+    },
+    final(done) {
+      socket.end()
+      done()
+    },
+    destroy(err, done) {
+      socket.destroy()
+      done(err)
+    }
+  })
+  stream.push(link.start)
+  socket.on('data', (chunk: Buffer) => stream.push(chunk))
+  socket.on('end', () => stream.push(null))
+  socket.resume()
+  return Object.assign(stream, { setKeepAlive: () => stream, setTimeout: () => stream, setNoDelay: () => stream, ref: () => stream, unref: () => stream })
+}
+
+/** One line from main's socket after the start. */
+const answer = (link: MailLink, command: string) =>
+  new Promise<string>((resolve) => {
+    link.socket.once('data', (chunk: Buffer) => resolve(chunk.toString()))
+    link.socket.resume()
+    link.socket.write(command)
+  })
+
+describe('openMail, IMAP', () => {
+  it('signs in over TLS with a password holding a space, a quote, a backslash and accents, then hands a PREAUTH stream', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    const link = await openMail(imap, scope(server.port), { tlsPort: server.port })
+    expect(link.secure).toBe(true)
+    expect(link.start.toString()).toMatch(/^\* PREAUTH \[CAPABILITY IMAP4REV1 IDLE UIDPLUS MOVE SPECIAL-USE\] /)
+    expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
+    expect(await answer(link, 'x1 NOOP\r\n')).toBe('x1 OK done\r\n')
+    link.socket.destroy()
+  })
+
+  it('starts TLS first with STARTTLS, asks again what the server can do, and answers its + before the password', async () => {
+    const server = await serve({ protocol: 'imap', security: 'starttls', auth: 'plain' })
+    const link = await openMail(imap, scope(server.port))
+    expect(link.secure).toBe(true)
+    expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
+    link.socket.destroy()
+  })
+
+  it('signs in with LOGIN when the server offers nothing else: quoted, or a literal for text outside ASCII', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct', auth: 'login' })
+    const link = await openMail(imap, scope(server.port), { tlsPort: server.port })
+    expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
+    link.socket.destroy()
+    const ascii = await serve({ protocol: 'imap', security: 'direct', auth: 'login', password: 'a "b" \\c' })
+    const values = scope(ascii.port)
+    const quoted = await openMail(imap, { ...values, key: (name) => (name === 'MAIL_PASSWORD' ? 'a "b" \\c' : values.key!(name)) }, { tlsPort: ascii.port })
+    expect(ascii.signIns).toEqual([{ user: USER, password: 'a "b" \\c' }])
+    quoted.socket.destroy()
+  })
+
+  it("says a refused password with the server's words, and never the password", async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct', refusal: '[ALERT] Application-specific password required: https://support.google.com/accounts/answer/185833 (Failure)' })
+    const err = await refusal(openMail(imap, { ...scope(server.port), key: (n) => (n === 'MAIL_PASSWORD' ? 'wrong' : scope(server.port).key!(n)) }, { tlsPort: server.port }))
+    expect(err.code).toBe('MAIL_PASSWORD')
+    expect(err.message).toContain('Application-specific password required')
+    // A server echoing the password in its refusal.
+    const echo = await serve({ protocol: 'imap', security: 'direct', password: 'other', refusal: `[AUTHENTICATIONFAILED] ${PASSWORD} is wrong` })
+    const echoed = await refusal(openMail(imap, scope(echo.port), { tlsPort: echo.port }))
+    expect(echoed.message).toContain('{{MAIL_PASSWORD}} is wrong')
+    expect(echoed.message).not.toContain(PASSWORD)
+  })
+
+  it('goes unencrypted only on this computer (a local bridge)', async () => {
+    const server = await serve({ protocol: 'imap', security: 'none' })
+    const link = await openMail(imap, scope(server.port))
+    expect(link.secure).toBe(false)
+    link.socket.destroy()
+    const err = await refusal(openMail(imap, scope(server.port), { remote: true }))
+    expect(err.code).toBe('MAIL_SERVER')
+    expect(err.message).toContain('does not offer encryption')
+  })
+
+  it('refuses a certificate that does not check, elsewhere than on this computer', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    const err = await refusal(openMail(imap, scope(server.port), { remote: true, tlsPort: server.port }))
+    expect(err.code).toBe('MAIL_CERTIFICATE')
+    expect(server.signIns).toEqual([])
+  })
+
+  it('gives up on a server that does not answer', async () => {
+    const silent = net.createServer(() => {})
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+    const port = (silent.address() as net.AddressInfo).port
+    const err = await refusal(openMail(imap, scope(port), { timeout: 300 }))
+    expect(err.code).toBe('MAIL_SERVER')
+    expect(err.message).toContain('did not answer')
+    silent.close()
+  })
+
+  it('drives ImapFlow on the stream it hands over', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    const link = await openMail(imap, scope(server.port), { tlsPort: server.port })
+    const client = new ImapFlow({
+      host: 'mail.example',
+      port: 993,
+      secure: true,
+      logger: false,
+      clientInfo: { name: 'Renshi Mail test' },
+      transport: {
+        connect: (_options, onConnect) => {
+          setImmediate(onConnect)
+          return handed(link) as never
+        }
+      }
+    })
+    await client.connect()
+    const boxes = await client.list()
+    expect(boxes.map((b) => b.path)).toContain('INBOX')
+    await client.logout()
+    expect(server.heard.some((line) => line.startsWith('LIST'))).toBe(true)
+    expect(server.heard).not.toContain(expect.stringMatching(/^(LOGIN|AUTHENTICATE)/))
+  })
+})
+
+describe('openMail, SMTP', () => {
+  it('signs in after STARTTLS, hands a 220 stream, and Nodemailer sends on it', async () => {
+    const server = await serve({ protocol: 'smtp', security: 'starttls' })
+    const transport = nodemailer.createTransport({
+      host: 'smtp.mail.example',
+      port: 465,
+      secure: true,
+      getSocket: (_options, done) => {
+        openMail(smtp, scope(server.port)).then(
+          (link) => done(null, { connection: handed(link) as never, secured: true }),
+          (err: Error) => done(err, undefined as never)
+        )
+      }
+    })
+    const sent = await transport.sendMail({ from: USER, to: 'ann@mail.example', subject: 'Arrival moved', text: 'See you Friday.', attachments: [{ filename: 'plan.txt', content: 'x' }] })
+    expect(sent.accepted).toEqual(['ann@mail.example'])
+    expect(server.signIns).toEqual([{ user: USER, password: PASSWORD }])
+    const data = server.heard.find((line) => line.startsWith('DATA '))
+    expect(data).toContain('Subject: Arrival moved')
+    expect(data).toContain('plan.txt')
+    expect(server.heard).not.toContain(expect.stringMatching(/^AUTH/))
+  })
+
+  it('signs in with AUTH LOGIN, and says a refused password', async () => {
+    const server = await serve({ protocol: 'smtp', security: 'direct', auth: 'login' })
+    const link = await openMail(smtp, scope(server.port), { tlsPort: server.port })
+    expect(link.start.toString()).toMatch(/^220 127\.0\.0\.1 ESMTP/)
+    link.socket.destroy()
+    const refusing = await serve({ protocol: 'smtp', security: 'direct', password: 'other' })
+    const err = await refusal(openMail(smtp, scope(refusing.port), { tlsPort: refusing.port }))
+    expect(err.code).toBe('MAIL_PASSWORD')
+    expect(err.message).toContain('535 5.7.8')
+  })
+})
+
+describe('openMail, the rules of a request', () => {
+  it('sends a secret only to a server its hosts name: never contacted otherwise', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    const err = await refusal(openMail(imap, scope(server.port, ['smtps://{{SMTP_SERVER}}']), { tlsPort: server.port }))
+    expect(err.code).toBe('MAIL_REFUSED')
+    expect(err.message).toContain('MAIL_PASSWORD only goes to')
+    const elsewhere = await refusal(openMail({ ...imap, server: `127.0.0.1:${server.port + 1}` }, scope(server.port), { tlsPort: server.port }))
+    expect(elsewhere.code).toBe('MAIL_REFUSED')
+    expect(server.signIns).toEqual([])
+  })
+
+  it('never lets a secret decide the server, nor connects while the key fields are described', async () => {
+    const values = scope(1)
+    expect((await refusal(openMail({ ...imap, server: '{{MAIL_PASSWORD}}' }, values))).code).toBe('MAIL_REFUSED')
+    expect((await refusal(openMail(imap, { ...values, origins: ['https://mail.example'] }))).code).toBe('MAIL_REFUSED')
+  })
+
+  it('says a key not entered yet', async () => {
+    const values = scope(1)
+    const err = await refusal(openMail(imap, { ...values, key: (name) => (name === 'MAIL_PASSWORD' ? undefined : values.key!(name)) }))
+    expect(err.code).toBe('MAIL_NO_KEY')
+  })
+
+  it("never reaches Renshi's own ports, and a confined preview nothing of this computer", async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    setOwnPorts(() => [server.port])
+    expect((await refusal(openMail(imap, scope(server.port), { tlsPort: server.port }))).message).toContain("Renshi's own port")
+    setOwnPorts(() => [])
+    const told: string[] = []
+    const err = await refusal(openMail(imap, scope(server.port, undefined, { refuseLocal: (where) => told.push(where) }), { tlsPort: server.port }))
+    expect(err.code).toBe('MAIL_REFUSED')
+    expect(told).toHaveLength(1)
+    expect(server.signIns).toEqual([])
+  })
+
+  it('takes a literal server and password with no key at all', async () => {
+    const server = await serve({ protocol: 'imap', security: 'direct' })
+    const link = await openMail({ protocol: 'imap', server: `127.0.0.1:${server.port}`, user: USER, password: PASSWORD }, undefined, { tlsPort: server.port })
+    link.socket.destroy()
+    expect(server.signIns).toHaveLength(1)
+  })
+})

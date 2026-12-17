@@ -136,6 +136,8 @@ declare module '@renshi/server' {
   export const db: ServerModule['db']
   export const dir: ServerModule['dir']
   export const fetch: ServerModule['fetch']
+  export const mailConnection: ServerModule['mailConnection']
+  export const mailServers: ServerModule['mailServers']
   export const notifications: ServerModule['notifications']
   export const projects: ServerModule['projects']
   export const sessions: ServerModule['sessions']

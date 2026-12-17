@@ -26,8 +26,11 @@ export { linkLeaving }
 
 /** Listed so the package is complete, but Renshi gives its own to the app's pages. */
 const PROVIDED = new Set<string>(HOST_MODULES)
-/** Also Renshi's own (server.ts), installed only beside other packages: its Postgres or MySQL drivers need theirs. */
-const DRIZZLE = 'drizzle-orm'
+/**
+ * Renshi's own for server.ts (its server host has them: `host-entry.ts`), installed only beside other packages:
+ * Drizzle's Postgres or MySQL drivers need theirs. The mail libraries speak over `mailConnection`.
+ */
+const SERVER_PROVIDED = new Set(['drizzle-orm', 'imapflow', 'nodemailer', 'postal-mime'])
 /** npm's magic host: a lock's `resolved` there means "the configured registry". */
 const NPM_REGISTRY = 'https://registry.npmjs.org/'
 const QUIET = ['--no-audit', '--no-fund', '--loglevel=error']
@@ -64,7 +67,7 @@ export async function appPackages(dir: string): Promise<AppPackages | undefined>
       .filter(([name]) => !PROVIDED.has(hostModuleId(name)))
       .sort(([a], [b]) => a.localeCompare(b))
   )
-  if (!Object.keys(deps).some((name) => name !== DRIZZLE)) return undefined
+  if (!Object.keys(deps).some((name) => !SERVER_PROVIDED.has(name))) return undefined
   for (const [name, spec] of Object.entries(deps)) {
     const problem = dependencySpecProblem(name, spec)
     if (problem) throw new Error(problem)

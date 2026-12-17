@@ -10,6 +10,8 @@
   it puts in an address or a body so it cannot bring a `{{KEY}}`.
 - `optional` (plain keys only): the forms do not require it, `{{NAME}}` without a value fills as '', a keyed header
   left empty is not sent; typed blank ('' in `typed`) clears it (`enteredKeys`). `keysComplete` ignores it.
+- A mail server in hosts (`imaps://{{IMAP_SERVER}}`, `smtps://host:port`) takes a secret only through
+  `mailConnection` (`../server/CLAUDE.md`), never a web request; "Goes only to" shows the server typed.
 - Hosts: a secret is filled only toward its hosts (`AppKeyDef.hosts`, else the default of `keyHostPatterns`:
   link host + subdomains, `mcp` origin, site keys), over https (http to loopback). `filled` decides the origin with plain
   keys in and `x` for secrets (a body's too), then checks it does not move once filled. Redirects are followed by hand

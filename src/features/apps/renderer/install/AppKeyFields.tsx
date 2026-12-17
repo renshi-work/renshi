@@ -15,10 +15,11 @@ export function AppKeyFields({ form, placeholder, autoFocus }: { form: AppKeysFo
   const firstBlank = shown.find((def) => !form.text(def))
   // Refused with a key that is not asked for here: said under the last one.
   const last = refused.length > 0 && !shown.some((def) => refused.includes(def.name)) ? shown.at(-1) : undefined
-  // Where each secret goes, the site as typed: entering a key is where the user agrees to it.
+  // Where each secret goes, the site (or mail server) as typed: entering a key is where the user agrees to it.
   const site = (name: string) => {
     const field = defs.find((def) => def.name === name)
-    return field && siteOf(form.text(field))
+    if (!field) return undefined
+    return field.format === 'site' ? siteOf(form.text(field)) : form.text(field).trim() || undefined
   }
   const refusal = (def: AppKeyDef) =>
     refused.includes(def.name)

@@ -1,4 +1,5 @@
 import type { ServerSession } from '@renshi/app-sdk'
+import type { MailConnectionOptions, MailServers } from '@renshi/app-sdk/server'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
 import type { AppFetchRequest, AppFetchResponse } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
@@ -73,6 +74,12 @@ export type ToHost =
   | { type: 'fetched'; id: number; res?: AppFetchResponse; error?: WireError }
   | { type: 'lists'; lists: ServerLists }
   | { type: 'ports'; ports: number[] }
+  /** A mail connection signed in (`start`: its greeting and what followed), or why not. */
+  | { type: 'mail-opened'; id: number; start?: Uint8Array; secure?: boolean; error?: WireError }
+  | { type: 'mail-data'; id: number; chunk: Uint8Array }
+  /** The server ended it (`error`: it failed). */
+  | { type: 'mail-closed'; id: number; error?: WireError }
+  | { type: 'mail-servers'; id: number; servers?: MailServers; error?: WireError }
 
 /** The host to main. */
 export type FromHost =
@@ -87,6 +94,13 @@ export type FromHost =
   | { type: 'notify'; method: 'sync' | 'send'; value: unknown; call?: number }
   /** Its confinement refused something (`HostConfig.reportRefusals`), whether or not server.ts caught the error. */
   | { type: 'refused'; refusal: Refusal }
+  /** `mailConnection`: main opens and signs in, then relays the bytes (`mail.ts`). */
+  | { type: 'mail-open'; id: number; req: MailConnectionOptions }
+  | { type: 'mail-write'; id: number; chunk: Uint8Array }
+  /** server.ts ended its side, or dropped the connection. */
+  | { type: 'mail-end'; id: number }
+  | { type: 'mail-close'; id: number }
+  | { type: 'find-mail-servers'; id: number; address: string }
 
 /** schema.ts for Drizzle Kit (`schema-entry.ts`, a one-shot child): what it gets. */
 export interface SchemaInput {
