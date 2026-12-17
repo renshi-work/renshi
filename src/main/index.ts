@@ -466,6 +466,7 @@ configureApps({
   changed: () => events.apps.changed({}),
   openPages: (request) => events.apps.openPages(request),
   connectorUsed: (call) => events.apps.connectorUsed(call),
+  previewLook: (change) => events.apps.previewLook(change),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
   capture: (rect) => captureWindow(appWindow(), rect)
 })

@@ -17,8 +17,12 @@ profile as the agent's own skills, with per-project values for their `{{placehol
   `files` go out as they are, so build-app's references write the app SDK's `{{KEY}}` placeholders literally.
 - `build-app` is Markdown in `shared/build-app/` (SKILL.md + `references/`), imported `?raw`
   (`src/shared/raw-imports.d.ts`) and written next to SKILL.md through `AppSkill.files` (built-in skills only), plus the
-  repository's `.claude/skills/shadcn/**/*.md` as `references/shadcn/` through `import.meta.glob` (its SKILL.md renamed
-  `shadcn.md`). It belongs with the apps and may move there with them.
+  rules of the repository's shadcn skill (`.agents/skills/shadcn/rules`) as `references/shadcn/rules/` through
+  `import.meta.glob`. It belongs with the apps and may move there with them.
+- Its references each answer one question: `ux.md` what a page does, `design.md` how it looks, `layouts.md` and the
+  `page-*.md` templates where to start, `review.md` how to check. Renshi's own screens follow the same files through the
+  `renshi-ui` skill (`.agents/skills/renshi-ui`): change a rule there, once. The templates' code ran in the built app; try
+  them again (`check_app`) when you change them. How they were tested: `docs/architecture/app-ui-skills-plan.md`.
 - Any skill can be switched off (`Settings.disabledSkills`, ids). "No profile" gets none of them.
 
 ## How each agent gets them

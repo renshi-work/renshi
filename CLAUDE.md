@@ -150,13 +150,15 @@ with its own `CLAUDE.md`.
 - Need a new color? Add a CSS variable in `:root` and `.dark` in `theme.css` and expose it in `@theme inline`
   as `--color-<name>`. Then `bg-<name>` / `text-<name>` become valid.
 
-## Conventions from the shadcn skill (`.claude/skills/shadcn`)
+## Designing a screen: the `renshi-ui` skill
+
+From shadcn's:
 
 - `className` is for layout; a look is a variant (`packages/design/CLAUDE.md`).
 - `flex gap-*` not `space-*`; `size-*` for equal width/height; `truncate`; `cn()` for conditionals.
 - Forms: `FieldGroup` + `Field`; option sets: `ToggleGroup`; callouts: `Alert`; empty states: `Empty`;
   loading: `Skeleton` / `Spinner`; separators: `Separator`; status chips: `Badge`.
-- Dialogs/Sheets always get a `DialogTitle` (use `sr-only` if hidden).
+- Dialogs/Sheets always get a `DialogTitle` (`sr-only` if hidden).
 
 ## Release
 

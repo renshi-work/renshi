@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachedGeometry, attachedStyle, clipPath, edgesOf, fits, intersect, liftedGeometry, liftedStyle, pageBoxStyle } from './geometry'
+import { attachedGeometry, attachedStyle, clipPath, edgesOf, fits, intersect, liftedGeometry, liftedStyle, pageBoxStyle, sizedFrame } from './geometry'
 
 const win = { width: 1480, height: 920 }
 // A sidebar view: P right of the 256 px sidebar, under the 44 px row, 400 px from the right (the chat pane).
@@ -34,6 +34,26 @@ describe('G1 geometry', () => {
     const shown = intersect(scrolled, [{ x: 256, y: 44, width: 824, height: 876 }])
     expect(shown).toEqual({ x: 256, y: 44, width: 824, height: 876 })
     expect(liftedGeometry(scrolled, shown, win, 1, true)).toEqual({ page: [-56, 400, null, 256], size: [1480, 921], clip: [100, 0, 224, 0] })
+  })
+})
+
+describe('a page at a width of its own (check_app)', () => {
+  it('keeps the window for the frame, as a pane does: only the page box is narrow', () => {
+    const { style, geometry } = sizedFrame(place, win, 600, 0)
+    expect(style).toMatchObject({ left: '0px', top: '0px', width: '1480px', height: '876px', transform: '' })
+    expect(geometry).toEqual({ page: [0, 880, 0, 0], size: [1480, 876], clip: null })
+  })
+
+  it('is shrunk to fit a narrower place, as tall as a window is', () => {
+    const { style, geometry } = sizedFrame({ x: 0, y: 0, width: 800, height: 600 }, win, 1600, 1)
+    expect(style).toMatchObject({ width: '1600px', height: '999px', transform: 'scale(0.5)', transformOrigin: '0 0' })
+    expect(geometry.size).toEqual([1600, 999])
+  })
+
+  it('never leaves its shrinking behind', () => {
+    const e = edgesOf(place, win)
+    expect(attachedStyle(e, 0).transform).toBe('')
+    expect(liftedStyle(win, 0, 'none').transform).toBe('')
   })
 })
 

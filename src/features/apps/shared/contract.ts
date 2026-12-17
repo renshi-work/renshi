@@ -26,7 +26,8 @@ import type {
   AppSqlRequest,
   AppSqlResult,
   AppUpdateResult,
-  KeysDescription
+  KeysDescription,
+  PreviewLook
 } from './apps'
 import type { AppInstallation } from './types'
 import type { AppFile } from './files'
@@ -166,6 +167,8 @@ export interface AppsEvents {
    * on screen ask again. `links`: the app's items its answer names by address; a link to one opens in this installation.
    */
   connectorUsed: { installationId: string; wrote: boolean; links: string[] }
+  /** check_app shows an app being built (`appKey`) at a width or in a theme of its own, until null gives it back. */
+  previewLook: { key: string; look: PreviewLook | null }
 }
 
 export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
@@ -213,5 +216,5 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     openFile: 'invoke',
     pageShown: 'send'
   },
-  events: { changed: true, data: true, openPages: true, connectorUsed: true }
+  events: { changed: true, data: true, openPages: true, connectorUsed: true, previewLook: true }
 })
