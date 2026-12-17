@@ -304,6 +304,34 @@ describe("a draft's first message", () => {
     expect(told).toEqual([expect.objectContaining({ id: d.id })])
   })
 
+  it("knows its folder's Playwright configs before its first message: the briefing names the copy's, the tabs stay", async () => {
+    const app = project('app')
+    // On the branch the copy starts from, five folders down; gone from the project folder's working copy.
+    const deep = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+    mkdirSync(join(app, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(app, deep), 'export default {}\n')
+    git(app, 'add', '.')
+    git(app, 'commit', '-m', 'Tests')
+    rmSync(join(app, 'envs'), { recursive: true })
+    const d = await written(app)
+    await d.chat.send(d.parts)
+    expect(d.meta.cwd).not.toBe(app)
+    expect(d.meta.tests).toEqual({ framework: 'playwright', configs: [deep] })
+    expect(runners[0].briefing).toContain(deep)
+    // The window never saw it placed without them (its test tabs would close).
+    const placed = events.filter((e) => e.type === 'sessions:meta' && e.meta?.id === d.id && !e.meta.draft)
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.every((e) => e.meta?.tests?.configs[0] === deep)).toBe(true)
+
+    // Made at once ("Edit with the agent", a routine): the same, before its first message goes.
+    const created = await d.manager.create({ project: app, worktree: false, prompt: 'Run the tests' })
+    expect(created.tests).toBeUndefined()
+    writeFileSync(join(app, 'playwright.config.ts'), 'export default {}\n')
+    const again = await d.manager.create({ project: app, worktree: false, prompt: 'Run the tests' })
+    expect(again.tests).toEqual({ framework: 'playwright', configs: ['playwright.config.ts'] })
+    await vi.waitFor(() => expect(runners.at(-1)?.briefing).toContain('playwright.config.ts'))
+  })
+
   it('a file never committed keeps its path in the project folder', async () => {
     const app = project('app')
     const d = await written(app)

@@ -52,6 +52,7 @@ import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
 import { SessionUploads, electronImages } from '../../features/uploads/main'
 import { detectTests, nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import type { ProjectTests } from '../../features/tests/shared'
 import { SessionFindings } from '../../features/findings/main'
 import { NotesSlice, notesFiles } from '../../features/notes/main'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
@@ -540,7 +541,7 @@ export class Session {
     this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
-    void this.syncTests()
+    this.checkTests()
   }
 
   /** The pull request read running (one at a time), and whether another was asked for meanwhile. */
@@ -812,7 +813,13 @@ export class Session {
   syncCheckedOut() {
     if (this.renaming) return
     const head = checkedOut(this.meta.cwd)
-    if (head !== this.head) this.briefingsChanged()
+    const moved = head !== this.head
+    if (moved) this.briefingsChanged()
+    // Another branch may have another Playwright config (or none), in a separate copy as in the project folder. The
+    // first read is no move, but a session not looked at yet this launch looks now (before its first message).
+    if (moved && this.headRead) this.checkTests()
+    else this.lookForTestsOnce()
+    this.headRead = true
     this.head = head
     const worktree = this.meta.worktree
     if (!worktree || !head) return
@@ -821,20 +828,23 @@ export class Session {
     if (next) worktree.checkedOut = next
     else delete worktree.checkedOut
     this.changed()
-    void this.syncTests()
   }
 
   // ---- tests ---------------------------------------------------------------
 
   /**
-   * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): when the manager adds it
-   * (at launch too), at each turn's end, when its separate copy's branch moves and on Project settings' "Detect
-   * again". Saved and shown only when they changed, without bumping the session; open chats then hear of it with the
-   * next message (their "# Automated tests" names the config). One folder walk at a time across sessions.
+   * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): the first time it is shown
+   * or sent to this launch (`SessionManager.activate`, `syncCheckedOut`), at each turn's end, when the branch checked
+   * out moves and on Project settings' "Detect again". Saved and shown only when they changed, without bumping the
+   * session; open chats then hear of it with the next message (their "# Automated tests" names the config). One
+   * folder walk at a time across sessions; a session asking again before its walk started shares it.
    */
   syncTests(): Promise<void> {
     if (this.meta.draft) return Promise.resolve()
+    this.testsLooked = true
+    if (this.testsQueued) return this.testsQueued
     const run = async () => {
+      this.testsQueued = undefined
       if (this.disposed) return
       const tests = await detectTests(this.meta.cwd)
       if (this.disposed || JSON.stringify(tests) === JSON.stringify(this.meta.tests)) return
@@ -844,9 +854,38 @@ export class Session {
       this.briefingsChanged()
     }
     const done = detecting.then(run)
+    this.testsQueued = done
     detecting = done.catch(() => {})
     return done
   }
+
+  /** `checkTests` unless it ran (or was seeded) since launch. */
+  lookForTestsOnce() {
+    if (!this.testsLooked) this.checkTests()
+  }
+
+  /** `syncTests` in the background: a failure is reported, never an unhandled rejection. */
+  checkTests() {
+    this.syncTests().catch(reportError)
+  }
+
+  /**
+   * The configs a new session's folder had when it was made (a draft placed, `SessionManager.create`), looked for
+   * before its first message so its briefing and tabs have them at once: set without telling, the caller saves and
+   * shows the session.
+   */
+  seedTests(tests: ProjectTests | undefined) {
+    this.testsLooked = true
+    if (tests) this.meta.tests = tests
+    else delete this.meta.tests
+  }
+
+  /** `syncTests` ran (or was seeded) since launch. */
+  private testsLooked = false
+  /** This session's walk waiting in the queue, not started yet. */
+  private testsQueued?: Promise<void>
+  /** HEAD was read once already: a different one next is a checkout. */
+  private headRead = false
 
   /** What the folder had checked out when last looked at. */
   private head?: string

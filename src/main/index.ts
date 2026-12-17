@@ -34,7 +34,7 @@ import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
@@ -750,11 +750,7 @@ function registerIpc() {
     testsHandlers({
       tests: (id) => sessions().session(id).tests,
       chatTests: (chatId) => sessions().chatSession(chatId).tests,
-      detect: async (path) => {
-        const project = await detectProjectTests(path)
-        await sessions().syncTests(path)
-        return project
-      },
+      detect: (path) => sessions().detectTests(path),
       showInFolder: (path) => shell.showItemInFolder(path),
       track
     })

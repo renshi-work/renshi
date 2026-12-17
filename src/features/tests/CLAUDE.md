@@ -1,11 +1,14 @@
 # Tests
 
 The project's Playwright suite, run from Renshi. `detectTests` lists the `playwright.config.*` files of a folder (six
-folders down at most): `SessionMeta.tests` the session's own (`Session.syncTests`: when the manager adds it, at a
-turn's end, when its copy's branch moves; a worktree's branch may have one the project folder lacks), `Project.tests`
-the project folder's (added, 2 s after launch; the config choice `ProjectSettings.testConfig` lists them). "Detect
-again" in Project settings does both. A session whose folder has one gets two workspace tabs, Test Cases and Test
-Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
+folders down, `MAX_FOLDERS` read at most, big non-source folders skipped). `SessionMeta.tests` is the session's own
+(`Session.seedTests` before a new one's first message; `Session.syncTests` the first time one is shown or sent to in
+a launch, at a turn's end, when the branch checked out moves): a worktree's branch may have one the project folder
+lacks. `Project.tests` is the project folder's (added, 2 s after launch).
+
+The config choice `ProjectSettings.testConfig` offers both (`projectConfigs`); "Detect again" in Project settings
+looks for both (`SessionManager.detectTests`). A session whose folder has one gets two workspace tabs, Test Cases and
+Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
 (`TestRun`) is one case's verdict in it, with a `TestRunResult` per Playwright project.
 
 ## How
@@ -48,7 +51,7 @@ Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit
   `approveRun` goes through `Chat.approveProjectCode` (asks once after an agent changed files in the folder). Declined: the tool
   says so, `list_test_cases` answers from the last listing when there is one. Runs started in Test Results never ask.
 - `main/testsHandlers`: main's side of the contract (`tests_run` tracked there); `detect` is core's
-  `detectProjectTests` (saves the projects list), `reveal` Electron's `showItemInFolder`.
+  `SessionManager.detectTests` (saves the projects list, then its sessions), `reveal` Electron's `showItemInFolder`.
 - `main/` agent text: `testBatchPrompt` / `testCasesPrompt` (through the kinds), `testCatalogMarkdown`, `batchResult`,
   and `automatedTestsSection(config, cwd)`: the briefing's "# Automated tests", placed by `sessions/briefing.ts` for
   every chat with a profile (only with a config): run_tests whenever the user asks for a run, the shell

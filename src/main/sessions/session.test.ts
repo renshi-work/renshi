@@ -843,21 +843,74 @@ describe('the branch checked out in a separate copy', () => {
 })
 
 describe('the Playwright configs of its folder', () => {
-  it('are looked for in the session\'s own folder, and again at a turn\'s end', async () => {
+  const DEEP = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+  const configIn = (cwd: string) => {
+    mkdirSync(join(cwd, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(cwd, DEEP), '')
+  }
+  /** The walks queued so far have ended: one of another session's, queued after them, has. */
+  const walked = () => open().session.syncTests()
+
+  it("are looked for in the session's own folder at a turn's end, and gone when the config is", async () => {
     const { session, meta, events } = open()
     await session.syncTests()
     expect(meta.tests).toBeUndefined()
     expect(events).toEqual([])
-    mkdirSync(join(meta.cwd, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
-    writeFileSync(join(meta.cwd, 'envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts'), '')
+    configIn(meta.cwd)
     session.turnEnded(meta.chats[0].id)
-    await session.syncTests()
-    expect(meta.tests).toEqual({ framework: 'playwright', configs: [join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')] })
+    await walked()
+    expect(meta.tests).toEqual({ framework: 'playwright', configs: [DEEP] })
     expect(events).toContain('sessions.meta')
     expect(meta.updatedAt).toBe(0)
     rmSync(join(meta.cwd, 'envs'), { recursive: true })
-    await session.syncTests()
+    session.turnEnded(meta.chats[0].id)
+    await walked()
     expect(meta.tests).toBeUndefined()
+  })
+
+  it('are looked for once before its first message this launch, then again when the branch checked out moves, in the project folder too', async () => {
+    const { session, meta } = open()
+    mkdirSync(join(meta.cwd, '.git'))
+    const head = (branch: string) => writeFileSync(join(meta.cwd, '.git', 'HEAD'), `ref: refs/heads/${branch}\n`)
+    head('acceptance-testing')
+    configIn(meta.cwd)
+    session.beforeSend(meta.chats[0].id, [])
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    // Same branch: no walk.
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    head('other')
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests).toBeUndefined()
+    expect(meta.worktree).toBeUndefined()
+  })
+
+  it('are seeded without a word, and never looked for in a draft or after the session is gone', async () => {
+    const { session, meta, events } = open()
+    session.seedTests({ framework: 'playwright', configs: ['playwright.config.ts'] })
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+    expect(events).toEqual([])
+    // Seeded: shown or sent, it does not look again until something moves.
+    session.lookForTestsOnce()
+    await walked()
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+
+    const draft = open()
+    draft.meta.draft = { separate: false, git: false }
+    configIn(draft.meta.cwd)
+    await draft.session.syncTests()
+    expect(draft.meta.tests).toBeUndefined()
+
+    const gone = open()
+    configIn(gone.meta.cwd)
+    const pending = gone.session.syncTests()
+    gone.session.dispose()
+    await pending
+    expect(gone.meta.tests).toBeUndefined()
   })
 })
 

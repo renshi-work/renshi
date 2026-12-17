@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +34,8 @@ vi.mock('../telemetry', () => ({ track: () => {}, reportError: (err: unknown) =>
 vi.mock('../settings', () => ({ getSettings: () => DEFAULT_SETTINGS, agentEnv: () => ({}), sessionVariableList: () => [], sessionSignIns: () => [], onSettingsChange: (changed: (settings: Settings) => void) => { onSettings.changed = changed; return () => {} }, applySettingsAction: () => {} }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
+const { detectProjectTests } = vi.hoisted(() => ({ detectProjectTests: vi.fn(async (path: string) => ({ path, name: 'p', addedAt: 0, git: false })) }))
+vi.mock('../projects/projects', async (importOriginal) => ({ ...(await importOriginal<object>()), detectProjectTests }))
 const { updateMenu } = vi.hoisted(() => ({ updateMenu: vi.fn() }))
 vi.mock('../shell/menu', () => ({ updateMenu }))
 vi.mock('./store', async (importOriginal) => ({
@@ -91,6 +93,45 @@ it('a reloaded window has no session, browser or find target on screen; its sess
   expect(updateMenu).toHaveBeenLastCalledWith(expect.objectContaining({ find: false, page: false, fullScreen: false }))
   expect(manager.find('s1')).toBeDefined()
   manager.shutdown()
+})
+
+describe("a session's Playwright configs", () => {
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const config = join(root, 'e2e', 'playwright.config.ts')
+  beforeEach(() => {
+    mkdirSync(join(root, 'e2e'), { recursive: true })
+    writeFileSync(config, '')
+  })
+  afterEach(() => rmSync(join(root, 'e2e'), { recursive: true, force: true }))
+
+  it('are not looked for in every saved session at launch, but in the one shown, first', async () => {
+    const manager = new SessionManager(win, hooks())
+    const session = manager.find('s1')!
+    const sync = vi.spyOn(session, 'syncTests')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sync).not.toHaveBeenCalled()
+    expect(session.meta.tests).toBeUndefined()
+    manager.activate('s1')
+    expect(sync).toHaveBeenCalledOnce()
+    await session.syncTests()
+    expect(session.meta.tests).toEqual({ framework: 'playwright', configs: [join('e2e', 'playwright.config.ts')] })
+    manager.shutdown()
+  })
+
+  it('"Detect again" looks in the project folder, then in its sessions\' folders', async () => {
+    const manager = new SessionManager(win, hooks())
+    const session = manager.find('s1')!
+    detectProjectTests.mockClear()
+    expect(await manager.detectTests(root)).toMatchObject({ path: root })
+    expect(detectProjectTests).toHaveBeenCalledWith(root)
+    expect(session.meta.tests?.configs).toEqual([join('e2e', 'playwright.config.ts')])
+    rmSync(config)
+    await manager.detectTests('/another/project')
+    expect(session.meta.tests).toBeDefined()
+    await manager.detectTests(root)
+    expect(session.meta.tests).toBeUndefined()
+    manager.shutdown()
+  })
 })
 
 describe('the settings changed', () => {

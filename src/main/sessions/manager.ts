@@ -4,6 +4,7 @@ import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
 import { isNoProject } from '../../shared/core/no-project'
+import type { Project } from '../../shared/core/projects'
 import { EVENT_CHANNEL, type ContractEvent, type WireEvent } from '../../shared/ipc-contract'
 import { mcpServersContract } from '../../features/mcp-servers/shared'
 import { chatsContract } from '../../shared/contracts/chats'
@@ -24,7 +25,8 @@ import { agentArtifactsContract } from '../../features/agent-artifacts/shared'
 import { projectFilesContract } from '../../features/project-files/shared'
 import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
-import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
+import { adoptLegacyFolders, detectProjectTests, forgetProject, getProject, listProjects } from '../projects/projects'
+import { detectTests } from '../../features/tests/main'
 import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import type { RoutineCenter } from '../../features/routines/main'
 import { playSound } from '../shell/sound'
@@ -191,12 +193,16 @@ export class SessionManager {
   private add(session: Session) {
     this.sessions.set(session.meta.id, session)
     for (const chat of session.chats.values()) this.register(chat)
-    void session.syncTests()
   }
 
-  /** Looks for Playwright again in the folders of a project's sessions (Project settings' "Detect again"). */
-  async syncTests(project: string) {
+  /**
+   * Project settings' "Detect again": Playwright looked for again in the project's folder (saved in core's projects
+   * list) and in its sessions' folders.
+   */
+  async detectTests(project: string): Promise<Project> {
+    const found = await detectProjectTests(project)
     await Promise.all([...this.sessions.values()].filter((s) => s.meta.project === project).map((s) => s.syncTests()))
+    return found
   }
 
   /** An open chat, reachable by its id alone. */
@@ -392,6 +398,8 @@ export class SessionManager {
       const session = this.sessionOrDraft(this.activeId)
       // Its agent artifacts are watched from the first time it is shown (or a message goes out), not from launch.
       if (!session.meta.draft) session.agentArtifacts.start()
+      // Its Playwright configs are looked for the first time it is shown this launch, not for every session at launch.
+      if (!session.meta.draft) session.lookForTestsOnce()
       this.showChat(session.active)
     }
     this.browsers.views.layout()
@@ -431,7 +439,10 @@ export class SessionManager {
       meta.cwd = cwd
       meta.worktree = worktree
     }
+    const tests = await detectTests(meta.cwd)
     const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
+    // Before the first message: its briefing names the config, its tabs show at once.
+    session.seedTests(tests)
     this.add(session)
     session.save()
     session.active.save()
